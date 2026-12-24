@@ -49,7 +49,7 @@ func TestStoreWayRefusesALinkedStore(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			st := firstWriteStore(t, true)
 			rel := c.key + "/p.md"
-			if _, err := firstWriteLand(t, st, rel, "# kept\n"); err != nil {
+			if _, err := madeLand(t, st, rel, "# kept\n"); err != nil {
 				t.Fatal(err)
 			}
 			pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
@@ -121,7 +121,7 @@ func TestStoreWayMissingPartIsNil(t *testing.T) {
 // "not there"); nothing in the folder linked to is read or changed.
 func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	to := storeWayLinked(t, st, "dev")
@@ -153,7 +153,7 @@ func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 // committed in the repository linked to.
 func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	to := storeWayLinked(t, st, "dev")
@@ -172,7 +172,7 @@ func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
 // read through it.
 func TestStoreWayRefusesASizeThroughALink(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})

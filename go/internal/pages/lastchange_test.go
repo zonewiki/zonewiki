@@ -18,7 +18,8 @@ import (
 )
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
-// starting over in it.
+// starting over in it; main's repository alone, their homes not made: the
+// tests count what git is asked of one, and fail its log.
 func lastCommitsWiki(t *testing.T) *Pages {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -26,6 +27,7 @@ func lastCommitsWiki(t *testing.T) *Pages {
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	storetest.GitOn(t, cn.Store)
+	storetest.Unmade(t, cn.Store, "~/alice/home", "~/bob/home")
 	return cn
 }
 

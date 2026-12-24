@@ -176,9 +176,7 @@ func placeLeftWiki(t *testing.T, started bool) *spacesTestWiki {
 		if err := wk.TakeFolder(wk.Cfg); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := wk.StartStores(wk.Settings()); err != nil {
-			t.Fatal(err)
-		}
+		storetest.StartStores(t, wk.Store, wk.Settings())
 		wk.PageStore()
 	}
 	spaceFileAlone(t, wk, "barn", "title = Barn\nmembers = alice:owns\n")

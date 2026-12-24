@@ -15,10 +15,10 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// unmadeDoorsShared: watchProbeShared's wiki with a history, main's store
-// a repository (GitOn), the others read as a start reads them
-// (StartStores) and made by their first write (the probe's Page in each of its
-// Stores), so its listed places are stores a first write makes.
+// unmadeDoorsShared: watchProbeShared's wiki with a history, its stores
+// read as a start reads them (StartUnmade), main's and the probe's Stores
+// made (MadeAlone) with its Page in each of them; its other listed places
+// are stores not made yet.
 func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -37,10 +37,8 @@ func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	for name, text := range probetest.SpaceFiles() {
 		writeSpace(t, sh, name, text)
 	}
-	if _, err := sh.StartStores(sh.Settings()); err != nil {
-		t.Fatal(err)
-	}
-	storetest.GitOn(t, sh.Store)
+	storetest.StartUnmade(t, sh.Store, sh.Settings())
+	storetest.MadeAlone(t, sh.Store, probetest.Stores()...)
 	sh.PageStore() // opened, as the server's first request opens it
 	for _, k := range probetest.Stores() {
 		rel, text := k+"/"+probetest.Page+".md", "# P\n"

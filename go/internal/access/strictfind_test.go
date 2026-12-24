@@ -198,9 +198,7 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 		}, true},
 		{"a user's", func(t *testing.T, ac *Access) {
 			putTestFile(t, ac, "~/alice/home/_tasks/files/"+id+"/_assets/a.png", "png")
-			if _, err := ac.StartStores(ac.Settings()); err != nil { // alice's store, its folder made by hand
-				t.Fatal(err)
-			}
+			storetest.StartStores(t, ac.Store, ac.Settings()) // alice's store, its folder made by hand
 		}, true},
 		{"through a link", func(t *testing.T, ac *Access) {
 			accessOnDiskOnly(t, "a task's folder behind a link only a disk has")
@@ -289,9 +287,7 @@ func TestATaskFolderIsAnywhereWhereItsStoreLeaves(t *testing.T) {
 		putTestFile(t, ac, "garden/_tasks/files/"+id+"/_assets/a.png", "png")
 		scan := func(listed bool) {
 			t.Helper()
-			if _, err := ac.StartStores(ac.Settings()); err != nil {
-				t.Fatal(err)
-			}
+			storetest.StartStores(t, ac.Store, ac.Settings())
 			if got := slices.Contains(ac.HistoryKeys(), "garden"); got != listed {
 				t.Fatalf("garden among the stores: %v, want %v", got, listed)
 			}

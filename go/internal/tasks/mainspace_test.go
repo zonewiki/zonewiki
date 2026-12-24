@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -21,10 +22,9 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	writePages(t, cn, "main/plans", "main/notes/x", layouttest.Own("bob", "mine"))
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // bob's folder made by hand: his store, as a start reads it
-		t.Fatal(err)
-	}
-	for who, want := range map[string]string{"alice": "main", "dana": "main", "bob": layouttest.Own("bob"), "frank": ""} {
+	storetest.StartStores(t, cn.Store, cn.Settings())
+	for who, want := range map[string]string{"alice": "dev|main|ops|product|" + layouttest.Own("alice"), "dana": "main|" + layouttest.Own("dana"),
+		"bob": "design|product|" + layouttest.Own("bob"), "frank": layouttest.Own("frank")} {
 		folders, err := cn.SeenFolders(access.AsUser(who))
 		if got := strings.Join(folders, "|"); err != nil || got != want {
 			t.Errorf("%s greps %q, want %q", who, got, want)

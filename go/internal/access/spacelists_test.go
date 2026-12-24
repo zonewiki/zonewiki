@@ -17,9 +17,7 @@ func spaceListsWiki(t *testing.T) *Access {
 	writeSpace(t, ac, "frsh", "members = owner:owns\n")
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
 	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")
-	if _, err := ac.StartStores(ac.Settings()); err != nil { // frsh's store, its folder made by hand
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings()) // frsh's store, its folder made by hand
 	return ac
 }
 

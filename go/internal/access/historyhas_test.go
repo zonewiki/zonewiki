@@ -32,9 +32,7 @@ func historyHasDev(t *testing.T) *Access {
 	ac := testAccess(t, nil)
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "dev"), 0o777))
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 	return ac
 }
 
@@ -72,9 +70,7 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 		mustDo(t, store.ListRepos(ac.Cfg.Data, false, store.RepoMade{Key: key, How: store.RepoByFormat}))
 	}
 	dev := filepath.Join(ac.Cfg.Data, "dev")
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 	ac.SetCommitter()
 	if ac.FolderHasHistory("Dev") || historyHasAuthor(ac, "") {
 		t.Error("no commit yet: a past")
@@ -117,9 +113,7 @@ func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	t.Parallel()
 	ac := historyHasAccess(t)
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 	accessLandTexts(t, ac, "alice", "Save x", map[string]*string{"dev/x.md": ptr("# X\n")})
 	for user, want := range map[string]bool{"alice": true, "bob": false} {
 		if got := historyHasAuthor(ac, user); got != want {

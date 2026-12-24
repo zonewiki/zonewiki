@@ -16,7 +16,7 @@ import (
 func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 	st := firstWriteStore(t, true)
 	for _, key := range []string{"dev", "~/alice/journal"} {
-		if _, err := firstWriteLand(t, st, key+"/p.md", "# kept\n"); err != nil {
+		if _, err := madeLand(t, st, key+"/p.md", "# kept\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 	_, err := list(storage.Under("dev"))
 	storeWayRefused(t, "dev empty, the stores read again", err)
 	back("dev back after that")
-	if _, err := firstWriteLand(t, st, "dev/new.md", "# New\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/new.md", "# New\n"); err != nil {
 		t.Errorf("a write in dev, back after that: %v", err)
 	}
 }
@@ -77,7 +77,7 @@ func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
 	for _, what := range []string{"off the list", "behind a link"} {
 		st := firstWriteStore(t, true)
-		if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+		if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 			t.Fatal(err)
 		}
 		pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
@@ -105,7 +105,7 @@ func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
 // error, not a store without pages.
 func TestAStoreWhoseFolderCantBeLookedAt(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	dev := filepath.Join(st.Cfg.Data, "dev")
@@ -126,7 +126,7 @@ func TestAStoreWhoseFolderCantBeLookedAt(t *testing.T) {
 // nothing more.
 func TestAStoreBehindALinkIsntScannedForEachCall(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})

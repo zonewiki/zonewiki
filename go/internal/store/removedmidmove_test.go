@@ -21,7 +21,7 @@ func TestAUserRemovedInTheMiddleOfAMoveLeavesTheOldCopy(t *testing.T) {
 	st := firstWriteStore(t, true)
 	const from, to, text = "~/alice/home/p.md", "dev/p.md", "# p\n"
 	for _, rel := range []string{from, "dev/first.md"} { // both stores made
-		if _, err := firstWriteLand(t, st, rel, text); err != nil {
+		if _, err := madeLand(t, st, rel, text); err != nil {
 			t.Fatal(err)
 		}
 	}

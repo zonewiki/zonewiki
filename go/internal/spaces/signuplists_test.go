@@ -18,10 +18,10 @@ func TestASignupNameIsTakenByAListOfAMadeSpace(t *testing.T) {
 		name, text string
 		closed     bool
 	}{
-		{"names her", `{"lists":[{"id":"l1","name":"Beds","owners":["carol"]}]}`, false},
+		{"names nora", `{"lists":[{"id":"l1","name":"Beds","owners":["nora"]}]}`, false},
 		{"can't be read", `{"lists":`, false},
-		{"names her in a closed space", `{"lists":[{"id":"l1","name":"Beds","owners":["carol"]}]}`, true},
-		{"names her in a task of a closed space", "", true},
+		{"names nora in a closed space", `{"lists":[{"id":"l1","name":"Beds","owners":["nora"]}]}`, true},
+		{"names nora in a task of a closed space", "", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
@@ -29,12 +29,12 @@ func TestASignupNameIsTakenByAListOfAMadeSpace(t *testing.T) {
 				t.Fatal(err)
 			}
 			spacesWriteTestPage(t, wk, layouttest.Space("shed", "tools.md"))
-			if wk.userNameHasHistory("carol") {
-				t.Fatal("carol is taken before anything names her")
+			if wk.userNameHasHistory("nora") {
+				t.Fatal("nora is taken before anything names them")
 			}
 			file, text := "lists.json", c.text
 			if text == "" {
-				file, text = "tasks.json", `[{"id":"t1","title":"Water","assignee":"carol","created_at":"2026-01-01T00:00:00Z"}]`
+				file, text = "tasks.json", `[{"id":"t1","title":"Water","assignee":"nora","created_at":"2026-01-01T00:00:00Z"}]`
 			}
 			spacesByHand(t, wk, layouttest.Space("shed", "_tasks/"+file), text)
 			if c.closed {
@@ -43,11 +43,11 @@ func TestASignupNameIsTakenByAListOfAMadeSpace(t *testing.T) {
 				}
 			}
 			taken := false
-			logged := spacesStderrOf(t, func() { taken = wk.userNameHasHistory("carol") })
+			logged := spacesStderrOf(t, func() { taken = wk.userNameHasHistory("nora") })
 			if !taken {
-				t.Error("carol is free to a stranger")
+				t.Error("nora is free to a stranger")
 			}
-			if said := strings.Contains(logged, "sign-up: whether carol is named in a task list can't be told, so the name is taken: "); said != (c.name == "can't be read") {
+			if said := strings.Contains(logged, "sign-up: whether nora is named in a task list can't be told, so the name is taken: "); said != (c.name == "can't be read") {
 				t.Errorf("log: %q", logged)
 			}
 		})
@@ -65,7 +65,7 @@ func TestASignupNameIsFreeBesideAStrayFolder(t *testing.T) {
 	if err := os.WriteFile(page, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if wk.userNameHasHistory("carol") {
+	if wk.userNameHasHistory("nora") {
 		t.Error("a stray folder takes every name")
 	}
 }

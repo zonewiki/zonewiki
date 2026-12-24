@@ -113,7 +113,11 @@ func TestAStartMakesTheRepositoriesMissing(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("a wiki kept whole makes no repositories")
 	}
-	wk := mineSeedStartWiki(t)
+	wk := testWiki(t, nil)
+	storetest.GitOn(t, wk.Store)
+	s := wk.Store.Settings()
+	s.Users = map[string]*User{"alice": {Name: "alice", Role: people.RoleAdmin}, "vera": {Name: "vera", Role: people.RoleViewer}}
+	storetest.StartUnmade(t, wk.Store, s)
 	spaceFile := func(name string) {
 		p := wk.Store.StatePath(people.SpaceFilesDir, name)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte("title = X\n"), 0o600)); err != nil {

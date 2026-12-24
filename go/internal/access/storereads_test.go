@@ -86,9 +86,7 @@ func unreadGuideFile(t *testing.T, ac *Access, rel, text string) {
 // it is judged as its store reads it.
 func storeReadsStores(t *testing.T, ac *Access) {
 	t.Helper()
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 }
 
 // unreadGuideLoop: rel of the wiki in ac's folder a link to itself, a

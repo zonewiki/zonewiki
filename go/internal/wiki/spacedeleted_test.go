@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -98,9 +99,7 @@ func spaceDeletedFile(t *testing.T, dir, key, more string) {
 func spaceDeletedNow(t *testing.T, wk *wiki.Wiki, key string) {
 	t.Helper()
 	spaceDeletedFile(t, wk.Store.Cfg.Data, key, "ended = yes\n")
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings())
 	file, dana := strings.Replace(key, "~/", "~", 1), access.AsUser("dana")
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
 		_, err := wk.Spaces.DeleteSpaceOp(ph, dana, file, "", "", wk.Search.DropSpace)

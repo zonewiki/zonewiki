@@ -91,7 +91,7 @@ def git_setup(tmp_path_factory) -> None:
     first commit at the first, the task files, the format file): a server
     started and stopped, with the settings as they are now. Before it each
     space's folder that holds files and has no repository gets one
-    (make_space_repo), as the space's first write would have made it; a
+    (make_space_repo), as it would have had from the server that made the space; a
     space's folder other than main's before the wiki's first start is the
     test's mistake (the start would move it into main/)."""
     from tests.goserver import _flags, _settings
@@ -168,8 +168,9 @@ REPOS_HEADER = "# The repositories Zonewiki made: key, how, first commit. Zonewi
 
 
 def make_space_repo(wiki: Path, folder: str) -> str:
-    """The space's folder made a repository, as Zonewiki's first write to
-    the space makes it (go/internal/store/makerepo.go MakeSpaceRepo): a
+    """The space's folder with the files a test put there made a repository,
+    as Zonewiki makes a space's (go/internal/store/makerepo.go
+    MakeSpaceRepo); one with no files yet the server makes itself. A
     .gitignore, git init, the exclude rules, one commit of its files by
     Zonewiki ("Start this space's history", its key in a trailer), then
     its line on .zone/repos ("write"), under the list's lock as Zonewiki
@@ -182,7 +183,7 @@ def make_space_repo(wiki: Path, folder: str) -> str:
            "GIT_COMMITTER_NAME": "Zonewiki", "GIT_COMMITTER_EMAIL": "zonewiki@localhost"}
     run = lambda *args: subprocess.run(["git", *args], cwd=path, env=env, capture_output=True, text=True,
                                        check=True).stdout.strip()
-    run("init", "-q")
+    run("init", "-q", "--template=")
     (path / ".git" / "info").mkdir(exist_ok=True)
     with open(path / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
         f.write("/.zone/*\n.*.tmp-[0-9]*\n")

@@ -229,6 +229,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 	// out by hand: the start is refused, not open (her space's folder is
 	// there, which a wiki keeps for its users alone).
 	if _, err := exec.LookPath("git"); err == nil {
+		storetest.StartStores(t, wk.Store, wk.Store.Settings()) // maria's home made, as a start makes it
 		storetest.GitOn(t, wk.Store)
 		vacation := "# Vacation\n"
 		wikitest.LandTexts(t, wk, "maria", "By maria", map[string]*string{"~/maria/home/vacation.md": &vacation})

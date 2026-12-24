@@ -28,7 +28,7 @@ func heldWiki(t *testing.T) (*Store, Pages) {
 	}
 	every := func(string) bool { return true }
 	held := st.OpenPages(storage.NameRules{Page: every, File: every})
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	return st, held
@@ -127,7 +127,7 @@ func TestHeldPagesUnopenableAfterARescan(t *testing.T) {
 // the walk, whose list may name what went meanwhile.
 func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 	st, held := heldWiki(t)
-	if _, err := firstWriteLand(t, st, "dev/q.md", "# q\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/q.md", "# q\n"); err != nil {
 		t.Fatal(err)
 	}
 	moved := false
@@ -135,7 +135,7 @@ func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 		if !moved {
 			moved = true
 			heldErased(t, st, "dev", func() {})
-			if _, err := firstWriteLand(t, st, "dev/new.md", "# new\n"); err != nil {
+			if _, err := madeLand(t, st, "dev/new.md", "# new\n"); err != nil {
 				t.Error(err)
 			}
 		}
@@ -176,7 +176,7 @@ func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
 				t.Fatal(err)
 			}
 			heldErased(t, st, "dev", func() { between(t, st) })
-			if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+			if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 				t.Fatal(err)
 			}
 			edited("p.md", "# p, edited\n", "carol")

@@ -14,6 +14,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -126,6 +127,17 @@ func deletePageThere(t *testing.T, wk *spacesTestWiki, sqlite bool, folder strin
 	}
 	_, err := os.Lstat(wk.Cfg.Data + "/" + folder)
 	return err == nil
+}
+
+// deleteNewRepository: the space's folder is there and holds nothing but
+// what a new repository does: its .gitignore, empty, and one commit.
+func deleteNewRepository(t *testing.T, wk *spacesTestWiki, folder string) bool {
+	t.Helper()
+	in, err := os.ReadDir(wk.Cfg.Data + "/" + folder)
+	if err != nil || len(in) != 2 || in[0].Name() != ".git" || in[1].Name() != place.StoreIgnoreFile {
+		return false
+	}
+	return strings.TrimSpace(storetest.GitIn(t, wk.Store, folder, "rev-list", "--all", "--count").Stdout) == "1"
 }
 
 // deleteGone: t fails unless nothing is left of the space file but, for a
@@ -465,7 +477,8 @@ func TestARemovedUsersSpacesAreDeletedOnEveryStore(t *testing.T) {
 			delete(wk.Settings().Users, "dana")
 			wk.Settings().Users["alice"] = alice
 			said := deleteStart(t, wk)
-			if deletePageThere(t, wk, sqlite, folder) || !strings.Contains(said, "is finished") {
+			back := file == "~alice" && !sqlite && !storetest.KeptWhole() && deleteNewRepository(t, wk, folder) // her new home
+			if deletePageThere(t, wk, sqlite, folder) && !back || !strings.Contains(said, "is finished") {
 				t.Errorf("%s after the start: %q", file, said)
 			}
 			if there, err := wk.SpaceFileThere("~alice/journal"); err != nil || there != (file == "~alice") {
@@ -710,7 +723,8 @@ func TestASpaceCertainToGoIsReadByNobodyOnEveryStore(t *testing.T) {
 			}
 			wk.Steps = nil
 			deleteStart(t, wk)
-			if deletePageThere(t, wk, sqlite, folder) || len(wk.Settings().Spaces().Going()) > 0 {
+			back := file == "~alice" && !sqlite && !storetest.KeptWhole() && deleteNewRepository(t, wk, folder) // her new home
+			if deletePageThere(t, wk, sqlite, folder) && !back || len(wk.Settings().Spaces().Going()) > 0 {
 				t.Errorf("%s: not finished, or still going: %v", file, wk.Settings().Spaces().Going())
 			}
 			if file == "~alice" && (!wk.CanSee(access.AsUser("alice"), "~/alice/home/new") || !wk.CanSee(access.AsUser("alice"), "~/alice/journal/plan")) {

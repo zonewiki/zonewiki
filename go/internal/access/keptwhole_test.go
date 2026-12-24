@@ -53,6 +53,7 @@ func TestTheFoldersOfASpaceWithNoStoreYetOnSQLiteToo(t *testing.T) {
 	accessByHand(t, ac, "garden/a.md", ptr("# A\n"))
 	writeSpace(t, ac, "garden", "members = bob:owns\n")
 	writeSpaceFile(t, ac, "yard", "members = alice:owns\n")
+	storetest.Unmade(t, ac.Store, "yard")
 	whole := storetest.KeptWhole()
 	parts, err := ac.EveryPart()
 	if err != nil || slices.Contains(parts, "yard") != whole || !slices.Contains(parts, "garden") {

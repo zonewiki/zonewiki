@@ -110,11 +110,17 @@ var closedPrivateAway = []struct {
 	}},
 }
 
-// closedPrivateLink: path moved beside itself, a link to it in its place.
+// closedPrivateLink: path moved beside itself (closedPrivateMoved), a link to it in its place.
 func closedPrivateLink(t *testing.T, path string) {
 	t.Helper()
-	mustDo(t, os.Rename(path, path+"-away"))
-	mustDo(t, os.Symlink(path+"-away", path))
+	mustDo(t, os.Rename(path, closedPrivateMoved(path)))
+	mustDo(t, os.Symlink(closedPrivateMoved(path), path))
+}
+
+// closedPrivateMoved: where closedPrivateLink moves path: a name no space
+// can have, so that a space's file there is none of another space's.
+func closedPrivateMoved(path string) string {
+	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+"-away")
 }
 
 // closedPrivateCheck: while the space is closed, or its file can't be read
@@ -373,6 +379,7 @@ func TestASpaceMadeMeanwhileIsNoFolderWithoutItsFile(t *testing.T) {
 	ac := closedPrivateAccess(t, "")
 	before, every := ac.Settings(), ac.TaskFiles.EveryOwner()
 	writeSpace(t, ac, "garden", "members = alice:owns\n")
+	storetest.Unmade(t, ac.Store, "garden") // its folder made by hand, no store of the table yet
 	putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
 	if got, err := ac.madeTaskSpacesLeft(before, every); err != nil || !slices.Contains(got, taskmodel.SpaceOwner("garden")) {
 		t.Errorf("garden made meanwhile: %v, %v; want it among them", got, err)
@@ -481,7 +488,7 @@ func TestASpaceMendedMeanwhileKeepsItsTaskIDs(t *testing.T) {
 		if !mended {
 			mended = true
 			mustDo(t, os.Remove(file))
-			mustDo(t, os.Rename(file+"-away", file))
+			mustDo(t, os.Rename(closedPrivateMoved(file), file))
 			taken()
 		}
 		return was(every)

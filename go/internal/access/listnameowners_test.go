@@ -30,9 +30,7 @@ func everMadeRegistry(t *testing.T, ac *Access, folder string, names ...string) 
 func everMadeTake(t *testing.T, ac *Access) {
 	t.Helper()
 	ac.TakeSpacesNow()
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 }
 
 // everMadeShown: whether each of users reads a message naming list as
@@ -405,6 +403,7 @@ func TestTheListNamesAreReadAgainWhenTheStoresChangeMeanwhile(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
 	writeSpace(t, ac, "late", "members = owner:owns\n")
+	storetest.Unmade(t, ac.Store, "late") // the read's own scan finds its folder
 	book, reads := ac.Settings().Spaces(), 0
 	ac.Steps = func(at store.Step, _ store.Landing) error {
 		if at == stepListNamesRead {

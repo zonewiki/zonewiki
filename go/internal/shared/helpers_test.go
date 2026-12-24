@@ -341,9 +341,7 @@ func withGroups(t *testing.T, cn *Shared, includes map[string][]string, users ..
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // a user's own space, which no space's file makes
 }
 
 func withUsers(t *testing.T, cn *Shared, names ...string) {
@@ -352,9 +350,7 @@ func withUsers(t *testing.T, cn *Shared, names ...string) {
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
@@ -483,9 +479,7 @@ func configTake(t *testing.T, cn *Shared, text string) string {
 		t.Fatal(err)
 	}
 	cn.StartSettings(s)
-	if _, err := cn.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, s)
 	return path
 }
 

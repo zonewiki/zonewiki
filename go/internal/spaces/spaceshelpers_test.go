@@ -136,9 +136,7 @@ func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
 	for _, n := range names {
 		s.Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 }
 
 // spacesConfig: test spaces with this settings file, Zonewiki started on
@@ -414,9 +412,7 @@ func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]st
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 
 // spacesSpacesWiki: the wiki's spacesWiki (spacefile_test.go):
@@ -455,9 +451,7 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key), ".git")); err == nil || storetest.KeptWhole() {
 		return // a space already made, or the wiki kept whole in SQLite: its file changed alone, as a test changes it while a request is held
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // the space's own store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // the space's own store
 	storetest.GitOn(t, wk.Store, storage.StoreKey(key))
 }
 
@@ -613,8 +607,6 @@ func spacesConfigOn(t *testing.T, wk *spacesTestWiki, text string) (*spacesTestW
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		spacesSet(t, &people.ReloadEvery, 0)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 	return wk, path
 }

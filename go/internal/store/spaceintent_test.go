@@ -228,7 +228,7 @@ func TestSpaceIntentMakesNoStore(t *testing.T) {
 		}
 		firstWriteTmpEmpty(t, st)
 	}
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Errorf("a write to dev: %v", err)
 	}
 }

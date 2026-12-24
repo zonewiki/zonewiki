@@ -519,9 +519,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	}
 	withUsers(t, cn, "alice", "bob")
 	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // alice's folder made by hand: her store, as a start reads it
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // alice's folder made by hand: her store, as a start reads it
 	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
 		storeRel(cn, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
 	if err := cn.FileInGeneral(); err != nil {

@@ -19,6 +19,7 @@ import (
 func placeOnDiskAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := listingsSpacedAccess(t)
+	storetest.Unmade(t, ac.Store, "~/bob/home", "~/erin/home")
 	for _, at := range []string{"", "~/alice/"} {
 		listingsSpacedWrite(t, ac, at+"full/page.md", "# Page\n")
 		mustDo(t, os.Mkdir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"empty")), 0o755))

@@ -34,7 +34,7 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 	r := st.repoOf("dev")
 	write := func(text string) {
 		t.Helper()
-		if _, err := firstWriteLand(t, st, "dev/p.md", text); err != nil {
+		if _, err := madeLand(t, st, "dev/p.md", text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestFirstWriteSyncsTheRepositoryBeforeItsRename(t *testing.T) {
 	}
 	firstWriteTmpEmpty(t, st)
 	broken, early = false, nil
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"/.git/HEAD", "/.git/config", "/.git/objects", "/.git/refs/heads", "/.git"} {

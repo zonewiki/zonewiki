@@ -5,10 +5,13 @@ package storetest
 
 import (
 	"context"
+	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -18,13 +21,97 @@ import (
 	"zonewiki/internal/store"
 )
 
+// StartStores: s put in effect and st's stores read by it, as a start does
+// it (StartUnmade), then the repository of each space and home s lists
+// that has none made, and from now on of each one a change of the users or
+// spaces adds, as the server makes them (store.KeepStoresMade; the folder
+// alone while git is off: GitOn makes it a repository). Not for a test in
+// which a change takes effect under the settings lock (an adopt in this
+// process): the maker would wait for that lock for ever. The test fails on
+// any error of the start; the log has why a store isn't made.
+func StartStores(t testing.TB, st *store.Store, s *store.Settings) {
+	t.Helper()
+	StartUnmade(t, st, s)
+	st.KeepStoresMade()
+}
+
+// StartUnmade: s put in effect and st's stores read by it
+// (store.StartStores), none made: a space or home s lists that has no
+// folder stays without a repository, for a test that needs one so.
+// A store that made them before (StartStores) goes on making them at each
+// change.
+func StartUnmade(t testing.TB, st *store.Store, s *store.Settings) {
+	t.Helper()
+	if _, err := st.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Unmade: the stores keys of st, made with the wiki's others (StartStores),
+// not made yet again, for a test that needs a listed space without a
+// repository: their folders gone, with a user's that is left empty, and
+// their lines on the list of the repositories, the stores read again. The
+// next change of the users or spaces makes them, as a server does. Fails
+// the test where one holds a page or isn't there; nothing where the wiki
+// is kept whole.
+func Unmade(t testing.TB, st *store.Store, keys ...string) {
+	t.Helper()
+	if KeptWhole() {
+		return
+	}
+	list := st.StatePath(store.ReposListName)
+	b, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(b), "\n")
+	for _, key := range keys {
+		dir := filepath.Join(st.Cfg.Data, filepath.FromSlash(key))
+		holds, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		git, err := history.HasGitDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if own := map[bool]int{false: 1, true: 2}[git]; len(holds) > own { // its .gitignore, and git's folder
+			t.Fatalf("Unmade: %s holds more than a new repository: %v", key, holds)
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		if up := filepath.Dir(dir); up != filepath.Clean(st.Cfg.Data) {
+			_ = os.Remove(up) // stays where it holds another space
+		}
+		lines = slices.DeleteFunc(lines, func(l string) bool { return strings.HasPrefix(l, key+"\t") })
+	}
+	if err := os.WriteFile(list, []byte(strings.Join(lines, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	StartUnmade(t, st, st.Settings())
+}
+
+// MadeAlone: st's settings in effect again with git on, the stores keys made
+// repositories (GitOn) and no other: what else the settings list stays
+// without one, as StartUnmade leaves it.
+func MadeAlone(t testing.TB, st *store.Store, keys ...string) {
+	t.Helper()
+	also := make([]storage.StoreKey, len(keys))
+	for i, k := range keys {
+		also[i] = storage.StoreKey(k)
+	}
+	GitOn(t, st, also...)
+}
+
 // GitOn turns git on for st, a test's wiki made without it, as though
 // the wiki had been made with git: each of its stores (Repositories) and
 // each of also, without a repository yet, made one in place as a start
 // makes a space's (store.MakeSpaceRepo: its files the first commit) and
 // listed as made by the format (store.ListRepos, RepoByFormat), the
-// stores read again (StartStores), then History on and GitSetup. A store
-// with a repository is left as it is. Every one is listed as the
+// stores read again (StartStores), then History on, GitSetup, and where st
+// makes the stores its settings list (StartStores here), those missing
+// made. A store with a repository is left as it is. Every one is listed as the
 // format's, where a start lists main by "start" and a space's first
 // write by "write": a test reading .zone/repos sees that difference. A
 // key of also only gets its repository: whether it is a store is the
@@ -56,41 +143,54 @@ func GitOn(t testing.TB, st *store.Store, also ...storage.StoreKey) {
 	for _, k := range also {
 		dirs[k] = filepath.Join(st.Cfg.Data, filepath.FromSlash(string(k)))
 	}
-	for k, dir := range dirs {
-		gitOnMakeRepo(t, st, k, dir)
-	}
-	if _, err := st.StartStores(st.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	gitOnMakeRepos(t, st, dirs)
+	StartUnmade(t, st, st.Settings())
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
+	st.MakeStores()
 }
 
-// gitOnMakeRepo: the folder dir of the store key made a repository and
-// listed, as a start with git makes a space's, unless it has one.
-func gitOnMakeRepo(t testing.TB, st *store.Store, key storage.StoreKey, dir string) {
+// gitOnMakeRepos: each folder of dirs, by its store's key, that is no
+// repository yet made one as a start with git makes a space's, side by
+// side, then all listed.
+func gitOnMakeRepos(t testing.TB, st *store.Store, dirs map[storage.StoreKey]string) {
 	t.Helper()
-	if there, err := history.HasGitDir(dir); err != nil || there {
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
+	var mu sync.Mutex
+	var made []store.RepoMade
+	var failed []error
+	var wg sync.WaitGroup
+	for key, dir := range dirs {
+		wg.Go(func() {
+			there, err := history.HasGitDir(dir)
+			if there && err == nil {
+				return
+			}
+			m := store.RepoMade{Key: string(key), How: store.RepoByFormat}
+			if err == nil {
+				m.Sha, err = store.MakeSpaceRepo(dir, m.Key, time.Now().Unix(), store.SpaceRepoRun{Git: func(env []string, args ...string) store.GitResult {
+					return gitrepo.Repo{Dir: dir, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
+				}})
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			made, failed = append(made, m), append(failed, err)
+		})
 	}
-	run := store.SpaceRepoRun{Git: func(env []string, args ...string) store.GitResult {
-		return gitrepo.Repo{Dir: dir, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
-	}}
-	sha, err := store.MakeSpaceRepo(dir, string(key), time.Now().Unix(), run)
-	if err != nil {
+	wg.Wait()
+	if err := errors.Join(failed...); err != nil {
 		t.Fatal(err)
+	}
+	if len(made) == 0 {
+		return
 	}
 	unlock, err := st.ShareSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err := store.ListRepos(st.Cfg.Data, false, store.RepoMade{Key: string(key), How: store.RepoByFormat, Sha: sha}); err != nil {
+	if err := store.ListRepos(st.Cfg.Data, false, made...); err != nil {
 		t.Fatal(err)
 	}
 }

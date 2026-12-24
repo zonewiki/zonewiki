@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -187,7 +188,8 @@ func TestExportSaysWhoDeletesARemovedUsersSpaces(t *testing.T) {
 	}
 }
 
-// transferRunning: a Zonewiki running on the wiki in data.
+// transferRunning: a Zonewiki running on the wiki in data, what has no
+// repository there not made yet.
 func transferRunning(t *testing.T, data string) *wiki.Wiki {
 	t.Helper()
 	wk := wiki.NewWiki()
@@ -203,9 +205,7 @@ func transferRunning(t *testing.T, data string) *wiki.Wiki {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartUnmade(t, wk.Store, s)
 	t.Cleanup(wk.Settle)
 	return wk
 }
@@ -213,7 +213,8 @@ func transferRunning(t *testing.T, data string) *wiki.Wiki {
 // transferChanges: what a running Zonewiki does to the spaces of the
 // wiki transferChangesWiki makes while an export is made of it.
 var transferChanges = map[string]func(t *testing.T, wk *wiki.Wiki) error{
-	"a first write": func(t *testing.T, wk *wiki.Wiki) error {
+	"a space's repository": func(t *testing.T, wk *wiki.Wiki) error {
+		storetest.StartStores(t, wk.Store, wk.Store.Settings())
 		wk.Access.PageStore()
 		text := "# First\n"
 		wikitest.LandTexts(t, wk, "alice", "First", map[string]*string{"empty/first.md": &text})
@@ -227,7 +228,7 @@ var transferChanges = map[string]func(t *testing.T, wk *wiki.Wiki) error{
 	},
 }
 
-// A space that came or was first written in while the copy is made
+// A space that came, or got its repository and a page, while the copy is made
 // makes the export refuse, though its operation is finished and has left
 // nothing open: the archive would hold its
 // file without its pages. The operations are a running Zonewiki's own, between
@@ -308,7 +309,7 @@ func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
 	}
 }
 
-// A space first written in between the export's reading of the stores and
+// A space whose repository is made between the export's reading of the stores and
 // its look at the spaces' list isn't left out: the export refuses.
 func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
@@ -321,7 +322,7 @@ func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
 	if _, err := listedRepos(running, repos); err != nil {
 		t.Errorf("before: %v", err)
 	}
-	if err := transferChanges["a first write"](t, running); err != nil {
+	if err := transferChanges["a space's repository"](t, running); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := listedRepos(running, repos); err == nil || !strings.HasPrefix(err.Error(), "The spaces changed as the export began (empty ") {

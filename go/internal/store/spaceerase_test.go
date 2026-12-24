@@ -24,7 +24,7 @@ func spaceEraseWiki(t *testing.T) (st *Store, outside string) {
 	t.Helper()
 	st = firstWriteStore(t, true)
 	for _, rel := range []string{"dev/p.md", "main/m.md"} {
-		if _, err := firstWriteLand(t, st, rel, "# p\n"); err != nil {
+		if _, err := madeLand(t, st, rel, "# p\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,7 +196,7 @@ func TestSpaceEraseNameStartsFresh(t *testing.T) {
 	mark := st.repos.marks["dev"]
 	st.repos.Unlock()
 	spaceEraseFinish(t, st, spaceEraseWritten(t, st, "dev").ID)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# new\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
 		t.Fatal(err)
 	}
 	st.repos.Lock()
@@ -356,7 +356,7 @@ func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 			must(0, os.Symlink(aside(t, st, "dev"), filepath.Join(st.Cfg.Data, "dev")))
 		}},
 		"link above it": {spaceEraseJournal, func(t *testing.T, st *Store) {
-			must(firstWriteLand(t, st, "~/alice/journal/j.md", "# j\n"))
+			must(madeLand(t, st, "~/alice/journal/j.md", "# j\n"))
 			must(0, os.Symlink(aside(t, st, "~/alice"), filepath.Join(st.Cfg.Data, "~", "alice")))
 		}},
 	} {
@@ -409,7 +409,7 @@ func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
 	for name, history := range map[string]bool{"history": true, "no history": false} {
 		t.Run(name, func(t *testing.T) {
 			st := firstWriteStore(t, history)
-			must(firstWriteLand(t, st, "dev/p.md", "# p\n"))
+			must(madeLand(t, st, "dev/p.md", "# p\n"))
 			si := spaceEraseWritten(t, st, "plans")
 			mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
 			must(0, os.Mkdir(filepath.Dir(mine), 0o700))
@@ -574,7 +574,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 	s := st.Settings().WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), st.Settings().Spaces()))
 	st.PutInEffect(s)()
 	for _, rel := range []string{"~/alice/journal/j.md", "journal/x.md"} {
-		if _, err := firstWriteLand(t, st, rel, "# j\n"); err != nil {
+		if _, err := madeLand(t, st, rel, "# j\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -606,7 +606,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 		}
 	}
 	spaceEraseFinish(t, st, si.ID)
-	if err := spaceIntentLand(t, st, "~/alice/journal/j.md"); err != nil {
+	if _, err := madeLand(t, st, "~/alice/journal/j.md", "# x\n"); err != nil {
 		t.Errorf("after its end: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "dev", "p.md")); errors.Is(err, fs.ErrNotExist) {

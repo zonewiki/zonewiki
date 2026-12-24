@@ -117,9 +117,7 @@ func searchWithUsers(t *testing.T, wk *searchWiki, names ...string) {
 	for _, n := range names {
 		wk.Settings().Users[n] = &people.User{Name: n}
 	}
-	if _, err := wk.Store.StartStores(wk.Settings()); err != nil { // each user's own space
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Settings()) // each user's own space
 }
 
 // searchWithGroups: users as "name" or "name:group,group", and the groups
@@ -141,9 +139,7 @@ func searchWithGroups(t *testing.T, wk *searchWiki, includes map[string][]string
 	if err := wk.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s) // a user's own space, which no space's file makes
 }
 
 // searchNarrowedMain: users in groups every way there is (alice in dev and

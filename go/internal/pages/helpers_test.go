@@ -155,9 +155,7 @@ func configTake(t *testing.T, cn *Pages, text string) string {
 		t.Fatal(err)
 	}
 	cn.StartSettings(s)
-	if _, err := cn.Store.StartStores(s); err != nil { // each user's own store, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, s) // each user's own store, which no space's file makes
 	return path
 }
 
@@ -372,9 +370,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 		storeByHand(t, cn, rel, storeText(text))
 		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 	storeCommitByStore(t, cn, "alice", "The links", paths...)
 	return cn, files
 }
@@ -574,9 +570,7 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	key, _, _ := place.StoreOf(layouttest.Space("garden", "beds.md"))
 	storetest.GitOn(t, cn.Store, storage.StoreKey(key)) // garden's repository made before its page, which then is Save's
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -697,9 +691,7 @@ func moveWiki(t *testing.T) *Pages {
 		layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // the stores the pages by hand made, alice's own
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // the stores the pages by hand made, alice's own
 	return cn
 }
 
@@ -1519,9 +1511,7 @@ func withGroups(t *testing.T, cn *Pages, includes map[string][]string, users ...
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // each user's own store, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // each user's own store, which no space's file makes
 }
 
 func withUsers(t *testing.T, cn *Pages, names ...string) {
@@ -1530,9 +1520,7 @@ func withUsers(t *testing.T, cn *Pages, names ...string) {
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
 	}
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // each user's own store, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // each user's own store, which no space's file makes
 }
 
 // writePages: pages "# P" at these slugs.

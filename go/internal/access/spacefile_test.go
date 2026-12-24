@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/said"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -39,9 +40,7 @@ func spacesWiki(t *testing.T) *Access {
 func writeSpace(t *testing.T, ac *Access, name, text string) {
 	t.Helper()
 	writeSpaceFile(t, ac, name, text)
-	if _, err := ac.StartStores(ac.Settings()); err != nil { // the space's store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings()) // the space's store
 }
 
 // writeSpaceFile: writeSpace without the space's store: the file alone, taken up.

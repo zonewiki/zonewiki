@@ -1234,9 +1234,7 @@ func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // a user's own space, which no space's file makes
 }
 
 // withUsers: the users are these names alone, each an editor, as a
@@ -1248,9 +1246,7 @@ func withUsers(t *testing.T, cn *Tasks, names ...string) {
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 }
 
 // writePages: pages "# P" at these slugs.
@@ -1289,9 +1285,7 @@ func writeSpace(t *testing.T, cn *Tasks, name, text string) {
 	}
 	cn.TakeSpacesNow()
 	if made { // a space's store, read as a start reads it; a change of its file waits as it would
-		if _, err := cn.StartStores(cn.Settings()); err != nil {
-			t.Fatal(err)
-		}
+		storetest.StartStores(t, cn.Store, cn.Settings())
 	}
 }
 
@@ -1717,9 +1711,7 @@ func configTake(t *testing.T, cn *Tasks, text string) string {
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, s)
 	return path
 }
 

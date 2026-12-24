@@ -110,9 +110,7 @@ func withUsers(t *testing.T, cn *Content, names ...string) {
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // each user's own space a store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // each user's own space a store
 }
 
 // withGroups: users as "name" or "name:group,group", and the groups made of
@@ -134,9 +132,7 @@ func withGroups(t *testing.T, cn *Content, includes map[string][]string, users .
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // a user's own space, which no space's file makes
 }
 
 // configContent: a test content with this settings file, Zonewiki started
@@ -168,9 +164,7 @@ func configTake(t *testing.T, cn *Content, text string) string {
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.StartStores(s); err != nil { // its stores read by it
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, s) // its stores read by it
 	return path
 }
 
@@ -305,9 +299,7 @@ func moveWiki(t *testing.T) *Content {
 		"written/", "twin/", "nobody/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // the spaces' folders just made, each its store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // the spaces' folders just made, each its store
 	return cn
 }
 
@@ -346,9 +338,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		storeByHand(t, cn, rel, plaintest.TextPtr("See [["+target+"]].\n"))
 	}
-	if _, err := cn.StartStores(cn.Settings()); err != nil { // a personal space's folder just made, its store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // a personal space's folder just made, its store
 	return files
 }
 

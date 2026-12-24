@@ -27,10 +27,9 @@ import (
 )
 
 // unmadeDoorsPages: nameRefusalPages's wiki in format 4, its stores read
-// from its folders as a start reads them (TakeFolder, StartStores) and
-// made by their first write (the probe's Page in each of its Stores, and
-// main/sub/p), so its listed places are stores a first write makes, as on
-// a server.
+// from its folders as a start reads them (TakeFolder, StartUnmade), the
+// probe's Stores made (MadeAlone) with its Page in each, and main/sub/p;
+// its other listed places are stores not made yet.
 func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -40,7 +39,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 		t.Skip("the stores of format 4 are folders on disk")
 	}
 	pg := testPages(t, nil)
-	storetest.GitOn(t, pg.Store) // main alone, which a start makes: the other places are the first writes' to make
+	storetest.GitOn(t, pg.Store) // main alone, before the places are listed
 	s := pg.Settings()
 	s.Users = map[string]*people.User{}
 	for _, name := range probetest.Users() {
@@ -57,9 +56,8 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 	if err := pg.TakeFolder(pg.Cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pg.StartStores(pg.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartUnmade(t, pg.Store, pg.Settings())
+	storetest.MadeAlone(t, pg.Store, probetest.Stores()...)
 	pg.PageStore() // opened, as the server's first request opens it
 	rels := []string{"main/sub/p.md"}
 	for _, k := range probetest.Stores() {

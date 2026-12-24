@@ -264,9 +264,7 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
 		t.Errorf("before the stores are read again, the new space's list is named to an outsider: %q", got)
 	}
-	if _, err := ac.StartStores(ac.Settings()); err != nil { // frsh's store in the table
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings()) // frsh's store in the table
 	if spaces, err := ac.madeSpaces(); err != nil || !slices.Contains(spaces, "frsh") {
 		t.Fatalf("the made spaces: %v, %v; want frsh among them", spaces, err)
 	}

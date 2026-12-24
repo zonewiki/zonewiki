@@ -74,7 +74,7 @@ func TestLandWritesRefusesOtherStoresNameInTests(t *testing.T) {
 func landHideStore(t *testing.T) *Store {
 	t.Helper()
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	return st

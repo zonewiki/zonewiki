@@ -30,9 +30,7 @@ func joinedSkipsIn(t *testing.T, ac *Access, key string, pages []string, fifo, d
 		mustDo(t, os.MkdirAll(filepath.Dir(file), 0o755))
 		mustDo(t, os.WriteFile(file, []byte("# Page\n"), 0o644))
 	}
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 	if fifo != "" {
 		mustDo(t, syscall.Mkfifo(filepath.Join(dir, filepath.FromSlash(fifo)+".md"), 0o644))
 	}

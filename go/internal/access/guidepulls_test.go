@@ -39,9 +39,7 @@ func guidePullsStores(t *testing.T, ac *Access, key string) {
 	if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, key), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings())
 }
 
 // What the wiki's guide pulls in is read nearest first, so that a file

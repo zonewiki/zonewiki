@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // unmadeNamedAccess: a wiki in format 4 taken and scanned with no store
@@ -18,12 +20,10 @@ func unmadeNamedAccess(t *testing.T) *Access {
 	accessOnDiskOnly(t, "the stores of format 4 are folders on disk")
 	ac := testAccess(t, nil)
 	writeSpace(t, ac, "ops", "title = Ops\n")
-	withUsers(t, ac, "alice", "bob")
+	ac.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}}
 	mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o666))
 	mustDo(t, ac.TakeFolder(ac.Cfg))
-	if _, err := ac.StartStores(ac.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartUnmade(t, ac.Store, ac.Settings())
 	return ac
 }
 

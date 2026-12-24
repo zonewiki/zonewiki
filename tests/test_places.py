@@ -2319,7 +2319,6 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
     list of lab answer as for a space there is none of, list or no list."""
     wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     (wiki / ".zone/spaces/lab").write_text("members = alice:owns\n")
-    make_space_repo(wiki, "lab")
 
     sign_in(client, MAIN_ONLY_CREW, "alice")
     # lab's file is taken up by the running server (it named the wiki first): until then New list… refuses.

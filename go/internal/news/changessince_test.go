@@ -51,9 +51,7 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 
 // newsWithUsers: these users and no groups (the wiki's withUsers).
@@ -64,9 +62,7 @@ func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 	for _, n := range names {
 		s.Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 }
 
 // newsCommitText lands text at the page rel as user with msg, through the

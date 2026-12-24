@@ -35,8 +35,7 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 		case stepScanRead:
 			if reads++; reads == 1 {
 				go func() {
-					_, err := firstWriteLand(t, st, "plans/p.md", "# p\n")
-					landed <- err
+					landed <- st.makeStore("plans", Landing{})
 				}()
 				<-made
 				time.Sleep(100 * time.Millisecond) // one that didn't wait would be on the list now
@@ -54,7 +53,7 @@ func TestAStoreMadeWaitsForAScan(t *testing.T) {
 		t.Errorf("scan: %v", err)
 	}
 	if err := <-landed; err != nil {
-		t.Errorf("the first write to plans: %v", err)
+		t.Errorf("the making of plans: %v", err)
 	}
 	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") || !slices.Contains(keys, "plans") || reads != 1 {
 		t.Errorf("keys %v after %d reads, want plans and not dev after one", keys, reads)

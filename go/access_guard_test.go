@@ -2593,17 +2593,18 @@ var layerMembersToday = map[string][]string{
 		"Store.StoreAsks", "Store.TakeFolder",
 	},
 	"internal/store/storetest": {
-		// A test's wiki turned to what a start makes of it (GitOn), and which store
-		// the tests run on (KeptWhole).
-		"Store.Cfg", "Store.GitSetup", "Store.KeptWhole", "Store.Repositories", "Store.Settings", "Store.ShareSettings", "Store.StartFolder",
-		"Store.StartStores",
+		// A test's wiki turned to what a start makes of it (GitOn, StartStores;
+		// Unmade takes a repository off its list again), and which store the
+		// tests run on (KeptWhole).
+		"Store.Cfg", "Store.GitSetup", "Store.KeepStoresMade", "Store.KeptWhole", "Store.MakeStores", "Store.Repositories", "Store.Settings",
+		"Store.ShareSettings", "Store.StartFolder", "Store.StartStores", "Store.StatePath",
 	},
 	"internal/wiki/wikitest": {
 		// A test's wiki made, started, split, probed and changed under it, as a
 		// start, a hand or a format does. Tests only: PagesByHand and SplitStores
 		// are named nowhere else (namedOnly).
 		"Store.Cfg", "Store.Clock", "Store.ConfigPath", "Store.Land", "Store.PagesByHand", "Store.ReloadMu", "Store.Routed",
-		"Store.Settings", "Store.SplitStores", "Store.StartFolder", "Store.StartSettings", "Store.StartStores", "Store.StatePath", "Store.Steps",
+		"Store.Settings", "Store.SplitStores", "Store.StartFolder", "Store.StartSettings", "Store.StatePath", "Store.Steps",
 		"Store.TakeFolder",
 	},
 }

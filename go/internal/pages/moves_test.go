@@ -231,9 +231,7 @@ func TestAFolderIsMovedToNoFolderOfSeveralSpaces(t *testing.T) {
 	cn := movesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	movesPage(t, cn, layouttest.Private("alice", "journal", "d.md"))
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 	storetest.GitOn(t, cn.Store, "main", "~/alice/home", "~/alice/journal") // a move between spaces needs history
 	movesPage(t, cn, "main/foo/home/a.md")
 	movesPage(t, cn, "main/foo/home/b.md")
@@ -1015,9 +1013,7 @@ func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
 // before storetest.GitOn makes each a repository.
 func movesStoresRead(t *testing.T, cn *Pages) {
 	t.Helper()
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings())
 }
 
 // movesHistoryOn: cn's stores read again (movesStoresRead: pages put by

@@ -69,8 +69,9 @@ func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
 	if !wk.OwnedBy(access.SpacePlace("kitchen"), access.AsUser("bob")) || !wk.Sees(access.SpacePlace("kitchen"), access.AsUser("frank")) {
 		t.Error("its maker owns it, and who it names is in it")
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, layouttest.Space("kitchen"))); err == nil {
-		t.Error("the file is all: the folder comes with the home, at a later visit")
+	_, err = os.Stat(filepath.Join(wk.Cfg.Data, layouttest.Space("kitchen")))
+	if whole := storetest.KeptWhole(); whole && err == nil || !whole && !deleteNewRepository(t, wk, layouttest.Space("kitchen")) {
+		t.Error("the file and its empty repository are all: the home comes at a later visit")
 	}
 	for who, user := range map[string]access.Asker{"viewer": access.AsUser("vera"), "visitor": access.AsUser(store.Visitor), "read-only connection": spacesReadOnly("bob"),
 		"disabled": access.AsUser("carol"), "no user": access.AsUser("stranger")} {
@@ -254,9 +255,7 @@ func TestASpacesNameIsTakenByARepositoryWithNoCommitYet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.StartStores(wk.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Settings())
 	gitInit("garden3")
 	for name, what := range map[string]string{"garden2": "a listed repository", "garden3": "a repository no list names"} {
 		if _, err := wk.MakeSpaceOp(access.AsUser("frank"), name, "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {

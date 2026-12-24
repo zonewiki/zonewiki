@@ -60,7 +60,7 @@ func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st := firstWriteStore(t, history)
 			for _, key := range []string{"dev", "~/alice/journal"} {
-				if _, err := firstWriteLand(t, st, key+"/p.md", "# kept\n"); err != nil {
+				if _, err := madeLand(t, st, key+"/p.md", "# kept\n"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -79,7 +79,7 @@ func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 				t.Fatal(err)
 			}
 			st.rescanStores()
-			if _, err := firstWriteLand(t, st, "dev/new.md", "# New\n"); err != nil {
+			if _, err := madeLand(t, st, "dev/new.md", "# New\n"); err != nil {
 				t.Errorf("a write once it is back: %v", err)
 			}
 		})
@@ -111,7 +111,7 @@ func TestAFirstWriteAsksTheListOfTheRepositories(t *testing.T) {
 // table as it was: a store whose folder went isn't dropped from it.
 func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	err := errors.Join(os.Rename(filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")),
@@ -132,7 +132,7 @@ func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 // its repository.
 func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")); err != nil {
@@ -143,7 +143,7 @@ func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = storeLostRestart(t, st)
-	if _, err := firstWriteLand(t, st, "dev/new.md", "# New\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/new.md", "# New\n"); err != nil {
 		t.Fatal(err)
 	}
 	if log := firstWriteGit(t, st, "dev", "log", "--format=%s"); !strings.Contains(log, "Write dev/new.md") || strings.Contains(log, "Write dev/p.md") {
@@ -202,7 +202,7 @@ func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 		spaceEraseAllGone(t, st, outside)
 		st.SwapGoingNow() // its intent is gone
 		st.rescanStores()
-		if _, err := firstWriteLand(t, st, "dev/p.md", "# new\n"); err != nil {
+		if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
 			t.Errorf("a new space of the name: %v", err)
 		}
 	})
@@ -213,7 +213,7 @@ func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 // a start is stopped as it is by any store it can't judge.
 func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
+	if _, err := madeLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
 	files := filepath.Join(st.Cfg.Data, people.StateDirName, people.SpaceFilesDir, "~alice")
@@ -243,7 +243,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 // store: only what the settings list can be one.
 func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := errors.Join(os.Rename(filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")),

@@ -46,7 +46,8 @@ func listingsSpacedWrite(t *testing.T, ac *Access, rel, text string) {
 
 // Where each space is a store, the places' folders at the top are the stores' (main,
 // dev, attic) as the router lists them: each one's tasks' files folder,
-// its owner, the made spaces among them, attic stray (no space's file);
+// its owner, the made spaces among them, attic stray (no space's file) and
+// old (no one is in it);
 // the main space's pages are main's folder's alone.
 func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	ac := listingsSpacedAccess(t)
@@ -60,7 +61,7 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev"}) {
 		t.Errorf("madeSpaces = %q, %v", got, err)
 	}
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic"}) {
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "old"}) {
 		t.Errorf("StraySpaces = %q, %v", got, err)
 	}
 	if got := ac.mainPagesScope(); !got.Covers("main/page.md") || got.Covers("dev/page.md") || got.Covers("page.md") {
@@ -95,7 +96,7 @@ func TestListingsSpacedUsersStores(t *testing.T) {
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/ghost"}) {
 		t.Errorf("StrayPrivate = %q, %v: a private space's name told without its file", got, err)
 	}
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic"}) {
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "old"}) {
 		t.Errorf("StraySpaces = %q, %v: attic, no space's, left out once the stores are read again", got, err)
 	}
 }
@@ -258,7 +259,7 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	}
 	// The strays are read from the folders on disk, which can be listed:
 	// a file where a store's folder would be lies there, stray.
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev"}) {
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev", "old"}) {
 		t.Errorf("StraySpaces = %q, %v", got, err)
 	}
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/ghost"}) {

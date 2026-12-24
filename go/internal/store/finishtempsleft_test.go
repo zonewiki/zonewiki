@@ -123,7 +123,7 @@ func TestFinishTempsUnjudgedSaysHowTheLineGoesBack(t *testing.T) {
 // place.
 func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 	st := finishTempsStore(t, true)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	lostStoreMust(t, unlistRepo(st.Cfg.Data, reposListOf(t, st)["plans"]))
@@ -223,8 +223,8 @@ func TestFinishTempsUnreadableWithoutMainStops(t *testing.T) {
 }
 
 // A write of the list that fails with the line on it already: the line is
-// taken off again before the temp folder goes, so that the next write makes
-// the store.
+// taken off again before the temp folder goes, so that the store can be
+// made anew.
 func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 	st := finishTempsStore(t, true)
 	failed := false
@@ -235,14 +235,14 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 		}
 		return err
 	})
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "no list") {
+	if err := st.makeStore("plans", Landing{}); err == nil || !strings.Contains(err.Error(), "no list") {
 		t.Errorf("%v, want the list's error", err)
 	}
 	if m, listed := reposListOf(t, st)["plans"]; listed {
 		t.Errorf("listed %+v, nothing in place", m)
 	}
 	firstWriteTmpEmpty(t, st)
-	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 		t.Errorf("the next write: %v", err)
 	}
 }

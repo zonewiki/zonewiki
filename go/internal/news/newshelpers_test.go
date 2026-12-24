@@ -369,8 +369,6 @@ func newsConfigOn(t *testing.T, wk *newsWiki, text string) (*newsWiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		newsSet(t, &people.ReloadEvery, 0)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 	return wk, path
 }

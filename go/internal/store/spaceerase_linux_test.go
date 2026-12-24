@@ -198,7 +198,7 @@ func TestSpaceEraseAsksWhatIsMountedBelow(t *testing.T) {
 // can, it goes.
 func TestSpaceEraseBytesNotDeletable(t *testing.T) {
 	st, outside := spaceEraseWiki(t)
-	if _, err := firstWriteLand(t, st, "dev/sub/q.md", "# q\n"); err != nil {
+	if _, err := madeLand(t, st, "dev/sub/q.md", "# q\n"); err != nil {
 		t.Fatal(err)
 	}
 	si := spaceEraseWritten(t, st, "dev")

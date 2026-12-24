@@ -413,8 +413,6 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     garden(client, wiki)
     sign_in(client, "carol")
     assert make(client, "garden-x", "alice", "The garden").status_code == 303
-    make_space_repo(wiki, layout.space("garden-x"))
-    time.sleep(1.2)         # the repository list is looked at again at most once a second
     sign_in(client, "alice")
     assert until(lambda: "(garden-x)" in page(client))
     write_page(wiki, layout.page(layout.own("alice"), "mine"), "# Mine\n")

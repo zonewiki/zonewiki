@@ -19,7 +19,7 @@ func lostStoreWiki(t *testing.T) (st *Store, pages Pages, dev, away string) {
 	t.Helper()
 	st = firstWriteStore(t, true)
 	for _, rel := range []string{"dev/p.md", "~/alice/journal/p.md"} {
-		if _, err := firstWriteLand(t, st, rel, "# kept\n"); err != nil {
+		if _, err := madeLand(t, st, rel, "# kept\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -280,7 +280,7 @@ func TestAStoreLostToADeletionIsFinishedAfterItsBytes(t *testing.T) {
 		spaceEraseAllGone(t, st, outside)
 		st.SwapGoingNow() // its intent is gone
 		st.rescanStores()
-		if _, err := firstWriteLand(t, st, "dev/p.md", "# new\n"); err != nil {
+		if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
 			t.Errorf("a new space of the name: %v", err)
 		}
 	})

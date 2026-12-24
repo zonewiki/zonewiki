@@ -48,14 +48,11 @@ func finishTempsKilled(t *testing.T, st *Store, step Step, f func() error) {
 	t.Errorf("went past %s: %v", step, err)
 }
 
-// finishTempsCut: the first write of key's store killed at step; the temp
+// finishTempsCut: the making of key's store killed at step; the temp
 // folder it left.
 func finishTempsCut(t *testing.T, st *Store, key string, step Step) string {
 	t.Helper()
-	finishTempsKilled(t, st, step, func() error {
-		_, err := firstWriteLand(t, st, key+"/p.md", "x\n")
-		return err
-	})
+	finishTempsKilled(t, st, step, func() error { return st.makeStore(storage.StoreKey(key), Landing{}) })
 	es, err := os.ReadDir(st.StatePath("tmp"))
 	if err != nil || len(es) != 1 {
 		t.Fatalf(".zone/tmp holds %v (%v), want one temp folder", es, err)
@@ -142,7 +139,7 @@ func TestFinishTempsEachStop(t *testing.T) {
 					if there := err == nil; there != (c.there && !closed) {
 						t.Errorf("in place %v, want %v", there, c.there && !closed)
 					}
-					if _, err := firstWriteLand(t, next, key+"/q.md", "y\n"); (err != nil) != closed {
+					if _, err := madeLand(t, next, key+"/q.md", "y\n"); (err != nil) != closed {
 						t.Errorf("the next write: %v, want refused %v", err, closed)
 					}
 				})
@@ -256,7 +253,7 @@ func TestFinishTempsOwnRepositoryKeepsItsLine(t *testing.T) {
 	if got := reposListOf(t, next)["plans"]; got != want || got.Sha == "" {
 		t.Errorf("listed %+v, want %+v kept", got, want)
 	}
-	if _, err := firstWriteLand(t, next, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, next, "plans/p.md", "x\n"); err != nil {
 		t.Errorf("the next write: %v", err)
 	}
 }
@@ -310,7 +307,7 @@ func TestPutInPlaceRefusesAListedKey(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "is on .zone/repos already") {
+	if err := st.makeStore("plans", Landing{}); err == nil || !strings.Contains(err.Error(), "is on .zone/repos already") {
 		t.Errorf("%v, want refused as listed already", err)
 	}
 	if got := reposListOf(t, st)["plans"]; got != first {
@@ -343,12 +340,12 @@ func TestPutInPlaceListsNothingBesideAFolder(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-		t.Error("landed beside a foreign repository")
+	if err := st.makeStore("plans", Landing{}); err == nil {
+		t.Error("made beside a foreign repository")
 	}
 }
 
-// A rename that fails, in the first write or in the start that finishes a
+// A rename that fails, in a making or in the start that finishes a
 // cut-off one, leaves no line and no temp folder, and the next write
 // makes the store anew.
 func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
@@ -358,12 +355,12 @@ func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
 		}
 		return nil
 	}
-	for _, by := range []string{"write", "start"} {
+	for _, by := range []string{"making", "start"} {
 		st := finishTempsStore(t, true)
-		if by == "write" {
+		if by == "making" {
 			st.Steps = fails
-			if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-				t.Fatal("landed with its rename failed")
+			if err := st.makeStore("plans", Landing{}); err == nil {
+				t.Fatal("made with its rename failed")
 			}
 		} else {
 			finishTempsCut(t, st, "plans", stepListStore)
@@ -377,14 +374,14 @@ func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
 			t.Errorf("%s: listed %+v after the failed rename", by, m)
 		}
 		firstWriteTmpEmpty(t, st)
-		if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
+		if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 			t.Errorf("%s: the next write: %v", by, err)
 		}
 	}
 }
 
 // Where the line can't be taken off either, the temp folder stays, for the
-// next start to finish: in the first write, and in a start, which only
+// next start to finish: in a making, and in a start, which only
 // main/'s stops.
 func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
 	for _, key := range []string{"plans", "main"} {
@@ -393,7 +390,7 @@ func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
 		cut := func() error { return st.StartFolder(st.Settings()) }
 		if key != "main" {
 			st = finishTempsStore(t, true)
-			cut = func() error { _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); return err }
+			cut = func() error { return st.makeStore("plans", Landing{}) }
 		}
 		stuck := func(step Step, _ Landing) error {
 			if step == stepListStore {

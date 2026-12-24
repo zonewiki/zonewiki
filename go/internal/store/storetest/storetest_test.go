@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -84,6 +85,58 @@ func TestGitOnMakesEachStoreAListedRepository(t *testing.T) {
 	if got := storetestFails(t, func(tb testing.TB) { GitOn(tb, st, "spaces") }); !strings.Contains(got, "names no store's folder") {
 		t.Errorf("GitOn with the key spaces: %q, want a failure", got)
 	}
+}
+
+// storetestKeys: the stores of st, each checked to have its repository.
+func storetestKeys(t *testing.T, st *store.Store) []string {
+	t.Helper()
+	repos, err := st.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, r := range repos {
+		HeadSHA(t, st, string(r.Key))
+		keys = append(keys, string(r.Key))
+	}
+	return keys
+}
+
+// StartStores makes the homes the settings list, StartUnmade none;
+// MadeAlone makes those named and no other; Unmade takes one away until
+// the stores are made again, and never one that holds a page.
+func TestStoresAreMadeOrNotAsATestSays(t *testing.T) {
+	st := storetestStore(t)
+	GitOn(t, st)
+	s := st.Settings()
+	s.Users = map[string]*people.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}, "carol": {Name: "carol"}}
+	holds := func(when string, want ...string) {
+		t.Helper()
+		if got := storetestKeys(t, st); !slices.Equal(got, want) {
+			t.Errorf("%s: the stores %q, want %q", when, got, want)
+		}
+	}
+	StartUnmade(t, st, s)
+	GitOn(t, st)
+	holds("unmade", "main")
+	MadeAlone(t, st, "~/alice/home")
+	holds("alice's alone", "main", "~/alice/home")
+	StartStores(t, st, s)
+	holds("made", "main", "~/alice/home", "~/bob/home", "~/carol/home")
+	Unmade(t, st, "~/bob/home", "~/carol/home")
+	holds("two away", "main", "~/alice/home")
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "bob")); !os.IsNotExist(err) {
+		t.Errorf("bob's folder is left: %v", err)
+	}
+	GitOn(t, st)
+	holds("made again", "main", "~/alice/home", "~/bob/home", "~/carol/home")
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "~", "bob", "home", "a.md"), []byte("# A\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if said := storetestFails(t, func(tb testing.TB) { Unmade(tb, st, "~/bob/home") }); !strings.Contains(said, "more than a new repository") {
+		t.Errorf("Unmade of a home with a page: %q", said)
+	}
+	holds("a page there", "main", "~/alice/home", "~/bob/home", "~/carol/home")
 }
 
 // GitIn and HeadSHA fail the test in a folder without a repository of

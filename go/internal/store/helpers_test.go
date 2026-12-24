@@ -86,6 +86,19 @@ func startStore(t testing.TB, pages map[string]string, git bool) *Store {
 	return st
 }
 
+// madeLand: rel written with text by alice (firstWriteLand) in a store
+// that is there: one the settings list and the table lacks is made first,
+// as the server makes it (makeStore; its error where it can't be made).
+func madeLand(t *testing.T, st *Store, rel, text string) (storage.Landed, error) {
+	t.Helper()
+	if key, _, ok := st.StoreOf(rel); ok && !slices.Contains(takeFolderKeys(st), key) {
+		if err := st.makeStore(key, Landing{}); err != nil {
+			return storage.Landed{}, err
+		}
+	}
+	return firstWriteLand(t, st, rel, text)
+}
+
 // mainByHand: a raw store with git whose one store is main/, an empty
 // folder of the test's (its table set by hand: SplitStores): for what the
 // folder's check and git's setup do in a repository's folder.

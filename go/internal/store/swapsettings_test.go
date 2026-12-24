@@ -13,7 +13,7 @@ import (
 // change does (SettingsTaken) is left to rest, run with ReloadMu let go.
 func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
+	if _, err := madeLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
 	with, without := st.Settings(), maps.Clone(st.Settings().Users)

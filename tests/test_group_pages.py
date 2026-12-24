@@ -614,7 +614,6 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     make_space_repo(wiki, layout.own("alice"))
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
-    make_space_repo(wiki, layout.space("product"))
     choices = lambda slug: [v.split("#")[0] for v in re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))]  # noqa: E731
     assert _until(lambda: layout.space("product", "notes/idea") in choices(layout.own("alice", "notes/idea")))
     body = client.get(f"/page/{layout.own('alice', 'notes', 'idea')}", headers=HOST).get_data(as_text=True)
@@ -661,8 +660,6 @@ def test_a_note_is_filed_into_a_groups_folder(client, wiki):
     note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
     folders = lambda: re.findall(r'<option value="([^"]*)"', client.get(f"/page/{note}", headers=HOST).get_data(as_text=True))  # noqa: E731
     assert _until(lambda: "fresh/" in folders())
-    make_space_repo(wiki, layout.space("fresh"))
-    time.sleep(1.2)                     # the server reads the repositories list again within a second
     assert "dev/" in folders() and "spaces/" not in folders() and "ops/" not in folders()
     yes = promote_yes(client, note, folder=layout.space("fresh"), name="standup")
     resp = client.post(f"/promote/{note}", data={"folder": layout.space("fresh"), "name": "standup", "confirmed": yes}, headers=HOST)
@@ -953,7 +950,6 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     menu (a long-lived cookie of at most eight names); the spaces never
     opened follow in their order, and All your spaces stays last."""
     _spaces(wiki, garden="members = alice:writes\n", hiring="members = alice:writes\n")
-    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     hrefs = lambda: [h for h, _ in _switcher(client)[0][1]]  # noqa: E731
     assert hrefs() == ["/groups/dev", "/groups/garden", "/groups/hiring", "/spaces"]
@@ -1032,7 +1028,6 @@ def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
     cookies, and so does signing in (a session that ran out was not signed
     out)."""
     _spaces(wiki, hiring="members = alice:writes\n")
-    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     client.get("/groups/hiring", headers=HOST, follow_redirects=True)
     client.set_cookie("zone-tasks-place", "list:dev/todo")
@@ -1050,7 +1045,6 @@ def test_a_dead_session_clears_what_this_browser_remembers(client, wiki):
     elsewhere, run out, its user removed): the next request with its
     cookie clears both remembered views, not only the next sign-in."""
     _spaces(wiki, hiring="members = alice:writes\n")
-    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     client.get("/groups/hiring", headers=HOST, follow_redirects=True)
     dead = client.get_cookie("session").value

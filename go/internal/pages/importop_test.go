@@ -41,6 +41,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		}
 		return p
 	}
+	dev, err := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Space("dev"))) // its repository alone
+	if err != nil {
+		t.Fatal(err)
+	}
 	full := func(on bool) {
 		s := *cn.Settings()
 		s.StorageMax = 0
@@ -88,7 +92,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != pic {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
-		for _, dir := range []string{"main/fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev")} {
+		if in, err := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Space("dev"))); err != nil || len(in) != len(dev) {
+			t.Errorf("%s: dev holds %v, %v; want it as it was: %v", c.name, in, err, dev)
+		}
+		for _, dir := range []string{"main/fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev", "notes")} {
 			if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}

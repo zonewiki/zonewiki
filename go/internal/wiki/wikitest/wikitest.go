@@ -98,9 +98,7 @@ func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	for _, n := range names {
 		s.Users[n] = &wiki.User{Name: n, Role: people.RoleEditor}
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 }
 
 // RestartedWith: wk's folder with the file name of its .zone as put writes
@@ -115,9 +113,7 @@ func RestartedWith(t testing.TB, wk *wiki.Wiki, name string, put func(path strin
 	if err := wk.Store.TakeFolder(wk.Store.Cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 }
 
 // WithGroups: users as "name" or "name:group,group", and the groups made of
@@ -140,9 +136,7 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 
 // ConfigWiki: a test wiki with this settings file, Zonewiki started on it
@@ -176,9 +170,7 @@ func configWikiOn(t *testing.T, wk *wiki.Wiki, text string) (*wiki.Wiki, string)
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		Set(t, &people.ReloadEvery, 0)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 	return wk, path
 }
 
@@ -196,9 +188,7 @@ func ConfigWikiSpaces(t *testing.T, text string, spaceFiles map[string]string) (
 			t.Fatal(err)
 		}
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings())
 	return wk, path
 }
 

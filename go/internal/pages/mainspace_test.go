@@ -17,6 +17,7 @@ func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	storetest.GitOn(t, cn.Store)
+	storetest.Unmade(t, cn.Store, "~/frank/home") // else he sees that folder
 	p := filepath.Join(cn.Cfg.Data, "~", "alice", "home", "diary.md")
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)

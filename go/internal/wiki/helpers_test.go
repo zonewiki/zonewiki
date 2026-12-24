@@ -33,9 +33,7 @@ func withUsers(t *testing.T, wk *Wiki, names ...string) {
 	for _, n := range names {
 		s.Users[n] = &User{Name: n, Role: people.RoleEditor}
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 }
 
 // withGroups: users as "name" or "name:group,group", and the groups made of
@@ -58,9 +56,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // a user's own space, which no space's file makes
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 
 // configWiki: a test wiki with this settings file, Zonewiki started on it,
@@ -239,8 +235,6 @@ func configWikiOn(t *testing.T, wk *Wiki, text string) (*Wiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		plaintest.Set(t, &people.ReloadEvery, 0)
 	}
-	if _, err := wk.Store.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, s)
 	return wk, path
 }

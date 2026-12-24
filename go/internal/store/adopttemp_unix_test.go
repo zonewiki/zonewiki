@@ -18,7 +18,7 @@ func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 	t.Helper()
 	st := firstWriteStore(t, true)
 	for _, p := range pages {
-		if _, err := firstWriteLand(t, st, "dev/"+p+".md", p+"\n"); err != nil {
+		if _, err := madeLand(t, st, "dev/"+p+".md", p+"\n"); err != nil {
 			t.Fatal(err)
 		}
 	}

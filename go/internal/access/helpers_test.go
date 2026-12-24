@@ -124,9 +124,7 @@ func withUsers(t *testing.T, ac *Access, names ...string) {
 	for _, n := range names {
 		ac.Settings().Users[n] = &people.User{Name: n}
 	}
-	if _, err := ac.StartStores(ac.Settings()); err != nil { // each user's personal store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings()) // each user's personal store
 }
 
 // configAccess: a test wiki with this settings file, Zonewiki started on it,
@@ -159,9 +157,7 @@ func configAccessTake(t *testing.T, ac *Access, text string) string {
 		t.Fatal(err)
 	}
 	ac.StartSettings(s)
-	if _, err := ac.StartStores(s); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, s)
 	return path
 }
 
@@ -184,9 +180,7 @@ func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ..
 	if err := ac.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ac.StartStores(s); err != nil { // each user's and group's store
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, s) // each user's and group's store
 }
 
 func writeTestPage(t *testing.T, ac *Access, rel string) {
@@ -220,9 +214,7 @@ func opsAccess(t *testing.T) *Access {
 	ac.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpaceFile(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	writeTestPage(t, ac, "garden/beds.md")
-	if _, err := ac.StartStores(ac.Settings()); err != nil { // garden's store, its page in it
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, ac.Store, ac.Settings()) // garden's store, its page in it
 	return ac
 }
 

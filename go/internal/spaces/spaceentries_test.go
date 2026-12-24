@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // saveSettings: the settings file with edit made, saved as a command saves
@@ -320,6 +321,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if wk.Settings().Users["member"] != nil || !strings.Contains(log, "member") {
 		t.Errorf("member wasn't removed, or the log doesn't say what is left: %q", log)
 	}
+	storetest.Unmade(t, wk.Store, "~/member/home") // else the home left behind takes the name
 	if b, _ := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, "s")); string(b) != stuck {
 		t.Errorf("s: %q", b)
 	}

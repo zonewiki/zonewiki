@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -170,9 +171,7 @@ func TestASpacesFolderStaysOneOnceTheUsersAreGone(t *testing.T) {
 	withGroups(t, cn, nil, "alice:dev")
 	storeByHand(t, cn, layouttest.Space("dev", "docs/plan.md"), storeText("# Plan\n"))
 	storeByHand(t, cn, "main/notes/a.md", storeText("# A\n"))
-	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // dev's store, its folder made by hand
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, cn.Store, cn.Settings()) // dev's store, its folder made by hand
 	offered := func(user string) (paths []string) {
 		for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser(user)}) {
 			paths = append(paths, c.Path)

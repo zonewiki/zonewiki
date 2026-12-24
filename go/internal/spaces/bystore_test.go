@@ -67,11 +67,19 @@ func spacesByHandRepo(t *testing.T, wk *spacesTestWiki, rel string) {
 }
 
 // spaceFileAlone: the space name's file is text, written past Zonewiki
-// and taken up, its store not made: a space made and never written to
-// yet, or, where its store is there, its file changed alone
+// and taken up, its store not made (storetest.Unmade), or, where its store is there, its file changed alone
 // (spacesWriteSpace makes the store's repository too).
 func spaceFileAlone(t *testing.T, wk *spacesTestWiki, name, text string) {
 	t.Helper()
+	key := name // a private space's file, "~alice/barn", is the store "~/alice/barn"
+	if rest, private := strings.CutPrefix(name, "~"); private {
+		key = "~/" + rest
+	}
+	there := func() bool {
+		_, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key)))
+		return err == nil
+	}
+	was := there()
 	p := wk.StatePath(people.SpaceFilesDir, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
@@ -80,6 +88,9 @@ func spaceFileAlone(t *testing.T, wk *spacesTestWiki, name, text string) {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
+	if !was && there() {
+		storetest.Unmade(t, wk.Store, key)
+	}
 }
 
 // privateFileGone: the file of alice's private space name taken away and

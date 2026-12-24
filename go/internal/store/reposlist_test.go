@@ -102,8 +102,8 @@ func TestReposListOpensOnlyListed(t *testing.T) {
 	}
 }
 
-// A ~/u/home/.git put there before the user's first write is no key; the
-// write is refused by the adopt command, nothing is run there (no hook,
+// A ~/u/home/.git put there before the user's repository is made is no
+// key; a write there is refused, the making by the adopt command, nothing is run there (no hook,
 // no fsmonitor, no commit) and the list stays without it.
 func TestReposUnlistedGitIsNoKey(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true)
@@ -115,7 +115,10 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 	if slices.Contains(takeFolderKeys(st), "~/alice/home") {
 		t.Fatal("~/alice/home a key")
 	}
-	_, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n")
+	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "x\n"); err == nil {
+		t.Error("a write landed in it")
+	}
+	err := st.makeStore("~/alice/home", Landing{})
 	if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt THAT-FOLDER ~/alice/home") {
 		t.Errorf("err %v, want refused by the adopt command", err)
 	}
@@ -186,7 +189,7 @@ func TestReposChangeRefreshesKeys(t *testing.T) {
 // first commit), and a new wiki's start puts main's there (start).
 func TestFirstWriteListsRepo(t *testing.T) {
 	st := firstWriteStore(t, true)
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	first := firstWriteGit(t, st, "plans", "rev-list", "--max-parents=0", "HEAD")
@@ -205,9 +208,9 @@ func TestFirstWriteListsRepo(t *testing.T) {
 	}
 }
 
-// A first write whose repository isn't put in place (a folder came
+// A store whose repository isn't put in place (a folder came
 // meanwhile) leaves no line on the list.
-func TestReposFirstWriteNotPlacedUnlisted(t *testing.T) {
+func TestReposNotPlacedUnlisted(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -215,8 +218,8 @@ func TestReposFirstWriteNotPlacedUnlisted(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-		t.Fatal("landed over a folder come meanwhile")
+	if err := st.makeStore("plans", Landing{}); err == nil {
+		t.Fatal("made over a folder come meanwhile")
 	}
 	if _, listed := reposListOf(t, st)["plans"]; listed {
 		t.Error("plans left on the list")
@@ -315,7 +318,7 @@ func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
 	}
 	if asked != 2 {
@@ -326,9 +329,9 @@ func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 	}
 }
 
-// A first write whose line can't be written (the list is a folder for a
-// moment) puts nothing in place and leaves no temp folder; the next one
-// lands.
+// A store whose line can't be written (the list is a folder for a moment)
+// isn't put in place and leaves no temp folder; made again after, it
+// takes a write.
 func TestReposListingFailedPlacesNothing(t *testing.T) {
 	st := firstWriteStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
@@ -337,8 +340,8 @@ func TestReposListingFailedPlacesNothing(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
-		t.Fatal("the first write landed with its listing failed")
+	if err := st.makeStore("plans", Landing{}); err == nil {
+		t.Fatal("made with its listing failed")
 	}
 	st.Steps = nil
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
@@ -346,7 +349,7 @@ func TestReposListingFailedPlacesNothing(t *testing.T) {
 	}
 	firstWriteTmpEmpty(t, st)
 	finishTempsListBack(t, st)
-	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
+	if _, err := madeLand(t, st, "plans/q.md", "y\n"); err != nil {
 		t.Fatalf("the next write: %v", err)
 	}
 }
@@ -377,7 +380,7 @@ func TestReposFirstWriteLongKey(t *testing.T) {
 	}
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	key := "~/" + user + "/journal"
-	if _, err := firstWriteLand(t, st, key+"/p.md", "x\n"); err != nil {
+	if _, err := madeLand(t, st, key+"/p.md", "x\n"); err != nil {
 		t.Fatalf("the first write of a %d-byte key: %v", len(key), err)
 	}
 	if got := reposListOf(t, st)[key]; got.How != repoByWrite {

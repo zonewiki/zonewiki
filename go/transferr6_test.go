@@ -35,9 +35,7 @@ func transferR6Wiki(t *testing.T) *wiki.Wiki {
 func transferR6Dev(t *testing.T, wk *wiki.Wiki) {
 	t.Helper()
 	transferSpacesWrite(t, wk.Store.Cfg.Data, map[string]string{people.SpaceFileName("dev"): "title = Dev\n"})
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.StartStores(t, wk.Store, wk.Store.Settings())
 }
 
 // transferReposListed: keys on the list of the repositories Zonewiki
