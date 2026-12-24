@@ -9,6 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
+import { toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').News} News */
@@ -135,18 +136,8 @@ function dismissUndo() {
 function showUndo(msg, undoFn) {
   dismissUndo();
   st.pendingUndo = undoFn;
-  const el = document.createElement('div');
-  el.className = 'raw-toast task-undo-toast';
-  const span = document.createElement('span');
-  span.textContent = msg;
-  const btn = document.createElement('button');
-  btn.className = 'btn task-undo-btn';
-  btn.textContent = 'Undo';
-  btn.addEventListener('click', () => { const fn = st.pendingUndo; dismissUndo(); fn?.(); });
-  el.appendChild(span);
-  el.appendChild(btn);
-  placeToast(el);
-  undoToastEl = el;
+  undoToastEl = toast(msg, triggerUndo);
+  placeToast(undoToastEl);
   undoTimer = setTimeout(dismissUndo, 6000);
 }
 

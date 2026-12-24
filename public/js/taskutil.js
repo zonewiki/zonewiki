@@ -10,6 +10,7 @@ import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sharingOn } from './actions.js';
+import { toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -49,9 +50,7 @@ export function placeToast(el) {
 
 // Plain auto-dismissing toast (no undo button) — for server-rejected writes.
 export function showNotice(msg) {
-  const el = document.createElement('div');
-  el.className = 'raw-toast task-undo-toast';
-  el.textContent = msg;
+  const el = toast(msg);
   placeToast(el);
   setTimeout(() => el.remove(), 4000);
 }

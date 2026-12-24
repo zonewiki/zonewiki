@@ -229,10 +229,9 @@ export async function copyText(text) {
   return ok;
 }
 
-// A short message at the bottom with an optional Undo; one at a time.
-let toastEl = null;
-export function showToast(msg, undo, label = 'Undo') {
-  toastEl?.remove();
+// A short message at the bottom, not yet in the page, with a button (label)
+// that takes it away and runs `undo`, where given.
+export function toast(msg, undo, label = 'Undo') {
   const el = document.createElement('div');
   el.className = 'raw-toast task-undo-toast';
   const span = document.createElement('span');
@@ -245,8 +244,15 @@ export function showToast(msg, undo, label = 'Undo') {
     btn.addEventListener('click', () => { el.remove(); undo(); });
     el.appendChild(btn);
   }
+  return el;
+}
+
+// A toast of the page's own, outside its dialogs; one at a time.
+let toastEl = null;
+export function showToast(msg, undo, label) {
+  toastEl?.remove();
+  const el = toastEl = toast(msg, undo, label);
   document.body.appendChild(el);
-  toastEl = el;
   setTimeout(() => el.remove(), 6000);
 }
 
