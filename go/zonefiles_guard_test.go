@@ -266,16 +266,6 @@ var zoneFileElsewhere = map[string]struct {
 	why string
 }{
 	"internal/adopt/checks.go checker.mount":             {1, "the wiki's temp folders looked at for their mount, from a package that holds no Store"},
-	"format.go formatRun.checkOlderStep":                 {1, "0.8's journal (spaces-move.json, wiki's) looked for in a stopped wiki, which the format refuses as the start does (cutOffMove), no Wiki made"},
-	"format.go formatRun.checkAside":                     {1, "gitstore's .zone/aside looked at in a stopped wiki for kept-<n>, as the start's sweep (sweepAsides)"},
-	"format.go formatRun.checkDevice":                    {1, ".zone itself, whether on the root's mount: no file of it"},
-	"formatstage.go formatRun.stageDir":                  {1, "the format's own stage (.zone/format-stage), on a stopped wiki with no Wiki made"},
-	"formatstage.go formatRun.journalPath":               {1, "the format's own journal (format-journal.json), as store.ReadFormatProgress reads it"},
-	"formatswitch.go formatRun.zonePath":                 {1, "the format's switch on a stopped wiki, no Wiki made: the old .zone listed, its entries moved to the archive, the staged ones into it"},
-	"formatstage.go formatRun.stage":                     {1, "the old .zone handed whole to reformat.State, which carries its files into the stage"},
-	"formatstage.go formatRun.walkKeptState":             {1, "the old .zone's files the format keeps, walked to copy them into the stage and to size them for the disk check"},
-	"formatstage.go formatRun.dropEmptied":               {1, "the old .zone's folder beside each one the stage left empty, which stays where it was empty too"},
-	"format.go formatRun.checkSpaceFiles":                {1, "the spaces' files (people's) listed in a stopped wiki, each a file, before the settings read them (SettingsIn), no Wiki made"},
 	"commands.go openConfig":                             {1, "the settings file read by a command (user, space) as the store's format, people.ReadConfigFile"},
 	"eval.go evalNewQueries":                             {1, "the eval command's input, the query log search writes: a command's own file"},
 	"internal/pages/cuttemps.go sweepAsides":             {1, "the start's sweep of what a stopped landing left in gitstore's .zone/aside, by its age"},

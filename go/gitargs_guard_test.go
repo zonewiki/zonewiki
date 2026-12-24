@@ -282,21 +282,13 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	"internal/people/users.go EchoOff":     1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":           1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":      3, // the copy's files checked out apart from the clone, once its attributes are written
-	"transfercut.go exportRun.catchUp":     3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
-	"transfercut.go lastCommit":            1, // export: HEAD of a repository and of its copy, held against each other
-	"transfer.go importRun.fetchHistory":   1,
-	"transfer.go importRun.fetchRepo":      1,
-	"transfer.go notInGit":                 1,
-	"formatstill.go formatRun.uncommitted": 1, // the format's stage (P1-P5): the old repo's leftovers, asked before they are committed and again before the switch; its head listed; each space's repo made and verified (transferGit)
-	"formatstage.go formatRun.oldHead":     1,
-	"formatstage.go formatRun.commitLeft":  1, // P1's add and commit, let finish (no stop context): never killed in the live repo
-	"formatstage.go formatRun.git":         1,
-	"formatstage.go formatRun.headFiles":   1,
-	"formatstage.go formatRun.stageRepos":  1,
-	"formatstage.go formatRun.verify":      1,
-	"format.go formatOS":                   1, // the format's checks of a stopped wiki before it writes: its git dir, status and files (transferGit)
-	"transfer.go transferGit":              1,
+	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":    3, // the copy's files checked out apart from the clone, once its attributes are written
+	"transfercut.go exportRun.catchUp":   3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
+	"transfercut.go lastCommit":          1, // export: HEAD of a repository and of its copy, held against each other
+	"transfer.go importRun.fetchHistory": 1,
+	"transfer.go importRun.fetchRepo":    1,
+	"transfer.go notInGit":               1,
+	"transfer.go transferGit":            1,
 }

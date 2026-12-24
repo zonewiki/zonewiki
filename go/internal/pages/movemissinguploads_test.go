@@ -79,7 +79,7 @@ func TestAMovedPagesUploadLinksBesideASpacedOneMoveEachAlone(t *testing.T) {
 		}
 	}
 	var files []string
-	for _, r := range UploadRefs("[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)", "", nil) {
+	for _, r := range uploadRefs("[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)", "", uploadsThere{exists: nil}) {
 		files = append(files, r.Folder+"|"+r.File)
 	}
 	if !slices.Equal(files, []string{"|c d.pdf"}) {
@@ -97,7 +97,7 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 	t.Parallel()
 	exists := func(t string) bool { return t == "/_assets/Scan [2] copy.pdf" }
 	var files []string
-	for _, r := range UploadRefs("[a](/_assets/Scan [2] copy.pdf)", "", exists) {
+	for _, r := range uploadRefs("[a](/_assets/Scan [2] copy.pdf)", "", uploadsThere{exists: exists}) {
 		files = append(files, r.Folder+"|"+r.File)
 	}
 	if !slices.Equal(files, []string{"|Scan [2] copy.pdf"}) {

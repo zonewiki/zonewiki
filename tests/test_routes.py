@@ -3096,16 +3096,18 @@ class TestUsage:
         assert not re.search(r"^ +-[a-z]", out, re.M)   # flags shown with two dashes
         assert "(check, set, unset)" in out and "passwd, token)" not in out.split("config COMMAND")[1].splitlines()[0]
 
-    @pytest.mark.parametrize("args", [["upgrade", "--dry-run"], ["frobnicate"], ["--addr", "127.0.0.1:0", "frobnicate"]])
+    @pytest.mark.parametrize("args", [["upgrade", "--dry-run"], ["format", "--dry-run"], ["frobnicate"], ["--addr", "127.0.0.1:0", "frobnicate"]])
     def test_an_unknown_command_is_refused_and_starts_nothing(self, tmp_path, args):
-        """A word that names no command (upgrade, gone with 0.8, or a typo)
-        is refused with a pointer to --help: nothing starts, nothing is written."""
+        """A word that names no command (upgrade, gone with 0.8, format, gone
+        with 0.9, each told so, or a typo) is refused with a pointer to
+        --help: nothing starts, nothing is written."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         env["ZONE_DATA"] = str(tmp_path)
         r = subprocess.run([str(binary()), *args], env=env, capture_output=True, text=True, timeout=10)
         word = [a for a in args if not a.startswith("-") and ":" not in a][0]
         assert r.returncode != 0 and word in r.stderr and "zonewiki --help" in r.stderr, r.stderr
         assert ("there is no upgrade" in r.stderr) == (word == "upgrade"), r.stderr
+        assert ("format was Zonewiki 0.9's" in r.stderr) == (word == "format"), r.stderr
         assert not list(tmp_path.iterdir())
 
     def test_a_command_after_a_flag_is_told_to_go_first(self, tmp_path):

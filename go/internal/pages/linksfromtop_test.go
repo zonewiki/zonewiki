@@ -3,7 +3,7 @@ package pages
 import "testing"
 
 // TestLinksFromTopCounts: LinksFromTop counts the links whose target is
-// written from the top ("/"-led), each where WalkFormatLinks finds a
+// written from the top ("/"-led), each where walkLinks finds a
 // link (a wikilink's page part trimmed; a markdown link's, an image's
 // and a raw HTML link's destination), and not one in code, an escaped
 // wikilink, a bare or relative one, nor a "//" or scheme URL.

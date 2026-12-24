@@ -1,17 +1,14 @@
 package access
 
-// The spaces the settings keep (SpacesKept), the spaces' files they
-// couldn't read (SpaceFilesUnread), and LockSpaceFile where the space's
-// folder can't be made.
+// The settings of a wiki's folder with its spaces' files, and
+// LockSpaceFile where the space's folder can't be made.
 
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
 
@@ -40,27 +37,6 @@ func spacesKeptSettings(t *testing.T, spaceFiles map[string]string) *people.Sett
 		t.Fatal(err)
 	}
 	return s
-}
-
-// The main space, each user's, each made space with a file (one that
-// can't be read too), each private space: A–Z within each; of the
-// files, the one that can't be read named. None for no settings.
-func TestSpacesKeptNamesEachSpaceTheSettingsKeep(t *testing.T) {
-	t.Parallel()
-	s := spacesKeptSettings(t, map[string]string{"ops": "members = alice:owns\n", "dev": "nonsense = 1\n",
-		"~alice/journal": "title = Journal\n", "~bob/scrap": "title = Scrap\n"})
-	want := []place.Place{place.Everyone(), {Kind: place.OfUser, Name: "alice"}, {Kind: place.OfUser, Name: "bob"},
-		SpacePlace("dev"), SpacePlace("ops"),
-		{Kind: place.OfUser, Name: "alice", Space: "journal"}, {Kind: place.OfUser, Name: "bob", Space: "scrap"}}
-	if got := SpacesKept(s); !slices.Equal(got, want) {
-		t.Errorf("SpacesKept:\n got %+v\nwant %+v", got, want)
-	}
-	if got := SpaceFilesUnread(s); !slices.Equal(got, []string{".zone/spaces/dev"}) {
-		t.Errorf("SpaceFilesUnread %q, want .zone/spaces/dev", got)
-	}
-	if SpacesKept(nil) != nil || SpaceFilesUnread(nil) != nil {
-		t.Error("no settings: spaces kept or files unread named")
-	}
 }
 
 // Where the space's folder can't be made, LockSpaceFile says so and lets

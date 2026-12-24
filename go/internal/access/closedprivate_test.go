@@ -224,18 +224,13 @@ func TestAClosedPrivateSpacesListNamesHideNoMessageOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// A closed private space is among the spaces kept, its pages, once filed in
-// its folder, no one's (that the format files them there, never in its
-// user's home: internal/reformat's TestOldPlaceOfAClosedOrUnreadablePrivateSpace).
-func TestTheFormatKeepsAClosedPrivateSpaceApart(t *testing.T) {
+// A closed private space's pages in its folder are no one's, never its
+// user's home's.
+func TestAClosedPrivateSpacesPagesAreNoOnes(t *testing.T) {
 	t.Parallel()
 	s := spacesKeptSettings(t, map[string]string{"~alice/journal": "title = J\nended = yes\n"})
-	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
-	if !slices.Contains(SpacesKept(s), journal) {
-		t.Errorf("not among the spaces kept: %+v", SpacesKept(s))
-	}
-	if got := SettingsPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
-		t.Errorf("once filed it is of %+v", got)
+	if got := settingsPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
+		t.Errorf("it is of %+v", got)
 	}
 }
 

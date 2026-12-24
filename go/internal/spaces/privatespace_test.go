@@ -5,7 +5,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -38,7 +37,7 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 
 // An upload of a private space is addressed by its user's name and its
 // own (UploadURL), and every reader of a link to one knows it by that
-// address: a page's links (uploadRefs, a space with a name or none), an
+// address: a page's links (pages' TestUploadRefsKnowAPrivateSpaces), an
 // assistant's read_file and the route (Access.UploadAt), a link written
 // with spaces (SpacedUploadRE). A made space has no folder in its name.
 func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
@@ -51,10 +50,6 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	url := pagefiles.UploadURL(p, "a b.png")
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
-	}
-	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/dev/x/_assets/c.png)", "", nil)
-	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
-		t.Errorf("uploadRefs %+v", refs)
 	}
 	for _, addr := range []string{"/spaces/~alice/journal/_assets/a.png", "/uploads/~alice/journal/a.png"} {
 		if got, file, ok := wk.Access.UploadAt(addr); !ok || got != p || file != "a.png" {

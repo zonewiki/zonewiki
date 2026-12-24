@@ -125,11 +125,6 @@ var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEnt
 // never changed.
 var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), personalSpaceName}
 
-// ReservedPrivateSpaceNames: the names a private space may have today
-// (PrivateSpaceName) but not once each space is its own store: the folder is
-// the personal space's (PrivateSpaceFolder): home. Read, never changed.
-var ReservedPrivateSpaceNames = []string{personalSpaceName}
-
 // SpaceOfPast: the space p's history belongs to (OnePast): the main
 // space's for the wiki's guide, p's own for any other.
 func (p Place) SpaceOfPast() Place {
@@ -423,18 +418,6 @@ func UploadPath(target string) (folder, rest string, addr, ok bool) {
 		folder = SpacesDir + "/" + at.Space // the address's form (spaceAddress)
 	}
 	return folder, target[strings.LastIndex(p, "/")+1:], true, true
-}
-
-// UploadSpaceName: the name of the space an upload's folder as UploadPath
-// gives it names, as an address writes it ("spaces/dev": "dev",
-// "spaces/~alice/journal": "~alice/journal"); "" for the main space's
-// ("") and a folder UploadPath gives none of.
-func UploadSpaceName(folder string) string {
-	name, _ := strings.CutPrefix(folder, SpacesDir+"/")
-	if name == folder {
-		return ""
-	}
-	return name
 }
 
 // uploadIn: UploadIn over the globs uploads are kept in.

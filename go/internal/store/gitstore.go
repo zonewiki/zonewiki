@@ -179,7 +179,7 @@ func (r *repo) spacesReposError() error {
 			"be told, and no repository is made at its root: make it readable", at, data, err)
 	case at != "":
 		return fmt.Errorf("%s in %s is a store of a wiki kept in a repository per space, though %s doesn't say %d: no "+
-			"repository is made at the root over the spaces' own. If the wiki was formatted, write %d into %s; else "+
+			"repository is made at the root over the spaces' own. If the wiki was changed to that format, write %d into %s; else "+
 			"move %s out of the wiki's folder", at, data, FormatFileName, ReposFormat, ReposFormat, FormatFileName, at)
 	}
 	return nil
@@ -391,14 +391,11 @@ func (r *repo) folderError() error {
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
-func (r *repo) ownerError() error { return FolderOwnerError(r.dir()) }
+func (r *repo) ownerError() error { return folderOwnerError(r.dir()) }
 
-// FolderOwnerError: OwnerError of the folder data, no Store asked: the
-// folder, its .git, and the repository a .git file names. The format
-// (go/format.go) asks it of a stopped wiki's folder; a path that can't be
-// read is left, as for the start, to the checks after it, which the
-// format makes fail closed.
-func FolderOwnerError(data string) error {
+// folderOwnerError: OwnerError of the folder data: the folder, its .git,
+// and the repository a .git file names.
+func folderOwnerError(data string) error {
 	git := filepath.Join(data, ".git")
 	paths := []string{data, git}
 	if b, err := os.ReadFile(git); err == nil { // a .git file, not a folder

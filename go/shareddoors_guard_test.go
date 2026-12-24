@@ -72,10 +72,9 @@ var sharedNotForDoors = []string{
 // format re-keys the watch files, Updates' mark read and the asks in
 // them among (reformat's watch.go).
 var sharedForLayers = map[string][]string{
-	"internal/content":  {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
-	"internal/news":     {"MarkReadUndo", "OwnChange"},
-	"internal/reformat": {"MarkReadUndo", "SpaceAsk"},
-	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "RetryWait", "SameUploadBytes", "TheirPlace"},
+	"internal/content": {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
+	"internal/news":    {"MarkReadUndo", "OwnChange"},
+	"internal/pages":   {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "RetryWait", "SameUploadBytes", "TheirPlace"},
 	"internal/spaces": {
 		"MsgPeopleCount", "SpaceAsk"},
 	"internal/tasks": {"Shared", "ErrTasksMadeInPart", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",

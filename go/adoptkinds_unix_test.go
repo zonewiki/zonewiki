@@ -114,7 +114,7 @@ func TestAdoptSecondOfKeyRefused(t *testing.T) {
 	adoptKindsAdopt(t, getenv, "SRC", "dev", "+alice:owns")
 	list, file := adoptKindsRead(t, dir, ".zone/repos"), adoptKindsRead(t, dir, ".zone/spaces/dev")
 	code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+bob:owns")
-	if code != formatExitRefused || !strings.Contains(strings.Join(adoptFrameRefused(errs), " "), "taken") {
+	if code != adoptExitRefused || !strings.Contains(strings.Join(adoptFrameRefused(errs), " "), "taken") {
 		t.Errorf("the second adopt: %d %s, want refused as taken", code, errs)
 	}
 	if adoptKindsRead(t, dir, ".zone/repos") != list || adoptKindsRead(t, dir, ".zone/spaces/dev") != file {

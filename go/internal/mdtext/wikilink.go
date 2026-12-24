@@ -33,7 +33,7 @@ func (l Wikilink) String() string {
 
 // TaskEmbed: a wikilink's page part (trimmed) is a task's embed, not a
 // page's name: [[task:…]], [[tasks: …]], in any case. A walk that
-// re-points page links leaves it (a move's, the format step's).
+// re-points page links leaves it (a move's).
 func TaskEmbed(page string) bool {
 	lower := strings.ToLower(page)
 	return strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:")

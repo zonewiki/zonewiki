@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"zonewiki/internal/reformat"
 )
 
 // adoptCommit: the commit id the test folders' branch says.
@@ -117,7 +115,7 @@ func adoptPermsHold(t *testing.T) {
 }
 
 // adoptWords: the words of refused, A-Z, once each.
-func adoptWords(refused reformat.Refused) []string {
+func adoptWords(refused Refused) []string {
 	var words []string
 	for _, r := range refused {
 		words = append(words, r.Word)
@@ -516,7 +514,7 @@ func TestAdoptUnsupportedSystemRefuses(t *testing.T) {
 		set()
 		f := newAdoptFolder(t)
 		_, refused := Check(f.root, "dev", f.dir)
-		if len(refused) != 1 || refused[0] != (reformat.Refusal{Word: word, Text: unsupported}) {
+		if len(refused) != 1 || refused[0] != (Refusal{Word: word, Text: unsupported}) {
 			t.Errorf("refused %v, want %s: %s alone", refused, word, unsupported)
 		}
 	}

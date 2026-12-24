@@ -129,8 +129,6 @@ var layers = []layerRow{
 	{dir: "internal/spaces", level: 19, not: []string{"internal/search"}},
 
 	// A stopped wiki's: the commands hand them its folder, and they ask no one.
-	{dir: "internal/reformat", level: 20, by: []string{".", "internal/adopt"}, not: []string{"internal/content", "internal/news", "internal/search"},
-		testsToo: []string{"internal/wiki/wikitest"}}, // a running wiki its plan is checked against
 	{dir: "internal/adopt", level: 21, by: []string{"."},
 		not: []string{"internal/access", "internal/content", "internal/history", "internal/news", "internal/pages", "internal/search", "internal/shared", "internal/spaces", "internal/tasks"}},
 

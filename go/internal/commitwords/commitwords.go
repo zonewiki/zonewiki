@@ -362,14 +362,11 @@ var (
 	FoldersMoved        = commitWords("Move the users' and the groups' folders into spaces/")
 	FoldersRepointed    = commitWords("Re-point links, list names and pins to the folders in spaces/")
 	SavedBeforeMove     = commitWords("Save %s files before moving the folders into spaces/", aCount)
-	// SavedBeforeFormat: the format's commit of what was left uncommitted
-	// in the one repository (P1), so that its head holds every file the
-	// stage lays out; SpaceHistoryStarted: each space's repository's first
-	// commit that the format makes (design-6c 5), its space's key in a
+	// SpaceHistoryStarted: the first commit of each space's repository that
+	// Zonewiki makes, its space's key in a
 	// trailer (history.SpaceTrailerKey), so that no two repos share a sha;
 	// SpaceAdopted: Zonewiki's commit on the history of a folder zonewiki
 	// space adopt makes a space (design-8 A6), its key in the same trailer.
-	SavedBeforeFormat   = commitWords("Save %s files before the format into one repository per space", aCount)
 	SpaceHistoryStarted = commitWords("Start this space's history")
 	SpaceAdopted        = commitWords("Adopt this folder as a space")
 )
@@ -390,7 +387,7 @@ var saidWordings = []Word{
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
 	PagesReplaced, ExamplesAdded, FormatNoted, MineTabsGiven,
-	FoldersMoved, FoldersRepointed, SavedBeforeMove, SavedBeforeFormat, SpaceHistoryStarted, SpaceAdopted,
+	FoldersMoved, FoldersRepointed, SavedBeforeMove, SpaceHistoryStarted, SpaceAdopted,
 }
 
 // StartsLike: subject starts with w's words before its first slot: a

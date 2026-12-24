@@ -52,7 +52,7 @@ type InitAsk func(question string) (yes, asked bool)
 // made and listed (nothing to do; with the format file lost, the file
 // written: initFormatLost). A refusal,
 // never a guess: an import that didn't finish, the other store's wiki or
-// a format cut off (TakeFolder's first checks), a .git at the top or at any depth of
+// a change of format cut off (TakeFolder's first checks), a .git at the top or at any depth of
 // an entry to move, an older wiki's folders, an entry main/ holds
 // already (asked again right at each move: nothing is moved over),
 // main/ not a folder, or a main/.git not on .zone/repos (--init lists
@@ -98,7 +98,7 @@ func (st *Store) initFormatLost(top []string) error {
 		return fmt.Errorf("%s holds %s at its top beside main/'s history, which Zonewiki made: move them into "+
 			"main/ or out of the folder, then start again with --init, which finishes the wiki", st.Cfg.Data, strings.Join(top, ", "))
 	}
-	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+	if err := WriteFormatIn(st.Cfg.Data); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
 	return nil
@@ -111,7 +111,7 @@ func (st *Store) initFormatLost(top []string) error {
 // An error where the file can't be read, and where TakeFolder
 // refuses the folder before its format (UnfinishedImport, first:
 // .zone-import/ is no file to move into main/; OtherStoreError,
-// FormatCutOffIn, AdoptCutOffIn): never a wiki of files.
+// formatUnfinishedIn, AdoptCutOffIn): never a wiki of files.
 func (st *Store) initSkipped() (bool, error) {
 	if !st.Cfg.Init || openStore != nil {
 		return true, nil
@@ -122,13 +122,13 @@ func (st *Store) initSkipped() (bool, error) {
 	if err := st.OtherStoreError(); err != nil {
 		return true, err
 	}
-	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
+	if _, err := formatUnfinishedIn(st.Cfg.Data); err != nil {
 		return true, err
 	}
 	if err := AdoptCutOffIn(st.Cfg.Data); err != nil {
 		return true, err
 	}
-	switch said, err := readFormatIn(st.Cfg.Data, false); {
+	switch said, err := readFormatIn(st.Cfg.Data); {
 	case err != nil:
 		return true, fmt.Errorf("%s can't be read (%v), to see whether the folder is a wiki already", FormatFileName, err)
 	case said.unnamed:
@@ -140,7 +140,7 @@ func (st *Store) initSkipped() (bool, error) {
 }
 
 // initTop: the entries at the folder's top InitFolder moves into main/
-// (all but .zone, the guard beside it (WriteFormatGuard) and main), A–Z, a folder's name ending in "/"; refused
+// (all but .zone, the guard beside it (writeFormatGuard) and main), A–Z, a folder's name ending in "/"; refused
 // where the top can't be listed, or holds an older wiki's folders (the
 // users', groups' and spaces' pages: moved, main's members would read
 // them), a space's folder (initSpaceIn), a .git, or a folder with a .git

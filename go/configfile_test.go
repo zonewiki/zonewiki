@@ -646,8 +646,7 @@ func TestUserLinks(t *testing.T) {
 
 // A removal ends the user's open link (and connections) under the same
 // settings lock as the note of their name, before the settings are
-// saved: a save that then fails, or a format that takes the lock between
-// the save and a later take, leaves no link of theirs open. Seen here by
+// saved: a save that then fails leaves no link of theirs open. Seen here by
 // a save that is refused (the last admin removed).
 func TestUserRemoveEndsLinkBeforeTheSave(t *testing.T) {
 	wk := wiki.NewWiki()

@@ -15,30 +15,14 @@ import (
 	"zonewiki/internal/place"
 )
 
-// PrivateIn: the private space of user that below (what lies in their
-// folder, its case folded) is in: its first name where a folder is below
-// it and the space book has a file of that name under that very user
-// (PrivateKept: one that can't be read is none; a closed one is, so that
-// the format files its pages as that space's, never in its user's home,
-// where they would be read), the name as the file's is written; "" for the personal space, as without the file. Never from
-// the path alone, so a folder with no file is the personal space's, and a
-// look-alike spelling ("journaſ") another folder's.
-func (b *spaceBook) PrivateIn(user, below string) string {
-	space, _, deeper := strings.Cut(below, "/")
-	if k := b.PrivateKept(user, space); !deeper || k == nil || k.Broken != "" {
-		return ""
-	}
-	return space
-}
-
 // privateGoes: the deletion for good of user's private space name is
 // certain (goes).
 func (b *spaceBook) privateGoes(user, name string) bool {
 	return b.goes(place.Place{Kind: place.OfUser, Name: user, Space: name})
 }
 
-// PrivateUnread: the private space of user that below (as PrivateIn has
-// it) may be, where the space book can't say: its file is there and can't
+// PrivateUnread: the private space of user that below (a folder's name
+// under ~/) may be, where the space book can't say: its file is there and can't
 // be read, or user's files, or the spaces' folder, can't be listed
 // (unlisted); false where it is a space or its file isn't there (the
 // personal space's folder).

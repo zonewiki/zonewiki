@@ -369,13 +369,13 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 	}
 }
 
-// A folder whose format was cut off in its switch, or one in format 3
-// beside the switch's archive, isn't taken: its error, and the table
+// A folder whose change of format didn't finish, or one in format 3
+// beside the archive a change leaves, isn't taken: its error, and the table
 // refuses every read.
 func TestRescanTakeFolderRefusesFormatCutOff(t *testing.T) {
 	for _, c := range []struct{ name, format, file, text string }{
-		{"journal says switch", "4\n", ".zone/" + FormatJournalName, `{"step":"switch"}`},
-		{"format 3 beside the archive", "3\n", ".zone/" + FormatArchiveDirName + "/x", "x"},
+		{"journal says switch", "4\n", ".zone/" + formatJournalName, `{"step":"switch"}`},
+		{"format 3 beside the archive", "3\n", ".zone/" + formatArchiveName + "/x", "x"},
 	} {
 		st := takeFolderStore(t, c.format, true, "main/.git")
 		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(c.file))
@@ -385,9 +385,9 @@ func TestRescanTakeFolderRefusesFormatCutOff(t *testing.T) {
 		if err := os.WriteFile(p, []byte(c.text), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		want := FormatCutOffIn(st.Cfg.Data)
+		_, want := formatUnfinishedIn(st.Cfg.Data)
 		if want == nil {
-			t.Fatalf("%s: FormatCutOffIn nil", c.name)
+			t.Fatalf("%s: formatUnfinishedIn nil", c.name)
 		}
 		if err := st.TakeFolder(st.Cfg); err == nil || err.Error() != want.Error() {
 			t.Errorf("%s: TakeFolder %v, want %v", c.name, err, want)

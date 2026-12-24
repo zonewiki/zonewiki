@@ -144,7 +144,7 @@ const sequenceIDLen = 16
 const CoWriterTrailerKey = "Co-authored-by"
 
 // SpaceTrailerKey: the trailer naming the space (its key) of a space's
-// repository's first commit, which the format makes: so that no two
+// repository's first commit, by Zonewiki: so that no two
 // repositories share a sha.
 const SpaceTrailerKey = "Zone-Space"
 

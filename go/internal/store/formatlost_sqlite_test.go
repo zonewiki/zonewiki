@@ -28,13 +28,12 @@ func TestFormatRefusalInLostFormatFileSQLite(t *testing.T) {
 	}
 }
 
-// A build on another store (SQLite) names for a wiki in format 3 the
-// command that moves it, of the build that has it, and for an older one
-// no build at all, from the folder's taking (a start) and FormatRefusalIn
+// A build on another store (SQLite) names for a wiki in format 3 Zonewiki
+// 0.9's command, and for an older one no build at all, from the folder's taking (a start) and FormatRefusalIn
 // (the commands) alike.
-func TestFormatRefusalOnAnotherStoreNamesTheGitBuild(t *testing.T) {
+func TestFormatRefusalOnAnotherStoreSaysTheSame(t *testing.T) {
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
-	for format, says := range map[string]string{"3\n": "run zonewiki format of the build with the git store", "2\n": runsOn08} {
+	for format, says := range map[string]string{"3\n": "run Zonewiki 0.9's zonewiki format", "2\n": runsOn08} {
 		dir := formatRefusalWiki(t, format, "", false)
 		// Never started: the subject is the folder before its start.
 		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})

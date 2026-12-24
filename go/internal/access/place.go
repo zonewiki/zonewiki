@@ -42,7 +42,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -323,7 +322,7 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki), as SettingsPlaceOf reads it with the settings
+// relative to the wiki), as settingsPlaceOf reads it with the settings
 // of the time, the wiki's guide (AGENTS.md and what it pulls in) apart
 // (OfGuide). A made space's folder is its space's whether or not its list
 // takes anyone in, or there is a file of it: so what is shared never
@@ -355,13 +354,13 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	return ac.placeUnder(ac.Settings(), rel, pulls)
 }
 
-// placeUnder: placeOf (design-R7 section 2): SettingsPlaceOf's
+// placeUnder: placeOf (design-R7 section 2): settingsPlaceOf's
 // reading under the settings s, but for a page of
 // main's that is the wiki's guide's (wikiGuide, its pulls counted or not).
 // s: the settings of the time (placeOf), or those a judgement was put
 // under (storePlace).
 func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.Place {
-	p := SettingsPlaceOf(s, rel)
+	p := settingsPlaceOf(s, rel)
 	if p.Kind != place.OfEveryone {
 		return p
 	}
@@ -376,7 +375,7 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 	return p
 }
 
-// SettingsPlaceOf: the place of rel as PlaceOf reads it with the
+// settingsPlaceOf: the place of rel as PlaceOf reads it with the
 // settings s, but for the wiki's guide, which it reads as the main space's
 // (Everyone): the rel read as spelled, somebody's only where it is clean and in a store
 // (spacedStore), the place then the store's owner's (FolderOwner of its
@@ -388,10 +387,8 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 // "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…": no case is
 // folded, the router opens no store for Dev), a user s doesn't have, a
 // private space without its file, closed, or with a file that can't be
-// read. Free of
-// an Access, so that the format (internal/reformat) reads the new layout
-// with the very reading of a running wiki.
-func SettingsPlaceOf(s *people.Settings, rel string) place.Place {
+// read. Free of an Access: PlaceOf adds the closed spaces.
+func settingsPlaceOf(s *people.Settings, rel string) place.Place {
 	key, _, ok := place.CleanStoreOf(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
@@ -427,42 +424,6 @@ func SettingsPlaceOf(s *people.Settings, rel string) place.Place {
 func mayBeMains(file string, p place.Place) bool {
 	_, _, ok := place.CleanStoreOf(file)
 	return !ok || p.Kind == place.OfNoOne || guidePullable(file)
-}
-
-// SpacesKept: the spaces the settings s keep, whatever lies on disk: the
-// main space, each user's personal space, each made space with a file
-// (one that can't be read too) and each private space of a user s has
-// whose file s's space book reads, a closed one too (PrivateKeptNames); A–Z within each. A made
-// space's folder without a file is that space's too (SpacePlace), which
-// only the tree tells. None for nil settings.
-func SpacesKept(s *people.Settings) []place.Place {
-	if s == nil {
-		return nil
-	}
-	out := []place.Place{place.Everyone()}
-	users := slices.Sorted(maps.Keys(s.Users))
-	for _, u := range users {
-		out = append(out, place.Place{Kind: place.OfUser, Name: u})
-	}
-	for _, name := range s.Spaces().Names() {
-		out = append(out, SpacePlace(name))
-	}
-	for _, u := range users {
-		for _, name := range s.Spaces().PrivateKeptNames(u) {
-			out = append(out, place.Place{Kind: place.OfUser, Name: u, Space: name})
-		}
-	}
-	return out
-}
-
-// SpaceFilesUnread: the spaces' files and folders s's space book holds as
-// there but couldn't read (relative to the wiki, A–Z), where a reader that
-// may not guess (the format) refuses, never reading such a space as none.
-func SpaceFilesUnread(s *people.Settings) []string {
-	if s == nil {
-		return nil
-	}
-	return s.Spaces().Unreadable()
 }
 
 // wikiGuide: the path clean (its path from the wiki, as spelled and clean;

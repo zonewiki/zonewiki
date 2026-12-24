@@ -77,7 +77,7 @@ func TestASQLiteFormat4WikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 		t.Run(c.rel, func(t *testing.T) {
 			st := openStoreSQLite(t)
 			startKindSQLiteLand(t, st, c.user, c.rel)
-			if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+			if err := WriteFormatIn(st.Cfg.Data); err != nil {
 				t.Fatal(err)
 			}
 			kind, err := st.StartKind()

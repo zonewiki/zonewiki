@@ -28,7 +28,7 @@ func TestAnAngleBracketsUploadLinkIsReadWhole(t *testing.T) {
 		"[a](</uploads/dev/a b.pdf>) [c](/uploads/dev/c.pdf)":             {"spaces/dev|a b.pdf|", "spaces/dev|c.pdf|"},
 	} {
 		var got []string
-		for _, r := range UploadRefs(text, "wiki.example.org", nil) {
+		for _, r := range uploadRefs(text, "wiki.example.org", uploadsThere{exists: nil}) {
 			got = append(got, r.Folder+"|"+r.File+"|"+r.Keep)
 		}
 		if !slices.Equal(got, want) {
@@ -97,7 +97,7 @@ func TestAnUploadAddressWithABlankIsReadWholeOrNotAtAll(t *testing.T) {
 		"<https://wiki.example.org/uploads/dev/a.png>":        a,
 	} {
 		var got []string
-		for _, r := range UploadRefs(text, "wiki.example.org", nil) {
+		for _, r := range uploadRefs(text, "wiki.example.org", uploadsThere{exists: nil}) {
 			got = append(got, r.Folder+"|"+r.File+"|"+r.Keep)
 		}
 		if !slices.Equal(got, want) {

@@ -18,8 +18,8 @@ import (
 func adoptReportCommit(t *testing.T, dev, who string) {
 	t.Helper()
 	name, mail, _ := strings.Cut(who, " ")
-	formatFrameGit(t, dev, "add", "-A")
-	formatFrameGit(t, dev, "-c", "user.name="+name, "-c", "user.email="+mail, "commit", "-q", "-m", "x")
+	adoptFrameGit(t, dev, "add", "-A")
+	adoptFrameGit(t, dev, "-c", "user.name="+name, "-c", "user.email="+mail, "commit", "-q", "-m", "x")
 }
 
 // adoptReportDry: a dry run of dev with args after it, --json: its
@@ -48,14 +48,14 @@ func adoptReportDry(t *testing.T, getenv func(string) string, args ...string) ad
 func TestAdoptReportCounts(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t) // one commit by T <t@x>: page.md
 	dev := adoptFrameSource(dir)
-	formatFrameWrite(t, dir, "../dev/old.md", "o\n")
-	formatFrameWrite(t, dir, "../dev/notes/a.md", "a\n")
+	adoptFrameWrite(t, dir, "../dev/old.md", "o\n")
+	adoptFrameWrite(t, dir, "../dev/notes/a.md", "a\n")
 	adoptReportCommit(t, dev, "Anna anna@a.org")
-	formatFrameGit(t, dev, "rm", "-q", "old.md")
-	formatFrameGit(t, dev, "mv", "notes/a.md", "notes/b.md")
-	formatFrameWrite(t, dir, "../dev/notes/x.pdf", "%PDF\n")
-	formatFrameGit(t, dev, "add", "-A")
-	formatFrameGit(t, dev, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "-q", "--author=Anna <anna@b.org>", "-m", "x")
+	adoptFrameGit(t, dev, "rm", "-q", "old.md")
+	adoptFrameGit(t, dev, "mv", "notes/a.md", "notes/b.md")
+	adoptFrameWrite(t, dir, "../dev/notes/x.pdf", "%PDF\n")
+	adoptFrameGit(t, dev, "add", "-A")
+	adoptFrameGit(t, dev, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "-q", "--author=Anna <anna@b.org>", "-m", "x")
 	s := adoptReportDry(t, getenv)
 	got := *s.AdoptReport
 	got.readers = ""
@@ -98,7 +98,7 @@ func TestAdoptReportUnshownUsesNameRules(t *testing.T) {
 		unshown = append(unshown, fmt.Sprintf(".obsidian/f%02d.json", i))
 	}
 	for _, rel := range append([]string{"_assets/x.png", "notes/x.pdf", "notes/a.md"}, unshown...) {
-		formatFrameWrite(t, dir, "../dev/"+rel, "x\n")
+		adoptFrameWrite(t, dir, "../dev/"+rel, "x\n")
 	}
 	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
 	s := adoptReportDry(t, getenv)
@@ -120,10 +120,10 @@ func TestAdoptReportUnshownUsesNameRules(t *testing.T) {
 func TestAdoptReportAbsoluteLinks(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	for i := range 22 {
-		formatFrameWrite(t, dir, fmt.Sprintf("../dev/p%02d.md", i), "[[/notes/a]] and [b](/notes/b) and [[c]]\n")
+		adoptFrameWrite(t, dir, fmt.Sprintf("../dev/p%02d.md", i), "[[/notes/a]] and [b](/notes/b) and [[c]]\n")
 	}
-	formatFrameWrite(t, dir, "../dev/code.md", "`[[/notes/a]]`\n")
-	formatFrameWrite(t, dir, "../dev/.hidden/h.md", "[[/notes/a]]\n")
+	adoptFrameWrite(t, dir, "../dev/code.md", "`[[/notes/a]]`\n")
+	adoptFrameWrite(t, dir, "../dev/.hidden/h.md", "[[/notes/a]]\n")
 	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
 	s := adoptReportDry(t, getenv)
 	var want []string
@@ -173,12 +173,12 @@ func adoptReportSnapshot(t *testing.T, dir string) map[string]string {
 // nothing under .zone but adopt's lock file (which every run shares).
 func TestAdoptDryRunTouchesNothing(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	formatFrameWrite(t, dir, "../dev/.obsidian/app.json", "{}\n")
-	formatFrameWrite(t, dir, "../dev/l.md", "[[/x]]\n")
+	adoptFrameWrite(t, dir, "../dev/.obsidian/app.json", "{}\n")
+	adoptFrameWrite(t, dir, "../dev/l.md", "[[/x]]\n")
 	adoptReportCommit(t, adoptFrameSource(dir), "T t@x")
 	before, src := adoptReportSnapshot(t, dir), adoptStageSnapshot(t, adoptFrameSource(dir))
 	adoptReportDry(t, getenv)
-	formatFrameSame(t, src, adoptStageSnapshot(t, adoptFrameSource(dir)))
+	adoptFrameSame(t, src, adoptStageSnapshot(t, adoptFrameSource(dir)))
 	after := adoptReportSnapshot(t, dir)
 	delete(after, store.AdoptLockPath(dir))
 	delete(after, filepath.Join(dir, ".zone", "tmp"))

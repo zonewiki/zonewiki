@@ -25,7 +25,7 @@ func reservedNameRefused(t *testing.T, wk *spacesTestWiki, door, name string, er
 	}
 }
 
-// No made space gets a name the format step and adopt refuse
+// No made space gets a name adopt refuses
 // (place.ReservedSpaceNames), typed in any case: not on Spaces, not by the
 // host.
 func TestNoSpaceIsMadeOnAReservedName(t *testing.T) {

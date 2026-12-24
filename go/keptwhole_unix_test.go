@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -15,19 +14,13 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// format and adopt are the git store's: in a build that keeps the wiki in
-// one store (SQLite, here an opener never asked to open) each refuses with
-// that reason alone, writes no lock of adopt's and touches nothing, while
+// adopt is the git store's: in a build that keeps the wiki in one store
+// (SQLite, here an opener never asked to open) it refuses with that reason alone, writes no lock of adopt's and touches nothing, while
 // the git build takes the same folder. Not parallel: the opener is the
 // process's.
-func TestFormatAndAdoptAreTheGitStoresOnSQLiteToo(t *testing.T) {
+func TestAdoptIsTheGitStoresOnSQLiteToo(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	run := func(which string) (int, string) {
-		var out, errs bytes.Buffer
-		if which == "format" {
-			code := formatMain(wiki.NewWiki(), []string{"--dry-run"}, getenv, &out, &errs)
-			return code, errs.String()
-		}
+	run := func() (int, string) {
 		code, _, said := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 		return code, said
 	}
@@ -36,19 +29,15 @@ func TestFormatAndAdoptAreTheGitStoresOnSQLiteToo(t *testing.T) {
 		t.Error("the store is opened")
 		return nil, errors.New("not opened")
 	}})
-	for _, which := range []string{"format", "adopt"} {
-		if code, said := run(which); code != 3 || strings.Join(adoptFrameRefused(said), " ") != "store" || !strings.Contains(said, "keeps the wiki in a database") {
-			t.Errorf("%s in a store of its own: %d %q, want store refused alone", which, code, said)
-		}
+	if code, said := run(); code != 3 || strings.Join(adoptFrameRefused(said), " ") != "store" || !strings.Contains(said, "keeps the wiki in a database") {
+		t.Errorf("adopt in a store of its own: %d %q, want store refused alone", code, said)
 	}
 	if _, err := os.Lstat(store.AdoptLockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("adopt's lock is there (%v), want none made", err)
 	}
 	store.UseStore(nil)
-	for _, which := range []string{"format", "adopt"} {
-		if code, said := run(which); code != 0 {
-			t.Errorf("%s on git: %d %q, want it to run", which, code, said)
-		}
+	if code, said := run(); code != 0 {
+		t.Errorf("adopt on git: %d %q, want it to run", code, said)
 	}
 }
 

@@ -15,27 +15,27 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// formatWaitBuffer: a command's stderr, read while it runs.
-type formatWaitBuffer struct {
+// settingsWaitBuffer: a command's stderr, read while it runs.
+type settingsWaitBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
 }
 
-func (b *formatWaitBuffer) Write(p []byte) (int, error) {
+func (b *settingsWaitBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.Write(p)
 }
 
-func (b *formatWaitBuffer) String() string {
+func (b *settingsWaitBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
 }
 
-// formatWaitWiki: a wiki folder with the user alice, by zonewiki user add,
+// settingsWaitWiki: a wiki folder with the user alice, by zonewiki user add,
 // and its environment.
-func formatWaitWiki(t *testing.T) (dir string, getenv func(string) string) {
+func settingsWaitWiki(t *testing.T) (dir string, getenv func(string) string) {
 	t.Helper()
 	dir = t.TempDir()
 	getenv = func(k string) string {
@@ -51,14 +51,12 @@ func formatWaitWiki(t *testing.T) (dir string, getenv func(string) string) {
 	return dir, getenv
 }
 
-// A settings command that finds the settings lock held by a running
-// format (LockSettingsForFormat, from its start to its end), says
-// "waiting for a running format" once and waits: nothing written until the lock is let go, then
-// it refuses (store's errFormatRan: what it checked may be of the layout
-// before the format), and run again it makes its change. A space's file (zonewiki space) and the settings file
-// (zonewiki user) alike.
+// A settings command that finds the settings lock held by another waits
+// for it: nothing is written until it is let go, then it makes its change,
+// a space's file (zonewiki space) and the settings file (zonewiki user)
+// alike.
 func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
-	dir, getenv := formatWaitWiki(t)
+	dir, getenv := settingsWaitWiki(t)
 	for _, c := range []struct {
 		name string
 		run  func(stderr io.Writer) int
@@ -75,79 +73,28 @@ func TestSpaceCommandWaitsForSettingsLock(t *testing.T) {
 			return userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, stderr)
 		}, filepath.Join(dir, ".zone", "config"), "[user bob]"},
 	} {
-		unlock := formatWaitHold(t, getenv)
-		var errs formatWaitBuffer
+		unlock, err := store.LockFile(filepath.Join(dir, ".zone", "config.lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errs settingsWaitBuffer
 		done := make(chan int)
 		go func() { done <- c.run(&errs) }()
-		for deadline := time.Now().Add(10 * time.Second); !strings.Contains(errs.String(), "waiting for a running format"); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				unlock()
-				t.Fatalf("%s: never said it waits: %q", c.name, errs.String())
-			}
-		}
 		select {
 		case code := <-done:
-			t.Fatalf("%s: ran under the format's lock: %d %q", c.name, code, errs.String())
-		case <-time.After(50 * time.Millisecond):
+			t.Fatalf("%s: ran under another's lock: %d %q", c.name, code, errs.String())
+		case <-time.After(100 * time.Millisecond):
 		}
 		if b, _ := os.ReadFile(c.file); strings.Contains(string(b), c.has) {
-			t.Errorf("%s: written under the format's lock", c.name)
+			t.Errorf("%s: written under another's lock", c.name)
 		}
 		unlock()
-		if code := <-done; code == 0 || !strings.Contains(errs.String(), "run it again") {
-			t.Fatalf("%s: ran on what it checked before the format: %d %q", c.name, code, errs.String())
-		}
-		if n := strings.Count(errs.String(), "waiting for a running format"); n != 1 {
-			t.Errorf("%s: said it waits %d times: %q", c.name, n, errs.String())
-		}
-		if b, _ := os.ReadFile(c.file); strings.Contains(string(b), c.has) {
-			t.Errorf("%s: written after a format ran: %q", c.name, b)
-		}
-		if code := c.run(io.Discard); code != 0 {
-			t.Fatalf("%s run again: %d", c.name, code)
+		if code := <-done; code != 0 || strings.Contains(errs.String(), "waiting") {
+			t.Fatalf("%s: after the lock was let go: %d %q", c.name, code, errs.String())
 		}
 		if b, _ := os.ReadFile(c.file); !strings.Contains(string(b), c.has) {
-			t.Errorf("%s: not written when run again: %q", c.name, b)
+			t.Errorf("%s: not written: %q", c.name, b)
 		}
-	}
-}
-
-// formatWaitHold: the settings lock held as a format holds it, until the
-// func returned is called.
-func formatWaitHold(t *testing.T, getenv func(string) string) func() {
-	t.Helper()
-	wk := wiki.NewWiki()
-	if _, err := openConfig(wk, getenv); err != nil {
-		t.Fatal(err)
-	}
-	h, err := wk.Store.LockSettingsForFormat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h.Unlock
-}
-
-// Held by another command for a write (LockSettings, no format), a
-// command waits for it without a word.
-func TestSettingsCommandWaitsUnsaidForAWrite(t *testing.T) {
-	dir, getenv := formatWaitWiki(t)
-	unlock, err := store.LockFile(filepath.Join(dir, ".zone", "config.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var errs formatWaitBuffer
-	done := make(chan int)
-	go func() {
-		done <- userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, &errs)
-	}()
-	select {
-	case code := <-done:
-		t.Fatalf("ran under another's lock: %d %q", code, errs.String())
-	case <-time.After(100 * time.Millisecond):
-	}
-	unlock()
-	if code := <-done; code != 0 || strings.Contains(errs.String(), "waiting") {
-		t.Errorf("user add after a write: %d %q", code, errs.String())
 	}
 }
 
@@ -155,7 +102,7 @@ func TestSettingsCommandWaitsUnsaidForAWrite(t *testing.T) {
 // wiki folder's lock (LockFolder) as long as it runs: none of them takes
 // it, so none is refused, and none says it waits.
 func TestUserCommandRunsBesideServer(t *testing.T) {
-	dir, getenv := formatWaitWiki(t)
+	dir, getenv := settingsWaitWiki(t)
 	lock, err := store.LockFolder(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -13,19 +13,18 @@ import (
 
 // LockFile takes an exclusive lock on path (made if missing), held until
 // unlock: the settings commands, one at a time (commands.go).
-func LockFile(path string) (unlock func(), err error) { return lockFileSaid(path, false, true, nil) }
+func LockFile(path string) (unlock func(), err error) { return lockFile(path, false, true) }
 
 // LockFileNow: LockFile without waiting: ErrLockTaken where another
 // holds the lock (another process, or another open of path in this one).
 func LockFileNow(path string) (unlock func(), err error) {
-	return lockFileSaid(path, false, false, nil)
+	return lockFile(path, false, false)
 }
 
-// lockFileSaid: LockFile, shared where shared (beside other shared
-// holders, never beside an exclusive one); where another holds it so that
-// it must wait, held (nil: nothing) is called once before it waits, or,
-// where not wait, ErrLockTaken.
-func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), err error) {
+// lockFile: LockFile, shared where shared (beside other shared holders,
+// never beside an exclusive one); ErrLockTaken where another holds it so
+// that it must wait and not wait.
+func lockFile(path string, shared, wait bool) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -39,9 +38,6 @@ func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), e
 	case errors.Is(err, syscall.EWOULDBLOCK) && !wait:
 		err = ErrLockTaken
 	case errors.Is(err, syscall.EWOULDBLOCK):
-		if held != nil {
-			held()
-		}
 		err = syscall.Flock(int(f.Fd()), how)
 	}
 	if err != nil {
@@ -49,17 +45,6 @@ func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), e
 		return nil, err
 	}
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
-}
-
-// lockHeld: another holds the lock of path exclusively (LockFile); false
-// where path isn't there or can't be looked at.
-func lockHeld(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 }
 
 // LockFolder takes the instance lock of the wiki's folder dir: the folder

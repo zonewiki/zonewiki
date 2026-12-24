@@ -26,10 +26,10 @@ import (
 func adoptPlaceWiki(t *testing.T) (dir string, getenv func(string) string, head string) {
 	t.Helper()
 	dir, getenv = adoptFrameWiki(t)
-	formatFrameWrite(t, dir, "main/index.md", "# Home\n")
-	formatFrameGit(t, filepath.Join(dir, "main"), "init", "-q", "-b", "main")
-	formatFrameCommit(t, filepath.Join(dir, "main"))
-	formatFrameWrite(t, dir, ".zone/repos", "main\tstart\t"+adoptPlaceHead(t, filepath.Join(dir, "main"), "HEAD")+"\n")
+	adoptFrameWrite(t, dir, "main/index.md", "# Home\n")
+	adoptFrameGit(t, filepath.Join(dir, "main"), "init", "-q", "-b", "main")
+	adoptFrameCommitAll(t, filepath.Join(dir, "main"))
+	adoptFrameWrite(t, dir, ".zone/repos", "main\tstart\t"+adoptPlaceHead(t, filepath.Join(dir, "main"), "HEAD")+"\n")
 	return dir, getenv, adoptPlaceHead(t, adoptFrameSource(dir), "HEAD")
 }
 
@@ -132,7 +132,7 @@ func TestAdoptPutsInPlace(t *testing.T) {
 				t.Errorf("the second run: %d %s, want %d", code, errs, c.again)
 			}
 			adoptPlaceDone(t, dir, key, head, c.file, c.words)
-			formatFrameSame(t, before, adoptStageSnapshot(t, adoptFrameSource(dir)))
+			adoptFrameSame(t, before, adoptStageSnapshot(t, adoptFrameSource(dir)))
 		})
 	}
 }
@@ -203,7 +203,7 @@ func TestAdoptKilledAtEachPoint(t *testing.T) {
 						adoptPlaceReaders(t, adoptPlaceStart(t, at), k.key, written)
 					}
 					code, _, errs := adoptFrameRun(adoptPlaceGetenv(at), args...)
-					if written && (code != formatExitRefused || !strings.Contains(errs, "taken")) || !written && code != 0 {
+					if written && (code != adoptExitRefused || !strings.Contains(errs, "taken")) || !written && code != 0 {
 						t.Errorf("killed at %s, a start %v: the next run %d %s", step, started, code, errs)
 						continue
 					}
@@ -254,7 +254,7 @@ func TestAdoptStoppedBeforeTheListChangesNothing(t *testing.T) {
 	dir, getenv, head := adoptPlaceWiki(t)
 	for _, step := range []string{"lock", "list", "list-store"} {
 		code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt(step), "SRC", "dev", "+alice:owns")
-		if code != formatExitStaged || !strings.Contains(errs, "nothing else in the wiki changed") {
+		if code != adoptExitStopped || !strings.Contains(errs, "nothing else in the wiki changed") {
 			t.Errorf("stopped at %s: %d %s", step, code, errs)
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || strings.Contains(adoptKindsRead(t, dir, ".zone/repos"), "\tadopt\t") {
@@ -263,7 +263,7 @@ func TestAdoptStoppedBeforeTheListChangesNothing(t *testing.T) {
 		adoptStageLeftNothing(t, dir)
 	}
 	code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), "SRC", "dev", "+alice:owns")
-	if code != formatExitSwitch || !strings.Contains(errs, "run the same command again") || adoptKindsRead(t, dir, ".zone/spaces/dev") != "" {
+	if code != adoptExitPlacing || !strings.Contains(errs, "run the same command again") || adoptKindsRead(t, dir, ".zone/spaces/dev") != "" {
 		t.Errorf("stopped at the file: %d %s", code, errs)
 	}
 	if code, out, errs := adoptFrameRun(getenv, "SRC", "dev", "+bob:owns", "--dry-run"); code != 0 || adoptKindsRead(t, dir, ".zone/spaces/dev") != "" {
@@ -293,7 +293,7 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 				args = args[:2]
 			}
 			if key == "dev" {
-				if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), args...); code != formatExitSwitch {
+				if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), args...); code != adoptExitPlacing {
 					t.Fatalf("the cut: %d %s", code, errs)
 				}
 			} else if code, _, errs := adoptFrameRun(getenv, args...); code != 0 {
@@ -302,7 +302,7 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 			refused := func(what string, want ...string) {
 				t.Helper()
 				code, _, errs := adoptFrameRun(getenv, args...)
-				if code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" {
+				if code != adoptExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" {
 					t.Errorf("%s: %d %s, want taken refused alone", what, code, errs)
 				}
 				for _, w := range want {
@@ -314,12 +314,12 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 					t.Errorf("%s: the space's file is written", what)
 				}
 			}
-			formatFrameWrite(t, dir, "../dev/more.md", "# More\n")
-			formatFrameCommit(t, adoptFrameSource(dir))
+			adoptFrameWrite(t, dir, "../dev/more.md", "# More\n")
+			adoptFrameCommitAll(t, adoptFrameSource(dir))
 			refused("another commit", head, adoptPlaceHead(t, adoptFrameSource(dir), "HEAD"))
-			formatFrameGit(t, adoptFrameSource(dir), "reset", "-q", "--hard", head)
-			formatFrameWrite(t, dir, key+"/since.md", "# Written since\n")
-			formatFrameCommit(t, filepath.Join(dir, key))
+			adoptFrameGit(t, adoptFrameSource(dir), "reset", "-q", "--hard", head)
+			adoptFrameWrite(t, dir, key+"/since.md", "# Written since\n")
+			adoptFrameCommitAll(t, filepath.Join(dir, key))
 			if key == "dev" {
 				refused("written in since", adoptPlaceLostFile)
 			} else {
@@ -357,7 +357,7 @@ func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
 				if key == "dev" {
 					args = append(args, "+bob:owns")
 				}
-				if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), args...); code != formatExitSwitch {
+				if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), args...); code != adoptExitPlacing {
 					t.Fatalf("the cut: %d %s", code, errs)
 				}
 				at := filepath.Join(dir, key)
@@ -365,7 +365,7 @@ func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
 					t.Fatal(err)
 				}
 				code, out, errs := adoptFrameRun(getenv, args...)
-				if code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" || !strings.Contains(errs, c.says) || strings.Contains(out, "is adopted") {
+				if code != adoptExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" || !strings.Contains(errs, c.says) || strings.Contains(out, "is adopted") {
 					t.Errorf("the second run: %d %s %s, want taken refused, %q named", code, out, errs, c.says)
 				}
 				if strings.Contains(errs, "from a backup") != (key != "~/alice/home") || strings.Contains(errs, "from a backup") && !strings.Contains(errs, adoptPlaceLostFile) {
@@ -387,7 +387,7 @@ func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
 						}
 						return nil
 					}, args...)
-					if code != formatExitRefused || !strings.Contains(errs, "late.md") {
+					if code != adoptExitRefused || !strings.Contains(errs, "late.md") {
 						t.Errorf("a file put there meanwhile: %d %s", code, errs)
 					}
 					if err := os.Remove(filepath.Join(at, "late.md")); err != nil {
@@ -422,11 +422,11 @@ func TestAdoptRecheckUnderTheLock(t *testing.T) {
 			dir, getenv, _ := adoptPlaceWiki(t)
 			code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
 				if step == "lock" {
-					formatFrameWrite(t, dir, c.rel, c.text)
+					adoptFrameWrite(t, dir, c.rel, c.text)
 				}
 				return nil
 			}, "SRC", "dev", "+alice:owns")
-			if code != formatExitRefused || !slices.Contains(adoptFrameRefused(errs), c.word) {
+			if code != adoptExitRefused || !slices.Contains(adoptFrameRefused(errs), c.word) {
 				t.Errorf("adopt: %d %s, want %s refused", code, errs, c.word)
 			}
 			if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || strings.Contains(adoptKindsRead(t, dir, ".zone/repos"), "\tadopt\t") {
@@ -454,7 +454,7 @@ func TestAdoptDryRunLeavesACutOffAdopt(t *testing.T) {
 	}
 	list, stage := adoptKindsRead(t, killed, ".zone/repos"), adoptStageRepo(t, killed)
 	code, _, errs := adoptFrameRun(adoptPlaceGetenv(killed), adoptFrameSource(dir), "dev", "+alice:owns", "--dry-run")
-	if code != formatExitRefused || !strings.Contains(errs, "a run without --dry-run finishes") {
+	if code != adoptExitRefused || !strings.Contains(errs, "a run without --dry-run finishes") {
 		t.Errorf("the dry run: %d %s", code, errs)
 	}
 	if adoptKindsRead(t, killed, ".zone/repos") != list || adoptStageRepo(t, killed) != stage {
@@ -464,7 +464,7 @@ func TestAdoptDryRunLeavesACutOffAdopt(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, _, errs = adoptFrameRun(adoptPlaceGetenv(killed), adoptFrameSource(dir), "dev", "+alice:owns")
-	if code != formatExitRefused || !strings.Contains(errs, "its folder isn't there") || strings.Contains(errs, "--dry-run") {
+	if code != adoptExitRefused || !strings.Contains(errs, "its folder isn't there") || strings.Contains(errs, "--dry-run") {
 		t.Errorf("a real run with nothing left to finish: %d %s", code, errs)
 	}
 }
@@ -479,7 +479,7 @@ func TestAdoptBesideARunningOneLeavesItsStage(t *testing.T) {
 			return nil
 		}
 		stage := adoptStageRepo(t, dir)
-		if code, _, errs := adoptFrameRun(getenv, "SRC", "ops", "+alice:owns"); code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "running" {
+		if code, _, errs := adoptFrameRun(getenv, "SRC", "ops", "+alice:owns"); code != adoptExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "running" {
 			t.Errorf("the second beside it: %d %s", code, errs)
 		}
 		if _, err := os.Lstat(filepath.Join(stage, ".git")); err != nil {
@@ -498,17 +498,17 @@ func TestAdoptBesideARunningOneLeavesItsStage(t *testing.T) {
 // nothing in place: its own stage has no commit of Zonewiki's.
 func TestAdoptCutSpaceGoneMeanwhile(t *testing.T) {
 	dir, getenv, _ := adoptPlaceWiki(t)
-	if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), "SRC", "dev", "+alice:owns"); code != formatExitSwitch {
+	if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), "SRC", "dev", "+alice:owns"); code != adoptExitPlacing {
 		t.Fatalf("the cut: %d %s", code, errs)
 	}
 	code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
 		if step == "lock" {
-			formatFrameWrite(t, dir, ".zone/repos", "")
+			adoptFrameWrite(t, dir, ".zone/repos", "")
 			return os.Rename(filepath.Join(dir, "dev"), dir+"-away")
 		}
 		return nil
 	}, "SRC", "dev", "+alice:owns")
-	if code != formatExitRefused || !strings.Contains(errs, "changed while the adopt ran") {
+	if code != adoptExitRefused || !strings.Contains(errs, "changed while the adopt ran") {
 		t.Errorf("the second run: %d %s", code, errs)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || adoptKindsRead(t, dir, ".zone/repos")+adoptKindsRead(t, dir, ".zone/spaces/dev") != "" {
@@ -524,13 +524,13 @@ func TestAdoptStoppedWithTheListUnreadable(t *testing.T) {
 	dir, getenv, _ := adoptPlaceWiki(t)
 	code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
 		if step == "list-store" {
-			formatFrameWrite(t, dir, ".zone/repos", "dev\n")
+			adoptFrameWrite(t, dir, ".zone/repos", "dev\n")
 			return errors.New("a test stops it")
 		}
 		return nil
 	}, "SRC", "dev", "+alice:owns")
-	if code != formatExitSwitch || strings.Contains(errs, "nothing else in the wiki changed") {
-		t.Errorf("adopt: %d %s, want exit %d", code, errs, formatExitSwitch)
+	if code != adoptExitPlacing || strings.Contains(errs, "nothing else in the wiki changed") {
+		t.Errorf("adopt: %d %s, want exit %d", code, errs, adoptExitPlacing)
 	}
 }
 
@@ -557,7 +557,7 @@ func TestAdoptSignalAtTheLock(t *testing.T) {
 	for _, c := range []struct {
 		step string
 		exit int // -1: killed
-	}{{"lock", formatExitStaged}, {"list-store", -1}, {"file", -1}} {
+	}{{"lock", adoptExitStopped}, {"list-store", -1}, {"file", -1}} {
 		t.Run(c.step, func(t *testing.T) {
 			dir, getenv, head := adoptPlaceWiki(t)
 			cmd := exec.Command(os.Args[0], "-test.run=^TestAdoptSignalAtTheLock$", "-test.count=1")
@@ -567,7 +567,7 @@ func TestAdoptSignalAtTheLock(t *testing.T) {
 			if !errors.As(err, &exit) || exit.ExitCode() != c.exit {
 				t.Fatalf("signalled: %v %s", err, out)
 			}
-			if c.exit == formatExitStaged {
+			if c.exit == adoptExitStopped {
 				adoptStageLeftNothing(t, dir)
 			}
 			if code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns"); code != 0 {

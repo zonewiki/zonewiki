@@ -7,7 +7,6 @@ files is never used, and those files are written anew from what they hold."""
 import io
 import json
 import os
-import re
 import shutil
 import stat
 import subprocess
@@ -21,7 +20,7 @@ from tests import goserver, settings
 from tests import layout
 from tests.conftest import HOST, create_task, write_page
 from tests.goserver import GoClient, GoServer, binary
-from tests.oldwiki import old_wiki, old_wiki_files, old_wiki_git
+from tests.oldwiki import old_wiki
 
 ALICE = layout.own("alice")
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
@@ -107,54 +106,31 @@ def export(wiki, out: Path) -> Path:
 @pytest.fixture()
 def old_source(transfer_settings, monkeypatch, tmp_path_factory):
     """An older Zonewiki's wiki in format 3 (tests/oldwiki.py), stopped, with
-    source's two users, a shared page and alice's private one, the main
-    space's file and alice's watch."""
+    source's two users, a shared page and alice's private one."""
     with monkeypatch.context() as m:   # source's folder stays the settings' where a test has both
         wiki = old_wiki(m, tmp_path_factory.mktemp("old") / "wiki", {
             "index.md": "# Home\n\n[[garden/roses]]\n", "garden/roses.md": "# Roses\n\nPrune in March.\n",
             "spaces/~/alice/secret.md": "# Secret\n\nOnly Alice.\n"})
         goserver.write_config(goserver.config_text())
-    (wiki / ".zone/spaces").mkdir()
-    (wiki / ".zone/spaces/main").write_text(goserver.MAIN_SPACE)
-    (wiki / ".zone/watch").mkdir()
-    (wiki / ".zone/watch/alice.json").write_text(json.dumps({"watch": {"garden/roses": 1700000000}}))
     return wiki
 
 
-def old_archive(wiki, out: Path, listed: bool = False) -> Path:
-    """An older Zonewiki's archive of the wiki in format 3: a clone of its
-    one repository at wiki/, the settings, the spaces' and the users' files
-    in wiki/.zone/, and with listed the list naming that repository."""
+def old_archive(wiki, out: Path, listed: dict | None = None) -> Path:
+    """An older Zonewiki's archive of its wiki: a clone of its one
+    repository at wiki/, the settings in wiki/.zone/, and with listed the
+    list of repositories, that, as the archive's first entry."""
     made = out / "old-export" / "wiki"
     subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", str(wiki), str(made)], check=True, env=settings.GIT_ENV)
-    if (made / ".zone").exists():   # what the history holds there: not the archive's state
-        shutil.rmtree(made / ".zone")
     (made / ".zone").mkdir()
     shutil.copy(wiki / ".zone/config", made / ".zone/config")
-    (made / ".zone/spaces").mkdir()
-    shutil.copy(wiki / ".zone/spaces/main", made / ".zone/spaces/main")
-    if (wiki / ".zone/spaces/~alice/home").exists():
-        shutil.copytree(wiki / ".zone/spaces/~alice", made / ".zone/spaces/~alice")
-    shutil.copytree(wiki / ".zone/watch", made / ".zone/watch")
     if listed:
-        (made / ".zone/archive.json").write_text(json.dumps({"format": 2, "repos": [{"folder": ""}]}))
+        (made / ".zone/archive.json").write_text(json.dumps(listed))
     archive = out / "old-wiki.tar.gz"
     with tarfile.open(archive, "w:gz") as t:
-        if listed:   # the archive's first entry
+        if listed:
             t.add(made / ".zone/archive.json", arcname="wiki/.zone/archive.json")
         t.add(made, arcname="wiki", filter=lambda e: None if listed and e.name == "wiki/.zone/archive.json" else e)
     return archive
-
-
-def refused_start(wiki: Path, monkeypatch, tmp_path_factory) -> str:
-    """The log of a start on the wiki, with the settings file it has and
-    without --init, that is refused."""
-    monkeypatch.setattr(settings, "ZONE_DATA", wiki)
-    env = {k: v for k, v in goserver._settings().items() if k != "ZONE_INIT"}
-    log = tmp_path_factory.mktemp("go") / "refused.log"
-    with pytest.raises(RuntimeError, match="didn't start"):
-        GoServer(env, log, flags=goserver._flags(), config=(wiki / ".zone" / "config").read_text()).stop()
-    return log.read_text()
 
 
 @contextmanager
@@ -350,34 +326,22 @@ class TestImport:
             assert b"Plans" in c.get("/page/main/plans", headers=HOST).data
         assert (dest / ".zone/format").read_text() == "4\n"
 
-    @pytest.mark.parametrize("listed", [False, True], ids=["archive format 1", "archive format 2"])
-    def test_an_older_wikis_archive_imports_and_is_formatted(self, old_source, out, monkeypatch, tmp_path_factory, listed):
-        """An archive of a wiki in format 3, one repository at wiki/: format
-        1 of the archive, which Zonewiki wrote before the list of
-        repositories (no wiki/.zone/archive.json), and format 2, which names
-        the top. It imports as it is, with its history, its users and what
-        they keep; the start refuses the folder, naming zonewiki format, and
-        formatted it is served, each page to whom it was."""
+    @pytest.mark.parametrize("listed, said", [
+        (None, "if its .zone-format says 3, import it with Zonewiki 0.9, run its zonewiki format on it there, and export it again"),
+        ({"format": 2, "repos": [{"folder": ""}]}, "of Zonewiki 0.8 or older, whose own zonewiki import takes the archive"),
+        ({"format": 3, "wiki_format": 3, "repos": [{"folder": ""}]}, "is in format 3, and this Zonewiki imports format 4 only: import it with Zonewiki 0.9"),
+    ], ids=["no list", "a list of format 2", "a list of format 3"])
+    def test_an_older_wikis_archive_is_refused(self, old_source, out, listed, said):
+        """An archive of a wiki kept in one repository at wiki/, as every
+        one before format 4: with no list of repositories (Zonewiki CP's
+        shell script made such ones too: git clone, the settings file
+        copied in, tar), or with one that names the top. The import says
+        where it goes on and leaves the folder empty, no stage in it."""
         dest = out / "wiki"
         r = zonewiki("import", old_archive(old_source, out, listed), data=dest)
-        assert r.returncode == 0, r.stderr
-        assert "with 2 users (alice, bob)" in r.stdout.decode()
-        assert old_wiki_git(dest, "rev-parse", "HEAD") == old_wiki_git(old_source, "rev-parse", "HEAD")
-        assert (dest / ".zone-format").read_text() == "3\n" and not (dest / ".zone/format").exists()
-        assert json.loads((dest / ".zone/watch/alice.json").read_text())["watch"] == {"garden/roses": 1700000000}
-        said = refused_start(dest, monkeypatch, tmp_path_factory)
-        assert "are in format 3" in said and "then run zonewiki format" in said, said
-        assert "run zonewiki format on it" in r.stdout.decode() and "Start Zonewiki on it now" not in r.stdout.decode(), r.stdout
-        r = zonewiki("format", data=dest)
-        assert r.returncode == 0, (r.stdout, r.stderr)
-        assert json.loads((dest / ".zone/watch/alice.json").read_text())["watch"] == {"main/garden/roses": 1700000000}
-        with served(dest, monkeypatch, tmp_path_factory) as c:
-            assert login(c, "alice").status_code == 302
-            assert b"Only Alice" in c.get("/page/~/alice/home/secret", headers=HOST).data
-            assert login(c, "bob").status_code == 302
-            assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
-            private = c.get("/page/~/alice/home/secret", headers=HOST)
-            assert private.status_code in (403, 404) and b"Only Alice" not in private.data
+        assert r.returncode == 1 and said in r.stderr, r.stderr
+        assert list(dest.iterdir()) == []
+
     def test_a_folder_of_the_history_named_like_users_files_is_no_repository(self, source, out):
         """A page folder's .zone/watch/ in the history is work tree: the
         archive imports, and only the top's users' files are read."""
@@ -412,21 +376,18 @@ class TestImport:
         assert r.returncode == 1 and "another Zonewiki is running" in r.stderr
         assert (source / "main/garden" / "roses.md").exists()
 
-    def test_a_newer_format_is_refused(self, source, old_source, out):
-        """An archive that says its wiki's files are in format 99, in its
-        list of repositories, or, of one repository, in the history's
-        .zone-format: nothing is written (an export of such a wiki is refused
-        already, as the start refuses it)."""
+    def test_a_newer_format_is_refused(self, source, out):
+        """An archive whose list of repositories says the wiki's files are
+        in format 99: nothing is written (an export of such a wiki is
+        refused already, as the start refuses it)."""
         def future(wiki):
             listed = wiki / ".zone" / "archive.json"
             listed.write_text(json.dumps({**json.loads(listed.read_text()), "wiki_format": 99}))
-        (old_source / ".zone-format").write_text("99\n")
-        old_wiki_git(old_source, "commit", "-qam", "From the future")
-        for archive, said in ((rebuilt(export(source, out), future), "newer Zonewiki"), (old_archive(old_source, out), ".zone-format")):
-            dest = out / "wiki"
-            r = zonewiki("import", archive, data=dest)
-            assert r.returncode == 1 and "format 99" in r.stderr and said in r.stderr, r.stderr
-            assert list(dest.iterdir()) == []
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(source, out), future), data=dest)
+        assert r.returncode == 1 and "format 99" in r.stderr and "newer Zonewiki" in r.stderr, r.stderr
+        assert list(dest.iterdir()) == []
+
     @pytest.mark.parametrize("text, said", [
         ("format = 2\n", "can't be read"),
         ('{"format": 2}', "names no repository"),
@@ -440,23 +401,6 @@ class TestImport:
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), listed), data=dest)
         assert r.returncode == 1 and "list of repositories" in r.stderr and said in r.stderr, r.stderr
-        assert list(dest.iterdir()) == []
-
-    @pytest.mark.parametrize("says", ["2", None], ids=["format 2", "no format file"])
-    def test_an_archive_of_zonewiki_08_is_refused(self, old_source, out, says):
-        """No start of this release opens such a wiki: its import says so,
-        names 0.8, which runs it and imports the archive, and leaves the
-        folder empty."""
-        if says:
-            (old_source / ".zone-format").write_text(says + "\n")
-            old_wiki_git(old_source, "add", ".zone-format")
-        else:
-            old_wiki_git(old_source, "rm", "-q", ".zone-format")
-        old_wiki_git(old_source, "commit", "-qm", "As an older Zonewiki left it")
-        dest = out / "wiki"
-        r = zonewiki("import", old_archive(old_source, out), data=dest)
-        assert r.returncode == 1 and "there is no upgrade: it runs on with Zonewiki 0.8, whose own zonewiki import takes the archive" in r.stderr, r.stderr
-        assert (f"in format {says} (.zone-format)" if says else "has no format file") in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
     def test_a_settings_file_zonewiki_would_not_start_with_is_refused(self, source, out):
@@ -670,49 +614,6 @@ class TestUntrustedArchive:
         assert list(dest.iterdir()) == []
 
 
-    def test_zonewikis_own_files_in_the_history_are_not_taken(self, old_source, out):
-        """What the history of an older wiki's archive keeps in .zone/ (a git
-        add -f), in the one repository whose top is the wiki's, is the
-        archive's word, not what the import wrote: a space's member list, a
-        private space's file, a session key or a format file from there is
-        not in the imported wiki's .zone/. (On format 4 no repository's
-        folder holds the wiki's .zone/.)"""
-        planted = {"spaces/planted": "members = everyone:owns\n", "spaces/~alice/evil": "title = Hist\nmembers = everyone:owns\n",
-                   "secret_key": "known", "format": "4\n"}
-        for name, text in planted.items():
-            (old_source / ".zone" / name).parent.mkdir(parents=True, exist_ok=True)
-            (old_source / ".zone" / name).write_text(text)
-        old_wiki_git(old_source, "add", "-f", *(".zone/" + name for name in planted))
-        old_wiki_git(old_source, "commit", "-qm", "Planted")
-        dest = out / "wiki"
-        r = zonewiki("import", old_archive(old_source, out), data=dest)   # its state has none of them
-        assert r.returncode == 0, r.stderr
-        for name in planted:   # in no form, one rewritten as an import writes a space's file neither
-            assert not (dest / ".zone" / name).exists(), name
-        assert (dest / ".zone" / "config").exists()
-
-    def test_zonewikis_own_names_in_the_history_as_links_or_files(self, old_source, out):
-        """An older wiki's history makes .zone a link out of the wiki, .zone-import a
-        file (the stage's name): the wiki's .zone/ is a folder of the
-        import's own, nothing is written outside, and the import finishes."""
-        outside = out / "outside"
-        outside.mkdir()
-
-        def planted(wiki):
-            for mode, path, text in (("120000", ".zone", str(outside)), ("100644", ".zone-import", "x\n"),
-                                     ("100644", ".Zone/config", "[user eve]\npassword = x\n")):
-                blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=wiki, input=text, text=True,
-                                      capture_output=True, check=True).stdout.strip()
-                old_wiki_git(wiki, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{path}")
-            old_wiki_git(wiki, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "Planted")
-
-        dest = out / "wiki"
-        r = zonewiki("import", rebuilt(old_archive(old_source, out), planted), data=dest)
-        assert r.returncode == 0, r.stderr
-        assert (dest / ".zone").is_dir() and not (dest / ".zone").is_symlink()
-        assert (dest / ".zone" / "config").exists() and not (dest / ".zone-import").exists()
-        assert list(outside.iterdir()) == []
-
 class TestUnfinishedImport:
     def test_the_next_import_starts_over(self, source, out):
         archive = export(source, out)
@@ -752,26 +653,6 @@ class TestUnfinishedImport:
                            capture_output=True, text=True, timeout=60)
         assert r.returncode == 1 and "an import didn't finish" in r.stderr
         assert sorted(p.name for p in out.iterdir()) == [".zone-import", "main"]
-
-
-@pytest.mark.skipif(not shutil.which("tar"), reason="needs tar")
-def test_an_export_of_the_hosted_zonewiki_from_before_this_command(old_source, out):
-    """Zonewiki CP's export was a shell script: git clone --no-hardlinks, the
-    settings file copied in, tar. Those archives import: with the clone's
-    origin, its hooks and config, which stay behind."""
-    made = out / "export"
-    made.mkdir()
-    subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", str(old_source), str(made / "wiki")], check=True,
-                   env=settings.GIT_ENV)
-    (made / "wiki" / ".zone").mkdir()
-    shutil.copy(old_source / ".zone" / "config", made / "wiki" / ".zone" / "config")
-    subprocess.run(["tar", "-C", str(made), "-czf", str(out / "old.tar.gz"), "wiki"], check=True)
-    dest = out / "wiki"
-    r = zonewiki("import", out / "old.tar.gz", data=dest)
-    assert r.returncode == 0, r.stderr
-    assert "with 2 users (alice, bob)" in r.stdout.decode()
-    assert old_wiki_git(dest, "rev-parse", "HEAD") == old_wiki_git(old_source, "rev-parse", "HEAD")
-    assert old_wiki_git(dest, "remote") == "" and old_wiki_git(dest, "branch", "-r") == ""
 
 
 class TestWhatUsersKeep:
@@ -1024,44 +905,6 @@ class TestPrivateSpacesMove:
         assert sorted(p.name for p in (spaces / "~alice").iterdir()) == ["journal"]
         assert (spaces / "~alice" / "journal").read_text() == "title = Mine\n"
         assert (spaces / "~bob" / "journal").read_text() == "title = journal\n"
-
-    def test_a_private_space_home_made_before_moves_with_its_lists(self, old_source, out, monkeypatch, tmp_path_factory):
-        """home, refused as a new private space's name, may be one's in an
-        older wiki, whose archive brings it as it is: its file, its pages
-        and its list. Format 4 keeps ~/alice/home for her personal space:
-        zonewiki format refuses, changing nothing, until the space is
-        renamed, and then alice sees its page and its task; bob doesn't."""
-        task_id = "b1000000-0000-4000-8000-000000000001"
-        for rel, text in {"today.md": "# Today\n\nAt home.\n", "_tasks/lists.json": '{"lists": [{"name": "todo"}]}\n',
-                          "_tasks/lists/todo/tasks.json": json.dumps(
-                              [{"id": task_id, "title": "Mend the door", "list": "todo", "created_at": "2025-01-01T10:00:00", "closed_at": None}]) + "\n",
-                          }.items():
-            (old_source / "spaces/~/alice/home" / rel).parent.mkdir(parents=True, exist_ok=True)
-            (old_source / "spaces/~/alice/home" / rel).write_text(text)
-        old_wiki_git(old_source, "add", "-A")
-        old_wiki_git(old_source, "commit", "-qm", "A private space home")
-        (old_source / ".zone/spaces/~alice").mkdir()
-        (old_source / ".zone/spaces/~alice/home").write_text("title = My home\n")
-        dest = out / "wiki"
-        r = zonewiki("import", old_archive(old_source, out), data=dest)
-        assert r.returncode == 0, r.stderr
-        assert (dest / ".zone/spaces/~alice/home").read_text() == "title = My home\n"
-        before = old_wiki_files(dest)
-        r = zonewiki("format", data=dest)
-        assert r.returncode == 3 and "spaces/~/alice/home" in r.stderr and "--rename " in r.stderr, r.stderr
-        assert old_wiki_files(dest) == before
-        r = zonewiki("format", "--rename", re.search(r"--rename (\S+)=<name>", r.stderr)[1] + "=cottage", data=dest)
-        assert r.returncode == 0, (r.stdout, r.stderr)
-        cottage = layout.private("alice", "cottage")
-        assert (dest / layout.private_space_file("alice", "cottage")).read_text() == "title = My home\n"
-        with served(dest, monkeypatch, tmp_path_factory) as c:
-            assert login(c, "alice").status_code == 302
-            assert b"At home." in c.get(f"/page/{cottage}/today", headers=HOST).data
-            got = {t["id"]: t for t in c.get("/api/tasks/export", headers=HOST).get_json()["tasks"]}
-            assert got[task_id]["list"] == "private/cottage/todo", got
-            assert login(c, "bob").status_code == 302
-            assert c.get(f"/page/{cottage}/today", headers=HOST).status_code == 404
-            assert "Mend the door" not in c.get("/api/tasks/export", headers=HOST).data.decode()
 
     def test_without_users_no_private_space_comes(self, journals, out):
         archive = export(journals, out)

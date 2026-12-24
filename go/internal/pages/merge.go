@@ -674,7 +674,7 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 // no name), with the text it started from, and the user's next /edit of
 // the page offers the banner's choices. A save of the page by the user
 // takes it away; after leftDraftDays it goes on its own. LeftDraft: the
-// file's text (the format reads and rewrites it, reformat.State).
+// file's text.
 type LeftDraft struct {
 	Content string    `json:"content"` // the whole page as the user left it
 	Base    string    `json:"base"`    // the text the editor started from ("": not known)
@@ -807,10 +807,10 @@ func (pg *Pages) DraftLeft(user, slug string) (*LeftDraft, bool) {
 
 // expired: the draft is older than leftDraftDays; it isn't offered, and
 // goes at the next DropDraft or LeaveDraft of its page, or at start.
-func (d LeftDraft) expired() bool { return d.ExpiredAt(time.Now()) }
+func (d LeftDraft) expired() bool { return d.expiredAt(time.Now()) }
 
-// ExpiredAt: the draft is older than leftDraftDays at now (expired).
-func (d LeftDraft) ExpiredAt(now time.Time) bool { return now.Sub(d.At) > leftDraftDays*24*time.Hour }
+// expiredAt: the draft is older than leftDraftDays at now (expired).
+func (d LeftDraft) expiredAt(now time.Time) bool { return now.Sub(d.At) > leftDraftDays*24*time.Hour }
 
 // DropDraft: user saved the page slug; their draft left is done where
 // the page now holds its text (held) or it is the draft their editor was

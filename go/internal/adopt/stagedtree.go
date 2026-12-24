@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 )
 
@@ -30,7 +29,7 @@ var stagedSays = map[string]string{
 // ls-tree -r lists them), each row's paths named in one refusal; and the
 // .gitattributes files of the listing, which the filters row reads
 // (AttributesRefuse).
-func TreeRefusals(entries []store.TreeEntry) (refused reformat.Refused, attributes []store.TreeEntry) {
+func TreeRefusals(entries []store.TreeEntry) (refused Refused, attributes []store.TreeEntry) {
 	found := map[string][]string{}
 	folded := map[string]string{} // a path or a folder on its way, folded, to its first spelling
 	for _, e := range entries {
@@ -53,7 +52,7 @@ func TreeRefusals(entries []store.TreeEntry) (refused reformat.Refused, attribut
 	}
 	for _, word := range []string{"submodules", "special", "tree", "collision"} {
 		if paths := found[word]; len(paths) > 0 {
-			refused = append(refused, reformat.Refusal{Word: word, Text: stagedSays[word] + " " + shown(paths)})
+			refused = append(refused, Refusal{Word: word, Text: stagedSays[word] + " " + shown(paths)})
 		}
 	}
 	return refused, attributes
@@ -83,7 +82,7 @@ func foldedTwin(folded map[string]string, rel string) string {
 // a tree's files are not what its owner sees (LFS pointers). Each line's
 // words after its pattern are read, a macro's ([attr]) too; no
 // check-attr runs.
-func AttributesRefuse(files map[string][]byte) reformat.Refused {
+func AttributesRefuse(files map[string][]byte) Refused {
 	var paths []string
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		if word := attributeSet(string(files[rel])); word != "" {
@@ -93,7 +92,7 @@ func AttributesRefuse(files map[string][]byte) reformat.Refused {
 	if len(paths) == 0 {
 		return nil
 	}
-	return reformat.Refused{{Word: "filters", Text: stagedSays["filters"] + " " + shown(paths)}}
+	return Refused{{Word: "filters", Text: stagedSays["filters"] + " " + shown(paths)}}
 }
 
 // attributeSet: the first attribute of text that refuses, "" none.

@@ -163,29 +163,13 @@ func TestImportGivesUpByWhetherMovingHasBegun(t *testing.T) {
 
 // What an import says it brought counts the pages the wiki then has
 // (IterPages): none in Zonewiki's own folders, nor behind a "~" that hides
-// one's name (spaces/~/_x/, spaces/~/.x/, notes/~x/), nor where a user's folder was before spaces/~/ (spaces/~f/).
+// one's name (~/alice/_x/, ~/.x/, main/notes/~x/).
 func TestAnImportCountsThePagesTheWikiHas(t *testing.T) {
 	dir := t.TempDir()
-	for _, rel := range []string{"a.md", "spaces/~/alice/b.md", "spaces/dev/c.md", "_assets/x.md", ".zone/y.md",
-		"spaces/~/_x/d.md", "spaces/~/.x/e.md", "spaces/~f/f.md", "notes/~x/g.md"} {
-		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n := countPages(dir, false); n != 3 {
-		t.Errorf("%d pages", n)
-	}
-	// A wiki per space: its users folder at the top, main and a space
-	// beside it.
-	dir = t.TempDir()
 	transferSpacesWrite(t, dir, map[string]string{"main/a.md": "", "dev/b.md": "", "~/alice/home/c.md": "", "~/alice/_x/d.md": "",
-		"main/_assets/x.md": "", "main/.zone/y.md": "", "~/.x/e.md": ""})
-	if n := countPages(dir, true); n != 3 {
-		t.Errorf("per space: %d pages, want 3", n)
+		"main/_assets/x.md": "", "main/.zone/y.md": "", "main/notes/~x/g.md": "", "~/.x/e.md": ""})
+	if n := countPages(dir); n != 3 {
+		t.Errorf("%d pages, want 3", n)
 	}
 }
 
@@ -212,32 +196,27 @@ func TestAnImportWritesTheSpacesFilesDurably(t *testing.T) {
 	}
 }
 
-// An import says what comes next for the wiki's format, and only what
-// works there: in format 4 a start, and without users a user first
-// (zonewiki user add NAME); in format 3 zonewiki format, and without users
-// the settings file back, as user add refuses such a wiki.
-func TestAnImportSaysWhatComesNextForItsFormat(t *testing.T) {
+// An import says what comes next, and only what works there: a start, and
+// without users a user first (zonewiki user add NAME).
+func TestAnImportSaysWhatComesNext(t *testing.T) {
 	wk := importFolder(t)
 	for _, c := range []struct {
-		format     int
 		users      []string
 		want, lack []string
 	}{
-		{store.WikiFormat, nil, []string{"zonewiki user add NAME", "Start Zonewiki on it now."}, []string{"0.8", "zonewiki format"}},
-		{store.WikiFormat, []string{"alice"}, []string{"Start Zonewiki on it now."}, []string{"0.8", "user add", "zonewiki format"}},
-		{store.TabsFormat, nil, []string{"restore its settings file", "run zonewiki format on it"}, []string{"0.8", "user add", "Start Zonewiki on it now"}},
-		{store.TabsFormat, []string{"alice"}, []string{"signs in again", "run zonewiki format on it"}, []string{"0.8", "restore", "Start Zonewiki on it now"}},
+		{nil, []string{"zonewiki user add NAME", "Start Zonewiki on it now."}, []string{"0.8", "zonewiki format"}},
+		{[]string{"alice"}, []string{"signs in again", "Start Zonewiki on it now."}, []string{"0.8", "user add", "zonewiki format"}},
 	} {
 		var out bytes.Buffer
-		(&importRun{stdout: &out, format: c.format, users: c.users}).report(wk)
+		(&importRun{stdout: &out, users: c.users}).report(wk)
 		for _, want := range c.want {
 			if !strings.Contains(out.String(), want) {
-				t.Errorf("format %d, users %v: no %q: %s", c.format, c.users, want, out.String())
+				t.Errorf("users %v: no %q: %s", c.users, want, out.String())
 			}
 		}
 		for _, lack := range c.lack {
 			if strings.Contains(out.String(), lack) {
-				t.Errorf("format %d, users %v: says %q: %s", c.format, c.users, lack, out.String())
+				t.Errorf("users %v: says %q: %s", c.users, lack, out.String())
 			}
 		}
 	}

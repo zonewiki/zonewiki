@@ -147,7 +147,7 @@ func (s StagedRepo) CommitAdopted(message string, at int64, add ...string) (stri
 			return "", err
 		}
 	}
-	if _, err := s.run(ZonewikiCommitter(at), "commit", "-q", "--no-verify", "--allow-empty", "-m", message); err != nil {
+	if _, err := s.run(zonewikiCommitter(at), "commit", "-q", "--no-verify", "--allow-empty", "-m", message); err != nil {
 		return "", err
 	}
 	out, err := s.run(nil, "rev-parse", "--verify", "HEAD")

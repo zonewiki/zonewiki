@@ -250,7 +250,7 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 		"groups":       {"x.md", "groups/team/a.md"},
 		"spaces":       {"x.md", "spaces/s/a.md"},
 		"database":     {"x.md", DBName},
-		"format cut":   {"x.md", ".zone/" + FormatArchiveDirName + "/x"},
+		"format cut":   {"x.md", ".zone/" + formatArchiveName + "/x"},
 	} {
 		st := initFolderStore(t, files...)
 		if name == "foreign main" {

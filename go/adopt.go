@@ -1,8 +1,7 @@
 // zonewiki space adopt SOURCE SPACE: the history of a git repository
 // outside the wiki's folder becomes a space of a wiki in format 4. Here is
 // the command's frame: its options, adopt's lock, the refusals of the wiki,
-// the name and the source (internal/adopt), and the exit codes, which are
-// the format's; the stage is adoptstage.go's, putting it in place and the
+// the name and the source (internal/adopt), and the exit codes; the stage is adoptstage.go's, putting it in place and the
 // space's file adoptplace.go's.
 
 package main
@@ -18,7 +17,6 @@ import (
 	"time"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -44,6 +42,15 @@ const adoptUsage = `Usage: zonewiki space adopt SOURCE SPACE [+ENTRY…] [--titl
   Exit: 0 adopted, or nothing refuses a dry run; 2 usage; 3 refused; 4 stopped, nothing in the wiki
   changed; 5 stopped as it was put in place (run the same command again); 1 anything else`
 
+// The exit codes of zonewiki space adopt.
+const (
+	adoptExitFailed  = 1 // anything else
+	adoptExitUsage   = 2
+	adoptExitRefused = 3 // refused before any write
+	adoptExitStopped = 4 // stopped before the space is in place: the wiki as it was
+	adoptExitPlacing = 5 // stopped as it was put in place
+)
+
 // adoptRun: one run of zonewiki space adopt: what its flags asked, where
 // it says things, and what its checks found. Made by adoptOptions, it
 // lives as long as the command.
@@ -58,7 +65,7 @@ type adoptRun struct {
 	data    string
 	sync    bool // the stage's git syncs what it writes (Config.Sync)
 	started time.Time
-	refused reformat.Refused
+	refused adopt.Refused
 	found   adopt.Found
 	cut     store.RepoMade          // the key's line where an adopt was cut off before the space's file (checkCut): this run writes that alone
 	temp    *store.AdoptTemp        // the stage's folder; nil before it is made
@@ -70,15 +77,15 @@ type adoptRun struct {
 
 // adoptSummary: what a run says on stdout at its end, as --json writes it.
 type adoptSummary struct {
-	Result       string          `json:"result"` // dry-run, adopted, refused, stopped
-	Key          string          `json:"key,omitempty"`
-	Source       string          `json:"source,omitempty"`
-	Branch       string          `json:"branch,omitempty"`
-	Head         string          `json:"head,omitempty"`    // the source's commit that is taken
-	Adopted      string          `json:"adopted,omitempty"` // Zonewiki's commit on it
-	Refused      []formatRefusal `json:"refused,omitempty"`
-	Seconds      float64         `json:"seconds"`
-	*AdoptReport                 // the stage's facts and counts (adoptreport.go), a dry run's and a real one's, its fields beside these
+	Result       string         `json:"result"` // dry-run, adopted, refused, stopped
+	Key          string         `json:"key,omitempty"`
+	Source       string         `json:"source,omitempty"`
+	Branch       string         `json:"branch,omitempty"`
+	Head         string         `json:"head,omitempty"`    // the source's commit that is taken
+	Adopted      string         `json:"adopted,omitempty"` // Zonewiki's commit on it
+	Refused      []adoptRefusal `json:"refused,omitempty"`
+	Seconds      float64        `json:"seconds"`
+	*AdoptReport                // the stage's facts and counts (adoptreport.go), a dry run's and a real one's, its fields beside these
 }
 
 func adoptMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -108,7 +115,7 @@ func adoptOptions(args []string, stdout, stderr io.Writer) (*adoptRun, int) {
 	var words []string
 	for {
 		if err := fl.Parse(args); err != nil {
-			return nil, formatExitUsage
+			return nil, adoptExitUsage
 		}
 		if fl.NArg() == 0 {
 			break
@@ -117,7 +124,7 @@ func adoptOptions(args []string, stdout, stderr io.Writer) (*adoptRun, int) {
 	}
 	if why := r.takeWords(words); why != "" {
 		fmt.Fprintf(stderr, "zonewiki space adopt: %s\n", why)
-		return nil, formatExitUsage
+		return nil, adoptExitUsage
 	}
 	return r, 0
 }
@@ -158,9 +165,9 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	c, err := wk.Store.LoadWiki(getenv)
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %v\n", err)
-		return formatExitFailed
+		return adoptExitFailed
 	}
-	_ = wk.Store.TakeFolder(c) // as the format's: adopt judges the folder itself (checkWiki); a folder refused leaves the store's table refusing
+	_ = wk.Store.TakeFolder(c) // adopt judges the folder itself (checkWiki); a folder refused leaves the store's table refusing
 	r.data, r.sync = c.Data, c.Sync
 	if r.checkWiki(wk); len(r.refused) > 0 {
 		return r.sayRefused()
@@ -170,7 +177,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		return r.sayRefused()
 	}
 	defer unlock()
-	sayFormatWait(wk, r.stderr)
+	refuseFormatNotServed(wk)
 	if !r.dryRun {
 		if err := wk.Store.FinishAdopts(); err != nil {
 			r.refuse("format", "what an adopt cut off before left can't be finished: %v", err)
@@ -196,7 +203,7 @@ func (r *adoptRun) lock() (unlock func(), err error) {
 	unlock, err = store.LockFileNow(path)
 	switch {
 	case errors.Is(err, store.ErrLockTaken):
-		r.refuse("running", "another adopt, a format or a start runs (it holds %s): let it end, then run this one again", path)
+		r.refuse("running", "another adopt or a start runs (it holds %s): let it end, then run this one again", path)
 	case err != nil:
 		r.refuse("running", "adopt's lock %s can't be had (%v): adopt never runs without it", path, err)
 	}
@@ -210,14 +217,14 @@ func (r *adoptRun) folderPath() string {
 
 // refuse: one more reason the run refuses, its word and its text.
 func (r *adoptRun) refuse(word, text string, args ...any) {
-	r.refused = append(r.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(text, args...)})
+	r.refused = append(r.refused, adopt.Refusal{Word: word, Text: fmt.Sprintf(text, args...)})
 }
 
 // checkWiki: the store and format rows, each found added to r.refused,
 // failing closed: the git store's build, no import that didn't finish, no
-// other store's wiki, format 4 with no format's journal and no format cut
-// off (store.FormatCutOffIn), and no adopt 0.9.0 was cut off in
-// (store.AdoptCutOffIn). They read the wiki and write nothing, so they run
+// other store's wiki, a format served (store.FormatRefusalIn, and a wiki
+// there at all) and no adopt 0.9.0 was cut off in (store.AdoptCutOffIn).
+// They read the wiki and write nothing, so they run
 // before adopt's lock.
 func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 	if wk.Store.KeptWhole() {
@@ -230,22 +237,17 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 			return
 		}
 	}
-	p, err := store.ReadFormatProgress(r.data)
-	switch {
+	for _, check := range []func(string) error{store.FormatRefusalIn, store.AdoptCutOffIn} {
+		if err := check(r.data); err != nil {
+			r.refuse("format", "%v", err)
+			return
+		}
+	}
+	switch n, err := store.ReadFormatIn(r.data); {
 	case err != nil:
 		r.refuse("format", "%v", err)
-	case p.Format > store.ReposFormat:
-		r.refuse("format", formatNewerWords, p.Format)
-	case p.Format != store.ReposFormat:
-		r.refuse("format", "%s", formatNotServedWords(r.data))
-	case p.Journal != store.FormatJournalNone:
-		r.refuse("format", "a format's journal is there (it says %s): run zonewiki format again to finish it", p.Journal)
-	default:
-		for _, cutOff := range []func(string) error{store.FormatCutOffIn, store.AdoptCutOffIn} {
-			if err := cutOff(r.data); err != nil {
-				r.refuse("format", "%v", err)
-			}
-		}
+	case n != store.ReposFormat: // FormatRefusalIn passed it: nothing of a wiki's is there
+		r.refuse("format", "%s holds no wiki yet: a start on it makes one, in format %d", r.data, store.ReposFormat)
 	}
 }
 
@@ -255,9 +257,9 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 // (checkRegistry), each added to r.refused.
 func (r *adoptRun) checkSource(wk *wiki.Wiki) {
 	if _, err := adopt.KeyKind(r.key); err != nil {
-		var name reformat.Refusal
+		var name adopt.Refusal
 		if !errors.As(err, &name) {
-			name = reformat.Refusal{Word: "name", Text: err.Error()}
+			name = adopt.Refusal{Word: "name", Text: err.Error()}
 		}
 		r.refused = append(r.refused, name)
 		return
@@ -289,8 +291,23 @@ func (r *adoptRun) sayRefused() int {
 	for _, line := range r.refused {
 		fmt.Fprintf(r.stderr, "refused: %s\n", line.Error())
 	}
-	r.summary(adoptSummary{Result: "refused", Key: r.key, Source: r.source, Refused: formatRefusals(r.refused)}, "refused, for the %d reasons above; nothing was adopted", len(r.refused))
-	return formatExitRefused
+	r.summary(adoptSummary{Result: "refused", Key: r.key, Source: r.source, Refused: adoptRefusals(r.refused)}, "refused, for the %d reasons above; nothing was adopted", len(r.refused))
+	return adoptExitRefused
+}
+
+// adoptRefusal: a refusal as --json says it.
+type adoptRefusal struct {
+	Word string `json:"word"`
+	Text string `json:"text"`
+}
+
+// adoptRefusals: rs as --json says them, each with its word and text.
+func adoptRefusals(rs adopt.Refused) []adoptRefusal {
+	out := make([]adoptRefusal, len(rs))
+	for i, rf := range rs {
+		out[i] = adoptRefusal{rf.Word, rf.Text}
+	}
+	return out
 }
 
 // summary: s on stdout: with --json one object, else the line format and

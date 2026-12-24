@@ -103,9 +103,9 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 		return ""
 	}
 	if before && first.root == c.Sha {
-		c = first.was // who changed it before the format, not Zonewiki's first commit
+		c = first.was // who changed it before the change to format 4, not Zonewiki's first commit
 		if mtime.Unix() > c.At {
-			return "" // written since its old commit, as before the format
+			return "" // written since its old commit, as before that change
 		}
 	}
 	name, with := pg.CommitAuthor(c.Author), c.With
@@ -510,11 +510,11 @@ type firstChange struct {
 
 // lastChangeRows: of the pages roots of the store key, whose last commit
 // (in pages) is its repository's first, the row the last-change table
-// (.zone/last-change/<key>.json, design-6c 8: written by the format from
-// the old history) keeps of each by its rel inside the store; none for a
-// wiki kept whole (key "": its first commit is no format's), a page the
+// (.zone/last-change/<key>.json, design-6c 8: written by Zonewiki 0.9's
+// change to format 4 from the old history) keeps of each by its rel inside the store; none for a
+// wiki kept whole (key "": its first commit is not that change's), a page the
 // table doesn't name, a table not there, or one whose Root isn't the
-// repository's first commit (made again since the format: its pages'
+// repository's first commit (made again since: its pages'
 // writers aren't the table's). A table that can't be read
 // gives none, logged: its pages name no one, as Zonewiki's commit does.
 func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[string]history.LastCommit) map[string]firstChange {
@@ -531,7 +531,7 @@ func (pg *Pages) lastChangeRows(key storage.StoreKey, roots []string, pages map[
 		err = json.Unmarshal(b, &table)
 	}
 	if err != nil {
-		oplog.Logf("could not read who changed the pages of %s before the format (%v): search results name no one for them", key, err)
+		oplog.Logf("could not read who changed the pages of %s before the change to format 4 (%v): search results name no one for them", key, err)
 		return nil
 	}
 	out := map[string]firstChange{}

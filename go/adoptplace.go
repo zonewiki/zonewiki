@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -72,7 +71,7 @@ func (r *adoptRun) placeMain(wk *wiki.Wiki, rep *AdoptReport) int {
 	}
 	h, err := wk.Store.LockSettings()
 	if err != nil {
-		return r.stageStopped(reformat.Refused{{Word: "running", Text: fmt.Sprintf("the settings lock can't be had (%v)", err)}})
+		return r.stageStopped(adopt.Refused{{Word: "running", Text: fmt.Sprintf("the settings lock can't be had (%v)", err)}})
 	}
 	defer h.Unlock()
 	if err := r.recheck(wk); err != nil {
@@ -154,14 +153,14 @@ func (r *adoptRun) point(name string) error {
 // in the wiki changed.
 func (r *adoptRun) stageStopped(err error) int {
 	said, _ := r.dropTemp()
-	var refused reformat.Refused
+	var refused adopt.Refused
 	if errors.As(err, &refused) {
 		r.refused = append(r.refused, refused...)
 		return r.sayRefused()
 	}
 	fmt.Fprintf(r.stderr, "stopped: %v: %s; nothing else in the wiki changed, and %s is as it was\n", err, said, r.source)
 	r.summary(adoptSummary{Result: "stopped", Key: r.key, Source: r.source}, "stopped, nothing in the wiki changed")
-	return formatExitStaged
+	return adoptExitStopped
 }
 
 // placeStopped: a stop once the key was listed: exit 5. The key is held,
@@ -175,5 +174,5 @@ func (r *adoptRun) placeStopped(err error) int {
 	fmt.Fprintf(r.stderr, "stopped: %v\nzonewiki space adopt: %s was being put in place at %s: run the same command again, which finishes it\n",
 		err, r.key, place.StoreFolder(r.key))
 	r.summary(adoptSummary{Result: "stopped", Key: r.key, Source: r.source}, "stopped as %s was put in place: run the same command again", r.key)
-	return formatExitSwitch
+	return adoptExitPlacing
 }

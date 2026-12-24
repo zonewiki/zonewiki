@@ -55,13 +55,10 @@ var pagesNotForDoors = []string{
 	"AskedOnce", "AsWritten", "LinksLeft", "Renames", "SplitSeen", "Uncommitted", "UndoAsk", "UndoBatch", "UndoPlan",
 	// A move's uploads: its plan, a page's text with them taken along, the
 	// references in a text, the staging folder's prefix.
-	"StagingPrefix", "TakenText", "UploadPlan", "UploadRefs",
-	// The text walks of a move's links and uploads, split by side for the
-	// format step (design-6c, 6c0), what they hand their funcs, how a
-	// raw-HTML link is escaped, and the overlap they refuse; the walk that
-	// finds every link the format rewrites and which hrefs may name a page (6c2a).
-	"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref",
-	// A draft a user left, as its file holds it, which the format re-keys (6c4b).
+	"StagingPrefix", "TakenText", "UploadPlan",
+	// A link to an upload, as a text has it.
+	"UploadRef",
+	// A draft a user left, as its file holds it.
 	"LeftDraft",
 	// The first of two errors.
 	"ErrOrElse",
@@ -92,7 +89,6 @@ var pagesForLayers = map[string][]string{
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
-	"internal/spaces":   {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs"},
-	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref", "LeftDraft"},
-	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
+	"internal/spaces": {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan"},
+	"internal/wiki":   {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
 }

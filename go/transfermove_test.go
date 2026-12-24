@@ -51,27 +51,6 @@ func movePrepared(t *testing.T, file, data string) (*importRun, *wiki.Wiki) {
 	return r, wk
 }
 
-// moveWholeArchive: an archive of an older wiki, kept whole in one
-// repository at its top.
-func moveWholeArchive(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	transferSpacesWrite(t, dir, map[string]string{store.OldFormatFileName: "3\n", "home.md": "# Home\n", "notes/a.md": "# A\n"})
-	transferSpacesGit(t, dir, "init", "-q", "-b", "main")
-	transferSpacesGit(t, dir, "add", "-A")
-	transferSpacesGit(t, dir, "commit", "-q", "-m", "first")
-	file := filepath.Join(t.TempDir(), "w.tar.gz")
-	f, err := os.Create(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := wikiarchive.Write(f, dir, []string{""}, 3, false); err != nil {
-		t.Fatal(err)
-	}
-	return file
-}
-
 // moveRefused: the next import of file refuses the folder data, naming
 // what somebody wrote at name, which stays with all beside it; then name
 // is removed.
@@ -96,7 +75,7 @@ func moveRefused(t *testing.T, when, file, data, name string) {
 // got to, makes the next refuse, and stays. Once the stage is gone the wiki
 // is whole.
 func TestImportStartsOverFromEveryStopOfItsMove(t *testing.T) {
-	for kind, file := range map[string]string{"spaces": transferSpacesExport(t, transferClosedWiki(t)), "whole": moveWholeArchive(t)} {
+	for kind, file := range map[string]string{"spaces": transferSpacesExport(t, transferClosedWiki(t))} {
 		t.Run(kind, func(t *testing.T) {
 			for n := 0; ; n++ {
 				data := filepath.Join(t.TempDir(), "w")
@@ -153,7 +132,7 @@ func TestImportStartsOverFromEveryStopOfItsMove(t *testing.T) {
 // Killed while it starts over, after any of its removals, an import is
 // started over again.
 func TestImportStartsOverFromAStopOfStartingOver(t *testing.T) {
-	for kind, file := range map[string]string{"spaces": transferSpacesExport(t, transferClosedWiki(t)), "whole": moveWholeArchive(t)} {
+	for kind, file := range map[string]string{"spaces": transferSpacesExport(t, transferClosedWiki(t))} {
 		for _, all := range []bool{false, true} { // the move stopped before its last name, or after it
 			for k := 0; ; k++ {
 				data := filepath.Join(t.TempDir(), "w")
@@ -291,7 +270,7 @@ func TestImportStoppedBesideItsMove(t *testing.T) {
 // that nothing lies beside the stage, is not replaced: the move stops
 // there, and the next import refuses, naming it and what to do.
 func TestImportsMoveReplacesNothing(t *testing.T) {
-	file := moveWholeArchive(t)
+	file := transferSpacesExport(t, transferClosedWiki(t))
 	data := filepath.Join(t.TempDir(), "w")
 	r, _ := movePrepared(t, file, data)
 	names, err := r.toMove()
@@ -301,21 +280,21 @@ func TestImportsMoveReplacesNothing(t *testing.T) {
 	if err := r.beginMove(data, names); err != nil {
 		t.Fatal(err)
 	}
-	transferSpacesWrite(t, data, map[string]string{"home.md": "mine"})
+	transferSpacesWrite(t, data, map[string]string{"dev": "mine"})
 	var stopped error
 	for _, step := range r.moveSteps(data, names) {
 		if stopped = step(); stopped != nil {
 			break
 		}
 	}
-	if b, err := os.ReadFile(filepath.Join(data, "home.md")); stopped == nil || !strings.Contains(stopped.Error(), "home.md") || err != nil || string(b) != "mine" {
-		t.Fatalf("the move: %v; home.md: %q, %v", stopped, b, err)
+	if b, err := os.ReadFile(filepath.Join(data, "dev")); stopped == nil || !strings.Contains(stopped.Error(), "dev") || err != nil || string(b) != "mine" {
+		t.Fatalf("the move: %v; dev: %q, %v", stopped, b, err)
 	}
-	if err := transferSpacesImport(t, file, data); err == nil || !strings.Contains(err.Error(), "isn't empty (it holds home.md)") ||
+	if err := transferSpacesImport(t, file, data); err == nil || !strings.Contains(err.Error(), "isn't empty (it holds dev)") ||
 		!strings.Contains(err.Error(), "Move that away, then run the import again") {
 		t.Errorf("the next import: %v", err)
 	}
-	if err := os.Remove(filepath.Join(data, "home.md")); err != nil {
+	if err := os.Remove(filepath.Join(data, "dev")); err != nil {
 		t.Fatal(err)
 	}
 	if err := transferSpacesImport(t, file, data); err != nil {

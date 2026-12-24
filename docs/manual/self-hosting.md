@@ -411,17 +411,17 @@ There is no upgrade: the start refuses the folder, says so and changes nothing i
 So before you update a Zonewiki that serves such a wiki, keep the 0.8 binary or image; if you updated already, go back to it.
 An archive of the wiki (`zonewiki export`) is no way in either: this release's `zonewiki import` refuses it and leaves the folder empty; 0.8's own takes it.
 
-The one older format this release moves is format 3, which only builds between 0.8 and 0.9.0 wrote, on hosted wikis.
-Its start refuses such a wiki too, and says what to run:
+A wiki in format 3, which only builds between 0.8 and 0.9.0 wrote, on hosted wikis, goes through Zonewiki 0.9 first.
+Its start refuses such a wiki too, changes nothing in it, and says so:
 
 1. Stop Zonewiki and take a snapshot of the whole wiki folder.
-2. Run `zonewiki format --dry-run` to see what it will do, then `zonewiki format`.
-3. Start Zonewiki.
+2. Run Zonewiki 0.9's `zonewiki format` on it; cut off, run it again and it finishes.
+3. Start this Zonewiki.
 
-The old repository stays in the folder, under `.zone/archive/before-format-4/`, and `zonewiki format` is cut off safely: run it again and it finishes.
+The old repository stays in the folder, under `.zone/archive/before-format-4/`.
 To go back, restore the snapshot.
 What the folder holds and where: [Your data](your-data.md).
-The steps in full: Moving a wiki from format 3 in [the deployment spec](../spec/deployment.md#moving-a-wiki-from-format-3).
+More on such a wiki: [the deployment spec](../spec/deployment.md#a-wiki-from-before-format-4).
 
 ## The commands an admin uses
 

@@ -23,14 +23,14 @@ type LastCommit struct {
 }
 
 // LastChangeDir: the last-change table's folder in .zone (design-6c 8,
-// D6): last-change/<key>.json a store's, written by the format from the
-// old history, since a store's first commit is Zonewiki's and names
+// D6): last-change/<key>.json a store's, written by Zonewiki 0.9's change to
+// a repository per space from the old history and only read here, since a store's first commit is Zonewiki's and names
 // nobody who wrote its pages. Out of git: it names authors and their
 // addresses, which no member of a space reads from a clone.
 const LastChangeDir = "last-change"
 
 // LastChange: a row of the last-change table: a page's last commit in the
-// history the format left, as LastCommit says it, but every field
+// history before that change, as LastCommit says it, but every field
 // encoded (Email and With too, which LastCommit never encodes: they are
 // read back as they were, so that a visitor is told no more than before).
 type LastChange struct {
@@ -43,7 +43,7 @@ type LastChange struct {
 }
 
 // LastChangeTable: a store's last-change table: Root, the first commit
-// the format gave the store's repository, and Pages, the rows by each
+// that change gave the store's repository, and Pages, the rows by each
 // page's rel inside the store. A row says who changed a page only where
 // the page's last commit is Root: a repository made again later (its
 // .git lost, a space deleted and made again under the same key) has
@@ -51,11 +51,6 @@ type LastChange struct {
 type LastChangeTable struct {
 	Root  string                `json:"root"`
 	Pages map[string]LastChange `json:"pages"`
-}
-
-// LastChangeOf: c as a row of the last-change table.
-func LastChangeOf(c LastCommit) LastChange {
-	return LastChange{Author: c.Author, Email: c.Email, Assistant: c.Assistant, With: c.With, At: c.At, Sha: c.Sha}
 }
 
 // Commit: the row as the last commit it was read from.

@@ -28,10 +28,9 @@ func TestFormatGuardWrittenWithTheFormat(t *testing.T) {
 		old   string
 		want  string
 	}{
-		"named":         {func(dir string) error { return WriteFormatIn(dir, ReposFormat) }, "", "4\n"},
+		"named":         {func(dir string) error { return WriteFormatIn(dir) }, "", "4\n"},
 		"not named":     {WriteUnnamedIn, "", "4\n"},
-		"over an old 2": {func(dir string) error { return WriteFormatIn(dir, ReposFormat) }, "2\n", "4\n"},
-		"format 3":      {func(dir string) error { return WriteFormatIn(dir, TabsFormat) }, "", ""},
+		"over an old 2": {func(dir string) error { return WriteFormatIn(dir) }, "2\n", "4\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -59,7 +58,7 @@ func TestFormatGuardLeftWhereItSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteFormatIn(dir, ReposFormat); err != nil {
+	if err := WriteFormatIn(dir); err != nil {
 		t.Fatal(err)
 	}
 	now, err := os.Stat(filepath.Join(dir, ".zone-format"))
@@ -105,8 +104,8 @@ func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
 				}
 			}
 			if fi, err := os.Lstat(guard); err == nil && !fi.Mode().IsRegular() {
-				if err := WriteFormatGuard(st.Cfg.Data, ReposFormat); err == nil {
-					t.Error("WriteFormatGuard took it for the guard")
+				if err := writeFormatGuard(st.Cfg.Data); err == nil {
+					t.Error("writeFormatGuard took it for the guard")
 				}
 			}
 			if b, err := os.ReadFile(other); err != nil || string(b) != "a page's\n" {

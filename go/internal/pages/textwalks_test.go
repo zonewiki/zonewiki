@@ -48,7 +48,7 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 			continue
 		}
 		if ok && r.html {
-			href, ok = AttrHref(href, r.srcset)
+			href, ok = attrHref(href, r.srcset)
 		}
 		if !ok {
 			return "", fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.link, oldSlug, newSlug)
@@ -128,10 +128,10 @@ func TestTakenTextEditsSameAsBefore(t *testing.T) {
 	}
 }
 
-// UploadRefs tells a link in raw HTML (in any attribute of a tag: one the
+// uploadRefs tells a link in raw HTML (in any attribute of a tag: one the
 // render reads, a srcset's value, data-src, title) from a markdown one,
 // and a srcset= written outside a tag is text, its quoted words one name, so that a caller of walkUploads
-// escapes what it writes there (AttrHref), as TakenText does for
+// escapes what it writes there (attrHref), as TakenText does for
 // relative ones.
 func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	t.Parallel()
@@ -141,7 +141,7 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 		"<img data-src=\"/_assets/d.png\" title='/_assets/t.png'> words srcset=\"/_assets/w.png 1x\"\n"
 	masked, _ := mdtext.MaskCode(text)
 	var got []string
-	for _, r := range UploadRefs(masked, "wiki.example.org", nil) {
+	for _, r := range uploadRefs(masked, "wiki.example.org", uploadsThere{exists: nil}) {
 		got = append(got, fmt.Sprintf("%s html=%v srcset=%v", r.File, r.HTML, r.Srcset))
 	}
 	want := []string{"m.png html=false srcset=false", "r.png html=false srcset=false", "h.png html=true srcset=false",
@@ -153,24 +153,24 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("the refs:\n got %q\nwant %q", got, want)
 	}
-	if esc, ok := AttrHref("../_assets/a&b.png?v=1,2", true); !ok || esc != "../_assets/a&amp;b.png" {
+	if esc, ok := attrHref("../_assets/a&b.png?v=1,2", true); !ok || esc != "../_assets/a&amp;b.png" {
 		t.Errorf("a srcset's link escaped: %q, %v", esc, ok)
 	}
 }
 
-// WalkFormatLinks hands every link the render may take: wikilinks but
+// walkLinks hands every link the render may take: wikilinks but
 // one escaped by an odd run of backslashes, markdown destinations bare or
 // in "<…>", reference definitions and raw-HTML link attributes (escaped
 // for the attribute), each up to its ?query or #fragment; code stays.
-func TestWalkFormatLinksHandEveryLink(t *testing.T) {
+func TestWalkLinksHandEveryLink(t *testing.T) {
 	t.Parallel()
 	text := "\\[[a]] \\\\[[b]] [x](/page/c#h) [y](<d e> \"T\")\n[r]: /page/f?q\n<a href=\"/page/g\">g</a> `[[e]]` `[z](/page/z)`"
 	link := func(m string) string { return "[[" + strings.ToUpper(m[2:len(m)-2]) + "]]" }
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
 	want := "\\[[a]] \\\\[[B]] [x](/PAGE/C#h) [y](<D E> \"T\")\n[r]: /PAGE/F?q\n<a href=\"/PAGE/G\">g</a> `[[e]]` `[z](/page/z)`"
-	if got := WalkFormatLinks(text, link, href, func(string) {}); got != want {
-		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	if got := walkLinks(text, link, href, func(string) {}); got != want {
+		t.Errorf("walkLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/c", "d e", "/page/f", "/page/g"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
@@ -178,53 +178,53 @@ func TestWalkFormatLinksHandEveryLink(t *testing.T) {
 }
 
 // An escaped markdown link is no link (\[a](x), [b\](x): the render shows
-// it as words): WalkFormatLinks doesn't hand its destination, nor
+// it as words): walkLinks doesn't hand its destination, nor
 // rewrite it; an even run of backslashes escapes nothing.
-func TestWalkFormatLinksLeaveEscapedMdLinks(t *testing.T) {
+func TestWalkLinksLeaveEscapedMdLinks(t *testing.T) {
 	t.Parallel()
 	text := "\\[a](/page/a) [b\\](/page/b) \\\\[c](/page/c) [d \\[e](/page/d) \\![f](/page/f)"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
 	want := "\\[a](/page/a) [b\\](/page/b) \\\\[c](/PAGE/C) [d \\[e](/PAGE/D) \\![f](/PAGE/F)"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
-		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
+		t.Errorf("walkLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/c", "/page/d", "/page/f"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
 
-// WalkFormatLinks hands a "]:" only where it ends a reference
+// walkLinks hands a "]:" only where it ends a reference
 // definition's label at a line's start (up to 3 spaces, in a quote or a
 // list item too) whose destination ends the line or opens a title, and a
 // "](" only after a link's own "[": not a wikilink's, a footnote's ([^1]),
 // words after a "[x]:" in a list or a "](" no "[" opens (review 2, N3).
-func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
+func TestWalkLinksOnlyRealLinks(t *testing.T) {
 	t.Parallel()
 	text := "[[idea]]: notes here\n[^1]: footnote text\n- [x]: done today\n- [y]: /page/y\n2) [z]: /page/z \"T\"\ntext ]( /page/a)\n[[idea]](/page/b) [^2](/page/c)\n\n" +
 		"[r]: /page/r\n   [s]: /page/s\n> [t]: /page/t\n    [u]: /page/u\n[v\\]]: /page/v\nw [x]: /page/x\n"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
-		t.Errorf("WalkFormatLinks changed it: %q", got)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
+		t.Errorf("walkLinks changed it: %q", got)
 	}
 	if w := []string{"/page/y", "/page/z", "/page/r", "/page/s", "/page/t", "/page/v"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
 	}
 }
 
-// WalkFormatLinks hands a markdown link's destination only where the link
+// walkLinks hands a markdown link's destination only where the link
 // is closed as the render reads it, in its paragraph, a title in any of
 // the three forms before the ")" or none: words that only begin as a link
 // ("[docs](tan") are left, and a link around them is still one.
-func TestWalkFormatLinksOnlyClosedLinks(t *testing.T) {
+func TestWalkLinksOnlyClosedLinks(t *testing.T) {
 	t.Parallel()
 	text := " or [docs](tan\n\n[a](one two) [b](two \"T) [c](three (a(b)) [d](<four>x) [e](five\n\n) [f [g](six](/page/f)\n\n" +
 		"[h](/page/h \"T\") [i](/page/i 'T\\' )') [j](/page/j (T)) [k](</page/k> \"T\" )\n> [l](/page/l\n> \"T\n> U\")\n\n![m]( /page/m\n) [n](/page/n(o))"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
-		t.Errorf("WalkFormatLinks changed it: %q", got)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
+		t.Errorf("walkLinks changed it: %q", got)
 	}
 	if w := []string{"/page/f", "/page/h", "/page/i", "/page/j", "/page/k", "/page/l", "/page/m", "/page/n(o)"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
@@ -232,45 +232,31 @@ func TestWalkFormatLinksOnlyClosedLinks(t *testing.T) {
 }
 
 // A link to an upload written with spaces in its name, which the render
-// encodes and so takes for one, is handed whole to both of the format's
-// walks, from the top and relative alike, a title after it or none; as an
-// upload only where its file is there.
-func TestFormatWalksTakeASpacedUploadWhole(t *testing.T) {
+// encodes and so takes for one, is handed whole, from the top and relative
+// alike, a title after it or none.
+func TestWalkLinksTakeASpacedUploadWhole(t *testing.T) {
 	t.Parallel()
 	text := "[d](/spaces/dev/_assets/My Deck.pdf) [r](../_assets/My Deck.pdf) [v](/_assets/My Deck.pdf (v1)) [w](/_assets/my words)\n"
-	var hrefs, files []string
+	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
-		t.Errorf("WalkFormatLinks changed it: %q", got)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
+		t.Errorf("walkLinks changed it: %q", got)
 	}
 	if w := []string{"/spaces/dev/_assets/My Deck.pdf", "../_assets/My Deck.pdf"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed the links %q, want %q", hrefs, w)
-	}
-	there := func(target string) bool { return strings.HasSuffix(target, "/My Deck.pdf") }
-	out, ok := WalkFormatUploads(text, "", there, func(u UploadRef) (string, bool) {
-		if !u.Unlinked {
-			files = append(files, u.Folder+"|"+u.File)
-		}
-		return "/uploads/x.pdf", !u.Unlinked
-	})
-	if w := []string{"spaces/dev|My Deck.pdf", "|My Deck.pdf"}; !slices.Equal(files, w) {
-		t.Errorf("handed the uploads %q, want %q", files, w)
-	}
-	if w := "[d](/uploads/x.pdf) [r](../_assets/My Deck.pdf) [v](/uploads/x.pdf (v1)) [w](/_assets/my words)\n"; !ok || out != w {
-		t.Errorf("WalkFormatUploads: %v %q, want %q", ok, out, w)
 	}
 }
 
 // A raw-HTML link the move's walk leaves out (a space in the value) is
 // handed to the format's walk all the same, decoded (review 2, N1).
-func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {
+func TestWalkLinksHandRefusedAttrLinks(t *testing.T) {
 	t.Parallel()
 	text := "<a href=\"/page/spaces/dev/Big Idea\">b</a> <a href=\"/page/a&amp;b c#h\">c</a>"
 	var hrefs []string
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return "/page/n", true }
 	want := "<a href=\"/page/n\">b</a> <a href=\"/page/n#h\">c</a>"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
-		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
+		t.Errorf("walkLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/spaces/dev/Big Idea", "/page/a&b c"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)
@@ -278,28 +264,28 @@ func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {
 }
 
 // In raw HTML, what href answers is written percent-encoded where it
-// holds a byte the attribute's syntax refuses (a space); one AttrHref
+// holds a byte the attribute's syntax refuses (a space); one attrHref
 // still can't write (a "," in a srcset) stays as written and goes to
 // unwritten, as written (review 2, N2).
-func TestWalkFormatLinksEncodeOrReportAttrHrefs(t *testing.T) {
+func TestWalkLinksEncodeOrReportAttrHrefs(t *testing.T) {
 	t.Parallel()
 	text := "<a href=\"/page/a&#32;b?q=1\">a</a> <img srcset=\"/page/c 2x\"> [m](/page/m)"
 	answers := map[string]string{"/page/a b": "/page/n b", "/page/c": "/page/c,d", "/page/m": "/page/n m"}
 	href := func(h string) (string, bool) { return answers[h], true }
 	var unwritten []string
 	want := "<a href=\"/page/n%20b?q=1\">a</a> <img srcset=\"/page/c 2x\"> [m](/page/n m)"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(h string) { unwritten = append(unwritten, h) }); got != want {
-		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(h string) { unwritten = append(unwritten, h) }); got != want {
+		t.Errorf("walkLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"/page/c"}; !slices.Equal(unwritten, w) {
 		t.Errorf("unwritten %q, want %q", unwritten, w)
 	}
 }
 
-// WalkFormatLinks hands an autolink's URL and a bare URL the render
+// walkLinks hands an autolink's URL and a bare URL the render
 // links, whole (review 2: a link by the site's own address); not one in
 // a link's text, nor an escaped "<…>".
-func TestWalkFormatLinksHandAutolinksAndBareURLs(t *testing.T) {
+func TestWalkLinksHandAutolinksAndBareURLs(t *testing.T) {
 	t.Parallel()
 	text := "<https://w.org/page/a> see https://w.org/page/b. (https://w.org/page/c) [https://w.org/page/d](/page/e) " +
 		"x<https://w.org/page/f?q> \\<https://w.org/page/g> <mailto:x@w.org>"
@@ -307,8 +293,8 @@ func TestWalkFormatLinksHandAutolinksAndBareURLs(t *testing.T) {
 	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return strings.ToUpper(h), true }
 	want := "<HTTPS://W.ORG/PAGE/A> see HTTPS://W.ORG/PAGE/B. (HTTPS://W.ORG/PAGE/C) [https://w.org/page/d](/PAGE/E) " +
 		"x<HTTPS://W.ORG/PAGE/F?q> \\<https://w.org/page/g> <MAILTO:X@W.ORG>"
-	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
-		t.Errorf("WalkFormatLinks:\n got %q\nwant %q", got, want)
+	if got := walkLinks(text, func(m string) string { return m }, href, func(string) {}); got != want {
+		t.Errorf("walkLinks:\n got %q\nwant %q", got, want)
 	}
 	if w := []string{"https://w.org/page/a", "https://w.org/page/b", "https://w.org/page/c", "/page/e", "https://w.org/page/f", "mailto:x@w.org"}; !slices.Equal(hrefs, w) {
 		t.Errorf("handed %q, want %q", hrefs, w)

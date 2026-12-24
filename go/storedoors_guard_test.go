@@ -21,12 +21,11 @@ var storeForDoors = []string{
 	"NoUpgradeFrom08",
 	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
 	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatIn",
-	"ServerZone", "StateDirIn", "TrimNewlines", "FormatPathIn",
+	"ServerZone", "StateDirIn", "TrimNewlines",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatIn",
 	// The root file for which an older Zonewiki refuses the wiki, written
 	// first by the format's switch.
-	"WriteFormatGuard",
 	// The word that the wiki is not named yet, beside it: an export asks
 	// it for the archive's list, an import writes it from there.
 	"FormatSaidIn", "UnnamedIn", "WriteUnnamedIn",
@@ -38,8 +37,7 @@ var storeForDoors = []string{
 	// which the format command writes and reformat's stage leaves out,
 	// the cut-off check the format and an import ask, and the check of
 	// the format a start and the commands share (FormatRefusalIn).
-	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatRefusalIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
-	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
+	"FormatRefusalIn",
 	// The /git/ door's (step 9): the refusal it writes, and the errors of
 	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),
 	// and the words of a refusal by the store (a catalog key).
@@ -51,11 +49,11 @@ var storeForDoors = []string{
 	"StagedRepo", "StagedHistory", "TreeEntry", "ZoneAuthorsIn",
 	// A space's repository made in a folder in place, which the format's
 	// stage (a stopped wiki, no Store) and the commits it makes use.
-	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun", "ZonewikiCommitter",
+	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun",
 	// The list of the repositories Zonewiki made, written whole by its one
 	// writer, which the format's switch (a stopped wiki, no Store) and an
 	// adopt call under the settings lock they hold; a line and its words.
-	"ListRepos", "RepoMade", "ReposListName", "ReposListError", "RepoByFormat", "RepoByAdopt", "RepoByImport",
+	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt", "RepoByImport",
 	"ListImported", // the import lists what it brought (the settings judge)
 	// The temp folder an adopt stages a repository in (Store.NewAdoptTemp).
 	"AdoptTemp",
@@ -85,9 +83,9 @@ var storeNotForDoors = []string{
 	"UseStore", "Opener",
 	// A stopped wiki's settings read straight from its folder, past the
 	// access layer and the settings in effect (users, password hashes):
-	// the format's alone (storeForMain, storeForReformatTests), and
-	// those its stage wrote (SettingsAt, storeForMain).
-	"SettingsIn", "SettingsAt",
+	// the format's alone (storeForMain), and
+	// those its stage wrote (settingsAt, storeForMain).
+	"SettingsIn",
 	// A folder that is no wiki yet asked for a .zone (storeForMain: eval --sample).
 	"HasStateDir",
 	// What the start keeps .zone out of git with, no file of a wiki an
@@ -96,10 +94,9 @@ var storeNotForDoors = []string{
 	// A stopped wiki's folder checked with no Store (its owner, its file
 	// systems' room and devices) and the format the split leaves: the
 	// format's (storeForMain), which refuses what they say.
-	"FolderOwnerError", "FreeBytes", "SameMount", "CanWrite", "ReposFormat",
+	"FreeBytes", "SameMount", "CanWrite", "ReposFormat",
 	// The history of the repository in any folder, past the access layer
 	// (privacy): the format's alone (storeForMain), for its last-change table.
-	"LogAtRoot",
 	// The stores' folders on disk, listed in the settings or not: the
 	// names of users' private spaces no one may see (privacy); access's
 	// strays alone.
@@ -159,12 +156,8 @@ var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn
 // pickStore), as it did through wiki.UseStore; not the web's or the
 // tools' code. Their sqlitestore-tagged tests call UseStore too
 // (storeForSQLiteTests).
-// The format (go/format.go) reads a stopped wiki's settings by SettingsIn,
-// and those its stage wrote by SettingsAt (the readers check), and checks its folder before it writes, with no
-// Store of its own: the owner (FolderOwnerError), .zone and each root entry on the root's mount (SameMount), a root
-// folder Zonewiki's user may write in (CanWrite), the room for the stage
-// (FreeBytes), and the formats it takes and leaves (TabsFormat,
-// ReposFormat), and the old history (LogAtRoot).
+// Adopt and the import ask with no Store of their own: a wiki folder's
+// settings (SettingsIn) and the formats served and refused (TabsFormat, ReposFormat).
 // eval --sample asks a folder that is no wiki yet whether it holds a .zone
 // (HasStateDir), and import passes over the start's .zone/.gitignore in a
 // folder it wants empty (StateIgnoreName).
@@ -172,23 +165,16 @@ var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn
 // the lock it took (wk.Store.LockSettings) where it took it, so main
 // never names the type, and no lock made by a literal (which the held
 // doors would trust) reaches a space's file.
-var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "HasStateDir", "LogAtRoot", "StateIgnoreName"}
+var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "TabsFormat", "ReposFormat", "HasStateDir", "StateIgnoreName"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
-// of package store with no Store of their own, as the format does: the
+// of package store with no Store of their own: the
 // temp folder on the mount of the space's place (SameMount), and the room
 // for the stage (FreeBytes).
 var storeForAdopt = []string{"SameMount", "FreeBytes"}
 
-// storeForReformatTests: what the format's tests (internal/reformat) may
-// name of store: a wiki folder's settings read as the command reads them
-// (SettingsIn). Its code may not: the command hands it the settings; it
-// names of store only a folder's format file (Status).
-var storeForReformatTests = []string{"SettingsIn"}
-
 // storeForMainTests: what main's tests may name of store beside
-// storeForMain: the database's name, which the format's test plants to be
+// storeForMain: the database's name, which adopt's tests plant to be
 // refused, and a landing's steps, at which adopt's tests stop it.
 var storeForMainTests = []string{"DBName", "Landing", "Step"}
 

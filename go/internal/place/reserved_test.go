@@ -1,9 +1,7 @@
 package place_test
 
-// The names the new layout keeps for itself (ReservedSpaceNames,
-// ReservedPrivateSpaceNames, design-6c settled 12): a space may have one
-// today, so the format must refuse it until renamed, and the new layout
-// gives such a space no store of its own.
+// The names the layout keeps for itself (ReservedSpaceNames; home, a
+// user's personal space): no store of its own for a space of such a name.
 
 import (
 	"slices"
@@ -24,12 +22,7 @@ func TestPlaceReservedSpaceNames(t *testing.T) {
 	if _, _, ok := place.StoreOf("spaces/x.md"); ok {
 		t.Error("spaces/x.md is in a store in a store per space: a space spaces would have one")
 	}
-	for _, name := range place.ReservedPrivateSpaceNames {
-		if !place.PrivateSpaceName(name) {
-			t.Errorf("%s: a private space may not have it today (PrivateSpaceName)", name)
-		}
-		if _, ok := place.PrivateSpaceFolder("alice", name); ok {
-			t.Errorf("private space %s has a folder of its own in a store per space", name)
-		}
+	if _, ok := place.PrivateSpaceFolder("alice", "home"); ok {
+		t.Error("a private space home has a folder of its own, a user's personal space's")
 	}
 }

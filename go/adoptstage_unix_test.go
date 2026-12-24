@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -138,7 +137,7 @@ func mapsEqual(a, b map[string]string) bool {
 // folder's head, by Zonewiki, its key in the trailer.
 func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	formatFrameWrite(t, dir, "../dev/.git/config", "[core]\n\tbare = false\n[filter \"x\"]\n\tclean = false\n[remote \"origin\"]\n\turl = /nowhere\n")
+	adoptFrameWrite(t, dir, "../dev/.git/config", "[core]\n\tbare = false\n[filter \"x\"]\n\tclean = false\n[remote \"origin\"]\n\turl = /nowhere\n")
 	var config, hooks, log string
 	at := func(step string) error {
 		if step == "staged" {
@@ -189,12 +188,12 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 		"../dev/.git/hooks/post-checkout": hook("post-checkout"), "../dev/.git/hooks/reference-transaction": hook("ref"),
 		"../dev/.git/info/attributes": "* filter=x\n", "../dev/.git/extra.config": "[core]\n\tfsmonitor = " + filepath.Join(host, "fsmonitor") + "\n",
 	} {
-		formatFrameWrite(t, dir, rel, text)
+		adoptFrameWrite(t, dir, rel, text)
 	}
 	for rel, text := range map[string]string{
 		"hooks/pre-commit": hook("pre-commit-host"), "fsmonitor": hook("fsmonitor"), "clean": hook("clean"),
 	} {
-		formatFrameWrite(t, host, rel, text)
+		adoptFrameWrite(t, host, rel, text)
 	}
 	for _, p := range []string{"../dev/.git/hooks/pre-commit", "../dev/.git/hooks/post-commit", "../dev/.git/hooks/post-checkout", "../dev/.git/hooks/reference-transaction"} {
 		if err := os.Chmod(filepath.Join(dir, p), 0o755); err != nil {
@@ -206,7 +205,7 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	formatFrameWrite(t, dir, "../dev/.git/config", "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
+	adoptFrameWrite(t, dir, "../dev/.git/config", "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
 		"\n\tfsmonitor = "+filepath.Join(host, "fsmonitor")+"\n[filter \"x\"]\n\tclean = "+filepath.Join(host, "clean")+"\n\tsmudge = "+filepath.Join(host, "clean")+
 		"\n[include]\n\tpath = extra.config\n[extensions]\n\tzonewikiNever = true\n")
 	if err := exec.Command("git", "-C", adoptFrameSource(dir), "rev-parse", "HEAD").Run(); err == nil {
@@ -230,8 +229,8 @@ func TestAdoptStageRefusals(t *testing.T) {
 		make func(t *testing.T, dev string)
 	}{
 		"a gitlink": {"submodules", func(t *testing.T, dev string) {
-			formatFrameGit(t, dev, "update-index", "--add", "--cacheinfo", "160000,"+adoptFrameCommit+",sub")
-			formatFrameGit(t, dev, "commit", "-q", "-m", "sub")
+			adoptFrameGit(t, dev, "update-index", "--add", "--cacheinfo", "160000,"+adoptFrameCommit+",sub")
+			adoptFrameGit(t, dev, "commit", "-q", "-m", "sub")
 		}},
 		"a symlink": {"special", func(t *testing.T, dev string) {
 			adoptStageCommitGone(t, dev, func(p string) error { return os.Symlink("page.md", p) }, "link.md")
@@ -240,24 +239,24 @@ func TestAdoptStageRefusals(t *testing.T) {
 			adoptStageCommitGone(t, dev, func(p string) error { return os.WriteFile(p, nil, 0o666) }, "_TASKS")
 		}},
 		"case twins": {"collision", func(t *testing.T, dev string) {
-			formatFrameWrite(t, dev, "Notes/a.md", "a\n")
-			formatFrameWrite(t, dev, "notes/b.md", "b\n")
-			formatFrameCommit(t, dev)
+			adoptFrameWrite(t, dev, "Notes/a.md", "a\n")
+			adoptFrameWrite(t, dev, "notes/b.md", "b\n")
+			adoptFrameCommitAll(t, dev)
 		}},
 		"an lfs filter": {"filters", func(t *testing.T, dev string) {
-			formatFrameWrite(t, dev, "media/.gitattributes", "*.bin filter=lfs diff=lfs\n")
-			formatFrameCommit(t, dev)
+			adoptFrameWrite(t, dev, "media/.gitattributes", "*.bin filter=lfs diff=lfs\n")
+			adoptFrameCommitAll(t, dev)
 		}},
 		"a zone author": {"authors", func(t *testing.T, dev string) {
-			formatFrameWrite(t, dev, "b.md", "b\n")
-			formatFrameGit(t, dev, "add", "-A")
-			formatFrameGit(t, dev, "commit", "-q", "-m", "b", "--author", "alice <alice@zone>")
-			formatFrameWrite(t, dev, "c.md", "c\n")
-			formatFrameCommit(t, dev)
+			adoptFrameWrite(t, dev, "b.md", "b\n")
+			adoptFrameGit(t, dev, "add", "-A")
+			adoptFrameGit(t, dev, "commit", "-q", "-m", "b", "--author", "alice <alice@zone>")
+			adoptFrameWrite(t, dev, "c.md", "c\n")
+			adoptFrameCommitAll(t, dev)
 		}},
 		"a damaged object": {"git", func(t *testing.T, dev string) {
-			formatFrameWrite(t, dev, "d.md", "damaged\n")
-			formatFrameCommit(t, dev)
+			adoptFrameWrite(t, dev, "d.md", "damaged\n")
+			adoptFrameCommitAll(t, dev)
 			out, err := exec.Command("git", "-C", dev, "rev-parse", "HEAD:d.md").Output()
 			id := strings.TrimSpace(string(out))
 			p := filepath.Join(dev, ".git", "objects", id[:2], id[2:])
@@ -287,7 +286,7 @@ func adoptStageCommitGone(t *testing.T, dev string, make func(p string) error, r
 	if err := make(p); err != nil {
 		t.Fatal(err)
 	}
-	formatFrameCommit(t, dev)
+	adoptFrameCommitAll(t, dev)
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +306,7 @@ func TestAdoptStageStopLeavesFolder(t *testing.T) {
 			}
 			return nil
 		}, "SRC", "dev", "+alice:owns")
-		if code != formatExitStaged || !strings.Contains(errs, ": a test stops it: ") {
+		if code != adoptExitStopped || !strings.Contains(errs, ": a test stops it: ") {
 			t.Errorf("stopped at %s: %d %s", step, code, errs)
 		}
 		adoptStageLeftNothing(t, dir)
@@ -331,15 +330,15 @@ func TestAdoptSourceSwappedAfterTheCheck(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, its head named %v", what, named), func(t *testing.T) {
 				dir, getenv, _ := adoptPlaceWiki(t)
 				repo := func(rel, text string) string {
-					formatFrameWrite(t, dir, rel+"/page.md", text)
+					adoptFrameWrite(t, dir, rel+"/page.md", text)
 					at := filepath.Join(dir, rel)
-					formatFrameGit(t, at, "init", "-q", "-b", "main")
-					formatFrameCommit(t, at)
+					adoptFrameGit(t, at, "init", "-q", "-b", "main")
+					adoptFrameCommitAll(t, at)
 					return at
 				}
 				src, victim := repo("../way/dev", "# Mine\n"), repo("../victims/dev", "# Another's\n")
 				if named {
-					formatFrameWrite(t, src, ".git/refs/heads/main", adoptPlaceHead(t, victim, "HEAD")+"\n")
+					adoptFrameWrite(t, src, ".git/refs/heads/main", adoptPlaceHead(t, victim, "HEAD")+"\n")
 				}
 				at, to := map[string]string{".git": filepath.Join(src, ".git"), "source": src, "parent": filepath.Dir(src)}[what],
 					map[string]string{".git": filepath.Join(victim, ".git"), "source": victim, "parent": filepath.Dir(victim)}[what]
@@ -351,7 +350,7 @@ func TestAdoptSourceSwappedAfterTheCheck(t *testing.T) {
 				}, src, "dev", "+bob:owns")
 				want, page := 0, "# Mine\n"
 				if named {
-					want, page = formatExitRefused, ""
+					want, page = adoptExitRefused, ""
 				}
 				if b, _ := os.ReadFile(filepath.Join(dir, "dev", "page.md")); code != want || string(b) != page {
 					t.Errorf("exit %d, dev/page.md %q, want %d and %q: %s", code, b, want, page, errs)
@@ -394,41 +393,11 @@ func TestAdoptSignalBeforeSwitch(t *testing.T) {
 	cmd.Stderr = &errs
 	err := cmd.Run()
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != formatExitStaged {
+	if !errors.As(err, &exit) || exit.ExitCode() != adoptExitStopped {
 		t.Fatalf("signalled: %v %s", err, errs.String())
 	}
 	adoptStageLeftNothing(t, dir)
 	if after := adoptStageSnapshot(t, adoptFrameSource(dir)); !mapsEqual(before, after) {
 		t.Error("the signal's stop changed the folder")
-	}
-}
-
-// TestAdoptAndFormatExcludeEachOther: a format refuses while an adopt
-// holds adopt's lock (its stage open); a format holds that lock at every
-// step it runs, so an adopt then is refused.
-func TestAdoptAndFormatExcludeEachOther(t *testing.T) {
-	dir, getenv := formatFrameWiki(t)
-	unlock, err := store.LockFileNow(store.AdoptLockPath(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	code, _, errs := formatStageRun(t, getenv, nil, "--dry-run")
-	unlock()
-	if code != formatExitRefused || !strings.Contains(errs, "refused: running: an adopt runs") {
-		t.Errorf("format beside an adopt: %d %s", code, errs)
-	}
-	steps := 0
-	code, out, errs := formatStageRun(t, getenv, func(step string) error {
-		steps++
-		if _, err := store.LockFileNow(store.AdoptLockPath(dir)); !errors.Is(err, store.ErrLockTaken) {
-			t.Errorf("at the format's %s adopt's lock: %v, want taken", step, err)
-		}
-		if code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run"); code != formatExitRefused {
-			t.Errorf("adopt at the format's %s: %d %s, want refused", step, code, errs)
-		}
-		return nil
-	}, "--dry-run")
-	if code != 0 || steps == 0 {
-		t.Fatalf("format: %d (%d steps) %s %s", code, steps, out, errs)
 	}
 }

@@ -202,7 +202,7 @@ func TestNamingNeverHadAUserIsStillSaid(t *testing.T) {
 	namingStart(wk)
 	wk = namingNext(t, wk)
 	namingStart(wk)
-	if _, err := wk.Store.WriteWikiFormat(store.ReposFormat); err != nil {
+	if err := store.WriteFormatIn(wk.Store.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.Store.StartKind(); err == nil || !strings.Contains(err.Error(), `write "4 unnamed" into .zone/format`) {

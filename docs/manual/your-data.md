@@ -69,7 +69,7 @@ Leave both as they are, and restore `.zone/` as a whole, never the format file a
 
 A newer Zonewiki that changes how the files are kept doesn't change them when it starts: it refuses a wiki in an older format and says what to run.
 A wiki of Zonewiki 0.8 or older (format 1 or 2, or none) has no such way: this release doesn't open it, and it runs on with 0.8.
-Only a wiki in format 3 (hosted wikis, from builds between 0.8 and 0.9.0: one repository for the whole folder) is moved, with `zonewiki format`, which gives each space a repository of its own; take a snapshot of the folder first, and `zonewiki format --dry-run` shows what it will do.
+A wiki in format 3 (hosted wikis, from builds between 0.8 and 0.9.0: one repository for the whole folder) goes through Zonewiki 0.9 first: take a snapshot of the folder and run that version's `zonewiki format` on it, which gives each space a repository of its own.
 To take such a change back, restore the snapshot.
 
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
@@ -164,7 +164,7 @@ Treat every backup as you treat the wiki: it holds every user's private pages, a
 Deleted pages stay in the history, so a page deleted is never quite gone.
 To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
 Backups, exports and clones made before still hold it, so delete those too if it must be gone everywhere.
-A wiki that came from an earlier version also keeps a copy from before the change in `.zone/archive/before-format-4`; whoever runs the server can delete that folder once all is well.
+A wiki that Zonewiki 0.9 changed from an earlier format also keeps a copy from before the change in `.zone/archive/before-format-4`; whoever runs the server can delete that folder once all is well.
 
 ## Moving to another Zonewiki
 

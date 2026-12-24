@@ -145,7 +145,8 @@ func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	rows, pages := map[string]history.LastChange{}, map[string]string{}
 	before.LastCommits.RLock()
 	for _, s := range slugs {
-		rows[s+".md"] = history.LastChangeOf(before.LastCommits.Pages["main/"+s+".md"])
+		c := before.LastCommits.Pages["main/"+s+".md"]
+		rows[s+".md"] = history.LastChange{Author: c.Author, Email: c.Email, Assistant: c.Assistant, With: c.With, At: c.At, Sha: c.Sha}
 		pages["main/"+s] = "# P\n"
 	}
 	before.LastCommits.RUnlock()

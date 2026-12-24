@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 )
 
 // The kinds of space a key is adopted as (KeyKind): a made space
@@ -38,13 +37,13 @@ func storeKey(key string) bool {
 // store per space (place.ReservedSpaceNames).
 func KeyKind(key string) (string, error) {
 	refuse := func(why string, args ...any) (string, error) {
-		return "", reformat.Refusal{Word: "name", Text: fmt.Sprintf(why, args...)}
+		return "", Refusal{Word: "name", Text: fmt.Sprintf(why, args...)}
 	}
 	switch {
 	case !storeKey(key):
 		return refuse("%q is no space's folder as Zonewiki names one: a made space's name (dev), ~/<user>/<private space> or ~/<user>/home", key)
 	case key == place.MainSpaceName:
-		return refuse("main is the main space's folder, which the format made: adopt the folder as a made space instead")
+		return refuse("main is the main space's folder, which Zonewiki made: adopt the folder as a made space instead")
 	case slices.Contains(place.ReservedSpaceNames, key):
 		return refuse("%s is a name no made space may have where each space is a repository of its own", key)
 	}

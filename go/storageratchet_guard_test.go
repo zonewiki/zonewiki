@@ -278,8 +278,6 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 // reads ("file.go function"), so that a page read beside it still fails.
 var storageReadsIn = map[string]string{
 	// Package main's commands, by file: none is a door of the wiki served.
-	"format.go": readByFormat, "formatreaders.go": readByFormat, "formatstage.go": readByFormat,
-	"formatstill.go": readByFormat, "formatswitch.go": readByFormat, "renamepairs.go": readByFormat,
 	"adopt.go": readByAdopt, "adoptreport.go": readByAdopt, "adoptstage.go": readByAdopt, "adoptplace.go": readByAdopt,
 	"transfer.go": zoneTransfer, "transfercut.go": zoneTransfer, "transfermove.go": zoneTransfer, "transferstate.go": zoneTransfer,
 	"commands.go":                 "the user, space and config commands: the settings file, the folder taken and refused as the start does",
@@ -411,7 +409,6 @@ var storageReadsIn = map[string]string{
 
 // Why a file is on storageReadsIn, beside zonefiles_guard_test.go's.
 const (
-	readByFormat       = "zonewiki format, on a stopped wiki: no Store is open"
 	readByAdopt        = "zonewiki space adopt: a source outside the wiki, its stage in .zone/tmp and a place no store's yet"
 	spacesNoStoreLists = "the spaces' folders and lists no store lists, which the stores' \"nothing there\" would call free or show"
 	zoneSequences      = "the open changes across spaces (.zone/sequences, the store's)"

@@ -99,7 +99,7 @@ func (st *Store) StartFolder(s *Settings) error {
 	if err := st.finishTemps(); err != nil {
 		return err
 	}
-	said, err := readFormatIn(st.Cfg.Data, false)
+	said, err := readFormatIn(st.Cfg.Data)
 	if err != nil {
 		return err
 	}
@@ -580,7 +580,7 @@ func (st *Store) finishMove(m RepoMade, tmp, dir string) (did string, err error)
 // space that is no store's place (a file, a folder of no space listed),
 // said once in the log: no one's, served by no door, left as it is. The
 // scan said those of noOnes already (repositories no one's); .zone (the
-// format file in it), the guard (WriteFormatGuard), the empty _assets/ an
+// format file in it), the guard (writeFormatGuard), the empty _assets/ an
 // older Zonewiki makes before the guard has it refuse, the users' folder
 // and the stores', and the database's own files where the store keeps the
 // wiki whole (openStore: DBFiles), are no such entry.

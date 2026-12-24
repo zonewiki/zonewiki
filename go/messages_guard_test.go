@@ -481,9 +481,9 @@ func fits(verb byte, typ types.Type) bool {
 // what is given to others, which an asker's name decides), history (what a
 // commit's reader is told of it), the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
-// RelInside), and the format's and adopt's pure parts (reformat, adopt:
+// RelInside), and adopt's pure parts (adopt:
 // what of a folder becomes whose).
-var heldFolders = []string{".", "internal/reformat", "internal/adopt", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/adopt", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the

@@ -13,17 +13,6 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 	t.Parallel()
 	s, _ := peopleRolesSettings(t)
 	b := s.Spaces()
-	for _, c := range []struct{ user, below, want string }{
-		{"alice", "journal/x", "journal"},
-		{"alice", "journal", ""}, // the file at her folder's top, the personal space's
-		{"alice", "bad/x", ""},   // a file that can't be read is no space
-		{"alice", "nosuch/x", ""},
-		{"bob", "journal/x", ""},
-	} {
-		if got := b.PrivateIn(c.user, c.below); got != c.want {
-			t.Errorf("PrivateIn(%s, %s): %q", c.user, c.below, got)
-		}
-	}
 	if got, ok := b.PrivateUnread("alice", "bad/x"); !ok || got != "bad" {
 		t.Errorf("an empty private space's file: %q %v", got, ok)
 	}
@@ -55,7 +44,7 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 	}
 	var none *spaceBook
 	if none.Space("dev") != nil || none.MainKept() != nil || none.Names() != nil || none.OfGroup("dev") != nil || none.Key() != "" ||
-		none.SpacesNaming("bob", nil, true, true) != nil || none.PrivateNames("alice") != nil || none.PrivateIn("alice", "journal/x") != "" {
+		none.SpacesNaming("bob", nil, true, true) != nil || none.PrivateNames("alice") != nil {
 		t.Error("no book answers something")
 	}
 	if _, ok := none.PrivateUnread("alice", "bad/x"); ok {

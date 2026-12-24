@@ -474,18 +474,17 @@ func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
 	}
 }
 
-// The stage is moved into place with its .zone (the format file in it) first and the
-// top's repository last: a move cut off leaves a folder an import run
-// again takes by its format (TakeFolder), never repositories a space
-// without it, and a wiki kept whole without its repository until the end.
+// The stage is moved into place with its .zone (the format file in it)
+// first: a move cut off leaves a folder an import run again takes by its
+// format (TakeFolder), never repositories a space without it.
 func TestImportMovesTheFormatFileFirst(t *testing.T) {
 	dir := t.TempDir()
-	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", ".gitignore": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", store.OldFormatFileName: "4\n", ".zone/x": ""})
+	transferSpacesWrite(t, dir, map[string]string{".gitignore": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", store.OldFormatFileName: "4\n", ".zone/x": ""})
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := moveOrder(entries), []string{".zone", ".gitignore", store.OldFormatFileName, "dev", "main", ".git"}; !slices.Equal(got, want) {
+	if got, want := moveOrder(entries), []string{".zone", ".gitignore", store.OldFormatFileName, "dev", "main"}; !slices.Equal(got, want) {
 		t.Errorf("moved in the order %q, want %q", got, want)
 	}
 }

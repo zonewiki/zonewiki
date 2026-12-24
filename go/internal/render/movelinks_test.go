@@ -51,7 +51,7 @@ func TestAttrLinksFindsWhatTheRenderResolves(t *testing.T) {
 
 // EveryAttrLink finds what AttrLinks does and also the links it leaves
 // out (a space, quote or backtick written in the value), decoded and
-// marked Refused, which the format step (design-6c) still checks.
+// marked Refused, which a move's walk (pages' linkRefs) still checks.
 func TestEveryAttrLinkKeepsRefused(t *testing.T) {
 	t.Parallel()
 	text := "<a href=\"/page/Big Idea\">b</a> <a href='/page/x\"y'>q</a> <a href=/page/x`y>t</a> <img src=\"_assets/a.png\">"

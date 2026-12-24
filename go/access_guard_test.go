@@ -389,11 +389,7 @@ var readsBothSets = map[string]int{
 // name (the folder of all the users' or all the groups' folders, an asker's
 // groups by their names). kindFiles: the files that tell the kinds of place
 // apart, place.go, package place, membership.go and placewords.go (how a
-// place is said and shown), and the format's plan (reformat/plan.go: each
-// old place's key under the new layout, by its kind; reformat/oldlayout.go:
-// whose each path of the old layout was, and its folder; reformat/watch.go:
-// a watch file's keys re-keyed by it, a user's home with their private
-// spaces), which the kind guard leaves out: access.go is
+// place is said and shown), which the kind guard leaves out: access.go is
 // held by it as any other file. Wherever place.go is left out, so is
 // package place, which holds what place.go held of a place alone; and
 // wherever place.go or membership.go is, so is package people's file of
@@ -407,7 +403,7 @@ var (
 	placeFile      = append([]string{"internal/access/place.go", "internal/people/place.go"}, placePackage...)
 	membershipFile = []string{"internal/access/membership.go", "internal/people/membership.go"}
 	accessFiles    = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/access.go"}, placePackage...)
-	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go", "internal/reformat/plan.go", "internal/reformat/oldlayout.go", "internal/reformat/watch.go"}, placePackage...)
+	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go"}, placePackage...)
 )
 
 // placePackageFiles: package place's files but its tests, as they are on
@@ -829,10 +825,9 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 // joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	s := readSource(t)
-	inside := append([]string{"internal/reformat/oldlayout.go"}, placeFile...) // the old layout's folders, the format's alone
 	dirs := []string{place.SpacesDir}
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
-	found := s.outside(inside, func(n ast.Node) bool {
+	found := s.outside(placeFile, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if s.imported(x.Fun, "path", "Join") || s.imported(x.Fun, "path/filepath", "Join") || s.imported(x.Fun, "fmt", "Sprint", "Sprintf", "Sprintln") {
@@ -860,7 +855,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, inside, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go. What is missing is a function in place.go, beside them.")
@@ -871,15 +866,13 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// privateSpacesUser), place's and people's (the space book, which
 	// reads the private spaces' files) alone; UserMark in package
 	// pagefiles's NameRefusedIn, the wiki's own check that a page's name has
-	// no "~" outside the users' folder, and in reformat's renameKey (a
-	// private space's name in a --rename, ~alice/journal), neither of which
-	// builds a folder (UserMark there only, the other parts not); and in
-	// reformat's oldlayout.go, which alone puts the old layout's together.
+	// no "~" outside the users' folder, which builds no folder (UserMark there
+	// only, the other parts not).
 	named := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
-		if where != "internal/pagefiles/pages.go NameRefusedIn" && where != "internal/reformat/plan.go renameKey" && !strings.HasPrefix(where, "internal/reformat/oldlayout.go ") {
+		if where != "internal/pagefiles/pages.go NameRefusedIn" {
 			named[where] = append(named[where], at...)
 		}
 	}
@@ -1094,7 +1087,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/shared/watchfile.go SignedIn":                2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
-		"internal/store/config.go SettingsAt":             1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
+		"internal/store/config.go settingsAt":             1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
 		"internal/store/configfile.go Store.WithSpacesOf": 1, // WithSpaceBook: the spaces' files, and which spaces are going, read again with the settings of a start, a reload or a deletion for good, before they are in effect
 		"internal/store/configfile.go Store.PutInEffect":  1, // WithSpaceBook: a copy of the settings with their own spaces' files, so that no set is in effect twice
 		"internal/shared/watchfile.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
@@ -1376,7 +1369,7 @@ var peopleWikiOnly = map[string][]string{
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateOwners", "PrivateFiles",
-		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName", "WithGoing", "Going"},
+		"PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName", "WithGoing", "Going"},
 }
 
 // peopleForAnyone: the exported names of package people that any package
@@ -1549,10 +1542,8 @@ func peopleWikiOnlyInterfacesTagged(t *testing.T, s *source, only map[types.Obje
 // The format reads a stopped wiki in a layout no wiki serves: there is none
 // to ask, and no asker.
 var layersAskWhoIsInWhat = map[string]string{
-	"internal/search/searchindex.go Settings.Spaces":     "placesKey keys an index by the spaces' member lists (Settings.Spaces().Key), not to answer who is in what",
-	"internal/search/searchindex.go spaceBook.Key":       "the same key (placesKey)",
-	"internal/reformat/oldlayout.go Settings.Spaces":     "whose private space an old path is in (oldPlaceOf), for where the format lays it out",
-	"internal/reformat/oldlayout.go spaceBook.PrivateIn": "the same (oldPlaceOf)",
+	"internal/search/searchindex.go Settings.Spaces": "placesKey keys an index by the spaces' member lists (Settings.Spaces().Key), not to answer who is in what",
+	"internal/search/searchindex.go spaceBook.Key":   "the same key (placesKey)",
 }
 
 // historyWikiOnly: the names of package history only the wiki and history
@@ -2417,7 +2408,6 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/renamenew_linux.go renameNew":    1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
 		"transfermove.go importRun.moveSteps":            3, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file; the stage taken out of its place, and put back where that can't be synced
 		"transfer.go writeArchiveFile":                   1, // zonewiki export on the host: the archive, outside the wiki
-		"renamepairs.go takeRenamePair":                  1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
 	}
 	s := readSource(t)
 	writeText := s.pagefiles.Scope().Lookup("WriteText")
@@ -2575,11 +2565,10 @@ var layerMembersToday = map[string][]string{
 		// command on the host.
 		"Store.InitFolder", "Store.StartFolder", "Store.StartStores", "Store.TakeFolder",
 		// Whether a command may go on: a yes, a no or a refusal, no page.
-		"Store.FormatHeld", "Store.FormatRefusal", "Store.Importing", "Store.KeptWhole", "Store.ListedRepos", "Store.NoRepository", "Store.OpenSequences",
+		"Store.FormatRefusal", "Store.Importing", "Store.KeptWhole", "Store.ListedRepos", "Store.NoRepository", "Store.OpenSequences",
 		"Store.OtherStoreError", "Store.OwnerError", "Store.RootRepoError", "Store.SpaceUnderway", "Store.UnfinishedImport",
-		// The settings lock, the format's cut-off writes, and the repositories'
-		// folders, which export clones.
-		"Store.DropFormatTemps", "Store.LockSettings", "Store.LockSettingsForFormat", "Store.Repositories", "Store.ShareSettings",
+		// The settings lock, and the repositories' folders, which export clones.
+		"Store.LockSettings", "Store.Repositories", "Store.ShareSettings",
 		// An adopt's temp folder, what one a stop cut off left, the list it
 		// goes on, and the commit it lies on: a repository no one reads yet.
 		"Store.AdoptedHead", "Store.FinishAdopts", "Store.NewAdoptTemp", "Store.RepoListed",

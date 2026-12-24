@@ -234,26 +234,6 @@ func (l Less) renamed(to func(name string) string) Less {
 	return l
 }
 
-// GrantsRenamed: the connections' file b (.zone/grants, as ChangeGrants
-// writes it) with every space a limit names called as to calls it, in
-// one pass (two spaces may swap names), written as ChangeGrants writes
-// it, expired ones kept: the format's --rename of a made space. An error
-// where b doesn't read as the connections, never read as none.
-func GrantsRenamed(b []byte, to func(name string) string) ([]byte, error) {
-	var all []Grant
-	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, err
-	}
-	if all == nil {
-		all = []Grant{}
-	}
-	for i := range all {
-		all[i].Less = all[i].Less.renamed(to)
-	}
-	out, err := json.MarshalIndent(all, "", "  ")
-	return append(out, '\n'), err
-}
-
 // RegroupGrants gives every stored limit that names one of the spaces
 // names (the connections in .zone/grants, the open authorization codes)
 // the space to instead (respace; "": none, they ended: a limit of only

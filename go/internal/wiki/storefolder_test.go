@@ -93,16 +93,17 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 	}
 }
 
-// A start refuses a wiki whose format was cut off in its switch, its
-// tombstone (.zone-format 4) or its journal lost too: the journal past the
-// stage, or format 4 with the stage there and no journal; asked first of
+// A start refuses a wiki whose change of format was cut off, its format
+// file or its journal lost too: the journal there, or the stage and no
+// journal; asked first of
 // the folder (folderError), before the start writes anything there (the
 // uploads' folder, which a switch past its root renames moved into the
 // archive) or its git checks speak of the .git moved away
-// (store.FormatCutOffIn).
-func TestStartRefusesAFormatCutOff(t *testing.T) {
+// (store.FormatRefusalIn). Even the temp file of a write of the format
+// file cut off stays, which a start that goes on takes away.
+func TestStartRefusesAnUnfinishedFormat(t *testing.T) {
 	wk := testWiki(t, nil)
-	moved := map[string]string{".zone/archive/before-format-4/git/": "", ".zone/archive/before-format-4/tree/index.md": "# Home\n", ".zone/format-stage/new/": ""}
+	moved := map[string]string{".zone/archive/before-format-4/git/": "", ".zone/archive/before-format-4/tree/index.md": "# Home\n", ".zone/format-stage/new/": "", ".zone/.format.tmp-1": ""}
 	for _, c := range []struct{ name, format, journal string }{
 		{"switch", "4\n", `{"step":"switch"}`},
 		{"tombstone lost, switch", "3\n", `{"step":"switch"}`},
@@ -117,11 +118,14 @@ func TestStartRefusesAFormatCutOff(t *testing.T) {
 			files[k] = v
 		}
 		if c.journal != "" {
-			files[".zone/"+store.FormatJournalName] = c.journal
+			files[".zone/format-journal.json"] = c.journal
 		}
-		storeFolderWiki(t, wk, files)
-		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "cut off in its switch") {
+		dir := storeFolderWiki(t, wk, files)
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "began and didn't finish") {
 			t.Errorf("%s: %v", c.name, err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, ".zone", ".format.tmp-1")); err != nil {
+			t.Errorf("%s: a refused folder's temp file: %v", c.name, err)
 		}
 	}
 }
@@ -162,8 +166,8 @@ func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 // layout's words, not as this release's switch to finish.
 func TestStartWordsANewerSwitchCutOffAsNewer(t *testing.T) {
 	wk := testWiki(t, nil)
-	storeFolderWiki(t, wk, map[string]string{".zone/format": "5\n", ".zone/" + store.FormatJournalName: `{"step":"switch"}`, "main/.git/": ""})
-	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || strings.Contains(err.Error(), "--unserved") {
+	storeFolderWiki(t, wk, map[string]string{".zone/format": "5\n", ".zone/format-journal.json": `{"step":"switch"}`, "main/.git/": ""})
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || strings.Contains(err.Error(), "0.9") {
 		t.Errorf("%v", err)
 	}
 }

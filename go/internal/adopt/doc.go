@@ -11,5 +11,5 @@
 // Every read fails closed: a path that can't be read, a system that can't
 // answer (ErrUnsupported) or an answer that is missing refuses with its
 // row's word, never reads as "nothing there". The reasons are
-// reformat.Refusal's, all of a run's collected (reformat.Refused).
+// Refusal's, all of a run's collected (Refused).
 package adopt

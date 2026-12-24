@@ -224,7 +224,7 @@ Its name leaves every connection's limit and stays taken (A space's name, below)
 Reopened, it is there as it was, to its members as its list stands then.
 One nobody wants again is erased with **Delete for good…** beside **Reopen…** (A space deleted for good, below).
 A space whose file says `ended = private` is closed for good: it is never reopened, nobody reads it, its owner neither (`TestASpaceClosedForGoodIsReadByNobody`), and its name stays taken (`TestASpaceClosedForGoodSaysSoAndLeadsNowhere`); its owner or an admin may delete it for good.
-Files left in its folder stay on disk, the change to format 4 carrying them along (`TestFormatKeepsASpaceClosedForGood`).
+Files left in its folder stay on disk.
 
 ### What an admin does
 
@@ -639,7 +639,7 @@ Each is read with the page's old path and written for its new one, in every form
 | between your private spaces, or to a file that isn't there where every reader of the new place sees the space it leaves | the file's address where it stays (`/uploads/~alice/a.png`), never a file of the same name in the new space |
 | to a file that isn't there, elsewhere (into no one's place too) | the link as written: the address would name the space it leaves to readers who may not know it |
 
-A link counts where the text has it, in an HTML comment too, as a link written out does (`UploadRefs`): the file is taken along, as the text names it to the new readers anyway.
+A link counts where the text has it, in an HTML comment too, as a link written out does (`uploadRefs`): the file is taken along, as the text names it to the new readers anyway.
 A link that resolves to no upload of the page's space stays as written: one that climbs above the space, one into another folder's `_assets/`, one written with a backslash escape or a character reference (the page view doesn't resolve those either).
 A page's rewritten text lands in the same landing as its rename, a folder's pages each with its own, so a move stopped part way leaves no page with links written for where it isn't.
 A move's re-pointing of links to pages (`RebaseLinks`) leaves links into an `_assets/` folder as they are.

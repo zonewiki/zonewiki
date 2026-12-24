@@ -59,7 +59,7 @@ func (st *Store) TakeFolderLock() error {
 // folderLockErr: what the start does with err, why LockFolder failed
 // (F14): nil, logged, where locking is unsupported (errors.ErrUnsupported:
 // no flock, ENOTSUP, ENOSYS); ErrFolderTaken as it is; any other error
-// refuses, since zonewiki format and a second Zonewiki on the folder rely
+// refuses, since a second Zonewiki on the folder relies
 // on the lock.
 func folderLockErr(err error) error {
 	switch {
@@ -69,7 +69,7 @@ func folderLockErr(err error) error {
 	case errors.Is(err, ErrFolderTaken):
 		return err
 	}
-	return fmt.Errorf("the wiki folder's lock can't be had (%v): zonewiki format and a second Zonewiki on the folder rely "+
+	return fmt.Errorf("the wiki folder's lock can't be had (%v): a second Zonewiki on the folder relies "+
 		"on it, so the start doesn't go on without it. Mend that (the folder, its owner and mode, a file system that "+
 		"locks) and start again", err)
 }
@@ -107,7 +107,7 @@ func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err
 	}
-	said, err := readFormatIn(st.Cfg.Data, false)
+	said, err := readFormatIn(st.Cfg.Data)
 	if err != nil {
 		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)
 	}

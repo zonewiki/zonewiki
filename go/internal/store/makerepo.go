@@ -22,8 +22,7 @@ import (
 // "folder" (the folder or its .gitignore can't be made, or the caller's
 // Writing stopped it there: Cause that error), "init" (git init fails:
 // Cause git's words) or "git" (a later git step); Err its words, which
-// name no caller's step, so a caller may say them in its own (the
-// format's stage: stageRepos).
+// name no caller's step, so a caller may say them in its own.
 type RepoMakeError struct {
 	Kind  string
 	Err   error
@@ -50,9 +49,9 @@ type SpaceRepoRun struct {
 	Sync    bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
 }
 
-// ZonewikiCommitter: the environment of a commit by Zonewiki itself,
+// zonewikiCommitter: the environment of a commit by Zonewiki itself,
 // author and committer (as setCommitter's), at the unix time at.
-func ZonewikiCommitter(at int64) []string {
+func zonewikiCommitter(at int64) []string {
 	date := strconv.FormatInt(at, 10) + " +0000"
 	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=" + history.OwnEmail, "GIT_COMMITTER_NAME=" + AppName,
 		"GIT_COMMITTER_EMAIL=" + history.OwnEmail, "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
@@ -100,7 +99,7 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
 	steps := append([][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}, adds...)
 	for _, args := range append(steps, []string{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}) {
-		if res := run.Git(ZonewikiCommitter(at), args...); res.Code != 0 {
+		if res := run.Git(zonewikiCommitter(at), args...); res.Code != 0 {
 			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}
 		}
 	}

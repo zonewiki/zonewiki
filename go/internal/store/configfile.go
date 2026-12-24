@@ -36,8 +36,7 @@ type SettingsLock struct {
 // LockSettings takes the settings file's lock, ConfigPath()+".lock" (a
 // flock, .zone made first), exclusively: it waits while another holds it,
 // in this process or another, a writer of a space's file too
-// (ShareSettings), and says so first where a format holds it
-// (FormatHeld). Taken once in a call chain: a second take waits on the
+// (ShareSettings). Taken once in a call chain: a second take waits on the
 // first.
 func (st *Store) LockSettings() (*SettingsLock, error) {
 	unlock, err := st.takeSettingsLock(false)
@@ -47,44 +46,10 @@ func (st *Store) LockSettings() (*SettingsLock, error) {
 	return &SettingsLock{path: st.ConfigPath(), unlock: unlock}, nil
 }
 
-// formatLockName: the file in Zonewiki's folder that a format holds
-// locked (LockSettingsForFormat) as long as it runs, by which a command
-// waiting for the settings lock tells a format from a moment's write.
-const formatLockName = "format.lock"
-
-// LockSettingsForFormat: LockSettings for a format, which holds it from
-// its start to its end, so no settings or space's file changes under it;
-// the format's own lock (formatLockName) taken first and let go with it,
-// so a command that waits meanwhile, also while the format waits for the
-// settings lock, says it waits for a format (FormatHeld).
-func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
-	if err := os.MkdirAll(filepath.Dir(st.ConfigPath()), 0o777); err != nil {
-		return nil, err
-	}
-	unformat, err := LockFile(st.StatePath(formatLockName))
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	if err := os.Chtimes(st.StatePath(formatLockName), now, now); err != nil { // formatLockStamp: a command that waits from before tells it
-		unformat()
-		return nil, err
-	}
-	h, err := st.LockSettings()
-	if err != nil {
-		unformat()
-		return nil, err
-	}
-	unlock := h.unlock
-	h.unlock = func() { unlock(); unformat() }
-	return h, nil
-}
-
 // ShareSettings takes the settings file's lock shared, for a write of a
 // space's file (access's LockSpaceFile, which takes that file's own lock
 // under it): the spaces' writers run beside each other and wait only
-// while LockSettings is held (a change of the settings file, a format),
-// which waits for them. Held until unlock.
+// while LockSettings is held (a change of the settings file), which waits for them. Held until unlock.
 //
 // Two shared takes may nest in one goroutine because flock has no writer preference: a new shared
 // take is granted beside the shared holders even while an exclusive
@@ -104,10 +69,8 @@ func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSett
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
 // made first, and kept out of a repository around the wiki where it was
 // (IgnoreState): the commands before a first start and an import write
-// their secrets under this lock. A settings command (FormatHeld set) that had to wait while
-// a format held it, or began one, gets errFormatRan once it has it, the
-// lock let go: what it checked before may be of the layout before; and
-// FormatRefusal's error, once it has it, where that says one.
+// their secrets under this lock. FormatRefusal's error, once it has it,
+// where that says one, the lock let go.
 func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	path := st.ConfigPath()
 	if err := os.MkdirAll(st.Cfg.Data, 0o777); err != nil {
@@ -118,26 +81,9 @@ func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	} else if !errors.Is(err, fs.ErrExist) {
 		return nil, err
 	}
-	formatLock := st.StatePath(formatLockName)
-	var waited, sawFormat bool
-	var before string
-	held := func() {
-		if st.FormatHeld == nil {
-			return
-		}
-		waited, before = true, formatLockStamp(formatLock)
-		if lockHeld(formatLock) {
-			sawFormat = true
-			st.FormatHeld()
-		}
-	}
-	unlock, err = lockFileSaid(path+".lock", shared, true, held)
+	unlock, err = lockFile(path+".lock", shared, true)
 	if err != nil {
 		return nil, err
-	}
-	if waited && (sawFormat || formatLockStamp(formatLock) != before) {
-		unlock()
-		return nil, errFormatRan
 	}
 	if st.FormatRefusal != nil {
 		if err := st.FormatRefusal(st.Cfg.Data); err != nil {
@@ -146,23 +92,6 @@ func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 		}
 	}
 	return unlock, nil
-}
-
-// errFormatRan: a settings command (FormatHeld set) waited for the
-// settings lock while a format ran, which may have changed the wiki's
-// layout under what the command checked before it waited: it refuses
-// rather than write on that.
-var errFormatRan = errors.New("a format of the wiki ran while this waited: run it again, on the wiki as it is now")
-
-// formatLockStamp: the format's lock file's time as LockSettingsForFormat
-// set it when it took it last, "" where there is none: a change while a
-// command waited tells it that a format began meanwhile.
-func formatLockStamp(path string) string {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return ""
-	}
-	return fi.ModTime().String()
 }
 
 // Text: what the settings file says, and whether there is one; an error

@@ -48,7 +48,6 @@ var tasksForLayers = map[string][]string{
 	// The writes a tell follows, and whom a task's text names.
 	"internal/news": {"TaskWrite", "MentionedNames"},
 	// The tasks-checked mark read and written per repo (design-6c section 8).
-	"internal/reformat": {"TasksCheckedMark", "TasksMarkHeads"},
 }
 
 // tasksForLayerTests: what the tests of search, news and spaces may name

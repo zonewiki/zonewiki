@@ -954,7 +954,7 @@ type SpaceLogLine struct {
 	Deleted  bool     `json:"deleted,omitempty"` // deleted for good
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`
-	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the format's --rename gave it Space
+	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the --rename of Zonewiki 0.9's format gave it Space; nothing writes it now
 }
 
 // Diff: what the list now, entries, changes of was's.

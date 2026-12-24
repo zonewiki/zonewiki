@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// While TakeFolder reads a new folder (here its format journal, a pipe
-// it waits on, read once: FormatCutOffIn), no reader sees the new
+// While TakeFolder reads a new folder (here its format file, a pipe it
+// waits on, read once: formatUnfinishedIn), no reader sees the new
 // folder with the table of the one before: every read is refused until
 // the layout is set. Opening the pipe to write waits for TakeFolder to
 // open it to read, so the read below falls in that window, no sleeps.
@@ -28,7 +28,7 @@ func TestRescanTakeFolderWindowRefuses(t *testing.T) {
 	if err := os.Mkdir(StateDirIn(next), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	fifo := filepath.Join(StateDirIn(next), FormatJournalName)
+	fifo := formatPathIn(next)
 	if err := syscall.Mkfifo(fifo, 0o666); err != nil {
 		t.Skipf("no pipe: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestRescanTakeFolderWindowRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, readErr := st.OpenPages(rescanRules).Read(context.Background(), "main/p")
-	_, _ = w.WriteString(`{"step":"` + FormatJournalStage + `"}`)
+	_, _ = w.WriteString("4\n")
 	_ = w.Close()
 	if err := <-done; err != nil {
 		t.Fatal(err)

@@ -24,8 +24,7 @@ import (
 // refusedDoors: the ways into a wiki's folder, each as its command line
 // ("": the start; FILE: a file beside the folder, which is no archive).
 var refusedDoors = []string{"", "--init", "config check", "config set notice X", "user list", "user add alice", "group list",
-	"space list", "space add dev +alice:owns", "space adopt /nowhere/notes dev +alice:owns", "export", "import FILE", "eval FILE",
-	"format --status", "format --dry-run"}
+	"space list", "space add dev +alice:owns", "space adopt /nowhere/notes dev +alice:owns", "export", "import FILE", "eval FILE"}
 
 // Every way into a wiki's folder this Zonewiki doesn't open, or that
 // isn't a wiki yet, says what testdata/refusedfolders-git.txt has: its
@@ -135,7 +134,7 @@ func refusedCases(t *testing.T, kind string) []refusedCase {
 		}
 		return all(held, files("a.md", "# A\n"), git("."))
 	}
-	journal := files(".zone/"+store.FormatJournalName, `{"step":"switch"}`)
+	journal := files(".zone/format-journal.json", `{"step":"switch"}`)
 	move := files(".zone/spaces-move.json", "{}")
 	cases := []refusedCase{
 		{"new, empty", files()},
@@ -153,8 +152,12 @@ func refusedCases(t *testing.T, kind string) []refusedCase {
 		{"format 4, not named, its main/ not made yet", files(store.FormatFileName, "4 unnamed\n")},
 		{"format 5", files(store.FormatFileName, "5\n")},
 		{"format unread", files(store.FormatFileName, "four\n")},
+		{"a change of format's journal alone", journal},
+		{"a change of format's stage alone", files(".zone/format-stage/new/main/a.md", "# A\n")},
+		{"format 3, its change staging", all(older("3"), files(".zone/format-journal.json", `{"step":"stage"}`, ".zone/format-stage/new/main/a.md", "# A\n"))},
 		{"format 3, the switch cut off", all(older("3"), journal)},
 		{"format 4, the switch cut off", all(wiki, journal)},
+		{"format 4, the stage left, the journal lost", all(wiki, files(".zone/format-stage/new/main/a.md", "# A\n"))},
 		{"new, a move cut off", move},
 		{"format 1, a move cut off", all(older("1"), move)},
 		{"format 2, a move cut off", all(older("2"), move)},
@@ -206,7 +209,7 @@ func refusedFolder(t *testing.T, kind string, c refusedCase) string {
 		if code != 0 {
 			said = fmt.Sprintf("exit %d, writes %s\n", code, refusedWrote(before, refusedSnapshot(t, dir)))
 		}
-		quiet := []string{"--init", "config check", "export", "eval FILE", "format --status"} // long, or not the folder's
+		quiet := []string{"--init", "config check", "export", "eval FILE"} // long, or not the folder's
 		if code != 0 || !slices.Contains(quiet, door) {
 			said += refusedPlain(words, dir)
 		}

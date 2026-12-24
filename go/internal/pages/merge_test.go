@@ -559,7 +559,7 @@ func TestOwnNewPageByItsWriter(t *testing.T) {
 
 // A left draft expires once it is older than pages keep one
 // (leftDraftDays), not at the day itself: the format reads its time
-// against the run's (ExpiredAt) as a start reads it (expired).
+// against the run's (expiredAt) as a start reads it (expired).
 func TestLeftDraftExpiredAtTheDaysEnd(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	keep := leftDraftDays * 24 * time.Hour
@@ -567,7 +567,7 @@ func TestLeftDraftExpiredAtTheDaysEnd(t *testing.T) {
 		age  time.Duration
 		want bool
 	}{{0, false}, {keep, false}, {keep + time.Second, true}, {-time.Hour, false}} {
-		if got := (LeftDraft{At: now.Add(-c.age)}).ExpiredAt(now); got != c.want {
+		if got := (LeftDraft{At: now.Add(-c.age)}).expiredAt(now); got != c.want {
 			t.Errorf("a draft %v old: expired %v, want %v", c.age, got, c.want)
 		}
 	}

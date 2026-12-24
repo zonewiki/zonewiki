@@ -195,20 +195,11 @@ type Store struct {
 	LastLook    time.Time
 	LastStat    os.FileInfo // the file as last read; nil: there was none
 	settingsErr atomic.Pointer[string]
-	// FormatHeld: what LockSettings and ShareSettings do once before
-	// they wait for a format, which holds the settings lock
-	// (LockSettingsForFormat; nil: nothing): a settings command says
-	// "waiting for a running format" (commands.go). Set before the first
-	// take, never changed after.
-	FormatHeld func()
 	// FormatRefusal: what TakeFolder asks of the wiki's folder, and
 	// LockSettings and ShareSettings once they hold the lock (nil:
-	// nothing; zonewiki format and import leave it so): an error where
-	// its format isn't served (FormatRefusalIn: cut off in its switch,
-	// format 3 or older), which a command refuses on, the lock let go;
-	// the format holds the lock throughout and takes it again to
-	// resume, so no window opens between the check and the write
-	// (commands.go). Set before the first take, never changed after.
+	// nothing; zonewiki import leaves it so): an error where its format
+	// isn't served (FormatRefusalIn), which a command refuses on, the lock
+	// let go (commands.go). Set before the first take, never changed after.
 	FormatRefusal func(dir string) error
 
 	// Importing: this run is zonewiki import, which starts over in a

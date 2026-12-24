@@ -90,11 +90,11 @@ func ended(done chan struct{}) bool {
 }
 
 // waitsForALockIn: a goroutine waits for a file lock in fn (store.LockFile
-// and the settings lock both wait in lockFileSaid).
+// and the settings lock both wait in lockFile).
 func waitsForALockIn(fn string) bool {
 	buf := make([]byte, 1<<20)
 	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
-		if strings.Contains(g, "store.lockFileSaid") && strings.Contains(g, "."+fn+"(") {
+		if strings.Contains(g, "store.lockFile(") && strings.Contains(g, "."+fn+"(") {
 			return true
 		}
 	}

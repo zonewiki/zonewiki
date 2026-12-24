@@ -41,7 +41,7 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 		t.Fatal(err)
 	}
 	if format != 0 {
-		if _, err := wk.WriteWikiFormat(format); err != nil {
+		if err := store.WriteFormatIn(wk.Cfg.Data); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -433,7 +433,7 @@ func TestNamingAtReloadRefusedAsUserAddAsks(t *testing.T) {
 			t.Parallel()
 			wk := namingReloadWiki(t)
 			if c.named {
-				if _, err := wk.WriteWikiFormat(store.ReposFormat); err != nil {
+				if err := store.WriteFormatIn(wk.Cfg.Data); err != nil {
 					t.Fatal(err)
 				}
 			}

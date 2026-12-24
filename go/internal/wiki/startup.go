@@ -81,7 +81,7 @@ func initAsk(in, out *os.File) store.InitAsk {
 }
 
 // lockFolder: the folder's lock (TakeFolderLock), first of all: a second
-// Zonewiki on the folder, or a zonewiki format running there, stops the
+// Zonewiki on the folder, or Zonewiki 0.9's zonewiki format running there, stops the
 // start here, before it mends or writes anything beside it; so does a
 // lock that can't be had, but on a system without file locks, where the
 // start goes on without it, logged (F14).
@@ -104,13 +104,13 @@ func (wk *Wiki) lockFolder() {
 // The store's own check (storesCheck) comes once its stores are read
 // (StartFromSettings).
 func (wk *Wiki) folderError() error {
-	wk.Store.DropFormatTemps()
 	if err := wk.cutOffMove(); err != nil {
 		return err
 	}
 	if err := store.FormatRefusalIn(wk.Store.Cfg.Data); err != nil {
-		return err
+		return err // a folder refused by its format stays as it was, cut-off temp files too
 	}
+	wk.Store.DropFormatTemps()
 	return wk.Store.StartFolderError()
 }
 

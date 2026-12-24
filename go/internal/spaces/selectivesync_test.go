@@ -80,7 +80,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 			return wk.rewriteSpaceMembers(h, "", "dev", map[string]string{"bob": ""})
 		}},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner()), func() error { spacesMustList(ph, t, wk, "alice", "shop", false); return nil }},
-		{wk.FormatPath(), func() error { _, err := wk.WriteWikiFormat(store.WikiFormat); return err }},
+		{wk.FormatPath(), func() error { return store.WriteFormatIn(wk.Cfg.Data) }},
 		{wk.StatePath("unsaved-files.json"), writeUnsaved},
 	} {
 		before := len(synced())

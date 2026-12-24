@@ -62,7 +62,7 @@ func TestUploadsAreFoundInProportionToTheText(t *testing.T) {
 	took := func(part string, size int) time.Duration {
 		text := strings.Repeat(part, size/len(part)) + strings.Repeat(")", size/len(part))
 		at := time.Now()
-		UploadRefs(text, "wiki.example.org", nil)
+		uploadRefs(text, "wiki.example.org", uploadsThere{})
 		for _, r := range relativeUploadRefs(text, nil) {
 			pagefiles.ResolveUploadIn(place.Everyone(), "main/x", r.link)
 		}

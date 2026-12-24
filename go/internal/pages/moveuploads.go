@@ -4,7 +4,7 @@
 // (planUploads), landed with the move as writes streamed from their
 // files (shared.FileBody, MoveWithLinks); the moved page's links at the
 // copies (takenText).
-// Every form of link the wiki serves as an upload is found (UploadRefs).
+// Every form of link the wiki serves as an upload is found (uploadRefs).
 
 package pages
 
@@ -358,7 +358,7 @@ func (l uploadLooks) names(p place.Place) uploadNames {
 // move asks for it and refuses (source) rather than read its link short.
 func (l uploadLooks) there(slug string, from place.Place, host string) uploadsThere {
 	return uploadsThere{exists: func(target string) bool {
-		if r, ok := ParseUploadRef(target, host); ok {
+		if r, ok := parseUploadRef(target, host); ok {
 			p, _ := l.pg.AddressedPlace(r.Folder)
 			return l.at(p, r.File) != nil
 		}
@@ -411,30 +411,27 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string, t
 }
 
 // relativeBeside: relativeUploadRefs of masked but those in the address of
-// one of refs, its absolute ones (UploadRefs): what reads as a link in
+// one of refs, its absolute ones (uploadRefs): what reads as a link in
 // another's ?query is part of that address.
 func relativeBeside(masked string, refs []UploadRef, there func(target string) bool) []relUploadRef {
 	outer := refSpans(refs)
 	return slices.DeleteFunc(relativeUploadRefs(masked, there), func(r relUploadRef) bool { return outer.hold(r.start, r.end) })
 }
 
-// UploadRef: a link to an upload in a page's text (UploadRefs): where its
+// UploadRef: a link to an upload in a page's text (uploadRefs): where its
 // address is (start, end: the bytes it spans), the wiki's own address
 // before it as written (Site; "" for a path alone), the space's folder
 // ("spaces/dev"; "" for the main space's), the file's name, and what
 // follows the name (Keep: a ?query, a #fragment), kept as it is, and
 // whether it is in a raw-HTML tag's link attribute (HTML: one
 // render.AttrLinks reads, or a srcset's value; Srcset), where what
-// replaces it is to be escaped (AttrHref). Unlinked: found by
-// UploadRefs' wide reading where the format reads no link
-// (WalkFormatUploads), to be reported, never rewritten.
+// replaces it is to be escaped (attrHref).
 type UploadRef struct {
 	start, end         int
 	Site, Folder, File string
 	Keep               string
 	Addr               bool // in the /uploads/… form (UploadsPrefix)
 	HTML, Srcset       bool
-	Unlinked           bool
 }
 
 // uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
@@ -445,7 +442,7 @@ type UploadRef struct {
 // written %7E is not read in words.
 var uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/[^\s()"'<>/]+`)
 
-// UploadRefs: the links to uploads in masked (a page's text, code masked),
+// uploadRefs: the links to uploads in masked (a page's text, code masked),
 // in the order they come, none overlapping another: every form the wiki
 // serves as a link to an upload, a path from the wiki's top or the wiki's
 // own address before it (host), each read whole, as the page's links are
@@ -459,13 +456,8 @@ var uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~
 // word names; one in words or a bare URL's the longest file there is
 // (longerAddress). Another site's address is
 // none, nor a path that only ends in one ("?to=/_assets/a.png"). A name with
-// spaces the text around it can't tell is taken whole where exists says
+// spaces the text around it can't tell is taken whole where there says
 // its file is there (place.SpacedUploadLinks).
-func UploadRefs(masked, host string, exists func(target string) bool) []UploadRef {
-	return uploadRefs(masked, host, uploadsThere{exists: exists})
-}
-
-// uploadRefs: UploadRefs, with what is known of the files there.
 func uploadRefs(masked, host string, there uploadsThere) []UploadRef {
 	links, read := mdRefs(masked, there.exists, nil)
 	links = append(links, attrRefs(masked, true)...)
@@ -497,19 +489,19 @@ func uploadRefs(masked, host string, there uploadsThere) []UploadRef {
 }
 
 // parseLinkedUpload: the link l of masked as one to an upload
-// (ParseUploadRef). In raw HTML the file is the one its decoded value
+// (parseUploadRef). In raw HTML the file is the one its decoded value
 // names, what follows the name (Keep) as it is written, or escaped where
 // the value as written reads as another name ("A&amp;B.png").
 func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, bool) {
 	if l.unshown || l.overlong() {
 		return UploadRef{}, false
 	}
-	r, ok := ParseUploadRef(l.link, host)
+	r, ok := parseUploadRef(l.link, host)
 	if !ok {
 		return UploadRef{}, false
 	}
 	if l.html {
-		if raw, ok := ParseUploadRef(masked[l.start:l.end], host); ok && raw.File == r.File {
+		if raw, ok := parseUploadRef(masked[l.start:l.end], host); ok && raw.File == r.File {
 			r.Keep = raw.Keep
 		} else {
 			r.Keep = escapedKeep(r.Keep)
@@ -569,7 +561,7 @@ func wordsUploadRefs(words *wordsWalk, host string, read [][2]int) []UploadRef {
 		if !ok {
 			continue
 		}
-		if r, ok := ParseUploadRef(words.s[m[0]:end], host); ok {
+		if r, ok := parseUploadRef(words.s[m[0]:end], host); ok {
 			r.start, r.end, at = m[0], end, end
 			refs = append(refs, r)
 		}
@@ -646,11 +638,11 @@ func markInHTML(values []render.AttrValue, refs []UploadRef) {
 	}
 }
 
-// ParseUploadRef: target, an address as a page writes it, as a link to an
+// parseUploadRef: target, an address as a page writes it, as a link to an
 // upload: the wiki's own address before it kept (host; another site's is
 // none), the space's folder, the file (percent-encoding read) and what
 // follows its name. ok false for anything else.
-func ParseUploadRef(target, host string) (UploadRef, bool) {
+func parseUploadRef(target, host string) (UploadRef, bool) {
 	var r UploadRef
 	if i := strings.Index(target, "://"); i >= 0 {
 		scheme, rest := strings.ToLower(target[:i]), target[i+3:]
@@ -760,7 +752,7 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 			u = pagefiles.UploadAddressURL(to, name)
 		}
 		if r.HTML {
-			if esc, ok := AttrHref(u, r.Srcset); ok {
+			if esc, ok := attrHref(u, r.Srcset); ok {
 				u = esc
 			}
 		}
@@ -775,7 +767,7 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 			return "", false, nil
 		}
 		if ok && r.html {
-			href, ok = AttrHref(href, r.srcset)
+			href, ok = attrHref(href, r.srcset)
 		}
 		if !ok {
 			return "", false, fmt.Errorf("the link %q on %s to an upload can't be written for %s", r.link, oldSlug, newSlug)
@@ -794,116 +786,31 @@ var errUploadLinksOverlap = errors.New("two links to uploads overlap")
 
 // walkUploads: text with its links to uploads outside code re-pointed in
 // one pass, TakenText's walk with how a link is read and written left to
-// its funcs: each absolute one (UploadRefs; host the wiki's own address,
+// its funcs: each absolute one (uploadRefs; host the wiki's own address,
 // there: of the files there) is replaced by what abs returns where
 // ok, then each relative one (relativeUploadRefs) by what rel returns
 // where ok; rel's error stops the walk, as does errUploadLinksOverlap.
 // The rest stays as written.
 func walkUploads(text, host string, there uploadsThere, abs func(UploadRef) (string, bool), rel func(relUploadRef) (string, bool, error)) (string, error) {
-	refs := func(masked string) []UploadRef { return uploadRefs(masked, host, there) }
-	return walkUploadRefs(text, refs, there.exists, abs, rel)
-}
-
-// WalkFormatUploads: walkUploads for the format step (design-6c): only
-// the absolute links to uploads at a link's position (formatUploadRefs)
-// re-pointed by abs, relative ones as written; what the move's wider
-// reading (UploadRefs) finds besides (an address in words, in an
-// attribute that is no link's: alt, title, data-*, an inline style's
-// url(), its quotes written as entities or not: quoteEntitiesRead)
-// handed to abs too, marked Unlinked, for abs to report and leave. ok
-// false, the text as it is, where two links overlap; no other failure is
-// possible (no relative pass).
-func WalkFormatUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool)) (string, bool) {
-	refs := func(masked string) []UploadRef {
-		linked := formatUploadRefs(masked, host, there)
-		refs, spans := slices.Clone(linked), refSpans(linked)
-		for _, w := range UploadRefs(quoteEntitiesRead(masked), host, there) {
-			if !spans.overlap(w.start, w.end) {
-				w.Unlinked = true
-				refs = append(refs, w)
-			}
-		}
-		slices.SortStableFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
-		return refs
-	}
-	out, err := walkUploadRefs(text, refs, there, abs, nil)
-	if err != nil {
-		return text, false
-	}
-	return out, true
-}
-
-// refSpans: where refs are.
-func refSpans(refs []UploadRef) textSpans {
-	spans := make([][2]int, len(refs))
-	for i, r := range refs {
-		spans[i] = [2]int{r.start, r.end}
-	}
-	return newTextSpans(spans)
-}
-
-// quoteEntityRE: a quote written as an HTML character reference, which
-// the browser reads as the quote in an attribute's value (an inline
-// style's url(&quot;…&quot;)).
-var quoteEntityRE = regexp.MustCompile(`(?i)&(?:quot|apos|#0*3[49]|#x0*2[27]);`)
-
-// quoteEntitiesRead: masked with each quote written as a reference
-// (quoteEntityRE) read as the quote, spaces before it so every byte
-// stays where it was: an address after one opens there, one before
-// one ends there.
-func quoteEntitiesRead(masked string) string {
-	return quoteEntityRE.ReplaceAllStringFunc(masked, func(e string) string {
-		return strings.Repeat(" ", len(e)-1) + `"`
-	})
-}
-
-// formatUploadRefs: the absolute links to uploads in masked (a page's
-// text, code masked) that stand where the format reads a link (formatLinkRefs:
-// a markdown destination, a reference definition's, a raw-HTML link
-// attribute's, each srcset's address, an autolink's URL, a bare URL the
-// render links), in order; one with a space in the file's name whole
-// where SpacedUploadLinks finds it (there), as UploadRefs does. A
-// raw-HTML link is read decoded and marked HTML, so what replaces it is
-// escaped. Of two found at one start (an autolink's URL, which the
-// render's linkify reads on past its ">") the first is the link, as the
-// format's link walk (WalkFormatLinks) takes it.
-func formatUploadRefs(masked, host string, there func(target string) bool) []UploadRef {
-	var refs []UploadRef
-	for _, l := range formatLinkRefs(masked, there) {
-		r, ok := ParseUploadRef(l.link, host)
-		if !ok || len(refs) > 0 && refs[len(refs)-1].start == l.start {
-			continue
-		}
-		r.start, r.end, r.HTML, r.Srcset = l.start, l.end, l.html, l.srcset
-		refs = append(refs, r)
-	}
-	return refs
-}
-
-// walkUploadRefs: walkUploads' pass, the absolute links found by refs (in
-// the text, code masked), the relative ones only where rel isn't nil.
-func walkUploadRefs(text string, refs func(masked string) []UploadRef, there func(target string) bool, abs func(UploadRef) (string, bool), rel func(relUploadRef) (string, bool, error)) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
 	type edit struct {
 		start, end int
 		with       string
 	}
 	var edits []edit
-	found := refs(masked)
+	found := uploadRefs(masked, host, there)
 	for _, r := range found {
 		if with, ok := abs(r); ok {
 			edits = append(edits, edit{r.start, r.end, with})
 		}
 	}
-	if rel != nil {
-		for _, r := range relativeBeside(masked, found, there) {
-			with, ok, err := rel(r)
-			if err != nil {
-				return "", err
-			}
-			if ok {
-				edits = append(edits, edit{r.start, r.end, with})
-			}
+	for _, r := range relativeBeside(masked, found, there.exists) {
+		with, ok, err := rel(r)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			edits = append(edits, edit{r.start, r.end, with})
 		}
 	}
 	slices.SortStableFunc(edits, func(a, b edit) int { return a.start - b.start })
@@ -921,6 +828,15 @@ func walkUploadRefs(text string, refs func(masked string) []UploadRef, there fun
 	return mdtext.UnmaskCode(b.String(), stash), nil
 }
 
+// refSpans: where refs are.
+func refSpans(refs []UploadRef) textSpans {
+	spans := make([][2]int, len(refs))
+	for i, r := range refs {
+		spans[i] = [2]int{r.start, r.end}
+	}
+	return newTextSpans(spans)
+}
+
 // takes: of the files there, for TakenText of the page oldSlug in the
 // place from: whether target, an upload's address or a link relative to
 // the page, names a file the plan takes along for it, so a spaced name
@@ -936,7 +852,7 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
 		begun[folder] = newUploadNames(files)
 	}
 	return uploadsThere{exists: func(target string) bool {
-		if r, ok := ParseUploadRef(target, plan.host); ok {
+		if r, ok := parseUploadRef(target, plan.host); ok {
 			_, ok = taken[r.Folder+"/"+r.File]
 			return ok
 		}

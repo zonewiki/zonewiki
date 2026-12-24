@@ -308,7 +308,7 @@ func (n uploadNames) goOn(name string) bool {
 // ("a%20b 5% x"); what is no address yet may go on to one.
 func longerNames(host string, in func(folder string) uploadNames) func(target string) bool {
 	return func(target string) bool {
-		r, ok := ParseUploadRef(target, host)
+		r, ok := parseUploadRef(target, host)
 		if !ok {
 			return true
 		}

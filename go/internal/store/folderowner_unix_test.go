@@ -22,10 +22,10 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+repo+"\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := FolderOwnerError(dir); err != nil {
+	if err := folderOwnerError(dir); err != nil {
 		t.Fatalf("own folder: %v", err)
 	}
-	if err := FolderOwnerError(filepath.Join(dir, "missing")); err != nil {
+	if err := folderOwnerError(filepath.Join(dir, "missing")); err != nil {
 		t.Errorf("a folder not there: %v", err)
 	}
 	other := "/" // root's: another user's for a user
@@ -38,7 +38,7 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+other+"\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := FolderOwnerError(dir); err == nil || !strings.Contains(err.Error(), other) {
+	if err := folderOwnerError(dir); err == nil || !strings.Contains(err.Error(), other) {
 		t.Errorf("another user's repository %s: %v", other, err)
 	}
 }

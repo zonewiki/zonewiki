@@ -142,7 +142,7 @@ func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
 	} {
 		st := openStoreSQLite(t)
 		newPathsSQLiteLandBy(t, st, c.user, c.rel, "# Plan\n")
-		if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+		if err := WriteFormatIn(st.Cfg.Data); err != nil {
 			t.Fatal(err)
 		}
 		if kind, err := st.StartKind(); err == nil {
@@ -151,7 +151,7 @@ func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
 	}
 	st := openStoreSQLite(t)
 	newPathsSQLiteLandBy(t, st, "", "main/home.md", "# Home\n")
-	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+	if err := WriteFormatIn(st.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	if kind, err := st.StartKind(); err == nil {

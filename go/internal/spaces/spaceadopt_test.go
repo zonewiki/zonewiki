@@ -123,7 +123,7 @@ func TestAdoptSpaceChecks(t *testing.T) {
 			adoptList(t, wk, "~/alice/journal")
 			adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Days\n")
 		}},
-		{name: "made, by the format in place, its file gone", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+		{name: "made, by a change of format in place, its file gone", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
 			adoptPut(t, wk, "barn/x.md", "x")
 			if err := store.ListRepos(wk.Cfg.Data, false, store.RepoMade{Key: "barn", How: store.RepoByFormat}); err != nil {
 				t.Fatal(err)

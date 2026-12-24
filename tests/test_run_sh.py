@@ -603,7 +603,7 @@ def test_every_fault_point_test_is_run(tmp_path):
     ("./internal/store", "./internal/content ./internal/store ./internal/wiki"),
     ("./internal/atomicfile", "./internal/atomicfile ./internal/content ./internal/gitstore ./internal/store"
                               " ./internal/taskfiles ./internal/wiki"),
-    (". ./internal/news", ". ./internal/wiki"),
+    (". ./internal/news", "./internal/wiki"),
     # Doesn't import atomicfile itself, though the store's and the wiki's
     # tests among others reach it: a limit (What a narrow run misses,
     # docs/spec/testing.md).

@@ -133,7 +133,6 @@ var doorsRules = []doorsRule{
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
 			{list: "storeForAdopt", dir: "internal/adopt", names: storeForAdopt},
-			{list: "storeForReformatTests", dir: "internal/reformat", names: storeForReformatTests, only: "_test.go"},
 			// tagged: a file the faultpoints build doesn't take. That it is one
 			// only the tag sqlitestore builds rests on checkLayerFolderWithTests,
 			// whose Fatal refuses an unbuilt file importing zonewiki/ unless

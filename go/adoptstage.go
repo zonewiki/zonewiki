@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -73,7 +72,7 @@ func (r *adoptRun) staged() store.StagedRepo {
 
 // stage: the temp folder made and the source's branch staged in it, each
 // step a fault point: the report of the checked-out head (its paths judged
-// by the space's store's rules), or a refusal (reformat.Refused) or a stop.
+// by the space's store's rules), or a refusal (adopt.Refused) or a stop.
 func (r *adoptRun) stage(wk *wiki.Wiki) (rep AdoptReport, err error) {
 	var head []store.TreeEntry
 	steps := []struct {
@@ -135,7 +134,7 @@ func (r *adoptRun) step(name string, run func() error) error {
 	if r.stop.ctx.Err() != nil && !r.placing {
 		select {} // the signal's cleanup removes the temp folder and exits
 	}
-	var refused reformat.Refused
+	var refused adopt.Refused
 	if err != nil && !errors.As(err, &refused) {
 		return adoptStopped{fmt.Errorf("at %s: %w", name, err)}
 	}
@@ -149,7 +148,7 @@ func adoptGitRefused(err error) error {
 	if err == nil {
 		return nil
 	}
-	return reformat.Refused{{Word: "git", Text: fmt.Sprintf("the history can't be fetched from its copy without the source's config: %v. If git worked in the source meanwhile, run it again", err)}}
+	return adopt.Refused{{Word: "git", Text: fmt.Sprintf("the history can't be fetched from its copy without the source's config: %v. If git worked in the source meanwhile, run it again", err)}}
 }
 
 // checkStaged: the rows asked of the staged repository: the head's
@@ -172,9 +171,9 @@ func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error)
 	refused = append(refused, adopt.AttributesRefuse(texts)...)
 	switch zone, err := store.ZoneAuthorsIn(repo.Ctx, repo.Dir); {
 	case err != nil:
-		refused = append(refused, reformat.Refusal{Word: "authors", Text: err.Error()})
+		refused = append(refused, adopt.Refusal{Word: "authors", Text: err.Error()})
 	case zone:
-		refused = append(refused, reformat.Refusal{Word: "authors", Text: "a commit of the history is by a user of a Zonewiki (…@zone>, …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
+		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history is by a user of a Zonewiki (…@zone>, …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
 	}
 	if len(refused) > 0 {
 		return nil, refused
@@ -229,7 +228,7 @@ func (r *adoptRun) removeTemp() (said string, removed bool) {
 // folder and exit 4, the wiki and the source as they were. One that comes
 // as the watch ends (endWatch) does nothing: the run goes on to its end.
 func (r *adoptRun) onSignal() {
-	stop, done := onInterruptExit(formatExitStaged, nil, func() {
+	stop, done := onInterruptExit(adoptExitStopped, nil, func() {
 		if r.placing {
 			select {} // the run ends the process
 		}

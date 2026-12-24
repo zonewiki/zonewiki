@@ -15,7 +15,6 @@ import (
 	"strings"
 	"syscall"
 
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 )
 
@@ -30,8 +29,7 @@ var (
 // unsupported: what a row says where the system can't answer it.
 const unsupported = "adopt is not supported on this system"
 
-// shownMax: how many paths a refusal names, as the format's list
-// (formatShownMax in go/format.go).
+// shownMax: how many paths a refusal names.
 const shownMax = 20
 
 // Found: what Check read of the source: the branch its HEAD names and
@@ -59,7 +57,7 @@ func (f Found) Close() {
 // the source only its .git is looked at: the files beside it aren't taken.
 // The path dir is opened once, and every row asked of the folder that was
 // opened (os.Root), so one swapped for a link meanwhile changes nothing.
-func Check(root, place, dir string) (Found, reformat.Refused) {
+func Check(root, place, dir string) (Found, Refused) {
 	c := &checker{dir: dir}
 	c.mount(root, place)
 	if !c.folder(root) {
@@ -88,16 +86,16 @@ type checker struct {
 	dir            string
 	top, git       *os.Root
 	branch, headID string
-	refused        reformat.Refused
+	refused        Refused
 }
 
 func (c *checker) refuse(word, format string, args ...any) {
-	c.refused = append(c.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(format, args...)})
+	c.refused = append(c.refused, Refusal{Word: word, Text: fmt.Sprintf(format, args...)})
 }
 
 // add: err's refusal, a Refusal as it is, else under word.
 func (c *checker) add(word string, err error) {
-	var r reformat.Refusal
+	var r Refusal
 	if errors.As(err, &r) {
 		c.refused = append(c.refused, r)
 		return
@@ -335,11 +333,11 @@ func (c *checker) list(word, rel string) []fs.DirEntry {
 func headBranch(git *os.Root) (string, error) {
 	b, err := readPlain(git, "HEAD")
 	if err != nil {
-		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/HEAD: %v", err)}
+		return "", Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/HEAD: %v", err)}
 	}
 	branch, ok := strings.CutPrefix(strings.TrimRight(string(b), "\n"), "ref: refs/heads/")
 	if !ok || !branchName(branch) {
-		return "", reformat.Refusal{Word: "head", Text: "HEAD names no branch (detached, or a ref outside refs/heads/): check out the branch to adopt"}
+		return "", Refusal{Word: "head", Text: "HEAD names no branch (detached, or a ref outside refs/heads/): check out the branch to adopt"}
 	}
 	return branch, nil
 }
@@ -355,13 +353,13 @@ func branchHead(git *os.Root, branch string) (string, error) {
 		if id := strings.TrimRight(string(b), "\n"); objectID(id) {
 			return id, nil
 		}
-		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf(".git/refs/heads/%s holds no commit id (a symbolic ref?)", branch)}
+		return "", Refusal{Word: "head", Text: fmt.Sprintf(".git/refs/heads/%s holds no commit id (a symbolic ref?)", branch)}
 	case !errors.Is(err, fs.ErrNotExist):
-		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/refs/heads/%s: %v", branch, err)}
+		return "", Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/refs/heads/%s: %v", branch, err)}
 	}
 	packed, err := packedRefs(git)
 	if err != nil {
-		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/packed-refs: %v", err)}
+		return "", Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/packed-refs: %v", err)}
 	}
 	for line := range strings.Lines(string(packed)) {
 		id, name, ok := strings.Cut(strings.TrimRight(line, "\n"), " ")
@@ -369,7 +367,7 @@ func branchHead(git *os.Root, branch string) (string, error) {
 			return id, nil
 		}
 	}
-	return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s has no commit", branch)}
+	return "", Refusal{Word: "head", Text: fmt.Sprintf("the branch %s has no commit", branch)}
 }
 
 // packedRefs: the packed-refs of the open .git, nil where there

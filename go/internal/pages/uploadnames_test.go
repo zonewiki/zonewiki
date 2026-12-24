@@ -24,7 +24,7 @@ func TestAnUploadAddressNamesTheLongestFileThereIs(t *testing.T) {
 	t.Parallel()
 	const wiki = "https://wiki.example.org"
 	there := func(target string) bool {
-		r, ok := ParseUploadRef(target, "wiki.example.org")
+		r, ok := parseUploadRef(target, "wiki.example.org")
 		return ok && r.Folder == "spaces/dev" && slices.Contains(append([]string{`My" class="Deck.pdf`, "v1", "v1.", "My. Deck"}, uploadNamesFiles...), r.File)
 	}
 	for text, want := range map[string]string{
@@ -98,7 +98,7 @@ func TestAnUploadAddressNamesTheLongestFileThereIs(t *testing.T) {
 		"[d]: /uploads/dev/Report\r\n[e]: /uploads/dev/a.png": "Report|a.png",
 	} {
 		var got []string
-		for _, r := range UploadRefs(text, "wiki.example.org", there) {
+		for _, r := range uploadRefs(text, "wiki.example.org", uploadsThere{exists: there}) {
 			got = append(got, r.File+r.Keep)
 		}
 		if g := strings.Join(got, "|"); g != want {
@@ -121,7 +121,7 @@ func TestAnUploadAddressEndsWhereItsLinkDoes(t *testing.T) {
 		`<img src=/uploads/dev/A&amp;B.png?x&#32;onclick=alert(1)&#9;b>`: "A&B.png ?x&#32;onclick=alert(1)&#32;b",
 	} {
 		var got []string
-		for _, r := range UploadRefs(text, "wiki.example.org", nil) {
+		for _, r := range uploadRefs(text, "wiki.example.org", uploadsThere{exists: nil}) {
 			got = append(got, r.File+" "+r.Keep)
 		}
 		if g := strings.Join(got, "|"); g != want {
@@ -203,13 +203,13 @@ func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 	}
 }
 
-// The format step reads a definition whose title isn't closed as before:
-// only a move takes it for no link.
-func TestTheFormatReadsADefinitionWithItsTitleOpen(t *testing.T) {
+// linkRefs reads a definition whose title isn't closed: only the reading
+// of a moved page's uploads takes it for no link.
+func TestLinkRefsReadADefinitionWithItsTitleOpen(t *testing.T) {
 	t.Parallel()
 	const text = "[d]: /uploads/dev/Report (1).pdf"
-	if got := formatLinkRefs(text, nil); len(got) != 1 || got[0].link != "/uploads/dev/Report" {
-		t.Errorf("%q, the format's: %+v", text, got)
+	if got := linkRefs(text, nil); len(got) != 1 || got[0].link != "/uploads/dev/Report" {
+		t.Errorf("%q, linkRefs: %+v", text, got)
 	}
 }
 
@@ -379,7 +379,7 @@ func TestAnUploadAddressNamesTheLongestFileWhereSpellingsAreOne(t *testing.T) {
 	files := []string{"zoo", "My", "my deck.pdf", "Über", "über Uns.pdf", "Caf\u00e9", "Caf\u00e9 Karte.pdf", "a", "a \u00c9t\u00e9.png", "Bob", "BOB'S LIST.pdf", "v", "v Vi\u1ec7t.pdf"}
 	spelled := func(name string) string { return strings.ToLower(norm.NFC.String(name)) }
 	there := uploadsThere{exists: func(target string) bool {
-		r, ok := ParseUploadRef(target, "")
+		r, ok := parseUploadRef(target, "")
 		return ok && slices.ContainsFunc(files, func(f string) bool { return spelled(f) == spelled(r.File) })
 	}, longer: longerNames("", func(string) uploadNames { return newUploadNames(files) })}
 	for text, want := range map[string]string{
@@ -405,5 +405,14 @@ func TestAnUploadAddressNamesTheLongestFileWhereSpellingsAreOne(t *testing.T) {
 		if strings.Join(got, "|") != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+// A private space's upload is read by the address its URL has, a user's
+// personal space's too; a made space has no folder in its name.
+func TestUploadRefsKnowAPrivateSpaces(t *testing.T) {
+	refs := uploadRefs("![a](/spaces/~alice/journal/_assets/a%20b.png) ![b](/spaces/~alice/_assets/b.png) ![c](/dev/x/_assets/c.png)", "", uploadsThere{})
+	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
+		t.Errorf("uploadRefs %+v", refs)
 	}
 }

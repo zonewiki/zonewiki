@@ -31,7 +31,7 @@ const ReposListName = "repos"
 
 // How a repository on the list came (RepoMade.How).
 const (
-	RepoByFormat = "format" // the format's switch put it in place
+	RepoByFormat = "format" // Zonewiki 0.9's change to format 4 put it in place; read, written no more
 	repoByStart  = "start"  // a new wiki's start made main's
 	repoByWrite  = "write"  // a store's first write made it
 	RepoByAdopt  = "adopt"  // zonewiki space adopt took a folder's history in
@@ -67,14 +67,6 @@ func readReposList(data string) (map[string]RepoMade, error) {
 			people.StateDirName, ReposListName, err)
 	}
 	return parseReposList(b)
-}
-
-// ReposListError: why b is no list of the repositories made (.zone/repos),
-// nil where it is one: for the format, which asks it of the staged .zone
-// before its switch.
-func ReposListError(b []byte) error {
-	_, err := parseReposList(b)
-	return err
 }
 
 // parseReposList: the list b holds, by key; an error where a line isn't

@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -66,27 +65,10 @@ const configUsage = `Usage: zonewiki config COMMAND
   unset KEY        back to its default
 A password and an MCP token are a user's: zonewiki user add NAME, user passwd NAME, user token NAME`
 
-// sayFormatWait: the settings commands (user, group, space, config) run
-// beside a running Zonewiki, but wait while a format holds the settings
-// lock (store's LockSettingsForFormat, held from its start to its end),
-// and say so to stderr once, the first time they find it held by one
-// (FormatHeld). Held by another command or Zonewiki, for a write, they
-// wait without a word.
-//
-// And they refuse where the wiki's format isn't served
-// (refuseFormatNotServed): a format cut off in its switch, whose resume
-// would move a settings or space's file written now into the archive,
-// or format 3 and older.
-func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
-	var once sync.Once
-	wk.Store.FormatHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
-	refuseFormatNotServed(wk)
-}
-
-// refuseFormatNotServed: the commands but format, import and those that
-// read no wiki (version, help, health, licenses) refuse on a wiki whose
-// format this Zonewiki doesn't serve (store.FormatRefusalIn: a format
-// cut off in its switch, format 3 and older) with the start's words:
+// refuseFormatNotServed: the commands but import and those that read no
+// wiki (version, help, health, licenses) refuse on a wiki whose format
+// this Zonewiki doesn't serve (store.FormatRefusalIn: format 3 and older,
+// a change to format 4 not finished) with the start's words:
 // when they take the folder (TakeFolder) and, the settings commands,
 // again under the settings lock before they write.
 func refuseFormatNotServed(wk *wiki.Wiki) {
@@ -106,7 +88,7 @@ func takeFolder(wk *wiki.Wiki, c *store.Config) error {
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),
 // the folder taken first, as the start takes it (TakeFolder: the other
-// store's wiki there refused, a format cut off), before anything reads or
+// store's wiki there refused, a change of format cut off), before anything reads or
 // writes it; then the settings put in effect and the wiki's stores read
 // by them (StartStores; none in a new folder), as a start, so its spaces'
 // folders are its own; settings a start would refuse are refused here, not changed.
@@ -150,7 +132,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	if c.roleFlag && !slices.Contains(people.Roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
-	sayFormatWait(wk, stderr)
+	refuseFormatNotServed(wk)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return c.fail("%v", err)
@@ -315,9 +297,9 @@ func (c *userCommand) list() int {
 
 // shareSettings: the settings lock, shared, for a write of a file of
 // .zone other than the settings file (the links, the removed users'
-// names, the grants), which a format's switch moves as it moves that
-// one: it waits for a running format and refuses one cut off in its
-// switch (sayFormatWait), as SaveConfig's lock does. Said where refused;
+// names, the grants), so that a change of the settings, which holds it
+// alone, keeps those files still too; refused, and said, where the
+// wiki's format isn't served by then, as SaveConfig's lock does;
 // never held around SaveConfig, which takes the lock itself.
 func (c *userCommand) shareSettings(wk *wiki.Wiki) (unlock func(), ok bool) {
 	unlock, err := wk.Store.ShareSettings()
@@ -609,7 +591,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
-	sayFormatWait(wk, stderr)
+	refuseFormatNotServed(wk)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
@@ -738,8 +720,8 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// noted isn't removed (noted and still a user is the same as before).
 	// Their assistants' connections and an open link of theirs (an invite
 	// not taken, a reset), no way in for whoever is added by that name
-	// later, end under the same lock, before the save: a save refused, or
-	// a format that takes the lock after it, leaves none of them open.
+	// later, end under the same lock, before the save: a save refused
+	// leaves none of them open.
 	unlock, ok := c.shareSettings(wk)
 	if !ok {
 		return 1
@@ -852,7 +834,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		fmt.Fprintf(stderr, "zonewiki config: "+format+"\n", a...)
 		return 1
 	}
-	sayFormatWait(wk, stderr)
+	refuseFormatNotServed(wk)
 	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
@@ -979,7 +961,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, spaceUsage)
 		return 2
 	}
-	sayFormatWait(wk, stderr)
+	refuseFormatNotServed(wk)
 	c, s, err := wk.Store.LoadConfig(getenv)
 	if err != nil {
 		return fail("%v", err)

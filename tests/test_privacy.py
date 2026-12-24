@@ -405,7 +405,7 @@ LEFT_WORD = "narwhalquill"   # in what is left there only
 def test_the_folders_before_spaces_are_the_main_spaces(client, wiki):
     """private/, groups/ and spaces in the main space's folder, named as
     the folders where earlier Zonewikis kept a user's and a group's pages
-    (zonewiki format brings the first two there), are main-space folders as
+    (Zonewiki 0.9's format brought the first two there), are main-space folders as
     any other: what lies there is read by every member of the main space
     (alice and bob) by every door, its past among the changes, and written
     by them; the start says nothing of it."""

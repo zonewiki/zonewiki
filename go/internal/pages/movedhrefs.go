@@ -24,7 +24,7 @@ import (
 // the render resolves it (link: a markdown destination as written,
 // escapes and all; an HTML attribute's value decoded), and whether it is
 // in an HTML attribute (a srcset's or not), where what replaces it is
-// escaped (AttrHref); unshown: a srcset's a browser drops
+// escaped (attrHref); unshown: a srcset's a browser drops
 // (render.AttrLink.Unshown).
 type relUploadRef struct {
 	start, end            int
@@ -62,14 +62,13 @@ func (r relUploadRef) overlong() bool {
 	return len(r.link) > maxUploadLink && !strings.ContainsAny(r.link[:maxUploadLink], "?#")
 }
 
-// formatLinkRefs: the format's own reading of the links (design-6c,
-// section 3), relative or not: a "](" or "]:" only where it opens a link's
-// destination (formatOpeners.link), never more than the render takes,
+// linkRefs: the links in masked that walkLinks hands, relative or not: a "](" or "]:" only where it opens a link's
+// destination (linkOpeners.link), never more than the render takes,
 // every raw-HTML link a browser opens, each
 // autolink's URL and each bare URL the render links, not in a link's
 // text (render.LinkifiedURLs).
-func formatLinkRefs(masked string, exists func(target string) bool) []relUploadRef {
-	var opens formatOpeners
+func linkRefs(masked string, exists func(target string) bool) []relUploadRef {
+	var opens linkOpeners
 	refs, _ := mdRefs(masked, exists, &opens)
 	refs = append(refs, attrRefs(masked, true)...)
 	return sortedRefs(append(refs, urlRefs(masked, &opens)...))
@@ -83,14 +82,14 @@ func sortedRefs(refs []relUploadRef) []relUploadRef {
 
 // mdRefs: the markdown destinations in masked, in order: after each "]("
 // whose link is closed (linkCloses: "[docs](tan" is words) and each "]:"
-// whose definition ends (defEnds; but for the format only where a title on
+// whose definition ends (defEnds; but with no opens only where a title on
 // its line is closed: defTitleCloses), an upload's written with spaces in its
-// name whole (spacedTargets); with opens (the format) only where a link
+// name whole (spacedTargets); with opens (linkRefs) only where a link
 // opens too. dead: the first words of those that aren't closed so
 // ("[d](/uploads/dev/My Deck.pdf)", which the page shows no link for),
 // which name nothing; a "]:" that is none of a definition's and a task
 // box's ("- [x]: … done") are words as any other.
-func mdRefs(masked string, exists func(target string) bool, opens *formatOpeners) (refs []relUploadRef, dead [][2]int) {
+func mdRefs(masked string, exists func(target string) bool, opens *linkOpeners) (refs []relUploadRef, dead [][2]int) {
 	spaced, w := spacedTargets(masked, exists), newMdWalk(masked)
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
@@ -109,7 +108,7 @@ func mdRefs(masked string, exists func(target string) bool, opens *formatOpeners
 // mdTarget: the destination after the "](" or "]:" at i, as mdRefs reads
 // it (spaced: spacedTargets'): where it is, and whether its link or
 // definition is closed or, being one's, isn't; neither: none there.
-func (w *mdWalk) mdTarget(i int, spaced map[int][2]int, opens *formatOpeners) (at [2]int, closed, unclosed bool) {
+func (w *mdWalk) mdTarget(i int, spaced map[int][2]int, opens *linkOpeners) (at [2]int, closed, unclosed bool) {
 	inline := w.s[i+1] == '('
 	whole, isWhole := spaced[i]
 	start, end, ok := w.destination(i + 2)
@@ -153,23 +152,23 @@ func spacedTargets(masked string, exists func(target string) bool) map[int][2]in
 	return spaced
 }
 
-// formatOpeners: the format's reading of the "](" and "]:" in a text, in
+// linkOpeners: linkRefs' reading of the "](" and "]:" in a text, in
 // order: inactive, where the last link (not an image) found opens; a "["
 // before it opens none (CommonMark: no link holds a link); labels, the
 // spans of the links' and images' texts found.
-type formatOpeners struct {
+type linkOpeners struct {
 	inactive int
 	labels   [][2]int
 }
 
 // inLabel: whether i is in a link's or image's text opens found.
-func (o *formatOpeners) inLabel(i int) bool {
+func (o *linkOpeners) inLabel(i int) bool {
 	return slices.ContainsFunc(o.labels, func(l [2]int) bool { return l[0] < i && i < l[1] })
 }
 
-// urlRefs: the format's refs to the URLs of masked's autolinks and of
+// urlRefs: linkRefs' refs to the URLs of masked's autolinks and of
 // the bare URLs the render links, but those in a link's text opens found.
-func urlRefs(masked string, opens *formatOpeners) []relUploadRef {
+func urlRefs(masked string, opens *linkOpeners) []relUploadRef {
 	var refs []relUploadRef
 	for _, u := range append(autolinks(masked), render.LinkifiedURLs(masked)...) {
 		if !opens.inLabel(u[0]) {
@@ -227,7 +226,7 @@ func asciiAlnum(c byte) bool {
 // matched by a "]" (neither escaped by an odd run of backslashes: \[a](x)
 // and [b\](x) are words), not a footnote's "[^" nor a wikilink's "[[";
 // a "]:" ending a reference definition's label (refDefLabel).
-func (o *formatOpeners) opens(w *mdWalk, i int) bool {
+func (o *linkOpeners) opens(w *mdWalk, i int) bool {
 	s := w.s
 	if escapedAt(s, i) {
 		return false
@@ -362,7 +361,7 @@ func uploadsPlace(p place.Place) place.Place {
 
 // uploadKey: the key a file of p's uploads is known by in a plan's names
 // (UploadPlan.names): the place's folder as an address names it and the
-// file, as uploadLinks and UploadRefs spell it; ok false for a place no
+// file, as uploadLinks and uploadRefs spell it; ok false for a place no
 // address names (no one's), whose files no plan takes.
 func uploadKey(p place.Place, file string) (string, bool) {
 	folder, ok := uploadsPlace(p).AddressFolder()
@@ -410,7 +409,7 @@ func movedUploadHref(copies map[string]string, newSlug string, from, to place.Pl
 	return u + keep, u != ""
 }
 
-// AttrHref: href, a link to an upload written into a raw-HTML attribute
+// attrHref: href, a link to an upload written into a raw-HTML attribute
 // (a srcset's or not: UploadRef.HTML, .Srcset), escaped for its value as
 // the render escapes what it writes there (render.SafeUploadURL); where
 // that refuses it,
@@ -418,7 +417,7 @@ func movedUploadHref(copies map[string]string, newSlug string, from, to place.Pl
 // last byte percent-encoded (an end "-", "/id", "ping" or "srcdoc" the
 // render won't write; ResolveUpload and the routes decode it). ok false:
 // none of them can be written.
-func AttrHref(href string, srcset bool) (string, bool) {
+func attrHref(href string, srcset bool) (string, bool) {
 	if esc, ok := render.SafeUploadURL(href, srcset); ok {
 		return esc, true
 	}

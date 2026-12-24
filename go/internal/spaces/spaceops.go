@@ -95,7 +95,7 @@ func SpaceNameOf(text string) (string, error) {
 }
 
 // newSpaceNameOf: SpaceNameOf for a made space not there yet, which has
-// none of the names the format step and adopt refuse either
+// none of the names adopt refuses either
 // (place.ReservedSpaceNames). A private space may be called spaces or
 // groups: its folder is in its user's.
 func newSpaceNameOf(text string) (string, error) {

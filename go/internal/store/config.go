@@ -135,13 +135,13 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 // SettingsIn: the wiki's settings in the data folder data, from its
 // settings file and the spaces' files, or what is wrong with them; no
 // store asked, so the format reads a stopped wiki's as a start does.
-func SettingsIn(data string) (*Settings, error) { return SettingsAt(StateDirIn(data)) }
+func SettingsIn(data string) (*Settings, error) { return settingsAt(StateDirIn(data)) }
 
-// SettingsAt: the settings as a .zone folder at dir holds them (its
+// settingsAt: the settings as a .zone folder at dir holds them (its
 // settings file and the spaces' files), read as SettingsIn reads a
 // wiki's: the format reads the .zone its stage wrote by it, before the
 // switch.
-func SettingsAt(dir string) (*Settings, error) {
+func settingsAt(dir string) (*Settings, error) {
 	f, err := people.ReadConfigFile(filepath.Join(dir, "config"))
 	if err != nil {
 		return nil, err
@@ -574,7 +574,7 @@ func namesShown(names []string) string {
 }
 
 // notNewWikisFile: name, in the wiki's folder, is none of a new wiki's
-// files (NewWikiError): .zone, the guard beside it (WriteFormatGuard),
+// files (NewWikiError): .zone, the guard beside it (writeFormatGuard),
 // _assets, an empty repository's .git, the SQLite store's database
 // (DBFiles, OtherStoreError's).
 func notNewWikisFile(name string) bool {

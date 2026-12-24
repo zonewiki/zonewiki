@@ -1,6 +1,6 @@
 """A wiki as an earlier Zonewiki left it, for the tests of what this one
-does with such a folder (The start's refusals and The switch to format 4
-in docs/spec/deployment.md): one repository at the wiki's top, its format
+does with such a folder (The start's refusals and The data format in
+docs/spec/deployment.md): one repository at the wiki's top, its format
 in .zone-format, a space's pages in spaces/<name>/, a user's in
 spaces/~/<user>/. No server of this release makes one or serves it, so it
 is written here, by hand; tests of it spell its paths out (tests/layout.py

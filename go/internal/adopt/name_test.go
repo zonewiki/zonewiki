@@ -3,8 +3,6 @@ package adopt
 import (
 	"errors"
 	"testing"
-
-	"zonewiki/internal/reformat"
 )
 
 // TestAdoptKeyKind: each syntactic row of design-8 4.3: a made space's
@@ -25,7 +23,7 @@ func TestAdoptKeyKind(t *testing.T) {
 		"~", "~/alice", "~/alice/", "~/Alice/journal", "~/alice/index", "~/alice/journal/x", "~/../journal", "~alice/journal",
 	} {
 		_, err := KeyKind(key)
-		var r reformat.Refusal
+		var r Refusal
 		if !errors.As(err, &r) || r.Word != "name" {
 			t.Errorf("KeyKind(%q) = %v, want a name refusal", key, err)
 		}

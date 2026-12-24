@@ -126,7 +126,7 @@ func TestStartKindOfANamedWiki(t *testing.T) {
 func TestStartKindRefusesEveryOtherFormat(t *testing.T) {
 	users := startKindUsers(t)
 	for format, says := range map[string]string{"": "there is no upgrade", "1\n": "there is no upgrade", "2\n": "there is no upgrade",
-		"3\n": "run zonewiki format", "5\n": "a newer Zonewiki wrote"} {
+		"3\n": "run Zonewiki 0.9's zonewiki format", "5\n": "a newer Zonewiki wrote"} {
 		for _, text := range []string{"", users} {
 			st := startKindStore(t, format, text)
 			if kind, err := st.StartKind(); err == nil || kind != NotNamed || !strings.Contains(err.Error(), says) {

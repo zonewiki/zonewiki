@@ -46,11 +46,11 @@ func adoptFrameWiki(t *testing.T) (string, func(string) string) {
 	}
 	dir := filepath.Join(t.TempDir(), "w")
 	for rel, text := range map[string]string{store.FormatFileName: "4\n", ".zone/spaces/main": "", ".zone/config": "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n", "../dev/page.md": "# A page\n"} {
-		formatFrameWrite(t, dir, rel, text)
+		adoptFrameWrite(t, dir, rel, text)
 	}
 	dev := adoptFrameSource(dir)
-	formatFrameGit(t, dev, "init", "-q", "-b", "main")
-	formatFrameCommit(t, dev)
+	adoptFrameGit(t, dev, "init", "-q", "-b", "main")
+	adoptFrameCommitAll(t, dev)
 	return dir, func(k string) string {
 		if k == "ZONE_DATA" {
 			return dir
@@ -155,21 +155,21 @@ func TestAdoptNameRules(t *testing.T) {
 }
 
 // TestAdoptRefusesFormatJournal: A0 refuses with the word format a wiki
-// below format 4, one with a format's journal, one whose format file
-// can't be read, and one with a format cut off; with the word store a
+// below format 4, one whose format file can't be read, and one whose
+// change of format didn't finish; with the word store a
 // folder holding a SQLite wiki, and one an import didn't finish in.
 func TestAdoptRefusesFormatJournal(t *testing.T) {
 	for name, c := range map[string]struct{ rel, text, word string }{
 		"format 3":         {store.FormatFileName, "3\n", "format"},
 		"format unread":    {store.FormatFileName, "four\n", "format"},
-		"format's journal": {".zone/" + store.FormatJournalName, `{"step":"stage"}`, "format"},
-		"stage left":       {".zone/" + store.FormatStageDirName + "/x", "", "format"},
+		"format's journal": {".zone/format-journal.json", `{"step":"stage"}`, "format"},
+		"stage left":       {".zone/format-stage/x", "", "format"},
 		"sqlite":           {"wiki.db", "", "store"},
 		"import cut off":   {store.ImportDirName + "/x", "", "store"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv := adoptFrameWiki(t)
-			formatFrameWrite(t, dir, c.rel, c.text)
+			adoptFrameWrite(t, dir, c.rel, c.text)
 			code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 			if words := adoptFrameRefused(errs); code != 3 || strings.Join(words, " ") != c.word {
 				t.Errorf("adopt dev: %d %q, want %s refused alone", code, errs, c.word)
@@ -180,21 +180,21 @@ func TestAdoptRefusesFormatJournal(t *testing.T) {
 
 // TestAdoptRefusesANewerFormat: on a wiki in a format a newer Zonewiki
 // wrote, a dry run and a real one are refused with the word format in the
-// newer format's words, not as one below 4 that zonewiki format takes on,
+// newer format's words, not as one below 4 that Zonewiki 0.9 changes,
 // and what an adopt left there is neither finished nor removed.
 func TestAdoptRefusesANewerFormat(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	formatFrameWrite(t, dir, store.FormatFileName, "5\n")
-	formatFrameWrite(t, dir, ".zone/tmp/adopt-1/x", "x")
+	adoptFrameWrite(t, dir, store.FormatFileName, "5\n")
+	adoptFrameWrite(t, dir, ".zone/tmp/adopt-1/x", "x")
 	before := adoptStageSnapshot(t, dir)
 	for _, args := range [][]string{{"SRC", "dev", "+alice:owns", "--dry-run"}, {"SRC", "dev", "+alice:owns"}} {
 		code, _, errs := adoptFrameRun(getenv, args...)
-		if code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" || !strings.Contains(errs, "format 5, which a newer Zonewiki wrote") ||
+		if code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" || !strings.Contains(errs, "format 5 ("+store.FormatFileName+"), which a newer Zonewiki wrote") ||
 			strings.Contains(errs, "zonewiki format") {
 			t.Errorf("adopt %q: %d %q, want the newer format refused", args, code, errs)
 		}
 	}
-	formatFrameSame(t, before, adoptStageSnapshot(t, dir))
+	adoptFrameSame(t, before, adoptStageSnapshot(t, dir))
 }
 
 // TestAdoptRefusesWhileAnotherHoldsLock: while another holds adopt's
@@ -207,7 +207,7 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"SRC", "dev", "+alice:owns", "--dry-run"}, {"SRC", "dev", "+alice:owns"}} {
-		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt, a format or a start runs") {
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt or a start runs") {
 			t.Errorf("adopt %q while another runs: %d %q", args, code, errs)
 		}
 	}
@@ -225,14 +225,14 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 func TestAdoptRefusesBeside090sJournal(t *testing.T) {
 	for _, journal := range []string{"{", `{"key":"garden","step":"switch"}`} {
 		dir, getenv := adoptFrameWiki(t)
-		formatFrameWrite(t, dir, ".zone/adopt.json", journal)
+		adoptFrameWrite(t, dir, ".zone/adopt.json", journal)
 		before := adoptStageSnapshot(t, dir)
 		for _, args := range [][]string{{"SRC", "dev", "+alice:owns", "--dry-run"}, {"SRC", "dev", "+alice:owns"}} {
 			if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" || !strings.Contains(errs, "with Zonewiki 0.9.0") {
 				t.Errorf("adopt %q beside %q: %d %q", args, journal, code, errs)
 			}
 		}
-		formatFrameSame(t, before, adoptStageSnapshot(t, dir))
+		adoptFrameSame(t, before, adoptStageSnapshot(t, dir))
 	}
 }
 
@@ -248,7 +248,7 @@ func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				formatFrameWrite(t, dir, store.FormatFileName, format)
+				adoptFrameWrite(t, dir, store.FormatFileName, format)
 			}
 			for _, args := range [][]string{{"SRC", "dev", "+alice:owns", "--dry-run"}, {"SRC", "dev", "+alice:owns"}} {
 				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" {
@@ -306,11 +306,11 @@ func TestAdoptLockUnhadRefuses(t *testing.T) {
 // pass the name.
 func TestAdoptRefusesTakenName(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
-	formatFrameWrite(t, dir, ".zone/spaces/dev", "members = alice:owns\n")
+	adoptFrameWrite(t, dir, ".zone/spaces/dev", "members = alice:owns\n")
 	if code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run"); code != 3 || !slices.Contains(adoptFrameRefused(errs), "taken") {
 		t.Errorf("adopt dev (its file there): %d %q, want taken", code, errs)
 	}
-	formatFrameWrite(t, dir, ".zone/config", "[user\n")
+	adoptFrameWrite(t, dir, ".zone/config", "[user\n")
 	if code, _, errs := adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run"); code != 3 || !slices.Contains(adoptFrameRefused(errs), "store") {
 		t.Errorf("adopt dev (settings unreadable): %d %q, want store", code, errs)
 	}
@@ -330,5 +330,51 @@ func TestExistingFolderRefusesGit(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".zone/spaces/dev")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("dev's space file written: %v", err)
+	}
+}
+
+// adoptFrameWrite writes text to rel in dir, its folders made.
+func adoptFrameWrite(t *testing.T, dir, rel, text string) {
+	t.Helper()
+	p := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// adoptFrameGit runs git in dir, without its automatic maintenance: after
+// a commit, git 2.56's default maintenance strategy (geometric) runs tasks
+// that take objects/maintenance.lock, there or gone a moment later, which
+// made a snapshot of the wiki differ.
+func adoptFrameGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	pre := []string{"-C", dir, "-c", "user.name=T", "-c", "user.email=t@x", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}
+	if out, err := exec.Command("git", append(pre, args...)...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+}
+
+// adoptFrameCommitAll commits everything in dir.
+func adoptFrameCommitAll(t *testing.T, dir string) {
+	t.Helper()
+	adoptFrameGit(t, dir, "add", "-A")
+	adoptFrameGit(t, dir, "commit", "-q", "-m", "x")
+}
+
+// adoptFrameSame fails where after differs from before, naming each.
+func adoptFrameSame(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	for p, was := range before {
+		if after[p] != was {
+			t.Errorf("%s changed: %q, now %q", p, was, after[p])
+		}
+	}
+	for p := range after {
+		if _, ok := before[p]; !ok {
+			t.Errorf("%s is new", p)
+		}
 	}
 }

@@ -83,7 +83,7 @@ func TestLockFileNowRefusesWhileHeld(t *testing.T) {
 		t.Fatalf("LockFileNow of a free lock: %v", err)
 	}
 	defer u()
-	if !lockHeld(path) {
-		t.Error("LockFileNow holds no lock")
+	if _, err := LockFileNow(path); !errors.Is(err, ErrLockTaken) {
+		t.Errorf("LockFileNow holds no lock: another take beside it: %v", err)
 	}
 }

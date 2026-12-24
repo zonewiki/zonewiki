@@ -140,7 +140,7 @@ func TestNamedAccessStartInFormat4LeavesNoshare(t *testing.T) {
 // main space that lost its own; on
 // one not named yet the list is written, and the naming ends them. A
 // sweep that fails, a main space's file that can't be looked at, or
-// settings that can't be locked (a format cut off since the folder was
+// settings that can't be locked (a change of format cut off since the folder was
 // taken) is an error with nothing written, and so is a settings file that
 // isn't as the caller read it.
 func TestNamedAccessReadyForFirstUser(t *testing.T) {

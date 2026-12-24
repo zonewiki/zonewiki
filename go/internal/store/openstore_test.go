@@ -28,7 +28,7 @@ func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settleStore(st) })
-	if _, err := st.WriteWikiFormat(WikiFormat); err != nil {
+	if err := WriteFormatIn(st.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.StartFolderError(); err != nil {

@@ -37,7 +37,6 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/reformat"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -243,8 +242,7 @@ func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 
 // openWiki: the wiki in ZONE_DATA, which an export needs git and a
 // repository for, in a format this Zonewiki serves
-// (refuseFormatNotServed: no format cut off in its switch, which only
-// zonewiki format may open, nor format 3 and older). The wiki's folder is taken here (TakeFolder, as the
+// (refuseFormatNotServed). The wiki's folder is taken here (TakeFolder, as the
 // start: the other store's wiki refused) and its stores read (takeStores;
 // a new folder has none, and nothing to export), so a command run twice (the
 // tests) works on the folder it was given the second time.
@@ -500,10 +498,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 
 // readFormat: the format of the wiki's files, which the archive says:
 // its root's format file (none: 0), with its word that the wiki is not
-// named yet (store.FormatSaidIn). Of a wiki kept whole it is in the
-// top's repository too, where an import holds it against this number
-// (checkFormat); of one kept in a store per space in none. One that
-// can't be read refuses.
+// named yet (store.FormatSaidIn). One that can't be read refuses.
 func (r *exportRun) readFormat(wk *wiki.Wiki) error {
 	format, unnamed, err := store.FormatSaidIn(wk.Store.Cfg.Data)
 	if err != nil {
@@ -741,7 +736,6 @@ type importRun struct {
 	theirs   userFiles  // what the users kept beside the wiki
 	spaces   spaceFiles // who is in each space, and the log of its changes
 	wiki     string     // the wiki made in the stage
-	format   int        // the wiki's format, from its format file
 	pages    int
 }
 
@@ -999,10 +993,6 @@ func inArchiveRepo(folder string, err error) error {
 	return fmt.Errorf("%s: %w", folder, err)
 }
 
-// perSpace: the archive's wiki is kept in a store per space (unpack
-// took its repositories at their places), not whole at its top.
-func (r *importRun) perSpace() bool { return !slices.Equal(r.found.Repos, []string{""}) }
-
 // repoDir: where the repository of the archive in folder is made in the
 // stage.
 func (r *importRun) repoDir(folder string) string {
@@ -1029,29 +1019,23 @@ func (r *importRun) readSettings() error {
 }
 
 // archiveFormat: the format of the archive's wiki, judged before
-// anything is fetched. One above what this Zonewiki knows for how the
-// archive keeps its repositories (WikiFormat whole, ReposFormat in a
-// store per space) a newer Zonewiki wrote: refused. Kept in a store per
-// space it is ReposFormat, the one format that keeps a repository a
-// space: a list of format 2, from before the list said it, is of that
-// one; a list saying another is refused. Kept whole, the number its list
-// says is held against its own format file (checkFormat). A format file
-// in the archive's .zone refuses (formatFileInState).
+// anything is fetched. One above what this Zonewiki knows a newer Zonewiki
+// wrote: refused. Kept in a store per space it is ReposFormat, the one
+// format that keeps a repository a space: a list of format 2, from before
+// the list said it, is of that one; a list saying another is refused. Kept
+// whole, one repository at its top, it is an older wiki's, refused
+// (olderWikiError). A format file in the archive's .zone refuses
+// (formatFileInState).
 func (r *importRun) archiveFormat() error {
 	if err := r.formatFileInState(); err != nil {
 		return err
 	}
-	known := store.WikiFormat
-	if r.perSpace() {
-		known, r.format = store.ReposFormat, store.ReposFormat
-	}
-	if !r.found.HasWikiFormat {
-		return nil
-	}
 	switch n := r.found.WikiFormat; {
-	case n > known:
-		return newerFormatError(n, known, "its list of repositories")
-	case r.perSpace() && n != store.ReposFormat:
+	case n > store.WikiFormat:
+		return newerFormatError(n, "its list of repositories")
+	case slices.Equal(r.found.Repos, []string{""}):
+		return r.olderWikiError()
+	case r.found.HasWikiFormat && n != store.ReposFormat:
 		return fmt.Errorf("the archive says the wiki's files are in format %d, and keeps them in a repository per space, "+
 			"which only format %d does: it can't be read as either. Export the wiki again.", n, store.ReposFormat)
 	}
@@ -1068,19 +1052,47 @@ func (r *importRun) formatFileInState() error {
 	case n == 0:
 		return nil
 	case n > store.WikiFormat:
-		return newerFormatError(n, store.WikiFormat, name)
+		return newerFormatError(n, name)
 	default:
 		return fmt.Errorf("the archive holds %s (format %d), which zonewiki export doesn't write there: "+
 			"export the wiki again.", name, n)
 	}
 }
 
+// olderWikiError: why the archive of a wiki kept whole, one repository at
+// its top, isn't imported, by the format its list says: format 3, which
+// Zonewiki 0.9 imports and changes; an older one, Zonewiki 0.8's; or none
+// said, as in an archive from before the list did, which may be either.
+func (r *importRun) olderWikiError() error {
+	const by09 = "import it with Zonewiki 0.9, run its zonewiki format on it there, and export it again"
+	switch n := r.found.WikiFormat; {
+	case !r.found.HasWikiFormat:
+		return fmt.Errorf("the wiki in the archive is kept in one git repository, as before format %d, which this Zonewiki doesn't import: "+
+			"if its %s says %d, %s; if it says less or isn't there, the wiki is of Zonewiki 0.8 or older, whose own zonewiki import takes the archive.",
+			store.ReposFormat, store.OldFormatFileName, store.TabsFormat, by09)
+	case n == store.ReposFormat:
+		return fmt.Errorf("the archive says the wiki's files are in format %d, and keeps them in one repository, "+
+			"which only older formats do: it can't be read as either. Export the wiki again.", n)
+	case n == store.TabsFormat:
+		return fmt.Errorf("the wiki in the archive is in format %d, and this Zonewiki imports format %d only: %s.", n, store.ReposFormat, by09)
+	case n == 0:
+		return importNoUpgrade(fmt.Sprintf("has no format file, as one of Zonewiki 0.8 or older from before %s", store.OldFormatFileName))
+	default:
+		return importNoUpgrade(fmt.Sprintf("is in format %d (%s), from Zonewiki 0.8 or older", n, store.OldFormatFileName))
+	}
+}
+
+// importNoUpgrade: why the archive of a wiki of Zonewiki 0.8 or older, as
+// from says, isn't imported: neither this release nor 0.9 opens it.
+func importNoUpgrade(from string) error {
+	return fmt.Errorf("the wiki in the archive %s: %s, whose own zonewiki import takes the archive.", from, store.NoUpgradeFrom08())
+}
+
 // newerFormatError: an archive's wiki in format n, which a newer Zonewiki
-// wrote, as where (in the archive) says; known, the newest this one reads
-// there.
-func newerFormatError(n, known int, where string) error {
+// wrote, as where (in the archive) says.
+func newerFormatError(n int, where string) error {
 	return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
-		"and would misread it. Import it with the newer Zonewiki.", n, where, store.Version, known)
+		"and would misread it. Import it with the newer Zonewiki.", n, where, store.Version, store.WikiFormat)
 }
 
 // checkRepoOwners: each of the archive's repositories is one its settings
@@ -1124,9 +1136,7 @@ func (r *importRun) fetchHistory() error {
 	}
 	// What the history keeps in .zone/ (a git add -f) is the archive's word,
 	// never read as it is: a member list or a settings file from there would
-	// be no one's check. The import writes .zone/ (writeState); what the
-	// top's git still keeps there zonewiki format refuses
-	// (checkStateTracked). A .zone-import
+	// be no one's check. The import writes .zone/ (writeState). A .zone-import
 	// would take the stage's name in ZONE_DATA (moveIntoPlace).
 	for _, folder := range r.found.Repos {
 		for _, name := range []string{people.StateDirName, store.ImportDirName} {
@@ -1170,24 +1180,15 @@ func (r *importRun) fetchRepo(folder string) error {
 	return history.KeepFilesAsStored(dir, false)
 }
 
-// writeState: the wiki's format checked, and what Zonewiki keeps beside
-// the pages written into the stage: the settings file, the users' files,
+// writeState: what Zonewiki keeps beside the pages written into the stage:
+// the format file, by the archive's list whether the wiki was named, the settings file, the users' files,
 // what git leaves out and the note that the wiki was imported.
 func (r *importRun) writeState() error {
-	if r.perSpace() {
-		// Its format (archiveFormat) is the one of a store per space: its
-		// root, where the file is, is in no repository the archive holds.
-		// The archive's list says too whether the wiki was named.
-		var err error
-		if r.found.Unnamed {
-			err = store.WriteUnnamedIn(r.wiki)
-		} else {
-			err = store.WriteFormatIn(r.wiki, r.format)
-		}
-		if err != nil {
-			return err
-		}
-	} else if err := r.checkFormat(); err != nil {
+	writeFormat := store.WriteFormatIn
+	if r.found.Unnamed {
+		writeFormat = store.WriteUnnamedIn
+	}
+	if err := writeFormat(r.wiki); err != nil {
 		return err
 	}
 	if r.found.Config {
@@ -1201,16 +1202,12 @@ func (r *importRun) writeState() error {
 	if err := r.spaces.write(r.wiki); err != nil {
 		return err
 	}
-	globs := reformat.OldUploadGlobs()
-	if r.perSpace() { // the start opens only the repositories on its list
-		globs = place.UploadFolderGlobs()
-		if err := store.ListImported(r.wiki, r.found.Repos); err != nil {
-			return err
-		}
+	if err := store.ListImported(r.wiki, r.found.Repos); err != nil { // the start opens only the repositories on its list
+		return err
 	}
 	for _, folder := range r.found.Repos {
 		history.ExcludeState(r.repoDir(folder))
-		history.NoDeltaForUploadsIn(r.repoDir(folder), globs, folder, false)
+		history.NoDeltaForUploadsIn(r.repoDir(folder), place.UploadFolderGlobs(), folder, false)
 	}
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", store.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {
@@ -1219,51 +1216,12 @@ func (r *importRun) writeState() error {
 	if err := os.WriteFile(filepath.Join(r.wiki, people.StateDirName, store.ImportedName), []byte(note), 0o666); err != nil {
 		return err
 	}
-	r.pages = countPages(r.wiki, r.perSpace())
+	r.pages = countPages(r.wiki)
 	return nil
 }
 
-// checkFormat: the format of the wiki kept whole in the archive, from its
-// format file in its repository (.zone-format: its .zone/ is dropped
-// before, fetchHistory), refused where it can't be read, which takes in one
-// saying format 4 or more (ReadFormatIn), a newer Zonewiki's too, so
-// none read here is newer than WikiFormat; refused where it is other than
-// the archive's list says (archiveFormat); and refused in any format but
-// TabsFormat, which zonewiki format moves: older ones are Zonewiki 0.8's
-// (importNoUpgrade).
-func (r *importRun) checkFormat() error {
-	format, err := store.ReadFormatIn(r.wiki)
-	if err != nil {
-		return fmt.Errorf("the archive's format file can't be read (%v).", err)
-	}
-	if r.found.HasWikiFormat && format != r.found.WikiFormat {
-		says := fmt.Sprintf("its format file says %d", format)
-		if format == 0 {
-			says = "it has no format file"
-		}
-		return fmt.Errorf("the archive says the wiki's files are in format %d, and %s: which is right "+
-			"can't be told. Export the wiki again.", r.found.WikiFormat, says)
-	}
-	if format != store.TabsFormat {
-		return importNoUpgrade(format)
-	}
-	r.format = format
-	return nil
-}
-
-// importNoUpgrade: why the archive of a wiki of Zonewiki 0.8 or older, in
-// format (0: no format file), isn't imported: no start of this release
-// would open it (store.FormatRefusalIn).
-func importNoUpgrade(format int) error {
-	from := fmt.Sprintf("is in format %d (%s), from Zonewiki 0.8 or older", format, store.OldFormatFileName)
-	if format == 0 {
-		from = fmt.Sprintf("has no format file, as one of Zonewiki 0.8 or older from before %s", store.OldFormatFileName)
-	}
-	return fmt.Errorf("the wiki in the archive %s: %s, whose own zonewiki import takes the archive.", from, store.NoUpgradeFrom08())
-}
-
-// moveIntoPlace: the wiki moved from the stage into its folder, the
-// top's repository last (a wiki kept whole), and the stage after it, so a folder without the stage
+// moveIntoPlace: the wiki moved from the stage into its folder, and the
+// stage after it, so a folder without the stage
 // holds the whole wiki. Under the settings lock (LockSettings, which makes
 // .zone/config.lock in the folder: its .zone is then moved in entry by
 // entry), as every writer of .zone/config and .zone/spaces/ takes it: a
@@ -1307,20 +1265,18 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 // moveOrder: the order the stage's entries are moved into place in. Its
 // .zone first, which holds the format file: an import run again over what a failure while
 // moving left takes the folder by it (TakeFolder), where repositories a
-// space without it are a folder refused. The top's repository last.
+// space without it are a folder refused.
 func moveOrder(entries []os.DirEntry) []string {
-	names, last := []string{}, []string{}
+	names := []string{}
 	for _, e := range entries {
 		switch e.Name() {
 		case people.StateDirName:
 			names = append([]string{e.Name()}, names...)
-		case ".git":
-			last = append(last, e.Name())
 		default:
 			names = append(names, e.Name())
 		}
 	}
-	return append(names, last...)
+	return names
 }
 
 // writtenBeside: what the folder holds besides the stage and, in its
@@ -1356,7 +1312,7 @@ func writtenBeside(data string) (others []string, stage bool, err error) {
 
 // report: what the command says when the wiki is in place.
 func (r *importRun) report(wk *wiki.Wiki) {
-	said := fmt.Sprintf("Imported the wiki into %s: %s, in format %d", wk.Store.Cfg.Data, history.Counted(r.pages, "page", "pages"), r.format)
+	said := fmt.Sprintf("Imported the wiki into %s: %s, in format %d", wk.Store.Cfg.Data, history.Counted(r.pages, "page", "pages"), store.ReposFormat)
 	switch {
 	case len(r.users) > 0:
 		said += fmt.Sprintf(", with %s (%s).", history.Counted(len(r.users), "user", "users"), shownNames(r.users))
@@ -1365,8 +1321,9 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	default:
 		said += ". The archive held no settings file, so no users."
 	}
-	if len(r.users) == 0 {
-		said += usersWantedSaid(r.format, r.found.Unnamed)
+	if len(r.users) == 0 && !r.found.Unnamed { // not named yet: its first user comes after its start
+		said += " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
+			"restore its settings file, or add a user (zonewiki user add NAME)."
 	}
 	fmt.Fprintln(r.stdout, said)
 	if len(r.left) > 0 {
@@ -1389,39 +1346,11 @@ func (r *importRun) report(wk *wiki.Wiki) {
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
-	fmt.Fprint(r.stdout, nextSaid(r.format, len(r.users) > 0))
-}
-
-// usersWantedSaid: what an import without users says its start or zonewiki
-// format refuses, before it is tried: a wiki in format 4 or 3 had users,
-// and wants one; format 3 only by its settings file, as this release's
-// user add refuses such a wiki. Nothing of one not named yet (unnamed),
-// whose first user comes after its start.
-func usersWantedSaid(format int, unnamed bool) string {
-	switch {
-	case unnamed:
-		return ""
-	case format == store.TabsFormat:
-		return " A wiki in this format had users, and zonewiki format doesn't take it on without one: " +
-			"restore its settings file (.zone/config)."
+	if len(r.users) > 0 {
+		fmt.Fprintln(r.stdout, "Everyone signs in again, with the password they had. An assistant that was connected by "+
+			"signing in connects again; an MCP token works as before, at this Zonewiki's address.")
 	}
-	return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
-		"restore its settings file, or add a user (zonewiki user add NAME)."
-}
-
-// nextSaid: what comes after the import of a wiki in format, with users or
-// not, each line ended: a start in the format served, zonewiki format
-// before it in format 3.
-func nextSaid(format int, users bool) string {
-	said := ""
-	if users {
-		said = "Everyone signs in again, with the password they had. An assistant that was connected by " +
-			"signing in connects again; an MCP token works as before, at this Zonewiki's address.\n"
-	}
-	if format == store.TabsFormat {
-		return said + fmt.Sprintf("Before you start Zonewiki, run zonewiki format on it: this release serves format %d.\n", store.ReposFormat)
-	}
-	return said + "Start Zonewiki on it now.\n"
+	fmt.Fprintln(r.stdout, "Start Zonewiki on it now.")
 }
 
 // headRE: what .git/HEAD says when a branch is checked out.
@@ -1508,14 +1437,8 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 // countPages: the pages in the wiki at dir, for what an import says: its
 // .md files, outside the folders Zonewiki keeps for itself (_assets/, _tasks/,
 // hidden ones) and those IterPages skips for a "~" where only the users'
-// folder has one (notes/~x/, spaces/~alice/: UserMarkPlaced), in the
-// layout the archive kept it in (perSpace: a store per space, its users
-// folder ~/ at the top).
-func countPages(dir string, perSpace bool) int {
-	placed := reformat.OldUserMarkPlaced
-	if perSpace {
-		placed = place.UserMarkPlaced
-	}
+// folder has one (notes/~x/, spaces/~alice/: UserMarkPlaced).
+func countPages(dir string) int {
 	n := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -1523,7 +1446,7 @@ func countPages(dir string, perSpace bool) int {
 		}
 		name := d.Name()
 		rel, _ := filepath.Rel(dir, path)
-		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !placed(filepath.ToSlash(rel))) {
+		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !place.UserMarkPlaced(filepath.ToSlash(rel))) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(name, ".md") {

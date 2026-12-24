@@ -315,8 +315,8 @@ func AttrLinks(text []byte) []AttrLink {
 }
 
 // EveryAttrLink: AttrLinks' links and those it leaves out, these decoded
-// as a browser reads the value and marked Refused: the format step
-// (design-6c) checks every link a browser opens, not only the ones the
+// as a browser reads the value and marked Refused: a move's
+// walk (pages' linkRefs) checks every link a browser opens, not only the ones the
 // render may resolve as uploads.
 func EveryAttrLink(text []byte) []AttrLink {
 	return attrLinks(text, true)

@@ -93,7 +93,7 @@ func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bo
 	misses := map[string]string{}
 	for _, m := range mdLinks(text) {
 		href := m.href
-		if !PageHref(href) {
+		if !pageHref(href) {
 			continue
 		}
 		target, _, ok := place.ResolveHref(f, href)
@@ -110,13 +110,13 @@ func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bo
 	return misses
 }
 
-// PageHref: a markdown link's href (up to any #anchor, ?query or
+// pageHref: a markdown link's href (up to any #anchor, ?query or
 // title) may name a page, as MdLinkMisses checks one: "/page/<rel>" or a
 // relative path to a page's file ("x.md") or its name ("x"). Not an
 // external link, an anchor, another path from the top, a folder (a
 // trailing /), a file of another extension, an href that names nothing
 // ("/page/", ".md") nor "/page/_…" (Zonewiki's own views).
-func PageHref(href string) bool {
+func pageHref(href string) bool {
 	switch {
 	case href == "/page/" || strings.HasPrefix(href, "/page/_"):
 		return false
@@ -518,7 +518,7 @@ func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]st
 
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a
 // move's: its mover's, SettingsUnder). Every destination the render
-// reads is walked (WalkFormatLinks: one in angle brackets, a reference
+// reads is walked (walkLinks: one in angle brackets, a reference
 // definition's, a raw-HTML link's; an escaped wikilink, words there,
 // left), so none keeps a relative href that names another page from the
 // new folder.
@@ -558,7 +558,7 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		}
 		return out, ok
 	}
-	// An HTML attribute's href AttrHref can't write stays as written: a
+	// An HTML attribute's href attrHref can't write stays as written: a
 	// page's path with "../" or "/page/" before it always can be. An
 	// embed written as its label loses its "!" (its label, as any link's).
 	embedded := func(m string, embed bool) (string, bool) {
@@ -568,7 +568,7 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		}
 		return out, asLabel
 	}
-	return walkFormatLinks(text, embedded, href, func(string) {}), plain
+	return walkLinksEmbeds(text, embedded, href, func(string) {}), plain
 }
 
 // seenFrom: whether every reader of readers (where a link is written)
@@ -611,21 +611,20 @@ func plainLabel(words string) string {
 	return b.String()
 }
 
-// WalkFormatLinks: text with its links outside code re-pointed, the
-// format step's walk (design-6c): each wikilink, as written, replaced by
+// walkLinks: text with its links outside code re-pointed: each wikilink, as written, replaced by
 // what link returns for it, but one escaped by an odd run of backslashes
 // before it (\[[x]], which the render shows as words) left as written
 // and not handed; and every destination the render may take for a link
-// (formatLinkRefs' walk for the format: a markdown link's or image's, in "<…>"
+// (linkRefs: a markdown link's or image's, in "<…>"
 // or not, a reference definition's, where it opens one, a raw-HTML link
 // attribute's, an autolink's and a bare URL's) replaced, up to
 // any ?query or #fragment, by what href returns where ok, the rest kept;
 // in raw HTML percent-encoded where the attribute's syntax needs it
-// (render.EncodeAttrSyntax) and escaped for it (AttrHref), left as written and
+// (render.EncodeAttrSyntax) and escaped for it (attrHref), left as written and
 // handed to unwritten, as href had it, where it can't be. A move's walk
-// is walkFormatLinks (rebaseLinks).
-func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
-	return walkFormatLinks(text, func(m string, embed bool) (string, bool) {
+// is walkLinksEmbeds (rebaseLinks).
+func walkLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
+	return walkLinksEmbeds(text, func(m string, embed bool) (string, bool) {
 		if embed {
 			return "!" + link(m), false
 		}
@@ -633,11 +632,11 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 	}, href, unwritten)
 }
 
-// walkFormatLinks: WalkFormatLinks, its link told whether an embed's "!"
+// walkLinksEmbeds: walkLinks, its link told whether an embed's "!"
 // (one not itself escaped) is just before the wikilink; what it returns
 // replaces that "!" too, and whether that is words (plainLabel), which
 // then form no link with the brackets before them (unopened).
-func walkFormatLinks(text string, link func(wikilink string, embed bool) (string, bool), href func(href string) (string, bool), unwritten func(href string)) string {
+func walkLinksEmbeds(text string, link func(wikilink string, embed bool) (string, bool), href func(href string) (string, bool), unwritten func(href string)) string {
 	text, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	last := 0
@@ -664,7 +663,7 @@ func walkFormatLinks(text string, link func(wikilink string, embed bool) (string
 	text = b.String()
 	b.Reset()
 	last = 0
-	for _, ref := range formatLinkRefs(text, func(string) bool { return false }) {
+	for _, ref := range linkRefs(text, func(string) bool { return false }) {
 		if ref.start < last {
 			continue
 		}
@@ -681,7 +680,7 @@ func walkFormatLinks(text string, link func(wikilink string, embed bool) (string
 			continue
 		}
 		if ref.html {
-			if out, ok = AttrHref(render.EncodeAttrSyntax(out+rest), ref.srcset); !ok {
+			if out, ok = attrHref(render.EncodeAttrSyntax(out+rest), ref.srcset); !ok {
 				unwritten(dest)
 				continue
 			}
@@ -717,12 +716,12 @@ func unopened(b *strings.Builder) {
 // wikilink whose page part, trimmed, starts with "/", and a destination
 // the render may take (a markdown link's or image's, a raw HTML link's)
 // that starts with one "/" ("//" is another host's). Each is found where
-// WalkFormatLinks finds a link, code and escaped wikilinks skipped, and
+// walkLinks finds a link, code and escaped wikilinks skipped, and
 // nothing is rewritten. zonewiki space adopt counts them (design-8
 // section 5): a folder's "/notes/a" meant its own top.
 func LinksFromTop(text string) int {
 	n := 0
-	WalkFormatLinks(text, func(m string) string {
+	walkLinks(text, func(m string) string {
 		if strings.HasPrefix(strings.TrimSpace(mdtext.ParseWikilink(m).Page), "/") {
 			n++
 		}

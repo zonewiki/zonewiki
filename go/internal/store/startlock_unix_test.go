@@ -15,7 +15,7 @@ import (
 
 // The start's lock (TakeFolderLock): where it can't be had for any
 // reason but a system without file locks, it is refused, never "go on
-// without it" (F14): zonewiki format and a second Zonewiki rely on it.
+// without it" (F14): a second Zonewiki relies on it.
 // A folder that can't be opened is such a reason. Where locking is
 // unsupported (ENOTSUP, ENOSYS), the start goes on without it, logged.
 func TestStartLockErrorRefuses(t *testing.T) {

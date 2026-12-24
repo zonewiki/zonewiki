@@ -18,13 +18,10 @@ func LockFile(path string) (unlock func(), err error) { return func() {}, nil }
 // the lock never runs unlocked.
 func LockFileNow(path string) (unlock func(), err error) { return nil, errors.ErrUnsupported }
 
-// lockFileSaid: LockFile, none, never waiting.
-func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), err error) {
+// lockFile: LockFile, none, never waiting.
+func lockFile(path string, shared, wait bool) (unlock func(), err error) {
 	return func() {}, nil
 }
-
-// lockHeld: no lock is held where there is none.
-func lockHeld(path string) bool { return false }
 
 // LockFolder: no instance lock where there is no flock (an error, which
 // the start logs and goes on without it).

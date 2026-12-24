@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/people"
 )
 
-// SettingsAt reads the .zone folder it is given, not the wiki's: the
+// settingsAt reads the .zone folder it is given, not the wiki's: the
 // format's stage is read by it before the switch. A config it can't read
 // is an error, never default settings.
 func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
@@ -15,7 +15,7 @@ func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stage, "config"), []byte("[user alice]\npassword = "+people.HashPassword("pw")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := SettingsAt(stage)
+	s, err := settingsAt(stage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestSettingsAtReadsTheFolderGiven(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(broken, "config"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := SettingsAt(broken); err == nil {
+	if s, err := settingsAt(broken); err == nil {
 		t.Fatalf("a config that can't be read gave settings %+v, want an error", s)
 	}
 }

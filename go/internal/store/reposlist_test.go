@@ -18,7 +18,7 @@ import (
 )
 
 // reposListedIn: keys put on the list of the repositories Zonewiki made
-// in the wiki's folder data, as the format's switch puts them.
+// in the wiki's folder data, as Zonewiki 0.9's change to format 4 put them.
 func reposListedIn(t *testing.T, data string, keys ...string) {
 	t.Helper()
 	for _, k := range keys {

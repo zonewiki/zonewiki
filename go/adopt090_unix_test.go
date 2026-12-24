@@ -70,7 +70,7 @@ func adopt090CutOff(t *testing.T, key, file string, reached int) (dir string, ge
 			t.Fatal(err)
 		}
 	}
-	formatFrameGit(t, filepath.Join(dir, stage), "commit", "-q", "--allow-empty", "-m", "Adopt the space")
+	adoptFrameGit(t, filepath.Join(dir, stage), "commit", "-q", "--allow-empty", "-m", "Adopt the space")
 	adopted := adoptPlaceHead(t, filepath.Join(dir, stage), "HEAD")
 	entries, title := []string{}, ""
 	if key == "dev" {
@@ -92,16 +92,16 @@ func adopt090CutOff(t *testing.T, key, file string, reached int) (dir string, ge
 	}
 	if reached >= adopt090Listed {
 		j["listed"] = true
-		formatFrameWrite(t, dir, ".zone/repos", adoptKindsRead(t, dir, ".zone/repos")+key+"\tadopt\t"+adopted+"\n")
+		adoptFrameWrite(t, dir, ".zone/repos", adoptKindsRead(t, dir, ".zone/repos")+key+"\tadopt\t"+adopted+"\n")
 	}
 	if reached >= adopt090File && file != "" {
-		formatFrameWrite(t, dir, ".zone/spaces/"+file, "members = alice:owns\ntitle = Notes\n")
+		adoptFrameWrite(t, dir, ".zone/spaces/"+file, "members = alice:owns\ntitle = Notes\n")
 	}
 	b, err := json.Marshal(j)
 	if err != nil {
 		t.Fatal(err)
 	}
-	formatFrameWrite(t, dir, ".zone/adopt.json", string(b)+"\n")
+	adoptFrameWrite(t, dir, ".zone/adopt.json", string(b)+"\n")
 	return dir, getenv, head
 }
 
@@ -141,7 +141,7 @@ func adopt090ByHand(t *testing.T, dir, file, away string) (args []string) {
 			kept.WriteString(line)
 		}
 	}
-	formatFrameWrite(t, dir, ".zone/repos", kept.String())
+	adoptFrameWrite(t, dir, ".zone/repos", kept.String())
 	args = []string{from, j.Key} // step 4
 	for _, e := range j.Entries {
 		args = append(args, "+"+e)
@@ -173,7 +173,7 @@ func TestAdopt090CutOffFinishedByHand(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "with Zonewiki 0.9.0") {
 					t.Errorf("the start: %v, want refused", err)
 				}
-				formatFrameSame(t, before, adoptStageSnapshot(t, dir))
+				adoptFrameSame(t, before, adoptStageSnapshot(t, dir))
 
 				away := filepath.Join(filepath.Dir(dir), "away")
 				args := adopt090ByHand(t, dir, k.file, away)
