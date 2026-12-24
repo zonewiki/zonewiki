@@ -74,8 +74,14 @@ Only in a checkout:
   retrieval                search on the sample wiki against its floor
   eval [FILE]              search on your wiki against the questions in FILE
                            (in the wiki; default _eval/retrieval.json)
-  crash                    record a server and its git under strace, and check
-                           what tells which files a power cut would leave
+  crash [hunt] [--seed N] [--for 8h] [--jobs 3]
+                           random writes to a server under strace, power cuts
+                           computed from it and real kills, and what a start
+                           makes of them; findings go to
+                           ~/.local/state/zonewiki-crash
+  crash judge FOLDER       a finding's folder once more
+  crash plants [NAME]      faults put into the server, each to be found
+  crash check              the recorder and the model alone
   binaries                 the release binaries (Linux and macOS, amd64 and
                            arm64) into dist/, with SHA256SUMS
   leaks                    scan the git history for secrets
@@ -926,12 +932,16 @@ case "${1:-up}" in
   crash)
     needs_checkout crash
     # A server, its git children and edits by hand recorded under strace, and
-    # the model of a power cut checked on it (tests/crash). Only by this
+    # what a power cut or a kill leaves of the wiki started again and judged
+    # (tests/crash). What it finds is kept in ZONE_CRASH_KEEP, mounted under
+    # its own name, where the lock of the one hunt lies too. Only by this
     # command, never in test, quick, e2e or CI. The wikis lie in memory in
     # /work. Four CPUs and 6 GB, where the engine can set limits: podman in a
     # pod can't (no cgroups), and the server's GOMAXPROCS (tests/crash) and
     # nice stand alone there.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
+    keep=${ZONE_CRASH_KEEP:-$HOME/.local/state/zonewiki-crash}
+    mkdir -p "$keep"
     limits=(--cpus=4 --memory=6g)
     if ! $ENGINE run --rm "${limits[@]}" "$image" true >/dev/null 2>&1; then
       say "$ENGINE can't limit a container's CPUs and memory here: running without limits."
@@ -943,7 +953,7 @@ case "${1:-up}" in
     name=zonewiki-crash-$$
     trap '$ENGINE kill -s TERM "$name" >/dev/null 2>&1 || true' TERM INT
     in_image "$image" --name "$name" ${limits[@]+"${limits[@]}"} --tmpfs /work:rw,exec,size=3g -v zt-gocache:/root/.cache/go-build \
-      -e ZONE_CRASH_DIR=/work -e PYTHONDONTWRITEBYTECODE=1 -- \
+      -v "$keep:$keep:z" -e "ZONE_CRASH_KEEP=$keep" -e ZONE_CRASH_DIR=/work -e PYTHONDONTWRITEBYTECODE=1 -- \
       sh scripts/gocache.sh nice -n 10 python3 -m tests.crash "${@:2}" &
     run=$!
     while :; do

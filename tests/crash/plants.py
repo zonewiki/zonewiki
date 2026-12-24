@@ -1,0 +1,56 @@
+"""Faults put into Zonewiki on purpose, to see that the hunt finds them: each a
+small replacement in one file, built with go build -overlay, so the checkout
+stays as it is. One whose old text isn't there exactly once is an error, so none
+rots unseen."""
+
+import json
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from tests.crash.trace import HarnessError
+from tests.goserver import REPO
+
+LIMIT = 10 * 60     # seconds to find one
+
+
+@dataclass(frozen=True)
+class Plant:
+    what: str
+    file: str
+    old: str
+    new: str
+    oracles: tuple[str, ...]    # any of them may name it
+
+
+PLANTS = {
+    "P1": Plant("a text isn't synced before its rename", "go/internal/atomicfile/batch.go",
+                "if err == nil && synced {\n\t\terr = SyncFile(tmp)", "if err == nil && synced && false {\n\t\terr = SyncFile(tmp)", ("O1",)),
+    "P2": Plant("the write's folders and the note aren't synced", "go/internal/gitstore/commit.go",
+                "if err := note.syncWith(root, files, paths); err != nil {", "if err := error(nil); err != nil {", ("O1",)),
+    "P4": Plant("broken histories aren't mended", "go/internal/store/mendhistories.go",
+                "_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)", "_, done, said := landings, true, \"\"", ("O5", "O6")),
+    "P5": Plant("saved texts aren't committed at the start", "go/internal/wiki/startup.go",
+                "\twk.Store.CommitSaved()\n", "", ("O6",)),
+}
+
+
+def overlay(plant: Plant, work: Path) -> Path:
+    """The overlay file go build takes."""
+    source = REPO / plant.file
+    text = source.read_text(encoding="utf-8")
+    if (n := text.count(plant.old)) != 1:
+        raise HarnessError(f"the plant's place is {n} times in {plant.file}, not once: {plant.old!r}")
+    changed = work / Path(plant.file).name
+    changed.write_text(text.replace(plant.old, plant.new), encoding="utf-8")
+    out = work / "overlay.json"
+    out.write_text(json.dumps({"Replace": {str(source): str(changed)}}))
+    return out
+
+
+def build(plant: Plant, work: Path) -> Path:
+    r = subprocess.run(["go", "build", "-overlay", str(overlay(plant, work)), "-o", str(work / "zonewiki"), "."],
+                       cwd=REPO / "go", capture_output=True, text=True, timeout=1200)
+    if r.returncode:
+        raise HarnessError(f"the plant doesn't build: {r.stderr[:2000]}")
+    return work / "zonewiki"

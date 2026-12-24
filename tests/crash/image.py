@@ -43,6 +43,19 @@ def image(log: Log, cut: Cut, folder: Path) -> Path:
     return folder
 
 
+def locks(folder: Path) -> list[Path]:
+    """The locks a stopped git left in folder's repositories."""
+    return [Path(at, name) for at, _, names in os.walk(folder) for name in names
+            if name.endswith(".lock") and _LOCK.fullmatch(str(Path(at, name).relative_to(folder)))]
+
+
+def age_locks(folder: Path) -> None:
+    """Makes them as old as Zonewiki wants them before it removes them."""
+    for lock in locks(folder):
+        old = time.time_ns() - LOCK_AGE * 10**9
+        os.utime(lock, ns=(old, old))
+
+
 def write(nodes: dict[str, Node], folder: Path) -> None:
     """nodes as a folder: contents, modes, names (two of one file are links)
     and times."""

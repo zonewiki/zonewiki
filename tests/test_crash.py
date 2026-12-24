@@ -936,7 +936,7 @@ def test_only_a_finding_may_end_with_1(monkeypatch, capsys, ends, code):
             raise ends
         return 0
 
-    monkeypatch.setattr(check, "run", run)
+    monkeypatch.setattr(main, "run", run)
     assert main.main([]) == code
     assert ("HARNESS ERROR" in capsys.readouterr().err) == bool(code)
 
@@ -953,7 +953,7 @@ def test_sigterm_ends_a_run_by_its_own_cleaning_up(monkeypatch):
             cleaned.append(True)
 
     was = signal.getsignal(signal.SIGTERM)
-    monkeypatch.setattr(check, "run", run)
+    monkeypatch.setattr(main, "run", run)
     try:
         assert main.main([]) == 143
     finally:

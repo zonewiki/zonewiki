@@ -4,6 +4,7 @@ under strace; what comes back can be cut at any moment
 
 import base64
 import json
+import select
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from tests.goserver import REPO, GoClient, binary, _flags, _settings, config_tex
 
 LOG_MAX = 256 << 20     # bytes of trace; over it the recording is given up
 UNSURE_MAX = 4          # calls cut by a kill that are tried both ways
+ORDER_MAX = 150         # seconds an order to the hands may take: a start within its two minutes
 
 
 @dataclass
@@ -70,6 +72,8 @@ class Session:
         try:
             self._hands.stdin.write(json.dumps({"do": do, **more}) + "\n")
             self._hands.stdin.flush()
+            if not select.select([self._hands.stdout], [], [], ORDER_MAX)[0]:
+                raise HarnessError(f"the hands took over {ORDER_MAX} s to {do}")
             answer = json.loads(self._hands.stdout.readline() or '{"error": "they are gone"}')
         except BrokenPipeError:
             answer = {"error": "they are gone"}
@@ -87,10 +91,22 @@ class Session:
         self.order("stop")
         self._server = None
 
+    def idle(self) -> None:
+        """Waits until the server, started with ZONE_IDLE_EXIT, has exited."""
+        if code := self.order("wait", limit=60):
+            raise HarnessError(f"the idle server exited with {code}")
+        self._server = None
+
     def kill(self, group: bool = False) -> None:
         """SIGKILL to the server alone (its git goes on), or to both."""
+        self._killed = self._server.proc.pid
         self.order("kill", group=group)
         self._server = None
+
+    def settle(self) -> None:
+        """After a kill: until the server's git has ended, the locks it left
+        old."""
+        self.order("settle", group=self._killed, limit=30)
 
     def write(self, path: str, data: bytes, safely: bool = False) -> None:
         self.order("write", path=path, data=base64.b64encode(data).decode(), safely=safely)
@@ -98,8 +114,8 @@ class Session:
     def delete(self, path: str) -> None:
         self.order("delete", path=path)
 
-    def commit(self, path: str, message: str, synced: bool = True) -> None:
-        self.order("commit", path=path, message=message, synced=synced)
+    def commit(self, path: str, message: str, synced: bool = True) -> str:
+        return self.order("commit", path=path, message=message, synced=synced)
 
     def length(self) -> int:
         """How long the trace is now: Log.at_line of it is the moment. What a

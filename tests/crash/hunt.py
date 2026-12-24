@@ -1,0 +1,382 @@
+"""The hunt: epochs (tests/crash/epoch.py) side by side until the time is up,
+each a process of its own, so that one that fails or hangs ends alone. It runs
+unattended for hours: every wait has a limit, an epoch's files go when it is
+over, and what it found lies in the failures' folder at once."""
+
+import fcntl
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from tests.crash import plants
+from tests.crash.epoch import judge_again
+from tests.crash.limits import SAID
+from tests.crash.ops import make_base, set_up
+from tests.crash.oracles import SPEC, Serving, reachable
+from tests.crash.trace import HarnessError
+from tests.goserver import REPO, binary, config_text, write_config, write_main_space
+
+CUTS = 20                       # for each epoch
+EPOCH_MAX = 20 * 60             # seconds; an epoch still running then is a harness error
+SAME = 3                        # folders kept of one finding
+KEEP_MAX = 2 << 30              # bytes of failure folders; over it they are only counted
+MEMORY_START, MEMORY_GO = 12 << 30, 3 << 30     # available: to begin, and for another epoch
+DISK_START = 20 << 30
+WORK_GO = 700 << 20             # free where the wikis lie, for another epoch
+ERRORS_MAX = 0.01               # of the epochs, or the cuts: over it the harness failed
+
+NOTHING, FOUND, FAILED = 0, 1, 2
+
+
+@dataclass
+class Totals:
+    epochs: int = 0
+    cuts: int = 0
+    kills: int = 0
+    did: Counter = field(default_factory=Counter)
+    limits: Counter = field(default_factory=Counter)
+    found: Counter = field(default_factory=Counter)     # key: how often
+    folders: dict[str, list[str]] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)     # epochs that failed
+    cut_errors: list[str] = field(default_factory=list)
+
+    def add(self, result: dict) -> None:
+        self.epochs += 1
+        self.cuts += result["cuts"]
+        self.kills += result["kills"]
+        self.did.update(result.get("did", {}))
+        self.limits.update(result["limits"])
+        self.found.update(f["key"] for f in result["findings"])
+        self.cut_errors += result["cut_errors"]
+        if result["harness"]:
+            self.errors.append(result["harness"])
+
+    def code(self) -> int:
+        """2 also where nothing was judged: that is no pass."""
+        if not self.cuts or len(self.errors) > ERRORS_MAX * self.epochs or len(self.cut_errors) > ERRORS_MAX * (self.cuts + len(self.cut_errors)):
+            return FAILED
+        return FOUND if self.found else NOTHING
+
+    def line(self, passed: float) -> str:
+        met = ", ".join(f"{name} {n}" for name, n in sorted(self.limits.items())) or "none"
+        return (f"{passed / 60:.0f} min: {self.epochs} epochs, {self.kills} kills judged, {self.cuts} cuts, "
+                f"{sum(self.found.values())} findings ({len(self.found)} kinds), limits met: {met}, "
+                f"harness errors: {len(self.errors)} epochs, {len(self.cut_errors)} cuts")
+
+    def summary(self, passed: float) -> str:
+        out = ["", "SUMMARY", self.line(passed), f"cuts an hour: {self.cuts / max(passed, 1) * 3600:.0f}",
+               "operations: " + ", ".join(f"{name} {n}" for name, n in sorted(self.did.items())), "limits met (counted, no findings):"]
+        out += [f"  {self.limits[name]:6} {name}: {said}" for name, said in SAID.items()]
+        out.append("findings:" if self.found else "findings: none")
+        for key, n in self.found.most_common():
+            out += [f"  {n:6} {key}", f"         promised: {SPEC[key.split(' | ')[0]]}"]
+            out += [f"         {folder}" for folder in self.folders.get(key, [])]
+        for what, errors in (("epochs", self.errors), ("cuts", self.cut_errors)):
+            if errors:
+                out.append(f"harness errors, {what}:")
+                out += [f"  {n:6} {said}" for said, n in Counter(_kind(e) for e in errors).most_common(12)]
+        code = self.code()
+        out.append({NOTHING: "ended: nothing found", FOUND: "ended: findings about Zonewiki",
+                    FAILED: "ended: THE HARNESS FAILED (over 1 % errors, or no cut judged)"}[code] + f" (exit code {code})")
+        return "\n".join(out)
+
+
+def _kind(error: str) -> str:
+    """An error's first lines without what differs each time."""
+    said = re.sub(r"cut \d+: ", "", " ".join(error.split("\n")[:3]))
+    return re.sub(r"[0-9a-f]{12,}|\d+", "N", said)[:300]
+
+
+# Where failures are kept.
+
+def keep_folder() -> Path:
+    folder = Path(os.environ.get("ZONE_CRASH_KEEP") or Path.home() / ".local/state/zonewiki-crash")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def only_one(folder: Path):
+    """The lock of the one hunt on the machine, held while the file is open."""
+    held = open(folder / "lock", "a+")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        raise HarnessError(f"another hunt runs on this machine (it holds {folder / 'lock'})") from e
+    return held
+
+
+def size(folder: Path) -> int:
+    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+
+
+def available() -> int:
+    said = re.search(r"^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.M)
+    return int(said[1]) << 10 if said else 0
+
+
+def room(folder: Path) -> None:
+    if available() < MEMORY_START:
+        raise HarnessError(f"{available() >> 30} GB of memory are available, a hunt starts with {MEMORY_START >> 30}")
+    if shutil.disk_usage(folder).free < DISK_START:
+        raise HarnessError(f"less than {DISK_START >> 30} GB are free where failures are kept ({folder})")
+
+
+# Epochs as processes.
+
+@dataclass
+class Running:
+    epoch: int
+    proc: subprocess.Popen
+    out: Path
+    until: float
+
+
+def _marked(epoch: str) -> list[int]:
+    """The processes of an epoch, whatever became of their parents: each has its
+    name in the environment."""
+    out = []
+    for p in Path("/proc").iterdir():
+        try:
+            if p.name.isdigit() and f"CRASH_EPOCH={epoch}\0".encode() in (p / "environ").read_bytes():
+                out.append(int(p.name))
+        except OSError:     # gone, or not ours
+            continue
+    return out
+
+
+def _end(running: Running) -> None:
+    """Ends an epoch with all it started."""
+    for _ in range(50):
+        if not (left := _marked(str(running.out))):
+            break
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.05)
+    try:
+        running.proc.wait(10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _reap(running: list[Running]) -> None:
+    """Orphans that ended wait for process 1, which this is in the container."""
+    if os.getpid() != 1:
+        return
+    ours = {r.proc.pid for r in running}
+    for p in Path("/proc").iterdir():
+        try:
+            state, parent = (p / "stat").read_text().rpartition(")")[2].split()[:2] if p.name.isdigit() else ("", "")
+        except OSError:
+            continue
+        if state == "Z" and parent == "1" and int(p.name) not in ours:
+            try:
+                os.waitpid(int(p.name), os.WNOHANG)
+            except ChildProcessError:
+                pass
+
+
+class Hunt:
+    def __init__(self, work: Path, seed: int, jobs: int, keep: Path | None, plant: str = ""):
+        """keep None: findings are counted, their folders stay in work only
+        while needed (a plant's)."""
+        self.work, self.seed, self.jobs, self.keep, self.plant = work, seed, jobs, keep, plant
+        self.totals = Totals()
+        self.running: list[Running] = []
+        self.base = work / "base"
+        self.next = 0
+        self.kept = size(keep) if keep else 0
+        self.seen: list[dict] = []      # a plant's findings
+
+    def make_base(self) -> None:
+        self.base.mkdir()
+        set_up(self.base)
+        write_config(config_text())
+        write_main_space(config_text())
+        for part in range(5):
+            server = Serving(self.base, self.work / "base.log")
+            if not server.up:
+                raise HarnessError("the server doesn't start for the base:\n" + (self.work / "base.log").read_text()[-3000:])
+            try:
+                if make_base(self.base, server.client, part):
+                    break
+            finally:
+                server.stop()
+        else:
+            raise HarnessError("the base has too few loose objects")
+        if broken := reachable(self.base / "main", "HEAD")[1]:
+            raise HarnessError(f"the base's history isn't whole: {broken}")
+        time.sleep(2)       # its commits are of an earlier second than any epoch's
+
+    def launch(self) -> None:
+        self.next += 1
+        out = self.work / f"epoch-{self.next}"
+        out.mkdir()
+        spec = {"seed": self.seed, "epoch": self.next, "base": str(self.base), "out": str(out), "cuts": CUTS, "plant": self.plant,
+                "known": [key for key, folders in self.totals.folders.items() if len(folders) >= SAME]}
+        (out / "spec.json").write_text(json.dumps(spec))
+        with open(out / "epoch.log", "wb") as log:
+            proc = subprocess.Popen([sys.executable, "-m", "tests.crash", "epoch", str(out / "spec.json")], cwd=REPO,
+                                    env={**os.environ, "CRASH_EPOCH": str(out)}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        self.running.append(Running(self.next, proc, out, time.monotonic() + EPOCH_MAX))
+
+    def collect(self) -> None:
+        """Takes in the epochs that are over, or took too long."""
+        for r in list(self.running):
+            late = time.monotonic() > r.until
+            if r.proc.poll() is None and not late:
+                continue
+            _end(r)
+            self.running.remove(r)
+            self.totals.add(self.result(r, f"the epoch took over {EPOCH_MAX // 60} minutes" if late else ""))
+            shutil.rmtree(r.out, ignore_errors=True)
+
+    def result(self, r: Running, why: str) -> dict:
+        empty = {"cuts": 0, "kills": 0, "limits": {}, "findings": [], "cut_errors": [], "harness": None}
+        try:
+            result = {**empty, **json.loads((r.out / "result.json").read_text())}
+        except (OSError, ValueError):
+            result = empty
+            why = why or f"the epoch ended with {r.proc.returncode} and no result"
+        if why:
+            result["harness"] = f"{why}; its output ends: " + (r.out / "epoch.log").read_text(errors="replace")[-1500:]
+        for f in result["findings"]:
+            self.keep_one(r, f)
+        return result
+
+    def keep_one(self, r: Running, found: dict) -> None:
+        """The finding's folder to the failures', while there is room."""
+        self.seen.append(found)
+        new = found["key"] not in self.totals.found and found["key"] not in self.totals.folders
+        folders = self.totals.folders.setdefault(found["key"], [])
+        if new:
+            print(f"FINDING {found['key']} (seed {self.seed}, epoch {r.epoch})\n  {found['said'][:1000]}", flush=True)
+        if not self.keep or not found["folder"] or len(folders) >= SAME:
+            return
+        there = Path(found["folder"])
+        needs = size(there)
+        if self.kept + needs > KEEP_MAX:
+            folders += ["(not kept: the failures' folder is full)"] * (not folders)
+            return
+        name = re.sub(r"[^a-z0-9]+", "-", found["key"].lower()).strip("-")[:70]
+        to = self.keep / f"{time.strftime('%Y%m%d-%H%M%S')}-s{self.seed}-e{r.epoch}-{there.name.removeprefix('found-')}-{name}"
+        try:
+            shutil.copytree(there, to)
+        except OSError as e:
+            self.totals.errors.append(f"a finding's folder couldn't be kept: {e}")
+            return
+        self.kept += needs
+        folders.append(str(to))
+        if new:
+            print(f"  kept in {to}", flush=True)
+
+    def go(self, seconds: float, until=lambda hunt: False) -> float:
+        """Hunts until the time is up, or until says so. The seconds it took."""
+        begun = said = time.monotonic()
+        try:
+            while True:
+                self.collect()
+                now = time.monotonic()
+                over = now - begun >= seconds or until(self)
+                if over and (not self.running or until(self) or now - begun >= seconds + EPOCH_MAX):
+                    break
+                if not over and len(self.running) < self.jobs:
+                    if available() > MEMORY_GO and shutil.disk_usage(self.work).free > WORK_GO:
+                        self.launch()
+                    elif now - said >= 60:
+                        print(f"waiting for memory: {available() >> 20} MB available, "
+                              f"{shutil.disk_usage(self.work).free >> 20} MB free in {self.work}", flush=True)
+                if now - said >= 60:
+                    said = now
+                    print(self.totals.line(now - begun), flush=True)
+                _reap(self.running)
+                time.sleep(0.2)
+        finally:
+            for r in self.running:
+                _end(r)
+        return time.monotonic() - begun
+
+
+# The commands.
+
+def hunt(work: Path, seed: int | None, seconds: float, jobs: int) -> int:
+    keep = keep_folder()
+    with only_one(keep):
+        room(keep)
+        seed = random.SystemRandom().randrange(10**6) if seed is None else seed
+        print(f"hunting for {seconds / 60:.0f} min with {jobs} jobs: seed {seed}; failures go to {keep}", flush=True)
+        binary()
+        h = Hunt(work, seed, jobs, keep)
+        h.make_base()
+        begun = time.monotonic()
+        stopped = False
+        try:
+            h.go(seconds)
+        except BaseException as e:      # SIGTERM: what was found counts
+            stopped = True
+            if type(e).__name__ != "Stopped":
+                raise
+        finally:
+            if stopped:
+                for r in h.running:     # cut short: no error of theirs
+                    h.totals.add({**h.result(r, ""), "harness": None})
+            said = h.totals.summary(time.monotonic() - begun)
+            if stopped:
+                said += "\nstopped before its time (SIGTERM)"
+            print(said, flush=True)
+            (keep / f"summary-{time.strftime('%Y%m%d-%H%M%S')}-s{seed}.txt").write_text(f"seed {seed}\n{said}\n", encoding="utf-8")
+        return h.totals.code()
+
+
+def judge(work: Path, name: str) -> int:
+    folder = Path(name) if (Path(name) / "cut.json").is_file() else keep_folder() / Path(name).name
+    if not (folder / "cut.json").is_file():
+        raise HarnessError(f"no finding's folder: {name} (they lie in {keep_folder()})")
+    was = json.loads((folder / "finding.json").read_text())["key"]
+    print(f"judging {folder} again; found then: {was}", flush=True)
+    verdict = judge_again(folder, work / "judge")
+    for f in verdict.findings:
+        print(f"FINDING {f.key()}\n  {f.said}\n  promised: {SPEC[f.oracle]}")
+    print(f"limits met: {dict(verdict.met) or 'none'}")
+    print("the server's log:\n" + verdict.log[-3000:])
+    return FOUND if verdict.findings else NOTHING
+
+
+def plant(work: Path, names: list[str], seed: int | None, jobs: int) -> int:
+    """Each plant hunted until an oracle named for it finds it."""
+    if unknown := [n for n in names if n not in plants.PLANTS]:
+        raise HarnessError(f"no plant {unknown[0]!r}: {', '.join(plants.PLANTS)}")
+    missed = 0
+    with only_one(keep_folder()):
+        for name in names or plants.PLANTS:
+            p = plants.PLANTS[name]
+            there = work / name
+            there.mkdir()
+            os.environ["ZONE_TEST_BINARY"] = str(plants.build(p, there))
+            binary.__globals__["_binary"] = None
+            h = Hunt(there, 1 if seed is None else seed, jobs, None, name)
+            h.make_base()
+            took = h.go(plants.LIMIT, lambda h, p=p: any(f["oracle"] in p.oracles for f in h.seen))
+            by = Counter(f["key"] for f in h.seen)
+            caught = [key for key in by if key.split(" | ")[0] in p.oracles]
+            missed += not caught
+            print(f"{name} ({p.what}): " + (f"caught by {caught[0]}" if caught else f"NOT CAUGHT by {' or '.join(p.oracles)}") +
+                  f" after {took:.0f} s, {h.totals.cuts} cuts; all it found: {dict(by)}; harness errors: {h.totals.errors + h.totals.cut_errors}", flush=True)
+            shutil.rmtree(there, ignore_errors=True)
+    return FAILED if missed else NOTHING
+
+
+def work_folder() -> Path:
+    return Path(tempfile.mkdtemp(prefix="crash-", dir=os.environ.get("ZONE_CRASH_DIR")))

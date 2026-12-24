@@ -1,4 +1,4 @@
-"""What ./run.sh crash does so far: records a server through one run of each
+"""./run.sh crash check: records a server through one run of each
 kind of write, two kills and three starts, and checks the recorder and the
 model on it. A check that had nothing to compare is a HarnessError, no pass."""
 
@@ -150,12 +150,8 @@ def check(rec: Recording, wiki: Path, work: Path) -> None:
           f"{(time.monotonic() - begun) / (2 * CUTS):.2f} s each")
 
 
-def run(args: list[str]) -> int:
-    if args:
-        print("./run.sh crash takes no arguments yet: it records one run and checks itself.", file=sys.stderr)
-        return 2
+def run() -> int:
     binary()
-    os.environ["GOMAXPROCS"] = "2"
     work = Path(tempfile.mkdtemp(prefix="crash-", dir=os.environ.get("ZONE_CRASH_DIR")))
     wiki = work / "wiki"
     wiki.mkdir()
