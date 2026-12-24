@@ -660,6 +660,13 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			noLog(h)
 			tear(h)
 		}, ""},
+		{"a commit on an earlier landing's in the last one's second, no log", func(h *mendHist) {
+			h.step = 0
+			h.person("reset", "-q", "--soft", made(3))
+			own(h)
+			noLog(h)
+			tear(h)
+		}, ""},
 		{"a commit on another branch, from before", func(h *mendHist) {
 			h.now--
 			h.git("branch", "side", h.git("commit-tree", "HEAD~3^{tree}", "-p", made(3), "-m", "side"))
