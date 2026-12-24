@@ -23,7 +23,6 @@ import (
 	"testing/fstest"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
@@ -35,6 +34,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -238,14 +238,6 @@ func deletedB6Slugs(cn *Pages) []string {
 	return out
 }
 
-func digestOf(err error) string {
-	var ask *shared.AskError
-	if errors.As(err, &ask) {
-		return ask.Digest()
-	}
-	return ""
-}
-
 // draftSaveRead: the page slug as cn's editor reads it before a save
 // (EditorRead); its slug and path alone where it can't be read.
 func draftSaveRead(cn *Pages, slug string) *EditorSave {
@@ -263,11 +255,6 @@ func draftWriterOf(cn *Pages, path string) string {
 		return "error: " + err.Error()
 	}
 	return w
-}
-
-// entriesUser: a user's section of a settings file, with more lines.
-func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
 // errPageWritesFailing: what pageWritesFailing's Stat fails with.
@@ -300,7 +287,7 @@ func (c *fillPageMetaAsking) Err() error {
 // folderYes: the same of moving folder to newFolder.
 func folderYes(cn *Pages, user access.Asker, folder, newFolder string) string {
 	_, err := cn.CheckFolderMove(user, folder, newFolder, "")
-	return digestOf(err)
+	return sharedtest.DigestOf(err)
 }
 
 // foldersOnStores: run on a content kept in git's store and, under the
@@ -678,13 +665,6 @@ func moveLinkPage(t *testing.T, cn *Pages, slug, target string) string {
 	return p
 }
 
-// moveRefusedWith: err is a refusal of this kind (wiki's refusedWith,
-// helpers_test.go).
-func moveRefusedWith(err error, kind refusal.Refusal) bool {
-	rf, ok := refusal.RefusalOf(err)
-	return ok && rf.Kind == kind
-}
-
 // The files of a vault: a picture with CR LF and NUL in it, which must
 // arrive byte for byte, and a PDF.
 var moveVaultFiles = fstest.MapFS{
@@ -963,7 +943,7 @@ func pageWritesWiki(t *testing.T) (cn *Pages, fail *bool, inner *storage.Store) 
 		*inner = s
 		return pageWritesFailing{Store: s, fail: fail}
 	})
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner
@@ -1016,32 +996,6 @@ func (g pastContentGitWrites) remove(cn *Pages, rel string) {
 	}
 	if err := storeCommit(g.t, cn, "", "Delete "+rel, g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
-	}
-}
-
-// pastContentSelectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
-// that syncs nothing and keeps what it was asked to: a file's or folder's
-// path. at, when not nil, is called at each before it is kept. Not for a
-// test that runs in parallel.
-func pastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []string {
-	var mu sync.Mutex
-	var synced []string
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
-		path := f.Name()
-		if at != nil {
-			at(path)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		synced = append(synced, path)
-		return nil
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
-	return func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(synced)
 	}
 }
 
@@ -1118,7 +1072,7 @@ func pullsDiary(cn *Pages) bool {
 // pull in a page of the main space, diary.md among them.
 func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	t.Helper()
-	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")
 	if git {
@@ -1989,7 +1943,7 @@ func x5FailingWiki(t *testing.T) (cn *Pages, slug, skip *string) {
 	t.Helper()
 	slug, skip = new(string), new(string)
 	cn = writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return x5Failing{Store: s, slug: slug, skip: skip} })
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 	writeSpace(t, cn, "garden", "members = alice:owns\n")
 	return cn, slug, skip
 }
@@ -2003,7 +1957,7 @@ const x5LookOnly = "look only:"
 // user now (AskError.Digest; "" where it asks none).
 func yesTo(cn *Pages, user access.Asker, slug, newSlug string) string {
 	_, _, err := cn.CheckRename(user, slug, newSlug, "")
-	return digestOf(err)
+	return sharedtest.DigestOf(err)
 }
 
 // errX4Unreadable: what the double fails with.

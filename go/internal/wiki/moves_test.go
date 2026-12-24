@@ -7,13 +7,12 @@ package wiki
 // people, an admin's too.
 
 import (
-	"errors"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -43,21 +42,13 @@ func moveWiki(t *testing.T) *Wiki {
 // user now (AskError.Digest; "" where it asks none).
 func yesTo(wk *Wiki, user access.Asker, slug, newSlug string) string {
 	_, _, err := wk.Pages.CheckRename(user, slug, newSlug, "")
-	return digestOf(err)
+	return sharedtest.DigestOf(err)
 }
 
 // folderYes: the same of moving folder to newFolder.
 func folderYes(wk *Wiki, user access.Asker, folder, newFolder string) string {
 	_, err := wk.Pages.CheckFolderMove(user, folder, newFolder, "")
-	return digestOf(err)
-}
-
-func digestOf(err error) string {
-	var ask *shared.AskError
-	if errors.As(err, &ask) {
-		return ask.Digest()
-	}
-	return ""
+	return sharedtest.DigestOf(err)
 }
 
 // Move to space…'s yes, put with its dialog, is the one the move takes; a

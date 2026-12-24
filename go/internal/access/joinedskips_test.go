@@ -14,6 +14,7 @@ import (
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store/storetest"
 )
 
 // joinedSkipsIn: the store key's folder (a user's or a space's, with the
@@ -82,7 +83,7 @@ func TestGuideReadingKeepsAWrappedSkip(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
-	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, "garden", "members = carol:owns\n")
 	joinedSkipsIn(t, ac, "garden", []string{"x"}, "", "")
 	joinedSkipsIn(t, ac, "~/bob/home", []string{"p", "d/x"}, "", "d")

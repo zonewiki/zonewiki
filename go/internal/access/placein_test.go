@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // A part of the wiki, and a folder in one, is judged by its own place,
@@ -20,7 +21,7 @@ func TestAPartIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 		"dev/AGENTS": "@page.md\n", "dev/page": "# Page\n", "dev/b": "# B\n",
 		"~/alice/home/AGENTS": "@page.md\n", "~/alice/home/page": "# Page\n", "~/bob/home/b": "# B\n",
 	})
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n"))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns\n")
 	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // On SQLite a note is made, appended to a page, and moved into the wiki,
@@ -35,7 +36,7 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [[/"+note+"]].\n", false)
-	moved, _, err := cn.MoveQuicknote(ph, alice, note, "main", "watering", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "main/watering", "")))
+	moved, _, err := cn.MoveQuicknote(ph, alice, note, "main", "watering", false, "", sharedtest.DigestOf(cn.CheckQuicknoteMove(alice, note, "main/watering", "")))
 	if err != nil || moved != "main/watering" || !strings.Contains(pageWritesText(t, cn, moved), "Water them.") || pageWritesText(t, cn, note) != "" {
 		t.Fatalf("move: %q, %v, %q", moved, err, pageWritesText(t, cn, moved))
 	}
@@ -174,7 +175,7 @@ func TestOnSQLiteARenameWhereTheNewNameCantBeLookedAtIsRefused(t *testing.T) {
 	failing := new(string)
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return pageWritesMovesStatFails{Store: s, slug: failing} })
 	ph := sharedtest.HoldPages(t, cn)
-	configTake(t, cn, entriesUser("alice", ""))
+	configTake(t, cn, storetest.EntriesUser("alice", ""))
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	*failing = "main/journal"
 	if err := pageWritesErr(cn.RenamePageOp(ph, access.AsUser("alice"), "main/notes", "main/journal", "", "")); !errors.Is(err, errPageWritesFailing) {

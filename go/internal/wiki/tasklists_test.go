@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -30,7 +31,7 @@ func oldTask(id, title string, tags ...string) *access.Task {
 // too.
 func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "groups = dev\n")+entriesUser("outsider", "")+"[group dev]\nowners = owner\n")
+	wk, _ := configWiki(t, storetest.EntriesUser("owner", "groups = dev\n")+storetest.EntriesUser("outsider", "")+"[group dev]\nowners = owner\n")
 	writeSpace(t, wk, "dev", "members = @dev:writes, owner:owns\n")
 	writeSpace(t, wk, "lone", "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
@@ -40,7 +41,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		}
 	})
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
-	if _, err := pendingListsLanded(wk.Access.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
 		t.Fatal(err)
 	}
 	msg := "Add a task to #secretplan"

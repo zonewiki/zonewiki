@@ -41,7 +41,7 @@ func brokenPartWiki(t *testing.T, how string, solo bool) *Pages {
 		}
 		cn = testPages(t, pages)
 	}
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("carol", "")+entriesUser("dana", "role = admin\n"))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	members := "members = bob"
 	if solo {
 		members += ", carol"
@@ -230,7 +230,7 @@ func TestAnAppendGoesOnPastASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
 			note := pageThereNote(t, ph, cn, alice)
 			brokenPartDamage(t, cn, how)
 			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", "")
-			if yes := digestOf(err); yes != "" {
+			if yes := sharedtest.DigestOf(err); yes != "" {
 				_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", yes)
 			}
 			if got := brokenPartText(t, cn, "main/p"); err != nil || !strings.Contains(got, "## Idea") {

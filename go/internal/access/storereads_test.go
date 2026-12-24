@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // accessUnlistable: below the folder rel of the wiki in dir a chain of
@@ -110,7 +111,7 @@ func unreadGuideLoop(t *testing.T, ac *Access, rel string) {
 func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
 	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
 	unreadGuideFile(t, ac, "main/wiki-guide.md", "# Guide\n\n@notes/style.md\n")
@@ -135,7 +136,7 @@ func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
 func TestAGuideOfOnePlaceThatCantBeReadGuardsOnlyThatPlace(t *testing.T) {
 	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	alice, carol := AsUser("alice"), AsUser("carol")
@@ -159,7 +160,7 @@ func TestAGuideOfOnePlaceThatCantBeReadGuardsOnlyThatPlace(t *testing.T) {
 // reading that would guard the pages of its place, or of every place.
 func TestAGuidesPullThatCantBeAPagesFilePullsNothing(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	alice, carol := AsUser("alice"), AsUser("carol")
@@ -188,7 +189,7 @@ func TestAGuidesPullThatCantBeAPagesFilePullsNothing(t *testing.T) {
 func TestAFolderTheGuidesCantListGuardsOnlyThePlacesThere(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	writeSpace(t, ac, "shed", "members = alice:owns, carol:writes\n")
@@ -215,7 +216,7 @@ var unreadGuideRefusal = refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnrea
 func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
 	accessOnDiskOnly(t, "a pulled page that can't be read (a link to itself) only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("bob", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
 	bob, text := AsUser("bob"), "# Guide\n\n@notes/style.md\n"
 	unreadGuideFile(t, ac, "main/wiki-guide.md", text)
@@ -239,7 +240,7 @@ func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
 func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
 	accessOnDiskOnly(t, "a page whose file is a folder only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("bob", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
 	bob := AsUser("bob")
 	unreadGuideFile(t, ac, "main/notes/p.md", "# P\n")
@@ -258,7 +259,7 @@ func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
 func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 	accessOnDiskOnly(t, "a page whose file is a folder only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
 	unreadGuideFile(t, ac, "~/alice/home/index.md", "# Mine\n") // alice's store, made with her first page

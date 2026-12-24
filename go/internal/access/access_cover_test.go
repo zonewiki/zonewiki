@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A wiki is public only with users to tell its visitors from.
@@ -114,7 +115,7 @@ func TestKeptNowhereWithoutUsers(t *testing.T) {
 // vera, a viewer in dev.
 func accessCoverAccess(t *testing.T) *Access {
 	t.Helper()
-	ac, _ := configAccess(t, entriesUser("alice", "groups = dev\n")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\ngroups = dev\n"))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "groups = dev\n")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\ngroups = dev\n"))
 	return ac
 }
 

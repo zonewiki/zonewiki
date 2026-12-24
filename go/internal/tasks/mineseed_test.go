@@ -23,8 +23,8 @@ func mineSeedWiki(t *testing.T) (*Tasks, *[]store.Commit) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	cn, _ := configContent(t, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n")+
-		entriesUser("dora", "disabled = yes\n"))
+	cn, _ := configContent(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n")+
+		storetest.EntriesUser("dora", "disabled = yes\n"))
 	storetest.GitOn(t, cn.Store)
 	var heard []store.Commit
 	cn.Committed = func(c store.Commit) { heard = append(heard, c) }

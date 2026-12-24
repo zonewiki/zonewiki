@@ -82,7 +82,7 @@ func TestIterPagesStrictReadsAWrappedSkipOfAnyStore(t *testing.T) {
 // The space guides' reading takes a Skipped the router wrapped as the
 // folder it names: that user's place unread, another space read.
 func TestGuideReadingKeepsAWrappedSkipOfAnyStore(t *testing.T) {
-	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, "garden", "members = carol:owns\n")
 	garden, bobs := ac.PlaceOf("garden/x"), ac.PlaceOf("~/bob/home/x")
 	if garden.Name != "garden" || bobs.User() != "bob" {

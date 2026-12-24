@@ -142,14 +142,14 @@ func TestNoOtherReaderIsToldAPrivateSpacesListOnSQLiteToo(t *testing.T) {
 			data := jsonobj.Obj{}
 			data.Set("list", "board")
 			_, asked := cn.UpdateTask(alice, task.ID, data, "")
-			data.Set("confirm", confirmOf(t, asked, "board"))
+			data.Set("confirm", sharedtest.ConfirmOf(t, asked, "board"))
 			if _, err := cn.UpdateTask(alice, task.ID, data, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	_, asked := cn.DeleteListOp(ph, alice, "private/dev/burrow", "board", false, "", "")
-	if _, err := cn.DeleteListOp(ph, alice, "private/dev/burrow", "board", false, askDigest(t, asked), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, alice, "private/dev/burrow", "board", false, sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if said := pastContentChangesSay(cn, "alice"); !strings.Contains(said, "Rename list #attic to #burrow") || !strings.Contains(said, "Delete list #burrow") {

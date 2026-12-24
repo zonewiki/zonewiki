@@ -637,7 +637,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 		if appendIt {
 			_, _, _, err = cn.AppendQuicknote(ph, alice, note, layouttest.Space("ops", "x"), "Idea", "", noteAcrossAppendYes(cn, alice, note, layouttest.Space("ops", "x"), "Idea"))
 		} else {
-			_, _, err = cn.MoveQuicknote(ph, alice, note, layouttest.Space("ops"), "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, layouttest.Space("ops", "idea"), "")))
+			_, _, err = cn.MoveQuicknote(ph, alice, note, layouttest.Space("ops"), "idea", false, "", sharedtest.DigestOf(cn.CheckQuicknoteMove(alice, note, layouttest.Space("ops", "idea"), "")))
 		}
 		if err != nil {
 			t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 )
 
 // What a user sees is listed past an entry that is no page (a pipe named
@@ -53,7 +54,7 @@ func TestSeenPagesPassOverAPipeAndRefuseAnUnlistedFolder(t *testing.T) {
 // members still write its pages.
 func TestAPageThatCantBeReadIsNoGuideUnread(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	unreadGuideFile(t, ac, "garden/AGENTS.md", "# G\n")
@@ -73,7 +74,7 @@ func TestAPageThatCantBeReadIsNoGuideUnread(t *testing.T) {
 func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
 	accessOnDiskOnly(t, "a guide that is a pipe only a disk has")
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	unreadGuideFile(t, ac, "garden/x.md", "# X\n")

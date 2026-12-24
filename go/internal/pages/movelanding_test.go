@@ -103,7 +103,7 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	s.StorageMax = usedKnown(t, cn, true) + 100
 	cn.Current.Store(&s)
 	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {})
-	if !moveRefusedWith(err, refusal.RefusedFull) || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
+	if !storetest.MoveRefusedWith(err, refusal.RefusedFull) || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
 		t.Errorf("copies past the room: %v", err)
 	}
 }

@@ -197,7 +197,7 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 	mustList(t, ph, cn, "alice", "board", false)
 	newTestTask(t, ph, cn, "alice", "Private one", false, "list", "private/hideout")
 	_, asked := cn.DeleteListOp(ph, access.AsUser("alice"), "private/hideout", "board", false, "", "")
-	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/hideout", "board", false, sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "Change tasks") {
@@ -220,7 +220,7 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", "", "")
-	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", askDigest(t, asked), ""); err != nil {
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/board", "", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	said, want := pastContentChangesSay(cn, "bob"), "Move list #board to the main space"
@@ -242,7 +242,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "beds", false)
 	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "dev/beds", "plots", ""); err != nil {
@@ -340,7 +340,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "beds", false)
 	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := headSHA(t, cn)

@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -858,7 +859,7 @@ func moveKillRun(t *testing.T, do string) {
 		switch do {
 		case "list":
 			_, asked := wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", "", "")
-			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", digestOf(asked), "")
+			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", sharedtest.DigestOf(asked), "")
 		case "rename renamed", "rename ahead":
 			_, err = wk.Tasks.RenameListOp(ph, alice, "dev/board", strings.TrimPrefix(do, "rename "), "")
 		case "targets":
@@ -890,7 +891,7 @@ func moveKillRun(t *testing.T, do string) {
 			_, err = wk.Pages.DeletePageOp(ph, alice, moveKillEdits[strings.TrimPrefix(do, "delete ")].page, "")
 		case "settle":
 			asked := wk.Spaces.RestoreSpaceOp(ph, alice, "ops", "")
-			if err = wk.Spaces.RestoreSpaceOp(ph, alice, "ops", digestOf(asked)); err == nil {
+			if err = wk.Spaces.RestoreSpaceOp(ph, alice, "ops", sharedtest.DigestOf(asked)); err == nil {
 				_, err = wk.Tasks.DeleteListOp(ph, alice, "dev/board", "", false, "", "")
 			}
 		case "clear page", "clear folder":
@@ -902,7 +903,7 @@ func moveKillRun(t *testing.T, do string) {
 		case "close dev", "close ops":
 			space := strings.TrimPrefix(do, "close ")
 			asked := wk.Spaces.EndSpaceOp(ph, alice, space, "")
-			err = wk.Spaces.EndSpaceOp(ph, alice, space, digestOf(asked))
+			err = wk.Spaces.EndSpaceOp(ph, alice, space, sharedtest.DigestOf(asked))
 		case "look":
 			fmt.Print(moveKillSaid(t, wk, alice))
 		case "lists":

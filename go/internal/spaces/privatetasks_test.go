@@ -4,10 +4,10 @@ import (
 	"os"
 	"slices"
 	"testing"
-	"zonewiki/internal/people"
-
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -40,7 +40,7 @@ func journalList(t *testing.T, wk *spacesTestWiki, name string) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: journalOwner}}}
-	if _, err := pendingListsLanded(wk.TaskFiles, journalOwner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.TaskFiles, journalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
 	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store/storetest"
 )
 
 // membersOf: the space name's members value as its file has it now.
@@ -27,8 +28,8 @@ func membersOf(t *testing.T, ac *Access, name string) string {
 // the file couldn't be written at all, and the groups after it got none).
 func TestAGroupsSpaceLeavesOutAnOwnerOfAKeptName(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("owner", "groups = dev, zeta\n")+entriesUser("admins", "")+entriesUser("everyone", "")+
-		entriesUser("admin1", "role = admin\n")+"[group dev]\nowners = admins\n\n[group zeta]\nowners = everyone, owner\n")
+	ac, _ := configAccess(t, storetest.EntriesUser("owner", "groups = dev, zeta\n")+storetest.EntriesUser("admins", "")+storetest.EntriesUser("everyone", "")+
+		storetest.EntriesUser("admin1", "role = admin\n")+"[group dev]\nowners = admins\n\n[group zeta]\nowners = everyone, owner\n")
 	writeTestPage(t, ac, "dev/roadmap.md")
 	if ac.CanSee(AsUser("admin1"), "dev/roadmap") {
 		t.Errorf("admin1, an admin in no group, sees dev: %v", ac.PlaceSeers(SpacePlace("dev")))

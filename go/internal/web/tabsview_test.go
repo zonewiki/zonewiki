@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -214,7 +215,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	dave := access.AsUser("dave")
 	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
-	if _, err := pendingListsLanded(wk.Access.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -303,7 +304,7 @@ func listTabsViewSet(t *testing.T, wk *wiki.Wiki, owner taskmodel.Owner, name, s
 	for k, v := range set {
 		l.Settings[k] = v
 	}
-	if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -321,7 +322,7 @@ func listTabsViewOwn(t *testing.T, wk *wiki.Wiki, user, ref string, tabs ...stri
 	if err := tasksyntax.SetOwnListTabs(reg, ref, set); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }

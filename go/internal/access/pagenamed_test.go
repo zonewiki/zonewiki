@@ -133,7 +133,7 @@ func TestOnSQLitePagePathKeyIsInTheWikisRoot(t *testing.T) {
 // asked from, not refused for the pages having no file.
 func TestOnSQLiteANewPageIsOffered(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n"})
-	configAccessTake(t, ac, entriesUser("alice", ""))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	if target, _ := ac.SharedNewOffer(AsUser("alice"), "main/ideas", "private"); target != "~/alice/home/ideas" {
@@ -146,7 +146,7 @@ func TestOnSQLiteANewPageIsOffered(t *testing.T) {
 // guides; it is carol's, who owns ops.
 func TestOnSQLiteAGuidesPullIsItsOwnersToWrite(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n", "ops/AGENTS": "# Guide\n\n@a.md\n"})
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("carol", ""))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	writeSpace(t, ac, "ops", "members = carol:owns, alice:writes\n")
 	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "ops/AGENTS.md")})
@@ -166,7 +166,7 @@ func TestOnSQLiteAMoveIntoTheGuidesPullsIsRefused(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\n@notes/x.md\n", "ops/p": "# P\n\n@../main/diary.md\n", "main/diary": "# Diary\n\nsecret\n",
 	})
-	configAccessTake(t, ac, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	configAccessTake(t, ac, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
 	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "main/notes/x"}); err == nil {

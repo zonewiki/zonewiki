@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // With ZONE_SYNC on, an upload, the files of an md import and the copies
@@ -23,7 +24,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		cn := importOpContent(t)
 		ph := sharedtest.HoldPages(t, cn)
 		cn.Cfg.Sync = on
-		synced := pastContentSelectiveSyncs(t, nil)
+		synced := storetest.PastContentSelectiveSyncs(t, nil)
 		assets := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main))
 		if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("main/index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
 			t.Fatal(err)
@@ -77,7 +78,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Sync = true
-	pastContentSelectiveSyncs(t, at)
+	storetest.PastContentSelectiveSyncs(t, at)
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", pastContentVaultPlan("main/my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}

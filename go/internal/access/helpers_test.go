@@ -165,11 +165,6 @@ func configAccessTake(t *testing.T, ac *Access, text string) string {
 	return path
 }
 
-// entriesUser: a user's section of a settings file, with more lines.
-func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-}
-
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes

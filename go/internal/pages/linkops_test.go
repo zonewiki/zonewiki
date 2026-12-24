@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // linkSharedWiki: dev/notes links to the missing [[idea]]; alice writes in
@@ -186,7 +187,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		{alice, layouttest.Own("alice", "missing"), "plan", refusal.RefusedNotFound, "", "no page on"},
 	} {
 		target, err := cn.LinkNewOp(ph, c.who, c.on, c.slug)
-		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
+		if err == nil || (c.kind != 0 && !storetest.MoveRefusedWith(err, c.kind)) {
 			t.Errorf("%s: %q, %v; want refused (%s)", c.who.Name, target, err, c.whyRefuse)
 		}
 		if c.file != "" && storeFile(t, cn, c.file) != before[c.file] {
@@ -270,7 +271,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		{alice, layouttest.Own("alice", "gone"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "plan"), refusal.RefusedNotFound, "no page on"},
 	} {
 		err := cn.RelinkOp(ph, c.rq, c.on, c.slug, c.to)
-		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
+		if err == nil || (c.kind != 0 && !storetest.MoveRefusedWith(err, c.kind)) {
 			t.Errorf("%s → %s: %v; want refused (%s)", c.slug, c.to, err, c.why)
 		}
 		if storeFile(t, cn, own) != was {
@@ -297,7 +298,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// as read-only at the write, not before it, and the page unwritten.
 	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "missing/plan")
 	devWas := storeFile(t, cn, dev)
-	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("vera")}, layouttest.Space("dev", "notes"), layouttest.Space("dev", "missing", "plan"), layouttest.Space("dev", "plan")); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("vera")}, layouttest.Space("dev", "notes"), layouttest.Space("dev", "missing", "plan"), layouttest.Space("dev", "plan")); !storetest.MoveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
 		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
 	}
 	if err := cn.RelinkOp(ph, alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), layouttest.Space("dev", "plan")); err != nil {

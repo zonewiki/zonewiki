@@ -38,7 +38,7 @@ func grepSeenSlugs(t *testing.T, cn *Pages, who string) []string {
 func grepSeenOnSQLite(t *testing.T, wrap func(storage.Store) storage.Store) *Pages {
 	t.Helper()
 	cn := writersOnSQLiteAs(t, wrap)
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 	writeSpace(t, cn, "garden", "members = alice:owns\n")
 	for _, rel := range grepSeenPages {
 		writersLand(t, cn, "", rel, "# P\n\nneedle\n", false)

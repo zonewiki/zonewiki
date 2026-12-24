@@ -3,7 +3,6 @@ package content
 import (
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
@@ -49,7 +48,7 @@ func TestUndoRefusesAPartOfATaskMoveAcrossStores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := moveTask(cn, "alice", moving.ID, devboard, confirmOf(t, moveTask(cn, "alice", moving.ID, devboard, ""), devboard)); err != nil {
+	if err := moveTask(cn, "alice", moving.ID, devboard, sharedtest.ConfirmOf(t, moveTask(cn, "alice", moving.ID, devboard, ""), devboard)); err != nil {
 		t.Fatalf("the task's move to dev's list: %v", err)
 	}
 	if got := openByID(cn, "alice")[moving.ID]; got == nil || got.Owner != task.Owner {
@@ -76,7 +75,7 @@ func TestUndoRefusesAPartOfAListMoveAcrossStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
-	if ref, err := cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), ""); err != nil || ref != "dev/board" {
+	if ref, err := cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), ""); err != nil || ref != "dev/board" {
 		t.Fatalf("the list's move to dev: %q, %v", ref, err)
 	}
 	undoMoveParts16Refused(t, ph, cn, "moved a list")
@@ -104,7 +103,7 @@ func TestUndoRefusesATaskEditedInTwoSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	inMain := undoAcrossRetitle(t, cn, moving.ID, "Edited in main", "main")
-	if err := moveTask(cn, "alice", moving.ID, devboard, confirmOf(t, moveTask(cn, "alice", moving.ID, devboard, ""), devboard)); err != nil {
+	if err := moveTask(cn, "alice", moving.ID, devboard, sharedtest.ConfirmOf(t, moveTask(cn, "alice", moving.ID, devboard, ""), devboard)); err != nil {
 		t.Fatalf("the task's move to dev's list: %v", err)
 	}
 	inDev := undoAcrossRetitle(t, cn, moving.ID, "Edited in dev", "dev")

@@ -43,7 +43,7 @@ func brokenListWiki(t *testing.T, how string) *Tasks {
 		}
 		cn = testTasks(t, pages)
 	}
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("carol", "")+entriesUser("dana", "role = admin\n"))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, cn, "dev", "members = bob, carol\n")
 	writeSpace(t, cn, "zeta", "members = alice:owns, bob\n")
 	storetest.GitOn(t, cn.Store)

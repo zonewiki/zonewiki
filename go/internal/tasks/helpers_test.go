@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
@@ -170,7 +169,7 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 // carryToGarden: the task id moved to garden/beds by alice, confirmed.
 func carryToGarden(t *testing.T, cn *Tasks, id string) error {
 	t.Helper()
-	return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
+	return moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 }
 
 // catchUpCommit: the commit rev's author, subject and Task trailers, one a line.
@@ -217,17 +216,6 @@ func configContent(t *testing.T, text string) (*Tasks, string) {
 	return cn, configTake(t, cn, text)
 }
 
-// confirmOf: the yes to the question err asks of a move to the name to, as a
-// door sends it back; fails where err asks nothing.
-func confirmOf(t *testing.T, err error, to string) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Confirm(to)
-}
-
 // draftWriterOf: Writer of the file at path ("" outside the wiki), its
 // error said in the answer, which no test's name matches.
 func draftWriterOf(cn *Tasks, path string) string {
@@ -236,11 +224,6 @@ func draftWriterOf(cn *Tasks, path string) string {
 		return "error: " + err.Error()
 	}
 	return w
-}
-
-// entriesUser: a user's section of a settings file, with more lines.
-func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
 // onEachStore: run with git's store in use and, under the tag sqlitestore,
@@ -386,7 +369,7 @@ func listsContentJournalList(t *testing.T, cn *Tasks, name string) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: listsContentJournalOwner}}}
-	if _, err := pendingListsLanded(cn.TaskFiles, listsContentJournalOwner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(cn.TaskFiles, listsContentJournalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
 	listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: listsContentJournalOwner})
@@ -403,7 +386,7 @@ func listsContentMakeGeneral(t *testing.T, cn *Tasks, owner access.Owner) {
 	if owner.Personal() { // one made before the name was kept
 		reg := cn.TaskFiles.ReadLists(owner)
 		reg.Lists = append(reg.Lists, &taskfiles.List{Name: tasksyntax.GeneralListName, Settings: map[string]string{}})
-		if _, err := pendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
+		if _, err := storetest.PendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -590,13 +573,6 @@ func moveQuestion(err error) string {
 	return ""
 }
 
-// moveRefusedWith: err is a refusal of this kind (wiki's refusedWith,
-// helpers_test.go).
-func moveRefusedWith(err error, kind refusal.Refusal) bool {
-	rf, ok := refusal.RefusalOf(err)
-	return ok && rf.Kind == kind
-}
-
 // moveTask: the task id moved to the list to by user, with confirm ("":
 // none); the error the write answers.
 func moveTask(cn *Tasks, user, id, to, confirm string) error {
@@ -717,7 +693,7 @@ func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
 // on it (so its file is there), ZONE_SYNC on or off (a test's wiki has
 // it off: the suite pays no fsync per write); what it syncs from then on
-// is seen (pastContentSelectiveSyncs).
+// is seen (storetest.PastContentSelectiveSyncs).
 func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	t.Helper()
 	cn := testTasks(t, nil)
@@ -731,18 +707,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 		newTestTask(t, ph, cn, "alice", "First", false)
 	})
 	cn.Cfg.Sync = on
-	return cn, pastContentSelectiveSyncs(t, nil)
-}
-
-// pendingListsLanded: a test's registry written (WriteListsOf: pending)
-// and landed at once as Zonewiki's (CommitFilesLocked), as what a test
-// sets up before what it tests; WriteListsOf's paths.
-func pendingListsLanded(s *taskfiles.Store, owner taskfiles.Owner, r *taskfiles.Registry) ([]string, error) {
-	paths, err := s.WriteListsOf(owner, r)
-	if err != nil {
-		return nil, err
-	}
-	return paths, s.CommitFilesLocked(access.Asker{}, "Set up lists", false, paths...)
+	return cn, storetest.PastContentSelectiveSyncs(t, nil)
 }
 
 // putFile writes data at rel in the wiki, its folders made (by hand in
@@ -1851,32 +1816,6 @@ func listsContentTaskFilesText(t *testing.T, cn *Tasks) string {
 		out += plaintest.FileText(t, cn.TaskFiles.OpenPath(o)) + plaintest.FileText(t, cn.TaskFiles.ClosedPath(o)) + plaintest.FileText(t, cn.TaskFiles.ListsPath(o))
 	}
 	return out
-}
-
-// pastContentSelectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
-// that syncs nothing and keeps what it was asked to: a file's or folder's
-// path. at, when not nil, is called at each before it is kept. Not for a
-// test that runs in parallel.
-func pastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []string {
-	var mu sync.Mutex
-	var synced []string
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
-		path := f.Name()
-		if at != nil {
-			at(path)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		synced = append(synced, path)
-		return nil
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
-	return func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(synced)
-	}
 }
 
 func pastContentWriteRel(t *testing.T, cn *Tasks, rel, text string) {

@@ -2,7 +2,10 @@ package access
 
 // Which texts name a list that sharing mode hides (ListsUnsaid).
 
-import "testing"
+import (
+	"testing"
+	"zonewiki/internal/store/storetest"
+)
 
 // listsUnsaidAccess: alice, in dev, with the lists of main and dev; board
 // is shown in both, plans hidden in dev alone.
@@ -11,7 +14,7 @@ func listsUnsaidAccess(t *testing.T) *Access {
 	ac := testAccess(t, nil)
 	putTestFile(t, ac, "main/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "hr"}, {"name": "plans"}, {"name": "layoffs", "noshare": "1"}, {"name": "hr.layoffs", "noshare": "1"}, {"name": "q4"}, {"name": "q4?", "noshare": "1"}, {"name": "crew.", "noshare": "1"}, {"name": "q5", "noshare": "1"}, {"name": "q5:"}, {"name": "q5)"}, {"name": "q6"}, {"name": "q6?"}]}`+"\n")
 	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "crew"}, {"name": "plans", "noshare": "1"}]}`+"\n")
-	configAccessTake(t, ac, entriesUser("alice", "groups = dev\n")+entriesUser("bob", ""))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "groups = dev\n")+storetest.EntriesUser("bob", ""))
 	return ac
 }
 

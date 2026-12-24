@@ -90,7 +90,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 		if how == "append" {
 			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/x", "Idea", "", appendYesTo(cn, alice, note, "main/x", "Idea"))
 		} else {
-			_, _, err = cn.MoveQuicknote(ph, alice, note, "main/notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "main/notes/idea", "")))
+			_, _, err = cn.MoveQuicknote(ph, alice, note, "main/notes", "idea", false, "", sharedtest.DigestOf(cn.CheckQuicknoteMove(alice, note, "main/notes/idea", "")))
 		}
 		if err != nil {
 			t.Fatal(err)

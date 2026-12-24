@@ -6,7 +6,6 @@ package content
 // copied with a *Content.
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +22,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
@@ -236,29 +236,6 @@ func mustList(t *testing.T, ph shared.PagesHeld, cn *Content, user, name string,
 	return ref
 }
 
-// confirmOf: the yes to the question err asks of a move to the name to, as a
-// door sends it back; fails where err asks nothing.
-func confirmOf(t *testing.T, err error, to string) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Confirm(to)
-}
-
-// askDigest: the digest of the question err asks (an AskError: a move to
-// another space), as an operation is given its yes; fails where err asks
-// nothing.
-func askDigest(t *testing.T, err error) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Digest()
-}
-
 // ownList: user's private list "own", made when it isn't there.
 func ownList(t *testing.T, ph shared.PagesHeld, cn *Content, user string) string {
 	t.Helper()
@@ -338,27 +315,20 @@ func moveWiki(t *testing.T) *Content {
 // target under heading asks of user now (a move of the note to another
 // space: AskError.Digest; "" where it asks none).
 func appendYesTo(cn *Content, user access.Asker, note, target, heading string) string {
-	return digestOf(cn.CheckAppend(user, note, target, heading, ""))
+	return sharedtest.DigestOf(cn.CheckAppend(user, note, target, heading, ""))
 }
 
 // yesTo: the door's yes to what moving the page slug to newSlug asks of
 // user now (AskError.Digest; "" where it asks none).
 func yesTo(cn *Content, user access.Asker, slug, newSlug string) string {
 	_, _, err := cn.CheckRename(user, slug, newSlug, "")
-	return digestOf(err)
+	return sharedtest.DigestOf(err)
 }
 
 // folderYes: the same of moving folder to newFolder.
 func folderYes(cn *Content, user access.Asker, folder, newFolder string) string {
 	_, err := cn.CheckFolderMove(user, folder, newFolder, "")
-	return digestOf(err)
-}
-func digestOf(err error) string {
-	var ask *shared.AskError
-	if errors.As(err, &ask) {
-		return ask.Digest()
-	}
-	return ""
+	return sharedtest.DigestOf(err)
 }
 
 // placeLinks: a page linking to target (a link from the top, "/main/x",
@@ -502,11 +472,6 @@ func moveTask(cn *Content, user, id, to, confirm string) error {
 	}
 	_, err := cn.UpdateTask(access.AsUser(user), id, data, "")
 	return err
-}
-
-// entriesUser: a user's section of a settings file, with more lines.
-func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 }
 
 // The helpers of the wiki's tasks_newgeneral_test.go its moved tests call,

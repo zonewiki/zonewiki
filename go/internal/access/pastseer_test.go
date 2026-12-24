@@ -27,7 +27,7 @@ func movedGitAccess(t *testing.T) *Access {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	ac, _ := configAccess(t, entriesUser("alice", "groups = dev\n")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "groups = dev\n")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
 	putTestFile(t, ac, "main/index.md", "# Home\n\nWelcome.\n")
 	storetest.GitOn(t, ac.Store)
 	return ac
@@ -253,7 +253,7 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 // to everyone in that while.
 func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
 	msg := "Rename #newplan to x"
 	if got := ac.HideNames(AsUser("outsider"), msg, nil); got != msg { // the names read now, no frsh
 		t.Fatalf("a list no space has is hidden: %q", got)

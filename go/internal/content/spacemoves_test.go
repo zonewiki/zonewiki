@@ -9,7 +9,6 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -28,7 +27,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 	mustList(t, ph, cn, "alice", "board", false)
 	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
-	yes := confirmOf(t, moveTask(cn, "alice", task.ID, "dev/devboard", ""), "dev/devboard")
+	yes := sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "dev/devboard", ""), "dev/devboard")
 	if err := moveTask(cn, "alice", task.ID, "dev/devboard", yes); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +56,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit := versionAtOf(t, cn, layouttest.Space("dev", "x.md"), versionAtHead(t, cn, layouttest.Space("dev", "x.md")))
-	if err := moveTask(cn, "alice", task.ID, "board", confirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
+	if err := moveTask(cn, "alice", task.ID, "board", sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
 	}
 	if offered(storeHead(t, cn)) {
@@ -107,7 +106,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	data := jsonobj.Obj{}
 	data.Set("list", "garden/beds")
 	data.Set("completed", true)
-	data.Set("confirm", confirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds"))
+	data.Set("confirm", sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds"))
 	done, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, "")
 	if err != nil {
 		t.Fatal(err)
@@ -131,11 +130,4 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	if got := subject("main"); got != "Update task" || moved(openByID(cn, "alice")[other.ID]) != 0 {
 		t.Errorf("within one space: %q", got)
 	}
-}
-
-// moveRefusedWith: err is a refusal of this kind (wiki's refusedWith,
-// helpers_test.go).
-func moveRefusedWith(err error, kind refusal.Refusal) bool {
-	rf, ok := refusal.RefusalOf(err)
-	return ok && rf.Kind == kind
 }

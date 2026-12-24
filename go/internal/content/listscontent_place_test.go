@@ -65,7 +65,7 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 	mustList(t, ph, cn, "alice", "board", false)
 	task := newTestTask(t, ph, cn, "alice", "Plan the year", false, "list", "dev/devplans")
 	_, asked := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "board", false, "", "")
-	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "board", false, askDigest(t, asked), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "board", false, sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[task.ID]; got == nil || got.List != "board" {
@@ -125,7 +125,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
 	var err error
-	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "")
+	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}

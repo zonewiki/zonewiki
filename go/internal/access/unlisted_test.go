@@ -70,7 +70,7 @@ func TestUnlistedIsToldWhoSeesThePartOnSQLiteToo(t *testing.T) {
 // main space's folder, shows its reader no part of it.
 func TestUnlistedIsJudgedByThePartOnSQLiteToo(t *testing.T) {
 	ac := testAccess(t, map[string]string{"main/wiki-guide": "@page.md\n", "main/page": "# P\n", "main/b": "# B\n"})
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", ""))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 	writeSpace(t, ac, "main", "members = alice:owns\n")
 	u, err := ac.ByParts(context.Background(), func(_ storage.Scope, part string) error {
 		if part == "main" {

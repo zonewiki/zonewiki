@@ -56,7 +56,7 @@ func everMadeShown(t *testing.T, ac *Access, when, list string, want bool, users
 // another, diary, with the list dreams.
 func everMadePrivate(t *testing.T, more string) *Access {
 	t.Helper()
-	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", "")+entriesUser("boss", "role = admin\n"))
+	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", "")+storetest.EntriesUser("boss", "role = admin\n"))
 	everMadeRegistry(t, ac, "shed", "left")
 	everMadeRegistry(t, ac, "~/owner/shed", "attic")
 	everMadeRegistry(t, ac, "~/owner/diary", "dreams")

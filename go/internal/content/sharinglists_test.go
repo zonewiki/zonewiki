@@ -56,7 +56,7 @@ func TestSharingNamesNoHiddenListInTheHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := cn.DeleteListOp(ph, alice, "doomed", "", false, "", ""); err != nil {
-		if _, err := cn.DeleteListOp(ph, alice, "doomed", "", false, askDigest(t, err), ""); err != nil {
+		if _, err := cn.DeleteListOp(ph, alice, "doomed", "", false, sharedtest.AskDigest(t, err), ""); err != nil {
 			t.Fatal(err)
 		}
 	}

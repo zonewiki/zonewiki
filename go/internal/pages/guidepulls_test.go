@@ -121,7 +121,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 // guide's check, never the question unasked, whose yes a member could give.
 func pullsSaidYes(write func(yes string) error) error {
 	err := write("")
-	if yes := digestOf(err); yes != "" {
+	if yes := sharedtest.DigestOf(err); yes != "" {
 		return write(yes)
 	}
 	return err

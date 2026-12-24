@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // pageWritesWiki: writersOnSQLite with alice, who owns the space garden,
@@ -25,7 +26,7 @@ func pageWritesWiki(t *testing.T) (cn *Content, fail *bool, inner *storage.Store
 		*inner = s
 		return pageWritesFailing{Store: s, fail: fail}
 	})
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
 	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner

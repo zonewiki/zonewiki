@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
@@ -20,32 +19,6 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// pastContentSelectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
-// that syncs nothing and keeps what it was asked to: a file's or folder's
-// path. at, when not nil, is called at each before it is kept. Not for a
-// test that runs in parallel.
-func pastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []string {
-	var mu sync.Mutex
-	var synced []string
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
-		path := f.Name()
-		if at != nil {
-			at(path)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		synced = append(synced, path)
-		return nil
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
-	return func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(synced)
-	}
-}
-
 // pastContentSyncedWrite: path was written by atomicfile.WriteSynced or
 // WriteDurable: a temp file of it synced.
 func pastContentSyncedWrite(synced []string, path string) bool {
@@ -56,7 +29,7 @@ func pastContentSyncedWrite(synced []string, path string) bool {
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
 // on it (so its file is there), ZONE_SYNC on or off (a test's wiki has
 // it off: the suite pays no fsync per write); what it syncs from then on
-// is seen (pastContentSelectiveSyncs).
+// is seen (storetest.PastContentSelectiveSyncs).
 func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 	t.Helper()
 	cn := testContent(t, nil)
@@ -70,7 +43,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 		newTestTask(t, ph, cn, "alice", "First", false)
 	})
 	cn.Cfg.Sync = on
-	return cn, pastContentSelectiveSyncs(t, nil)
+	return cn, storetest.PastContentSelectiveSyncs(t, nil)
 }
 
 // With ZONE_SYNC on, a page saved and a task added are on disk before

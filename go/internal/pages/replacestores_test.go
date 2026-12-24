@@ -185,7 +185,7 @@ func TestReplaceAcrossStoresSecondFailingSaysFirstLanded(t *testing.T) {
 // don't ask the guide's pull again, so the check before them is the only
 // one (replaceChecks).
 func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
-	pg, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	pg, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	for rel, text := range map[string]string{"main/wiki-guide.md": "# Guide\n\nfoo\n", "main/diary.md": "# Diary\n\nsecret\n", "ops/p.md": "# P\n\nfoo\n"} {
 		p := filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {

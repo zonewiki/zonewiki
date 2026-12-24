@@ -107,7 +107,7 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 // where the store fails to read dev's registry at the version, bob, who
 // isn't in dev, reads only that a list changed; alice reads the message.
 func x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t *testing.T) {
-	cn, fail := x3FailingWiki(t, entriesUser("alice", "")+entriesUser("bob", ""), map[string]string{"dev": "members = alice:owns\n"})
+	cn, fail := x3FailingWiki(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""), map[string]string{"dev": "members = alice:owns\n"})
 	hidden := access.MsgListChangedHidden.With().String()
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {

@@ -19,7 +19,7 @@ import (
 // it pull in a page of the main space, main/diary.md among them.
 func pullsWiki(t *testing.T, files map[string]string) *Content {
 	t.Helper()
-	cn, _ := configContent(t, entriesUser("owner", "role = admin\n")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	cn, _ := configContent(t, storetest.EntriesUser("owner", "role = admin\n")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")
 	files["main/diary.md"] = "# Diary\n\nsecret\n"

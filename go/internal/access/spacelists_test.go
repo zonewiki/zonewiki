@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -12,7 +13,7 @@ import (
 // newplan; outsider is in no space.
 func spaceListsWiki(t *testing.T) *Access {
 	t.Helper()
-	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
 	writeSpace(t, ac, "frsh", "members = owner:owns\n")
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
 	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")

@@ -147,7 +147,7 @@ func listsContentJournalList(t *testing.T, cn *Content, name string) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: listsContentJournalOwner}}}
-	if _, err := pendingListsLanded(cn.TaskFiles, listsContentJournalOwner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(cn.TaskFiles, listsContentJournalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
 	listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: listsContentJournalOwner})

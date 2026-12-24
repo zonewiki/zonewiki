@@ -77,7 +77,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn := testContent(t, nil)
-			configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
+			configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 			storetest.GitOn(t, cn.Store)
 			ph := sharedtest.HoldPages(t, cn)
 			teamList(t, ph, cn, "bob")

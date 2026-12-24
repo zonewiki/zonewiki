@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -249,7 +250,7 @@ func TestOwnListTabsOfAPrivateList(t *testing.T) {
 	if err := tasksyntax.SetOwnListTabs(reg, "private/journal", stale); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Hers")); err != nil {

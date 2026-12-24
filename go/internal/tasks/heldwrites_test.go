@@ -8,13 +8,14 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // heldWiki: alice owns the space recipes and bob writes there, dana is an
 // admin; the settings file's path, to change it.
 func heldWiki(t *testing.T) (*Tasks, string) {
 	t.Helper()
-	cn, path := configContent(t, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n"))
+	cn, path := configContent(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, cn, "recipes", "members = alice:owns, bob:writes\n")
 	return cn, path
 }

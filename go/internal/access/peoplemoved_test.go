@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -90,16 +91,6 @@ func peopleAccess(t *testing.T, seed uint64) *Access {
 	return ac
 }
 
-// mustParse: text read as a settings file.
-func mustParse(t *testing.T, text string) *settingsfile.File {
-	t.Helper()
-	f, err := people.ParseConfig(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
-}
-
 // naivePeopleMoved: PeopleMoved as it was worked out for each list: every
 // user sorted, and each asked of both settings for each entry.
 func naivePeopleMoved(before, after *people.Settings, was, now people.Space) (cameIn, left []string) {
@@ -164,7 +155,7 @@ func TestPeopleMovedIsWorkedOutOnceAsAnew(t *testing.T) {
 			}
 			return s
 		}
-		before := load(mustParse(t, string(b)))
+		before := load(storetest.MustParse(t, string(b)))
 		spaces := ac.Settings().Spaces().ByName()
 		if m := ac.Settings().Spaces().MainKept(); m != nil {
 			spaces = append(spaces, m)
@@ -182,7 +173,7 @@ func TestPeopleMovedIsWorkedOutOnceAsAnew(t *testing.T) {
 			{func(f *settingsfile.File) { f.RenameGroup("eng", "build") }, map[string]string{"eng": "build"}},
 			{func(f *settingsfile.File) { f.Set("hana", "email-pending", "hana@example.org") }, nil},
 		} {
-			f := mustParse(t, string(b))
+			f := storetest.MustParse(t, string(b))
 			c.edit(f)
 			after := load(f)
 			change := people.NewPeopleChange(before, after)

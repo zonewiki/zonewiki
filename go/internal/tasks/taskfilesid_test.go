@@ -54,7 +54,7 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	storeByHandAt(t, cn, upload, "t-other's upload")
 	err := moveTask(cn, "alice", id, "garden/beds", "")
 	if err != nil {
-		err = moveTask(cn, "alice", id, "garden/beds", confirmOf(t, err, "garden/beds"))
+		err = moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, err, "garden/beds"))
 	}
 	if err != nil {
 		t.Fatalf("the move: %v", err)

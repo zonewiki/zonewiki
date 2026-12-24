@@ -21,7 +21,7 @@ import (
 // pull in a page of the main space, main/diary.md among them.
 func pullsWiki(t *testing.T, files map[string]string) *Access {
 	t.Helper()
-	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
 	files["main/diary.md"] = "# Diary\n\nsecret\n"
@@ -145,7 +145,7 @@ func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
 // own it, writes neither.
 func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("bob", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns, bob:writes\n")
 	guidePullsStores(t, ac, "dev")
@@ -176,7 +176,7 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 // taken away in turn.
 func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	t.Parallel()
-	ac, _ := configAccess(t, entriesUser("alice", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	guidePullsStores(t, ac, "dev")
@@ -284,7 +284,7 @@ func guideReadingOf(r guideReader) GuideReading { return r.reading(nil, nil, nil
 // unread; a page skipped that is no guide, or none, none.
 // keep and unread are asked straight: no file system makes these.
 func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
-	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", "")+entriesUser("carol", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("bobby", "")+storetest.EntriesUser("carol", ""))
 	writeSpace(t, ac, "garden", "members = carol:owns\n")
 	garden := ac.PlaceOf("garden/x")
 	bobs := place.Place{Kind: place.OfUser, Name: "bob", Space: "proj"}
@@ -331,7 +331,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 // lie there (~/bob/home, ~/bob/proj), and no other user's: the reading
 // asks each place's folder.
 func TestGuideReadingKeepsWhatTheListingMissedAcrossStores(t *testing.T) {
-	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", ""))
+	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("bobby", ""))
 	ac.SplitStores([]storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
 	r.keep(&storage.Skipped{Entries: []string{"~/Bob: denied"}, Folders: []string{"~/Bob"}}, func(string) bool { return false })

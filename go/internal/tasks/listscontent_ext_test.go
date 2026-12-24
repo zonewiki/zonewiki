@@ -111,7 +111,7 @@ func TestTaskInAList(t *testing.T) {
 	if asked == nil {
 		t.Error("a private task was shared without asking")
 	}
-	if err := set(cake.ID, "list", "shop", "confirm", confirmOf(t, asked, "shop")); err != nil {
+	if err := set(cake.ID, "list", "shop", "confirm", sharedtest.ConfirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[cake.ID]; got == nil || got.List != "shop" || got.Owner != taskmodel.SharedOwner() {
@@ -142,7 +142,7 @@ func TestTaskInAList(t *testing.T) {
 	if asked == nil {
 		t.Error("an Inbox task was shared without asking")
 	}
-	if err := set(loose.ID, "list", "shop", "confirm", confirmOf(t, asked, "shop")); err != nil {
+	if err := set(loose.ID, "list", "shop", "confirm", sharedtest.ConfirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.List != "shop" || got.Owner != taskmodel.SharedOwner() {
@@ -461,7 +461,7 @@ func TestInbox(t *testing.T) {
 	if asked == nil {
 		t.Error("filed without asking")
 	}
-	set.Set("confirm", confirmOf(t, asked, "team"))
+	set.Set("confirm", sharedtest.ConfirmOf(t, asked, "team"))
 	if _, err := cn.UpdateTask(access.AsUser("alice"), capture.ID, set, ""); err != nil {
 		t.Fatal(err)
 	}

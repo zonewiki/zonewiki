@@ -83,7 +83,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		err := moveTask(cn, "alice", own.ID, "work", "")
 		if listsContentQuestion(err) != "" {
-			err = moveTask(cn, "alice", own.ID, "work", confirmOf(t, err, "work"))
+			err = moveTask(cn, "alice", own.ID, "work", sharedtest.ConfirmOf(t, err, "work"))
 		}
 		if !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a task moved into the list: %v", mode, err)

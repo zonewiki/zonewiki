@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // moveTaggedTask: a task of user's tagged tags, in their private list own
@@ -77,7 +78,7 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 		{alice, "urgent", "a,b", 0, "a comma ends an embed's value"},
 		{alice, "urgent", "urgent", refusal.RefusedUnchanged, "the same name"},
 	} {
-		if plan, err := cn.CheckTagRename(c.who, c.tag, c.to, false); err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
+		if plan, err := cn.CheckTagRename(c.who, c.tag, c.to, false); err == nil || (c.kind != 0 && !storetest.MoveRefusedWith(err, c.kind)) {
 			t.Errorf("%s: %s → %s (%s): %v, %v; want refused", c.who.Name, c.tag, c.to, c.why, plan, err)
 		}
 	}

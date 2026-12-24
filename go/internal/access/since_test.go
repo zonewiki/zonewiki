@@ -7,11 +7,12 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/said"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // sinceUsers: a settings file of alice, bob with bobs, and dana, an admin.
 func sinceUsers(bobs string) string {
-	return entriesUser("alice", "") + entriesUser("bob", bobs) + entriesUser("dana", "role = admin\n")
+	return storetest.EntriesUser("alice", "") + storetest.EntriesUser("bob", bobs) + storetest.EntriesUser("dana", "role = admin\n")
 }
 
 // sinceWiki: alice owns the space recipes, where bob is as his entry says
@@ -58,7 +59,7 @@ func TestARequestRunningAcrossALossWritesNothing(t *testing.T) {
 		"lowered in it":   {func(t *testing.T, ac *Access) { sinceMembers(t, ac, "bob:reads") }, false},
 		"taken off":       {func(t *testing.T, ac *Access) { sinceMembers(t, ac, "") }, false},
 		"disabled":        {func(t *testing.T, ac *Access) { configAccessTake(t, ac, sinceUsers("disabled = yes\n")) }, true},
-		"account removed": {func(t *testing.T, ac *Access) { configAccessTake(t, ac, entriesUser("alice", "")) }, true},
+		"account removed": {func(t *testing.T, ac *Access) { configAccessTake(t, ac, storetest.EntriesUser("alice", "")) }, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -158,7 +159,7 @@ func TestWhyARequestRunningAcrossAChangeIsRefused(t *testing.T) {
 		}, recipes, reads},
 		"disabled, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, sinceUsers("disabled = yes\n")) },
 			place.Place{}, msgAccountGone.With()},
-		"removed, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, entriesUser("alice", "")) },
+		"removed, no place": {"bob:writes", func(t *testing.T, ac *Access) { configAccessTake(t, ac, storetest.EntriesUser("alice", "")) },
 			place.Place{}, msgAccountGone.With()},
 	} {
 		ac := sinceWiki(t, "", c.entry)
@@ -176,7 +177,7 @@ func TestWhyARequestRunningAcrossAChangeIsRefused(t *testing.T) {
 func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
 	t.Parallel()
 	for name, users := range map[string]string{
-		"removed":  entriesUser("alice", "") + entriesUser("dana", "role = admin\n"),
+		"removed":  storetest.EntriesUser("alice", "") + storetest.EntriesUser("dana", "role = admin\n"),
 		"disabled": sinceUsers("disabled = yes\n"),
 	} {
 		t.Run(name, func(t *testing.T) {

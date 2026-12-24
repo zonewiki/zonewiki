@@ -14,13 +14,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -40,7 +40,7 @@ func noteAcrossFile(pg *Pages, note, folder, name string) (string, error) {
 	alice := access.AsUser("alice")
 	var moved string
 	err := movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
-		yes := digestOf(pg.CheckQuicknoteMove(alice, note, place.PromotedSlug(folder, name, ""), ""))
+		yes := sharedtest.DigestOf(pg.CheckQuicknoteMove(alice, note, place.PromotedSlug(folder, name, ""), ""))
 		var err error
 		moved, _, err = pg.MoveQuicknote(ph, alice, note, folder, name, false, "", yes)
 		return err
@@ -152,7 +152,7 @@ func noteAcrossAppend(pg *Pages, note, target, yes string) error {
 // target under heading asks (CheckAppend), as the door sends it; "" where
 // it asks none.
 func noteAcrossAppendYes(pg *Pages, user access.Asker, note, target, heading string) string {
-	return digestOf(pg.CheckAppend(user, note, target, heading, ""))
+	return sharedtest.DigestOf(pg.CheckAppend(user, note, target, heading, ""))
 }
 
 // Appending alice's note to a page of dev asks the move's question first,
@@ -211,7 +211,7 @@ func TestNoteAcrossAppendCopiesTheUpload(t *testing.T) {
 	if ask := (*shared.AskError)(nil); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "p.png") {
 		t.Fatalf("the question %v does not name the copy", err)
 	}
-	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", digestOf(err)); err != nil {
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", sharedtest.DigestOf(err)); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(pg, "dev/_assets/p.png"); got != "png" {
@@ -229,7 +229,7 @@ func TestNoteAcrossAppendCommitsTheCopyFoundThere(t *testing.T) {
 	putFile(t, pg, "~/alice/home/_assets/p.png", []byte("png"))
 	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
 	asked := pg.CheckAppend(access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea", "")
-	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", digestOf(asked)); err != nil {
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", sharedtest.DigestOf(asked)); err != nil {
 		t.Fatal(err)
 	}
 	un, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under("dev/_assets")})

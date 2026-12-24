@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -77,7 +78,7 @@ func partComplete(t *testing.T, cn *Tasks, id string, done bool) {
 // partMoveAsked: the task id moved to the list to by alice, asked and said yes
 // to; the error the write answers.
 func partMoveAsked(t *testing.T, cn *Tasks, id, to string) error {
-	return moveTask(cn, "alice", id, to, confirmOf(t, moveTask(cn, "alice", id, to, ""), to))
+	return moveTask(cn, "alice", id, to, sharedtest.ConfirmOf(t, moveTask(cn, "alice", id, to, ""), to))
 }
 
 // heldBy: a copy of a task in a space's task file, and whose file it is.

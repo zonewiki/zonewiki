@@ -30,7 +30,7 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 	move := func(from, to string) {
 		t.Helper()
 		_, _, asked := cn.RenamePageOp(ph, alice, from, to, "", "")
-		if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", askDigest(t, asked)); err != nil {
+		if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", sharedtest.AskDigest(t, asked)); err != nil {
 			t.Fatal(err)
 		}
 	}

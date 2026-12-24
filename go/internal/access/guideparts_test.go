@@ -30,7 +30,7 @@ var guidePartsPages = map[string]string{
 func guidePartsWiki(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, guidePartsPages)
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("carol", "")+entriesUser("dana", "role = admin\n"))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, ac, "dev", "members = bob, carol:owns\n")
 	writeSpace(t, ac, "zeta", "members = alice, bob, carol:owns\n")
 	writeSpace(t, ac, "~alice/plans", "title = Plans\n")
@@ -173,7 +173,7 @@ func guidePartsUntold(t *testing.T) *Access {
 	dir := ac.StatePath("spaces")
 	mustDo(t, os.Chmod(dir, 0))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	configAccessTake(t, ac, entriesUser("alice", "")) // the files read again
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")) // the files read again
 	return ac
 }
 
@@ -261,7 +261,7 @@ func TestEveryPartUntoldIsAnError(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-		configAccessTake(t, ac, entriesUser("alice", "")) // the files read again
+		configAccessTake(t, ac, storetest.EntriesUser("alice", "")) // the files read again
 		if parts, err := ac.EveryPart(); err == nil {
 			t.Errorf("the spaces' files not listed: %q, no error", parts)
 		}

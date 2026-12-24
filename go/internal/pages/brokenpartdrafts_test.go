@@ -63,7 +63,7 @@ func TestARefusalOverABrokenSpaceCommitsNothing(t *testing.T) {
 		}},
 		"append": {"main/p.md", func(cn *Pages, ph shared.PagesHeld, note string) error {
 			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "main/p", "Idea", "", "")
-			if yes := digestOf(err); yes != "" {
+			if yes := sharedtest.DigestOf(err); yes != "" {
 				_, _, _, err = cn.AppendQuicknote(ph, bob, note, "main/p", "Idea", "", yes)
 			}
 			return err
@@ -101,7 +101,7 @@ func TestAMoveOrAnAppendIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
 		},
 		"append": func(cn *Pages, ph shared.PagesHeld, note string) error {
 			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", "")
-			if yes := digestOf(err); yes != "" {
+			if yes := sharedtest.DigestOf(err); yes != "" {
 				_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", yes)
 			}
 			return err

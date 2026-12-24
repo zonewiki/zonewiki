@@ -61,8 +61,3 @@ func zoneSettings(t *testing.T, text string) (*Settings, error) {
 	}
 	return people.LoadSettings(f)
 }
-
-// entriesUser: a user's section of a settings file, with more lines.
-func entriesUser(name, more string) string {
-	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-}

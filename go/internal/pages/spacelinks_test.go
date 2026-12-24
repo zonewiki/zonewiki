@@ -124,7 +124,7 @@ func TestNoteLinksWhereANoteIsFiled(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = cn.MoveQuicknote(ph, alice, other, layouttest.Space("dev"), "plan", false, "", "")
-	moved, _, err := cn.MoveQuicknote(ph, alice, other, layouttest.Space("dev"), "plan", false, "", digestOf(err))
+	moved, _, err := cn.MoveQuicknote(ph, alice, other, layouttest.Space("dev"), "plan", false, "", sharedtest.DigestOf(err))
 	if err != nil {
 		t.Fatal(err)
 	}

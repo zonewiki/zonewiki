@@ -6,7 +6,6 @@ package wiki
 // reviewer sees to it). The external tests (package wiki_test) use wikitest's.
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,15 +68,6 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 func configWiki(t *testing.T, text string) (*Wiki, string) {
 	t.Helper()
 	return configWikiOn(t, testWiki(t, nil), text)
-}
-
-func mustParse(t *testing.T, text string) *settingsfile.File {
-	t.Helper()
-	f, err := people.ParseConfig(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
 }
 
 func writeTestPage(t *testing.T, wk *Wiki, rel string) {
@@ -154,18 +144,6 @@ func mustList(ph shared.PagesHeld, t *testing.T, wk *Wiki, user, name string, pr
 		t.Fatal(err)
 	}
 	return ref
-}
-
-// askDigest: the digest of the question err asks (an AskError: a move to
-// another space), as an operation is given its yes; fails where err asks
-// nothing.
-func askDigest(t *testing.T, err error) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Digest()
 }
 
 func refusedWith(err error, kind Refusal) bool {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store/storetest"
 )
 
 // groupCoverWiki: a wiki with groups for the refusals of the group
@@ -13,12 +14,12 @@ import (
 // admin root, seen owned by viewer, who may change nothing.
 func groupCoverWiki(t *testing.T) *Access {
 	t.Helper()
-	ac, _ := configAccess(t, entriesUser("root", "role = admin\n")+
-		entriesUser("owner", "groups = dev\n")+
-		entriesUser("member", "groups = dev, lone\n")+
-		entriesUser("other", "")+
-		entriesUser("viewer", "role = viewer\ngroups = dev, seen\n")+
-		entriesUser("gone", "groups = dev\ndisabled = yes\n")+
+	ac, _ := configAccess(t, storetest.EntriesUser("root", "role = admin\n")+
+		storetest.EntriesUser("owner", "groups = dev\n")+
+		storetest.EntriesUser("member", "groups = dev, lone\n")+
+		storetest.EntriesUser("other", "")+
+		storetest.EntriesUser("viewer", "role = viewer\ngroups = dev, seen\n")+
+		storetest.EntriesUser("gone", "groups = dev\ndisabled = yes\n")+
 		"[group dev]\nowners = owner\n[group all]\nincludes = dev\nowners = root\n[group seen]\nowners = viewer\n")
 	return ac
 }

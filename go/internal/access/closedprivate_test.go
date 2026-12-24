@@ -23,7 +23,7 @@ import (
 func closedPrivateAccess(t *testing.T, ended string) *Access {
 	t.Helper()
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "~/alice/home/a": "# A\n"})
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n"))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	putTestFile(t, ac, "~/alice/journal/day.md", "# Day\n")
 	putTestFile(t, ac, "~/alice/journal/_tasks/lists.json", `{"lists": [{"name": "attic"}]}`+"\n")
 	writeSpace(t, ac, "~alice/journal", "title = Quillwort\n"+ended)
@@ -329,7 +329,7 @@ func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
 func TestAMadeSpacesTaskIDsCantBeToldWithoutItsFile(t *testing.T) {
 	for how, group := range map[string]string{"": "", ", a group of its name": "groups = garden\n"} {
 		ac := closedPrivateAccess(t, "")
-		configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", group))
+		configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", group))
 		writeSpace(t, ac, "garden", "members = alice:owns\n")
 		putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
 		dir := ac.StatePath(people.SpaceFilesDir)

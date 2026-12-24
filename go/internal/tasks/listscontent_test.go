@@ -623,7 +623,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 // the names were first read too.
 func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	t.Parallel()
-	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
 	ph := sharedtest.HoldPages(t, cn)

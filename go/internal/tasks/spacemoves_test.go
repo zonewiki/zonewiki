@@ -63,7 +63,7 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	one := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 	two := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/beds")
-	yes := confirmOf(t, moveTask(cn, "bob", one.ID, "board", ""), "board")
+	yes := sharedtest.ConfirmOf(t, moveTask(cn, "bob", one.ID, "board", ""), "board")
 	if err := moveTask(cn, "bob", two.ID, "board", yes); moveQuestion(err) == "" {
 		t.Errorf("one task's yes moved another: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	if err := moveTask(cn, "bob", one.ID, "board", yes); moveQuestion(err) == "" {
 		t.Errorf("a yes from before carol joined moved it: %v", err)
 	}
-	yes = confirmOf(t, moveTask(cn, "bob", one.ID, "board", ""), "board")
+	yes = sharedtest.ConfirmOf(t, moveTask(cn, "bob", one.ID, "board", ""), "board")
 	if err := moveTask(cn, "bob", one.ID, "board", yes); err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +94,12 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	if _, err := cn.AddComment(access.AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
 		t.Fatal(err)
 	}
-	yes := confirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")
+	yes := sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")
 	data := jsonobj.Obj{}
 	data.Set("list", "board")
 	data.Set("confirm", yes)
 	data.Set("comments", []any{})
-	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !moveRefusedWith(err, refusal.RefusedInvalid) {
+	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !storetest.MoveRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("moved and its comments changed in one write: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {
@@ -295,7 +295,7 @@ func movedOutFileStopsNoMove(t *testing.T) {
 				t.Errorf("the rename: %v", err)
 			}
 			task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "rows")
-			if err := moveTask(cn, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds")); err != nil {
+			if err := moveTask(cn, "alice", task.ID, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds")); err != nil {
 				t.Errorf("the task's move: %v", err)
 			}
 			newTestTask(t, ph, cn, "alice", "Reap", false, "list", "later")

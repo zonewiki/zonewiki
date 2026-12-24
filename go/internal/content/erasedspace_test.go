@@ -26,7 +26,7 @@ func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
 	cn := testContent(t, nil)
 	cn.Cfg.Caps = storetest.OpenerInUse().Caps
 	cn.PageStore()
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("dan", ""))
+	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dan", ""))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
 	land := func(msg string, ws ...storage.Write) {
 		t.Helper()

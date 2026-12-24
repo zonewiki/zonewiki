@@ -173,7 +173,7 @@ func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := moveTask(cn, "alice", task.ID, "later", "")
-	if err := moveTask(cn, "alice", task.ID, "later", confirmOf(t, asked, "later")); err == nil {
+	if err := moveTask(cn, "alice", task.ID, "later", sharedtest.ConfirmOf(t, asked, "later")); err == nil {
 		t.Fatal("the move went through")
 	}
 	if got := openByID(cn, "alice")[task.ID]; got == nil || got.List != "beds" {
@@ -212,10 +212,10 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 		move   func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error
 	}{
 		{"an open task", false, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
-			return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
+			return moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 		}},
 		{"a closed task", true, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
-			return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
+			return moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 		}},
 		{"a list moved whole", false, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
 			_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", "", "")
@@ -294,7 +294,7 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 			t.Fatal(err)
 		}
 		blockList(t, cn, garden, "beds")
-		if err := moveTask(cn, "alice", task.ID, "garden/beds", confirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds")); err == nil {
+		if err := moveTask(cn, "alice", task.ID, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "garden/beds", ""), "garden/beds")); err == nil {
 			t.Fatal("the move went through")
 		}
 		if inNoFile(cn, task.ID) {

@@ -93,7 +93,7 @@ func TestAStartLeavesAPinOfGeneralAlone(t *testing.T) {
 	own := taskmodel.UserOwner("alice")
 	reg := cn.TaskFiles.ReadLists(own)
 	reg.Pinned, reg.PinsSet = []string{"general"}, true
-	if _, err := pendingListsLanded(cn.TaskFiles, own, reg); err != nil {
+	if _, err := storetest.PendingListsLanded(cn.TaskFiles, own, reg); err != nil {
 		t.Fatal(err)
 	}
 	stale := cn.StatePath("space-general-pins")
@@ -174,7 +174,7 @@ func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
 	l := &taskfiles.List{Name: tasksyntax.GeneralListName, Settings: map[string]string{}}
 	l.SetOwners([]string{"bob"})
 	reg.Lists = append(reg.Lists, l)
-	_, err := pendingListsLanded(cn.TaskFiles, garden, reg)
+	_, err := storetest.PendingListsLanded(cn.TaskFiles, garden, reg)
 	cn.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -326,7 +326,7 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 	l := &taskfiles.List{Name: listsContentGeneralLookalike, Settings: map[string]string{}}
 	l.SetOwners([]string{"bob"})
 	reg.Lists = append(reg.Lists, l)
-	_, err := pendingListsLanded(cn.TaskFiles, garden, reg)
+	_, err := storetest.PendingListsLanded(cn.TaskFiles, garden, reg)
 	cn.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)

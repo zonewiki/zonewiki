@@ -144,7 +144,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if asked == nil {
 		t.Fatal("shared without asking")
 	}
-	shared.Set("confirm", confirmOf(t, asked, "team"))
+	shared.Set("confirm", sharedtest.ConfirmOf(t, asked, "team"))
 	if _, err := cn.UpdateTask(access.AsUser("alice"), open[0].ID, shared, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 				data := jsonobj.Obj{}
 				data.Set("list", "team")
 				_, asked := cn.UpdateTask(access.AsUser("alice"), id, data, "")
-				data.Set("confirm", confirmOf(t, asked, "team"))
+				data.Set("confirm", sharedtest.ConfirmOf(t, asked, "team"))
 				if _, err := cn.UpdateTask(access.AsUser("alice"), id, data, ""); err != nil {
 					t.Error(err)
 					return
@@ -243,7 +243,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	shared := jsonobj.Obj{}
 	shared.Set("list", "team")
 	_, asked := cn.UpdateTask(access.AsUser("alice"), mine.ID, shared, "")
-	shared.Set("confirm", confirmOf(t, asked, "team"))
+	shared.Set("confirm", sharedtest.ConfirmOf(t, asked, "team"))
 	got, err := cn.UpdateTask(access.AsUser("alice"), mine.ID, shared, "")
 	if err != nil {
 		t.Fatal(err)

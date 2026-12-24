@@ -206,11 +206,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.PlanUndo(asked); !moveRefusedWith(err, refusal.RefusedConflict) {
+	if _, err := cn.PlanUndo(asked); !storetest.MoveRefusedWith(err, refusal.RefusedConflict) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := cn.UndoAsked(access.AsUser("vera"), versionAtMain(t, cn, sha)); !moveRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.UndoAsked(access.AsUser("vera"), versionAtMain(t, cn, sha)); !storetest.MoveRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }

@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -17,8 +17,8 @@ import (
 func closedSharedAccess(t *testing.T, ended string) *Access {
 	t.Helper()
 	ac := testAccess(t, map[string]string{"main/a": "# A\n"})
-	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("frank", "")+
-		entriesUser("vera", "role = viewer\n")+entriesUser("dana", "role = admin\n"))
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("frank", "")+
+		storetest.EntriesUser("vera", "role = viewer\n")+storetest.EntriesUser("dana", "role = admin\n"))
 	putTestFile(t, ac, "garden/beds.md", "# Beds\n")
 	putTestFile(t, ac, "garden/_tasks/lists.json", `{"lists": [{"name": "chores"}]}`+"\n")
 	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:owns\n"+ended)
