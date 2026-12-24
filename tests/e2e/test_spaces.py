@@ -647,3 +647,22 @@ def test_manage_of_a_private_space_leads_to_where_its_pages_are_moved(bob, wiki)
     mine.get_by_role("link", name="Journal's pages").click()
     bob.wait_for_url(f"**/folder/{layout.private('bob', 'journal')}")
     expect(bob.get_by_role("button", name="Move folder…").first).to_be_visible()
+
+
+def test_the_browser_refuses_a_bad_name_before_it_is_sent(page, wiki, monkeypatch):
+    """A new space's and a group's name field each take only what their hint
+    says: a pattern the browser can't read (it logs so) checks nothing."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.request.post("/groups", form={"name": "dev", "people": "alice"})
+    logged = []
+    page.on("console", lambda m: logged.append(m.text))
+    for path, fields in (("/spaces", ["name"]), ("/groups", ["group", "name", "name"])):   # a new one, one of groups, Rename
+        page.goto(path)
+        found = page.locator("input[pattern]").evaluate_all("""els => els.map(el => {
+            const good = v => { el.value = v; return el.checkValidity(); };
+            return [el.name, ["dev-2", "7up", "a"].every(good), ["Bad", "a b", "a_b", "-a", "a!"].filter(good)];
+        })""")
+        assert sorted(found) == [[name, True, []] for name in fields], path
+    assert not [text for text in logged if "regular expression" in text], logged

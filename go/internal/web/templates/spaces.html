@@ -166,7 +166,7 @@
     {{- if .MayMake}}
     <p class="users-help spaces-new-others">Admins see that it exists and can add people.</p>
     {{- end}}
-    <input type="text" name="name" value="{{.NewName}}" placeholder="Name, its address for good" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name, its address for good">
+    <input type="text" name="name" value="{{.NewName}}" placeholder="Name, its address for good" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name, its address for good">
     <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
     {{- if .MayMake}}
     <span class="spaces-new-members"><input type="text" name="members" value="{{.NewMembers}}" data-roles placeholder="With: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it"></span>
