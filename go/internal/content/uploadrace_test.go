@@ -10,8 +10,10 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -53,7 +55,7 @@ func TestOnSQLiteAnUploadWaitsForItsTasksMove(t *testing.T) {
 // landing is taken, on the store the test's wikis are kept in.
 func uploadRaceOnStore(t *testing.T) {
 	toGarden := func(t *testing.T, cn *Content, id string) error {
-		return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
+		return moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 	}
 	deleted := func(t *testing.T, cn *Content, id string) error {
 		return cn.DeleteTask(access.AsUser("alice"), id, commitwords.TaskDeleted.Say())
@@ -93,7 +95,7 @@ func uploadRaceOnStore(t *testing.T) {
 			var id string
 			cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 			garden := place.SpaceFolder("garden")
-			storeByHand(t, cn, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), storeText("plan"))
+			storeByHand(t, cn, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), plaintest.TextPtr("plan"))
 
 			sender := access.AsUser(c.sender)
 			at, ok := cn.TaskUploadPlace(sender, id, false)

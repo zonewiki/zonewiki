@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -20,7 +21,7 @@ import (
 // The delete's answer.
 func partDelete(t *testing.T, list, to, hit string, do func(cn *Tasks) error) (cn *Tasks, ids map[string]string, err error) {
 	t.Helper()
-	storeOnDiskOnly(t, "a change across spaces landed part by part")
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	cn, ids = taskMoveWiki(t), map[string]string{}
 	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -109,7 +110,7 @@ func TestAListMadeAfterAFailedDeleteStays(t *testing.T) {
 // that file before the next start stays, no task lost and the record open;
 // with none the start ends the swap.
 func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
-	storeOnDiskOnly(t, "a change across spaces landed part by part")
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	for _, edited := range []bool{false, true} {
 		cn, ids := taskMoveWiki(t), map[string]string{}
 		storetest.GitOn(t, cn.Store)
@@ -136,7 +137,7 @@ func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
 		if edited {
 			path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
 			want = "Reap by hand"
-			if err := os.WriteFile(path, []byte(strings.Replace(fileText(t, path), `"Reap"`, `"`+want+`"`, 1)), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte(strings.Replace(plaintest.FileText(t, path), `"Reap"`, `"`+want+`"`, 1)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -189,7 +190,7 @@ func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
 	const partly, stays = "The list isn't deleted yet: ", "Its tasks are in the list they go to, "
 	target := func(cn *Tasks) error {
 		path := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
-		return os.WriteFile(path, []byte(fileText(t, path)+"\n"), 0o644)
+		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
 	}
 	full := func(*Tasks) error { return errPartFull }
 	for _, c := range []struct {

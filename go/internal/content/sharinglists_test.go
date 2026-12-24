@@ -234,7 +234,7 @@ func TestSharingTellsZonewikisWordsOfShownPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := func(sharing bool) (out []string) {
-		for _, e := range must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 6)) {
+		for _, e := range plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 6)) {
 			out = append(out, e.Msg)
 		}
 		return out
@@ -244,7 +244,7 @@ func TestSharingTellsZonewikisWordsOfShownPages(t *testing.T) {
 		if got := rows(sharing); !slices.Equal(got, want) {
 			t.Errorf("sharing %v: %q, want %q", sharing, got, want)
 		}
-		log := must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", "two.md")))
+		log := plaintest.Must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", "two.md")))
 		if len(log) < 2 || log[0].Msg != want[0] || log[1].Msg != want[1] {
 			t.Errorf("sharing %v, the deleted page's history: %+v", sharing, log)
 		}
