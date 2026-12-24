@@ -46,6 +46,7 @@ func TestAStartRepairsAfterTheOpenDeletions(t *testing.T) {
 	if err := wk.Store.TakeFolderLock(); err != nil {
 		t.Fatal(err)
 	}
+	storetest.GitOn(t, wk.Store)
 	wk.Access.HistoryKeys() // the pages' store opened
 	for _, text := range []string{"# 1\n", "# 2\n"} {
 		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", AsksNoRoom: true, Writes: []storage.Write{{Rel: "dev/p.md", Text: &text}}}); err != nil {

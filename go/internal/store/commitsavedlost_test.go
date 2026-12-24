@@ -235,7 +235,7 @@ func commitSavedHalf(t *testing.T, to string, torn bool) *mendStart {
 		if to == "dev" {
 			break
 		}
-		d, err := firstWriteLand(t, m.Store, to+"/p.md", strings.Repeat("x\n", i+1))
+		d, err := madeLand(t, m.Store, to+"/p.md", strings.Repeat("x\n", i+1))
 		if err != nil {
 			t.Fatal(err)
 		}

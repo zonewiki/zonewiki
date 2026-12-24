@@ -107,7 +107,7 @@ func TestCommitSavedCommitsWhatTheNoteNames(t *testing.T) {
 				}
 				return nil
 			}
-			if _, err := firstWriteLand(m.t, m.Store, "dev/a.md", "1\n"); err == nil {
+			if _, err := madeLand(m.t, m.Store, "dev/a.md", "1\n"); err == nil {
 				m.t.Error("the save didn't fail")
 			}
 			m.Steps = nil
@@ -424,7 +424,7 @@ func TestCommitSavedOnlyInTheStoresChecked(t *testing.T) {
 	m := newMendStart(t)
 	const late = "~/alice/journal"
 	m.mendHistories(time.Minute)
-	if _, err := firstWriteLand(t, m.Store, late+"/p.md", "1\n"); err != nil {
+	if _, err := madeLand(t, m.Store, late+"/p.md", "1\n"); err != nil {
 		t.Fatal(err)
 	}
 	firstWriteGit(t, m.Store, late, "update-ref", "HEAD", "HEAD~1")

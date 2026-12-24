@@ -35,7 +35,7 @@ func newMendStart(t *testing.T) *mendStart {
 	m.Cfg.Sync = true // or no saved note
 	for _, key := range []string{"dev", "plans"} {
 		for i := range 2 {
-			d, err := firstWriteLand(t, m.Store, key+"/p.md", fmt.Sprintf("# %d\n", i))
+			d, err := madeLand(t, m.Store, key+"/p.md", fmt.Sprintf("# %d\n", i))
 			if err != nil {
 				t.Fatal(err)
 			}
