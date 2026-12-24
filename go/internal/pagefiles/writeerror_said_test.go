@@ -62,3 +62,26 @@ func TestNotCommittedSaysWhatIsTrue(t *testing.T) {
 		}
 	}
 }
+
+// What the landings of an error left is read of each branch of a joined
+// one, wrapped or not; what a change not made wraps is its own.
+func TestLandingLeftByReadsEachBranch(t *testing.T) {
+	failed := fmt.Errorf("%w: a hook", storage.ErrNotCommitted)
+	back := fmt.Errorf("%w: EIO", storage.ErrTakeBack)
+	for _, c := range []struct {
+		err  error
+		left LandingLeft
+	}{
+		{nil, LandingLeft{}},
+		{errors.New("another"), LandingLeft{}},
+		{failed, LandingLeft{NotCommitted: true}},
+		{NotCommitted(errors.New("a hook")), LandingLeft{NotCommitted: true}},
+		{NothingWritten("it stopped", errors.Join(failed, back)), LandingLeft{NotMade: true}},
+		{fmt.Errorf("a move: %w", errors.Join(back, failed)), LandingLeft{InPart: true, NotCommitted: true}},
+		{errors.Join(failed, NothingWritten("it stopped", back)), LandingLeft{NotCommitted: true, NotMade: true}},
+	} {
+		if left := LandingLeftBy(c.err); left != c.left {
+			t.Errorf("%v: %+v, want %+v", c.err, left, c.left)
+		}
+	}
+}
