@@ -468,11 +468,12 @@ function filterActive(f) {
 // doesn't write in its space (people.writers: by the space, as the list's
 // address names it, who writes there, or who reads alone with readers).
 // The name stays on it, so when they write there again it is theirs as
-// before.
+// before. Of no one where the page is told no names (sharing mode: users
+// empty), as it can't know.
 /** @param {Task} t @param {People|null} [people] */
 function assigneeGone(t, people) {
   const a = (t.assignee || '').toLowerCase();
-  if (!a || !people?.users) return false;
+  if (!a || !people?.users?.size) return false;
   const members = people.members?.[t.list || ''];
   return !people.users.has(a) || !!members && !members.includes(a) || !writesIn(t.list || '', a, people);
 }

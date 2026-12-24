@@ -81,7 +81,7 @@ const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
   onChange: () => { app.byHand('assignee'); drawYours(); app.syncTarget(); },   // the chip taken off
   label: n => '@' + n,
   mark: (chip, n) => {
-    if (!people.users) return;
+    if (!people.users?.size) return;   // not known, or not told (sharing mode)
     // (Read when the chip is drawn: the List field is filled before the name.)
     const list = app.listSelect?.value || '';
     if (people.users.has(n) && assignableHere().has(n)) return;

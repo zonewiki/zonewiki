@@ -689,6 +689,44 @@ def test_the_enter_that_ends_a_composition_names_no_one(alice):
     expect(chips).to_have_text(["@bob"])
 
 
+def share_screen(page):
+    """Sharing mode on, the page loaded again in it."""
+    page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
+    page.reload()
+    expect(page.locator("html.sharing")).to_have_count(1)
+
+
+@pytest.mark.task_dialog
+def test_sharing_mode_strikes_no_assignee_through(alice):
+    """The page is told no names then, so it can't know who no longer has
+    a task: the card and the dialog show the name as it is."""
+    new(alice, "Bob's", assignee="bob")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    share_screen(alice)
+    assert alice.request.get("/api/tasks/assignable").json()["users"] == []
+    name = card(alice, "Bob's").locator(".task-assignee")
+    expect(name).to_have_text("@bob")
+    expect(name).not_to_have_class(re.compile(r"\btask-assignee-former\b"))
+    expect(name).to_have_attribute("title", "Assigned to bob")
+    chip = open_edit(alice, "Bob's").locator(".task-field-assignee .tag-chip")
+    expect(chip).to_have_text(re.compile("@bob"))
+    expect(chip).not_to_have_class(re.compile(r"\btag-chip-former\b"))
+
+
+@pytest.mark.task_dialog
+def test_a_task_changed_in_sharing_mode_stays_in_my_tasks(alice):
+    """A shared task of hers is hers with no names told, too."""
+    new(alice, "Mine", assignee="alice")
+    alice.goto("/tasks?list=mine&view=open&group=none")
+    share_screen(alice)
+    modal = open_edit(alice, "Mine")
+    modal.locator("#task-edit-title").fill("Still mine")
+    modal.get_by_role("button", name="Save").click()
+    expect(modal).to_be_hidden()
+    wait_for_assignee(alice, "Still mine", "alice")
+    expect(card(alice, "Still mine")).to_be_visible()
+
+
 def test_by_person_is_not_offered_in_sharing_mode(alice):
     """Sharing mode keeps the doors it had: no By person, whose sections
     would head the screen with the users' names."""
