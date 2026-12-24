@@ -3,11 +3,12 @@ problem): what it shows is what is sent, and what was typed is lost only
 once the report is on its way."""
 
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of
+from conftest import TOUCH_PHONE, box_of, wait_until
 from tests import settings
 
 PNG = b"\x89PNG\r\n\x1a\nrest"
@@ -38,24 +39,41 @@ def open_dialog(page):
 def raise_errors(page):
     """Errors of scripts whose messages hold secret words, bare, quoted, in a
     query and as a line of a stack; what may be told of them is their names
-    and places."""
+    and the places in Zonewiki's own scripts."""
     page.evaluate("""() => {
-        const at = location.origin, words = `secret1 'secret2' "secret3" https://x.example/s?q=secret4`;
+        const at = `${location.origin}/public`, words = `secret1 'secret2' "secret3" https://x.example/s?q=secret4`;
         const thrown = (error, file, lineno) => window.dispatchEvent(new ErrorEvent('error',
-            {error, message: `${error?.name}: ${words}`, filename: at + file, lineno}));
+            {error, message: `${error?.name}: ${words}`, filename: file, lineno}));
         const rejected = reason => window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection',
             {promise: Promise.resolve(), reason}));
-        thrown(new TypeError(words), '/js/a.js?v=secret5', 7);
-        const message = `${words}\\n    at f (${at}/secret6.js:1:1)`, parse = new SyntaxError(message);
-        parse.stack = `SyntaxError: ${message}\\n    at JSON.parse (<anonymous>)\\n    at g (${at}/js/b.js?v=secret7:12:5)\\n    at h (${at}/js/z.js:1:1)`;
-        rejected(parse);
+        thrown(new TypeError(words), `${at}/js/a.js?v=secret5`, 7);
+        const frame = `    at f (${at}/js/secret6.js:1:1)`, message = `${words}\\n${frame}\\nx@${at}/js/secret6.js:1:1`;
+        const frames = `    at JSON.parse (<anonymous>)\\n    at g (${at}/js/b.js?v=secret7:12:5)\\n    at h (${at}/js/z.js:1:1)`;
+        const stacked = (message, stack) => {
+            const error = new SyntaxError(message);
+            error.stack = stack;
+            rejected(error);
+        };
+        stacked(message, `SyntaxError: ${message}\\n${frames}`);   // Chrome's form
+        stacked('js', `SyntaxError: js\\n    at async ${at}/js/b.js:13:5`);
+        // The message changed since, or its lines are there twice: no telling
+        // them from frames.
+        stacked('other', `SyntaxError: ${message}\\n${frames}`);
+        stacked(message, `Error: ${message}\\nSyntaxError: ${message}\\n${frames}`);
         const named = new Error(words);
         named.name = 'secret8 words';
         named.stack = `g@${at}/js/c.js:3:1`;   // Firefox's and Safari's form
         rejected(named);
         rejected(words);
-        thrown(null, '/welcome/secret9', 1);
+        for (const file of ['data:/public/js/secret9.js', 'javascript:/public/js/secret9.js', `blob:${at}/js/secret9.js`,
+            'https://x.example/public/js/secret9.js', `${location.origin}/page/secret9.js`, `${location.origin}/welcome/secret9`])
+            thrown(null, file, 1);
     }""")
+
+
+def told_errors(page):
+    """The errors the open dialog shows."""
+    return page.locator("#report-browser").text_content().split("Errors on this page:\n")[1].split("\n")
 
 
 def mails(wiki):
@@ -66,13 +84,13 @@ def mails(wiki):
 def test_what_it_shows_is_what_is_sent(reports, new_page, wiki, context):
     page = signed_in(new_page(**context))
     page.goto("/search?q=quokkaflute")
-    raise_errors(page)
+    page.evaluate("""() => window.dispatchEvent(new ErrorEvent('error',
+        {error: new TypeError('secret'), filename: `${location.origin}/public/js/a.js?v=secret`, lineno: 7}))""")
     dialog = open_dialog(page)
     dialog.get_by_text("What gets sent").click()
     facts, browser = page.locator("#report-facts").inner_text(), page.locator("#report-browser").inner_text()
     assert "User: alice" in facts
-    assert browser.startswith("Page: /search\n") and browser.split("Errors on this page:\n")[1].split("\n") == [
-        "  TypeError (/js/a.js:7)", "  SyntaxError (/js/b.js:12)", "  Error (/js/c.js:3)", "  Error", "  Error (/welcome/…:1)"]
+    assert browser.startswith("Page: /search\n") and told_errors(page) == ["  TypeError (/public/js/a.js:7)"]
     assert "quokkaflute" not in facts + browser
     expect(dialog.get_by_label("Screenshot")).to_have_accessible_description(
         "A photo is sent with all its file holds, often the place it was taken too.")
@@ -93,6 +111,66 @@ def test_what_it_shows_is_what_is_sent(reports, new_page, wiki, context):
     dialog = open_dialog(page)
     expect(dialog.get_by_label("What went wrong?")).to_have_value("")
     expect(dialog.get_by_label("Reply address")).to_have_value("alice@example.org")
+
+
+def test_an_error_tells_its_name_and_place_alone(reports, new_page, wiki):
+    page = signed_in(new_page())
+    page.goto("/help")
+    # The dialog keeps five: each error is read as the last one.
+    page.evaluate("""() => {
+        window.toldErrors = [];
+        for (const kind of ['error', 'unhandledrejection']) window.addEventListener(kind, () => {
+            document.querySelector('.menu-report').click();
+            document.getElementById('report-dialog').close();
+            window.toldErrors.push(document.getElementById('report-browser').textContent.split('\\n').at(-1).trim());
+        });
+    }""")
+    raise_errors(page)
+    told = page.evaluate("window.toldErrors")
+    assert told == ["TypeError (/public/js/a.js:7)", "SyntaxError (/public/js/b.js:12)", "SyntaxError (/public/js/b.js:13)",
+                    "SyntaxError", "SyntaxError", "Error (/public/js/c.js:3)", "Error"] + ["Error"] * 6
+    open_dialog(page)
+    assert told_errors(page) == ["  Error"] * 5
+
+
+def test_leaving_asks_while_it_is_on_its_way(reports, new_page, wiki):
+    page = signed_in(new_page())
+    page.goto("/help")
+    held, asked = [], []
+    page.route("**/api/report", lambda route: held.append(route))
+
+    def stay(dialog):
+        asked.append(dialog.type)
+        dialog.dismiss()
+    page.on("dialog", stay)
+    dialog = open_dialog(page)
+    text = dialog.get_by_label("What went wrong?")
+    text.fill("It broke")
+    dialog.get_by_role("button", name="Send").click()
+    expect(page.locator("#report-send")).to_have_text("Sending…")
+    # The dialog closed: it asks all the same, and staying keeps the report.
+    dialog.get_by_role("button", name="Cancel").click()
+    page.evaluate("location.reload()")
+    wait_until(page, lambda: asked == ["beforeunload"], settled=False)
+    held[0].fulfill(status=502, body="No mail went out")
+    open_dialog(page)
+    expect(dialog.get_by_role("alert")).to_have_text("No mail went out")
+    expect(text).to_have_value("It broke")
+    # Nothing on its way: nothing asks, whatever is typed.
+    page.goto("/help")
+    assert asked == ["beforeunload"]
+    # Signing out is asked about once, by Zonewiki itself.
+    page.remove_listener("dialog", stay)
+    page.on("dialog", lambda d: (asked.append(d.type), d.accept()))
+    open_dialog(page)
+    text.fill("It broke")
+    dialog.get_by_role("button", name="Send").click()
+    expect(page.locator("#report-send")).to_have_text("Sending…")
+    dialog.get_by_role("button", name="Cancel").click()
+    page.locator(".top-user:visible, .sidebar-user:visible").first.click()
+    page.locator(MENU).get_by_role("menuitem", name="Sign out").click()
+    expect(page).to_have_url(re.compile("/login"))
+    assert asked == ["beforeunload", "confirm"]
 
 
 def test_a_report_that_was_not_sent_stays_typed(reports, new_page, wiki):
@@ -176,7 +254,7 @@ def test_closed_while_it_is_on_its_way(reports, new_page, wiki):
 
 
 def test_a_confirmation_links_token_is_left_out(reports, new_page, wiki):
-    # A welcome link's page has no user menu: its token is in raise_errors.
+    # A welcome link's page has no user menu: it has no dialog.
     page = signed_in(new_page())
     page.goto("/email/confirm/tokentokentoken")
     dialog = open_dialog(page)

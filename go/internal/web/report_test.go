@@ -1,8 +1,10 @@
 package web
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime/multipart"
@@ -16,6 +18,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -355,20 +358,113 @@ func (b *reportBody) Read(p []byte) (int, error) {
 // Who is disabled or removed while their form comes is answered as one who
 // may not send, and nothing is mailed.
 func TestReportUserGoneMeanwhile(t *testing.T) {
-	for name, meanwhile := range map[string]func(map[string]*wiki.User){
-		"disabled": func(users map[string]*wiki.User) { users["ed"].Disabled = true },
-		"removed":  func(users map[string]*wiki.User) { delete(users, "ed") },
+	wikitest.Set(t, &people.ReloadEvery, 0)
+	for name, meanwhile := range map[string]func(*wiki.Wiki){
+		"disabled": func(wk *wiki.Wiki) { wk.Store.Settings().Users["ed"].Disabled = true },
+		"removed":  func(wk *wiki.Wiki) { delete(wk.Store.Settings().Users, "ed") },
+		"disabled in the file, no request since": func(wk *wiki.Wiki) {
+			path := filepath.Join(wk.Store.Cfg.Data, ".zone", "config")
+			if err := settingsfile.Write(path, strings.Replace(wikitest.FileText(t, path), "[user ed]\n", "[user ed]\ndisabled = yes\n", 1)); err != nil {
+				t.Error(err)
+			}
+		},
 	} {
 		a := newReportAsker(t, reportWiki(t))
 		may := a.post("dora", "text", "It broke", "reply", "x@example.org")
 		body, kind := reportFormBody(t, "text", "It broke", "reply", "ed@example.org")
-		r := httptest.NewRequest("POST", "/api/report", &reportBody{body, func() { meanwhile(a.wk.Store.Settings().Users) }})
+		r := httptest.NewRequest("POST", "/api/report", &reportBody{body, func() { meanwhile(a.wk) }})
 		r.Header.Set("Content-Type", kind)
 		if w := a.do(r, "ed"); w.Code != may.Code || w.Header().Get("Location") != may.Header().Get("Location") {
 			t.Errorf("%s: %d %q, one who may not: %d %q", name, w.Code, w.Header().Get("Location"), may.Code, may.Header().Get("Location"))
 		}
 		if n := len(a.mails()); n != 0 {
 			t.Errorf("%s: %d mails", name, n)
+		}
+	}
+}
+
+// A form that stops coming, over a real connection, is given up after
+// reportBodyWait (here short), wherever it stopped: the answer says that it
+// took too long and wasn't sent.
+func TestReportFormTooSlow(t *testing.T) {
+	wikitest.Set(t, &reportBodyWait, 200*time.Millisecond)
+	a := newReportAsker(t, reportWiki(t))
+	srv := httptest.NewServer(a.h)
+	t.Cleanup(srv.Close)
+	body, kind := reportFormBody(t, "text", "It broke", "reply", "ed@example.org", "picture", reportPNG)
+	for name, sent := range map[string]int{"nothing": 0, "a part's header": 70, "the picture": bytes.Index(body.Bytes(), []byte("rest"))} {
+		c, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_, _ = fmt.Fprintf(c, "POST /api/report HTTP/1.1\r\nHost: localhost:5000\r\nCookie: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
+			gateSession(t, a.wk, "ed"), kind, body.Len(), body.Bytes()[:sent])
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second)) // well under stallTime
+		w, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatalf("%s: no answer: %v", name, err)
+		}
+		if says, _ := io.ReadAll(w.Body); w.StatusCode != http.StatusRequestTimeout || !strings.Contains(string(says), "too long") || !strings.Contains(string(says), "wasn't sent") {
+			t.Errorf("%s: %d %q", name, w.StatusCode, says)
+		}
+	}
+	if n := len(a.mails()); n != 0 {
+		t.Errorf("%d mails", n)
+	}
+}
+
+// reportDeadlines: a response that notes the read deadlines set on its
+// connection, the first as its request arrives (noStalls).
+type reportDeadlines struct {
+	*httptest.ResponseRecorder
+	set chan time.Time
+}
+
+func (w *reportDeadlines) SetReadDeadline(at time.Time) error {
+	w.set <- at
+	return nil
+}
+
+// Two reports of one user go one after the other. The second's time to come
+// runs from when its turn starts, not while it waits for it; but one that
+// waited longer than reportBodyWait is told that it wasn't sent, so many at
+// once don't hold their connections for all their times in a row.
+func TestReportWaitsItsTurn(t *testing.T) {
+	for name, c := range map[string]struct {
+		wait   time.Duration
+		status int
+	}{"a short wait": {30 * time.Second, http.StatusOK}, "a long wait": {time.Millisecond, http.StatusRequestTimeout}} {
+		wikitest.Set(t, &reportBodyWait, c.wait)
+		wk := reportWiki(t)
+		sv := web(wk)
+		body, kind := reportFormBody(t, "text", "It broke", "reply", "ed@example.org")
+		r := httptest.NewRequest("POST", "/api/report", body)
+		r.Host = "localhost:5000"
+		r.Header.Set("Content-Type", kind)
+		r.AddCookie(gateSession(t, wk, "ed"))
+		w := &reportDeadlines{httptest.NewRecorder(), make(chan time.Time, 100)}
+		done := make(chan bool)
+		var turn time.Time
+		sv.reportThrottle.TryTold(wk.Store, "ed", "", func() store.TryOutcome {
+			go func() {
+				sv.NewHandler().ServeHTTP(w, r)
+				close(done)
+			}()
+			<-w.set
+			time.Sleep(300 * time.Millisecond) // it waits for its turn
+			turn = time.Now()
+			return store.TryNeither
+		})
+		<-done
+		if w.Code != c.status {
+			t.Errorf("%s: %d %q", name, w.Code, w.Body)
+		}
+		if c.status != http.StatusOK {
+			continue
+		}
+		if first := <-w.set; first.Before(turn.Add(c.wait)) {
+			t.Errorf("%s: the form has %v from its turn, want %v", name, first.Sub(turn), c.wait)
 		}
 	}
 }

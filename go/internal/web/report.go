@@ -15,6 +15,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -37,9 +38,10 @@ const (
 	reportMax        = reportPictureMax + reportFormMax
 )
 
-// reportBodyWait: how long a report's form may take to come: 5 MB over a
-// slow phone's line.
-const reportBodyWait = 5 * time.Minute
+// reportBodyWait: how long a report's form may take to come, once it is its
+// turn, and how long it may wait for its turn: 5 MB over a slow phone's
+// line. A var for the tests.
+var reportBodyWait = 5 * time.Minute
 
 // reportPictures: the kinds of picture a report takes, told by their bytes.
 // No SVG: it can hold a script.
@@ -97,12 +99,20 @@ type reportRefused struct {
 
 func (e *reportRefused) Error() string { return e.why }
 
+// reportTooSlow: a form past reportBodyWait, or one that stood still.
+func reportTooSlow() error {
+	return &reportRefused{http.StatusRequestTimeout, "The report took too long to get here, so it wasn't sent. Try again, or without the screenshot."}
+}
+
 // apiReport: POST /api/report, the dialog's form (multipart). It takes a
 // user's reports one at a time, and after a few in a row each next one
 // waits (reportThrottle, by user), asked before the form is read. A form
 // that is refused doesn't count; a report given to the mail server does,
 // sent or not. The form may take minutes to come, so whether its sender is
-// still signed in, and a user, is asked again before it is mailed.
+// still signed in, and a user, is asked again before it is mailed. One that
+// waited longer than reportBodyWait for the user's reports before it is
+// refused unread: many at once would hold their connections for all their
+// times in a row.
 func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r).Name
 	if sv.wk.Store.Settings().Users[user] == nil {
@@ -113,11 +123,16 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 		tooLargeError(w, reportMax)
 		return
 	}
-	readWithin(r, reportBodyWait)
 	r.Body = http.MaxBytesReader(w, r.Body, reportMax)
 	var err error
 	signedIn := true
+	arrived := time.Now()
 	_, wait := sv.reportThrottle.TryTold(sv.wk.Store, user, "", func() store.TryOutcome {
+		if time.Since(arrived) > reportBodyWait {
+			err = reportTooSlow()
+			return store.TryNeither
+		}
+		readWithin(r, reportBodyWait)
 		var rep *report
 		if rep, err = readReport(r); err != nil {
 			return store.TryNeither
@@ -172,7 +187,7 @@ func readReport(r *http.Request) (*report, error) {
 			break
 		}
 		if err != nil {
-			return nil, unreadReport(err, bad)
+			return nil, unreadReport(r, err, bad)
 		}
 		name := part.FormName()
 		limit, known := limits[name]
@@ -180,18 +195,26 @@ func readReport(r *http.Request) (*report, error) {
 			return nil, bad
 		}
 		if got[name], err = readReportPart(part, name, limit); err != nil {
-			return nil, unreadReport(err, bad)
+			return nil, unreadReport(r, err, bad)
 		}
 	}
 	return checkReport(got)
 }
 
-// unreadReport: err of reading the form as apiReport takes it: over a limit
-// is said, anything else is a form that isn't one (bad).
-func unreadReport(err error, bad *reportRefused) error {
+// unreadReport: err of reading r's form as apiReport takes it: over a limit
+// or too slow is said, anything else is a form that isn't one (bad). How the
+// body ended is asked of the body, whose http.MaxBytesReader keeps it: a
+// part's header cut short is told as a bad header.
+func unreadReport(r *http.Request, err error, bad *reportRefused) error {
 	var refused *reportRefused
-	if tooLarge(err) || errors.As(err, &refused) {
+	_, ended := r.Body.Read(nil)
+	switch {
+	case errors.As(err, &refused):
 		return err
+	case tooLarge(ended):
+		return ended
+	case errors.Is(ended, os.ErrDeadlineExceeded):
+		return reportTooSlow()
 	}
 	return bad
 }

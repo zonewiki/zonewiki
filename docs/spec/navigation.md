@@ -301,13 +301,16 @@ Its dialog takes:
 
 - from the server: Zonewiki's version, the wiki's host name, the user's name. The form can't say these otherwise;
 - from the browser: the page's path (no query, none of its text, and "…" for the token of a welcome or a confirmation link), the browser's name for itself, the screen's and the window's size, and the last five errors of the page's scripts since it was loaded.
-  Of an error only its name (`TypeError`) and its place (the script's path and the line) go, never its message, which can quote a page's text or a search.
+  Of an error only its name (`TypeError`) and its place go, never its message, which can quote a page's text or a search.
+  The place is the path of one of Zonewiki's own scripts (under `/public/`) and the line; for an error from anywhere else, or one whose stack doesn't tell its message from its places for certain, there is none.
 
 Nothing else is added: a wiki holds what its users wouldn't publish, and whoever runs it is often not one of them.
 So the user sees all of it before it goes, and a page's text goes only if they paste it.
 
 **Send** says that the report is on its way once the mail server (or the mail folder) has it, or why it isn't; what was typed stays in the dialog until then.
-While it is on its way the fields can't be changed; the dialog may be closed, and its next opening says how it went.
+While it is on its way the fields can't be changed; the dialog may be closed, and its next opening on the same page says how it went.
+Leaving or reloading the page meanwhile would lose the text and the answer, so the browser asks first (`beforeunload`), and only then; Sign out asks as for any text not saved.
+A form that takes longer than 5 minutes to come, or waits as long for the user's report before it, isn't sent, and the dialog says so (Slow clients in `docs/spec/security.md`).
 After five reports in a row a user waits a minute before the next, then twice as long each time, up to an hour, as after wrong passwords; a day without one clears it, and so does an exit of a Zonewiki that exits when idle (The counts in `docs/spec/security.md`).
 
 `POST /api/report` (`go/internal/web/report.go`, the browser's part `public/js/report.js`) answers only a signed-in user, one held at "confirm your address" too (Requiring a mail address in `docs/spec/users.md`); without the setting it isn't there.

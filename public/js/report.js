@@ -19,20 +19,28 @@ const errors = [];
 // welcome or a confirmation link) without its token.
 const withoutToken = path => path.replace(/^\/(welcome|email\/confirm)\/.*/, '/$1/…');
 
-// Where an error happened: its file's path and line, without the host and the
-// query, which can hold words that were searched; '' for no file.
+// Where an error happened: the path and line of one of Zonewiki's own scripts;
+// '' for any other address, which can hold a page's name, its text (data:) or
+// a token.
 function placeOf(url, line) {
-  let path = '';
-  try { path = new URL(url).pathname; } catch { /* no address */ }
-  return path.startsWith('/') ? `${withoutToken(path)}:${line}` : '';   // not a data: address, which holds its text
+  let at;
+  try { at = new URL(url); } catch { return ''; }
+  return at.origin === location.origin && /^\/public\/[\w./-]+\.js$/.test(at.pathname) ? `${at.pathname}:${line}` : '';
 }
 
-// The place of an Error's first frame that names a script. Its message stands
-// in its stack too, and may look like a frame: it is taken out.
+// A line of a stack: Chrome's "    at f (url:1:2)" or "    at url:1:2",
+// Firefox's and Safari's "f@url:1:2".
+const FRAME = /^(?: {4}at (?:.* \(|async )?|[^@]*@)(https?:\/\/[^\s()]+):(\d+):\d+\)?$/;
+
+// The place of an Error's first frame in a script of Zonewiki's. Chrome's stack
+// begins with the name and the message, whose lines may look like frames: a
+// stack that begins with anything but these or a frame of Firefox's tells no
+// place.
 function placeInStack(error) {
-  const [, url, line] = String(error.stack).replace(String(error.message), () => '')
-    .match(/([a-z-]+:\/\/[^\s()]+\.m?js(?:\?[^\s()]*)?):(\d+):\d+\)?$/m) ?? [];
-  return placeOf(url, line);
+  const stack = String(error.stack), head = `${error}\n`;
+  if (!stack.startsWith(head) && !/^[^@:\n]*@/.test(stack)) return '';
+  const lines = (stack.startsWith(head) ? stack.slice(head.length) : stack).split('\n');
+  return lines.map(line => placeOf(...(FRAME.exec(line) ?? []).slice(1))).find(Boolean) ?? '';
 }
 
 // Only an error's name and place are kept, never its message: that can quote
@@ -58,6 +66,13 @@ function browserLines() {
     errors.length ? 'Errors on this page:' : 'Errors on this page: none',
   ];
   return [...lines, ...errors.map(e => `  ${e}`)].join('\n');
+}
+
+// Leaving the page while a report is on its way: the browser asks, as the
+// text would be gone and nobody told whether it was sent.
+function askToLeave(e) {
+  e.preventDefault();
+  e.returnValue = '';
 }
 
 function wireReport() {
@@ -105,6 +120,9 @@ function wireReport() {
     body.append('context', shown.textContent);
     if (file) body.append('picture', file, 'picture');   // not the file's own name
     sending(true);
+    // Only now, not from the start: Sign out's own question comes first, and
+    // its listener (editcopy.js) has to be the page's first.
+    window.addEventListener('beforeunload', askToLeave);
     try {
       const resp = await fetch('/api/report', { method: 'POST', body });
       // A session that ended answers with the login page: that is not sent.
@@ -119,6 +137,7 @@ function wireReport() {
     } catch {
       say('Zonewiki didn’t answer: the report may not have been sent. Try again later.');
     } finally {
+      window.removeEventListener('beforeunload', askToLeave);
       sending(false);
     }
   });

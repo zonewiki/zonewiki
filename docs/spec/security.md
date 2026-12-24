@@ -1250,6 +1250,7 @@ Each with the same numbers (`NewThrottle`):
 | The password's (`loginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
 | The token's (`mcpThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
 | The welcome links' (`welcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
+| The space names' (`spaceNameThrottle`) | A new space refused because its name is or was one, by client and user (**New space** on `/spaces`; not a private space's); a space made clears it, another refusal doesn't count (A space's name in `docs/spec/users.md`) |
 | The problem reports' (`reportThrottle`) | Each report given to the mail, sent or not, by user and not by client; one refused before doesn't count (Reporting a problem in `docs/spec/navigation.md`) |
 
 So an assistant's mistakes don't lock its user's browser out.
@@ -1289,7 +1290,7 @@ Without the header it counts as `127.0.0.1`.
 Until then its clients count as one.
 
 **Idle exit**: a Zonewiki that exits when idle (`ZONE_IDLE_EXIT`, Started by systemd in `docs/spec/deployment.md`) stays up while the password's or the token's count remembers a wrong try (`Throttle.Remembers`), so neither is lost to an exit.
-The problem reports' count is forgotten by an exit: staying up a day for each report would cost a hosted wiki more than a few reports sooner.
+The other counts are forgotten by an exit. For the problem reports' that is by decision: staying up a day for each report would cost a hosted wiki more than a few reports sooner.
 
 ## Limits
 
@@ -1336,7 +1337,7 @@ Zonewiki serves at most 100 connections at a time (`limitListener`), so a hundre
 | A connection between requests | 60 s (`IdleTimeout`) |
 | Each read of a request's body, each write of a response | 60 s (`stallTime`; `steadyBody`, `steadyWriter`, a deadline set anew each time) |
 | A body a route never reads | 60 s from the request's start |
-| A problem report's form, in all | 5 minutes (`reportBodyWait`, by `readWithin`) |
+| A problem report's form, in all | 5 minutes from its turn (`reportBodyWait`, by `readWithin`); a user's reports go one at a time, and one that waited 5 minutes for its turn is refused (408, as a slow one) |
 
 One that gets nowhere fails, and the connection is closed.
 There is no other limit on a whole request (but for a clone's, `gitBodyWait`): a large upload or download over a slow line takes as long as it takes, while it moves.
