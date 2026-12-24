@@ -732,30 +732,29 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 		return out
 	}
 	active, done := tk.taskRecordsWhere(sees)
+	all := slices.Concat(active, done)
+	first := func(takes func(id string) bool) *access.Task {
+		if i := slices.IndexFunc(all, func(d *TaskRecord) bool { return takes(d.Task.ID) }); i >= 0 {
+			return all[i].Task
+		}
+		return nil
+	}
 	successor := map[string]*access.Task{}
-	for _, d := range slices.Concat(active, done) {
+	for _, d := range all {
 		if d.Task.SpawnedFrom != "" {
 			successor[d.Task.SpawnedFrom] = d.Task
 		}
 	}
 	for _, ref := range refs {
 		ref = strings.ToLower(ref)
-		var task *access.Task
-		for _, list := range [][]*TaskRecord{active, done} {
-			for _, d := range list {
-				if strings.HasPrefix(strings.ToLower(d.Task.ID), ref) {
-					task = d.Task
-					break
-				}
-			}
-			if task != nil {
-				break
-			}
-		}
+		task := first(func(id string) bool { return strings.HasPrefix(strings.ToLower(id), ref) })
 		seen := map[string]bool{}
 		for task != nil && !task.IsOpen() && successor[task.ID] != nil && !seen[task.ID] {
 			seen[task.ID] = true
 			task = successor[task.ID]
+		}
+		if len(seen) > 0 { // of two of its id the first, as for any id
+			task = first(func(id string) bool { return id == task.ID })
 		}
 		out[ref] = task
 	}
@@ -811,7 +810,8 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 
 // FindTasks: every task user sees whose id starts with prefix (lowercase);
 // only the one with exactly that id when there is one; of two they see of one
-// id the first, as a write by the id takes. Each whole, read from its file.
+// id the first, the one an update by the id takes (oneRecordEach, and when
+// not). Each whole, read from its file.
 func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
 	var found, exact []*access.Task
 	have := map[string]bool{}

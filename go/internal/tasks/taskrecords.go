@@ -379,16 +379,28 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 	return kept, true
 }
 
-// oneRecordEach: the open records sorted as the store reads them (ownerRank,
-// then when made), then the closed, then the archived; a task's first
-// record only, of each owner's of an id: who may see which is asked later,
-// and one hidden from its reader hides no other. While the open moves can't
-// be told (untold) an id's first of all owners', as the store reads each id
-// once then (onceEach): the other may be a moved task's old copy.
+// oneRecordEach: the records, each kind's given owner by owner as the walk
+// met them, in the order an update by an id looks for its task
+// (ReadTasksForWriteLocked), so that who sees two of one id reads the one
+// they would change: the open ones owner by owner, then when made; then the
+// closed; then the archived, the newest month first. (While a closed task
+// waits to be filed, a write reads owner by owner, ReadForWriteLocked, and
+// may take another.) A task's first record only, of each owner's of an id:
+// who may see which is asked later, and one hidden from its reader hides no
+// other. While the open moves can't be told (untold) an id's first of all
+// owners', as the store reads each id once then (onceEach): the other may be
+// a moved task's old copy.
 func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRecord {
+	at := map[access.Owner]int{} // each owner's place in the walk
+	for _, r := range open {
+		if _, ok := at[r.Task.Owner]; !ok {
+			at[r.Task.Owner] = len(at)
+		}
+	}
 	slices.SortStableFunc(open, func(a, b *TaskRecord) int {
-		return cmp.Or(cmp.Compare(ownerRank(a.Task.Owner), ownerRank(b.Task.Owner)), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
+		return cmp.Or(cmp.Compare(at[a.Task.Owner], at[b.Task.Owner]), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
 	})
+	slices.SortStableFunc(archived, func(a, b *TaskRecord) int { return cmp.Compare(filepath.Base(b.Path), filepath.Base(a.Path)) })
 	type ownID struct {
 		owner access.Owner
 		id    string
@@ -406,18 +418,6 @@ func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRec
 		}
 	}
 	return all
-}
-
-// ownerRank: the shared tasks before a group's and a user's own, as the
-// store reads them (Store.Owners).
-func ownerRank(owner access.Owner) int {
-	switch {
-	case owner.Shared():
-		return 0
-	case owner.Personal():
-		return 1
-	}
-	return 2
 }
 
 // An archive's records in Zonewiki's folder (.zone/index/tasks/<hash>.gob):

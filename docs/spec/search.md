@@ -340,7 +340,9 @@ Smaller than that would be another kind of doc for the search itself, not a lean
 **The records are the tasks' own, the docs search's** (`taskrecords.go`): `TaskRecords()` keeps every task's record (`TaskRecord`: the record, its file, its last activity, the SHA1 of its searchable text),
 which the tasks' readers use too (`taskRecords`, `FindTasks`); `TaskSearchDocs()` makes a doc of each, keyed by the task's id, title and that sum (`taskDoc`), and keeps it while its record is the same pointer.
 A record is one owner's task: two owners' tasks of one id (task files copied by hand, a pull, a backup put back) are two records, so a reader finds their own whatever another space has under its id (`oneRecordEach`).
-What needs one task by an id takes the first of those its asker sees (`ResolveTaskRefs`, `TasksByID`, `TasksOfIDs`, `FindTasks`).
+What needs one task by an id takes the first of those its asker sees (`ResolveTaskRefs`, `TasksByID`, `TasksOfIDs`, `FindTasks`), the one an update or a comment by the id changes (`FindForWriteLocked`): the records are in the order it looks in.
+The exception is while a closed task of an earlier month waits to be filed in its month's archive: a write then looks at each owner's closed tasks in turn, not at the newest month first.
+So who sees both finds both, in `search_tasks` too, under one id and link, and by that id only the first can be opened or updated; a place in the manual order goes to the last, and tags given to several tasks at once to both.
 Only while the open moves can't be told does an id have one record among all owners, as the other may be a moved task's old copy (Reading and writing in `docs/spec/tasks.md`).
 The sum is the semantic index's hash of the task, so a task is embedded again only when its text changes.
 
