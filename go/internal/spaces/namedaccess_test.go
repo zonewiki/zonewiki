@@ -79,7 +79,7 @@ func TestNamedAccessNoAdoptBeforeTheNaming(t *testing.T) {
 	for _, users := range []bool{true, false} {
 		wk := spacesNamingWiki(t, store.ReposFormat, users)
 		format := func() string {
-			_, refused := wk.AdoptSpaceChecks("barn", "", people.MainFirstList())
+			_, refused := wk.AdoptSpaceChecks("barn", "", people.MainFirstList(), false)
 			for _, r := range refused {
 				if r.Word == "format" {
 					return r.Text

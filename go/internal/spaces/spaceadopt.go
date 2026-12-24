@@ -37,8 +37,10 @@ type AdoptRefusal struct{ Word, Text string }
 // spaces' files can't be listed (spaceFilesAwayOnHost). What can't be read
 // refuses. cut: the key's line of the list where an adopt was cut off once
 // its repository was in place, the zero one where none was: what lies there
-// is the caller's to judge (Store.AdoptedHead).
-func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry) (cut store.RepoMade, refused []AdoptRefusal) {
+// is the caller's to judge (Store.AdoptedHead). In a dry run what an adopt
+// was cut off with may still wait in its temp folder, which a real one has
+// put in place before (Store.FinishAdopts): said only there.
+func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, dryRun bool) (cut store.RepoMade, refused []AdoptRefusal) {
 	owner, ok := place.FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
 		return cut, []AdoptRefusal{{Word: "name", Text: fmt.Sprintf("%q is no space's folder adopt takes", key)}}
@@ -60,7 +62,7 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	} else {
 		sps.adoptMadeRows(key, entries, refuse)
 	}
-	return sps.adoptPlace(key, refuse), refused
+	return sps.adoptPlace(key, dryRun, refuse), refused
 }
 
 // adoptPlace: AdoptSpaceChecks' rows of what the list of the repositories
@@ -68,7 +70,7 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 // case of the name. The key's line where an adopt put it there and its
 // folder is there: a made or private space's file, where it has one, refuses
 // by its own row.
-func (sps *Spaces) adoptPlace(key string, refuse func(string, error)) (cut store.RepoMade) {
+func (sps *Spaces) adoptPlace(key string, dryRun bool, refuse func(string, error)) (cut store.RepoMade) {
 	m, listed, err := sps.RepoListed(key)
 	if err != nil {
 		refuse("taken", err)
@@ -82,8 +84,12 @@ func (sps *Spaces) adoptPlace(key string, refuse func(string, error)) (cut store
 	list := people.StateDirName + "/" + store.ReposListName
 	switch {
 	case listed && at == "":
-		refuse("taken", fmt.Errorf("%s is on %s and its folder isn't there: its disk isn't mounted, or an adopt of it was cut off, which a run without --dry-run finishes", key, list))
-	case listed && m.How == store.RepoByAdopt:
+		why := "its disk isn't mounted, or it was moved away"
+		if dryRun {
+			why += ", or an adopt of it was cut off, which a run without --dry-run finishes"
+		}
+		refuse("taken", fmt.Errorf("%s is on %s and its folder isn't there: %s", key, list, why))
+	case listed && m.How == store.RepoByAdopt: // Store.AdoptedHead refuses another's line too: a first write's commit has no parent
 		return m
 	case listed:
 		refuse("taken", fmt.Errorf("%s is on %s: Zonewiki made its repository, so it is a space's already", key, list))

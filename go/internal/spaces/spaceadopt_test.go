@@ -19,7 +19,7 @@ import (
 // adoptWords: the words of what AdoptSpaceChecks refuses for key, sorted.
 func adoptWords(wk *spacesTestWiki, key, title string, given []people.SpaceEntry) []string {
 	var words []string
-	_, refused := wk.AdoptSpaceChecks(key, title, given)
+	_, refused := wk.AdoptSpaceChecks(key, title, given, false)
 	for _, r := range refused {
 		words = append(words, r.Word)
 	}
@@ -123,6 +123,12 @@ func TestAdoptSpaceChecks(t *testing.T) {
 			adoptList(t, wk, "~/alice/journal")
 			adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Days\n")
 		}},
+		{name: "made, by the format in place, its file gone", key: "barn", given: owns, want: "taken", plant: func(t *testing.T, wk *spacesTestWiki) {
+			adoptPut(t, wk, "barn/x.md", "x")
+			if err := store.ListRepos(wk.Cfg.Data, false, store.RepoMade{Key: "barn", How: store.RepoByFormat}); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{name: "main", key: "main", want: "name"},
 		{name: "no key", key: "a/../b", want: "name"},
 	}
@@ -162,7 +168,7 @@ func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 			if key == "barn" {
 				given = entries(t, wk, "alice:owns")
 			}
-			cut, refused := wk.AdoptSpaceChecks(key, "", given)
+			cut, refused := wk.AdoptSpaceChecks(key, "", given, false)
 			if placed && (len(refused) > 0 || cut.Key != key) || !placed && (len(refused) != 1 || cut.Key != "") {
 				t.Errorf("%s, in place %v: cut %+v, refused %v", key, placed, cut, refused)
 			}

@@ -410,7 +410,7 @@ func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
 // TestAdoptRecheckUnderTheLock: what changed while the stage ran refuses
 // under the settings lock (exit 3), nothing listed or in place: a space of
 // the name made meanwhile, its owner removed, a folder put at its place,
-// the key listed by another.
+// the key listed by another, or the wiki itself no longer one adopt runs in.
 func TestAdoptRecheckUnderTheLock(t *testing.T) {
 	for name, c := range map[string]struct{ rel, text, word string }{
 		"a space made":    {".zone/spaces/dev", "members = bob:owns\n", "taken"},
@@ -418,6 +418,7 @@ func TestAdoptRecheckUnderTheLock(t *testing.T) {
 		"a folder there":  {"Dev/x.md", "x\n", "taken"},
 		"listed":          {".zone/repos", "dev\twrite\t" + adoptFrameCommit + "\n", "taken"},
 		"list unreadable": {".zone/repos", "dev\n", "taken"},
+		"0.9.0's adopt":   {".zone/adopt.json", "{}", "format"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv, _ := adoptPlaceWiki(t)
@@ -433,6 +434,7 @@ func TestAdoptRecheckUnderTheLock(t *testing.T) {
 			if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || strings.Contains(adoptKindsRead(t, dir, ".zone/repos"), "\tadopt\t") {
 				t.Errorf("dev is in place (%v) or listed by adopt", err)
 			}
+			_ = os.Remove(filepath.Join(dir, ".zone", "adopt.json")) // the test's own
 			adoptStageLeftNothing(t, dir)
 		})
 	}
@@ -459,6 +461,78 @@ func TestAdoptDryRunLeavesACutOffAdopt(t *testing.T) {
 	}
 	if adoptKindsRead(t, killed, ".zone/repos") != list || adoptStageRepo(t, killed) != stage {
 		t.Error("the dry run finished or cleared the adopt")
+	}
+	if err := os.Rename(filepath.Join(killed, ".zone", "tmp"), killed+"-tmp"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs = adoptFrameRun(adoptPlaceGetenv(killed), adoptFrameSource(dir), "dev", "+alice:owns")
+	if code != formatExitRefused || !strings.Contains(errs, "its folder isn't there") || strings.Contains(errs, "--dry-run") {
+		t.Errorf("a real run with nothing left to finish: %d %s", code, errs)
+	}
+}
+
+// TestAdoptBesideARunningOneLeavesItsStage: a second adopt while the first
+// is staging is refused and leaves the first one's temp folder, which only
+// adopt's lock says is no cut-off one's (FinishAdopts comes after it).
+func TestAdoptBesideARunningOneLeavesItsStage(t *testing.T) {
+	dir, getenv, head := adoptPlaceWiki(t)
+	code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+		if step != "checkout" {
+			return nil
+		}
+		stage := adoptStageRepo(t, dir)
+		if code, _, errs := adoptFrameRun(getenv, "SRC", "ops", "+alice:owns"); code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "running" {
+			t.Errorf("the second beside it: %d %s", code, errs)
+		}
+		if _, err := os.Lstat(filepath.Join(stage, ".git")); err != nil {
+			t.Errorf("the first one's stage: %v", err)
+		}
+		return nil
+	}, "SRC", "dev", "+alice:owns")
+	if code != 0 {
+		t.Fatalf("the first: %d %s", code, errs)
+	}
+	adoptPlaceDone(t, dir, "dev", head, "dev", "members = alice:owns")
+}
+
+// TestAdoptCutSpaceGoneMeanwhile: where the folder and line a second run
+// was to finish go while it stages, it is refused under the lock and puts
+// nothing in place: its own stage has no commit of Zonewiki's.
+func TestAdoptCutSpaceGoneMeanwhile(t *testing.T) {
+	dir, getenv, _ := adoptPlaceWiki(t)
+	if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), "SRC", "dev", "+alice:owns"); code != formatExitSwitch {
+		t.Fatalf("the cut: %d %s", code, errs)
+	}
+	code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+		if step == "lock" {
+			formatFrameWrite(t, dir, ".zone/repos", "")
+			return os.Rename(filepath.Join(dir, "dev"), dir+"-away")
+		}
+		return nil
+	}, "SRC", "dev", "+alice:owns")
+	if code != formatExitRefused || !strings.Contains(errs, "changed while the adopt ran") {
+		t.Errorf("the second run: %d %s", code, errs)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || adoptKindsRead(t, dir, ".zone/repos")+adoptKindsRead(t, dir, ".zone/spaces/dev") != "" {
+		t.Errorf("dev is there (%v), listed, or has its file", err)
+	}
+	adoptStageLeftNothing(t, dir)
+}
+
+// TestAdoptStoppedWithTheListUnreadable: a stop as the space is put in
+// place, the list unreadable then, isn't said to have changed nothing: the
+// key may be on it (exit 5).
+func TestAdoptStoppedWithTheListUnreadable(t *testing.T) {
+	dir, getenv, _ := adoptPlaceWiki(t)
+	code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+		if step == "list-store" {
+			formatFrameWrite(t, dir, ".zone/repos", "dev\n")
+			return errors.New("a test stops it")
+		}
+		return nil
+	}, "SRC", "dev", "+alice:owns")
+	if code != formatExitSwitch || strings.Contains(errs, "nothing else in the wiki changed") {
+		t.Errorf("adopt: %d %s, want exit %d", code, errs, formatExitSwitch)
 	}
 }
 

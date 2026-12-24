@@ -275,7 +275,7 @@ func (r *adoptRun) checkRegistry(wk *wiki.Wiki) {
 		return
 	}
 	wk.Store.StartSettings(s)
-	cut, refused := wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries)
+	cut, refused := wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries, r.dryRun)
 	for _, ref := range refused {
 		r.refuse(ref.Word, "%s", ref.Text)
 	}
