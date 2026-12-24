@@ -115,12 +115,17 @@ if (page && button && rowsEl) {
     busy = true;
     try {
       if (undo) {
-        const was = undo;
-        undo = null;
+        // What wasn't put back stays in it, to be tried again.
+        const was = undo, left = { ...undo };
         if (await send('/updates/unread', was)) {
           rows().filter(row => was[row.dataset.kind]?.includes(row.dataset.slug)).forEach(row => setRead(row, false));
+          KINDS.forEach(kind => { left[kind] = []; });
         }
-        if (was.tasks.length) await askTasks('zone:updates-unread', { tasks: was.tasks });
+        if (was.tasks.length) {
+          const back = await askTasks('zone:updates-unread', { tasks: was.tasks });
+          left.tasks = was.tasks.filter(id => !back.includes(id));
+        }
+        undo = KINDS.some(kind => left[kind].length) || left.tasks.length ? left : null;
       } else {
         const unread = rows(true).filter(row => KINDS.includes(row.dataset.kind));
         const read = { tasks: [] };

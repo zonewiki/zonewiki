@@ -220,8 +220,7 @@ document.addEventListener('keydown', async e => {
       } else if (!task.closed_at) {
         app.tickTask(task.id);
       } else {
-        app.updateTask(task.id, { completed: false });
-        app.showUndo('Task reopened', () => app.completeTasks([task.id], true));
+        app.reopenTask(task.id);
       }
     }
   } else if (['ArrowRight', 'l', 'ArrowLeft', 'h'].includes(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey &&

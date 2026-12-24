@@ -42,17 +42,31 @@ function shownIds() {
 // (TasksCore.orderMoves), so it places them in the order it has by then, a
 // task not yet placed where it is shown, and a list that is stale here
 // (someone ranked meanwhile) doesn't put its old order back.
+// Not saved, the order goes back to the one before (putBack): of several
+// moves on their way, the one before the first of them.
+let saving = 0;
+/** @type {Map<string, number|null|undefined>} */
+let saved = new Map();   // task id → its sort_order then
+const placed = () => [...st.tasks, ...st.ticked.values()];
+function putBack() {
+  for (const t of placed()) if (saved.has(t.id)) t.sort_order = saved.get(t.id);
+  if (app.ownsOrder) {
+    app.setOwnOrder([...saved].filter(([, at]) => at != null).sort((a, b) => a[1] - b[1]).map(([id]) => id));
+  }
+  app.render();
+}
 function placeShown(shown, moved) {
   const old = manualOrderIds();
   const order = placeInOrder(old, shown, moved);
   if (order.join() === old.join()) return;
   const at = new Map(order.map((id, i) => [id, i]));
-  for (const t of [...st.tasks, ...st.ticked.values()]) if (at.has(t.id)) t.sort_order = at.get(t.id);
+  if (!saving++) saved = new Map(placed().map(t => [t.id, t.sort_order]));
+  for (const t of placed()) if (at.has(t.id)) t.sort_order = at.get(t.id);
   // The server hears of the open tasks: not of one ticked off and closed,
   // which is in no order of its.
   const open = new Set(st.tasks.filter(t => !t.closed_at).map(t => t.id));
   const live = order.filter(id => open.has(id));
-  app.postReorder({ order: live, moves: TasksCore.orderMoves(live, moved) });
+  app.postReorder({ order: live, moves: TasksCore.orderMoves(live, moved) }, putBack).finally(() => { saving--; });
   app.render();
 }
 

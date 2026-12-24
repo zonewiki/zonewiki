@@ -404,6 +404,7 @@ commentList.addEventListener('click', async e => {
         const mine = app.opening();
         return app.updateTask(taskId, { comments: before }).then(t => {
           if (t && mine && app.opening() === mine && st.commentsTaskId === taskId) renderComments(t);
+          return t;
         });
       });
     });

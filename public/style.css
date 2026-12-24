@@ -3927,6 +3927,8 @@ main > .sheet > h2.changes-day {
   left: calc(50% + var(--nav-w) / 2); right: auto; transform: translateX(-50%);
   overflow-wrap: anywhere;   /* a very long word stays in the window, and Undo beside it */
 }
+/* Two at once (why an undo was refused, and the undo again): the earlier one above. */
+.task-undo-toast:has(+ .task-undo-toast) { margin-bottom: 4rem; }
 .task-undo-btn {
   flex: none;
   font-size: var(--text-xs); padding: .2rem .6rem; font-weight: 600;

@@ -1250,8 +1250,9 @@ A toast shown while a modal dialog is open goes into the dialog (`placeToast`), 
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,
 from its toast's Undo or Ctrl+Z.
-An action that saves first and arms its undo when the server answers (bulk start with **0**–**7**, Done/Reopen on a selection, bulk tags, Won't do on a selection, Move deadline, deleting a comment, importance) drops the previous undo as it starts saving (`dismissUndo`),
+An action arms its undo when the server has answered that it is saved, so one refused says why and nothing else (`withUndo`, for an action that is one write), and drops the previous undo as it starts saving (`dismissUndo`),
 so a quick Ctrl+Z in between does nothing instead of undoing the action before.
+An undo that is refused, or gets no answer, says why and is offered again, unless another action's is by then (`triggerUndo`; not a checkbox in a task's notes without an answer: a second toggle might take back the first); a chip's, and Undo on Updates, likewise.
 An undo leaves no trace in the task's history (History).
 
 ### The task's ⋯ menu
@@ -1324,7 +1325,7 @@ Ticking it works as on a page: `POST /api/tasks/<id>/toggle-check` with `{ idx }
 `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->`,
 shown as a date chip that names who ticked unless it was the reader (Task list checkboxes in `docs/spec/editor.md`);
 unticking takes the date out.
-An undo toast follows ("Checked “…” · Undo", undo is a second toggle); the toggles are chained (`toggleNoteCheck`), so an undo never overtakes the toggle it reverts.
+An undo toast follows ("Checked “…” · Undo", undo is a second toggle) once it is saved; the toggles are chained (`toggleNoteCheck`), so an undo never overtakes the toggle it reverts.
 Each toggle is a change of the description like any other (a commit).
 The task's own checkbox is `.task-checkbox input`, and a page's own checklist next to a task list is the page's (`js/page.js` leaves the task app's boxes alone), so they never mix.
 

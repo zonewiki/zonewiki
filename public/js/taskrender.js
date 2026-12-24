@@ -436,14 +436,12 @@ function wireListHandlers(was) {
     cb.addEventListener('change', e => {
       const id = e.target.dataset.id;
       const completed = e.target.checked;
-      const task = st.tasks.find(t => t.id === id);
       if (completed) {
         app.tickTask(id).then(ticked => { if (!ticked) e.target.checked = false; });
       } else if (st.ticked.has(id)) {
         app.untickTask(id);
       } else {
-        app.updateTask(id, { completed: false });
-        if (task) app.showUndo('Task reopened', () => app.completeTasks([id], true));
+        app.reopenTask(id).then(open => { if (!open) e.target.checked = true; });
       }
     });
   });

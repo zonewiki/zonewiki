@@ -586,11 +586,14 @@ function runSelectionAction(action) {
 
 // Fields of several tasks in one request (each task its own; batch-update),
 // then the tasks reloads; a task that goes to another space is asked first,
-// each its own question (askedWrite). False if the server refused, or a
-// question wasn't said yes to.
+// each its own question (askedWrite). False if the server refused or didn't
+// answer, or a question wasn't said yes to.
 async function batchUpdate(changes) {
-  const res = await askedWrite(yes => sendJson('/api/tasks/batch-update',
-    { tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }), app.confirmMove);
+  let res;
+  try {
+    res = await askedWrite(yes => sendJson('/api/tasks/batch-update',
+      { tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }), app.confirmMove);
+  } catch (_) { showNotice('Not saved: no answer from Zonewiki'); return false; }
   if (!res) return false;
   if (!res.ok) { await noticeFromResponse(res, 'Update rejected'); return false; }
   await app.afterBatchWrite();
@@ -684,11 +687,13 @@ async function completeMany(ids) {
     const keptIds = new Set(kept.map(([id]) => id));
     const others = ids.filter(id => !keptIds.has(id));
     const answers = await Promise.all(kept.map(([id, before]) => putTask(id, before).catch(() => null)));
-    if (others.length && !await app.completeTasks(others, !completing)) { await app.afterBatchWrite(); return; }
+    const again = () => app.afterBatchWrite().catch(() => {});   // as they are now; signed out, that can't be read
+    if (others.length && !await app.completeTasks(others, !completing)) { await again(); return false; }
     const refused = answers.findIndex(res => !res?.ok);
     if (refused !== -1 && answers[refused]) await noticeFromResponse(answers[refused], 'Undo failed');
     else if (refused !== -1) showNotice('Undo failed: no answer from Zonewiki');
-    if (!others.length) await app.afterBatchWrite();
+    if (!others.length) await again();
+    return refused === -1;
   });
 }
 

@@ -122,6 +122,7 @@ const { st } = app;
 let undoTimer = null;
 /** @type {HTMLElement|null} */
 let undoToastEl = null;
+let undoMsg = '';
 
 function dismissUndo() {
   if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
@@ -136,16 +137,30 @@ function dismissUndo() {
 function showUndo(msg, undoFn) {
   dismissUndo();
   st.pendingUndo = undoFn;
+  undoMsg = msg;
   undoToastEl = toast(msg, triggerUndo);
   placeToast(undoToastEl);
   undoTimer = setTimeout(dismissUndo, 6000);
 }
 
-function triggerUndo() {
-  if (!st.pendingUndo) return;
-  const fn = st.pendingUndo;
+// An action that is one write: `write` answers what it came to, and only
+// what went through (true, a task) is said as done, with its undo.
+/** @template T @param {string} msg @param {() => Promise<T>} write @param {() => unknown} undoFn */
+async function withUndo(msg, write, undoFn) {
   dismissUndo();
-  fn();
+  const done = await write();
+  if (done) showUndo(msg, undoFn);
+  return done;
+}
+
+// An undo that answers false or null didn't happen, and has said why: it is
+// offered again, unless another action's is by now.
+async function triggerUndo() {
+  const fn = st.pendingUndo, msg = undoMsg;
+  if (!fn) return;
+  dismissUndo();
+  const done = await fn();
+  if ((done === false || done === null) && !st.pendingUndo) showUndo(msg, fn);
 }
 
 // ── API ────────────────────────────────────────────────────────────────────
@@ -468,6 +483,7 @@ async function setSeen(ids, on) {
   const answers = await Promise.all(ids.map(id => putTask(id, { seen: on }).catch(() => null)));
   const refused = answers.find(res => res && !res.ok);
   if (refused) await noticeFromResponse(refused, on ? 'Could not mark as read' : 'Could not mark as unread');
+  else if (answers.includes(null)) showNotice(NO_ANSWER);
   const seen = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
   for (const t of seen) {
     const i = t ? st.tasks.findIndex(o => o.id === t.id) : -1;
@@ -611,8 +627,8 @@ function offerUndoLeave(msg, restores) {
     for (const [id, fields] of restores) {
       // Back to another space is a move there: asked first (askedWrite).
       const res = await askedWrite(yes => putTask(id, yes[''] ? { ...fields, confirm: yes[''] } : fields), app.confirmMove);
-      if (!res) break;
-      if (!res.ok) { await noticeFromResponse(res, 'Undo failed'); break; }
+      if (!res) return false;
+      if (!res.ok) { await noticeFromResponse(res, 'Undo failed'); return false; }
     }
     await fetchTasks();
     refreshDueBadge();
@@ -767,16 +783,19 @@ const oldHistory = id => st.tasks.find(t => t.id === id)?.history || [];
 
 /** @param {string} id */
 function markWontDo(id) {
-  const history = oldHistory(id), done = updateTask(id, { wont_do: true });
-  showUndo("Marked won't do", () => updateTask(id, { wont_do: false, history }));
-  return done;
+  const history = oldHistory(id);
+  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), () => updateTask(id, { wont_do: false, history }));
 }
+
+// A closed task open again. (Its undo is logged: Undo leaves no trace in
+// docs/spec/tasks.md.)
+/** @param {string} id */
+const reopenTask = id => withUndo('Task reopened', () => updateTask(id, { completed: false }), () => completeTasks([id], true));
 
 /** @param {string} id */
 function skipOccurrence(id) {
   const history = oldHistory(id);
-  updateTask(id, { skip: true });
-  showUndo('Occurrence skipped', () => updateTask(id, { wont_do: false, history }));
+  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), () => updateTask(id, { wont_do: false, history }));
 }
 
 // One task's start date (null: none), with an undo; a day past its deadline
@@ -789,11 +808,8 @@ async function setStart(id, startDate) {
   const prev = task?.start_date ?? null;
   const recurrence = task?.recurrence ?? null;
   const history = oldHistory(id);
-  dismissUndo();
-  if (!await updateTask(id, { start_date: startDate })) return false;
-  const msg = startDate ? `Starts ${formatDate(startDate)}` : 'Start date cleared';
-  showUndo(msg, () => updateTask(id, { start_date: prev, recurrence, history }));
-  return true;
+  return !!await withUndo(startDate ? `Starts ${formatDate(startDate)}` : 'Start date cleared',
+    () => updateTask(id, { start_date: startDate }), () => updateTask(id, { start_date: prev, recurrence, history }));
 }
 
 // Close the open tasks among `ids` undone (won't do), in one change with
@@ -803,10 +819,8 @@ async function wontDoMany(ids) {
   const open = ids.filter(id => { const t = st.tasks.find(tk => tk.id === id); return t && !t.closed_at; });
   if (open.length === 1) return markWontDo(open[0]);
   if (!open.length) return;
-  dismissUndo();
-  if (!await completeTasks(open, true, true)) return;
-  showUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, false));
+  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, true), () => completeTasks(open, false));
 }
 
-return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

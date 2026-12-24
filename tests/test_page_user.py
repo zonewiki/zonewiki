@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node
 WHY = "Not saved: you’re no longer signed in as alice in this browser."
 
 # The page of alice; `said` is every toast's text, `sent` every request but a
-# GET, answered by `reply` (a GET with the server's tasks).
+# GET, answered by `reply` (a GET by `read`, with the server's tasks).
 PAGE = """
 const said = [], sent = [], els = {};
 const element = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
@@ -33,15 +33,17 @@ globalThis.location = new URL('http://localhost/tasks');
 globalThis.navigator ??= { platform: '' };
 globalThis.confirm = () => true;
 globalThis.setTimeout = () => 0;
-let reply = () => new Response('', { status: 204 }), tasks = [], reads = 0;
+let reply = () => new Response('', { status: 204 }), tasks = [], read = () => Response.json(tasks);
 globalThis.fetch = async (path, opts = {}) => {
-  if (!opts.method) { reads++; return Response.json(tasks); }
+  if (!opts.method) return read();
   sent.push([opts.method, path, opts.headers['Zone-Page-User']]);
   const res = reply(path, opts);
   Object.defineProperty(res, 'url', { value: new URL(path, location.href).href });
   return res;
 };
 const refuse = () => new Response(WHY + '\\n', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const unanswered = () => { throw new TypeError('no network'); };
+const signIn = () => new Response('<!DOCTYPE html>', { headers: { 'Content-Type': 'text/html' } });   // a read's answer, signed out
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
 let out;
 """
@@ -72,15 +74,18 @@ TASK_STUBS = {
 }
 
 # The task app as far as its data goes: tasks a and b, shown to alice.
-TASK_APP = """
+TASK_DATA = """
 const { initTaskData } = await js('taskdata.js');
 const { initTaskMenu } = await js('taskmenu.js');
 let refreshed = 0;
 const app = { sfx: '', instanceId: 1, headless: false, el: element(), listEl: element(), appEl: element(), ownsOrder: false,
   st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], ticked: new Map(), selectedIds: new Set(), activeView: 'open' },
-  scopeQuery: () => '', inScope: () => true, own: t => t, render() {}, taskList: () => '',
+  scopeQuery: () => '', filterQuery: () => '', listHome: '', inScope: () => true, own: t => t, render() {}, taskList: () => '',
   refreshOtherInstances() {}, setOwnOrder() {}, syncClosedLink() {}, confirmMove: async () => true };
 Object.assign(app, initTaskData(app), initTaskMenu(app));
+"""
+# The same, whose reads are only counted.
+TASK_APP = TASK_DATA + """
 app.fetchTasks = app.refresh = app.afterBatchWrite = async () => { refreshed++; };
 """
 
@@ -147,16 +152,115 @@ def test_a_refused_mark_all_read_is_said_once(tmp_path):
     assert ids == [] and words == [WHY]
 
 
-@pytest.mark.parametrize("answer, words", [
-    ("refuse", [WHY]), ("() => { throw new TypeError('no network'); }", ["Order not saved: no answer from Zonewiki"]),
-    ("() => new Response(null, { status: 204 })", [])])
-def test_an_order_not_saved_goes_back_and_says_why(tmp_path, answer, words):
-    said, refreshed = page_user_run(tmp_path, TASK_APP + f"""
-        reply = {answer};
-        await app.postReorder({{ order: ['b', 'a'], moves: [{{ id: 'b', after: null, before: 'a' }}] }});
-        out = [said, refreshed];""", TASK_STUBS)
+# The rank of the task c up twice, by quick keys: the second move is made before
+# the first one's answer. My tasks (`own`) keeps an order of its own beside it.
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("answer, read, words", [
+    ("refuse", "signIn", [WHY] * 2), ("refuse", "unanswered", [WHY] * 2),
+    ("unanswered", "unanswered", ["Order not saved: no answer from Zonewiki"] * 2),
+    ("() => new Response(null, { status: 204 })", "signIn", [])])
+def test_an_order_not_saved_goes_back_where_nothing_can_be_read(tmp_path, own, answer, read, words):
+    said, moved, after, owned = page_user_run(tmp_path, TASK_DATA + f"""
+        const {{ initTaskOrder }} = await js('taskorder.js');
+        const {{ default: TasksCore }} = await import('./public/tasks-core.js');
+        app.st.tasks = ['a', 'b', 'c', 'new'].map((id, i) => ({{ id, title: id, sort_order: id === 'new' ? null : i }}));
+        app.st.selectedIds.add('c');
+        const own = [], drawn = [];
+        const order = () => app.st.tasks.map(t => [t.id, t.sort_order]);
+        Object.assign(app, initTaskOrder(app), {{ ownsOrder: {json.dumps(own)}, openOrder: TasksCore.byOpenOrder,
+          setOwnOrder: ids => own.push(ids.join()), render: () => drawn.push(order()) }});
+        reply = {answer}; read = {read};
+        app.orderKeyMove('up', ['new', 'a', 'b', 'c']);
+        app.orderKeyMove('up', ['new', 'a', 'c', 'b']);
+        const moved = order();
+        await settle();
+        out = [said, moved, drawn.at(-1), own];""", TASK_STUBS)
     assert said == words
-    assert refreshed == (1 if words else 0)
+    assert moved == [["a", 2], ["b", 3], ["c", 1], ["new", 0]]
+    assert after == ([["a", 0], ["b", 1], ["c", 2], ["new", None]] if words else moved)
+    assert owned[-1:] == ([] if not own else ["a,b,c" if words else "new,c,a,b"])
+
+
+# What offers an Undo as one write of a task has gone through.
+SINGLES = [("app.markWontDo('a')", "Marked won't do"), ("app.skipOccurrence('a')", "Occurrence skipped"),
+           ("app.reopenTask('a')", "Task reopened"), ("app.setStart('a', null)", "Start date cleared")]
+
+
+@pytest.mark.parametrize("act, done", SINGLES)
+def test_undo_is_offered_once_the_write_is_answered_well(tmp_path, act, done):
+    out = page_user_run(tmp_path, TASK_APP + f"""
+        const act = async answer => {{
+          app.showUndo('An older one', () => {{}});
+          said.length = 0;
+          reply = answer;
+          const doing = {act};
+          const early = !!app.st.pendingUndo;
+          const went = !!await doing;
+          return [went, early, !!app.st.pendingUndo, said.splice(0)];
+        }};
+        out = [await act(refuse), await act(unanswered), await act(() => Response.json({{ id: 'a', title: 'A' }}))];""", TASK_STUBS)
+    refused, lost, well = out
+    assert refused == [False, False, False, [WHY]]
+    assert lost == [False, False, False, ["Not saved: no answer from Zonewiki"]]
+    assert well[:3] == [True, False, True] and done in well[3]
+
+
+# An Undo refused or not answered, of one task and of a batch: the reason is
+# said, and the same Undo offered again, until it goes through.
+@pytest.mark.parametrize("act, done, answer", [
+    ("app.markWontDo('a')", "Marked won't do", "() => Response.json({ id: 'a', title: 'A' })"),
+    ("app.setImportance(['a', 'b'], 'high')", "2 tasks of high importance", "() => new Response(null, { status: 204 })"),
+    ("app.completeMany(['a', 'b'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
+    ("app.completeMany(['a', 'k'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
+    ("app.completeMany(['k'])", "1 tasks completed", "() => new Response(null, { status: 204 })")])
+def test_a_refused_undo_is_offered_again(tmp_path, act, done, answer):
+    refused, lost, well, newer = page_user_run(tmp_path, TASK_DATA + f"""
+        const {{ initTaskSelect }} = await js('taskselect.js');
+        Object.assign(app, initTaskSelect(app));
+        app.holdTicked = app.holdClosed = app.updateSelectionClasses = () => {{}};
+        app.st.tasks.push({{ id: 'k', title: 'K', keep: true }});
+        const well = {answer};
+        tasks = app.st.tasks.map(t => ({{ ...t }}));
+        read = () => reply === well ? Response.json(tasks) : signIn();   // not signed in: no tasks to read either
+        reply = well;
+        await {act};
+        const undo = async (answer, meanwhile = () => {{}}) => {{
+          said.length = 0;
+          reply = answer;
+          app.triggerUndo();
+          meanwhile();
+          await settle();
+          return [said.splice(0), !!app.st.pendingUndo];
+        }};
+        out = [await undo(refuse), await undo(unanswered), await undo(well)];
+        await {act};
+        out.push(await undo(refuse, () => app.showUndo('A newer one', () => {{}})));""", TASK_STUBS)
+    assert refused == [[WHY, done, "Undo"], True]
+    assert lost[0][1:] == [done, "Undo"] and "no answer from Zonewiki" in lost[0][0] and lost[1]
+    assert well == [[], False]
+    assert newer[0] == ["A newer one", "Undo", WHY]   # one undo at a time: the latest action's stays
+
+
+# Signed out in a closed wiki: the write's answer is a 401 with the reason,
+# the reads get the sign-in page.
+@pytest.mark.parametrize("act", ["app.completeTasks(['a', 'b'], true)", "app.setImportance(['a', 'b'], 'high')"])
+def test_a_batch_signed_out_says_so_and_offers_no_undo(tmp_path, act):
+    went, undo, words = page_user_run(tmp_path, TASK_DATA + f"""
+        const {{ initTaskSelect }} = await js('taskselect.js');
+        Object.assign(app, initTaskSelect(app));
+        reply = () => new Response(WHY, {{ status: 401, headers: {{ 'Content-Type': 'text/plain; charset=utf-8' }} }});
+        read = signIn;
+        out = [!!await {act}, !!app.st.pendingUndo, said];""", TASK_STUBS)
+    assert [went, undo, words] == [False, False, [WHY]]
+
+
+def test_a_batch_without_an_answer_says_so(tmp_path):
+    assert page_user_run(tmp_path, TASK_APP + """
+        const { initTaskSelect } = await js('taskselect.js');
+        Object.assign(app, initTaskSelect(app));
+        reply = unanswered;
+        out = [await app.setImportance(['a', 'b'], 'high'), said];""", TASK_STUBS) == [
+            False, ["Not saved: no answer from Zonewiki"]]
 
 
 def test_a_list_not_made_says_why_and_keeps_its_name(tmp_path):

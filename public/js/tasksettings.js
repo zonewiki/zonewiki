@@ -430,6 +430,7 @@ export function initTaskSettings(app) {
         app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}.`, async () => {
           const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids });
           if (gone.ok) reload(); else showNotice(await whyNot(gone, 'The import couldn\u2019t be undone.'));
+          return gone.ok;
         });
         return;
       }

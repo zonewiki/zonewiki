@@ -320,8 +320,10 @@ async function planOnDay(id, day) {
 // saves the notes with the date it was ticked (POST …/toggle-check, the
 // Nth box as render_notes numbers them), with an undo toast; undo is a
 // second toggle. Toggles are chained, so an undo never overtakes the one
-// it reverts.
-let noteCheckQueue = Promise.resolve();
+// it reverts. True once saved, false where it was refused, undefined where
+// that isn't known: a second toggle might then take back the first.
+/** @type {Promise<boolean|undefined>} */
+let noteCheckQueue = Promise.resolve(undefined);
 function toggleNoteCheck(id, idx) {
   noteCheckQueue = noteCheckQueue.then(async () => {
     const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { idx }).catch(() => null);
@@ -329,7 +331,7 @@ function toggleNoteCheck(id, idx) {
       const failed = 'Could not save the checkbox';
       showNotice(res ? await whyNot(res, failed) : failed);
       render();
-      return;
+      return res && res.status < 500 ? false : undefined;
     }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
@@ -337,6 +339,7 @@ function toggleNoteCheck(id, idx) {
     if (i !== -1) st.tasks[i] = own(updated);
     render();
     refreshOtherInstances(instanceId);
+    return true;
   });
   return noteCheckQueue;
 }
@@ -346,10 +349,10 @@ listEl.addEventListener('change', e => {
   if (!item) return;
   const id = item.dataset.id;
   const idx = [...item.querySelectorAll('.task-desc .task-list-item-checkbox')].indexOf(cb);
-  toggleNoteCheck(id, idx);
   const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
   const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
-  showUndo(`${cb.checked ? 'Checked' : 'Unchecked'} “${label}”`, () => toggleNoteCheck(id, idx));
+  const toggle = () => toggleNoteCheck(id, idx);
+  app.withUndo(`${cb.checked ? 'Checked' : 'Unchecked'} “${label}”`, toggle, toggle);
 });
 
 // Touch: the first tap on a card selects it (and expands it),

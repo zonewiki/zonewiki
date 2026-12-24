@@ -252,15 +252,16 @@ document.addEventListener('change', async e => {
   const title = chip.querySelector('.task-ref-title')?.textContent || '';
   const label = title.length > 40 ? title.slice(0, 39) + '…' : title;
   chip = await rerenderTaskRef(chip, id);
-  showToast(`${done ? 'Done' : 'Reopened'} “${label}”`, async () => {
+  const takeBack = async () => {
     const undo = before?.keep
       ? { start_date: before.start_date, due_date: before.due_date, last_done: before.last_done,
           history: before.history }
       : { completed: !done, ...(before ? { history: before.history } : {}) };
     const r = await putTask(id, undo).catch(() => null);
     if (r?.ok) chip = await rerenderTaskRef(chip, id);
-    else showToast(r ? await whyNot(r, 'Could not undo') : 'Could not undo');
-  });
+    else showToast(r ? await whyNot(r, 'Could not undo') : 'Could not undo', takeBack);   // to be tried again
+  };
+  showToast(`${done ? 'Done' : 'Reopened'} “${label}”`, takeBack);
 });
 
 // ── Sortable tables ───────────────────────────────────────────────────────────
