@@ -2890,6 +2890,7 @@ class TestVersion:
         # Its main space's folder is the repository; none at the wiki's top.
         main = made / layout.MAIN
         assert f"made the main space's store at {main} for the new wiki" in r.stderr, r.stderr
+        assert "found a git repository" not in r.stderr, r.stderr
         assert (main / "index.md").exists()
         assert (main / ".git").is_dir() and not (made / ".git").exists()
         assert re.search(rf"^Open http://localhost:\d+ in a browser\. The wiki is {re.escape(str(made))}$", r.stdout, re.M)

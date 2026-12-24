@@ -439,6 +439,9 @@ func (st *Store) initMakeMain(main string) error {
 	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); err != nil {
 		return fmt.Errorf("main/ can't be put on .zone/%s (%v): mend that, remove %s/.git, and start again with --init", ReposListName, err, main)
 	}
+	if st.Cfg.Caps.History {
+		st.repoOf(mainStore).noteSetUp()
+	}
 	return st.landStep(stepInitMade, Landing{})
 }
 

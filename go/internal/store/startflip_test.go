@@ -86,6 +86,56 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 	}
 }
 
+// The start that makes main's repository (a new wiki's, or --init's on a
+// folder of files) doesn't say it found one there; the next start does,
+// and both give it Zonewiki's committer.
+func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for name, entries := range map[string][]string{"new": nil, "init": {"main/notes.md"}} {
+		st, err := startFolderStore(t, "", entries...)
+		if name == "init" {
+			st.Cfg.Init = true
+			if err = st.InitFolder(initFolderAsk(new(string))); err == nil {
+				err = st.TakeFolder(st.Cfg)
+			}
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		start := func(st *Store) string {
+			return finishStderr(t, func() {
+				if err := st.StartFolder(st.Settings()); err != nil {
+					t.Errorf("%s: %v", name, err)
+				}
+				if err := st.GitSetup(); err != nil {
+					t.Errorf("%s: %v", name, err)
+				}
+			})
+		}
+		if log := start(st); strings.Contains(log, "found a git repository") {
+			t.Errorf("%s: the start that made main/ says it found it:\n%s", name, log)
+		}
+		main := filepath.Join(st.Cfg.Data, "main")
+		if out, err := exec.Command("git", "-C", main, "config", "--local", "user.name").Output(); err != nil || len(out) == 0 {
+			t.Errorf("%s: main/ has no committer (%v)", name, err)
+		}
+		next, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { settleStore(next) })
+		next.Cfg.Caps.History = true
+		if err := next.TakeFolder(next.Cfg); err != nil {
+			t.Fatal(err)
+		}
+		if log := start(next); strings.Count(log, "found a git repository in "+main+":") != 1 {
+			t.Errorf("%s: the next start doesn't say once that it found main/:\n%s", name, log)
+		}
+	}
+}
+
 // startFolderStore: a store of its own on a folder holding the space dev
 // listed in its file, the format file saying format where it isn't ""
 // and the entries (wiki rels: one ending in .git or / a folder, else a

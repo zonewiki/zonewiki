@@ -110,9 +110,10 @@ func (st *Store) WikiRel(path string) (string, bool) {
 }
 
 // GitSetup sets up each of the wiki's repositories (allRepos; one, its
-// folder, for a wiki kept whole) to keep its history on (foundSetUp),
-// then says that the git-remote setting is ignored (sayRemoteIgnored), or
-// that there is no git to keep a history with. It makes none: a space's
+// folder, for a wiki kept whole) to keep its history on (foundSetUp; one
+// this start made isn't said to be found: tendSetUp), then says that the
+// git-remote setting is ignored (sayRemoteIgnored), or that there is no
+// git to keep a history with. It makes none: a space's
 // is made by MakeSpaceRepo, and a store without its repository is refused
 // (unopenableInPlace). The error, the first repository's: its .git is
 // there but can't be read (history.HasGitDir), or it has none and its
@@ -129,6 +130,8 @@ func (st *Store) GitSetup() error {
 	for _, r := range rs {
 		if there, err := history.HasGitDir(r.dir()); err != nil {
 			return err
+		} else if there && r.isSetUp(r.dir()) {
+			r.tendSetUp() // made by this start, which said so
 		} else if there {
 			r.foundSetUp()
 		} else if err := st.unopenableInPlace(r.key, r.dir()); err != nil {
@@ -141,13 +144,18 @@ func (st *Store) GitSetup() error {
 
 // foundSetUp: the repository found in its folder set up to keep the
 // wiki's history on (GitSetup at the start, a later scan where a store
-// became openable: scanStores): said in the log, noted (noteSetUp), its
-// stale index lock removed, a damaged index built anew (MendIndex), and
-// Zonewiki's committer given where it has none (a name the host's config
-// gives counts as one: the committer's then; each commit names its author
-// itself, commitAuthor). No hooks: git runs with none (RunGit).
+// became openable: scanStores): said in the log, then tended (tendSetUp).
 func (r *repo) foundSetUp() {
 	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
+	r.tendSetUp()
+}
+
+// tendSetUp: the repository noted (noteSetUp), its stale index lock
+// removed, a damaged index built anew (MendIndex), and Zonewiki's
+// committer given where it has none (a name the host's config gives
+// counts as one: the committer's then; each commit names its author
+// itself, commitAuthor). No hooks: git runs with none (RunGit).
+func (r *repo) tendSetUp() {
 	r.noteSetUp()
 	// A rescan removes a lock by the start's rule (older than a minute): no
 	// git of Zonewiki's runs longer (GitTimeout), and it wrote nothing here yet.
@@ -208,7 +216,8 @@ func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
-// found it), which isSetUp reads.
+// found it, or it was made: makeStore, newWikiMain, initMakeMain), which
+// isSetUp reads.
 func (r *repo) noteSetUp() {
 	r.setUp.Lock()
 	defer r.setUp.Unlock()

@@ -204,6 +204,9 @@ func (st *Store) newWikiMain() error {
 	if err != nil {
 		return fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
 	}
+	if st.Cfg.Caps.History {
+		st.repoOf(mainStore).noteSetUp()
+	}
 	oplog.Logf("made the main space's store at %s for the new wiki", filepath.Join(st.Cfg.Data, string(mainStore)))
 	return nil
 }
