@@ -1001,7 +1001,7 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `index/` — search's files: `pages.idx` and `sections.idx` (the BM25 indexes of the shared pages), `tasks-pages.idx` and `tasks-sections.idx` (those of the shared tasks and the pages that refer to one, which no visitor's search reads), `spaces/<group>/` (the same for each group's pages and its lists' tasks, read by its members' searches alone), `tasks/<hash>.gob` (each closed tasks' archive's search docs) and `embeddings.json` (the semantic search cache) (`docs/spec/search.md`)
 - `queries.jsonl` — the query log, only with `query-log = yes`
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
-- `booted` — the mark that a start has checked every space's history in this boot of the machine: the boot's id, the wiki folder's device and inode, and the spaces to check again all the same (0600; A history a power cut broke, below); without it the next start checks them all
+- `booted` — the mark that a start has checked every space's history in this boot of the machine: the boot's id, the wiki folder's device and inode, and the spaces found whole (0600; A history a power cut broke, below); without it the next start checks them all
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
 - `spaces-move.json` — the journal Zonewiki 0.8 kept of a move into `spaces/` it began; a start that finds it is refused, sent to 0.8, which finishes the move (`cutOffMove`, The move into spaces/, below)
 - `format`, the format file (The data format, below); `format-stage/`, `format-journal.json` — the stage and the journal of a change to format 4 that Zonewiki 0.9 began and didn't finish: this one refuses the folder (A wiki from before format 4, below)
@@ -1705,11 +1705,14 @@ The first start after the machine was booted checks each space's history before 
 - The old locks go first (above), then `Repo.MendHistory` (`go/internal/gitrepo/mendhistory.go`) looks: a whole history stays as it is, a broken one goes back to its newest whole commit by the saved note, and one that can't be told is left as it is. The log says which, and what helps.
   The files aren't changed: what the commits given up had shows as uncommitted.
 - A damaged or missing index is mended after it (below), from the branch as it then is.
-- **The mark** `.zone/booted`, `{"boot":"<id>","folder":"<device>:<inode>","again":["<space's folder>",…]}`, is written once all were looked at. A restart in the same boot loses nothing, so it reads the mark and runs no git for this, but for the spaces in `again`: those that couldn't be told, ran out of time, have a saved note that can't be read, or couldn't be opened.
+- **The mark** `.zone/booted`, `{"boot":"<id>","folder":"<device>:<inode>","whole":{"<space's folder>":"<device>:<inode>",…}}`, names the spaces found whole, each with its `.git`'s device and inode. A restart in the same boot loses nothing, so it looks at each `.git` once and runs no git for this, but for a space the mark doesn't name, or names with another `.git`.
+  Not named, so checked at each start until it is whole: one that couldn't be told, ran out of time, has a saved note that can't be read, or whose repair left something undone (the index not built anew, the branch not known to be on disk, a commit-graph that can't be removed). Nor is one that couldn't be opened, one not listed at that start, or one made since: each is checked at the first start that finds it.
   A mark that is missing, can't be read or isn't understood, or that names another boot or folder, has every space checked. So has a system where the boot's id can't be read (neither Linux nor macOS), at each start.
-- A space that comes back while Zonewiki runs (a disk mounted again) takes the mark away: the next start checks all.
-  One away and back while Zonewiki was stopped, without a reboot, isn't noticed unless a start in between found it gone.
-- Where the start refuses the folder for one of its repositories (a bare one, another user's), nothing is repaired or marked before.
+- The log says before the first check that it runs, and of how many spaces. The whole has no limit: many spaces whose git hangs take a minute for each eight.
+- A space that comes back while Zonewiki runs (a disk mounted again) is taken out of the mark: the next start checks it.
+  One away and back while Zonewiki was stopped, without a reboot and as the same device, isn't noticed unless a start in between found it gone.
+- Where the start refuses the folder for one of its repositories (a bare one, another user's, one git gives no answer about), it does so before this, and nothing is repaired or marked (`storesCheck` in `go/internal/wiki/startup.go`, the one place that asks).
+  A start refused after it, over the format or the users (`StartKind`), has repaired what was broken and written the mark: both hold for the next one.
 - Without the folder's lock (a file system without locks), or without git, nothing is checked, repaired or marked; the log says the first. A command never does any of it.
 - Where `HEAD` names a branch without a commit though the repository has commits (a branch deleted by hand), the log says so and nothing is changed.
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,7 +48,8 @@ func newMendStart(t *testing.T) *mendStart {
 	t.Cleanup(func() { _ = m.folderLock.Close() })
 	// hang-dev beside it: a git fsck in dev hangs.
 	script := "#!/bin/sh\necho \"${PWD##*/} $*\" >>" + m.bin + "/asked\n" +
-		"case \"$*\" in *fsck*) [ -e " + m.bin + "/hang-${PWD##*/} ] && exec sleep 100;; esac\nexec " + real + " \"$@\"\n"
+		"case \"$*\" in *fsck*) [ -e " + m.bin + "/hang-${PWD##*/} ] && exec sleep 100;;\n" +
+		"*read-tree*) [ -e " + m.bin + "/noindex ] && exit 1;;\n*user.name*) cp '" + m.StatePath(bootedName) + "' " + m.bin + "/at-setup;; esac 2>/dev/null\nexec " + real + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(m.bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,8 @@ func (m *mendStart) write(path, text string) {
 	}
 }
 
-// mend: the check of a start, its log, and the stores it ran a git in.
+// mend: the check of a start, its log but for the line that it runs, and
+// the stores it ran a git in.
 func (m *mendStart) mend(limit time.Duration) (log, asked string) {
 	m.t.Helper()
 	_ = os.Remove(filepath.Join(m.bin, "asked"))
@@ -76,11 +79,14 @@ func (m *mendStart) mend(limit time.Duration) (log, asked string) {
 		in = append(in, strings.Fields(line)[0])
 	}
 	slices.Sort(in)
+	if first, rest, _ := strings.Cut(log, "\n"); strings.Contains(first, "checking the histories ") {
+		log = rest
+	}
 	return log, strings.Join(slices.Compact(in), " ")
 }
 
-// again: the stores the mark names, "none" without one.
-func (m *mendStart) again() string {
+// whole: the stores the mark names, "none" without one.
+func (m *mendStart) whole() string {
 	m.t.Helper()
 	b, err := os.ReadFile(m.StatePath(bootedName))
 	if err != nil {
@@ -90,7 +96,14 @@ func (m *mendStart) again() string {
 	if err := json.Unmarshal(b, &was); err != nil {
 		m.t.Fatal(err)
 	}
-	return fmt.Sprint(was.Again)
+	return fmt.Sprint(slices.Sorted(maps.Keys(was.Whole)))
+}
+
+// cutText: the text of the store's last commit torn, its commit whole.
+func (m *mendStart) cutText(key string) {
+	m.t.Helper()
+	id := firstWriteGit(m.t, m.Store, key, "rev-parse", "HEAD:p.md")
+	m.write(m.path(key, "objects/"+id[:2]+"/"+id[2:]), "")
 }
 
 // cut: the store's last commit torn, as a power cut leaves it.
@@ -105,35 +118,95 @@ func (m *mendStart) head(key string) string {
 }
 
 // The histories are checked once a boot: another start then runs no git,
-// and any mark but one of this boot and folder has every store checked.
+// and any mark but one of this boot and folder has every store checked, as
+// has a store it doesn't name, or names with another .git.
 func TestMendHistoriesOnceABoot(t *testing.T) {
 	m := newMendStart(t)
-	if log, asked := m.mend(time.Minute); asked != "dev plans" || log != "" || m.again() != "[]" {
-		t.Fatalf("no mark: asked %q, the mark names %s, log %q", asked, m.again(), log)
+	first := finishStderr(t, func() { m.mendHistories(time.Minute) })
+	if strings.Count(first, "\n") != 1 || !strings.Contains(first, "(spaces: 2)") || m.whole() != "[dev plans]" {
+		t.Fatalf("no mark: the mark names %s, log %q", m.whole(), first)
 	}
-	now, err := bootedNow(m.Cfg.Data)
-	if err != nil {
-		t.Fatal(err)
+	if st, err := os.Stat(m.StatePath(bootedName)); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("the mark, which names private spaces: %v, %v", st, err)
 	}
-	mark := func(b booted) string { j, _ := json.Marshal(b); return string(j) }
-	none, dev := []storage.StoreKey{}, []storage.StoreKey{"dev"}
-	whole := mark(booted{now.Boot, now.Folder, none})
+	again := finishStderr(t, func() { m.mendHistories(time.Minute) })
+	if again != "" {
+		t.Errorf("a second start says %q", again)
+	}
+	now := m.readBooted()
+	mark := func(boot, folder string, whole map[storage.StoreKey]string) string {
+		j, _ := json.Marshal(booted{boot, folder, whole})
+		return string(j)
+	}
+	whole := mark(now.Boot, now.Folder, now.Whole)
 	for _, c := range []struct{ name, text, asked string }{
 		{"this boot", whole, ""},
-		{"a store named", mark(booted{now.Boot, now.Folder, dev}), "dev"},
-		{"a store named that is gone", mark(booted{now.Boot, now.Folder, []storage.StoreKey{"gone"}}), ""},
-		{"another boot", mark(booted{"b", now.Folder, dev}), "dev plans"},
-		{"another folder", mark(booted{now.Boot, "1:2", dev}), "dev plans"},
+		{"a store not named", mark(now.Boot, now.Folder, map[storage.StoreKey]string{"plans": now.Whole["plans"]}), "dev"},
+		{"another .git", mark(now.Boot, now.Folder, map[storage.StoreKey]string{"dev": "1:2", "plans": now.Whole["plans"]}), "dev"},
+		{"a store that is gone", mark(now.Boot, now.Folder, map[storage.StoreKey]string{"dev": now.Whole["dev"], "gone": "1:2", "plans": now.Whole["plans"]}), ""},
+		{"none named", mark(now.Boot, now.Folder, nil), "dev plans"},
+		{"another boot", mark("b", now.Folder, now.Whole), "dev plans"},
+		{"another folder", mark(now.Boot, "1:2", now.Whole), "dev plans"},
+		{"an older mark", `{"boot":"` + now.Boot + `","folder":"` + now.Folder + `","again":[]}`, "dev plans"},
 		{"empty", "", "dev plans"},
 		{"half", whole[:len(whole)-2], "dev plans"},
 		{"zeros", strings.Repeat("\x00", len(whole)), "dev plans"},
-		{"no list", mark(booted{now.Boot, now.Folder, nil}), "dev plans"},
 		{"another shape", "[]", "dev plans"},
 	} {
 		m.write(m.StatePath(bootedName), c.text)
-		if log, asked := m.mend(time.Minute); asked != c.asked || log != "" || m.again() != "[]" {
-			t.Errorf("%s: asked %q, want %q; the mark names %s, log %q", c.name, asked, c.asked, m.again(), log)
+		if log, asked := m.mend(time.Minute); asked != c.asked || log != "" || m.whole() != "[dev plans]" {
+			t.Errorf("%s: asked %q, want %q; the mark names %s, log %q", c.name, asked, c.asked, m.whole(), log)
 		}
+	}
+}
+
+// A store not listed at one start is checked when it is listed again, in
+// the same boot; the mark doesn't keep its name meanwhile.
+func TestMendHistoriesChecksAStoreListedAgain(t *testing.T) {
+	m := newMendStart(t)
+	list := func(keys ...storage.StoreKey) {
+		m.repos.Lock()
+		defer m.repos.Unlock()
+		m.putKeysLocked(keys)
+	}
+	m.mend(time.Minute)
+	list("dev")
+	if _, asked := m.mend(time.Minute); asked != "" || m.whole() != "[dev]" {
+		t.Errorf("plans not listed: asked %q, the mark names %s", asked, m.whole())
+	}
+	m.cut("plans")
+	list("dev", "plans")
+	if _, asked := m.mend(time.Minute); asked != "plans" || m.whole() != "[dev plans]" || m.head("plans") != m.made["plans"][0] {
+		t.Errorf("listed again: asked %q, the mark names %s, plans at %s", asked, m.whole(), m.head("plans"))
+	}
+}
+
+// A store taken back whose index couldn't be built anew isn't named as
+// whole, and the next start builds it.
+func TestMendHistoriesLooksAgainForAnIndex(t *testing.T) {
+	m := newMendStart(t)
+	m.cutText("dev")
+	m.write(filepath.Join(m.bin, "noindex"), "")
+	log, _ := m.mend(time.Minute)
+	if !strings.Contains(log, "could not be built anew") || m.whole() != "[plans]" || m.head("dev") != m.made["dev"][0] {
+		t.Errorf("the mark names %s, dev at %s, log %q", m.whole(), m.head("dev"), log)
+	}
+	if err := os.Remove(filepath.Join(m.bin, "noindex")); err != nil {
+		t.Fatal(err)
+	}
+	if log, asked := m.mend(time.Minute); asked != "dev" || !strings.Contains(log, "built git's index") || m.whole() != "[dev plans]" {
+		t.Errorf("the next: asked %q, the mark names %s, log %q", asked, m.whole(), log)
+	}
+}
+
+// A mark that can't be written is said, and the start goes on.
+func TestMendHistoriesSaysAMarkNotWritten(t *testing.T) {
+	m := newMendStart(t)
+	if err := os.MkdirAll(m.StatePath(bootedName, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if log, asked := m.mend(time.Minute); asked != "dev plans" || strings.Count(log, "\n") != 1 || !strings.Contains(log, "can't be written") {
+		t.Errorf("asked %q, log %q", asked, log)
 	}
 }
 
@@ -158,13 +231,13 @@ func TestStartKindMendsABrokenHistory(t *testing.T) {
 	}
 	finishSays(t, "the start", start(), "a power cut broke the history in "+filepath.Join(m.Cfg.Data, "dev"),
 		"the history in "+filepath.Join(m.Cfg.Data, "plans")+" isn't whole, or that can't be told")
-	if m.head("dev") != m.made["dev"][0] || m.head("plans") != "" || m.again() != "[plans]" {
-		t.Errorf("dev at %s, want %s; plans at %q; the mark names %s", m.head("dev"), m.made["dev"][0], m.head("plans"), m.again())
+	if m.head("dev") != m.made["dev"][0] || m.head("plans") != "" || m.whole() != "[dev]" {
+		t.Errorf("dev at %s, want %s; plans at %q; the mark names %s", m.head("dev"), m.made["dev"][0], m.head("plans"), m.whole())
 	}
 	if kept, _ := filepath.Glob(m.path("dev", "index.damaged*")); len(kept) != 1 {
 		t.Errorf("dev's damaged index kept as %q, want once", kept)
 	}
-	if log := start(); strings.Contains(log, "index") || strings.Contains(log, "power cut") || !strings.Contains(log, "plans isn't whole") {
+	if log := start(); strings.Contains(log, "index") || strings.Contains(log, "a power cut broke the") || !strings.Contains(log, "plans isn't whole") {
 		t.Errorf("the next start: %s", log)
 	}
 	if d, err := firstWriteLand(t, m.Store, "dev/p.md", "# after\n"); err != nil || m.head("dev") != string(d.Version) {
@@ -180,8 +253,8 @@ func TestMendHistoriesNeedsTheFolderLock(t *testing.T) {
 	m.folderLock = nil
 	log, asked := m.mend(time.Minute)
 	m.folderLock = lock
-	if asked != "" || m.again() != "none" || m.head("dev") != m.made["dev"][1] || strings.Count(log, "\n") != 1 {
-		t.Errorf("asked %q, the mark names %s, log %q", asked, m.again(), log)
+	if asked != "" || m.whole() != "none" || m.head("dev") != m.made["dev"][1] || strings.Count(log, "\n") != 1 {
+		t.Errorf("asked %q, the mark names %s, log %q", asked, m.whole(), log)
 	}
 }
 
@@ -192,16 +265,16 @@ func TestMendHistoriesLimitsAStoresTime(t *testing.T) {
 	m.write(filepath.Join(m.bin, "hang-dev"), "")
 	began := time.Now()
 	log, asked := m.mend(3 * time.Second)
-	if took := time.Since(began); took > 30*time.Second || asked != "dev plans" || m.again() != "[dev]" || m.head("dev") != m.made["dev"][1] {
-		t.Errorf("took %v, asked %q, the mark names %s, log %q", took, asked, m.again(), log)
+	if took := time.Since(began); took > 30*time.Second || asked != "dev plans" || m.whole() != "[plans]" || m.head("dev") != m.made["dev"][1] {
+		t.Errorf("took %v, asked %q, the mark names %s, log %q", took, asked, m.whole(), log)
 	}
 }
 
 // A store whose note can't be read, or that can't be opened, isn't touched
-// and is named; no git runs in one that can't be opened.
-func TestMendHistoriesNamesWhatItDidntCheck(t *testing.T) {
+// and isn't named as whole; no git runs in either.
+func TestMendHistoriesDoesntNameWhatItDidntCheck(t *testing.T) {
 	m := newMendStart(t)
-	m.cut("dev")
+	m.cutText("dev") // its commit's parent would be a way back without the note
 	m.cut("plans")
 	if err := errors.Join(os.Remove(m.path("dev", "zonewiki-saved")), os.Mkdir(m.path("dev", "zonewiki-saved"), 0o700)); err != nil {
 		t.Fatal(err)
@@ -209,8 +282,8 @@ func TestMendHistoriesNamesWhatItDidntCheck(t *testing.T) {
 	_ = m.lost("plans", errors.New("not its own"))
 	for range 2 {
 		log, asked := m.mend(time.Minute)
-		if asked != "dev" || m.again() != "[dev plans]" || !strings.Contains(log, "saved note") {
-			t.Errorf("asked %q, the mark names %s, log %q", asked, m.again(), log)
+		if asked != "" || m.whole() != "[]" || !strings.Contains(log, "saved note") {
+			t.Errorf("asked %q, the mark names %s, log %q", asked, m.whole(), log)
 		}
 	}
 	for _, key := range []string{"dev", "plans"} {
@@ -220,9 +293,10 @@ func TestMendHistoriesNamesWhatItDidntCheck(t *testing.T) {
 	}
 }
 
-// A store that comes back while Zonewiki runs takes the mark away, opened
-// by a call or by a scan.
-func TestAStoreComingBackTakesTheBootMark(t *testing.T) {
+// A store that comes back while Zonewiki runs is taken out of the mark,
+// opened by a call or by a scan, before it is set up: a stop in between
+// leaves it out.
+func TestAStoreComingBackLeavesTheBootMark(t *testing.T) {
 	m := newMendStart(t)
 	dev, away := filepath.Join(m.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")
 	for name, look := range map[string]func(){
@@ -233,20 +307,19 @@ func TestAStoreComingBackTakesTheBootMark(t *testing.T) {
 		if err := os.Rename(dev, away); err != nil {
 			t.Fatal(err)
 		}
-		look()
-		if m.unopenableErr("dev") == nil {
-			// a call finds it gone only once it was set up in this process
-			m.rescanStores()
-		}
-		if m.again() != "[]" {
-			t.Fatalf("%s, dev away: the mark names %s", name, m.again())
+		m.rescanStores()
+		if m.unopenableErr("dev") == nil || m.whole() != "[dev plans]" {
+			t.Fatalf("%s, dev away: the mark names %s", name, m.whole())
 		}
 		if err := os.Rename(away, dev); err != nil {
 			t.Fatal(err)
 		}
 		look()
-		if err := m.unopenableErr("dev"); err != nil || m.again() != "none" {
-			t.Errorf("%s, dev back: %v, the mark names %s", name, err, m.again())
+		if err := m.unopenableErr("dev"); err != nil || m.whole() != "[plans]" {
+			t.Errorf("%s, dev back: %v, the mark names %s", name, err, m.whole())
+		}
+		if b, err := os.ReadFile(filepath.Join(m.bin, "at-setup")); err != nil || strings.Contains(string(b), "dev") {
+			t.Errorf("%s: the mark as dev was set up: %s %v", name, b, err)
 		}
 	}
 }
@@ -266,12 +339,12 @@ func TestMendHistoriesRemovesOldLocks(t *testing.T) {
 			}
 		}
 		log, _ := m.mend(time.Minute)
-		want, named, word := m.made["dev"][0], "[]", "removed "
+		want, named, word := m.made["dev"][0], "[dev plans]", "removed "
 		if age != 2*time.Minute {
-			want, named, word = m.made["dev"][1], "[dev]", "left "
+			want, named, word = m.made["dev"][1], "[plans]", "left "
 		}
-		if m.head("dev") != want || m.again() != named || strings.Count(log, word+m.path("dev", "")) != 4 {
-			t.Errorf("locks %v old: dev at %s, want %s; the mark names %s, log %s", age, m.head("dev"), want, m.again(), log)
+		if m.head("dev") != want || m.whole() != named || strings.Count(log, word+m.path("dev", "")) != 4 {
+			t.Errorf("locks %v old: dev at %s, want %s; the mark names %s, log %s", age, m.head("dev"), want, m.whole(), log)
 		}
 	}
 }
@@ -286,21 +359,7 @@ func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "HEAD in "+filepath.Join(m.Cfg.Data, "dev")+" names a branch without a commit (refs/heads/other)") {
 		t.Errorf("log %q", log)
 	}
-	if ref, id := gitrepo.HeadID(m.path("dev", "")); ref != "refs/heads/other" || id != "" || m.again() != "[]" {
-		t.Errorf("HEAD at %s %s, the mark names %s", ref, id, m.again())
-	}
-}
-
-// A folder the start refuses for one of its repositories (WikiFolderError)
-// is left as it was: nothing repaired in any, no mark.
-func TestMendHistoriesLeavesARefusedFolder(t *testing.T) {
-	m := newMendStart(t)
-	m.cut("dev")
-	firstWriteGit(t, m.Store, "plans", "config", "core.bare", "true")
-	if m.WikiFolderError() == nil {
-		t.Fatal("a bare repository in plans isn't refused")
-	}
-	if log, _ := m.mend(time.Minute); log != "" || m.head("dev") != m.made["dev"][1] || m.again() != "none" {
-		t.Errorf("dev at %s, the mark names %s, log %q", m.head("dev"), m.again(), log)
+	if ref, id := gitrepo.HeadID(m.path("dev", "")); ref != "refs/heads/other" || id != "" || m.whole() != "[dev plans]" {
+		t.Errorf("HEAD at %s %s, the mark names %s", ref, id, m.whole())
 	}
 }

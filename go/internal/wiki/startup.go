@@ -127,7 +127,8 @@ func (wk *Wiki) storesCheck() error {
 
 // StartFromSettings: the wiki's stores read from its folders by the
 // settings, a new wiki made format 4 with its main store first
-// (StartFolder: a scan that fails stops the start), the wiki's format and
+// (StartFolder: a scan that fails stops the start), its repositories
+// asked for (storesCheck), before anything mends in one, the wiki's format and
 // what the start does with its users (startKind: a wiki whose users were
 // lost stops it), before git is set up; and the links of admins demoted
 // and the connections of users removed while Zonewiki was down ended
@@ -140,11 +141,13 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 		Fatal(err)
 	}
 	wk.Store.WarnNoLoginIgnored(nil, s)
-	kind, err := wk.startKind()
-	if err != nil {
+	// Its stores read now: folderError left them. Before startKind repairs
+	// in one, which goes by this answer and doesn't ask again.
+	if err := wk.storesCheck(); err != nil {
 		Fatal(err)
 	}
-	if err := wk.storesCheck(); err != nil { // its stores read now: folderError left them
+	kind, err := wk.startKind()
+	if err != nil {
 		Fatal(err)
 	}
 	// No set before here (nil): a name gone and back while Zonewiki was

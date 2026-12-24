@@ -222,7 +222,8 @@ func (h *mendHist) newestPack(ext string) string {
 }
 
 func (h *mendHist) mend() (HistoryState, string) {
-	return h.r.MendHistory(context.Background(), time.Minute, h.landings)
+	state, _, said := h.r.MendHistory(context.Background(), time.Minute, h.landings)
+	return state, said
 }
 
 // back: MendHistory took the branch to want.
@@ -518,15 +519,15 @@ func TestMendHistoryTakesNoGitsWord(t *testing.T) {
 	h := whole.copied(t)
 	h.remove(h.object("HEAD"))
 	was := h.kept()
-	for name, run := range map[string]func() (HistoryState, string){
-		"no time": func() (HistoryState, string) { return h.r.MendHistory(context.Background(), 1, h.landings) },
-		"stopped": func() (HistoryState, string) {
+	for name, run := range map[string]func() (HistoryState, bool, string){
+		"no time": func() (HistoryState, bool, string) { return h.r.MendHistory(context.Background(), 1, h.landings) },
+		"stopped": func() (HistoryState, bool, string) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return h.r.MendHistory(ctx, time.Minute, h.landings)
 		},
 	} {
-		if state, said := run(); state != HistoryCantTell || h.kept() != was {
+		if state, done, said := run(); state != HistoryCantTell || done || h.kept() != was {
 			t.Errorf("%s: state %d: %s", name, state, said)
 		}
 	}
@@ -1045,7 +1046,7 @@ func TestMendHistoryAndTheClock(t *testing.T) {
 func TestMendHistoryBesideAnotherGit(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	run := func(h *mendHist, at string, do func()) HistoryState {
-		state, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
+		state, _, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
 			if step == at {
 				do()
 			}
@@ -1090,7 +1091,7 @@ func TestMendHistorySyncsTheBranch(t *testing.T) {
 		trace := filepath.Join(t.TempDir(), "trace")
 		h.r.Env = []string{"GIT_TRACE2_EVENT=" + trace}
 		synced := mendHistSynced(t)
-		_, _ = h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
+		_, _, _ = h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
 			if step == "ref" {
 				return errors.New("the power went")
 			}
@@ -1175,4 +1176,51 @@ func TestMendHistorySha256(t *testing.T) {
 	h.save(3)
 	h.emptySince(1)
 	h.back(h.landings[1].Made)
+}
+
+// What a repair leaves undone is said beside its words, so that the next
+// start looks again, and that one then finishes it.
+func TestMendHistorySaysWhatItLeftUndone(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	whole.git("commit-graph", "write", "--reachable")
+	for name, c := range map[string]struct {
+		script string
+		undo   func(h *mendHist)
+		state  HistoryState
+	}{
+		"the index, gone back":     {`case " $* " in *" read-tree "*) exit 1;; esac`, nil, HistoryBack},
+		"the index, of an old one": {`case " $* " in *" read-tree "*) exit 1;; esac`, func(h *mendHist) { h.git("update-ref", "HEAD", "HEAD~1") }, HistoryMended},
+		"the commit-graph": {"", func(h *mendHist) {
+			info := h.path("objects/info")
+			h.setMode(info, 0o500)
+			h.t.Cleanup(func() { _ = os.Chmod(info, 0o700) })
+			if os.WriteFile(filepath.Join(info, "x"), nil, 0o600) == nil {
+				h.t.Skip("this user writes anywhere")
+			}
+		}, HistoryBack},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := whole.copied(t)
+			tree := h.object("HEAD:same.md")
+			commit := h.object("HEAD")
+			if c.undo != nil {
+				c.undo(h)
+			}
+			for _, f := range []string{tree, commit} {
+				h.setMode(f, 0o644)
+				mendIndexWrite(t, f, nil)
+			}
+			path := os.Getenv("PATH")
+			if c.script != "" {
+				mendIndexGitScript(t, c.script)
+			}
+			if state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings); state != c.state || done {
+				t.Errorf("state %d, done %v: %s", state, done, said)
+			}
+			t.Setenv("PATH", path)
+			if state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings); !done || c.script != "" && state != HistoryMended {
+				t.Errorf("the next: state %d, done %v: %s", state, done, said)
+			}
+		})
+	}
 }

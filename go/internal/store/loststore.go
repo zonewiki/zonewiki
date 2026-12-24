@@ -132,7 +132,7 @@ func (st *Store) repoBack(key storage.StoreKey, why error) error {
 		r.refused.Store(&now)
 		return st.lost(key, err)
 	}
-	st.checkAtNextStart()
+	st.checkAtNextStart(key)
 	r.foundSetUp()
 	st.repos.Lock()
 	defer st.repos.Unlock()

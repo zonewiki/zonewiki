@@ -8,16 +8,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
+	"maps"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/gitstore"
-	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -29,21 +27,21 @@ const bootedName = "booted"
 const mendSideBySide = 8
 
 // booted: the mark: in which boot, and of which folder, the stores'
-// histories were checked, and the stores to look at again all the same.
+// histories were checked, and those that are whole and need no other look.
 type booted struct {
-	Boot   string             `json:"boot"`
-	Folder string             `json:"folder"` // its device and inode: another disk may be mounted there
-	Again  []storage.StoreKey `json:"again"`  // never null in a mark written whole
+	Boot   string                      `json:"boot"`
+	Folder string                      `json:"folder"` // its folderID: another disk may be mounted there
+	Whole  map[storage.StoreKey]string `json:"whole"`  // each one's .git's folderID; never null in a mark written whole
 }
 
 // mendHistories checks the stores' histories and repairs what a power cut
-// broke (mendHistory), before the start (StartKind) reads any: every
-// store's, or where the mark is of this boot and folder only those it
-// names, so an ordinary restart reads the mark and runs no git. A store
-// that isn't known to be whole is named in the mark written after; the
-// start goes on. limit is each store's time. Only under the wiki folder's
-// lock: another Zonewiki may be committing. Where the start is about to
-// refuse one of them (WikiFolderError), the folder is left as it was.
+// broke (mendHistory), before the start (StartKind) reads any: of every
+// store but those a mark of this boot and folder names as whole, their .git
+// the same, so an ordinary restart looks at each .git and runs no git. The
+// mark is then of the stores there are now; one not in it is checked at the
+// next start, and this one goes on. limit is each store's time. Only under
+// the wiki folder's lock: another Zonewiki may be committing. A folder the
+// start refuses for a repository never gets here (storesCheck).
 func (st *Store) mendHistories(limit time.Duration) {
 	if openStore != nil || !st.Cfg.Caps.History {
 		return
@@ -61,31 +59,50 @@ func (st *Store) mendHistories(limit time.Duration) {
 	if err != nil {
 		oplog.Logf("git: which boot of the machine this is can't be told (%v): every start checks every history", err)
 	}
-	was, marked := readBooted(st.StatePath(bootedName), now)
-	if marked {
-		rs = slices.DeleteFunc(rs, func(r *repo) bool { return !slices.Contains(was, r.key) })
+	was := st.readBooted().wholeIn(now)
+	due := st.toCheck(rs, was, now.Whole)
+	for _, key := range notWhole(due, limit) {
+		delete(now.Whole, key)
 	}
-	for _, r := range rs {
-		if st.unopenableErr(r.key) == nil && r.folderError() != nil {
-			return // the start says why
-		}
-	}
-	now.Again = notWhole(rs, limit)
-	if now.Boot == "" || marked && slices.Equal(was, now.Again) {
+	if now.Boot == "" || was != nil && maps.Equal(was, now.Whole) {
 		return
 	}
-	b, err := json.Marshal(now)
-	if err == nil {
-		err = atomicfile.WriteDurable(st.StatePath(bootedName), string(b)+"\n", 0o600) // private spaces' names
-	}
-	if err != nil {
+	if err := st.writeBooted(now); err != nil {
 		oplog.Logf("git: the mark that the histories were checked can't be written (%v): the next start checks them again", err)
 	}
 }
 
+// wholeIn: the stores the mark names, nil where it isn't of now's boot and
+// folder, or that boot isn't known.
+func (was booted) wholeIn(now booted) map[storage.StoreKey]string {
+	if now.Boot == "" || was.Boot != now.Boot || was.Folder != now.Folder {
+		return nil
+	}
+	return was.Whole
+}
+
+// toCheck: those of rs that was doesn't name with the .git they have now;
+// now gets every one with its .git. Left out, and out of now too, is a
+// store that can't be opened: gone, or maybe not its own (the scan said it).
+func (st *Store) toCheck(rs []*repo, was, now map[storage.StoreKey]string) (due []*repo) {
+	for _, r := range rs {
+		id, err := folderID(r.gitDir())
+		if err != nil || st.unopenableErr(r.key) != nil {
+			continue
+		}
+		if now[r.key] = id; was[r.key] != id {
+			due = append(due, r)
+		}
+	}
+	return due
+}
+
 // notWhole: mendHistory of each of rs, side by side; the keys of those not
-// known to be whole, in rs's order, never nil.
-func notWhole(rs []*repo, limit time.Duration) []storage.StoreKey {
+// known to be whole.
+func notWhole(rs []*repo, limit time.Duration) (keys []storage.StoreKey) {
+	if len(rs) > 0 {
+		oplog.Logf("git: checking the histories for what a power cut broke, before anything is served (spaces: %d)", len(rs))
+	}
 	whole := make([]bool, len(rs))
 	slots := make(chan struct{}, mendSideBySide)
 	var wg sync.WaitGroup
@@ -97,26 +114,21 @@ func notWhole(rs []*repo, limit time.Duration) []storage.StoreKey {
 		})
 	}
 	wg.Wait()
-	again := []storage.StoreKey{}
 	for i, r := range rs {
 		if !whole[i] {
-			again = append(again, r.key)
+			keys = append(keys, r.key)
 		}
 	}
-	return again
+	return keys
 }
 
 // mendHistory: the store's history checked, and repaired where a power cut
 // broke it (MendHistory), what was done said in the log; true where it is
-// whole now. The locks a stopped git left go first: nothing is repaired
-// beside one. A damaged or missing index is left to MendIndex, later in the
-// start (tendSetUp), whose new one is of the branch as it is after this.
-// false, and nothing touched, for a store that can't be opened: what lies
-// there may not be its own.
+// whole now and nothing of the repair is left to do. The locks a stopped
+// git left go first: nothing is repaired beside one. A damaged or missing
+// index is left to MendIndex, later in every start (tendSetUp), whose new
+// one is of the branch as it is after this.
 func (r *repo) mendHistory(limit time.Duration) bool {
-	if there, err := history.HasGitDir(r.dir()); err != nil || !there || r.st.unopenableErr(r.key) != nil {
-		return false
-	}
 	lines, err := gitstore.SavedLines(r.dir())
 	if err != nil {
 		oplog.Logf("the history in %s isn't checked for what a power cut broke: %v", r.dir(), err)
@@ -129,15 +141,14 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 	r.removeStaleLocks()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	state, said := r.gitRepo().MendHistory(ctx, limit, landings)
+	_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
-	if state == gitrepo.HistoryCantTell {
-		return false
+	if done {
+		r.sayNoCommit(ctx, limit)
 	}
-	r.sayNoCommit(ctx, limit)
-	return true
+	return done
 }
 
 // sayNoCommit says in the log where HEAD names a branch without a commit
@@ -162,38 +173,52 @@ func (r *repo) sayNoCommit(ctx context.Context, limit time.Duration) {
 // bootedNow: the mark of this boot and the wiki's folder data, naming no
 // store; its Boot is "" with an error.
 func bootedNow(data string) (booted, error) {
+	now := booted{Whole: map[storage.StoreKey]string{}}
 	id, err := bootID()
 	id = strings.TrimSpace(id)
 	if err == nil && id == "" {
 		err = errors.New("the system names none")
 	}
-	if err != nil {
-		return booted{}, err
+	if err == nil {
+		now.Folder, err = folderID(data)
 	}
-	folder, err := folderID(data)
-	if err != nil {
-		return booted{}, err
+	if err == nil {
+		now.Boot = id
 	}
-	return booted{Boot: id, Folder: folder}, nil
+	return now, err
 }
 
-// readBooted: the stores the mark at path names, and whether it is now's
-// boot and folder. false, so that every store is checked, for one that is
-// missing, can't be read or isn't understood.
-func readBooted(path string, now booted) (again []storage.StoreKey, ok bool) {
-	b, err := os.ReadFile(path)
+// readBooted: the mark; one of no boot, so that every store is checked,
+// where it is missing, can't be read or isn't understood.
+func (st *Store) readBooted() booted {
+	b, err := os.ReadFile(st.StatePath(bootedName))
 	var was booted
-	if err != nil || json.Unmarshal(b, &was) != nil || was.Again == nil ||
-		now.Boot == "" || was.Boot != now.Boot || was.Folder != now.Folder {
-		return nil, false
+	if err != nil || json.Unmarshal(b, &was) != nil {
+		return booted{}
 	}
-	return was.Again, true
+	return was
 }
 
-// checkAtNextStart takes the mark away: a store came back while Zonewiki
-// runs, maybe from a disk that lost power, so the next start checks all.
-func (st *Store) checkAtNextStart() {
-	if err := os.Remove(st.StatePath(bootedName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		oplog.Logf("git: the mark %s can't be removed (%v): remove it, or the next start may not check the history of a store that came back", st.StatePath(bootedName), err)
+// writeBooted: the mark written, for its owner alone: it names private
+// spaces.
+func (st *Store) writeBooted(mark booted) error {
+	b, err := json.Marshal(mark)
+	if err != nil {
+		return err
+	}
+	return atomicfile.WriteDurable(st.StatePath(bootedName), string(b)+"\n", 0o600)
+}
+
+// checkAtNextStart takes the store key out of the mark: it came back while
+// Zonewiki runs, maybe from a disk that lost power, on the same device and
+// inode, so the next start checks it.
+func (st *Store) checkAtNextStart(key storage.StoreKey) {
+	was := st.readBooted()
+	if _, there := was.Whole[key]; !there {
+		return
+	}
+	delete(was.Whole, key)
+	if err := st.writeBooted(was); err != nil {
+		oplog.Logf("git: the mark %s can't be written (%v): remove it, or the next start may not check the history in %s, which came back", st.StatePath(bootedName), err, st.repoOf(key).dir())
 	}
 }

@@ -260,7 +260,7 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 		}
 		for _, key := range opening(at, read) { // before the put: none is served before it is set up
 			if !slices.Contains(setUp, key) {
-				st.checkAtNextStart()
+				st.checkAtNextStart(key)
 				st.repoOf(key).foundSetUp()
 				setUp = append(setUp, key)
 			}

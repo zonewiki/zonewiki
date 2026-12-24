@@ -44,18 +44,19 @@ func (r Repo) MendIndex(ctx context.Context, timeout time.Duration) (said string
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	return r.buildIndex(ctx, timeout, index, was)
+	said, _ = r.buildIndex(ctx, timeout, index, was) // one not built is as it was: the next start mends it
+	return said
 }
 
 // buildIndex: git's index at index built anew from the last commit, the old
 // one, which was was ("missing", or its damage), kept as index.damaged, and
-// what it did in words, or why it couldn't.
-func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was string) (said string) {
+// what it did in words, or why it couldn't (not ok).
+func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was string) (said string, ok bool) {
 	made := index + ".new"
 	_ = os.Remove(made + ".lock") // a stopped run's: no other git writes this one
 	res := r.Run(ctx, Call{Timeout: timeout, Env: []string{"LC_ALL=C", "GIT_INDEX_FILE=.git/index.new"}}, "read-tree", "HEAD")
 	if was == "missing" && strings.Contains(res.Stderr, "Not a valid object name HEAD") {
-		return "" // no commit yet, so no index either
+		return "", true // no commit yet, so no index either
 	}
 	var err error
 	if res.Code != 0 {
@@ -72,10 +73,10 @@ func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was 
 	}
 	if err != nil {
 		return fmt.Sprintf("git's index %s is %s and could not be built anew (%v): saves there may not be committed until it is; "+
-			"if nothing was ever committed there, stop Zonewiki and any git there, move that file away and start again, else mend what git names first", index, was, err)
+			"if nothing was ever committed there, stop Zonewiki and any git there, move that file away and start again, else mend what git names first", index, was, err), false
 	}
 	return fmt.Sprintf("built git's index %s anew from the last commit (it was %s): files changed since show as uncommitted, "+
-		"and what was only staged with git has to be staged again", index, was)
+		"and what was only staged with git has to be staged again", index, was), true
 }
 
 // renameFree renames from to to, or where that is taken to the first free

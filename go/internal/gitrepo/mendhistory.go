@@ -76,28 +76,32 @@ type historyMend struct {
 	torn    bool
 	written time.Time // the branch's file; zero where only packed-refs has it
 	loss    bool      // something is shown to be lost
+	undone  bool      // something of the repair is left, as its words say
 }
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
 // where a power cut broke its history, by the saved note's landings (the
 // oldest first; none: only by the commits' own parents), and says what it
-// did, or why it left it ("" where all is whole). Each git runs for timeout
+// did, or why it left it ("" where all is whole). done: nothing is left to
+// look at again, as it is where the state can't be told, or where the index
+// couldn't be built anew, the commit-graph removed or the branch synced.
+// Each git runs for timeout
 // at most. For a start, before anything reads the history or writes there;
 // no file of the working tree is changed.
-func (r Repo) MendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding) (HistoryState, string) {
+func (r Repo) MendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding) (state HistoryState, done bool, said string) {
 	return r.mendHistory(ctx, timeout, landings, func(string) error { return nil })
 }
 
-func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding, stop func(string) error) (HistoryState, string) {
+func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding, stop func(string) error) (state HistoryState, done bool, said string) {
 	m := &historyMend{Repo: r, ctx: ctx, timeout: timeout, landings: landings, stop: stop}
 	if m.check("--cache", "HEAD").Code == 0 {
-		return HistoryWhole, ""
+		return HistoryWhole, true, ""
 	}
 	state, said, err := m.mend()
 	if err != nil {
-		return HistoryCantTell, m.cantTell(err)
+		return HistoryCantTell, false, m.cantTell(err)
 	}
-	return state, said
+	return state, !m.undone, said
 }
 
 // cantTell: the log's words for err, and what helps.
@@ -154,7 +158,7 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	}
 	index := m.path("index")
 	if _, err := os.Lstat(index); !errors.Is(err, fs.ErrNotExist) { // a missing one is MendIndex's
-		said += "; " + m.buildIndex(m.ctx, m.timeout, index, "of the commits given up")
+		said += "; " + m.indexAnew(index, "of the commits given up")
 	}
 	return HistoryBack, said, nil
 }
@@ -169,7 +173,11 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 		state = HistoryMended
 		said = append(said, fmt.Sprintf("set %d torn objects of %s aside in %s: its last commit doesn't need them", len(torn), m.Dir, m.path(tornFolder)))
 	}
-	lost, err := m.lost(m.check("--cache", "HEAD"))
+	checked := m.check("--cache", "HEAD")
+	if checked.Code == TimedOut {
+		return 0, "", errors.New("the check of the index ran out of time")
+	}
+	lost, err := m.lost(checked)
 	if err != nil {
 		return 0, "", err
 	}
@@ -180,9 +188,16 @@ func (m *historyMend) mendIndexed(torn []string) (HistoryState, string, error) {
 	}
 	if slices.ContainsFunc(lost, func(id string) bool { return holds(b, id) }) {
 		state = HistoryMended
-		said = append(said, m.buildIndex(m.ctx, m.timeout, index, "naming a file whose text is lost"))
+		said = append(said, m.indexAnew(index, "naming a file whose text is lost"))
 	}
 	return state, strings.Join(said, "; "), nil
+}
+
+// indexAnew: buildIndex, noted where it couldn't.
+func (m *historyMend) indexAnew(index, was string) string {
+	said, ok := m.buildIndex(m.ctx, m.timeout, index, was)
+	m.undone = m.undone || !ok
+	return said
 }
 
 // ask: a git of the repair's own: nothing but the objects themselves
@@ -623,6 +638,7 @@ func (m *historyMend) othersInLog(last SavedLanding) error {
 func (m *historyMend) goBack(to string, given []string) (said string, err error) {
 	if m.HasGraph() {
 		said = m.removeGraph()
+		m.undone = m.HasGraph()
 	}
 	if err := m.stop("graph"); err != nil {
 		return "", err
@@ -644,6 +660,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 		m.Dir, m.ref, was, to, m.gaveUp(given), said)
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
 		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
+		m.undone = true
 	}
 	return said, m.stop("ref")
 }
