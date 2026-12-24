@@ -330,10 +330,17 @@ class CarolsWiki(AskedWiki):
         assert "shared words, uncommitted" in self.ask("read_page", {"slug": "main/plans"})
 
 
-def ask_carol(member, table, tmp_path, probe_one, may_change=False):
-    """Asks every probe of WRITES or MCP_WRITES of a CarolsWiki (ask_all)."""
-    probes = [(f"{' '.join(probe[-3:-1])} {i}", probe[-3:]) for i, probe in enumerate(table)]
+def ask_carol(member, table, tmp_path, probe_one, may_change=False, part=slice(None)):
+    """Asks every probe of WRITES or MCP_WRITES, or a part of them (IN_FOUR),
+    of a CarolsWiki (ask_all)."""
+    probes = [(f"{' '.join(probe[-3:-1])} {i}", probe[-3:]) for i, probe in enumerate(table)][part]
     ask_all(probes, lambda *at: CarolsWiki(member, *at), tmp_path, probe_one, may_change)
+
+
+# Every fourth probe of a table, from each of its first four: a test whose
+# probes mostly land makes a wiki for nearly each, more than one test, on
+# one worker, should.
+IN_FOUR = pytest.mark.parametrize("part", [slice(n, None, 4) for n in range(4)], ids=[f"part{n}" for n in range(1, 5)])
 
 
 def test_a_viewer_changes_nothing_shared(tmp_path):
@@ -445,21 +452,23 @@ def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(tmp_pat
     ask_carol("reads", MCP_WRITES, tmp_path, changes_nothing)
 
 
-def test_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path):
+@IN_FOUR
+def test_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path, part):
     """The same writes by carol who reads the main space and writes there
     through crew: the highest role wins, so no answer refuses her as one
     who reads it alone (what refuses her does so for its own reasons)."""
     def not_held(at, method, path, kwargs):
         resp = at.open(method, path, kwargs)
         assert READS_ALONE not in resp.data.decode(), resp.data.decode()[:300]
-    ask_carol("reads-and-writes", WRITES, tmp_path, not_held, may_change=True)
+    ask_carol("reads-and-writes", WRITES, tmp_path, not_held, may_change=True, part=part)
 
 
-def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path):
+@IN_FOUR
+def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_reading(tmp_path, part):
     def not_held(at, tool, args):
         text = at.ask(tool, args)
         assert READS_ALONE not in text, text
-    ask_carol("reads-and-writes", MCP_WRITES, tmp_path, not_held, may_change=True)
+    ask_carol("reads-and-writes", MCP_WRITES, tmp_path, not_held, may_change=True, part=part)
 
 
 @pytest.mark.parametrize("member", ["reads"], indirect=True)

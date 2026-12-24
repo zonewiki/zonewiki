@@ -32,7 +32,7 @@ import pytest
 
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
-from tests.asked import AskedWiki, ask_all
+from tests.asked import AskedWiki, ask_all, check_asked
 from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
@@ -1384,7 +1384,7 @@ class PlaceWiki(AskedWiki):
     the probes start from a note of the asker's own ({bobs})."""
 
     def __init__(self, place, who, client, wiki, web=True, note=False):
-        self.place, self.who = place, who
+        self.place, self.who, self.web = place, who, web
         if web:
             sign_in(client, place, who)
         self.fills = {name: place.fill(name, wiki) for name in ("{sha}", "{old}", "{gone}")}
@@ -1421,7 +1421,10 @@ class PlaceWiki(AskedWiki):
         """What the probes are aimed at is there: the diary, the old page in
         the version before the one that deleted it, the draft, not
         committed, and the tasks; the place's owner, where it has one,
-        still opens them."""
+        still opens them. Who asked is still signed in, so was at every
+        probe: a path with ".." in it is refused (400) before that is asked."""
+        if self.web:
+            self.open("GET", "/spaces", {})
         place, git = self.place, lambda *args: self.place.git(self.wiki, *args)
         old, gone = self.fills["{old}"], self.fills["{gone}"]
         diary = place.diary.rsplit("/", 1)[1]
@@ -1738,7 +1741,7 @@ def test_who_reads_it_alone_changes_nothing_of_the_place(client, wiki, place, wh
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
     kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
     before, log = place.kept(wiki), place.git(wiki, "log", "--format=%H")
-    client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    check_asked(client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs))
     assert place.kept(wiki) == before
     for stat, author in commits_since(place, wiki, log):
         assert not place.changed_by_them(stat, author), stat
@@ -1767,6 +1770,7 @@ def test_who_also_writes_through_a_group_is_never_held_to_reading(client, wiki, 
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
     kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    check_asked(resp)
     assert "you read it alone" not in resp.data.decode(errors="replace")
 
 
@@ -1832,13 +1836,17 @@ def _answer(client, resp):
     upload's report: so taken before the next request), with the id each
     answer makes anew (an import's, a form's), in its text and where it
     sends, and the second an export is made in left out; then the headers
-    that can name what is there or tell that it is (ANSWER_HEADERS)."""
+    that can name what is there or tell that it is (ANSWER_HEADERS). Both
+    are answers to who asks (check_asked): sent to sign in, or refused by a
+    limit, one is as its twin whatever is there."""
     text = lambda r: re.sub(r'("exported_at":\s*")[^"]*"', r'\1…"',
                             re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace")))
-    assert resp.status_code != 429, "refused by a limit, not as who asks"
+    check_asked(resp)
     location, then = resp.headers.get("Location", ""), ""
     if 300 <= resp.status_code < 400 and location.startswith("/"):
-        then = text(client.get(location, headers=HOST))
+        followed = client.get(location, headers=HOST)
+        check_asked(followed)
+        then = text(followed)
     return (resp.status_code, re.sub(r"\b[0-9a-f]{32}\b", "…", location), text(resp), then,
             *(resp.headers.get(h, "") for h in ANSWER_HEADERS))
 

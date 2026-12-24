@@ -623,6 +623,14 @@ def test_quick_takes_gos_flags_with_an_equals_sign_too(sandbox):
     assert r.returncode == 1 and "-count takes a number above 0" in r.stderr
 
 
+def test_quick_passes_on_which_probe_to_ask(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "tests/test_roles.py"], cwd=repo, env={**env, "ZONE_PROBE": "POST /new 4"},
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "-e ZONE_PROBE=POST /new 4 " in _quick_run(log)
+
+
 def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     # While building: no -race, Go's cache kept, and not queued behind a
     # full run that holds the machine's test lock.

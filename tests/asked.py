@@ -3,7 +3,9 @@
 is named. What the wiki is, who asks and what no probe may change, the
 test's module says in an AskedWiki of its own."""
 
+import os
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -11,19 +13,31 @@ from tests.conftest import HOST, fresh_wiki
 from tests.goserver import GoClient
 
 
+# What no probe is held to: what Zonewiki counts and works out from the
+# pages, which any request may write, and the mark that the task files are
+# checked (with its temp file), which the server's timer writes seconds
+# after a task commit, whatever is asked.
+NOT_A_PROBES = (".zone/usage/", ".zone/index/", ".zone/tasks-checked", ".zone/.tasks-checked.tmp-")
+
+# How a probe fails: pytest.skip and pytest.fail raise no Exception, and
+# would end the test with what failed before them unsaid.
+FAILURES = (Exception, pytest.skip.Exception, pytest.fail.Exception)
+
+
 def wiki_files(wiki):
-    """Every file of the wiki and each repository's last commit, but what
-    Zonewiki counts (usage/) and works out from the pages (index/), which
-    any request may write."""
+    """Every file of the wiki but NOT_A_PROBES, and of each repository that
+    it is there (its HEAD) and its last commit."""
     files = {p.relative_to(wiki).as_posix(): p for p in wiki.rglob("*") if p.is_file()}
-    return {rel: p.read_bytes() for rel, p in files.items() if not rel.startswith((".zone/usage/", ".zone/index/"))
-            and (".git" not in rel.split("/") or "/.git/refs/heads/" in rel)}
+    return {rel: p.read_bytes() for rel, p in files.items() if not rel.startswith(NOT_A_PROBES)
+            and (".git" not in rel.split("/") or "/.git/refs/heads/" in rel or rel.endswith("/.git/HEAD"))}
 
 
 def check_asked(resp):
-    """The answer is one to who asks, and to what they ask."""
+    """The answer is one to who asks, and to what they ask: no limit's, not
+    sent to sign in, nor the login page a client that follows came to."""
     assert resp.status_code != 429, "refused by a limit, not as who asks"
-    assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
+    sent_to = resp.headers["Location"] if 300 <= resp.status_code < 400 and "Location" in resp.headers else ""
+    assert "/login" not in (urlsplit(sent_to).path, resp.request.path), "not signed in"
 
 
 class AskedWiki:
@@ -49,8 +63,8 @@ class AskedWiki:
 
     def check_unchanged(self, said):
         """The last probe, answered with said, changed nothing it may not."""
-        now = self.kept()
-        changed = sorted(k for k in now.keys() | self.kept_first.keys() if now.get(k) != self.kept_first.get(k))
+        now, first, none = self.kept(), self.kept_first, object()    # none: not None, a repository's without a commit
+        changed = sorted(k for k in now.keys() | first.keys() if now.get(k, none) != first.get(k, none))
         assert not changed, f"changed {changed}: {said}"
 
     def as_signed_in(self):
@@ -85,39 +99,44 @@ def ask_all(probes, new_wiki, tmp_path, probe_one, may_change=False):
     failed, also where probe_one only reads the answer, unless may_change.
     A wiki done with still has what its probes were aimed at
     (check_targets). Where a new wiki can't be made, those not asked are
-    counted beside those that failed."""
-    failed, probes, wikis = [], list(probes), 0
-    assert probes, "no probe to ask"
+    counted beside those that failed. With ZONE_PROBE set, only the probes
+    whose name has its text in it are asked."""
+    only = os.environ.get("ZONE_PROBE", "")
+    failed, probes, wikis = [], [probe for probe in probes if only in probe[0]], 0
+    assert probes, "no probe to ask" + (f" with {only!r} in its name (ZONE_PROBE)" if only else "")
 
     def noted(name, e):
         failed.append(f"{name}: {type(e).__name__}: {' '.join([str(e), *getattr(e, '__notes__', ())])[:2000]}")
 
     def holds(name, check, *args):
-        """The error check fails with, noted, or None."""
+        """What check gives, and the error it fails with, noted, or None."""
         try:
-            check(*args)
-        except Exception as e:
+            return check(*args), None
+        except FAILURES as e:
             noted(name, e)
-            return e
+            return None, e
+
+    def check_done_with(at, as_built):
+        if as_built or at.kept() == at.kept_first:      # else its last probe changed that: it failed, or may
+            at.check_targets()
 
     def ask_until_changed(at):
         as_built = True
         while probes and as_built:
             name, probe = probes.pop(0)
-            error = holds(name, probe_one, at, *probe)
-            as_built = at.as_built()
+            _, error = holds(name, probe_one, at, *probe)
+            as_built, _ = holds(name, at.as_built)      # None, as changed, where a file went while it was read
             if not (error or as_built or may_change):
                 holds(name, at.check_unchanged, "though its answer is right")
             as_built = as_built and (error is None or isinstance(error, AssertionError))    # else the server may be gone
-        if as_built or at.kept() == at.kept_first:      # else its last probe changed that: it failed, or may
-            holds(f"{name}, the last asked of its wiki", at.check_targets)
+        holds(f"{name}, the last asked of its wiki", check_done_with, at, as_built)
 
     while probes:
         wikis += 1
         try:
             with _served(new_wiki, tmp_path / f"wiki{wikis}") as at:
                 ask_until_changed(at)
-        except Exception as e:
+        except FAILURES as e:
             noted(f"wiki {wikis}, with {len(probes)} probes not asked", e)
             break
     assert not failed, f"{len(failed)} failed:\n" + "\n".join(failed)

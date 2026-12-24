@@ -24,6 +24,7 @@ The browser tests' `wiki` fixture builds on `git_wiki_dir`.
 
 `tests/asked.py` asks a whole table of probes in one test: `ask_all` gives each a wiki no probe before it changed (a new one after a probe that wrote a file) and names every probe that failed.
 A module that uses it says in an `AskedWiki` of its own what the wiki is, what no probe may change and what the probes are aimed at.
+`ZONE_PROBE=TEXT ./run.sh quick tests/FILE -k TEST` asks only the probes with that text in their name, as a failure gives it; a test with none of that name fails.
 
 ### The server under test
 
@@ -486,7 +487,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_config.py` | users.md | The settings file through the server: reloads, a broken file, kept out of git |
 | `tests/test_env_example.py` | deployment.md | Guard (above) |
 | `tests/test_e2e_harness.py` | testing.md | Guard (above) |
-| `tests/test_asked.py` | testing.md | `ask_all`: what it names when probes fail, when it asks the rest of a new wiki |
+| `tests/test_asked.py` | testing.md | `ask_all`: what it names when probes fail, when it asks the rest of a new wiki, one probe by its name (`ZONE_PROBE`); which answers are to no one signed in |
 | `tests/test_client_harness.py` | testing.md | The API tests' client: an answer that never comes says whether the server still runs and how its log ends |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
