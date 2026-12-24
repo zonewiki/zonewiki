@@ -84,6 +84,17 @@ func (f adoptFolder) chmod(t *testing.T, rel string, mode os.FileMode) {
 	t.Cleanup(func() { _ = os.Chmod(f.path(rel), 0o700) })
 }
 
+// found: what Check would give of f, its .git open, without the checks.
+func (f adoptFolder) found(t *testing.T) Found {
+	t.Helper()
+	git, err := os.OpenRoot(f.path(".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { git.Close() })
+	return Found{Branch: "main", Head: adoptCommit, git: git}
+}
+
 // adoptSeam: v replaced by to for the test.
 func adoptSeam[T any](t *testing.T, v *T, to T) {
 	old := *v
@@ -206,7 +217,7 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"grafts", "grafts", put(".git/info/grafts", adoptCommit), del(".git/info/grafts")},
 		{"shallow", "grafts", put(".git/shallow", adoptCommit), del(".git/shallow")},
 		{"promisor", "grafts", put(".git/objects/pack/pack-1.promisor", ""), del(".git/objects/pack/pack-1.promisor")},
-		{"objects a symlink", "alternates gitdir", func(t *testing.T, f adoptFolder) {
+		{"objects a symlink", "alternates gitdir grafts", func(t *testing.T, f adoptFolder) {
 			f.rename(t, ".git/objects", "elsewhere-objects")
 			f.symlink(t, "../elsewhere-objects", ".git/objects")
 		}, func(t *testing.T, f adoptFolder) {
@@ -227,7 +238,7 @@ func TestAdoptFolderRefusals(t *testing.T) {
 			f.remove(t, ".git/HEAD")
 			f.rename(t, "elsewhere-HEAD", ".git/HEAD")
 		}},
-		{"refs folder a symlink", "gitdir head", func(t *testing.T, f adoptFolder) {
+		{"refs folder a symlink", "gitdir head replace", func(t *testing.T, f adoptFolder) {
 			f.rename(t, ".git/refs", "elsewhere-refs")
 			f.symlink(t, "../elsewhere-refs", ".git/refs")
 		}, func(t *testing.T, f adoptFolder) {
@@ -340,6 +351,54 @@ func TestAdoptSourceOutsideTheWiki(t *testing.T) {
 	}
 	if _, refused := Check(in, "ops", f.dir); len(refused) != 1 || !strings.Contains(refused.Error(), "the wiki's folder lies in") {
 		t.Errorf("a source around the wiki: %v", refused)
+	}
+}
+
+// TestAdoptOutsideNotToldRefuses: where it can't be told whether the source
+// lies in the wiki's folder (which can't be opened), Check refuses it.
+func TestAdoptOutsideNotToldRefuses(t *testing.T) {
+	f := newAdoptFolder(t)
+	adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, nil })
+	adoptSeam(t, &freeBytes, func(string) (uint64, error) { return 1 << 40, nil })
+	_, refused := Check(f.root+"-gone", "dev", f.dir)
+	if len(refused) != 1 || refused[0].Word != "folder" || !strings.Contains(refused[0].Text, "can't be told") {
+		t.Errorf("refused %v, want folder alone: it can't be told", refused)
+	}
+}
+
+// TestAdoptSourceSwappedAsItIsOpened: a source swapped for a link to a
+// folder that would pass, between the look at its path and its opening, is
+// refused, as a link there is.
+func TestAdoptSourceSwappedAsItIsOpened(t *testing.T) {
+	f, other := newAdoptFolder(t), newAdoptFolder(t)
+	adoptSeam(t, &openRoot, func(dir string) (*os.Root, error) {
+		if err := errors.Join(os.Rename(f.dir, f.dir+"-was"), os.Symlink(other.dir, f.dir)); err != nil {
+			t.Fatal(err)
+		}
+		return os.OpenRoot(dir)
+	})
+	if _, refused := Check(f.root, "dev", f.dir); len(refused) != 1 || refused[0].Word != "folder" || !strings.Contains(refused[0].Text, "was swapped") {
+		t.Errorf("refused %v, want folder alone: it was swapped", refused)
+	}
+}
+
+// TestAdoptOutsideAskedOfTheOpenedFolder: a source in the wiki's folder,
+// reached by a link on its way that names a folder outside once it is
+// opened, is still refused: where it lies is asked of what was opened.
+func TestAdoptOutsideAskedOfTheOpenedFolder(t *testing.T) {
+	f := newAdoptFolder(t)
+	base := filepath.Dir(f.root)
+	way := filepath.Join(base, "way")
+	if err := errors.Join(os.Mkdir(filepath.Join(base, "out"), 0o700), os.Rename(f.dir, filepath.Join(f.root, "dev")), os.Symlink("wiki", way),
+		os.CopyFS(filepath.Join(base, "out", "dev"), os.DirFS(filepath.Join(f.root, "dev")))); err != nil {
+		t.Fatal(err)
+	}
+	adoptSeam(t, &openRoot, func(dir string) (*os.Root, error) {
+		r, err := os.OpenRoot(dir)
+		return r, errors.Join(err, os.Remove(way), os.Symlink("out", way))
+	})
+	if _, refused := Check(f.root, "ops", filepath.Join(way, "dev")); len(refused) != 1 || !strings.Contains(refused[0].Text, "lies in the wiki's folder") {
+		t.Errorf("refused %v, want it to lie in the wiki's folder", refused)
 	}
 }
 
@@ -502,7 +561,7 @@ func TestAdoptSystemErrorsRefuse(t *testing.T) {
 	t.Run(".git unreadable", func(t *testing.T) {
 		adoptPermsHold(t)
 		f := newAdoptFolder(t)
-		f.chmod(t, ".", 0o600)
+		f.chmod(t, ".git", 0)
 		_, refused := Check(f.root, "dev", f.dir)
 		if !slices.Contains(adoptWords(refused), "gitdir") || !strings.Contains(refused.Error(), "can't read .git") {
 			t.Errorf("refused %v", refused)

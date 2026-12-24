@@ -66,7 +66,7 @@ func TestAdoptAttributesRefuse(t *testing.T) {
 // the objects: TestAdoptMakeSkeletonRefusesPipe).
 func TestAdoptMakeSkeleton(t *testing.T) {
 	f := newAdoptFolder(t)
-	head := strings.Repeat("ab", 20)
+	head := adoptCommit
 	f.write(t, ".git/objects/ab/"+strings.Repeat("c", 38), "loose")
 	f.write(t, ".git/objects/pack/p.pack", "pack")
 	f.write(t, ".git/objects/info/alternates", "/elsewhere\n")
@@ -74,7 +74,8 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 		f.write(t, ".git/"+rel, "not taken\n")
 	}
 	skel := filepath.Join(t.TempDir(), "skeleton")
-	if err := MakeSkeleton(f.dir, skel, "main", head); err != nil {
+	found := f.found(t)
+	if err := MakeSkeleton(found, skel); err != nil {
 		t.Fatal(err)
 	}
 	for rel, want := range map[string]string{"HEAD": "ref: refs/heads/main\n", "refs/heads/main": head + "\n",
@@ -100,7 +101,7 @@ func TestAdoptMakeSkeleton(t *testing.T) {
 		t.Error("the skeleton holds objects/info")
 	}
 	for name, c := range map[string][2]string{"a branch": {"a..b", head}, "a head": {"main", "HEAD"}} {
-		if err := MakeSkeleton(f.dir, filepath.Join(t.TempDir(), "s"), c[0], c[1]); err == nil {
+		if err := MakeSkeleton(Found{Branch: c[0], Head: c[1], git: found.git}, filepath.Join(t.TempDir(), "s")); err == nil {
 			t.Errorf("%s bad: no error", name)
 		}
 	}

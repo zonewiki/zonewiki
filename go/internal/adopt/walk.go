@@ -5,8 +5,8 @@ package adopt
 
 import (
 	"fmt"
-	"io/fs"
-	"path/filepath"
+	"path"
+	"slices"
 	"strings"
 
 	"zonewiki/internal/storage"
@@ -20,24 +20,28 @@ import (
 // .git/objects.
 func (c *checker) walkGit() (objects int64) {
 	var other []string
-	_ = filepath.WalkDir(c.git, func(p string, d fs.DirEntry, err error) error {
-		rel, _ := filepath.Rel(c.dir, p)
-		rel = filepath.ToSlash(rel)
-		var info fs.FileInfo
-		if err == nil {
-			info, err = d.Info()
+	var walk func(rel string)
+	walk = func(rel string) {
+		entries, err := readFolder(c.git, rel)
+		if err != nil {
+			c.refuse("gitdir", "can't read %s: %v", path.Join(".git", rel), err)
 		}
-		switch {
-		case err != nil:
-			c.refuse("gitdir", "can't read %s: %v", rel, err)
-		case d.IsDir():
-		case !d.Type().IsRegular():
-			other = append(other, rel)
-		case strings.HasPrefix(rel, ".git/objects/"):
-			objects += info.Size()
+		for _, e := range entries {
+			p := path.Join(rel, e.Name())
+			switch fi, err := c.git.Lstat(p); {
+			case err != nil:
+				c.refuse("gitdir", "can't read .git/%s: %v", p, err)
+			case fi.IsDir():
+				walk(p)
+			case !fi.Mode().IsRegular():
+				other = append(other, ".git/"+p)
+			case strings.HasPrefix(p, "objects/"):
+				objects += fi.Size()
+			}
 		}
-		return nil
-	})
+	}
+	walk(".")
+	slices.Sort(other)
 	if len(other) > 0 {
 		c.refuse("gitdir", "a symlink or special file in .git, whose content git would read from elsewhere: %s", shown(other))
 	}

@@ -175,6 +175,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 			return r.sayRefused()
 		}
 	}
+	defer func() { r.found.Close() }()
 	if r.checkSource(wk); len(r.refused) > 0 {
 		return r.sayRefused()
 	}
@@ -248,7 +249,7 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 
 // checkSource: the name's rows that need no registry (adopt.KeyKind)
 // and, for a name that passes, the rows that read the source's files
-// (adopt.Check), whose head is read here and never again, and the registry
+// (adopt.Check), whose path is opened here and never again, and the registry
 // (checkRegistry), each added to r.refused.
 func (r *adoptRun) checkSource(wk *wiki.Wiki) {
 	if _, err := adopt.KeyKind(r.key); err != nil {

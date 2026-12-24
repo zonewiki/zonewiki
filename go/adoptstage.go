@@ -82,7 +82,7 @@ func (r *adoptRun) stage(wk *wiki.Wiki) (rep AdoptReport, err error) {
 	}{
 		{"stage", func() (err error) { r.temp, err = wk.Store.NewAdoptTemp(); return err }},
 		{"skeleton", func() error {
-			return adopt.MakeSkeleton(r.source, r.temp.Skeleton(), r.found.Branch, r.found.Head)
+			return adopt.MakeSkeleton(r.found, r.temp.Skeleton())
 		}},
 		{"init", func() error {
 			if err := os.Mkdir(r.temp.Repo(), 0o700); err != nil {

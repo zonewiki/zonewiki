@@ -11,7 +11,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -20,9 +19,10 @@ import (
 	"zonewiki/internal/store"
 )
 
-// The system's answers Check asks, which a test replaces to see a system
-// that can't answer (ErrUnsupported).
+// What Check asks of the system, which a test replaces to see a system
+// that can't answer (ErrUnsupported), or a source swapped as it is opened.
 var (
+	openRoot  = os.OpenRoot
 	freeBytes = store.FreeBytes
 	sameMount = store.SameMount
 )
@@ -35,10 +35,20 @@ const unsupported = "adopt is not supported on this system"
 const shownMax = 20
 
 // Found: what Check read of the source: the branch its HEAD names and
-// that branch's commit, and the bytes of the files in its .git/objects.
+// that branch's commit, the bytes of the files in its .git/objects, and that
+// .git itself, open: MakeSkeleton reads the folder that was checked, whatever
+// the source's path names by then.
 type Found struct {
 	Branch, Head string
 	ObjectBytes  int64
+	git          *os.Root
+}
+
+// Close: the source closed, where Check passed it; no MakeSkeleton after it.
+func (f Found) Close() {
+	if f.git != nil {
+		f.git.Close()
+	}
 }
 
 // Check: every check that reads files, of the source folder dir (absolute)
@@ -47,29 +57,36 @@ type Found struct {
 // head, alternates, replace, grafts, disk. All are collected; none passes
 // on a read that failed. Only a dir that isn't a folder stops the rest. Of
 // the source only its .git is looked at: the files beside it aren't taken.
+// The path dir is opened once, and every row asked of the folder that was
+// opened (os.Root), so one swapped for a link meanwhile changes nothing.
 func Check(root, place, dir string) (Found, reformat.Refused) {
-	c := &checker{dir: dir, git: filepath.Join(dir, ".git")}
+	c := &checker{dir: dir}
 	c.mount(root, place)
 	if !c.folder(root) {
 		return Found{}, c.refused
 	}
-	gitOK := c.gitDir()
+	defer c.top.Close()
 	var objects int64
-	if gitOK {
+	if c.gitDir() {
 		objects = c.walkGit()
 		c.head()
 		c.gitFiles()
 	}
 	c.disk(root, objects)
+	found := Found{Branch: c.branch, Head: c.headID, ObjectBytes: objects, git: c.git}
 	if len(c.refused) > 0 {
+		found.Close()
 		return Found{}, c.refused
 	}
-	return Found{Branch: c.branch, Head: c.headID, ObjectBytes: objects}, nil
+	return found, nil
 }
 
-// checker: one Check's folder and what it found and refused so far.
+// checker: one Check's folder, by its path (for what it says), open (top)
+// and its .git open (nil: none that can be), and what it found and refused so
+// far.
 type checker struct {
-	dir, git       string
+	dir            string
+	top, git       *os.Root
 	branch, headID string
 	refused        reformat.Refused
 }
@@ -102,8 +119,8 @@ func (c *checker) systemSays(word, what string, err error) bool {
 	return true
 }
 
-// folder: the folder row; false where dir is no folder at all, which no
-// other row can be read of.
+// folder: the folder row, and the source opened; false where dir is no
+// folder at all or can't be opened, which no other row can be read of.
 func (c *checker) folder(root string) bool {
 	fi, err := os.Lstat(c.dir)
 	switch {
@@ -120,18 +137,41 @@ func (c *checker) folder(root string) bool {
 		c.refuse("folder", "%s is not a folder", c.dir)
 		return false
 	}
+	if c.top, err = openRoot(c.dir); err == nil {
+		err = sameFolder(c.top, fi)
+	}
+	if err != nil {
+		c.refuse("folder", "can't read %s: %v", c.dir, err)
+		return false
+	}
 	c.outside(root)
 	return true
+}
+
+// sameFolder: an error where the opened folder r isn't the one fi, taken of
+// its path before, says; r is closed then.
+func sameFolder(r *os.Root, fi fs.FileInfo) error {
+	now, err := r.Stat(".")
+	if err == nil && !os.SameFile(fi, now) {
+		err = errors.New("it was swapped for another as it was opened")
+	}
+	if err != nil {
+		r.Close()
+	}
+	return err
 }
 
 // outside: the folder row of where the source lies: not in the wiki's
 // folder, which an adopt would copy into itself and leave a repository no
 // space is of, nor around it, as its history may hold the wiki's own files.
 func (c *checker) outside(root string) {
-	in, err := within(c.dir, root)
-	around := false
+	in, around := false, false
+	wiki, err := os.OpenRoot(root)
 	if err == nil {
-		around, err = within(root, c.dir)
+		defer wiki.Close()
+		if in, err = within(c.top, wiki); err == nil {
+			around, err = within(wiki, c.top)
+		}
 	}
 	switch {
 	case err != nil:
@@ -140,33 +180,6 @@ func (c *checker) outside(root string) {
 		c.refuse("folder", "%s lies in the wiki's folder: move it out first, then adopt it from there", c.dir)
 	case around:
 		c.refuse("folder", "the wiki's folder lies in %s, whose history may hold the wiki's own files: adopt a clone of it elsewhere", c.dir)
-	}
-}
-
-// within: whether the folder p is the folder of, or lies below it, links on
-// the way to either followed, each folder up from p held against of as the
-// system knows it (os.SameFile), so in any spelling.
-func within(p, of string) (bool, error) {
-	top, err := os.Stat(of)
-	if err != nil {
-		return false, err
-	}
-	if p, err = filepath.EvalSymlinks(p); err != nil {
-		return false, err
-	}
-	for {
-		fi, err := os.Stat(p)
-		if err != nil {
-			return false, err
-		}
-		if os.SameFile(fi, top) {
-			return true, nil
-		}
-		up := filepath.Dir(p)
-		if up == p {
-			return false, nil
-		}
-		p = up
 	}
 }
 
@@ -194,7 +207,7 @@ func (c *checker) mount(root, place string) {
 // gitDir: the gitdir row: .git a folder of its own, not a linked
 // worktree's, with its refs in files; false where .git is no folder.
 func (c *checker) gitDir() bool {
-	fi, err := os.Lstat(c.git)
+	fi, err := c.top.Lstat(".git")
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		c.refuse("gitdir", "%s holds no .git: there is no history to adopt (git init and a first commit there begin one, or move the folder away)", c.dir)
@@ -206,6 +219,15 @@ func (c *checker) gitDir() bool {
 		c.refuse("gitdir", ".git is a file or a symlink, a repository kept elsewhere (a linked worktree's, a submodule's): adopt that repository's own folder")
 		return false
 	}
+	git, err := c.top.OpenRoot(".git")
+	if err == nil {
+		err = sameFolder(git, fi)
+	}
+	if err != nil {
+		c.refuse("gitdir", "can't read .git: %v", err)
+		return false
+	}
+	c.git = git
 	for _, rel := range []string{"commondir", "reftable"} {
 		if c.there("gitdir", rel) {
 			c.refuse("gitdir", ".git/%s is there: %s", rel, map[string]string{
@@ -222,12 +244,12 @@ func (c *checker) gitDir() bool {
 
 // head: the head row: HEAD names a branch, and the branch has a commit.
 func (c *checker) head() {
-	branch, err := headBranch(c.dir)
+	branch, err := headBranch(c.git)
 	if err != nil {
 		c.add("head", err)
 		return
 	}
-	id, err := branchHead(c.dir, branch)
+	id, err := branchHead(c.git, branch)
 	if err != nil {
 		c.add("head", err)
 		return
@@ -246,7 +268,7 @@ func (c *checker) gitFiles() {
 	if len(c.list("replace", "refs/replace")) > 0 {
 		c.refuse("replace", ".git/refs/replace/ isn't empty: replace refs change what the history says")
 	}
-	if packed, err := packedRefs(c.dir); err != nil {
+	if packed, err := packedRefs(c.git); err != nil {
 		c.refuse("replace", "can't read .git/packed-refs: %v", err)
 	} else if bytes.Contains(packed, []byte(" refs/replace/")) {
 		c.refuse("replace", ".git/packed-refs holds replace refs, which change what the history says")
@@ -280,7 +302,7 @@ func (c *checker) disk(root string, objects int64) {
 // there: whether .git/rel is there; a read that fails refuses under word
 // and answers false (said already).
 func (c *checker) there(word, rel string) bool {
-	_, err := os.Lstat(filepath.Join(c.git, filepath.FromSlash(rel)))
+	_, err := c.git.Lstat(rel)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.refuse(word, "can't read .git/%s: %v", rel, err)
 	}
@@ -290,7 +312,7 @@ func (c *checker) there(word, rel string) bool {
 // read: the file .git/rel, nil where it isn't there; a read that fails
 // refuses under word.
 func (c *checker) read(word, rel string) []byte {
-	b, err := readPlain(c.dir, ".git/"+rel)
+	b, err := readPlain(c.git, rel)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.refuse(word, "can't read .git/%s: %v", rel, err)
 	}
@@ -300,18 +322,18 @@ func (c *checker) read(word, rel string) []byte {
 // list: the entries of the folder .git/rel, none where it isn't there; a
 // read that fails refuses under word.
 func (c *checker) list(word, rel string) []fs.DirEntry {
-	es, err := os.ReadDir(filepath.Join(c.git, filepath.FromSlash(rel)))
+	es, err := readFolder(c.git, rel)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.refuse(word, "can't read .git/%s: %v", rel, err)
 	}
 	return es
 }
 
-// headBranch: the branch the HEAD of the folder dir's .git names; else
+// headBranch: the branch the HEAD of the open .git names; else
 // the head row's refusal (detached, another namespace, unreadable, read
 // through a symlink: readPlain).
-func headBranch(dir string) (string, error) {
-	b, err := readPlain(dir, ".git/HEAD")
+func headBranch(git *os.Root) (string, error) {
+	b, err := readPlain(git, "HEAD")
 	if err != nil {
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/HEAD: %v", err)}
 	}
@@ -323,11 +345,11 @@ func headBranch(dir string) (string, error) {
 }
 
 // branchHead: the commit the branch's ref says: its file, else its line
-// in packed-refs, both of the folder dir's .git and read by readPlain;
+// in packed-refs, both of the open .git and read by readPlain;
 // else the head row's refusal, where neither says one or one can't be
 // read.
-func branchHead(dir, branch string) (string, error) {
-	b, err := readPlain(dir, ".git/refs/heads/"+branch)
+func branchHead(git *os.Root, branch string) (string, error) {
+	b, err := readPlain(git, "refs/heads/"+branch)
 	switch {
 	case err == nil:
 		if id := strings.TrimRight(string(b), "\n"); objectID(id) {
@@ -337,7 +359,7 @@ func branchHead(dir, branch string) (string, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/refs/heads/%s: %v", branch, err)}
 	}
-	packed, err := packedRefs(dir)
+	packed, err := packedRefs(git)
 	if err != nil {
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/packed-refs: %v", err)}
 	}
@@ -350,10 +372,10 @@ func branchHead(dir, branch string) (string, error) {
 	return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s has no commit", branch)}
 }
 
-// packedRefs: the packed-refs of the folder dir's .git, nil where there
+// packedRefs: the packed-refs of the open .git, nil where there
 // is none; an error where it can't be read (readPlain).
-func packedRefs(dir string) ([]byte, error) {
-	b, err := readPlain(dir, ".git/packed-refs")
+func packedRefs(git *os.Root) ([]byte, error) {
+	b, err := readPlain(git, "packed-refs")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -388,50 +410,61 @@ func branchName(name string) bool {
 	return true
 }
 
-// readPlain: the file rel (a slash path) below the folder dir, read only
-// as a file in folders: each part on the way Lstat'ed a folder, the last a
-// regular file, and the file opened the one Lstat saw (os.SameFile), so
-// no symlink is followed, also one swapped in meanwhile. A part not there
-// is fs.ErrNotExist.
-func readPlain(dir, rel string) ([]byte, error) {
-	parts := strings.Split(rel, "/")
-	p := dir
-	var last fs.FileInfo
-	for i, part := range parts {
-		p = filepath.Join(p, part)
-		fi, err := os.Lstat(p)
-		if err != nil {
+// readPlain: the file rel (a slash path) of the open .git, read only as a
+// file (openPlain) in folders, each on the way Lstat'ed one, so no symlink
+// that git doesn't make is followed; none leads out of .git (os.Root). A part
+// not there is fs.ErrNotExist.
+func readPlain(git *os.Root, rel string) ([]byte, error) {
+	for i, c := range rel {
+		if c != '/' {
+			continue
+		}
+		if fi, err := git.Lstat(rel[:i]); err != nil {
 			return nil, err
+		} else if !fi.IsDir() {
+			return nil, fmt.Errorf("%s is a symlink or another kind of file than git makes there", rel[:i])
 		}
-		if file := i == len(parts)-1; file && !fi.Mode().IsRegular() || !file && !fi.IsDir() {
-			return nil, fmt.Errorf("%s is a symlink or another kind of file than git makes there", path.Join(parts[:i+1]...))
-		}
-		last = fi
 	}
-	f, err := openPlain(p)
+	f, err := openPlain(git, rel)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !os.SameFile(fi, last) {
-		return nil, fmt.Errorf("%s changed while it was read", rel)
-	}
 	return io.ReadAll(f)
 }
 
-// openPlain: the file or folder p opened to read without waiting
-// (O_NONBLOCK), so a pipe no one writes to, planted or swapped in where a
-// file was, is refused at once rather than waited on for ever; a
-// symlink swapped in is not followed (noFollow); refused too where what
-// was opened is no regular file or folder.
-func openPlain(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
+// readFolder: the entries of the folder rel of the open .git, opened as
+// openPlain opens it, in no order.
+func readFolder(git *os.Root, rel string) ([]fs.DirEntry, error) {
+	f, err := openPlain(git, rel)
 	if err != nil {
 		return nil, err
 	}
+	defer f.Close()
+	return f.ReadDir(-1)
+}
+
+// openPlain: the file or folder rel of the open .git opened to read without
+// waiting (O_NONBLOCK), so a pipe no one writes to, planted or swapped in
+// where a file was, is refused at once rather than waited on for ever;
+// refused too where what was opened is no regular file or folder, or not what
+// lies at rel itself: os.Root follows a symlink that stays in .git.
+func openPlain(git *os.Root, rel string) (*os.File, error) {
+	f, err := git.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	at, lerr := git.Lstat(rel)
+	if err != nil {
+		if lerr == nil && at.Mode()&fs.ModeSymlink != 0 { // one that leads out or nowhere: not "not there"
+			err = fmt.Errorf("%s is a symlink", rel)
+		}
+		return nil, err
+	}
 	fi, err := f.Stat()
-	if err == nil && !fi.Mode().IsRegular() && !fi.IsDir() {
-		err = fmt.Errorf("%s is a pipe, socket or device, no file git makes", p)
+	switch {
+	case err != nil:
+	case !fi.Mode().IsRegular() && !fi.IsDir():
+		err = fmt.Errorf("%s is a pipe, socket or device, no file git makes", rel)
+	case lerr != nil || !os.SameFile(fi, at):
+		err = fmt.Errorf("%s is a symlink, or was swapped for another as it was opened", rel)
 	}
 	if err != nil {
 		f.Close()

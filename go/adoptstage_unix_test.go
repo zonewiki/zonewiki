@@ -320,6 +320,48 @@ func TestAdoptStageStopLeavesFolder(t *testing.T) {
 	}
 }
 
+// TestAdoptSourceSwappedAfterTheCheck: .git, the source or its parent
+// swapped for a link to another's repository between the check and the copy,
+// the source's ref naming that one's head or its own commit: the run reads the
+// folder it opened, so the space is the source's, or, where that lacks the
+// commit, there is none; the other's page is never in the wiki.
+func TestAdoptSourceSwappedAfterTheCheck(t *testing.T) {
+	for _, what := range []string{".git", "source", "parent"} {
+		for _, named := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, its head named %v", what, named), func(t *testing.T) {
+				dir, getenv, _ := adoptPlaceWiki(t)
+				repo := func(rel, text string) string {
+					formatFrameWrite(t, dir, rel+"/page.md", text)
+					at := filepath.Join(dir, rel)
+					formatFrameGit(t, at, "init", "-q", "-b", "main")
+					formatFrameCommit(t, at)
+					return at
+				}
+				src, victim := repo("../way/dev", "# Mine\n"), repo("../victims/dev", "# Another's\n")
+				if named {
+					formatFrameWrite(t, src, ".git/refs/heads/main", adoptPlaceHead(t, victim, "HEAD")+"\n")
+				}
+				at, to := map[string]string{".git": filepath.Join(src, ".git"), "source": src, "parent": filepath.Dir(src)}[what],
+					map[string]string{".git": filepath.Join(victim, ".git"), "source": victim, "parent": filepath.Dir(victim)}[what]
+				code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+					if step == "skeleton" {
+						return errors.Join(os.Rename(at, at+"-was"), os.Symlink(to, at))
+					}
+					return nil
+				}, src, "dev", "+bob:owns")
+				want, page := 0, "# Mine\n"
+				if named {
+					want, page = formatExitRefused, ""
+				}
+				if b, _ := os.ReadFile(filepath.Join(dir, "dev", "page.md")); code != want || string(b) != page {
+					t.Errorf("exit %d, dev/page.md %q, want %d and %q: %s", code, b, want, page, errs)
+				}
+				adoptStageLeftNothing(t, dir)
+			})
+		}
+	}
+}
+
 // adoptSignalEnv: where the test binary, run again by
 // TestAdoptSignalBeforeSwitch, finds the wiki whose stage it signals.
 const adoptSignalEnv = "ZONE_ADOPT_SIGNAL_DIR"

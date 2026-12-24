@@ -3,6 +3,7 @@
 package adopt
 
 import (
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ func TestAdoptPipeInGitHangsNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := adoptWithin(t, "openPlain", func() error {
-				fl, err := openPlain(f.path(rel))
+				fl, err := openPlain(f.found(t).git, strings.TrimPrefix(rel, ".git/"))
 				if err == nil {
 					fl.Close()
 				}
@@ -56,7 +57,7 @@ func TestAdoptPipeInGitHangsNothing(t *testing.T) {
 			}); err == nil {
 				t.Error("Check refused nothing of a pipe in .git")
 			}
-			if err := adoptWithin(t, "MakeSkeleton", func() error { return MakeSkeleton(f.dir, t.TempDir()+"/s", "main", adoptCommit) }); err != nil {
+			if err := adoptWithin(t, "MakeSkeleton", func() error { return MakeSkeleton(f.found(t), t.TempDir()+"/s") }); err != nil {
 				t.Errorf("MakeSkeleton read a pipe beside the objects: %v", err)
 			}
 		})
