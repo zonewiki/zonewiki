@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -164,7 +165,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 	}
 	files := make([]partFile, len(parts))
 	in := &sequenceIntent{top: st.Cfg.Data, dir: st.StatePath(sequencesFolder, id), f: intentFile{Format: intentFormat, ID: id, Kind: seq.Kind,
-		User: l.User, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), Pairs: seq.Pairs}} // all of one length: they sort as text (oldestFirst, overShown)
+		User: l.User, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), Pairs: seq.Pairs}} // all of one length: they sort as text (sequenceEntry.at, overShown)
 	for i := range parts {
 		p := &parts[i]
 		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
@@ -425,7 +426,7 @@ func writeJSONDurable(path string, v any) error {
 
 // FinishSequences: the start's, for a wiki of several stores: each
 // intent an earlier run left in .zone/sequences finished forward
-// (finishSequence), the oldest first (oldestFirst), each that can't be
+// (finishSequence), the oldest first (at), each that can't be
 // logged and left as it is (one line each: errLogged's are logged
 // already). Called before anything else lands, under the page writes'
 // lock and then the task files' (the caller's: no sequence lands
@@ -433,37 +434,26 @@ func writeJSONDurable(path string, v any) error {
 // and can't be listed: never read as "no intent", which would leave a
 // loss pending unsaid (the start stops on it).
 func (st *Store) FinishSequences(ctx context.Context) error {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", top, err)
+	entries, err := st.sequenceEntries(true)
+	if err != nil {
+		return fmt.Errorf("the open sequences in %s can't be listed, so none is finished: %w", st.StatePath(sequencesFolder), err)
 	}
-	for _, e := range oldestFirst(st.Cfg.Data, top, es) {
-		if st.sequenceEntryStray(top, e) {
-			continue
-		}
-		if err := st.finishSequence(ctx, filepath.Join(top, e.Name())); err != nil && !errors.Is(err, errLogged) {
-			oplog.Logf("A sequence %s isn't finished and removed: %v", e.Name(), err)
+	for _, e := range slices.SortedStableFunc(entries, func(a, b sequenceEntry) int { return cmp.Compare(a.at(), b.at()) }) {
+		if err := st.finishSequence(ctx, e.in.dir); err != nil && !errors.Is(err, errLogged) {
+			oplog.Logf("A sequence %s isn't finished and removed: %v", e.id, err)
 		}
 	}
 	return nil
 }
 
-// oldestFirst: es, the entries of the sequences' folder top (of the wiki
-// in data), in the order their intents were made (At), so
-// a move is finished before one planned on it (overShown); one that can't
-// be read first, its error finishSequence's to say.
-func oldestFirst(data, top string, es []os.DirEntry) []os.DirEntry {
-	at := map[string]string{}
-	for _, e := range es {
-		if in, _, err := readSequence(data, filepath.Join(top, e.Name())); err == nil {
-			at[e.Name()] = in.f.At
-		}
+// at: when e's intent was made, the order the start finishes them in, so
+// a move is finished before one planned on it (overShown); "", so first,
+// where it can't be read, its error finishSequence's to say.
+func (e sequenceEntry) at() string {
+	if e.err != nil {
+		return ""
 	}
-	return slices.SortedStableFunc(slices.Values(es), func(a, b os.DirEntry) int { return cmp.Compare(at[a.Name()], at[b.Name()]) })
+	return e.in.f.At
 }
 
 // openLoss: a part of an open sequence (its intent, kept: FinishSequences)
@@ -504,36 +494,28 @@ func (o openLoss) refusal(rel string) error {
 // pages' lock); a task's landing holds no such lock, and may meet one
 // still landing beside it: refused as one open, or none once it ended.
 func (st *Store) openLosses() ([]openLoss, error) {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
+	entries, err := st.sequenceEntries(true)
+	if err != nil {
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
 	var losses []openLoss
-	for _, e := range es {
-		if st.sequenceEntryStray(top, e) {
-			continue
-		}
-		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+	for e := range entries {
 		switch {
-		case errors.Is(err, errNoIntent):
+		case errors.Is(e.err, errNoIntent):
 			continue
-		case err != nil:
-			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
-		case in.space != nil: // no files of its own to lose: spaceWaits holds its keys back
+		case e.err != nil:
+			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.id, e.err, storage.ErrSequenceUnread)
+		case e.in.space != nil: // no files of its own to lose: spaceWaits holds its keys back
 			continue
 		}
-		for i, p := range in.f.Parts {
+		for i, p := range e.in.f.Parts {
 			switch {
 			case p.placed():
 				continue
 			case p.State != partPending && p.State != partLeft:
-				return nil, fmt.Errorf("the open sequence %s has its part %d %q, not known: %w, refused, nothing written", e.Name(), i+1, p.State, storage.ErrSequenceUnread)
+				return nil, fmt.Errorf("the open sequence %s has its part %d %q, not known: %w, refused, nothing written", e.id, i+1, p.State, storage.ErrSequenceUnread)
 			}
-			if o := (openLoss{id: in.f.ID, key: p.Store, left: p.State == partLeft, why: p.Why, rels: files[i].removals()}); len(o.rels) > 0 {
+			if o := (openLoss{id: e.in.f.ID, key: p.Store, left: p.State == partLeft, why: p.Why, rels: e.files[i].removals()}); len(o.rels) > 0 {
 				losses = append(losses, o)
 			}
 		}
@@ -1106,6 +1088,44 @@ var errNoIntent = errors.New("no intent.json")
 
 // sha256Hex: a sha256 as part files record it.
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// sequenceEntry: a folder in .zone/sequences: its name, whether a
+// sequence of this run was landing it before it was read, and what
+// readSequence gave (in never nil, whole only where err is nil).
+type sequenceEntry struct {
+	id    string
+	live  bool
+	in    *sequenceIntent
+	files []partFile
+	err   error
+}
+
+// sequenceEntries: the one reader of .zone/sequences: each folder in it
+// by name, read as the caller comes to it, an error of its own beside it
+// (errNoIntent too): what one means is the caller's to decide. None where
+// .zone/sequences isn't there; its error, as it is, where it can't be
+// listed. A stray entry is passed over, said in the log where say.
+func (st *Store) sequenceEntries(say bool) (iter.Seq[sequenceEntry], error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return func(yield func(sequenceEntry) bool) {
+		for _, d := range es {
+			if !d.IsDir() {
+				if say {
+					st.sayStray(top, d.Name())
+				}
+				continue
+			}
+			e := sequenceEntry{id: d.Name(), live: st.sequenceLive(d.Name())}
+			if e.in, e.files, e.err = readSequence(st.Cfg.Data, filepath.Join(top, e.id)); !yield(e) {
+				return
+			}
+		}
+	}, nil
+}
 
 // readSequence: the intent in dir (of the wiki in top) and its part
 // files; errNoIntent only where intent.json isn't there, or no more

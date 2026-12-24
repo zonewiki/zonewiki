@@ -44,20 +44,19 @@ type OpenSequence struct {
 // still hold the folder of a space deleted for good, by id: what
 // OpenSequences passes over, for the admin page to show.
 func (st *Store) LostErasures() (lost []OpenSequence, err error) {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+	entries, err := st.sequenceEntries(false)
+	if err != nil {
+		return nil, err
 	}
-	for _, e := range es {
-		if _, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name())); !e.IsDir() || !errors.Is(err, errNoIntent) {
+	for e := range entries {
+		if !errors.Is(e.err, errNoIntent) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(top, e.Name(), erasedSpaceDir)); err == nil {
-			lost = append(lost, OpenSequence{ID: e.Name(), Lost: true})
+		if _, err := os.Lstat(filepath.Join(e.in.dir, erasedSpaceDir)); err == nil {
+			lost = append(lost, OpenSequence{ID: e.id, Lost: true})
 		}
 	}
-	return lost, err
+	return lost, nil
 }
 
 // OpenPart: a part of an open sequence: its store, its state as
@@ -113,32 +112,21 @@ func (o OpenSequence) Left() bool {
 // storage.ErrSequenceUnread where it is there and can't be listed: never
 // read as "none".
 func (st *Store) OpenSequences() ([]OpenSequence, error) {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w", top, err, storage.ErrSequenceUnread)
+	entries, err := st.sequenceEntries(true)
+	if err != nil {
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
 	var open []OpenSequence
-	for _, e := range es {
-		if st.sequenceLive(e.Name()) || st.sequenceEntryStray(top, e) {
-			continue
-		}
-		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+	for e := range entries {
 		switch {
-		case errors.Is(err, errNoIntent):
-			continue
-		case err != nil:
-			open = append(open, OpenSequence{ID: e.Name(), Unreadable: true})
-			continue
+		case e.live || errors.Is(e.err, errNoIntent):
+		case e.err != nil:
+			open = append(open, OpenSequence{ID: e.id, Unreadable: true})
+		case e.in.space != nil:
+			open = append(open, st.openSpace(e.in))
+		default:
+			open = append(open, openOf(e.in, e.files))
 		}
-		if in.space != nil {
-			open = append(open, st.openSpace(in))
-			continue
-		}
-		open = append(open, openOf(in, files))
 	}
 	return open, nil
 }

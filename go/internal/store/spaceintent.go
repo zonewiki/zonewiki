@@ -196,33 +196,18 @@ func partsIntentSaid(dir string) bool {
 // others handed out beside it. One
 // that says so is openLosses' to refuse.
 func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
+	entries, err := st.sequenceEntries(true)
+	if err != nil {
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
 	var open []spaceIntentFile
 	var unread error
-	for _, e := range es {
-		if st.sequenceEntryStray(top, e) {
-			continue
-		}
-		dir := filepath.Join(top, e.Name())
-		in, _, err := readSequence(st.Cfg.Data, dir)
+	for e := range entries {
 		switch {
-		case errors.Is(err, errNoIntent):
-			continue
-		case err == nil && in.space != nil:
-			open = append(open, *in.space)
-			continue
-		case err == nil:
-			continue
-		}
-		if !partsIntentSaid(dir) {
-			unread = cmp.Or(unread, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread))
+		case e.err == nil && e.in.space != nil:
+			open = append(open, *e.in.space)
+		case e.err != nil && !errors.Is(e.err, errNoIntent) && !partsIntentSaid(e.in.dir):
+			unread = cmp.Or(unread, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.id, e.err, storage.ErrSequenceUnread))
 		}
 	}
 	return open, unread
@@ -264,27 +249,23 @@ func (st *Store) SpaceUnderway() (bool, error) {
 	return len(open) > 0, err
 }
 
-// sequenceEntryStray: e, an entry of the sequences' folder top, is no
-// folder and so no sequence (an editor's backup, a .DS_Store), to be
-// skipped by every reader of the folder; said in the log once since the
-// start or the last reload (strays), not at every landing.
-func (st *Store) sequenceEntryStray(top string, e os.DirEntry) bool {
-	if e.IsDir() {
-		return false
-	}
+// sayStray: the entry name of the sequences' folder top, no folder and so
+// no sequence (an editor's backup, a .DS_Store), said in the log to be
+// skipped, once since the start or the last reload (strays), not at every
+// landing.
+func (st *Store) sayStray(top, name string) {
 	st.strays.Lock()
-	said := st.strays.said[e.Name()]
+	said := st.strays.said[name]
 	if !said {
 		if st.strays.said == nil {
 			st.strays.said = map[string]bool{}
 		}
-		st.strays.said[e.Name()] = true
+		st.strays.said[name] = true
 	}
 	st.strays.Unlock()
 	if !said {
-		oplog.Logf("the sequences' folder %s: %s is no folder, so no sequence: skipped", top, e.Name())
+		oplog.Logf("the sequences' folder %s: %s is no folder, so no sequence: skipped", top, name)
 	}
-	return true
 }
 
 // straysForgotten: every stray entry of the sequences' folder said
@@ -381,33 +362,25 @@ func (st *Store) spaceNamed(keys []storage.StoreKey) error {
 // the folder or an intent in it can't be read. Nil where none does.
 // WriteSpaceIntent asks it before it writes its own.
 func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", top, err, storage.ErrSequenceUnread)
+	entries, err := st.sequenceEntries(true)
+	if err != nil {
+		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
 	}
-	for _, e := range es {
-		if st.sequenceEntryStray(top, e) {
-			continue
-		}
-		in, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+	for e := range entries {
 		switch {
-		case errors.Is(err, errNoIntent):
+		case errors.Is(e.err, errNoIntent):
 			continue
-		case err != nil:
-			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused", e.Name(), err, storage.ErrSequenceUnread)
-		case in.space != nil:
-			if i := slices.IndexFunc(keys, in.space.names); i >= 0 {
-				return spaceRefusal(*in.space, keys[i])
+		case e.err != nil:
+			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused", e.id, e.err, storage.ErrSequenceUnread)
+		case e.in.space != nil:
+			if i := slices.IndexFunc(keys, e.in.space.names); i >= 0 {
+				return spaceRefusal(*e.in.space, keys[i])
 			}
 			continue
 		}
-		for _, p := range in.f.Parts {
+		for _, p := range e.in.f.Parts {
 			if slices.Contains(keys, p.Store) {
-				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused", p.Store, in.f.ID, storage.ErrSequencePending)
+				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused", p.Store, e.in.f.ID, storage.ErrSequencePending)
 			}
 		}
 	}

@@ -103,7 +103,7 @@ type Store struct {
 	live liveSequences
 
 	// strays: the entries of .zone/sequences said in the log as no
-	// sequence (sequenceEntryStray) since the start or the last reload
+	// sequence (sayStray) since the start or the last reload
 	// (PutInEffect clears it), so each is said once, not at every
 	// landing; in memory alone, its own lock.
 	strays struct {
