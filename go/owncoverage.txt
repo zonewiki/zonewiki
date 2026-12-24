@@ -19,7 +19,7 @@ internal/mcp 2109/2891 73.0%
 internal/mdimport 1022/1043 98.0%
 internal/mdtext 476/520 91.5%
 internal/modetest 14/20 70.0%
-internal/news 613/777 78.9%
+internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
 internal/pagefiles 220/296 74.3%
 internal/pages 4497/4957 90.7%
@@ -33,7 +33,7 @@ internal/router 813/867 93.8%
 internal/router/routertest 0/52 0.0%
 internal/said 3/3 100.0%
 internal/search 977/1112 87.9%
-internal/semantic 640/709 90.3%
+internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 966/1424 67.8%
 internal/shared/sharedtest 42/57 73.7%
