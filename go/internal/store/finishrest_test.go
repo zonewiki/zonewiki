@@ -171,9 +171,10 @@ func finishRestSpace(t *testing.T, st *Store, text string) {
 
 // A move into a space whose file says it is closed, or deleted for good,
 // isn't finished while its first part isn't noted landed, placed in half,
-// whole or committed: the source stays whole, both parts left. Noted
-// landed, the move goes on. An archived space takes it; a file that may say
-// it is closed and can't be read keeps the intent.
+// whole or committed: the source stays whole, both parts left. Closed once
+// that part is noted landed, the old place stays whole too, its parts left.
+// An archived space takes the move; a file that may say it is closed and
+// can't be read keeps the intent.
 func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
 	const members = "members = alice:owns\n"
 	for _, ended := range []string{"yes", "private", "erased"} {
@@ -189,16 +190,27 @@ func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
 				finishRestLeft(t, st, main, dev, `the space of the store "dev" is closed`)
 			})
 		}
-	}
-	t.Run("noted landed", func(t *testing.T) {
-		st, main, dev, _ := routedStore(t)
-		finishRestBeside(t, st, SequenceMove)
-		finishRestSpace(t, st, members+"ended = yes\n")
-		finishStart(t, st)
-		if sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
-			t.Errorf("main/index.md %q, intents %v; want the move ended", sequenceFile(main, "main/index.md"), sequenceIntentDirs(t, st))
+		for name, states := range map[string][]string{"a page": {partLanded, partLeft}, "a page and links": {partLanded, partLeft, partLeft}} {
+			t.Run(ended+" noted landed, "+name, func(t *testing.T) {
+				st, main, dev, _ := routedStore(t)
+				if len(states) == 2 {
+					finishKilledAt(t, st, StepPart)
+				} else {
+					finishRestBeside(t, st, SequenceMove)
+				}
+				finishRestSpace(t, st, members+"ended = "+ended+"\n")
+				before := routedRepoState(t, main) + routedRepoState(t, dev)
+				finishStart(t, st)
+				finishStart(t, st)
+				if after := routedRepoState(t, main) + routedRepoState(t, dev); after != before {
+					t.Errorf("the start changed\n%s\nto\n%s", before, after)
+				}
+				if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), states) || f.Parts[1].Why != `the space of the store "dev" is closed` {
+					t.Errorf("parts %+v, want the states %v, the second for the closed space", f.Parts, states)
+				}
+			})
 		}
-	})
+	}
 	t.Run("archived", func(t *testing.T) {
 		st, main, dev, _ := routedStore(t)
 		finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
@@ -257,25 +269,32 @@ func finishRestBeside(t *testing.T, st *Store, kind string) {
 
 // Its first part landed, a move's later parts go on each by its own files:
 // main/links.md (a list's lists.json there) is put; main/index.md stays,
-// its removal left, where it was edited, the move ends where it was
-// deleted, and the removal waits where the new page is gone.
+// its removal left, where it was edited, and the move ends where it was
+// deleted. Where the new page is gone or can't be read, both wait: a list's
+// entry stays in its old lists.json, a link goes on to the old page.
 func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 	for name, c := range map[string]struct {
-		hand   func(main, dev *repo)
-		index  string
-		states []string // nil: the record closed
+		hand         func(main, dev *repo)
+		links, index string
+		states       []string // nil: the record closed
 	}{
-		"edited":        {func(main, _ *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "# edited\n", []string{partLanded, partLanded, partLeft}},
-		"deleted":       {func(main, _ *repo) { finishRestRemove(t, main, "index.md") }, "", nil},
-		"new page gone": {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "# main\n", []string{partLanded, partLanded, partPending}},
+		"edited":        {func(main, _ *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "to dev\n", "# edited\n", []string{partLanded, partLanded, partLeft}},
+		"deleted":       {func(main, _ *repo) { finishRestRemove(t, main, "index.md") }, "to dev\n", "", nil},
+		"new page gone": {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partPending, partPending}},
+		"new page unreadable": {func(_, dev *repo) {
+			finishRestRemove(t, dev, "moved.md")
+			if err := os.Mkdir(filepath.Join(dev.dir(), "moved.md"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, "", "# main\n", []string{partLanded, partPending, partPending}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
 			finishRestBeside(t, st, SequenceMove)
 			c.hand(main, dev)
 			finishStart(t, st)
-			if links, index := sequenceFile(main, "main/links.md"), sequenceFile(main, "main/index.md"); links != "to dev\n" || index != c.index {
-				t.Errorf("main/links.md %q, main/index.md %q; want the first put, the second %q", links, index, c.index)
+			if links, index := sequenceFile(main, "main/links.md"), sequenceFile(main, "main/index.md"); links != c.links || index != c.index {
+				t.Errorf("main/links.md %q, main/index.md %q; want %q and %q", links, index, c.links, c.index)
 			}
 			if c.states == nil {
 				if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {

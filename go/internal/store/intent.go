@@ -629,8 +629,9 @@ var errLogged = errors.New("logged")
 //   - every file as the part leaves it: noted with its commit, or what is
 //     uncommitted taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
-//     user, message and trailer (replayPart), a loss only where every file
-//     a gain before it put is there (replayLoss);
+//     user, message and trailer (replayPart), a loss and what comes before
+//     one only where every file a gain before it put is there and the new
+//     space isn't closed (replayBehindGains);
 //   - else left (leave), with the losses after it where it gains.
 //
 // The walk stops at a gain left, and at a part that can't be read or
@@ -695,8 +696,8 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 		return false, st.finishPlaced(ctx, pages, in, i, f, j)
 	case i == 0 || j.expect == nil:
 		return false, in.leave(i, files, j.why)
-	case f.loses():
-		return false, st.replayLoss(ctx, in, i, files, pages, j)
+	case slices.ContainsFunc(files[i:], partFile.loses):
+		return false, st.replayBehindGains(ctx, in, i, files, pages, j)
 	}
 	return false, st.replayPart(ctx, in, i, f, j)
 }
@@ -740,13 +741,13 @@ func (st *Store) noteFound(in *sequenceIntent, i int, v storage.Version) error {
 // files placed, or an upload of it missing (whose bytes can't be put
 // again), nothing happened: the intent's folder is removed (true), the
 // files placed logged. It is left, nothing more put nor taken away, where
-// what was done by hand since bars it (firstBarred), or where it isn't all in place and a file of
-// it is neither as read nor as put, or it was committed already or that
-// can't be told. Else it is landed as recorded, whatever the parts after
-// it can still do. An error, the intent kept for the next start, where any
-// of this can't be told or it doesn't land. The start holds the page
-// writes' and the task files' lock and serves no one yet (MakeReady); a
-// file changed by hand after the judging fails its expect (replayPart).
+// what was done by hand since bars it (firstBarred), or where it isn't all
+// in place and a file of it is neither as read nor as put, or it was
+// committed already or that can't be told. Else it is landed as recorded.
+// An error, the intent kept for the next start, where any of this can't be
+// told or it doesn't land. The start holds the page writes' and the task
+// files' lock and serves no one yet (MakeReady); a file changed by hand
+// after the judging fails its expect (replayPart).
 func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, j judged) (bool, error) {
 	f, whole := files[0], j.placed == j.of
 	v, moved, err := placedVersion(ctx, pages, in, 0)
@@ -758,7 +759,7 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed in the store %q: %v): nothing taken away", in.f.ID, j.placed, j.of, f.Store, slices.Sorted(maps.Keys(j.done)))
 		return true, in.remove()
 	}
-	why, err := st.firstBarred(ctx, pages, files, whole)
+	why, err := st.firstBarred(ctx, pages, in, files, whole)
 	switch {
 	case err != nil:
 		return false, err
@@ -772,15 +773,39 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 	return false, st.replayPart(ctx, in, 0, f, j)
 }
 
-// firstBarred: why the first part of files isn't landed whatever its own
-// files hold: the new space was closed (intoClosed) or, where not all of
-// the part is in place (whole), a file at an old place deleted (goneSince)
-// since the stop; "" where neither, an error where that can't be told.
-func (st *Store) firstBarred(ctx context.Context, pages Pages, files []partFile, whole bool) (string, error) {
-	if why, err := st.intoClosed(files); why != "" || err != nil || whole {
+// firstBarred: why the first part of in (files[0]) isn't landed whatever
+// its own files hold: since the stop the new space was closed (intoClosed),
+// or a file at an old place changed, where in moves tasks (changedSince),
+// or deleted, where not all of the part is in place (whole; goneSince); ""
+// where none of these, an error where that can't be told.
+func (st *Store) firstBarred(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, whole bool) (string, error) {
+	why, err := st.intoClosed(in, files)
+	switch {
+	case why != "" || err != nil:
 		return why, err
+	case in.f.Kind == SequenceTasks:
+		return changedSince(ctx, pages, files[1:])
+	case whole:
+		return "", nil
 	}
 	return goneSince(ctx, pages, files[1:])
+}
+
+// changedSince: why no first part of moved tasks lands before the parts
+// files: a file of one is neither as read nor as that part leaves it. The
+// first in place, the old copies there are hidden and the next write of
+// their file drops them (taskfiles' superseded), an edit made since with
+// them. "" where there is none, an error where one can't be read.
+func changedSince(ctx context.Context, pages Pages, files []partFile) (string, error) {
+	for _, f := range files {
+		switch j, err := judgePart(ctx, pages, f); {
+		case err != nil:
+			return "", fmt.Errorf("its part in the store %q can't be judged: %w", f.Store, err)
+		case j.placed < j.of && j.expect == nil:
+			return fmt.Sprintf("a file in the store %q was changed since", f.Store), nil
+		}
+	}
+	return "", nil
 }
 
 // goneSince: why no first part lands before the parts files: a file one of
@@ -800,15 +825,19 @@ func goneSince(ctx context.Context, pages Pages, files []partFile) (string, erro
 	return "", nil
 }
 
-// intoClosed: why a sequence that takes files out of one store isn't
-// begun to be finished into another (finishFirst): that one's space is closed or deleted for good
-// (ended, by hand while Zonewiki was stopped: Zonewiki's own closing waits
-// for the sequence), where no one would see them. An archived one takes
-// them. An error where its file can't be read and may say it is closed.
-func (st *Store) intoClosed(files []partFile) (string, error) {
+// intoClosed: why in (files), which takes files out of one store, isn't
+// finished into another (firstBarred, replayBehindGains): that one's space
+// is closed or deleted for good (ended, by hand while Zonewiki was stopped:
+// Zonewiki's own closing waits for the sequence), where no one would see
+// them. Of tasks, whose old files are mostly rewritten, not taken away, the
+// first part's space is always asked. An archived one takes them. An error
+// where its file can't be read and may say it is closed.
+func (st *Store) intoClosed(in *sequenceIntent, files []partFile) (string, error) {
 	s := st.Settings()
-	for _, f := range files {
-		if s == nil || f.loses() || !slices.ContainsFunc(files, func(l partFile) bool { return l.loses() && l.Store != f.Store }) {
+	for i, f := range files {
+		gains := in.f.Kind == SequenceTasks && i == 0 ||
+			slices.ContainsFunc(files, func(l partFile) bool { return l.loses() && l.Store != f.Store })
+		if s == nil || f.loses() || !gains {
 			continue
 		}
 		k := keyFolder(f.Store)
@@ -968,15 +997,23 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 	return errLogged
 }
 
-// replayLoss: the loss files[i] replayed (replayPart) only where every
-// gain before it is there (putThere): a gain's file taken away while
-// Zonewiki was stopped stops the walk, so the page or upload is never
-// left in neither place. A gain's file written since (a task edited in
-// its new file) doesn't: its loss is judged by its own files (judgePart:
-// the old one as recorded) and the new copy being there, not by the
-// gain's text being as it put it. A gain not there keeps the loss
+// replayBehindGains: files[i], a loss or a part before one (a list's entry
+// leaves its old lists.json before its task files go), replayed
+// (replayPart) only where the new space isn't closed (intoClosed), else
+// left, and where every gain before it is there (putThere): a gain's file
+// taken away while Zonewiki was stopped stops the walk, so a page, upload
+// or entry is never left in neither place. A gain's file written since (a
+// task edited in its new file) doesn't: the part is judged by its own files
+// (judgePart: the old one as recorded) and the new copy being there, not by
+// the gain's text being as it put it. A gain not there keeps the part
 // pending, the intent kept and logged at each start, for an admin.
-func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
+func (st *Store) replayBehindGains(ctx context.Context, in *sequenceIntent, i int, files []partFile, pages Pages, j judged) error {
+	switch why, err := st.intoClosed(in, files); {
+	case err != nil:
+		return err
+	case why != "":
+		return in.leave(i, files, why)
+	}
 	for _, g := range files[:i] {
 		if g.loses() {
 			continue
@@ -986,7 +1023,7 @@ func (st *Store) replayLoss(ctx context.Context, in *sequenceIntent, i int, file
 		case err != nil:
 			return fmt.Errorf("its gain in the store %q can't be judged: %w", g.Store, err)
 		case !there:
-			return fmt.Errorf("its gain in the store %q isn't there any more (a file it put is gone), so its loss doesn't land: the old copy is kept, for an admin", g.Store)
+			return fmt.Errorf("its gain in the store %q isn't there any more (a file it put is gone), so nothing after it lands: the old copy is kept, for an admin", g.Store)
 		}
 	}
 	return st.replayPart(ctx, in, i, files[i], j)

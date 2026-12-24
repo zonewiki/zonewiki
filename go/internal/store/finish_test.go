@@ -586,17 +586,27 @@ func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
 }
 
 // dev's gain noted landed, then its file taken away while Zonewiki was
-// stopped: the start lands no loss (the page would be in neither
-// space) and keeps the intent.
+// stopped, or no longer to be read: the start lands no loss (the page could
+// be in neither space) and keeps the intent.
 func TestFinishSequencesGainGoneKeepsLoss(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
-	finishKilledAt(t, st, StepPart)
-	if err := os.Remove(filepath.Join(dev.dir(), "moved.md")); err != nil {
-		t.Fatal(err)
-	}
-	finishStart(t, st)
-	if sequenceFile(main, "main/index.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 1 {
-		t.Error("main's loss landed after its gain was gone, or the intent dropped")
+	for _, unreadable := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unreadable %v", unreadable), func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			finishKilledAt(t, st, StepPart)
+			moved := filepath.Join(dev.dir(), "moved.md")
+			if err := os.Remove(moved); err != nil {
+				t.Fatal(err)
+			}
+			if unreadable {
+				if err := os.Mkdir(moved, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			finishStart(t, st)
+			if sequenceFile(main, "main/index.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 1 {
+				t.Error("main's loss landed without its gain there, or the intent dropped")
+			}
+		})
 	}
 }
 

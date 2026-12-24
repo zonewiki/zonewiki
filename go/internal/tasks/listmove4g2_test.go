@@ -236,11 +236,10 @@ func TestListMoveStopBetweenPartsThenStart(t *testing.T) {
 	listMove4g2Landed(t, tk, task.ID)
 }
 
-// A list's move stopped between its parts, its task then edited by hand in
-// main: the start takes board out of main's lists.json, main's task file
-// stays with the edit, dev has the list whole, and the record, kept, says
-// main's removal is left.
-func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
+// listMove4g2Stopped: board's move to dev killed once dev's part is noted
+// landed; its task.
+func listMove4g2Stopped(t *testing.T) (*Tasks, *access.Task) {
+	t.Helper()
 	tk := listMove4g2Tasks(t)
 	ph := sharedtest.HoldPages(t, tk)
 	task := listMove4g2Board(t, ph, tk)
@@ -254,6 +253,49 @@ func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
 		t.Fatal("the stopped move answers no error")
 	}
 	tk.Steps = nil
+	return tk, task
+}
+
+// A list's move stopped so, and then dev put back to before the move, or
+// its lists.json gone, or the space closed: the start leaves main as it
+// is, the list in its lists.json with its task, and keeps the record.
+func TestListMoveStoppedKeepsTheListWhereDevCantHaveIt(t *testing.T) {
+	for name, hand := range map[string]func(t *testing.T, tk *Tasks){
+		"put back": func(t *testing.T, tk *Tasks) { listMove4g2Git(t, tk, "dev", "reset", "-q", "--hard", "HEAD~1") },
+		"registry gone": func(t *testing.T, tk *Tasks) {
+			if err := os.Remove(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "lists.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"closed":  func(t *testing.T, tk *Tasks) { writeSpace(t, tk, "dev", "members = @dev:writes\nended = private\n") },
+		"deleted": func(t *testing.T, tk *Tasks) { writeSpace(t, tk, "dev", "ended = erased\n") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tk, task := listMove4g2Stopped(t)
+			before := listMove4g2Git(t, tk, "main", "rev-parse", "HEAD")
+			hand(t, tk)
+			if err := tk.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if lists, owner := listMove4g2Where(tk, task.ID); !slices.Contains(lists, "main") || !strings.Contains(owner, taskmodel.SharedOwner().String()) {
+				t.Errorf("board in %q, its task %q; want both in main", lists, owner)
+			}
+			if now := listMove4g2Git(t, tk, "main", "rev-parse", "HEAD"); now != before || listMove4g2Git(t, tk, "main", "status", "--porcelain") != "" {
+				t.Errorf("main's head %s, was %s; want nothing changed there", now, before)
+			}
+			if es := listMove4g2Intents(t, tk); len(es) != 1 {
+				t.Errorf("intents %v, want the move's", es)
+			}
+		})
+	}
+}
+
+// A list's move stopped between its parts, its task then edited by hand in
+// main: the start takes board out of main's lists.json, main's task file
+// stays with the edit, dev has the list whole, and the record, kept, says
+// main's removal is left.
+func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
+	tk, task := listMove4g2Stopped(t)
 	const rel = "main/_tasks/lists/board/tasks.json"
 	path := filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))
 	b, err := os.ReadFile(path)
