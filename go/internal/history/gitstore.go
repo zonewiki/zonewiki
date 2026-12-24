@@ -467,7 +467,7 @@ type GitEntry struct {
 	CommitMark                          // whether an assistant wrote it, which, and where its text is from
 	Added, Deleted               int
 	Path                         string
-	Created                      bool // the commit made the file (GitLog asks whether by a rename)
+	Created                      bool // the commit made the file, by no rename; false where the reader isn't told (PageLog)
 	// MovedFrom: the file's path in another place, which the commit moved it
 	// from (GitLog): where its history starts. Its reader may not see that
 	// place, so it is never encoded as JSON: only the wiki reads it, by name

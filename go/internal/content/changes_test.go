@@ -77,7 +77,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the page named so: %+v", versions)
 	}
 	versions = plaintest.Must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/p.md"), 0))
-	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
+	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Created" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
 	if _, what, ok := cn.CommitOf(entries[2].Sha); !ok || what != "Update p" {

@@ -268,7 +268,7 @@ class TestHistory:
         html = client.get("/history/main/talk", headers=HOST).get_data(as_text=True)
         what = re.findall(HIST_WHAT, html)
         assert what[0].startswith("Restored the version of 20")
-        assert what[1:] == ["Edited", "Renamed from “main/draft”", "Edited"]
+        assert what[1:] == ["Edited", "Renamed from “main/draft”", "Created"]
 
     def test_promote_commits_and_names_it_in_history(self, client, wiki_dir):
         note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_notes")   # the tester's note, in their own space
@@ -294,7 +294,7 @@ class TestHistory:
         what = re.findall(HIST_WHAT, html)
         # To the tester, who sees both; what it was in the private space stays there.
         assert len(what) == 1 and what[0].startswith(f"Moved from “{note}”"), what
-        assert history_labels(client, note) == ["Moved to “main/notes”", "Edited"]
+        assert history_labels(client, note) == ["Moved to “main/notes”", "Created"]
 
     def test_append_commits_and_names_it_in_history(self, client, wiki_dir):
         note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_notes")   # the tester's note, in their own space
@@ -314,7 +314,7 @@ class TestHistory:
         assert in_space(f"{note}.md", OWN) in git(wiki_dir, "diff", "--name-only", own_before, "HEAD", space=OWN).split()
         assert is_clean(wiki_dir) and is_clean(wiki_dir, OWN)
         html = client.get("/history/main/garden", headers=HOST).get_data(as_text=True)
-        assert re.findall(HIST_WHAT, html) == ["Note appended", "Edited"]
+        assert re.findall(HIST_WHAT, html) == ["Note appended", "Created"]
         # The note is in Deleted Pages, so it can be restored.
         assert note in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
 
@@ -332,9 +332,9 @@ class TestHistory:
     def test_history_follows_renames(self, client, wiki_dir):
         save(client, "main/before", "# Page\n\nv1\n")
         client.post("/rename/main/before", data={"new_name": "main/after"}, headers=HOST)
-        assert history_labels(client, "main/after") == ["Renamed from “main/before”", "Edited"]
+        assert history_labels(client, "main/after") == ["Renamed from “main/before”", "Created"]
         # The old name's history ends with the rename, said as one.
-        assert history_labels(client, "main/before") == ["Renamed to “main/after”", "Edited"]
+        assert history_labels(client, "main/before") == ["Renamed to “main/after”", "Created"]
 
     def test_history_of_uncommitted_page_shows_empty_state(self, client, wiki_dir):
         (wiki_dir / layout.MAIN / "loose.md").write_text("# Loose\n", encoding="utf-8")

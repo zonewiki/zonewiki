@@ -11,7 +11,9 @@ import (
 
 // VersionLabel: what a commit did to the page, in words: Zonewiki's own commit
 // messages read alike in a list, so they are named by kind (the labels of
-// the commit wordings, commitwords.HistoryLabel); others as written.
+// the commit wordings, commitwords.HistoryLabel); others as written. The
+// editor's save says "Update" or "Save" of a page it makes too (one begun
+// from a link to it): the version that made the page reads Created.
 func VersionLabel(e GitEntry, entries []GitEntry) string {
 	msg := CommitWhat(e.Msg, e.CommitMark)
 	label, ok := commitwords.HistoryLabel(msg, e.Path, func(sha string) (string, bool) {
@@ -22,6 +24,9 @@ func VersionLabel(e GitEntry, entries []GitEntry) string {
 	})
 	if !ok {
 		return msg
+	}
+	if e.Created && (commitwords.PageUpdated.StartsLike(msg) || commitwords.PageSaved.StartsLike(msg)) {
+		return "Created"
 	}
 	return label
 }

@@ -585,6 +585,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	unsaid := pg.ListsUnsaid(user, sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
+		e.Created = e.Created && i < hidden && seen[i].from == ""
 		if i >= hidden {
 			e.Msg, e.MovedFrom = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), ""
 			e.CommitMark = untold(e.CommitMark)
