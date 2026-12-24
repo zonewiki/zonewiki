@@ -740,6 +740,38 @@ def test_make_tasks_of_several_lines_refused_brings_the_dialog_back(editors, wik
     assert {(t["title"], *t["tags"]) for t in alice.request.get("/api/tasks").json()} == {("First.", "typedtag"), ("Second.", "typedtag")}
 
 
+def test_make_tasks_of_several_lines_saved_again_after_a_lost_answer_makes_none_twice(editors):
+    """The first line's task is made but its answer lost: the dialog comes
+    back, and Save again takes that task as made and goes on."""
+    alice, _ = editors
+    sent = []
+
+    def lose_the_first(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        sent.append(route.request.post_data_json["title"])
+        if len(sent) > 1:
+            return route.continue_()
+        route.fetch()
+        return route.abort()
+
+    alice.route(re.compile(r"/api/tasks$"), lose_the_first)
+    page_editor(alice).select_all()
+    alice.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = alice.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    modal.get_by_role("button", name="Save").click()
+    expect(alice.get_by_text("no answer from Zonewiki")).to_be_visible()
+    expect(modal).to_be_visible()
+    modal.get_by_role("button", name="Save").click()
+    expect(alice.locator(".task-undo-toast", has_text="2 tasks created")).to_be_visible()
+    assert sent == ["First.", "First.", "Second."]
+    tasks = alice.request.get("/api/tasks").json()
+    assert sorted(t["title"] for t in tasks) == ["First.", "Second."]
+    for t in tasks:
+        page_editor(alice).expect_text(re.compile(re.escape(f"[[task:{t['id'][:8]}]]")))
+
+
 def test_an_undo_of_make_task_refused_keeps_the_reference(editors, wiki):
     """Make task's Undo pressed once bob is signed in: refused with why,
     the task still there and so is its reference."""

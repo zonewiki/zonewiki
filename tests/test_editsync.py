@@ -834,8 +834,9 @@ def test_dones_conflict_question_has_three_answers():
     """Done answered with ?conflict=1 asks what clashed (conflictInfo, F4):
     a text that can't be written by then: the Not saved banner, no
     question; the save went through after all: Done again; the 409's info:
-    the banner, from Done; failed otherwise: the banner saying the page couldn't be read.
-    Asked without merge."""
+    the banner, from Done; refused (403, another user signed in): Not saved
+    with why, for Merge by hand's question too; failed otherwise: the
+    banner saying the page couldn't be read. Asked without merge."""
     got = editsync_run("""
       const out = {};
       const unwritable = editsyncEditor();
@@ -862,6 +863,20 @@ def test_dones_conflict_question_has_three_answers():
       out.saved = await ask(answer(200, { file_hash: 'h2' }));
       out.refused = await ask(answer(500, 'boom', 'text/plain'));
       out.threw = await ask('throw');
+      const otherUser = () => answer(403, 'no longer signed in as alice', 'text/plain');
+      const o = editsyncEditor();
+      o.surf.type('alice\\n');
+      o.answers.push(editsyncConflictRedirect(), otherUser());
+      await o.s.done();
+      await settle();
+      out.otherUser = { failed: o.ui.failed, conflicts: o.ui.conflicts, went: o.ui.went, timers: o.clock.pending() };
+      const h = editsyncEditor();
+      h.surf.type('alice\\n');
+      h.answers.push(answer(409, { error: 'file_changed', file_hash: 'h2', conflict: '<<<' }));
+      await h.s.autoSave();
+      h.answers.push(otherUser());
+      await h.s.mergeByHand();
+      out.byHand = { failed: h.ui.failed, said: h.ui.said, removed: h.ui.removed, text: h.surf.text };
       return out;
     """)
     assert got["unwritable"] == {"failed": [None], "sent": 1, "conflicts": [], "went": []}
@@ -870,6 +885,8 @@ def test_dones_conflict_question_has_three_answers():
     assert got["clash"]["went"] == [] and got["clash"]["leaving"] is False
     assert got["saved"]["went"] == ["resubmit"] and got["saved"]["hash"] == "h2" and got["saved"]["conflicts"] == []
     assert got["refused"]["conflicts"] == [{"unread": True}] and got["threw"]["conflicts"] == [{"unread": True}]
+    assert got["otherUser"] == {"failed": [403], "conflicts": [], "went": [], "timers": []}
+    assert got["byHand"] == {"failed": [403], "said": ["unmerged"], "removed": 0, "text": "alice\n"}
 
 
 def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():

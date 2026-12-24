@@ -197,13 +197,14 @@ const batch = () => batchTitles;
 // the tasks made (a null where that failed, then it stops). Whom a line's
 // @name may name is read once, here, before the first wait: the dialog is
 // closed but still the batch's then; another opened meanwhile (the next
-// Make task) has its own List.
+// Make task) has its own List. data's id is the first task's: only where
+// that one wasn't made does the dialog come back, to be saved again.
 async function saveBatch(titles, data, names) {
   const today = todayStr(), made = [], who = quickPeople();
   for (const title of titles) {
     const q = parseQuickAdd(title, today, who);
     const task = await app.createTask({
-      ...data, title: q.title,
+      ...data, id: made.length ? undefined : data.id, title: q.title,
       start_date: q.start_date || data.start_date, due_date: q.due_date || data.due_date,
       importance: q.importance || data.importance,
       tags: [...new Set([...data.tags, ...q.tags])],

@@ -798,7 +798,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // After Done's conflict: what an auto-save is told (who, and the lines
   // with markers), for the banner; null if it saved after all (the file
   // changed back meanwhile): then Done goes again.
-  // false: the text can't be written (the Not saved banner says so).
+  // false: the text can't be written, or was refused (403): the Not
+  // saved banner says so.
   // { unread: true }: the question failed (the banner says the page
   // couldn't be read, so what clashed isn't known: try again).
   // merge '1' (Merge by hand): a clean merge is saved too (null).
@@ -820,6 +821,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       if (sent === null) { tell(null); return false; }
       if (!got) return { unread: true };
       if (got.status === 409) return await clashOf(got.res);
+      if (got.status === 403) { failed(sent, got.res); return false; }
       if (got.ok && !got.body) return null;
       if (got.ok) {
         saved(got.body, sent);

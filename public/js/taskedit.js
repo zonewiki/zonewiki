@@ -476,7 +476,7 @@ async function sendTitles(mine, data) {
   mine.onCreated = null;
   mine.host.sent();
   let made;
-  try { made = await app.saveBatch(app.batch(), data, mine.names); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
+  try { made = await app.saveBatch(app.batch(), app.withId(data), mine.names); } catch (e) { if (opened === mine) broughtBack(mine, created); throw e; }
   if (!made[0] && opened === mine) return broughtBack(mine, created);
   tookIt(mine, null);
   created?.(made);
