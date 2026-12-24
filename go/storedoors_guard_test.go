@@ -61,6 +61,9 @@ var storeForDoors = []string{
 	// reads where a maker of a space asks for a key cut off in its switch
 	// (Store.AdoptSwitchKey): words, no Store.
 	"AdoptJournalName", "AdoptStepStage", "AdoptStepSwitch",
+	// Whether 0.9.0 was cut off in an adopt, which the commands on a stopped
+	// wiki's folder ask as the start does (AdoptCutOffIn): words, no Store.
+	"AdoptCutOffIn",
 	// Where the lock is that an adopt, a format and the start take (LockFileNow).
 	"AdoptLockPath",
 }

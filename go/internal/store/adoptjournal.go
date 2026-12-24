@@ -33,6 +33,25 @@ const (
 	AdoptStepSwitch = "switch"
 )
 
+// AdoptCutOffIn: why neither a start nor a command opens the wiki in dir
+// where adopt's journal is there, whatever it says: Zonewiki 0.9.0 left it
+// in an adopt cut off, whose folder may lie whole in the archive alone, so
+// nothing may be made, written or deleted at its key until it is finished.
+// Nil where none is there; an error too where it can't be looked for,
+// never "none" then.
+func AdoptCutOffIn(dir string) error {
+	path := filepath.Join(StateDirIn(dir), AdoptJournalName)
+	switch _, err := os.Lstat(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked for (%v), to see whether an adopt was cut off: make it readable", path, err)
+	}
+	return fmt.Errorf("an adopt by Zonewiki 0.9.0 was cut off (%s is there, its \"key\" names the space): nothing opens the wiki until it is finished. "+
+		"The best way: run zonewiki space adopt with that key again, with Zonewiki 0.9.0, then start this one. "+
+		"By hand: An adopt 0.9.0 left, in docs/spec/deployment.md", path)
+}
+
 // AdoptSwitchKey: the store key of the adopt whose journal in the wiki's
 // folder says it is in its switch: until a rerun finishes it, the
 // key's folder may lie in the archive with Zonewiki's repository not yet

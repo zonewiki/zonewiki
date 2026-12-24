@@ -1104,6 +1104,7 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | A format cut off in its switch (the journal says `switch` or `done`, or format 4 with the stage and no journal, or format 3 beside the archive) | The words of `FormatCutOffIn`: run `zonewiki format` again to finish it; with the journal lost, restore the snapshot taken before the format; a lost format file beside the archive: write 4 back | Runs `zonewiki format` again, or restores |
 | Format 3 | "this wiki's files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run `zonewiki format` (`--dry-run` shows what it will do) and start again" (a SQLite build: run `zonewiki format` of the build with the git store) | Moving a wiki from format 3, below |
 | Format 1 or 2, or no format file with a `.zone/secret_key` or a `.zone/imported` | "from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8", and that an archive of it is no way in either; without the file, also to restore it where it was lost (`formatNotServed`) | Runs it on with 0.8, whose files the refusal leaves as they were |
+| `.zone/adopt.json` is there (or can't be looked for): Zonewiki 0.9.0 was cut off in an adopt | "an adopt by Zonewiki 0.9.0 was cut off … run `zonewiki space adopt` with that key again, with Zonewiki 0.9.0, then start this one" (`AdoptCutOffIn`; every command that opens the wiki, `TestStartRefusesCutAdopt`) | Does that, or finishes it by hand (An adopt 0.9.0 left, below) |
 | 0.8's journal of its move into `spaces/` (`.zone/spaces-move.json`), whatever the format | "was cut off … only Zonewiki 0.8 finishes it", and that there is no upgrade (`cutOffMove`) | Starts 0.8, which finishes the move and runs the wiki on |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki has no upgrade | Decides which it is |
@@ -1128,6 +1129,23 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | `.zone/repos` unreadable or malformed | Refuses the scan (A repository per space, above) | Mends it |
 
 Not a refusal: a listed space with no repository fails alone; a root entry that is no space's place, and a repository no space lists, are said in the log and left as they are (A repository per space, above).
+
+#### An adopt 0.9.0 left
+
+Zonewiki 0.9.0 kept a journal of a running adopt, `.zone/adopt.json`, and moved the adopted folder into `.zone/archive/adopted/`.
+Cut off in between, that folder may lie in the archive alone, so nothing may be made, written or deleted at its key.
+The best way is 0.9.0's own: run its `zonewiki space adopt` with the key again, which finishes the adopt, then start this release.
+By hand, with Zonewiki stopped and a copy of the whole folder taken first, `key` in `adopt.json` says which space it is:
+
+1. The adopt is finished where a made or private space has its file (`.zone/spaces/dev`, `.zone/spaces/~/alice/journal`).
+   A personal space (`~/alice/home`) never has one: it is finished where its line in `.zone/repos` says `adopt` and its folder is there.
+   Then only move `.zone/adopt.json` and `.zone/adopt/` out of the wiki's folder, and start.
+2. Else the folder as it was is the one `archive` in `adopt.json` names, or, where nothing is there, the one at the space's place.
+   Move it out of the wiki's folder.
+3. Move away whatever is still at the space's place, take the space's line, if it has one, out of `.zone/repos`, and move `.zone/adopt.json` and `.zone/adopt/` out too.
+4. Adopt the folder of step 2 from where it is now.
+
+Move, never delete, a folder at a space's place: someone may have written there since.
 
 ### Moving a wiki from format 3
 

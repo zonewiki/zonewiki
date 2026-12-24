@@ -8,39 +8,47 @@ import (
 	"zonewiki/internal/store"
 )
 
-// TestStartLogsCutAdopt: a start beside an adopt cut off in its switch
-// (design-8 S3) serves, logs "an adopt of <key> was cut off: run it
-// again" once, and leaves adopt's journal and stage as they are; beside
-// one cut off in its stage, or none, it says nothing of an adopt.
-func TestStartLogsCutAdopt(t *testing.T) {
-	for _, c := range []struct{ step, want string }{
-		{"switch", "Zonewiki: an adopt of dev was cut off: run it again"},
-		{"stage", ""},
-		{"", ""},
+// TestStartRefusesCutAdopt: a start, with --init too, and a host command's
+// taking of the folder refuse while 0.9.0's journal of an adopt is there,
+// whatever it holds, and leave it, its stage and its archive as they are:
+// the folder in the archive may be the only copy, and a space made at its
+// key and deleted for good would take it along. A .zone that can't be
+// looked into refuses too, never "none there".
+func TestStartRefusesCutAdopt(t *testing.T) {
+	for _, c := range []struct{ name, journal, want string }{
+		{"in its switch", `{"key":"dev","step":"switch"}`, "run zonewiki space adopt with that key again, with Zonewiki 0.9.0"},
+		{"in its stage", `{"key":"dev","step":"stage"}`, "with Zonewiki 0.9.0"},
+		{"damaged", "{", "with Zonewiki 0.9.0"},
+		{"none", "", ""},
 	} {
-		t.Run("journal "+c.step, func(t *testing.T) {
-			wk := testWiki(t, map[string]string{"main/index": "# Home\n"})
-			data := wk.Store.Cfg.Data
-			journal := filepath.Join(store.StateDirIn(data), store.AdoptJournalName)
-			stage := filepath.Join(store.StateDirIn(data), "adopt", "1", "repo", ".git")
-			if c.step != "" {
-				putFile(t, wk, ".zone/adopt.json", []byte(`{"key":"dev","step":"`+c.step+`"}`+"\n"))
-				if err := os.MkdirAll(stage, 0o700); err != nil {
-					t.Fatal(err)
+		t.Run(c.name, func(t *testing.T) {
+			wk := testWiki(t, nil)
+			zone := store.StateDirIn(wk.Store.Cfg.Data)
+			kept := filepath.Join(zone, "archive", "adopted", "dev-2026-12-01", "page.md")
+			if err := os.MkdirAll(filepath.Dir(kept), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(kept, []byte("only here\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if c.journal != "" {
+				putFile(t, wk, ".zone/adopt.json", []byte(c.journal))
+			}
+			refusedAs := func(what string, err error) {
+				t.Helper()
+				if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+					t.Errorf("%s: %v, want %q", what, err, c.want)
 				}
 			}
-			said := stderrOf(t, func() { wk.MakeReady(store.NotNamed) })
-			if got := strings.Count(said, "an adopt of"); c.want == "" && got > 0 || c.want != "" && (got != 1 || !strings.Contains(said, c.want)) {
-				t.Errorf("the start said %q, want %q once", said, c.want)
-			}
-			if c.step == "" {
-				return
-			}
-			if _, err := os.Stat(journal); err != nil {
-				t.Errorf("the journal: %v", err)
-			}
-			if _, err := os.Stat(stage); err != nil {
-				t.Errorf("the stage: %v", err)
+			taken := wk.Store.TakeFolder(wk.Store.Cfg)
+			refusedAs("a host command", taken)
+			refusedAs("the start", wk.startRefusal(taken))
+			init := *wk.Store.Cfg
+			init.Init = true
+			_ = wk.Store.TakeFolder(&init)
+			refusedAs("the start with --init", wk.Store.InitFolder(func(string) (bool, bool) { return false, false }))
+			if _, err := os.Stat(kept); err != nil {
+				t.Errorf("the folder in the archive: %v", err)
 			}
 		})
 	}
