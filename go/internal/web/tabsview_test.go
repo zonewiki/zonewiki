@@ -637,3 +637,29 @@ func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
 		}
 	}
 }
+
+// A filter tab says its filter on hover, Open and a tab without words
+// nothing; in sharing mode none does, as the words may name a list that
+// hides when sharing.
+func TestAFilterTabSaysItsFilterOnHover(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	alice := access.AsUser("alice")
+	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Soon=due:<+3 list:layoffs", "Everything=")
+	sv := web(wk)
+	for _, sharing := range []bool{false, true} {
+		h := sv.buildTasksEmbed(&shared.Req{User: alice, Sharing: sharing}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
+		var got []string
+		for _, b := range regexp.MustCompile(`<button type="button" role="tab" [^>]*>`).FindAllString(h, -1) {
+			title, _ := tabsViewAttr(b, "title")
+			got = append(got, title)
+		}
+		want := []string{"", "Filter: due:<+3 list:layoffs", ""}
+		if sharing {
+			want[1] = ""
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("sharing %v: tooltips %q, want %q", sharing, got, want)
+		}
+	}
+}

@@ -46,6 +46,7 @@ type tasksEmbedView struct {
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
 	Limit         string           // the Open tab's WIP limit, "" none (data-init-limit; the browser reads each filter tab's, data-tab-limit)
 	Tabs          viewTabs         // the tabs it shows (tabsOf)
+	TabHints      bool             // each filter tab says its filter on hover: not in sharing mode, where it may name a hidden list
 	InstanceID    int              // which embed of the page
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it
 	Headless      bool             // hidden: only its edit modal is used (the editor's Make task, a new task from any page)
@@ -180,7 +181,8 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Tabs: tabs, InstanceID: instance, Sfx: sfx, Headless: headless,
-		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
+		TabHints: rq != nil && !rq.Sharing,
+		Keep:     keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
 		Team:          sv.team(sv.wk.Store.Settings(), user.Name),

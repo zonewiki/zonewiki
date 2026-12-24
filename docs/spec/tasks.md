@@ -318,6 +318,7 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 No code makes a filter tab for a kind of source; My tasks' Today is a set written for a new user (Lists → My tasks).
 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
+Its tooltip says them ("Filter: by:today #work"; `TabHints`), but not in sharing mode, where they could name a list that hides when sharing.
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
 Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
 A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a word no tab has, `focus` from before 2026-12 too, is none); `namedView` turns the names of links and embeds into that where a page opens, `open` and `closed` as keywords and any other word as a tab's name.
