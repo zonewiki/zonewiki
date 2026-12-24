@@ -65,7 +65,7 @@
       {{- end}}
       <form method="post" action="/groups/{{.G.Name}}/rename" class="group-form">
         <span class="group-label"><label for="name-{{.G.Name}}">Name</label>{{template "help_tip" (dict "ID" (print "help-name-" .G.Name) "About" "Name" "Text" "Every space's member list that names the group names the new name instead. Nothing moves.")}}</span>
-        <input type="text" id="name-{{.G.Name}}" name="name" value="{{.G.Name}}" required pattern="@?[a-z0-9][a-z0-9\-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <input type="text" id="name-{{.G.Name}}" name="name" value="{{.G.Name}}" required pattern="@?[A-Za-z0-9][A-Za-z0-9\-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false">
         <button type="submit" class="btn">Rename</button>
       </form>
       {{- /* Remove: the group ends, and its entries leave every space's member list. A group another is made of is an
@@ -96,7 +96,7 @@
   {{- if .MayMake}}
   <form method="post" action="/groups" id="new" class="users-invite groups-new">
     <p class="users-help">You own it and say who else is in it. <a href="/help/teams#groups">More in the manual</a></p>
-    <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9\-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
+    <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="@?[A-Za-z0-9][A-Za-z0-9\-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
     <input type="text" name="people" value="{{.NewPeople}}" placeholder="with: anna, bo" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
     <button type="submit" class="btn btn-primary">Make the group</button>
   </form>
@@ -104,7 +104,7 @@
   {{- if .Admin}}
   <form method="post" action="/groups/includes" id="of-groups" class="users-invite groups-new"><input type="hidden" name="new" value="1">
     <span class="group-label">A group of groups{{template "help_tip" (dict "ID" "help-of-groups" "About" "A group of groups" "Text" "Whoever is in one of its groups is in it, also who joins one later.")}}</span>
-    <input type="text" name="group" value="{{.NewOfName}}" placeholder="Name" required pattern="@?[a-z0-9][a-z0-9\-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
+    <input type="text" name="group" value="{{.NewOfName}}" placeholder="Name" required pattern="@?[A-Za-z0-9][A-Za-z0-9\-]*" maxlength="41" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The group's name">
     <input type="text" name="includes" value="{{.NewIncludes}}" placeholder="everyone in: dev, design" required list="all-groups" data-pick="groups" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The groups it includes">
     <button type="submit" class="btn">Make a group of groups</button>
   </form>

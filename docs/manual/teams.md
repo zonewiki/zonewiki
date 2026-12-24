@@ -154,7 +154,7 @@ To see who they are, click **Manage…** beside a space you own, or the number o
 
 1. Click **New space** and choose who it is for: **With others** (the default) or **Only me** (a private space, below).
    The choice is for good: a private space never gets members, and a space with others never becomes a private one.
-2. Give it a name (lowercase letters, digits and hyphens) and, if you like, a title.
+2. Give it a name (letters, digits and hyphens; capitals become lowercase) and, if you like, a title.
    A few names, such as `main` or `home`, are Zonewiki's own; it says so when you try one.
 3. Add who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
    Matching names are offered as you type.
@@ -310,7 +310,7 @@ Click that number, or **Manage…** on a group you own, to see who they are, its
 
 Every user except viewers can make a group, without waiting for an admin.
 
-1. Click **New group** at the top of the Groups page and type a name: lowercase letters, digits and hyphens, at most 40.
+1. Click **New group** at the top of the Groups page and type a name: letters, digits and hyphens, at most 40; capitals become lowercase.
    `private`, `main`, `everyone`, `admins` and `shared` are taken.
 2. Pick the other people: matching users are offered as you type.
 3. Click **Make the group**.

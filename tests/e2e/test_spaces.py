@@ -662,7 +662,21 @@ def test_the_browser_refuses_a_bad_name_before_it_is_sent(page, wiki, monkeypatc
         page.goto(path)
         found = page.locator("input[pattern]").evaluate_all("""els => els.map(el => {
             const good = v => { el.value = v; return el.checkValidity(); };
-            return [el.name, ["dev-2", "7up", "a"].every(good), ["Bad", "a b", "a_b", "-a", "a!"].filter(good)];
+            return [el.name, ["dev-2", "7up", "a", "Dev-2", "Z"].every(good), ["a b", "a_b", "-a", "a!", "a^", "a[", "a`", "a\\\\", "é", "\u212a"].filter(good)];
         })""")
         assert sorted(found) == [[name, True, []] for name in fields], path
+    # Capitals are taken; the space and the group then have the lowercase name.
+    page.goto("/spaces")
+    open_new(page)
+    page.get_by_label("The space's name").fill("Recipes")
+    page.get_by_role("button", name="Make the space").click()
+    page.wait_for_url(f"**/page/{layout.space('recipes', 'index')}")
+    page.goto("/spaces")
+    expect(row(page, "recipes")).to_be_visible()
+    page.goto("/groups")
+    renamed = page.locator('.groups-list li[data-group="dev"]')
+    renamed.locator("summary").click()
+    renamed.get_by_label("Name", exact=True).fill("Cooks")
+    renamed.get_by_role("button", name="Rename").click()
+    expect(page.locator(".groups-list .group-name")).to_have_text(["cooks"])
     assert not [text for text in logged if "regular expression" in text], logged
