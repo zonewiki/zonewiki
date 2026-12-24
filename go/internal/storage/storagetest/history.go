@@ -408,6 +408,8 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 		{storage.LogAsk{In: storage.Under("main/other"), Max: 2}, []int{4, 1}},
 		{storage.LogAsk{In: storage.Under("main/notes").But("main/notes/a.md"), Max: 1}, []int{2}},
 		{storage.LogAsk{In: storage.Under("main/other", "main/_tasks")}, []int{4, 1, 0}},
+		{storage.LogAsk{Rel: "main/notes/a.md", Upto: v[2], Max: 1}, []int{1}},
+		{storage.LogAsk{Rel: "main/notes/a.md", After: v[1]}, []int{3}},
 	} {
 		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
 			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
@@ -429,6 +431,7 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 		{In: storage.Whole(), After: "0000000000000000000000000000000000000001"},
 		{In: storage.Whole(), Upto: "0000000000000000000000000000000000000001"},
 		{In: storage.Whole(), Upto: "not a version"},
+		{In: storage.Whole(), After: "999999999"},
 		{In: storage.Whole(), After: v[3], Upto: v[1]},
 	} {
 		if err := h.Log(ctx, ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrNoVersion) {
@@ -922,6 +925,8 @@ func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke f
 	historyNoAnswer(t, "Log of an author", h.Log(ctx, storage.LogAsk{In: storage.Whole(), Author: "nobody"}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Log of an author after a version", h.Log(ctx, storage.LogAsk{In: storage.Whole(), Author: "nobody", After: v[1]}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Deleted", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: v[1]}, func(storage.Removal) bool { return true }))
+	historyNoAnswer(t, "Deleted from the first", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(storage.Removal) bool { return true }))
+	historyNoAnswer(t, "Deleted of a file", h.Deleted(ctx, storage.DeletedAsk{Rel: "main/notes/a.md"}, func(storage.Removal) bool { return true }))
 	got, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
 	historyNoAnswer(t, "Unversioned", err)
 	if got != nil {
