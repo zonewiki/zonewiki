@@ -640,8 +640,8 @@ func TestMoveKilledRenamingAListKeepsItWhole(t *testing.T) {
 	}
 }
 
-// A list deleted, its tasks into a list of another space or of its own,
-// killed at each write, durable write and commit in turn: after the next
+// A list deleted, its tasks into a list of another space, of its own or
+// into its space's general, made for them, killed at each write, durable write and commit in turn: after the next
 // start its two tasks are on one list there is, each once: on it, as it is
 // still among the lists, or on the one they go to; into another space all
 // of it is in one of the two alone, with no intent left (moveKillLook).
@@ -651,7 +651,7 @@ func TestMoveKilledDeletingAListLeavesNoTaskWithoutOne(t *testing.T) {
 		t.Fatalf("the lists they go to: %v\n%s", err, out)
 	}
 	const tasks = " Second on the list, Task on the list;"
-	for do, after := range map[string]string{"delete list ops/plans": "next: ;", "delete list dev/next": "next:" + tasks} {
+	for do, after := range map[string]string{"delete list ops/plans": "next: ;", "delete list dev/next": "next:" + tasks, "delete list ": "general:" + tasks + " next: ;"} {
 		for _, step := range []string{"write", "durable", "commit"} {
 			for n := 1; ; n++ {
 				if n > 60 {
@@ -670,7 +670,8 @@ func TestMoveKilledDeletingAListLeavesNoTaskWithoutOne(t *testing.T) {
 				}
 				_, held, _ := strings.Cut(out, "dev holds: ")
 				held, _, _ = strings.Cut(held, "\n")
-				if held != "board:"+tasks+" next: ;" && held != after || !reached && held != after {
+				before := held == "board:"+tasks+" next: ;" || do == "delete list " && held == "board:"+tasks+" general: ; next: ;"
+				if !before && held != after || !reached && held != after {
 					t.Errorf("%s (%v): dev holds %q", when, reached, held)
 				}
 				if _, across := moveKillFiles[do]; across {
@@ -865,7 +866,7 @@ func moveKillRun(t *testing.T, do string) {
 					t.Error(err)
 				}
 			}
-		case "delete list ops/plans", "delete list dev/next":
+		case "delete list ops/plans", "delete list dev/next", "delete list ":
 			to := strings.TrimPrefix(do, "delete list ")
 			_, err = wk.Tasks.DeleteListOp(ph, alice, "dev/board", to, false, "", "")
 			if ask := (*shared.AskError)(nil); errors.As(err, &ask) {

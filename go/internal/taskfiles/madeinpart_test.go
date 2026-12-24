@@ -128,7 +128,8 @@ func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
 // whole, with ErrNotCommitted where that is what its rest said, and
 // ErrChanged, no version, where it isn't. A registry the write wrote,
 // still pending, lands alone where the rest was refused as changed (it
-// never lands again) and stays pending where the rest is the start's.
+// never lands again) and stays pending where the rest is the start's: the
+// lists aren't as they were to be, so that isn't said to be saved.
 func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -139,7 +140,8 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 		landsRegs bool
 	}{
 		{"whole, the rest changed", "x", storage.ErrChanged, "v1", nil, true},
-		{"whole, the rest not committed", "x", storage.ErrNotCommitted, "v1", storage.ErrNotCommitted, false},
+		{"whole, no registry, the rest not committed", "x", storage.ErrNotCommitted, "v1", storage.ErrNotCommitted, false},
+		{"whole, the rest the start's", "x", errors.New("no space left on device"), "", errListStays, false},
 		{"not whole", "a", storage.ErrChanged, "", ErrChanged, true},
 	} {
 		f, moves, _ := madeInPartStore(t)
@@ -152,7 +154,11 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 		commits := len(f.commits)
 		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
 		d := storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}
-		got, err := f.madeInPartAnswer(asker.User("alice"), "Move x", tl, []string{f.relIn(paths[0])}, d, madeInPartErr{c.err})
+		regs := []string{f.relIn(paths[0])}
+		if strings.Contains(c.name, "no registry") {
+			regs = nil
+		}
+		got, err := f.madeInPartAnswer(asker.User("alice"), "Move x", tl, regs, d, madeInPartErr{c.err})
 		if got != c.want || !errors.Is(err, c.wantErr) || (c.wantErr == nil) != (err == nil) {
 			t.Errorf("%s: answered %q, %v; want %q, %v", c.name, got, err, c.want, c.wantErr)
 		}

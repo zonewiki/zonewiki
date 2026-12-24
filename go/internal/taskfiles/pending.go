@@ -33,17 +33,33 @@ type pendingRegistry struct {
 	n          int64
 }
 
-// losesLists: the pending registry at rel takes lists away from the one it
-// was first written over (was) and adds none: a list deleted, not one
-// made, renamed or moved in; false where either is no registry.
-func (s *Store) losesLists(rel string) bool {
-	s.pending.Lock()
-	defer s.pending.Unlock()
-	p := s.pending.regs[rel]
+// lands: the texts p lands as beside its task files (withRegistries):
+// before them its own, or where it takes lists away from the one it was
+// first written over (was), that one with the lists it adds (nil: none
+// added), and after them its own (nil: it takes none away, or either is no
+// registry).
+func (p pendingRegistry) lands() (before, after *string) {
 	was, wok := ParseRegistry(p.was)
 	now, ok := ParseRegistry([]byte(p.text))
-	return wok && ok && len(now.Lists) < len(was.Lists) &&
-		!slices.ContainsFunc(now.Lists, func(l *List) bool { return was.Find(l.Name) == nil })
+	without := func(ls []*List, r *Registry) []*List {
+		return slices.DeleteFunc(slices.Clone(ls), func(l *List) bool { return r.Find(l.Name) != nil })
+	}
+	if !wok || !ok || len(without(was.Lists, now)) == 0 {
+		return &p.text, nil
+	}
+	if made := without(now.Lists, was); len(made) > 0 {
+		was.Lists = append(was.Lists, made...)
+		both := was.Encode()
+		before = &both
+	}
+	return before, &p.text
+}
+
+// registryLands: lands of the pending registry at rel.
+func (s *Store) registryLands(rel string) (before, after *string) {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	return s.pending.regs[rel].lands()
 }
 
 // pendingText: the text of rel's pending registry, if there is one.
@@ -128,7 +144,8 @@ func (s *Store) alsoLanding(paths []string) (writes []storage.Write, expect []st
 
 // landedRegistries: regs no longer pending where their landing, which
 // answered d and err, placed them (placedSome: what is on disk now is
-// read there; made in part: those d wrote, the landed parts'), each
+// read there; made in part: those d wrote, the landed parts', but one that
+// lands twice (lands) only where its last text is there), each
 // change counted; kept where it was refused, for a landing of them alone
 // (landAlso, of a landing made in part) or the drop at Unlock.
 func (s *Store) landedRegistries(regs []string, d storage.Landed, err error) {
@@ -138,12 +155,24 @@ func (s *Store) landedRegistries(regs []string, d storage.Landed, err error) {
 	s.pending.Lock()
 	defer s.pending.Unlock()
 	for _, rel := range regs {
-		if madeInPart(err) && !slices.Contains(d.Written, rel) {
+		if madeInPart(err) && (!slices.Contains(d.Written, rel) || s.onlyBefore(rel)) {
 			continue
 		}
 		changed(s.pending.regs[rel].path)
 		delete(s.pending.regs, rel)
 	}
+}
+
+// onlyBefore: the pending registry at rel lands twice (lands) and isn't
+// there as it is to be after its task files, or can't be read. Under
+// s.pending's lock.
+func (s *Store) onlyBefore(rel string) bool {
+	p := s.pending.regs[rel]
+	if before, after := p.lands(); before == nil || after == nil {
+		return false
+	}
+	raw, _, err := s.readAll(context.Background(), rel)
+	return err != nil || string(raw) != p.text
 }
 
 // pendingPaths: the paths of the registries of regs still pending.

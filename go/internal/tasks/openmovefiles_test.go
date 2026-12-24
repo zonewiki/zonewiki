@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
@@ -255,6 +256,27 @@ func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 		if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "beds" || sow.Owner != taskmodel.SpaceOwner("garden") {
 			t.Errorf("Sow is %+v, want it in garden's beds", sow)
 		}
+	})
+	// The registry's part failed otherwise (a full disk): not made, the words
+	// say what is, a second try before the start is refused, and the start
+	// takes the list away.
+	t.Run("the registry's part failed", func(t *testing.T) {
+		cn, ids, err := openMoveDeletedAt(t, store.StepLand, 1, func(*Tasks) error { return errors.New("no space left on device") })
+		if err == nil || !strings.HasPrefix(err.Error(), "Its tasks are in the list they go to, but the list itself is still there") || pagefiles.WrittenAnyway(err) || !listed(cn) {
+			t.Errorf("answered %v, the list among the lists: %v", err, listed(cn))
+		}
+		if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "beds" || sow.Owner != taskmodel.SpaceOwner("garden") {
+			t.Errorf("Sow is %+v, want it in garden's beds", sow)
+		}
+		cn.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := cn.DeleteListOp(ph, alice, "board", "garden/beds", false, "", ""); err == nil {
+				t.Error("deleted again before the start")
+			}
+		})
+		if err := cn.FinishSequences(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		gone(t, cn, ids)
 	})
 	for part := 1; part <= 4; part++ {
 		t.Run("stopped after part "+strconv.Itoa(part), func(t *testing.T) {

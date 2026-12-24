@@ -727,7 +727,7 @@ func sameTasks(raw []byte, text string) bool {
 // store is never left there uncommitted; a registry still pending was
 // not written, and is made by no refused write (written). A landing across stores made in
 // part (madeInPart) answers saved where every gain is in place, else
-// ErrChanged (madeInPartAnswer).
+// ErrChanged or errListStays (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -766,17 +766,24 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 
 // withRegistries: writes, a landing's task files, with its registries regs:
 // first, on disk before the task files that name their lists are placed
-// (Durable); but one that only takes lists away (losesLists: a list
-// deleted) after the files its tasks go to and before the first one taken
-// away, so that a landing across stores refused or stopped before the
-// tasks are in their new files leaves the list there with them.
+// (Durable); but one that takes lists away (lands: a list deleted) after
+// the files its tasks go to and before the first one taken away, so that a
+// landing refused or stopped before the tasks are in their new files
+// leaves the list there with them. One that adds lists too (general, made
+// for a deleted list's tasks) lands twice, as a task file that gains and
+// loses does: first with what it adds and still with what it takes away. A
+// list's rename or move lands otherwise (WithPendingLocked).
 func (s *Store) withRegistries(regs, writes []storage.Write) []storage.Write {
 	var first, late []storage.Write
 	for _, w := range regs {
-		if s.losesLists(w.Rel) {
-			late = append(late, w)
-		} else {
+		before, after := s.registryLands(w.Rel)
+		if before != nil {
+			w.Text = before
 			first = append(first, w)
+		}
+		if after != nil {
+			w.Text = after
+			late = append(late, w)
 		}
 	}
 	at := slices.IndexFunc(writes, storage.Write.Removes)
@@ -828,16 +835,20 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // changed (storage.ErrChanged: left, never landed again) has its
 // registries landed alone, as landOrAlso; a part pending, for the start,
 // keeps them in the intent, landed with its task files there (a registry
-// landed alone now would fail that part's Expect: the loss left). One
-// that can't land alone either, itself changed since, is ErrChanged too: a
-// list to be deleted is still there, to be tried again.
+// landed alone now would fail that part's Expect: the loss left). Where
+// one is pending still, whatever its error, the lists aren't as they were
+// to be, so it isn't saved either: a whole move is then errListStays (a
+// list to be deleted is still there, its tasks gone from it).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
-	regLeft := false
 	if left := s.pendingPaths(regs); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, tl.in, left)
-		regLeft = len(s.pendingPaths(regs)) > 0
 	}
-	if !regLeft && s.movedWhole(tl, d) {
+	whole := s.movedWhole(tl, d)
+	if whole && len(s.pendingPaths(regs)) > 0 {
+		oplog.Logf("%s: made but for its lists, answered not saved: %v", message, err)
+		return "", errListStays
+	}
+	if whole {
 		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
 		if errors.Is(err, storage.ErrNotCommitted) { // a part in place without a version: said so
 			return string(d.Version), err

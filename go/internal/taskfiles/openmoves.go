@@ -315,6 +315,10 @@ func (s *Store) takenFrom(files []planned, to Owner, id string) bool {
 // move away the next start is to finish.
 var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
 
+// errListStays: madeInPartAnswer's for a move that is whole but for its
+// registry.
+var errListStays = refusal.RefuseAs(refusal.RefusedConflict, msgListStays)
+
 // untold: the refusal a write gets where the open moves can't be told
 // (err, from moving), as what they hide can't be: err itself where it is
 // one (OpenMoves', in words: an intent can't be read, or the sequences
