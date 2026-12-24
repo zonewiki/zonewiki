@@ -338,6 +338,75 @@ func TestAdoptSecondRunOnlyOfItsSource(t *testing.T) {
 	}
 }
 
+// TestAdoptSecondRunAsksTheFiles: a second run opens no file the last commit
+// at the space's place doesn't hold, nor says that a home with a page or a
+// tree gone is adopted: refused as taken, the file named, no space's file
+// written; also one put there while the run staged. Once it is moved away the
+// same command goes on.
+func TestAdoptSecondRunAsksTheFiles(t *testing.T) {
+	for _, key := range []string{"dev", "~/alice/journal", "~/alice/home"} {
+		for name, c := range map[string]struct {
+			change func(at string) error
+			says   string
+		}{
+			"one more":     {func(at string) error { return os.WriteFile(filepath.Join(at, "secret.md"), []byte("x\n"), 0o600) }, "secret.md"},
+			"page missing": {func(at string) error { return os.Rename(filepath.Join(at, "page.md"), at+"-page") }, "page.md missing"},
+			"tree gone": {func(at string) error {
+				id := adoptPlaceHead(t, at, "HEAD^{tree}")
+				return os.Rename(filepath.Join(at, ".git", "objects", id[:2], id[2:]), at+"-tree")
+			}, "last commit can't be read whole"},
+		} {
+			t.Run(key+" "+name, func(t *testing.T) {
+				dir, getenv, head := adoptPlaceWiki(t)
+				args := []string{"SRC", key}
+				if key == "dev" {
+					args = append(args, "+bob:owns")
+				}
+				if code, errs := adoptPlaceRunOn(t, getenv, adoptPlaceStopAt("file"), args...); code != formatExitSwitch {
+					t.Fatalf("the cut: %d %s", code, errs)
+				}
+				at := filepath.Join(dir, key)
+				if err := c.change(at); err != nil {
+					t.Fatal(err)
+				}
+				code, out, errs := adoptFrameRun(getenv, args...)
+				if code != formatExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" || !strings.Contains(errs, c.says) || strings.Contains(out, "is adopted") {
+					t.Errorf("the second run: %d %s %s, want taken refused, %q named", code, out, errs, c.says)
+				}
+				if adoptKindsRead(t, dir, ".zone/spaces/dev")+adoptKindsRead(t, dir, ".zone/spaces/~alice/journal") != "" {
+					t.Error("the space's file is written")
+				}
+				if name != "one more" {
+					return
+				}
+				if err := os.Rename(filepath.Join(at, "secret.md"), at+"-secret"); err != nil {
+					t.Fatal(err)
+				}
+				if key != "~/alice/home" { // which stages nothing
+					code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+						if step == "lock" {
+							return os.WriteFile(filepath.Join(at, "late.md"), nil, 0o600)
+						}
+						return nil
+					}, args...)
+					if code != formatExitRefused || !strings.Contains(errs, "late.md") {
+						t.Errorf("a file put there meanwhile: %d %s", code, errs)
+					}
+					if err := os.Remove(filepath.Join(at, "late.md")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if code, _, errs := adoptFrameRun(getenv, args...); code != 0 {
+					t.Errorf("with it moved away: %d %s", code, errs)
+				}
+				if got := adoptPlaceHead(t, at, "HEAD^"); got != head {
+					t.Errorf("%s lies on %s, want %s", key, got, head)
+				}
+			})
+		}
+	}
+}
+
 // TestAdoptRecheckUnderTheLock: what changed while the stage ran refuses
 // under the settings lock (exit 3), nothing listed or in place: a space of
 // the name made meanwhile, its owner removed, a folder put at its place,

@@ -96,9 +96,14 @@ func (s StagedRepo) FetchSkeleton(skel, branch string) error {
 	return nil
 }
 
-// ListHead: every blob and gitlink of the head's tree, at any depth.
+// ListHead: every blob and gitlink of the head's tree, at any depth, no
+// replace ref read (historyGit's switches).
 func (s StagedRepo) ListHead() ([]TreeEntry, error) {
-	out, err := s.run(nil, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+	git, err := historyGitAt(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.run(nil, append(git, "ls-tree", "-r", "-z", "--full-tree", "HEAD")...)
 	if err != nil {
 		return nil, err
 	}

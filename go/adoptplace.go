@@ -24,8 +24,8 @@ import (
 // checkCut: the check of a second run, where an adopt cut off before the
 // space's file left the repository in place (cut, its line of the list;
 // the zero one: none did). Only this source's own is finished: Zonewiki's
-// commit is still that repository's last (Store.AdoptedHead) and lies on
-// the source's head. Else refused, as this run's entries would read a
+// commit is still that repository's last, its files are that commit's
+// (Store.AdoptedHead), and it lies on the source's head. Else refused, as this run's entries would read a
 // history its report doesn't tell of: another source's, or the pages of a
 // space adopted long ago that lost its file. Asked once the source's head
 // is known.
