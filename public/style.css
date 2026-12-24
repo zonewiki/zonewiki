@@ -3875,17 +3875,7 @@ main > .sheet > h2.changes-day {
   #editor-textarea { font-size: var(--text-input); }
 }
 
-/* ── Raw page ──────────────────────────────────────────────────────────────── */
-
-.raw-hint {
-  margin-top: 2rem;
-  padding: .75rem 1rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-m);
-  color: var(--muted);
-  font-size: var(--text-s);
-  text-align: center;
-}
+/* ── Toasts ────────────────────────────────────────────────────────────────── */
 
 .raw-toast {
   position: fixed;
@@ -3902,7 +3892,6 @@ main > .sheet > h2.changes-day {
 }
 
 .raw-toast a { color: var(--link); }
-.raw-toast-error { border-color: var(--link-missing); color: var(--link-missing); }
 
 @keyframes raw-toast-in {
   from { opacity: 0; transform: translateY(6px); }

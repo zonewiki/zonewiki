@@ -213,13 +213,6 @@ function linkRels(f, page) {
   return f.spaced ? spaceRels(f.key, page) : null;
 }
 
-// place.LinkCandidates: the rels a link's page may name from f.
-export function linkCandidates(f, page) {
-  const out = [];
-  for (const rel of linkRels(f, page) || []) if (rel && out[0] !== rel) out.push(rel);
-  return out;
-}
-
 // place.Slug: the rel a page's typed name says: a space's key as
 // written and the rest slugged; '' for a "~" name that is no private space's
 // or one with a part "." or "..".
