@@ -168,8 +168,9 @@ func TestGitstoreDeletedReadsManyTextsInOneGit(t *testing.T) {
 
 // A merge-base that fails with exit 1 and says why (as git's "no" never
 // does, and as gitrepo answers a git that couldn't start) isn't "not in
-// that line": the Log after a version says it couldn't, never
-// ErrNoVersion, so no caller takes it as sure.
+// that line": the Log after a version walks the line then, and where that
+// fails too says it couldn't, never ErrNoVersion, so no caller takes it as
+// sure.
 func TestGitstoreLogAfterWithAMergeBaseFailingWithOneIsNoAnswer(t *testing.T) {
 	dir, h, head := historyLinesRepo(t)
 	first := storage.Version(historyGitRun(t, dir, "x", time.Now(), "rev-parse", "HEAD~2"))
@@ -177,16 +178,22 @@ func TestGitstoreLogAfterWithAMergeBaseFailingWithOneIsNoAnswer(t *testing.T) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in merge-base) echo 'fatal: failing on purpose' >&2; exit 1;; esac; done\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	path := os.Getenv("PATH")
+	after := func(fail string) (n int, err error) {
+		bin := t.TempDir()
+		script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in " + fail + ") echo 'fatal: failing on purpose' >&2; exit 1;; esac; done\nexec " + real + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
+		err = h.Log(t.Context(), storage.LogAsk{In: storage.Whole(), After: first, Upto: head}, func(storage.Change) bool { n++; return true })
+		return n, err
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	n := 0
-	err = h.Log(t.Context(), storage.LogAsk{In: storage.Whole(), After: first, Upto: head, Max: 1}, func(storage.Change) bool { n++; return true })
-	if err == nil || errors.Is(err, storage.ErrNoVersion) {
+	if n, err := after("merge-base|rev-list"); err == nil || errors.Is(err, storage.ErrNoVersion) || !strings.Contains(err.Error(), "merge-base") {
 		t.Errorf("a failing merge-base (exit 1, an error said) answered %d versions, %v as sure", n, err)
+	}
+	if n, err := after("merge-base"); n != 2 || err != nil {
+		t.Errorf("a failing merge-base, the line walked: %d versions, %v, want the 2 after the first", n, err)
 	}
 }
 

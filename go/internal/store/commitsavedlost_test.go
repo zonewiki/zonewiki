@@ -288,6 +288,120 @@ func TestCommitSavedFinishesAHalfPlacedMove(t *testing.T) {
 	}
 }
 
+// commitSavedParentGone: a move of plans/p.md to dev with its first part
+// placed, a power cut having taken its commit and the one before the last
+// commit the move's record knows, but not that one, and the start's repair:
+// git can't say whether that one is in the history (exit 128).
+func commitSavedParentGone(t *testing.T) *mendStart {
+	t.Helper()
+	m := newMendStart(t)
+	m.commitSavedLand(routedText("dev/a.md", "a\n"))
+	known := m.head("dev")
+	m.commitSavedMove("dev", func(step Step, _ Landing) error {
+		if step == StepIntent {
+			return errors.New("killed")
+		}
+		return nil
+	})
+	finishFirstPut(t, m.repoOf("dev"), "dev/moved.md", "# 1\n")
+	finishFirstPut(t, m.repoOf("dev"), "dev/b.md", "b\n")
+	m.cut("dev")
+	_ = finishStderr(t, func() { m.mendHistories(time.Minute) })
+	r := m.repoOf("dev").RunGit("merge-base", "--is-ancestor", known, "HEAD")
+	if m.head("dev") != m.made["dev"][0] || r.Code != 128 {
+		t.Fatalf("dev at %s, want it taken back to %s; git says exit %d: %s", m.head("dev"), m.made["dev"][0], r.Code, r.Stderr)
+	}
+	return m
+}
+
+// A move whose first part's commit a power cut took is finished though git
+// fails on the commit it stood on, as that one's parent is gone: also once
+// something else was committed in the new space, by Zonewiki or by hand,
+// where the store's note no longer leads to the head.
+func TestCommitSavedFinishesAMoveOnACommitWithoutItsParent(t *testing.T) {
+	for name, do := range map[string]func(m *mendStart){
+		"nothing since": func(*mendStart) {},
+		"a save since":  func(m *mendStart) { m.commitSavedLand(routedText("dev/late.md", "late\n")) },
+		"a commit by hand since": func(m *mendStart) {
+			finishFirstPut(t, m.repoOf("dev"), "dev/hand.md", "hand\n")
+			storeGit(t, m.Store, "dev", "add", "hand.md")
+			storeGit(t, m.Store, "dev", "-c", "user.name=x", "-c", "user.email=x@example.org", "commit", "-qm", "By hand", "--", "hand.md")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := commitSavedParentGone(t)
+			do(m)
+			log := m.commitSavedStart()
+			if old, moved, open := m.commitSavedPlaces("dev"); old != "" || moved != "# 1\n" || open != 0 || m.whole() != "[dev plans]" {
+				t.Errorf("the old place has %q, the new one %q, open %d, the mark names %s; log %s", old, moved, open, m.whole(), log)
+			}
+			for _, key := range []string{"dev", "plans"} {
+				if entries, status := m.commitSavedEntries(key, m.made[key][0]); status != "" {
+					t.Errorf("%s: %q, left %q", key, entries, status)
+				}
+			}
+		})
+	}
+}
+
+// Moved tasks whose new file was saved again, a power cut having taken that
+// save and the commit before the part's own, but not that one: the old file
+// isn't rewritten and the part is left for an admin, not asked at every
+// start for ever, and the saves in both spaces are committed.
+func TestCommitSavedLeavesMovedTasksOnACommitWithoutItsParent(t *testing.T) {
+	m := newMendStart(t)
+	m.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	_, _ = m.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{routedText("dev/moved.md", "# 1\n"), routedText("plans/p.md", "# rest\n")},
+		Expect: []storage.Expect{{Rel: "dev/moved.md"}, {Rel: "plans/p.md", At: sequenceIntentStamp(t, m.Store, "plans/p.md")}}}, sequenceSays(SequenceTasks))
+	m.Steps = nil
+	part := m.head("dev")
+	m.commitSavedLand(routedText("dev/moved.md", "# later\n"))
+	m.commitSavedLose("dev", part)
+	m.cut("dev")
+	var log string
+	for range 2 {
+		log += m.commitSavedStart()
+	}
+	r := m.repoOf("dev").RunGit("merge-base", "--is-ancestor", part, "HEAD")
+	_, f := sequenceIntentOf(t, m.Store)
+	if len(f.Parts) != 2 || r.Code != 128 || f.Parts[1].State != partLeft {
+		t.Fatalf("git says exit %d of the part's commit, the parts %+v, want the second left; log %s", r.Code, f.Parts, log)
+	}
+	if old, moved, _ := m.commitSavedPlaces("dev"); old != "# 1\n" || moved != "# later\n" || m.whole() != "[dev plans]" {
+		t.Errorf("the old file has %q, the new one %q, the mark names %s; log %s", old, moved, m.whole(), log)
+	}
+	for _, key := range []string{"dev", "plans"} {
+		if entries, status := m.commitSavedEntries(key, m.made[key][0]); status != "" {
+			t.Errorf("%s: %q, left %q", key, entries, status)
+		}
+	}
+}
+
+// Where git can't walk the head's own history either, its failure is no
+// answer, whatever the note says: nothing is taken away or committed, and
+// the move stays open.
+func TestCommitSavedKeepsAMoveGitCantTellOf(t *testing.T) {
+	m := commitSavedParentGone(t)
+	git := filepath.Join(m.bin, "git")
+	if err := os.Rename(git, git+"-works"); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \"$*\" in *merge-base*|*rev-list*) echo 'fatal: failing on purpose' >&2; exit 128;; esac\nexec " + git + "-works \"$@\"\n"
+	if err := os.WriteFile(git, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	at := m.head("dev")
+	log := finishStderr(t, func() { _ = m.FinishSequences(t.Context()) })
+	if old, moved, open := m.commitSavedPlaces("dev"); old != "# 1\n" || moved != "# 1\n" || open != 1 || m.head("dev") != at || !strings.Contains(log, "its commit can't be told") {
+		t.Errorf("the old place has %q, the new one %q, open %d, dev from %s to %s; log %s", old, moved, open, at, m.head("dev"), log)
+	}
+}
+
 // A half placed move a start can't finish for a passing reason, here an old
 // space's folder it can't read, is finished by the next one: nothing was
 // committed meanwhile in the store its first part stands in, though other

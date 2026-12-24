@@ -135,18 +135,43 @@ func (s *Store) resolve(ctx context.Context, v storage.Version) (string, error) 
 }
 
 // inLine: ErrNoVersion where the commit a is not head or in head's
-// history, nil where it is, another error where git failed.
+// history, nil where it is, another error where git failed. merge-base
+// fails too where a's own object or one before it is gone, as after a
+// power cut, though head's history is whole: that one is then walked
+// (lineOf), and only where it can't be is it git's failure.
 func (s *Store) inLine(ctx context.Context, a, head string) error {
 	r, err := s.historyGit(ctx, "", nil, "merge-base", "--is-ancestor", a, head)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case r.Code == 0:
+	} else if r.Code == 0 {
 		return nil
-	case r.Code == 1 && strings.TrimSpace(r.Stderr) == "":
-		return fmt.Errorf("%s is not in %s's line: %w", a, head, storage.ErrNoVersion)
 	}
-	return gitFailed("merge-base", r)
+	if r.Code != 1 || strings.TrimSpace(r.Stderr) != "" {
+		line, err := lineOf(head, func(args ...string) (gitrepo.Result, error) { return s.historyGit(ctx, "", nil, args...) })
+		if err != nil {
+			return gitFailed("merge-base", r)
+		} else if line[strings.TrimSuffix(a, "^{commit}")] {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is not in %s's line: %w", a, head, storage.ErrNoVersion)
+}
+
+// lineOf: the ids of head and of every commit in its history, walked by one
+// git of run, from the commits themselves: a commit graph may still name
+// one whose object is gone. An error where a commit of it can't be read.
+func lineOf(head string, run func(args ...string) (gitrepo.Result, error)) (map[string]bool, error) {
+	r, err := run("-c", "core.commitGraph=false", "rev-list", head)
+	if err != nil {
+		return nil, err
+	} else if r.Code != 0 {
+		return nil, gitFailed("rev-list", r)
+	}
+	line := map[string]bool{}
+	for id := range strings.Lines(r.Stdout) {
+		line[strings.TrimSpace(id)] = true
+	}
+	return line, nil
 }
 
 // fullID: v is a commit's whole id (SHA-1's or SHA-256's), which git
@@ -209,17 +234,20 @@ func (s *Store) logRevs(ctx context.Context, upto, after, before storage.Version
 		unchecked = nil // git found before's parents: a commit
 	}
 	if after != "" {
+		top := unchecked
 		a, err := s.pin(ctx, after, &unchecked)
 		if err != nil {
 			return nil, nil, err
 		}
 		if err := s.inLine(ctx, a, head); err != nil {
 			if !errors.Is(err, storage.ErrNoVersion) {
-				err = s.failedOn(ctx, err, unchecked...)
+				// Only of the top: head's history can't be walked, so after's
+				// commit, if gone, may be the one it breaks off at.
+				err = s.failedOn(ctx, err, top...)
 			}
 			return nil, nil, err
 		}
-		unchecked = nil // merge-base found both commits
+		unchecked = nil // inLine found both commits
 		revs = append(revs, "^"+a)
 	}
 	return revs, unchecked, nil

@@ -79,6 +79,52 @@ func TestGitstoreDeletedAfterACommitOffHEADsLineIsNoVersion(t *testing.T) {
 	}
 }
 
+// After a commit whose parent a power cut took, or that is gone itself, a
+// history taken back to before them is asked as after any commit off its
+// line: ErrNoVersion, though merge-base fails on it. Where the head's own
+// history can't be walked it is git's failure, also after the very commit
+// it breaks off at: never "not in that line".
+func TestGitstoreHistoryAfterACommitWhoseParentIsGone(t *testing.T) {
+	t.Parallel()
+	dir, h := historyMovedRepo(t, "alice", "main/a.md", "main/b.md", "main/c.md", "main/d.md")
+	id := func(rev string) string { return historyGitRun(t, dir, "x", time.Now(), "rev-parse", rev) }
+	first, head, parent, known := id("HEAD~3"), id("HEAD~2"), id("HEAD~1"), id("HEAD")
+	lose := func(id string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(dir, ".git", "objects", id[:2], id[2:])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := func(id string) []error {
+		v := storage.Version(id)
+		return []error{
+			h.Log(t.Context(), storage.LogAsk{In: storage.Whole(), After: v, Upto: storage.Version(head)}, func(storage.Change) bool { return true }),
+			h.Log(t.Context(), storage.LogAsk{Rel: "main/a.md", After: v}, func(storage.Change) bool { return true }),
+			h.Deleted(t.Context(), storage.DeletedAsk{In: storage.Whole(), After: v}, func(storage.Removal) bool { return true }),
+		}
+	}
+	historyGitRun(t, dir, "x", time.Now(), "reset", "-q", "--hard", head)
+	lose(parent)
+	if out, err := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", known, head).CombinedOutput(); err == nil || len(out) == 0 {
+		t.Fatalf("merge-base says %q, %v: want it to fail", out, err)
+	}
+	for name, id := range map[string]string{"its parent gone": known, "gone itself": parent} {
+		for i, err := range after(id) {
+			if !errors.Is(err, storage.ErrNoVersion) {
+				t.Errorf("%s, read %d: %v, want ErrNoVersion", name, i, err)
+			}
+		}
+	}
+	lose(first)
+	for name, id := range map[string]string{"its parent gone": known, "gone itself": parent, "gone, and in the line": first} {
+		for i, err := range after(id) {
+			if err == nil || errors.Is(err, storage.ErrNoVersion) {
+				t.Errorf("the head's history broken, after one %s, read %d: %v, want git's failure", name, i, err)
+			}
+		}
+	}
+}
+
 // Log's folders with Fold are compared in any case, each a folder's name
 // taken literally ("*" is no pattern); its Author takes a user's commits
 // as Zonewiki wrote them from 2026-10-27 to 10-31 (name@leaf), not one

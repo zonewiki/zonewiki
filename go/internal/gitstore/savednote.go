@@ -266,13 +266,9 @@ func SavedLines(root string) ([]SavedLine, error) {
 // LookForMade: each of lines whose commit is in the history of git's HEAD
 // marked so (There), by one git call. An error where git can't say.
 func LookForMade(git Git, lines []SavedLine) error {
-	r := git.RunGit("-c", "core.commitGraph=false", "rev-list", "HEAD")
-	if r.Code != 0 {
-		return gitFailed("rev-list", r)
-	}
-	there := map[string]bool{}
-	for id := range strings.Lines(r.Stdout) {
-		there[strings.TrimSpace(id)] = true
+	there, err := lineOf("HEAD", func(args ...string) (gitrepo.Result, error) { return git.RunGit(args...), nil })
+	if err != nil {
+		return err
 	}
 	for i := range lines {
 		lines[i].There = there[lines[i].Made]
