@@ -7,7 +7,7 @@ prof=$1
 shift
 cd "$(dirname "$0")/../go" || exit 1
 all=$(go list ./...) || exit 1
-race=$(printf '%s\n' "$all" | grep -vx zonewiki/internal/mdimport)
+race=$(printf '%s\n' "$all" | grep -vx zonewiki/internal/mdimport) || exit 1    # none left: go test would take the root package alone
 failed=0
 CGO_ENABLED=1 go test "$@" -race -cover -coverprofile="$prof" -timeout 180m $race || failed=1
 go test "$@" -cover -coverprofile="$prof.plain" -timeout 180m ./internal/mdimport || failed=1

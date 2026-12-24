@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 // [[tasks: …]]: no list, no placeholder, no embed's text, and no task's
 // title in a [[task:…]]'s place; a signed-in reader of the same page gets
 // the list and the chip, but of another member's private task no title:
-// alice gets hers, bob not.
+// alice gets hers, bob not. The side column's headings say the same titles.
 func TestAVisitorsPageShowsNoList(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
@@ -27,15 +28,26 @@ func TestAVisitorsPageShowsNoList(t *testing.T) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Zzvisible title", false)
 		private = wikitest.NewTask(ph, t, wk, "alice", "Zzprivate title", true)
 	})
-	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n\n[[task:" + private.ID[:8] + "]]\n"
+	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n\n[[task:" + private.ID[:8] + "]]\n\n## [[task:" + private.ID[:8] + "]]\n"
+	var toc []render.TOCEntry
+	column := func() string { // of the last render, which adds to toc
+		defer func() { toc = nil }()
+		return strings.Join(labelsOf(toc), "|")
+	}
+	noTask := "task " + task.ID[:8]
+	noPrivate := "task " + private.ID[:8]
 	for _, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x"}} {
+		o.HeadingIDs, o.TOC = render.HeadingAsID, &toc
 		got := web(wk).renderMd(&shared.Req{User: access.AsUser(store.Visitor)}, text, o)
 		for _, no := range []string{`class="tasks-app"`, "ZONETASKSPLACEHOLDER", "[[tasks", "Zzvisible title", "Zzprivate title", "list=team"} {
 			if strings.Contains(got, no) {
 				t.Errorf("%+v: a visitor's page has %q:\n%s", o, no, got)
 			}
 		}
-		for _, user := range []string{"alice", "bob"} {
+		if got := column(); got != noTask+"|"+noPrivate {
+			t.Errorf("a visitor's side column: %q", got)
+		}
+		for user, second := range map[string]string{"alice": "Zzprivate title", "bob": noPrivate} {
 			got := web(wk).renderMd(&shared.Req{User: access.AsUser(user)}, text, o)
 			if !strings.Contains(got, `class="tasks-app"`) || !strings.Contains(got, "Zzvisible title") {
 				t.Errorf("%+v: %s's page has no list or chip:\n%s", o, user, got)
@@ -43,8 +55,43 @@ func TestAVisitorsPageShowsNoList(t *testing.T) {
 			if has := strings.Contains(got, "Zzprivate title"); has != (user == "alice") {
 				t.Errorf("%+v: %s's page has the title of alice's private task: %v\n%s", o, user, has, got)
 			}
+			if got := column(); got != "Zzvisible title|"+second {
+				t.Errorf("%s's side column: %q", user, got)
+			}
 		}
 	}
+}
+
+// Who is taken off a space reads its task's title no more, neither in a
+// page's article nor in its side column, though the page showed them before.
+func TestAPageShowsNoTaskOfASpaceItsReaderLost(t *testing.T) {
+	d := newAtOnceWiki(t)
+	ref := "[[task:" + d.task[:8] + "]]"
+	shows := func(user string) (article, column bool) {
+		var toc []render.TOCEntry
+		got := web(d.wk).renderMd(&shared.Req{User: access.AsUser(user)}, "# P\n\nText "+ref+"\n\n## "+ref+"\n",
+			RenderOpts{Page: "main/x", HeadingIDs: render.HeadingAsID, TOC: &toc})
+		return strings.Contains(got, "a wall"), strings.Contains(strings.Join(labelsOf(toc), "|"), "a wall")
+	}
+	for _, user := range []string{"alice", "bob"} {
+		if article, column := shows(user); !article || !column {
+			t.Fatalf("%s, in dev: the title in the article %v, in the side column %v", user, article, column)
+		}
+	}
+	d.change("alice", "/spaces/dev/members", url.Values{"members": {"alice:owns"}})
+	for user, in := range map[string]bool{"alice": true, "bob": false} {
+		if article, column := shows(user); article != in || column != in {
+			t.Errorf("%s, once bob is taken off dev: the title in the article %v, in the side column %v, not %v", user, article, column, in)
+		}
+	}
+}
+
+// labelsOf: the side column's labels.
+func labelsOf(toc []render.TOCEntry) (labels []string) {
+	for _, e := range toc {
+		labels = append(labels, e.Label)
+	}
+	return labels
 }
 
 // A page's [[task:…]]s: a row where one is alone in its item, its overdue
@@ -71,11 +118,7 @@ func TestAPagesTasksInItsArticleAndSideColumn(t *testing.T) {
 			t.Errorf("no %q in the page:\n%s", want, got)
 		}
 	}
-	var labels []string
-	for _, e := range toc {
-		labels = append(labels, e.Label)
-	}
-	if got := strings.Join(labels, "|"); got != "About Late task|Gone task ffff0000|Odd \ue0029\ue003|Sources" {
+	if got := strings.Join(labelsOf(toc), "|"); got != "About Late task|Gone task ffff0000|Odd \ue0029\ue003|Sources" {
 		t.Errorf("the side column: %q", got)
 	}
 	lists := wk.Tasks.TaskListsFor(rq)
