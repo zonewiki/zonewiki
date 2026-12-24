@@ -150,7 +150,7 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 		}
 	}
 	suiteByHand(t, wk, path, moved)
-	for _, bad := range []string{"", "maybe"} {
+	for _, bad := range []string{"", "maybe", "1", "TRUE"} {
 		if code := tick(bad); code != 400 || suiteStoreText(t, wk, path) != moved {
 			t.Errorf("on=%q: %d, p holds %q", bad, code, suiteStoreText(t, wk, path))
 		}

@@ -709,11 +709,12 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 	}
 	var on *bool
 	if r.PostForm.Has("on") {
-		want, err := strconv.ParseBool(r.PostForm.Get("on"))
-		if err != nil {
+		said := r.PostForm.Get("on")
+		if said != "true" && said != "false" {
 			badRequestPage(w)
 			return
 		}
+		want := said == "true"
 		on = &want
 	}
 	s, ok := sv.readToTick(w, r)
