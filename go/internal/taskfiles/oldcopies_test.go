@@ -34,6 +34,35 @@ func TestOldCopiesRefiledOnly(t *testing.T) {
 	}
 }
 
+// A task written back into main with its hidden old copy's very text is a
+// change of main all the same: its right is asked, so who only reads main is
+// refused as such, whether or not a start may still take the copy away.
+func TestOldCopiesPutBackAsksTheRight(t *testing.T) {
+	shared := taskmodel.SharedOwner()
+	for _, pending := range [][]string{nil, {"main/_tasks/tasks.json"}} {
+		f := oldCopies(t, OpenMove{Pending: pending})
+		text, err := taskmodel.Encode([]*Task{{ID: "a", Title: "A"}, {ID: "x", Title: "X"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.put(t, "main/_tasks/tasks.json", text)
+		f.GiveBack = func(string, []string, bool) error { return nil }
+		reads := errors.New("only reads there")
+		f.MayWrite = func(_ asker.Asker, owners ...Owner) error {
+			if len(owners) > 0 {
+				return reads
+			}
+			return nil
+		}
+		f.Lock()
+		err = f.WriteOpenLocked(asker.User("alice"), []*Task{{ID: "a", Title: "A", Owner: shared}, {ID: "x", Title: "X", Owner: shared}}, "Move back")
+		f.Unlock()
+		if !errors.Is(err, reads) {
+			t.Errorf("pending %v: %v, want it refused for its right", pending, err)
+		}
+	}
+}
+
 // Dev can't be read: a write drops the copy a start found the new one of, and
 // is refused where none did. A view the write holds is free while the copy is
 // committed (CatchUp).

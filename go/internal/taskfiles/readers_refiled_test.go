@@ -74,6 +74,10 @@ var moreRefused = []partCase{
 		pick(a, c, "g1").SortOrder = &v
 		return a, c
 	}},
+	{name: "a reorder", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x := pick(a, c, "g1")
+		return append(slices.DeleteFunc(a, func(t *Task) bool { return t == x }), x), c
+	}},
 	{name: "a move within garden", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		pick(a, c, "g1").List = "herbs"
 		return a, c

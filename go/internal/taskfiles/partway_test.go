@@ -26,7 +26,7 @@ var (
 // partSeed: the tasks every case starts from, each with a comment and a
 // file of its own (in its owner's _tasks/files/<id>/): in the main space's
 // list board two open ones, one closed this month and one closed in March
-// (in its archive), one open in its Inbox; in garden's list beds an open
+// (in its archive), one open in its Inbox; in garden's list beds two open
 // and a closed one; in yard's plots an open one; in alice's own list one.
 func partSeed() (open, closed []*Task) {
 	mk := func(id string, owner Owner, list, closedAt string) *Task {
@@ -35,7 +35,7 @@ func partSeed() (open, closed []*Task) {
 		return x
 	}
 	open = []*Task{mk("o1", taskmodel.SharedOwner(), "board", ""), mk("o2", taskmodel.SharedOwner(), "board", ""), mk("i1", taskmodel.SharedOwner(), "", ""),
-		mk("g1", garden, "beds", ""), mk("y1", yard, "plots", ""), mk("p1", mine, "own", "")}
+		mk("g1", garden, "beds", ""), mk("g2", garden, "beds", ""), mk("y1", yard, "plots", ""), mk("p1", mine, "own", "")}
 	closed = []*Task{mk("c1", taskmodel.SharedOwner(), "board", "2026-06-01T09:00:00"), mk("a1", taskmodel.SharedOwner(), "board", "2026-03-04T09:00:00"),
 		mk("gc", garden, "beds", "2026-06-01T08:00:00")}
 	return open, closed

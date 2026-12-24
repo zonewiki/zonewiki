@@ -300,6 +300,21 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 	return back, nil
 }
 
+// putsBack: f, planned, is to hold a task whose old copy there an open
+// move hides (superseded). Where the open moves can't be told, untold's
+// refusal.
+func (s *Store) putsBack(f planned) (bool, error) {
+	rel, err := s.relOf(f.path)
+	if err != nil {
+		return false, nil // no file of the store's: no move's
+	}
+	hidden, err := s.superseded(rel)
+	if err != nil {
+		return false, untold(err)
+	}
+	return slices.ContainsFunc(f.tasks, func(t *Task) bool { return hidden[t.ID] }), nil
+}
+
 // takenFrom: whether one of the write's files, of another owner than to, holds
 // the task id now and isn't to after it.
 func (s *Store) takenFrom(files []planned, to Owner, id string) bool {

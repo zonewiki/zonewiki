@@ -588,14 +588,20 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // change of their own tasks, where they also read another's) is not. The
 // files of such a space that the write would only refile or reformat
 // (refiledOnly: a closed task of a month that ended, a file edited by
-// hand) are left as they are, out of the files returned to be written;
+// hand) are left as they are, out of the files returned to be written; a
+// task put back where an open move hides its old copy (putsBack) is a
+// change, though the file has that very text;
 // the owners whose files are, those asked; writes: the paths of their
 // files the write changes, which it is to write.
 func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, []Owner, []string, error) {
 	var owners []Owner
 	var written []planned
 	for _, f := range files {
-		if s.holds(f.path, f.tasks) {
+		back, err := s.putsBack(f)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if !back && s.holds(f.path, f.tasks) {
 			continue
 		}
 		raw, rerr, err := s.basisRead(f.path)
@@ -604,7 +610,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 		}
 		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
 			return nil, nil, nil, err
-		} else if write {
+		} else if write || back {
 			written = append(written, f)
 			if !slices.Contains(owners, f.owner) {
 				owners = append(owners, f.owner)
