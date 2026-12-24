@@ -142,7 +142,7 @@ func TestStreamSkipsHooks(t *testing.T) {
 // after them.
 func TestBaseEnvCountMatchesPairs(t *testing.T) {
 	base := map[string]string{
-		"GIT_CONFIG_COUNT":   fmt.Sprint(9 + len(hookEvents)),
+		"GIT_CONFIG_COUNT":   fmt.Sprint(10 + len(hookEvents)),
 		"GIT_CONFIG_KEY_0":   "maintenance.autoDetach",
 		"GIT_CONFIG_VALUE_0": "false",
 		"GIT_CONFIG_KEY_1":   "gc.autoDetach",
@@ -161,15 +161,17 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		"GIT_CONFIG_VALUE_7": "false",
 		"GIT_CONFIG_KEY_8":   "log.showSignature",
 		"GIT_CONFIG_VALUE_8": "false",
+		"GIT_CONFIG_KEY_9":   "init.defaultRefFormat",
+		"GIT_CONFIG_VALUE_9": "files",
 	}
 	for i, e := range hookEvents {
-		base[fmt.Sprintf("GIT_CONFIG_KEY_%d", 9+i)] = "hook." + e + ".enabled"
-		base[fmt.Sprintf("GIT_CONFIG_VALUE_%d", 9+i)] = "false"
+		base[fmt.Sprintf("GIT_CONFIG_KEY_%d", 10+i)] = "hook." + e + ".enabled"
+		base[fmt.Sprintf("GIT_CONFIG_VALUE_%d", 10+i)] = "false"
 	}
-	n := 9 + len(hookEvents)
+	n := 10 + len(hookEvents)
 	synced := map[string]string{"GIT_CONFIG_COUNT": fmt.Sprint(n + 1), fmt.Sprintf("GIT_CONFIG_KEY_%d", n): "core.fsync", fmt.Sprintf("GIT_CONFIG_VALUE_%d", n): "pack,derived-metadata,-loose-object,-reference"}
 	for _, sync := range []bool{false, true} {
-		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
+		r := Repo{Dir: repo(t).Dir, Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
 		env, err := r.env(Call{Env: []string{"GIT_CONFIG_COUNT=0", "GIT_CONFIG_PARAMETERS='core.fsmonitor'='x'"}})
 		if err != nil {
 			t.Fatal(err)

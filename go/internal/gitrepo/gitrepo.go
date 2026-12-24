@@ -90,7 +90,9 @@ type configPair struct{ key, value string }
 // turns every one off: today only the wiki's own config and the host's
 // reach git (an import never unpacks an archive's config); that adopting
 // a folder with its own .git refuses one naming a filter, gpg or another
-// command is step 8's piece 8d, not built yet.
+// command is step 8's piece 8d, not built yet. And a repository is made with
+// its refs in files, whatever the host's git makes: a start can mend no
+// others (plainLayout).
 var basePairs = append([]configPair{
 	{"maintenance.autoDetach", "false"},
 	{"gc.autoDetach", "false"},
@@ -101,6 +103,7 @@ var basePairs = append([]configPair{
 	{"commit.gpgSign", "false"},
 	{"tag.gpgSign", "false"},
 	{"log.showSignature", "false"},
+	{"init.defaultRefFormat", "files"},
 }, hookEventsOff()...)
 
 // hookEvents: every hook event git knows (git 2.56's githooks list,
@@ -180,7 +183,8 @@ func hookEventsOff() []configPair {
 // packs does (SyncPacks). Not "none,pack": git passes over none in a list.
 var syncPairs = []configPair{{"core.fsync", "pack,derived-metadata,-loose-object,-reference"}}
 
-// syncRefPairs: syncPairs for a Repo that has refs synced too (syncRefs).
+// syncRefPairs: syncPairs for a Repo that has every object and the refs
+// synced too: syncRefs, and where no start could mend them (plainLayout).
 var syncRefPairs = []configPair{{"core.fsync", "objects,derived-metadata,reference"}}
 
 // configEnv: pairs as git's environment, GIT_CONFIG_COUNT their number and
@@ -794,7 +798,8 @@ type Repo struct {
 	// user may share with their own git.
 	Sync bool
 	// syncRefs: git syncs its loose objects and refs too: for the branch
-	// a repair puts back (historyMend.goBack).
+	// a repair puts back (historyMend.goBack). As it does, with Sync, in
+	// each repository that isn't of the plain layout.
 	syncRefs bool
 	// Find: git looks for the repository itself, as it does by default:
 	// from Dir up through the folders above it. Without it every call
@@ -828,10 +833,12 @@ func (r Repo) env(call Call) ([]string, error) {
 		env = append(env, "GIT_DIR="+filepath.Join(dir, ".git"), "GIT_WORK_TREE="+dir)
 	}
 	env = append(append(env, r.Env...), call.Env...)
-	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_PARAMETERS=") })
+	env = slices.DeleteFunc(env, func(kv string) bool {
+		return strings.HasPrefix(kv, "GIT_CONFIG_PARAMETERS=") || strings.HasPrefix(kv, "GIT_DEFAULT_REF_FORMAT=")
+	})
 	pairs := basePairs
 	switch {
-	case r.syncRefs:
+	case r.syncRefs || r.Sync && !r.plain():
 		pairs = append(slices.Clone(basePairs), syncRefPairs...)
 	case r.Sync:
 		pairs = append(slices.Clone(basePairs), syncPairs...)

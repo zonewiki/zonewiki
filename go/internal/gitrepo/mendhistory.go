@@ -135,7 +135,7 @@ func (m *historyMend) path(names ...string) string {
 
 // mend: MendHistory where the check isn't 0. An error: can't be told.
 func (m *historyMend) mend() (HistoryState, string, error) {
-	if err := m.plainLayout(); err != nil {
+	if err := m.mendable(); err != nil {
 		return 0, "", err
 	}
 	torn, err := m.tornAside()
@@ -228,27 +228,49 @@ func (m *historyMend) check(heads ...string) Result {
 	return res
 }
 
-// plainLayout: an error unless the repository keeps all it has in its own
-// .git, on a branch, in files Go reads, and no lock is there: a git may be
-// writing. Sets ref.
-func (m *historyMend) plainLayout() error {
+// plainLayout: the branch HEAD names; an error unless the repository keeps
+// all it has in its own .git, on a branch, in files Go reads: no other is
+// mended after a power cut, so git syncs all of it there itself (env).
+func (r Repo) plainLayout() (ref string, err error) {
+	path := func(name string) string { return filepath.Join(r.Dir, ".git", name) }
 	for _, dir := range []string{".", "objects", "objects/pack"} {
-		if st, err := os.Lstat(m.path(dir)); err != nil || !st.IsDir() {
-			return fmt.Errorf("%s is no folder of its own (%v)", m.path(dir), err)
+		if st, err := os.Lstat(path(dir)); err != nil || !st.IsDir() {
+			return "", fmt.Errorf("%s is no folder of its own (%v)", path(dir), err)
 		}
 	}
-	ref, _ := HeadID(m.path())
+	ref, _ = HeadID(path(""))
 	if !strings.HasPrefix(ref, "refs/heads/") || !filepath.IsLocal(ref) {
-		return errors.New("HEAD names no branch")
+		return "", errors.New("HEAD names no branch")
 	}
-	m.ref = ref
-	for _, odd := range []string{"reftable", "objects/info/alternates", "info/grafts", "shallow",
-		"index.lock", "HEAD.lock", ref + ".lock", "packed-refs.lock"} {
-		if _, err := os.Lstat(m.path(odd)); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("there is a %s, or that can't be told", m.path(odd))
+	return ref, noneThere(path, "reftable", "objects/info/alternates", "info/grafts", "shallow")
+}
+
+// plain: whether the repository is of the plain layout; not where that
+// can't be told.
+func (r Repo) plain() bool {
+	_, err := r.plainLayout()
+	return err == nil
+}
+
+// noneThere: an error for a file of names that is there, or may be.
+func noneThere(path func(name string) string, names ...string) error {
+	for _, name := range names {
+		if _, err := os.Lstat(path(name)); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("there is a %s, or that can't be told", path(name))
 		}
 	}
 	return nil
+}
+
+// mendable: an error unless the repository is of the plain layout and no
+// lock is there: a git may be writing. Sets ref.
+func (m *historyMend) mendable() error {
+	ref, err := m.plainLayout()
+	if err != nil {
+		return err
+	}
+	m.ref = ref
+	return noneThere(func(name string) string { return m.path(name) }, "index.lock", "HEAD.lock", ref+".lock", "packed-refs.lock")
 }
 
 // loose: where the loose object id is.

@@ -20,7 +20,7 @@ const logTail = 64 << 10
 // it took none out. Only once the branch is on disk: the way back reads the
 // log. What it couldn't do leaves the repair undone.
 func (m *historyMend) mendLogs() string {
-	if m.plainLayout() != nil || !m.logsAhead() {
+	if m.mendable() != nil || !m.logsAhead() {
 		return ""
 	}
 	left := func(why any) string {
