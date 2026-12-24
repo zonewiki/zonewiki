@@ -77,8 +77,9 @@ func TestANoteRenamedToANameAloneKeepsItsStamp(t *testing.T) {
 func TestARenameToANameAloneIsRefusedAsItsFullName(t *testing.T) {
 	texts := map[string]string{"main/projects/x": "# X\n", "main/projects/taken": "# T\n", "dev/c": "# C\n"}
 	d := linksDoorsWiki(t, texts)
+	const taken = `A page named "main/projects/taken" already exists`
 	for _, c := range []struct{ typed, back, says string }{
-		{"Taken", "main/projects/taken", "already"},
+		{"Taken", "main/projects/taken", taken},
 		{"..", "..", typedClimbSaid("..")},
 		{"!!!", "!!!", typedClimbSaid("!!!")},
 		{"projects/y", "projects/y", "that folder is in no space"},
@@ -95,6 +96,10 @@ func TestARenameToANameAloneIsRefusedAsItsFullName(t *testing.T) {
 		if !strings.Contains(body, `value="`+c.back+`"`) || !strings.Contains(body, c.says) {
 			t.Errorf("the dialog at %s doesn't hold %q and say %q", where, c.back, c.says)
 		}
+	}
+	// The dialog reads a name alone sent to it as the rename does.
+	if body := html.UnescapeString(d.do("alice", "GET", "/page/main/projects/x?rename_name=Taken", nil).Body.String()); !strings.Contains(body, taken) {
+		t.Errorf("the dialog sent Taken doesn't say %q", taken)
 	}
 	// Its own name typed as a title changes nothing and says nothing.
 	if w := d.do("alice", "POST", "/rename/dev/c", url.Values{"new_name": {"C"}}); w.Code != http.StatusFound || w.Header().Get("Location") != "/page/dev/c" {
