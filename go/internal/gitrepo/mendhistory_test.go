@@ -679,6 +679,25 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.remove(h.object("HEAD"))
 			tear(h)
 		}, ""},
+		{"a commit lost, in the log behind half a line of a landing's", func(h *mendHist) {
+			b := mendIndexRead(h.t, h.log())
+			mendIndexWrite(h.t, h.log(), b[:len(b)-9])
+			own(h)
+			h.remove(h.object("HEAD"))
+			tear(h)
+		}, ""},
+		{"a commit lost, in the log behind half a line and zeros", func(h *mendHist) {
+			b := mendIndexRead(h.t, h.log())
+			mendIndexWrite(h.t, h.log(), append(b[:len(b)-40], make([]byte, 99)...))
+			own(h)
+			h.remove(h.object("HEAD"))
+			tear(h)
+		}, ""},
+		{"a commit no landing found, in the log from before", func(h *mendHist) {
+			line := strings.Repeat("0", 40) + " " + strings.Repeat("1", 40) + " a <a@example.org> 1 +0000\tcommit: own\n"
+			mendIndexWrite(h.t, h.log(), append([]byte(line), mendIndexRead(h.t, h.log())...))
+			tear(h)
+		}, made(6)},
 		{"a pull, packed", func(h *mendHist) { own(h); h.pack(); tear(h) }, ""},
 		{"a reset to a landing's", func(h *mendHist) { h.person("reset", "-q", "--soft", made(4)); tear(h) }, ""},
 		{"an amended one, not in the log", func(h *mendHist) {

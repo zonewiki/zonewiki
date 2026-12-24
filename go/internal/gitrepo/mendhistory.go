@@ -562,9 +562,13 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	return to, m.othersWork(last)
 }
 
-// logLineRe: a whole line of a branch's log, and the id it was set to; also
-// behind the zeros an earlier cut left.
-var logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
+// logLineRe: a whole line of a branch's log, also behind the zeros or the
+// part of a line that an earlier cut left. logSetRe: an id it was set to in
+// such a line, which may hold that part's too.
+var (
+	logLineRe = regexp.MustCompile(`[0-9a-f]{40,64} [0-9a-f]{40,64} .*> \d+ [+-]\d{4}(?:\t.*)?\n`)
+	logSetRe  = regexp.MustCompile(`[0-9a-f]{40,64} ([0-9a-f]{40,64}) `)
+)
 
 // othersWork: an error where something shows a commit beside or after the
 // landing last's own: a whole loose one on its Head or on its own, or
@@ -588,24 +592,26 @@ func (m *historyMend) othersWork(last SavedLanding) error {
 	return m.othersInLog(last)
 }
 
-// othersInLog: othersWork by the branch's log. One that only ends earlier
-// lost its end in the cut.
+// othersInLog: othersWork by the branch's log, each id its last line names.
+// One that only ends earlier lost its end in the cut.
 func (m *historyMend) othersInLog(last SavedLanding) error {
 	log, err := os.ReadFile(m.path("logs", m.ref))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	var ids []string
-	for _, line := range logLineRe.FindAllStringSubmatch(string(log), -1) {
-		ids = append(ids, line[1])
+	lines, end, made := logLineRe.FindAllString(string(log), -1), "", false
+	for i, line := range lines {
+		for _, set := range logSetRe.FindAllStringSubmatch(line, -1) {
+			end = set[1]
+			made = made || end == last.Made
+			known := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end == l.Made || end == l.Head })
+			if i == len(lines)-1 && !known {
+				return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end)
+			}
+		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	end := ids[len(ids)-1]
-	known := slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return end == l.Made || end == l.Head })
-	if !known || end != last.Made && slices.Contains(ids, last.Made) {
-		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end)
+	if made && end != last.Made {
+		return fmt.Errorf("the branch's log ends at %s, not at the last save's commit", end)
 	}
 	return nil
 }
