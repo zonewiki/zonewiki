@@ -204,7 +204,7 @@ def test_the_tasks_links_count_what_is_new_for_you(alice, smtp):
     new(alice, title="Hers", assignee="alice")
     new(alice, title="Nobody's")
     # alice gave it: nothing new for her, and no key in the answer.
-    assert alice.get("/api/tasks/due-count", headers=HOST).get_json() == {"count": 0, "overdue": 0, "today": 0, "focus": 0}
+    assert alice.get("/api/tasks/due-count", headers=HOST).get_json() == {"count": 0, "overdue": 0, "today": 0, "focus": 0, "title": "Tasks"}
     login(alice, "bob")
     counts = alice.get("/api/tasks/due-count?places=1", headers=HOST).get_json()
     assert counts["new"] == 1 and counts["updates"] == 1 and counts["count"] == 0 and counts["focus"] == 0
