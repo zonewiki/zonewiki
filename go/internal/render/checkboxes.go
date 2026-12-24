@@ -44,37 +44,31 @@ func taskItems(content string, frontmatter bool, logf func(format string, args .
 	m.transformer.env = &Env{}
 	doc := m.md.Parser().Parse(text.NewReader([]byte(body)))
 	m.transformer.env = nil
-	var marks []int // in content
+	var starts []int // of content's lines
+	start := 0
+	for _, line := range mdtext.SplitLines(content) {
+		starts = append(starts, start)
+		start += len(line)
+	}
+	var items []mdtext.TaskLine
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if _, ok := n.(*checkbox); !entering || !ok {
+		box, ok := n.(*checkbox)
+		if !entering || !ok {
 			return ast.WalkContinue, nil
 		}
-		// The item's first line starts past its "[ ]" and the space after
-		// it (taskTransformer).
-		at := -1
-		if lines := n.Parent().Lines(); lines.Len() > 0 {
-			start := lines.At(0).Start
-			if end := strings.LastIndexByte(body[:start], ']'); end >= 2 && body[end-2] == '[' &&
-				strings.Trim(body[end+1:start], " \t") == "" {
-				at = end - 1
-			}
-		}
-		if at < 0 {
+		if body[box.Mark-1] != '[' || body[box.Mark+1] != ']' {
 			logf("checkbox: no mark where the parser has one")
 			return ast.WalkContinue, nil
 		}
-		marks = append(marks, offset+at)
+		// By search: a footnote's boxes are shown last, wherever it stands.
+		at := offset + box.Mark
+		i, found := slices.BinarySearch(starts, at)
+		if !found {
+			i--
+		}
+		items = append(items, mdtext.TaskLine{Index: i, Start: at - starts[i], End: at - starts[i] + 1})
 		return ast.WalkContinue, nil
 	})
-	var items []mdtext.TaskLine
-	start := 0
-	for i, line := range mdtext.SplitLines(content) {
-		for len(marks) > 0 && marks[0] < start+len(line) {
-			items = append(items, mdtext.TaskLine{Index: i, Start: marks[0] - start, End: marks[0] - start + 1})
-			marks = marks[1:]
-		}
-		start += len(line)
-	}
 	return items
 }
 
@@ -85,13 +79,13 @@ func taskItems(content string, frontmatter bool, logf func(format string, args .
 // taskItems.
 func TaskMarkOffsets(content string, frontmatter bool, logf func(format string, args ...any)) []int {
 	lines := mdtext.SplitLines(content)
+	before := make([]int, len(lines)+1) // the units before each line
+	for i, line := range lines {
+		before[i+1] = before[i] + len(utf16.Encode([]rune(line)))
+	}
 	out := []int{}
-	units, line := 0, 0 // the units before line
 	for _, it := range taskItems(content, frontmatter, logf) {
-		for ; line < it.Index; line++ {
-			units += len(utf16.Encode([]rune(lines[line])))
-		}
-		out = append(out, units+len(utf16.Encode([]rune(lines[line][:it.Start]))))
+		out = append(out, before[it.Index]+len(utf16.Encode([]rune(lines[it.Index][:it.Start]))))
 	}
 	return out
 }

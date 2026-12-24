@@ -90,3 +90,38 @@ func TestTicksKeepTwinsKeys(t *testing.T) {
 		}
 	}
 }
+
+// Every box shown is found at its own mark, also one whose item is a table
+// or a heading, and one in a footnote, which stands above in the text and
+// is shown last: a box left out gave each after it the next one's key.
+func TestEachBoxShownHasItsOwnMark(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text string
+		want []string // the line of each box, as shown
+	}{
+		{"- [ ] | a |\n  |---|\n  | x |\n- [ ] b\n- [ ] c\n", []string{"- [ ] | a |", "- [ ] b", "- [ ] c"}},
+		{"- [ ] a\n  ===\n- [ ] b\n- [ ] c\n", []string{"- [ ] a", "- [ ] b", "- [ ] c"}},
+		{"x[^1]\n\n[^1]: note\n\n    - [ ] f\n\n- [ ] a\n- [ ] b\n", []string{"- [ ] a", "- [ ] b", "    - [ ] f"}},
+	} {
+		if n := strings.Count(render(t, c.text, Env{}), `class="task-list-item-checkbox"`); n != len(c.want) {
+			t.Errorf("%q: %d boxes shown", c.text, n)
+		}
+		keys, on := TaskLineKeys(c.text, false, noProblem(t)), true
+		if len(keys) != len(c.want) || len(TaskMarkOffsets(c.text, false, noProblem(t))) != len(c.want) {
+			t.Fatalf("%q: keys %v", c.text, keys)
+		}
+		lines := strings.Split(c.text, "\n")
+		for i, line := range c.want {
+			found := TaskOfView(c.text, i, &keys[i], false, noProblem(t))
+			now := strings.Split(ToggleNthCheckbox(c.text, found, &on, false, at, "", noProblem(t)), "\n")
+			nth := slices.Index(lines, line)
+			if !strings.HasPrefix(now[nth], strings.Replace(line, "[ ]", "[x]", 1)) || strings.Count(strings.Join(now, "\n"), "[x]") != 1 {
+				t.Errorf("%q: box %d ticks %q", c.text, i, now)
+			}
+			if off := TaskMarkOffsets(c.text, false, noProblem(t))[i]; off != strings.Index(c.text, line)+strings.Index(line, "[ ]")+1 {
+				t.Errorf("%q: box %d's mark is at %d", c.text, i, off)
+			}
+		}
+	}
+}

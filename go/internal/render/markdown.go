@@ -367,17 +367,19 @@ func (taskTransformer) Transform(p *ast.Paragraph, reader text.Reader, pc parser
 		return
 	}
 	// On the item: a tight list swaps the paragraph for a new TextBlock.
-	li.SetAttributeString("zone-task", v[1] != ' ')
+	li.SetAttributeString("zone-task", first.Start+1)
 	p.Lines().Set(0, first.WithStart(first.Start+3))
 }
 
 var kindCheckbox = ast.NewNodeKind("ZoneCheckbox")
 
-// checkbox: a task item's box, ticked or not, before its text: a goldmark
+// checkbox: a task item's box, ticked or not, before its text, and where
+// its mark (the character between the brackets) is in the source: a goldmark
 // node (Kind, Dump).
 type checkbox struct {
 	ast.BaseInline
 	Checked bool
+	Mark    int
 }
 
 func (n *checkbox) Kind() ast.NodeKind         { return kindCheckbox }
@@ -456,11 +458,12 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 		}
 		switch n := n.(type) {
 		case *ast.ListItem:
-			if checked, ok := n.AttributeString("zone-task"); ok {
+			if at, ok := n.AttributeString("zone-task"); ok {
+				mark := at.(int)
 				n.RemoveAttributes()
 				n.SetAttributeString("class", "task-list-item")
 				p := n.FirstChild()
-				p.InsertBefore(p, p.FirstChild(), &checkbox{Checked: checked.(bool)})
+				p.InsertBefore(p, p.FirstChild(), &checkbox{Checked: src[mark] != ' ', Mark: mark})
 			}
 		case *ast.Paragraph:
 			// An image alone in its paragraph may grow beyond the text width.

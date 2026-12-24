@@ -1399,7 +1399,7 @@ A file pasted, dropped or picked by Attach goes up through `uploadFile` (`js/upl
 
 **The server ticks the boxes the page shows, by construction.**
 Only task-list items get a box: a list item whose first paragraph starts with `[ ]`/`[x]`, whitespace and text (`taskTransformer`); brackets in prose or later on the same line are not checkboxes.
-The server finds them in the parse the page renders from, as `go/internal/render/sections.go` finds headings (`taskItems` in `go/internal/render/checkboxes.go`: the parser's `checkbox` nodes, each mapped back to its mark in the file), and numbers, keys (`render.TaskLineKeys`) and ticks (`render.ToggleNthCheckbox`) by that, for a page view and a task's notes alike.
+The server finds them in the parse the page renders from, as `go/internal/render/sections.go` finds headings (`taskItems` in `go/internal/render/checkboxes.go`: the parser's `checkbox` nodes, each with the place of its mark in the file, in the order shown: a footnote's come last), and numbers, keys (`render.TaskLineKeys`) and ticks (`render.ToggleNthCheckbox`) by that, for a page view and a task's notes alike.
 So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, indented code, a fence inside a quote or a list item, as well as fenced code, display math and the frontmatter) shifts no number: the first ones once did, when the server counted lines, and a tick went to the hidden line before the box ticked.
 
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
