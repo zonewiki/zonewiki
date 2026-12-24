@@ -7889,6 +7889,14 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
     page.request.delete(f"/api/tasks/{task_by_title(page, 'Milk')['id']}")
     page.goto("/page/main/food")
     expect(page.locator("#tasks-list .task-item")).to_have_count(0)
+    # Files under its id in another space's folder: left out, and not said to be here.
+    left = wiki.root / layout.task_upload("~/tester/home", json.loads(saved.read_text())["tasks"][0]["id"], "x.png")
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"x")
+    pick(saved)
+    dialog.get_by_role("button", name="Import").click()
+    expect(page.locator(".task-undo-toast").last).to_have_text("Nothing imported: 1 was left out: files under its id may be elsewhere in the wiki.")
+    left.unlink()
     pick(saved)
     # Cancel imports nothing.
     dialog.get_by_role("button", name="Cancel").click()
@@ -7897,7 +7905,7 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
     pick(saved)
     page.locator("#task-import-tag").fill("from anna")
     page.keyboard.press("Enter")
-    expect(page.locator(".task-undo-toast")).to_contain_text("Imported 1 task.")
+    expect(page.locator(".task-undo-toast").last).to_contain_text("Imported 1 task.")
     expect(dialog).to_be_hidden()
     expect(page.locator("#tasks-list .task-item")).to_have_count(1)
     assert (task_by_title(page, "Milk")["list"], task_by_title(page, "Milk")["tags"]) == ("food", ["from-anna"])

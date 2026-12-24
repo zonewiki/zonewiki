@@ -4,7 +4,7 @@ GET /api/tasks/export and POST /api/tasks/import."""
 import json
 import re
 
-from tests import layout
+from tests import layout, settings
 from tests.conftest import HOST, create_task, own_tasks_file, make_list
 
 
@@ -68,6 +68,16 @@ def test_import_brings_an_export_back_once(client, wiki_dir):
     assert [(t["id"], t["title"], t["description"], t["tags"], t["list"]) for t in back] == [(ids[0], "Milk", "2 l", ["weekly"], "shop")]
     completed = client.get("/api/tasks/closed", headers=HOST).get_json()
     assert [(t["id"], t["title"]) for t in completed] == [(ids[1], "Eggs")]
+
+
+def test_import_counts_a_task_with_files_elsewhere_apart(client, wiki_dir):
+    # Not here, so not among the skipped; no word of which space.
+    make_list(client, "shop", headers=HOST)
+    left = "0b7c5d1e-3f52-4c1b-9a7e-2d4f6a8b0c1d"
+    file = wiki_dir / layout.task_upload(layout.own(settings.TEST_USER), left, "x.png")
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"x")
+    assert imp(client, [{"id": left, "title": "Milk"}], list="shop").get_json() == {"added": 0, "skipped": 0, "ids": [], "elsewhere": 1}
 
 
 def test_import_into_another_list_puts_the_tasks_there(client, wiki_dir):

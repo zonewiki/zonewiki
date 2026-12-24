@@ -853,6 +853,7 @@ It holds the shared tasks and your own private ones, marked `"private": true`: w
 
 **Import tasks…** (`POST /api/tasks/import`, `apiImport`): pick such a file, and a dialog (`#task-import-modal`) says what it holds ("Import 12 tasks from “shop.json”") and asks for a tag of your own; **Import** adds its tasks to the list the menu was opened in, Cancel nothing.
 A file that holds no list of tasks is refused at once, in a notice; one with no tasks says "Nothing imported: the file has no tasks.", and one whose tasks are all here already "Nothing imported: the tasks are already here."
+A task left out because files under its id are, or may be, in another space's folder (`TaskFolderElsewhere`, A task's files) isn't here: it is counted apart (`elsewhere` in the answer) and said so, without naming the space ("Nothing imported: 1 was left out: files under its id may be elsewhere in the wiki.").
 A viewer can't import (403).
 
 The notice says what happened ("Imported 12 tasks; 3 already here.") and has **Undo** (also Ctrl+Z, for the few seconds it shows; `showUndo`): the tasks just added are deleted again (`/api/tasks/batch-delete` with the `ids` the import answered).

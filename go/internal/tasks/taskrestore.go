@@ -187,13 +187,15 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 
 // Imported: what ImportTasksOp did. IDs, the added tasks', in the file's
 // order, for the notice's Undo (batch-delete); Skipped, how many it left
-// out because their id is here already; Private, how many it left out
+// out because their id is here already; Elsewhere, how many because their
+// id's files are in another space's folder, or may be
+// (TaskFolderElsewhere): never which; Private, how many it left out
 // because they were exported private and the importer has no private
 // folder to keep them in (an anonymous visitor's import); Unassigned, how
 // many lost their assignee.
 type Imported struct {
-	IDs                          []string
-	Skipped, Private, Unassigned int
+	IDs                                     []string
+	Skipped, Elsewhere, Private, Unassigned int
 }
 
 // ensureGenerals: the lists "general" of the places owners (the main
@@ -287,8 +289,9 @@ type taskImport struct {
 // planImport: the tasks of snaps as user's import adds them to, with the
 // tags add, each placed as to says (placeImported), read under the task
 // files' lock, which the caller holds until it is written. A task keeps its
-// id unless it is no UUID; one whose id is here already is skipped, as is
-// one exported private when user has no private folder. It writes no
+// id unless it is no UUID; one whose id is here already is skipped, or whose
+// id's files are in another space (importSkips), as is one exported
+// private when user has no private folder. It writes no
 // file; refused when a task can't be read.
 func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
 	active, closed, existing, err := tk.readWithIDsLocked(user)
@@ -322,8 +325,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		if err != nil {
 			return nil, err
 		}
-		if existing[strings.ToLower(t.ID)] || tk.TaskFolderElsewhere(t.ID, t.Owner) {
-			plan.got.Skipped++ // here already, or its id's files are another space's (TaskFolderElsewhere)
+		if tk.importSkips(t, existing, &plan.got) {
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true
@@ -348,6 +350,20 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 	}
 	plan.active, plan.closed = active, closed
 	return plan, nil
+}
+
+// importSkips: the import leaves t out, counted in got: its id is one of
+// existing, or its id's files are another space's (TaskFolderElsewhere).
+func (tk *Tasks) importSkips(t *access.Task, existing map[string]bool, got *Imported) bool {
+	switch {
+	case existing[strings.ToLower(t.ID)]:
+		got.Skipped++
+	case tk.TaskFolderElsewhere(t.ID, t.Owner):
+		got.Elsewhere++
+	default:
+		return false
+	}
+	return true
 }
 
 // importedTask: the task an import makes of snap (sanitizeSnapshot), with

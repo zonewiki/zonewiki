@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -225,6 +227,22 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	again, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(again.IDs) != 1 || again.Skipped != 1 {
 		t.Errorf("again: %+v, %v", again, err)
+	}
+}
+
+// A task whose id's files are in another space's folder is left out, and
+// counted apart from one that is here: it isn't.
+func TestAnImportCountsATaskWithFilesElsewhereApart(t *testing.T) {
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
+	left := tasklogic.UUID4()
+	storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("dev")), left), "x.png"), storeText("x"))
+	file := json.RawMessage(`[{"id": "` + milk.ID + `", "title": "Milk"}, {"id": "` + left + `", "title": "Bread"}, {"title": "Jam"}]`)
+	got, err := cn.ImportTasksOp(ph, access.AsUser("alice"), file, "shop", "", "", "")
+	if err != nil || len(got.IDs) != 1 || got.Skipped != 1 || got.Elsewhere != 1 {
+		t.Errorf("import: %+v, %v; want one added, one here, one with files elsewhere", got, err)
 	}
 }
 

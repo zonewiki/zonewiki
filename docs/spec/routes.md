@@ -377,7 +377,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |
 | POST   | `/api/tasks/lists`     | `{name, for}`: make a task list where the page stays, as `/tasks/new-list` does; see below |
 | GET    | `/api/tasks/export`    | The tasks a view shows (`?list=`, `?list=mine` for My tasks, `?tag=`, `?assignee=`; none of them: all), open and closed, as a JSON file to save (Export and import in `docs/spec/tasks.md`) |
-| POST   | `/api/tasks/import`    | `{file, list, tag, new, also, private}`: adds an export's tasks to a list; `{added, skipped, ids}` |
+| POST   | `/api/tasks/import`    | `{file, list, tag, new, also, private}`: adds an export's tasks to a list; `{added, skipped, ids}`, with `elsewhere`, `private` and `unassigned` where they count any (Import tasks in `docs/spec/tasks.md`) |
 | GET    | `/api/tasks/headless`  | A hidden task app (the headless embed, without its `<script>` tags), for a page that needs the edit modal (`c t`, the New task button; see Modules in `docs/spec/navigation.md`). |
 | GET    | `/api/tasks/closed`    | Closed tasks of `?year=YYYY` (default this year; earlier years come from their archive file); the Closed view's page, below |
 | GET    | `/api/tasks/assignable` | `{ users, me }`: the users a task can be assigned to, A–Z, and who asks (Assigning tasks in `docs/spec/users.md`). `users` is empty in sharing mode; it holds who asks too where they can be assigned, so one user alone gets their own name (the team's doors don't read it: The team's doors in `docs/spec/navigation.md`). |
