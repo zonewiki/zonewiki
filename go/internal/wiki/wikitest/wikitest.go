@@ -103,6 +103,23 @@ func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	}
 }
 
+// RestartedWith: wk's folder with the file name of its .zone as put writes
+// it, then taken and its stores read again as a start does, under the
+// settings it has.
+func RestartedWith(t testing.TB, wk *wiki.Wiki, name string, put func(path string) error) {
+	t.Helper()
+	if err := put(wk.Store.StatePath(name)); err != nil {
+		t.Fatal(err)
+	}
+	s := wk.Store.Settings()
+	if err := wk.Store.TakeFolder(wk.Store.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // WithGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes

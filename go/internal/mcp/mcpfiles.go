@@ -95,7 +95,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			return "", ToolErr(noTaskWithID)
 		}
 	} else if !ours {
-		return "", tl.orPageNow(ToolErr("Nothing uploaded: "+tl.NotYours(strings.Trim(page, "/"), user)), page, user)
+		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
 	}
 	if !args.Has("text") && !args.Has("content_base64") {
 		// No content: the file is on the assistant's disk, which sends it
@@ -276,13 +276,6 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 		return nil, err
 	}
 	f, name, err := tl.openAsked(page, target, user)
-	said := ""
-	if errors.Is(err, fs.ErrNotExist) { // the link of a page at its old address
-		if to := tl.pageNow(page, user); to != "" {
-			f, name, err = tl.openAsked(to, target, user)
-			said = nowAt(page, to)
-		}
-	}
 	if errors.Is(err, fs.ErrNotExist) {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
 		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png', " +
@@ -298,11 +291,7 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	content, err := fileToolContent(f, name, st.Size(), base)
-	if err != nil || said == "" {
-		return content, err
-	}
-	return append(TextContent(said), content...), nil
+	return fileToolContent(f, name, st.Size(), base)
 }
 
 // openAsked: the file a link's target names, relative to the page

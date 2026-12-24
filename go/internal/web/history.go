@@ -142,10 +142,10 @@ func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *shared.
 }
 
 // answerUnseenPast answers the history of a page the asker finds none of:
-// an old address by where the page is now, a name no page may have, a past
-// they may not read (refusePast). False: go ahead.
+// a name no page may have, a past they may not read (refusePast). False:
+// go ahead.
 func (sv *Server) answerUnseenPast(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	return sv.leadsOnUnnamed(w, r, rq, "history", slug) || sv.refuseUnsafeName(w, slug) || sv.refusePast(w, r, rq, slug)
+	return sv.refuseUnsafeName(w, slug) || sv.refusePast(w, r, rq, slug)
 }
 
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {

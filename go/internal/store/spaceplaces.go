@@ -1,10 +1,10 @@
 // What Zonewiki's own folder keeps of a space beside the space's folder and
 // its file, dropped when the space is deleted for good (spaceerase.go; the
 // spaces' DropSpacePlaces calls all of them, and those of the packages
-// above): the pairings of its moves, its rule in the redirect table and the
-// folders an adopt of its key replaced. Each goes by the key alone, as the
-// space is gone by then, and may run again. An error names no page of
-// the space: neither do its paths (withoutPath).
+// above): the pairings of its moves and the folders an adopt of its key
+// replaced. Each goes by the key alone, as the space is gone by then, and
+// may run again. An error names no page of the space: neither do its paths
+// (withoutPath).
 
 package store
 
@@ -76,34 +76,6 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 		errs = append(errs, fmt.Errorf("the folder of the moves' pairings can't be synced: %w", withoutPath(err)))
 	}
 	return errors.Join(errs...)
-}
-
-// BlockSpaceRedirects: the rules of the redirect table that lead to the
-// space key made blocking ones (place.BlockRedirects), the other lines as
-// they are. A table that isn't one is an error and stays; the table in
-// memory (MovedTo) blocks them whatever the file's write says, so an old
-// address never leads into the next space of the name. Called with the
-// page lock held: nothing else writes the table while the wiki runs.
-func (st *Store) BlockSpaceRedirects(key storage.StoreKey) error {
-	if table := st.redirects.Load(); table != nil {
-		blocked := table.Blocked(string(key))
-		st.redirects.Store(&blocked)
-	}
-	path := st.StatePath(place.RedirectsName)
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err == nil {
-		var changed bool
-		if b, changed, err = place.BlockRedirects(b, string(key)); err == nil && changed {
-			err = atomicfile.WriteDurable(path, string(b), 0)
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("the redirect table (%s) can't be read or written: %w", place.RedirectsName, withoutPath(err))
-	}
-	return nil
 }
 
 // DropSpaceArchives: the folders 0.9.0's adopt of the space key replaced

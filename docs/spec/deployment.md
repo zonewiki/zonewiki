@@ -1273,7 +1273,7 @@ On a wiki that Zonewiki 0.9 changed, `.zone` holds what no other wiki's does. Th
   Nothing of it is read, and Zonewiki deletes none of it: who runs the host removes `tree/` once the wiki serves, `git/` too once its history is not wanted.
   Only whether it is there is asked: by the check of the format (above), and as a space is deleted for good, since it may still hold the space's older history (Deleting a space for good in `docs/spec/spaces.md`).
 - **The last-change tables**, `.zone/last-change/<store>.json` (What is in .zone/, above), read as long as a page's last commit is the one its repository began with.
-- `.zone/format.lock`, which nothing reads any more.
+- `.zone/redirects`, where 0.9 led the addresses from before format 4 (a line a space: its old folder, a tab, its folder now), and `.zone/format.lock`: nothing reads them any more, and nothing writes or deletes them, so `redirects` still names a space deleted for good. Both may be removed by hand.
 
 ### Which writes are synced
 

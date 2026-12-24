@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -176,5 +177,26 @@ func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 	_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
 	if ran || err == nil {
 		t.Errorf("a tool that writes pages without Write ran: %v, %v", ran, err)
+	}
+}
+
+// A connection that only reads is refused every tool that writes for its
+// being so: at the door, before a tool looks at anything.
+func TestAReadOnlyConnectionIsRefusedAtTheDoor(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	r := withAsker(httptest.NewRequest("POST", "/mcp", nil), access.Less{ReadOnly: true}.Asker("alice"), "")
+	before := wikitest.DoorsFiles(t, wk)
+	for name, tool := range mcp.ToolTable {
+		if tool.Writes == mcp.ToolWritesNothing {
+			continue
+		}
+		args := jsonobj.Obj{"slug": json.RawMessage(`"no/page"`), "content": json.RawMessage(`"# New"`)}
+		if _, err := web(wk).callMCPTool(r, name, args); err == nil || err.Error() != wiki.MsgReadOnlyConnection.With().String() {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if !maps.Equal(wikitest.DoorsFiles(t, wk), before) {
+		t.Error("a refused write changed a file")
 	}
 }

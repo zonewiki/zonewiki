@@ -81,3 +81,34 @@ def test_a_wiki_that_0_9_changed_starts_and_keeps_what_the_change_left(converted
     assert not made, "a start writes beside the wiki's files"
     assert "Call the bank" in (converted / "~/alice/home/_tasks/tasks.json").read_text()
     assert "dev/roadmap" in json.loads((converted / ".zone/watch/bob.json").read_text())["watch"]
+
+
+def test_an_address_from_before_format_4_is_not_found(converted, tmp_path_factory):
+    """The table that led there (.zone/redirects) says nothing any more, not
+    to a login's next either, and a new space may have a former one's old name:
+    ops was the space operations before the change."""
+    table = (converted / ".zone/redirects").read_bytes()
+    assert b"spaces/ops\toperations\n" in table and b"spaces/dev\tdev\n" in table
+    former = ("spaces/dev/roadmap", "spaces/dev/none", "spaces/ops/notes", "spaces/~/alice/plan", "spaces/~/alice/diary/day", "ops/notes")
+    with GoClient(tmp_path_factory.mktemp("go") / "converted.log") as c:
+        c.live.ensure()
+
+        def sign_in(name, page):
+            c.post("/logout", headers=HOST)
+            return c.post(f"/login?next=/page/{page}", data={"username": name, "password": f"{name}-pw"}, headers=HOST)
+        for name in settings.USERS:
+            for page in former:
+                assert sign_in(name, page).headers["Location"] == f"/page/{page}"
+                for door in ("page", "edit", "history", "folder"):
+                    status = c.get(f"/{door}/{page}", headers=HOST).status_code
+                    assert status in (400, 404), (name, door, page)   # 400: a "~" where no page's name has one
+                    assert status == c.get(f"/{door}/{page}-x", headers=HOST).status_code, (name, door, page)
+            assert c.get("/folder/spaces/dev", headers=HOST).status_code == 404, name
+            assert c.get("/.zone/redirects", headers=HOST).status_code == 404, name
+        sign_in("alice", "main/index")
+        assert c.post("/spaces", data={"name": "ops", "title": "", "members": "alice:owns"}, headers=HOST).status_code == 303
+        assert c.post("/edit/ops/notes", data={"content": "# The new one\n", "file_hash": ""}, headers=HOST).status_code == 302
+        assert "The new one" in c.get("/page/ops/notes", headers=HOST).text
+        assert c.get("/page/spaces/ops/notes", headers=HOST).status_code == 404
+        assert c.get("/page/operations/notes", headers=HOST).status_code == 404   # carol's alone, as before
+    assert (converted / ".zone/redirects").read_bytes() == table

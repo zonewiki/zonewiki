@@ -76,31 +76,6 @@ func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
 	}
 }
 
-// The table in .zone is written with the rule blocked; one that isn't a
-// table stays as it is and is an error.
-func TestBlockSpaceRedirectsWritesTheTable(t *testing.T) {
-	st := startedStore(t, nil)
-	if err := st.BlockSpaceRedirects("dev"); err != nil || placesThere(st.StatePath("redirects")) {
-		t.Fatalf("no table: %v", err)
-	}
-	path := placesPut(t, st, "redirects", "spaces/dev\tdev\nspaces/dev2\tdev2\n")
-	for range 2 {
-		if err := st.BlockSpaceRedirects("dev"); err != nil {
-			t.Fatal(err)
-		}
-		if b, _ := os.ReadFile(path); string(b) != "spaces/dev\t\nspaces/dev2\tdev2\n" {
-			t.Fatalf("%q", b)
-		}
-	}
-	placesPut(t, st, "redirects", "spaces/dev\tdev\nbroken\n")
-	if err := st.BlockSpaceRedirects("dev"); err == nil {
-		t.Error("a broken table was taken")
-	}
-	if b, _ := os.ReadFile(path); string(b) != "spaces/dev\tdev\nbroken\n" {
-		t.Errorf("a broken table was written over: %q", b)
-	}
-}
-
 // An adopt's archives of the key go whole; those of a neighbour, a name
 // that fits another key too, a link and a file stay, the last ones named.
 func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {

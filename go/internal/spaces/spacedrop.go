@@ -28,8 +28,8 @@ import (
 // and never written over. No error and no line of the log names a page of
 // the space.
 //
-// Locks: the caller holds the page lock (ph), under which a draft, a move
-// of pages and the redirect table are written, and none of those after it
+// Locks: the caller holds the page lock (ph), under which a draft and a move
+// of pages are written, and none of those after it
 // (page, ReloadMu, task files, settings, CommitMu): the tasks there are
 // asked for, and a look at the wiki may read the settings again. Taken
 // here, one after the other and none within another but the last changes'
@@ -56,7 +56,6 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		sps.DropArchiveDocs(key),
 		search(key),
 		sps.DropSpaceMoves(key),
-		sps.BlockSpaceRedirects(key),
 		sps.DropTasksMark(key),
 		archives,
 		sps.dropSpaceGrants(key),

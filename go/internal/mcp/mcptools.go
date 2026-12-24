@@ -83,13 +83,9 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if !ok || strings.TrimSpace(raw) == "" {
 		return "", ToolErr("slug must be a non-empty string")
 	}
-	said := ""
 	slug, err := tl.namedPage(raw, user)
 	if err != nil {
-		if slug = tl.pageNow(raw, user); slug == "" {
-			return "", err
-		}
-		said = nowAt(raw, slug) + "\n"
+		return "", err
 	}
 	content, err := tl.pageText(slug)
 	if err != nil {
@@ -97,7 +93,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	whole := content
 	// The whole page's hash, whatever part is read: write_page's base_hash.
-	head := said + "slug: " + slug + "\n" + tl.pageInfo(slug, base, user) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
+	head := "slug: " + slug + "\n" + tl.pageInfo(slug, base, user) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
 	heading, err := strArg(args, "heading", false)
 	if err != nil {
 		return "", err
@@ -457,14 +453,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if raw == "" {
 		return tl.wikiHistory(args, limit, user)
 	}
-	said := ""
 	slug, path, entries, err := tl.pageLog(raw, user)
-	if slug == "" || err == nil && len(entries) == 0 {
-		if to := tl.pageNow(raw, user); to != "" {
-			said = nowAt(raw, to) + "\n"
-			slug, path, entries, err = tl.pageLog(to, user)
-		}
-	}
 	if err == nil && len(entries) == 0 {
 		err = ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
@@ -472,11 +461,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		return "", err
 	}
 	if version != "" {
-		change, err := tl.pageChange(slug, path, entries, version)
-		if err != nil {
-			return "", err
-		}
-		return said + change, nil
+		return tl.pageChange(slug, path, entries, version)
 	}
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
@@ -497,7 +482,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	} else if held {
 		state = " (it has changes not committed yet, newer than the first version listed)"
 	}
-	return said + "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
+	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
 		"removed | what (\"through …\" after it: written by an assistant). history with a version shows " +
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
 }
@@ -640,16 +625,6 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 		return "", historyErr(err)
 	}
 	out := tl.pendingSaid(user, under)
-	if len(entries) == 0 && len(out) == 0 {
-		if to := tl.changesNow(under, user); to != "" { // once: user finds a page in to, so folderNow leads no further
-			of.Under = to
-			text, err := tl.recentChanges(of, limit, user)
-			if err != nil {
-				return "", err
-			}
-			return nowAt(under, to+"/") + "\n" + text, nil
-		}
-	}
 	// The pages that mention the user and that they haven't opened since
 	// (news's mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.
@@ -1045,12 +1020,12 @@ type mcpTool struct {
 
 // ToolTable: every tool mcp_tools.json defines, by name.
 var ToolTable = map[string]mcpTool{
-	"search_wiki":      {Run: readsUnder((*Tools).searchWiki)},
+	"search_wiki":      {Run: (*Tools).searchWiki},
 	"search_tasks":     {Run: (*Tools).searchTasks},
-	"grep_wiki":        {Run: readsUnder((*Tools).grepWiki)},
+	"grep_wiki":        {Run: (*Tools).grepWiki},
 	"read_page":        {Run: (*Tools).readPage},
-	"list_pages":       {Run: readsUnder((*Tools).listPages)},
-	"check_links":      {Run: readsUnder((*Tools).checkLinks)},
+	"list_pages":       {Run: (*Tools).listPages},
+	"check_links":      {Run: (*Tools).checkLinks},
 	"history":          {Run: (*Tools).history},
 	"list_tags":        {Run: (*Tools).listTags},
 	"zone_help":        {Run: (*Tools).zoneHelp},

@@ -116,8 +116,8 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 					t.Errorf("%s dropped: %s is in %d places, was in %d: %v", key, k, len(held), before[mark], held)
 				}
 			}
-			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); strings.Contains(string(b), "\t"+key+"\n") || strings.Count(string(b), "\n") != len(marks) {
-				t.Errorf("%s: the redirects\n%s", key, b)
+			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); string(b) != redirects.String() {
+				t.Errorf("%s: the redirects, which nothing writes\n%s", key, b)
 			}
 			if b, _ := os.ReadFile(wk.Content.StatePath("tasks-checked")); string(b) != tasks.TasksCheckedMark(heads) {
 				t.Errorf("%s: the task files' mark\n%s", key, b)

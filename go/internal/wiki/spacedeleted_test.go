@@ -122,7 +122,8 @@ func spaceDeletedHolds(t *testing.T, wk *wiki.Wiki, mark string) []string {
 
 // spaceDeletedLeavesNothing: a space deleted for good leaves a word of its
 // own nowhere below the data folder, in SQLite's file neither, and its key
-// in no redirect and no line of the task files' mark; every one of its
+// in no line of the task files' mark (.zone/redirects, which 0.9 left and
+// nothing reads, stays as it is); every one of its
 // neighbours' stays where it was.
 func spaceDeletedLeavesNothing(t *testing.T, on string) {
 	for _, key := range []string{"dev", "~/alice/dev"} {
@@ -157,8 +158,8 @@ func spaceDeletedLeavesNothing(t *testing.T, on string) {
 					t.Errorf("still in %v", held)
 				}
 			}
-			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); strings.Contains(string(b), "\t"+key+"\n") || strings.Count(string(b), "\n") != len(spaceDeletedMarks) {
-				t.Errorf("the redirects\n%s", b)
+			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); string(b) != redirects.String() {
+				t.Errorf("the redirects, which nothing writes\n%s", b)
 			}
 			b, _ := os.ReadFile(wk.Content.StatePath("tasks-checked"))
 			left := tasks.TasksMarkHeads(string(b))

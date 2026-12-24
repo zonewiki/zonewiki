@@ -115,22 +115,11 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // folderNotThere answers the view of a folder its asker finds nothing in:
-// at an address from before the wiki's format, by where it is now
-// (Pages.FolderMovedTo); where what they see there couldn't all be listed,
-// an error (not in sharing mode, which would tell of a folder it hides);
-// else 404. The error comes first only where the name may be a folder's
-// now: any other lies in no space, so every place they see is listed for
-// it, and one that can't be read says nothing of the folder.
+// where what they see there couldn't all be listed, an error (not in
+// sharing mode, which would tell of a folder it hides); else 404.
 func (sv *Server) folderNotThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, folder string) {
-	to, moved := sv.wk.Pages.FolderMovedTo(rq, folder)
-	if !moved || mayBeNamed(sv.wk.Access.FolderNameFor(rq.User, folder)) {
-		if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
-			serverError(w, r, err)
-			return
-		}
-	}
-	if moved {
-		redirectOld(w, r, "folder", to)
+	if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
+		serverError(w, r, err)
 		return
 	}
 	http.NotFound(w, r)

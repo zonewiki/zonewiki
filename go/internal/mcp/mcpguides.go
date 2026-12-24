@@ -378,7 +378,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	raw = strings.TrimSuffix(slugInput(raw), ".md")
-	raw, folder, said := tl.guidesNow(raw, strings.Trim(raw, "/"), user)
+	folder := strings.Trim(raw, "/")
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business:
@@ -428,7 +428,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	where := guidesWhere(folder, slug)
 	if len(found) == 0 {
-		return said + "No guides apply to " + where + ": write as the conversation and the wiki suggest.", nil
+		return "No guides apply to " + where + ": write as the conversation and the wiki suggest.", nil
 	}
 	ids := make([]any, len(found))
 	for i, g := range found {
@@ -443,7 +443,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 			out = append(out, g.header()+"\n"+cutGuide(g))
 		}
 	}
-	return said + strings.Join(out, "\n\n"), nil
+	return strings.Join(out, "\n\n"), nil
 }
 
 // guidesWhere: what read_guides says its guides are for: the wiki, the

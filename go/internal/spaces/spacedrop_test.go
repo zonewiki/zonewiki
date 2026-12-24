@@ -38,7 +38,7 @@ func TestDropSpacePlacesGoesOnPastAFailureOnEveryStore(t *testing.T) {
 		}
 		limited, err := os.ReadFile(wk.StatePath("grants"))
 		mustDo(t, err)
-		bad := map[string]string{"watch/zoe.json": "{", "moves/bad.json": "{", "redirects": "bad\n", "grants": "{"}
+		bad := map[string]string{"watch/zoe.json": "{", "moves/bad.json": "{", "grants": "{"}
 		for rel, text := range bad {
 			put(rel, text)
 		}
@@ -56,7 +56,7 @@ func TestDropSpacePlacesGoesOnPastAFailureOnEveryStore(t *testing.T) {
 			if asked != "dev" || !errors.Is(err, searchFails) {
 				t.Fatalf("asked for %q: %v", asked, err)
 			}
-			for _, part := range []string{"zoe", "moves/bad.json", "redirect table", "(grants)"} {
+			for _, part := range []string{"zoe", "moves/bad.json", "(grants)"} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("nothing says %q failed: %v", part, err)
 				}

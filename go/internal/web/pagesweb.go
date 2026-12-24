@@ -7,7 +7,6 @@ package web
 import (
 	"net/http"
 	"zonewiki/internal/access"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
 )
 
@@ -39,49 +38,6 @@ func (sv *Server) refuseShown(w http.ResponseWriter, r *http.Request, rq *shared
 		return false
 	}
 	return true
-}
-
-// leadsOn sends an address from before the wiki's format to where its page
-// is now (Pages.PageMovedTo), on the same door (page, edit, history). For a
-// GET that found nothing at slug; false, nothing answered, wherever the
-// asker isn't to be told, for the door's own answer.
-func (sv *Server) leadsOn(w http.ResponseWriter, r *http.Request, rq *shared.Req, door, slug string) bool {
-	to, ok := sv.wk.Pages.PageMovedTo(rq, slug)
-	if ok {
-		redirectOld(w, r, door, to)
-	}
-	return ok
-}
-
-// leadsOnUnnamed: leadsOn where slug's name is no page's for the asker
-// (access.NameFor: no space they see, or no name a page may have), asked
-// before refuseNamed says so. One the store couldn't be asked of may be
-// there, so it stays with refuseNamed.
-func (sv *Server) leadsOnUnnamed(w http.ResponseWriter, r *http.Request, rq *shared.Req, door, slug string) bool {
-	return !mayBeNamed(sv.wk.Access.NameFor(rq.User, slug)) && sv.leadsOn(w, r, rq, door, slug)
-}
-
-// mayBeNamed: the asker's name is one of a page or folder, or the store
-// couldn't be asked whether it is.
-func mayBeNamed(named access.Naming) bool {
-	return named == access.NameKept || named == access.NameUnjudged
-}
-
-// newLink: the page's address is of a link Zonewiki makes now, never an old
-// bookmark: a red link's, with the page it was on (?on=, wikilinker), or
-// one that says where it leads from (?from=).
-func newLink(r *http.Request) bool {
-	q := r.URL.Query()
-	return q.Has("on") || q.Has("from")
-}
-
-// redirectOld: 302 to the address of to on the door, the query kept.
-func redirectOld(w http.ResponseWriter, r *http.Request, door, to string) {
-	at := mdtext.PathURL(door, to)
-	if r.URL.RawQuery != "" {
-		at += "?" + r.URL.RawQuery
-	}
-	http.Redirect(w, r, at, http.StatusFound)
 }
 
 // refuseNamed: the name gate (access.NameFor) for a door that answers a

@@ -18,16 +18,7 @@ A page's slug is its path from the wiki's folder: the key of its space, then its
 Each space is a folder and a repository of its own (Each space its own repository in `docs/spec/deployment.md`), so the main space's pages are `main/<name>`, a made space's `<space>/<name>`, a user's personal space's `~/<user>/home/<name>` and a private space's `~/<user>/<name>/<page>`; the routes below spell them as `<slug>` and take them from `/page/` on.
 The main space's home is `/page/main/index`.
 Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4.
-On a wiki that Zonewiki 0.9's `zonewiki format` changed, such an address, in a bookmark or a link from outside, leads to where the page is now: a 302 to the same door with the query kept, for a GET (or HEAD) of `/page/`, `/edit/`, `/history/` and `/folder/` (`TestAnOldAddressLeadsToThePageNow`).
-The one source is the table the format wrote, `.zone/redirects`, read when the server starts, once it holds the folder's lock, and kept for good (`TestStartStoresReadsTheRedirects`); an address it has no rule for leads nowhere, and with a table that can't be read none does: the log says so, with the line's number and nothing of the line, and the wiki starts (`TestADamagedRedirectTableLeadsNowhere`).
-A page now at the address wins, and so does the offer to bring back one deleted there (`TestADeletedPageWinsOverAnOldAddress`); where the view would only offer to make a page, the redirect wins, but not for a link Zonewiki makes now (`on=` or `from=` in the query), as a red link opens the editor (`TestARedLinkOpensItsEditorOverAnOldAddress`); and a name in a space the asker sees is never led on by `/edit/`, which opens the editor, as New page leads there, nor by `/history/`, which answers as for no page.
-The assistant's tools go by the same table (An address from before the format in `docs/spec/mcp.md`).
-The table names the place the format gave a page: one moved or renamed since isn't found by its address from before the format.
-It leads only to a page that is there, or a folder with a page in it, and only an asker who sees it (`Access.OldSlug`, `Access.OldFolder`, `TestOldSlugLeadsToAPageSeenAndThere`, `TestOldSlugLeadsNoOneToWhatTheyDontSee`): anyone else, and sharing mode for a page not for sharing, gets the answer of an address where nothing ever was, whether the page is there or not (`TestAnOldAddressTellsNothingOfAPageNotSeen`).
-A request that must sign in first does so, and comes back to the old address.
-No write follows an old address (`TestAWriteToAnOldAddressLeadsNowhere`), nor do `/revision/`, `/diff/` and the page preview.
-Once a space is deleted for good its old addresses lead nowhere, also when a new space takes its name (`TestBlockSpaceRedirectsBlocksTheTableInMemory`).
-An export doesn't take the table along, so on a wiki imported from one no old address leads on.
+They answer as any address where nothing ever was, to everyone and at every door, the assistant's tools too, wherever the page is now (`TestAFormerAddressAnswersAsOneThatNeverWas`, `TestMCPAFormerAddressAnswersAsOneThatNeverWas`): a bookmark or a mailed link from before format 4 ends in a 404, or in the 400 of a bad name where the slug has a `~`.
 The routes of the Spaces page (`/spaces/<space>/…`), the uploads' addresses and the pages the server makes (`/private`, `/groups/<group>`) keep their addresses.
 
 ### Slugs that name no page

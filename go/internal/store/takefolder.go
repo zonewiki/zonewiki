@@ -38,8 +38,7 @@ import (
 // table refusing (errTaking) with gen bumped, in one step: a scan reads
 // the folder and gen together (one of the folder before writes nothing),
 // and no reader sees the new folder with the old table while its files
-// are read. The redirect table of the folder before is forgotten; this
-// one's is read with the stores (StartStores).
+// are read.
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.pageStore.Lock()
 	st.dropPagesLocked()
@@ -49,7 +48,6 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	st.repos.gen++
 	st.repos.Unlock()
 	st.pageStore.Unlock()
-	st.redirects.Store(nil)
 	err := st.folderRefusal()
 	switch {
 	case err != nil:
@@ -213,16 +211,14 @@ func formatMissing(data, at string, err error) error {
 		"rather than start the wiki as one store", data, FormatFileName, at, ReposFormat, FormatFileName)
 }
 
-// StartStores: s put in effect (StartSettings), the redirect table read
-// (readRedirects), then the wiki's stores read from its folders by the
-// settings (scanStores), the one way all are done:
+// StartStores: s put in effect (StartSettings), then the wiki's stores
+// read from its folders by the settings (scanStores), the one way both are done:
 // the scan's error, and the folders holding a repository that no space
 // or user in s has (noOnes, A–Z within each listing). A start leaves
 // those as they are (the scan logs them); an export refuses them, as its
 // archive would leave them out.
 func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 	st.StartSettings(s)
-	st.readRedirects()
 	return st.scanStores()
 }
 

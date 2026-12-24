@@ -229,11 +229,11 @@ func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 }
 
 // namedPage: the existing page raw names (mcpPageSlug), refused where
-// there is none user sees, with its address now where raw is an old one.
+// there is none user sees.
 func (tl *Tools) namedPage(raw string, user asker.Asker) (string, error) {
 	slug, err := tl.mcpPageSlug(raw, user)
 	if err == nil && slug == "" {
-		err = tl.orPageNow(ToolErr("No page "+strconv.Quote(raw)+". Use search_wiki or list_pages to find its slug."), raw, user)
+		err = ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
 	}
 	return slug, err
 }

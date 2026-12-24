@@ -526,7 +526,6 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 | `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |
 | `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own or in a path (`/dev/plan`), and those that don't parse, as half a line a kill left; a line that found only its tasks stays, as it names them by id |
 | `moves/<id>.json` | the pairings of moves out of it or into it are deleted: such a move is shown without its other name |
-| `redirects` | a rule that leads to it blocks from then on. It isn't deleted: the shorter rule above it would answer, and lead an old link into another space |
 | `tasks-checked` | its line goes |
 | `archive/adopted/<key>-<date>` | each folder an adopt of it by Zonewiki 0.9.0 replaced is deleted (no other makes one). As a `/` is written `-` there, a private space's may be another's too (`~-a-b-c-…` is of `~/a-b/c` or `~/a/b-c`): that one stays, and the log names it. So does a link, or a file, of such a name |
 | `grants` | a limit that names a made space loses the name, as at its Close |
