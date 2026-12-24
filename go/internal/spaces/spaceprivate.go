@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // MayMakePrivateSpace: user may make private spaces of their own: a user
@@ -81,8 +82,9 @@ func (sps *Spaces) ownPrivateRefused(user access.Asker, name string) error {
 // user's own private spaces alone, never a made space's or another
 // user's, so nothing said tells of another's: one that is open or closed
 // refuses it, and so does whatever lies at its place, which no space
-// keeps (privateKeyClaimed). The space starts empty, its home made at the
-// first visit (EnsurePrivateHome). No line in .zone/spaces.log: the file
+// keeps (privateKeyClaimed). The space starts with its repository (MakeStore,
+// as MakeSpaceOp) and empty, its home made at the first visit
+// (EnsurePrivateHome). No line in .zone/spaces.log: the file
 // is its user's. Returns the name.
 func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, nameText, title string) (string, error) {
 	if err := sps.CheckHeld(ph, "MakePrivateSpaceOp"); err != nil {
@@ -113,6 +115,9 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 	})
 	if have != nil {
 		return "", have
+	}
+	if key, ok := place.PrivateSpaceFolder(user.Name, name); ok && err == nil {
+		sps.MakeStore(storage.StoreKey(key))
 	}
 	return name, err
 }

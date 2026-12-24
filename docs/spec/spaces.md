@@ -245,6 +245,7 @@ Notes, the task Inbox and your private lists are kept there, and so are a new pr
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
 A removed user's personal space is no one's, with their private spaces in it, and stays on disk with their private spaces' files: **Users** lists its folder for an admin as seen by no one; under **Closed** on **Spaces** an admin deletes it, and each private space, for good (A space deleted for good, below), and until then a user added again under the name has it all again.
+That is so of a removed viewer, and of who never wrote, too: each user's home has its repository from the day they are added.
 
 ### The main space
 
@@ -309,7 +310,7 @@ In format 4 it is taken too where what lies at its place on the disk can't be to
 **What lies at that place takes the name**, as no space keeps it: a folder put there by hand or left from before, an empty one, a file, a link, in any case of the name ("something lies at ~/alice/journal that belongs to no space"), and on SQLite pages it holds there; nothing is written, and nothing in it is read (`privateKeyClaimed`, `TestOnlyMeRefusesWhatLiesAtItsPlace`).
 **So does a private space of yours that you closed**: "You closed a private space journal. Reopen it under Closed, or choose another name."
 An **Only me** that stopped before its file was written is done by asking again.
-Then the file is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, in `go/internal/spaces/spaceprivate.go`, beside `MakeSpaceOp` in `spaceops.go`).
+Then the file is written and the repository made, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, in `go/internal/spaces/spaceprivate.go`, beside `MakeSpaceOp` in `spaceops.go`).
 Not for a viewer, who has no personal space offered, or a visitor.
 
 ### Using a private space
@@ -794,7 +795,7 @@ A space `everyone` is in is every user's, so its name is no secret.
 
 In format 4 every space is a folder at the wiki's top named by its key (`main`, `dev`, `~/alice/home`, `~/alice/journal`; `place.StoreOf` reads the key from a path), and a git repository of its own: its history is its own, so a space's history, its Deleted Pages, its size and its packing are that repository's, and a space's end removes only its folder.
 The root of the wiki is no repository.
-`main/` is made with a new wiki; any other space's repository is made when the space is first written to, not when it is made (a space nobody wrote to has no folder: its reads say there is nothing, never an error).
+`main/` is made with a new wiki; any other space's repository is made together with the space, by the server (A repository per space in `docs/spec/deployment.md`); one added while Zonewiki doesn't run gets it at the next start.
 The settings decide which folders are spaces, never the folders: a folder with a `.git` is a space only where the space book lists it (a space's file, a user, a private space's file) and `.zone/repos` lists that repository; any other is no one's, and nothing runs git in it (A repository per space in `docs/spec/deployment.md`).
 A space whose folder has lost its `.git` fails alone, saying why.
 A space's repository is made by Zonewiki, and a person cannot give a `.git` of their own to a space by putting it there (`zonewiki space adopt SOURCE SPACE` is the way, from a folder outside the wiki's).

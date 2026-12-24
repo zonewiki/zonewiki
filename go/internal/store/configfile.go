@@ -165,8 +165,10 @@ func (st *Store) SettingsError() string {
 // its store. Called with ReloadMu held, which keeps two changes apart;
 // rest, always run by the caller once it let ReloadMu go and before it
 // answers (a change another request's look took may be answered before
-// that look's rest ends), is what else a change in effect does (tookRest),
-// as that waits for the task files' and the commits' locks.
+// that look's rest ends), is what else a change in effect does: the
+// stores of the spaces and users it brings made (MakeStores), then
+// tookRest, which writes in a new editor's home; as those wait for the
+// settings file's, the task files' and the commits' locks.
 //
 // What a layer above keeps of the settings it keeps by the set it was
 // judged by (Pages.NoshareCache), as requests run across the swap. A set
@@ -175,10 +177,13 @@ func (st *Store) SettingsError() string {
 // by the same pointer before and after it (Access.UnderOneSet), which a
 // set gone and come back would pass for.
 func (st *Store) PutInEffect(s *Settings) (rest func()) {
-	rest = st.swapSettings(s.WithSpaceBook(s.Spaces()))
+	took := st.swapSettings(s.WithSpaceBook(s.Spaces()))
 	st.straysForgotten()
 	st.rescanStores()
-	return rest
+	return func() {
+		st.MakeStores()
+		took()
+	}
 }
 
 // SettingsWrote: a change of the settings file: who made it ("" a command),
@@ -188,7 +193,7 @@ func (st *Store) PutInEffect(s *Settings) (rest func()) {
 type SettingsWrote struct{ By, From, Text string }
 
 // swapSettings: s, a set never in effect before (PutInEffect), in effect;
-// rest is PutInEffect's. Who made a change of the settings file is read
+// rest is tookRest of it. Who made a change of the settings file is read
 // here, under ReloadMu, so its log line names no later change's.
 func (st *Store) swapSettings(s *Settings) (rest func()) {
 	old := st.Current.Swap(s)

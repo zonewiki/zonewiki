@@ -17,8 +17,10 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -375,7 +377,24 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 		}
 		return &SettingsRefused{err}
 	}
+	sps.makeHomesOfNew(f.Read)
 	return nil
+}
+
+// makeHomesOfNew: the homes' repositories of the users the settings have
+// now and the settings file's text from before a change hadn't (MakeStore
+// each): another request's look may have taken the change and be making
+// them still. One that can't be made is said in the log, the user added.
+func (sps *Spaces) makeHomesOfNew(before string) {
+	was, known := sps.settingsBefore(before)
+	if !known {
+		return
+	}
+	for user := range sps.Settings().Users {
+		if was.Users[user] == nil {
+			sps.MakeStore(storage.StoreKey(place.UserFolder(user)))
+		}
+	}
 }
 
 // settingsChangeTakenBack: a change changeSettings wrote (f.Text()) and

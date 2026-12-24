@@ -290,7 +290,10 @@ func (sps *Spaces) deleteAsk(c closing, sp people.Space, title string, removed b
 // key, with its locks held in their order (this file's head): intent, which
 // writes the intent or hands back one open, then eraseHeld. A pack of its
 // repository is waited for wait long (store.ErrSpacePacking).
-// The intent as intent gave it, its ID "" where there is none.
+// The intent as intent gave it, its ID "" where there is none. Once the
+// locks are let go, whatever came of it, the stores missing are made
+// (MakeStores): SwapGoingNow and SwapSpacesNow may have taken up a space
+// another made meanwhile.
 func (sps *Spaces) eraseLocked(key string, wait time.Duration, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
 	var h *store.SettingsLock
 	release, err := sps.ClaimSpacePack(storage.StoreKey(key), wait, func() (func(), error) {
@@ -313,6 +316,7 @@ func (sps *Spaces) eraseLocked(key string, wait time.Duration, intent func() (st
 	if err != nil {
 		return store.SpaceIntent{}, err
 	}
+	defer sps.MakeStores() // after release
 	defer release()
 	si, err := intent()
 	if err == nil {
@@ -460,8 +464,10 @@ func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string, search func(key sto
 }
 
 // goingAgain: which spaces are going read again and in effect at once
-// (SwapGoingNow), once an intent is removed, the page lock alone held.
+// (SwapGoingNow), once an intent is removed, the page lock alone held; then
+// the stores missing made, as eraseLocked does.
 func (sps *Spaces) goingAgain() {
+	defer sps.MakeStores() // after ReloadMu is let go
 	sps.ReloadMu.Lock()
 	defer sps.ReloadMu.Unlock()
 	sps.SwapGoingNow()

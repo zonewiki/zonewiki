@@ -233,10 +233,11 @@ func (sps *Spaces) MayMakeSpace(user access.Asker) bool {
 // (user's own, if named, made to own). Refused for who may not write, for
 // a name no new space can have (newSpaceNameOf) and one taken (SpaceNameTaken:
 // "taken" is all that is said), and for entries that can't be a list.
-// The file is all: the folder and its home come after, at the first visit
-// of someone in the space who writes (SpaceHomeText), as this request
-// was let in before the space was, so writes nothing in it (UnderBoth).
-// Returns the name.
+// Its file, then its repository (MakeStore), there before the answer; one
+// that can't be made is said in the log, and the space is there all the
+// same. Its home comes after, at the first visit of someone in the space
+// who writes (SpaceHomeText), as this request was let in before the space
+// was, so writes nothing in it (UnderBoth). Returns the name.
 func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entries []people.SpaceEntry) (string, error) {
 	if !sps.MayMakeSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
@@ -262,12 +263,16 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 	if sps.SpaceNameTaken(name) {
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
-	return name, sps.writeNewSpace(user.Name, name, title, entries, func() error {
+	err = sps.writeNewSpace(user.Name, name, title, entries, func() error {
 		if !sps.MayMakeSpace(user) { // lowered while this waited for the lock
 			return refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 		}
 		return nil
 	})
+	if err == nil {
+		sps.MakeStore(storage.StoreKey(name))
+	}
+	return name, err
 }
 
 // spaceFilesAway: why no space is made while the spaces' files' folder

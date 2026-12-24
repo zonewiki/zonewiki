@@ -281,13 +281,14 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 // scanTries: how often scanStores reads the folders when the table
 // changed while it read them (errTableChanged), before it gives up and
 // says so. Each change is one of those errTableChanged names, none of
-// which comes often, so a few reads suffice.
+// which comes often (a store made waits for the scan: keyMade), so a few
+// reads suffice.
 const scanTries = 5
 
 // errTableChanged: why a scan put nothing: the table changed while it
 // read (its gen); scanStores reads again.
 var errTableChanged = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
-	"a store made or gone, or a store found without its repository): what was read is put nowhere")
+	"a store gone, or one found without its repository): what was read is put nowhere")
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them
@@ -433,8 +434,8 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 // made, that s lists and that has no entry among found, the folders there
 // (its volume not mounted, moved away): in read a key that can't be opened
 // (goneRepoErr), so that its names and task ids aren't free and no write
-// makes a repository in its place. A space never written in isn't on made:
-// its first write makes it. A deletion for good or a move cut off between
+// makes a repository in its place. A space not made yet isn't on made: the
+// maker makes it (MakeStores). A deletion for good or a move cut off between
 // its folder and its line reads so until it is finished, which takes the
 // line along. A key of which s can't say whether it lists it is kept as at
 // had it, its error among those returned. A space deleted for good or moved
@@ -792,7 +793,7 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 func goneRepoErr(key storage.StoreKey, dir string) error {
 	onPurpose := ""
 	if key != mainStore {
-		onPurpose = ". If you removed it on purpose, stop Zonewiki and take the space's line out of that file: the space is then one never written in"
+		onPurpose = ". If you removed it on purpose, stop Zonewiki and take the space's line out of that file: the next start then makes it an empty one"
 	}
 	return fmt.Errorf("%s: Zonewiki made a repository for this space (%s/%s), and its folder %s is empty or gone: "+
 		"mount it again, or restore it from a backup%s", key, people.StateDirName, ReposListName, dir, onPurpose)

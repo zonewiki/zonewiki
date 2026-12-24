@@ -3,9 +3,11 @@
 // registry lists it (storesMadeFor), in a temp folder under .zone/tmp
 // through MakeSpaceRepo, put on the list of the repositories Zonewiki made
 // (.zone/repos), renamed into place, its parent synced, then the key into
-// the table (makeStore; a stop between is finishTemps' to finish); a folder already at the place is judged
-// as the scan judges it (storeOnDisk), never renamed over. A key the
-// registry doesn't list keeps the refusal (storage.ErrBadName).
+// the table (makeStore; a stop between is finishTemps' to finish); a folder
+// already at the place is judged by a scan (judgedAgain), never renamed
+// over. A key the registry doesn't list keeps the refusal
+// (storage.ErrBadName). The server makes a space's repository the same way
+// when the space is made (makestore.go).
 
 package store
 
@@ -30,8 +32,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// stepMakeStore: a store's repository made in .zone/tmp on its first
-// write, not yet listed (makeStore): a test's stop there (Steps) leaves
+// stepMakeStore: a store's repository made in .zone/tmp, not yet listed (makeStore): a test's stop there (Steps) leaves
 // no line and no folder at the place.
 const stepMakeStore Step = "make-store"
 
@@ -40,10 +41,10 @@ const stepMakeStore Step = "make-store"
 // (finishTemp).
 const stepListStore Step = "list-store"
 
-// stepSyncStore: a store's repository made on its first write renamed
-// into place, its folders not yet synced and its key not in the table
-// (moveIn): a test's stop or the fault point there leaves the folder
-// at the place, which the next write takes as the scan would.
+// stepSyncStore: a store's repository renamed into place, its folders not
+// yet synced and its key not in the table (moveIn): a test's stop or the
+// fault point there leaves the folder at the place, which the next scan
+// takes.
 const stepSyncStore Step = "sync-store"
 
 // firstWriteStores: the stores l's rels (its Writes', Expects', Paths'
@@ -92,9 +93,9 @@ func (st *Store) pathsUnmade(message string, rels []string) error {
 
 // storesMadeFor: the stores the rels of sl (l as the store is handed it)
 // lie in that the table lacks (storesMissing), each made (makeStore)
-// where every one of them is listed in the registry (storeListed); else
+// where every one of them may be made by the registry (storeToMake); else
 // none, and the landing is refused as before. An error where the
-// registry can't judge (registryError, storeListed) or a store can't be
+// registry can't judge (registryError, storeToMake) or a store can't be
 // made: never read as not listed. None is made at a key an open space's
 // deletion names (spaceNamed), nor for a landing across stores one of which
 // keeps no history (acrossKeepsHistory).
@@ -108,7 +109,7 @@ func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 		return err
 	}
 	for _, key := range missing {
-		listed, err := storeListed(s, storeFolderOf(key, true))
+		listed, err := storeToMake(s, key)
 		if err != nil || !listed {
 			return err
 		}
@@ -120,7 +121,7 @@ func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 		return err
 	}
 	for _, key := range missing {
-		if err := st.makeStore(key, repoByWrite, l); err != nil {
+		if err := st.makeStore(key, l); err != nil {
 			return err
 		}
 	}
@@ -154,10 +155,7 @@ func (st *Store) acrossKeepsHistory(sl storage.Landing) error {
 // wiki's folders give, and the registry lists it. An error where the
 // registry can't judge.
 func (st *Store) madeOnFirstWrite(key storage.StoreKey) (bool, error) {
-	st.repos.Lock()
-	table := st.repos.refused == nil && st.repos.found
-	st.repos.Unlock()
-	if !table {
+	if _, ok := st.tableFound(); !ok {
 		return false, nil
 	}
 	s := st.Settings()
@@ -225,7 +223,7 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 			key, blocked, syscall.ENOTDIR)
 	case there:
 		return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
-			"again where a first write was cut off", key, folder)
+			"again where its making was cut off", key, folder)
 	}
 	return folder, nil
 }
@@ -297,11 +295,8 @@ func (st *Store) unmadeSaid(key storage.StoreKey, err error, registry *string) {
 // none where a rel lies in no store's folder, or, one, where the rels lie
 // in more than one store.
 func (st *Store) storesMissing(sl storage.Landing, one bool) []storage.StoreKey {
-	st.repos.Lock()
-	table := st.repos.refused == nil && st.repos.found
-	have := slices.Clone(st.repos.keys)
-	st.repos.Unlock()
-	if !table {
+	have, ok := st.tableFound()
+	if !ok {
 		return nil
 	}
 	var all, missing []storage.StoreKey
@@ -351,48 +346,56 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 	return f
 }
 
-// makeStore: the store key, listed, made and into the table, under its
-// repository's making lock (one make of a key at a time; another's done
-// meanwhile is kept): a folder at its place judged as the scan judges it
-// (storeThere), never renamed over; one on the list of those Zonewiki made
-// whose folder isn't there never made anew, but a key that can't be opened
-// (goneRepoErr), as a scan finds it; else its repository made in a temp
-// folder (storeMadeIn), listed and put in place, how it came by how
-// (placeMade), and the key into the table (keyMade). Listed before it is
-// in place, so a scan in between finds the key gone, until keyMade.
-func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
+// makeStore: the store key made and into the table, under its repository's
+// making lock (one make of a key at a time; another's done meanwhile is
+// kept): where something is at its place or on the way (unmadeWay), or the
+// list of the repositories Zonewiki made has it already, nothing is made
+// and the stores are scanned again, which judges it (judgedAgain); else,
+// where it may be made (mayMake), its repository made in a temp folder
+// (storeMadeIn), then listed, put in place and into the table (placeMade).
+func (st *Store) makeStore(key storage.StoreKey, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()
 	defer r.making.Unlock()
 	if keys, err := st.storeKeys(); err != nil || slices.Contains(keys, key) {
 		return err
 	}
-	dir := r.dir()
-	if info, err := os.Lstat(dir); err == nil {
-		return st.storeThere(key, dir, info.IsDir())
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	_, listed, err := st.RepoFirstCommit(key)
+	if err != nil {
 		return err
 	}
-	if _, listed, err := st.RepoFirstCommit(key); err != nil {
-		return err
-	} else if listed { // made before, its folder gone since the last scan
-		return st.keyMade(key, goneRepoErr(key, dir))
+	if _, inTheWay := st.unmadeWay(key); listed || inTheWay != nil {
+		return st.judgedAgain(key, inTheWay)
 	}
-	tmp, m, err := st.storeMadeIn(key, how, l)
+	if err := st.mayMake(key); err != nil {
+		return err
+	}
+	tmp, m, err := st.storeMadeIn(key, repoByWrite, l)
 	if err != nil {
 		return err
 	}
 	if err := st.placeMade(m, tmp, l); err != nil {
 		return err
 	}
-	if err := st.keyMade(key, nil); err != nil {
-		return err
-	}
-	if st.Cfg.Caps.History {
-		r.noteSetUp()
-	}
-	oplog.Logf("made the store %q at %s on its first write", key, dir)
+	oplog.Logf("made the store %q at %s", key, r.dir())
 	return nil
+}
+
+// judgedAgain: the stores scanned again for the key, which isn't in the
+// table and has something at its place or on the way (inTheWay), or a line
+// on the list: nil where the scan took it as a key, one that can't be
+// opened too; else why it is none (foreignRepoErr: a repository Zonewiki
+// didn't make). Nothing there is renamed over or changed.
+func (st *Store) judgedAgain(key storage.StoreKey, inTheWay error) error {
+	noOnes, err := st.scanStores()
+	switch keys, _ := st.tableFound(); {
+	case slices.Contains(keys, key):
+		return nil
+	case slices.Contains(noOnes, string(key)):
+		return foreignRepoErr(string(key), keyDir(st.dataDir(), key))
+	}
+	return cmp.Or(errors.Join(err, inTheWay), st.toMake(key),
+		fmt.Errorf("the store %q is on the list of the repositories made and none of the wiki's: it isn't made anew", key))
 }
 
 // storeMadeIn: the store key's repository made in a new temp folder tmp in
@@ -439,22 +442,34 @@ func (st *Store) newTemp(prefix string) (string, error) {
 	return os.MkdirTemp(root, prefix+"*")
 }
 
-// placeMade: the store m made in tmp put in place (putInPlace) under the
-// settings lock shared (ShareSettings: a settings command, a format or an
-// adopt holds it exclusively meanwhile), once asked under it whether the
-// settings list the key still (storeUnlisted). A key an adopt was cut off
-// with is on the list, which putInPlace refuses.
+// placeMade: the store m made in tmp put in place (putInPlace) and into the
+// table (keyMade) under one hold of the settings lock shared
+// (ShareSettings), once asked under it whether it may be made still
+// (mayMake). A deletion for good holds that lock alone, so it comes wholly
+// before, and the store isn't placed, or wholly after, and finds the store
+// in the table; a settings command, a format or an adopt waits as well. A
+// key an adopt was cut off with is on the list, which putInPlace refuses.
 func (st *Store) placeMade(m RepoMade, tmp string, l Landing) error {
+	key := storage.StoreKey(m.Key)
 	unlock, err := st.ShareSettings()
 	if err == nil {
 		defer unlock()
-		err = st.storeUnlisted(storage.StoreKey(m.Key))
+		err = st.mayMake(key)
 	}
 	if err != nil {
 		_ = dropStoreTemp(tmp) // on no list: the next start clears what is left
 		return err
 	}
-	return st.putInPlace(m, tmp, l)
+	if err := st.putInPlace(m, tmp, l); err != nil {
+		return err
+	}
+	if err := st.keyMade(key); err != nil {
+		return err
+	}
+	if st.Cfg.Caps.History {
+		st.repoOf(key).noteSetUp()
+	}
+	return nil
 }
 
 // The entries of a first write's temp folder: the repository, until it is
@@ -568,58 +583,20 @@ func (st *Store) placeFree(m RepoMade) error {
 	return nil
 }
 
-// storeUnlisted: nil where the settings in effect now list the store key
-// (storeListed); else why it can't be made: a space or user removed while
-// it was made, or the registry that can't tell (registryError).
-func (st *Store) storeUnlisted(key storage.StoreKey) error {
-	s := st.Settings()
-	if err := registryError(s); err != nil {
-		return err
-	}
-	listed, err := storeListed(s, storeFolderOf(key, true))
-	if err == nil && !listed {
-		err = fmt.Errorf("the store %q can't be made: no space or user lists it any more", key)
-	}
-	return err
-}
-
-// storeThere: the store key's place dir holds an entry already (a
-// folder: dir), judged as the scan judges it (storeOnDisk): a key, one
-// that can't be opened where it is a folder without a repository and
-// git is installed (keyMade with why); an error where it is no folder,
-// or no key: a repository not on the list of those Zonewiki made
-// (foreignRepoErr), or a list that can't be read. Nothing at dir is
-// renamed over or changed, and no git runs in another's repository.
-func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error {
-	made, err := readReposList(st.Cfg.Data)
-	if err != nil {
-		return err
-	}
-	unopenable := map[storage.StoreKey]error{}
-	at := scanStart{history: st.Cfg.Caps.History}
-	isKey, noOne, err := at.storeOnDisk(st.Settings(), made, storeFolderOf(key, isDir), dir, unopenable)
-	switch {
-	case err != nil:
-		return err
-	case noOne:
-		return foreignRepoErr(string(key), dir)
-	case !isKey:
-		return fmt.Errorf("the store %q can't be made: %s is there and no store's", key, dir)
-	}
-	return st.keyMade(key, unopenable[key])
-}
-
-// keyMade: the store key into the table (its keys A–Z), with why it
-// can't be opened (nil: it can, though a scan may have found it listed and
-// not in place yet), under the table's lock and its
-// generation bumped (putKeysLocked), where the settings in effect list it
-// still (storeUnlisted, asked under it: a space removed before is
-// refused, its key left out). The pages opened before have it from their
-// next call on, so the landing that made the store lands in it (lander).
-func (st *Store) keyMade(key storage.StoreKey, why error) error {
+// keyMade: the store key into the table (its keys A–Z), one that can be
+// opened (a scan may have found it listed and not in place yet), where the
+// settings in effect list it still (toMake, asked under the table's lock: a
+// user removed before is refused, their key left out). Between scans
+// (scanMu), so that none finds the table changed while it read and gives
+// up (scanTries), however many stores are made. The pages opened before
+// have it from their next call on, so the landing that made the store lands
+// in it (lander).
+func (st *Store) keyMade(key storage.StoreKey) error {
+	st.scanMu.Lock()
+	defer st.scanMu.Unlock()
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	if err := st.storeUnlisted(key); err != nil {
+	if err := st.toMake(key); err != nil {
 		return err
 	}
 	keys := slices.Clone(st.repos.keys)
@@ -628,6 +605,6 @@ func (st *Store) keyMade(key storage.StoreKey, why error) error {
 		slices.Sort(keys)
 	}
 	st.putKeysLocked(keys)
-	st.setUnopenableLocked(key, why)
+	st.setUnopenableLocked(key, nil)
 	return nil
 }

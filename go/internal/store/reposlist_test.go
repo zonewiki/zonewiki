@@ -248,7 +248,7 @@ func TestReposListUnreadableRefuses(t *testing.T) {
 			if err := takeFolderScan(t, st); err == nil || !strings.Contains(err.Error(), ReposListName) {
 				t.Errorf("scan: %v, want refused by the list", err)
 			}
-			if err := st.storeThere("dev", filepath.Join(st.Cfg.Data, "dev"), true); err == nil {
+			if err := st.judgedAgain("dev", errors.New("dev is there")); err == nil {
 				t.Error("a first write onto dev not refused")
 			}
 		})

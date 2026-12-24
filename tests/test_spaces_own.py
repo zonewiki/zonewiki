@@ -113,8 +113,9 @@ def garden(client, wiki):
 
 
 def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
-    """Make the space writes its file (the maker owning it) and nothing
-    else; its home is made at the first visit, committed by its maker.
+    """Make the space writes its file (the maker owning it) and makes its
+    repository, with no page in it; its home is made at the first visit,
+    committed by its maker.
     Spaces lists it for who is in it, by its title, and for no one else."""
     sign_in(client, "alice")
     text = page(client)
@@ -124,7 +125,8 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     resp = make(client, "Garden", "bob", "The garden")
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made"
     assert space_file(wiki, "garden") == "members = bob:writes, alice:owns\ntitle = The garden\n"
-    assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / layout.space("garden")).exists()
+    assert git(wiki, "rev-parse", "HEAD") == head and git(wiki, "ls-files", space=layout.space("garden")) == ".gitignore"
+    assert git(wiki, "log", "--format=%an %s", space=layout.space("garden")) == "Zonewiki Start this space's history"
     resp = client.get("/groups/garden", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space("garden", "index")}"
     assert (wiki / layout.space("garden", "index.md")).read_text().startswith("# The garden\n\n_What is this space for?")

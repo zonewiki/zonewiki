@@ -308,10 +308,12 @@ class CarolsWiki(AskedWiki):
         super().__init__(client, make_wiki(client, path, monkeypatch, user, members))
 
     def kept(self):
-        """The files and every space's HEAD (not_hers for a member)."""
+        """The files and every space's HEAD (not_hers for a member), but
+        the empty repository of a space of her own a probe makes."""
         state = shared_state(self.wiki)
         heads = roles_heads(self.wiki, layout.own("carol") if self.member else None)
-        return {**(not_hers(state) if self.member else state), **{f"HEAD of {repo}": head for repo, head in heads.items()}}
+        kept = {**(not_hers(state) if self.member else state), **{f"HEAD of {repo}": head for repo, head in heads.items()}}
+        return {k: v for k, v in kept.items() if k not in SPACES_SHE_MAKES}
 
     def open(self, method, path, kwargs):
         return super().open(method, fill(path, self.wiki), {k: v if callable(v) else fill(v, self.wiki) for k, v in kwargs.items()})
@@ -409,6 +411,11 @@ def test_a_viewers_assistant_changes_nothing_shared(tmp_path):
 # ── One who reads the main space, and one who writes there through a group ──
 
 READS_ALONE = "you read it alone"     # what a refusal says to who reads a space alone
+
+
+# What POST /spaces makes for her, her own from the start: no page in it.
+SPACES_SHE_MAKES = {part.format(space) for space in (layout.space("carols"), "~/carol/carols")
+                    for part in ("HEAD of {}", "{}/.gitignore")}
 
 
 def not_hers(state):

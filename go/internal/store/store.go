@@ -78,8 +78,19 @@ type Store struct {
 		registry map[storage.StoreKey]string
 	}
 
+	// makes: this process makes the stores the settings list
+	// (KeepStoresMade): a server's, never a command's.
+	makes atomic.Bool
+	// round: the stores a round is making now (takeRound), which no other
+	// round takes on; its own lock, held over the map alone.
+	round struct {
+		sync.Mutex
+		keys map[storage.StoreKey]bool
+	}
+
 	// scanMu: one scan of the stores at a time (scanStores), from its
 	// read of the table through its put; held before pageStore and repos.
+	// A store made goes into the table under it too (keyMade).
 	// Never scan (scanStores, PutInEffect) holding pageStore, repos or a
 	// lock a scan's git could wait on.
 	scanMu sync.Mutex

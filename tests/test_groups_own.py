@@ -166,7 +166,7 @@ def test_groups_is_where_an_admin_manages_every_group(client, wiki):
     assert mine.count('action="/groups/includes"') == 1                   # and a group of groups, under New group
     assert 'name="includes" value="design, dev" list="all-groups" data-pick="groups" data-pick-not="product"' in others
     assert '<datalist id="all-groups"><option value="apollo"><option value="design"><option value="dev"><option value="product"></datalist>' in others
-    assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in others
+    assert re.findall("<code>([^<]*)</code>", others.split("<strong>Seen by no one:</strong>", 1)[1].split(". ", 1)[0]) == ["design", "ghosts"]    # design: the space of a group with nobody in it
     assert '<a href="/groups/' not in others                               # a group has no folder to link to
     # A group named that there isn't is refused, by whatever door.
     before = config(wiki)

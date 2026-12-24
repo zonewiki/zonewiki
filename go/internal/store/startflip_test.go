@@ -15,12 +15,11 @@ import (
 	"zonewiki/internal/place"
 )
 
-// A space removed while a first write to another space makes its store:
-// the scan the removal asks for begins, the made store's key goes into
-// the table meanwhile (keyMade raises its gen), and the scan reads again
-// instead of putting nothing: the removed space's key goes, the made one
-// stays.
-func TestRescanRetriesAfterFirstWriteMadeStore(t *testing.T) {
+// A space removed while a first write to another space makes its store: the
+// made store's key waits for the scan the removal asks for (keyMade), which
+// so reads once and gives up nothing: the removed space's key goes, the
+// made one comes.
+func TestAStoreMadeWaitsForAScan(t *testing.T) {
 	st := firstWriteStore(t, true, "main/.git", "dev/.git")
 	if !slices.Contains(takeFolderKeys(st), "dev") {
 		t.Fatal("dev no key before it ended")
@@ -30,13 +29,20 @@ func TestRescanRetriesAfterFirstWriteMadeStore(t *testing.T) {
 	}
 	old := st.Settings()
 	s := old.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), old.Spaces()))
-	made := false
-	st.Steps = func(step Step, l Landing) error {
-		if step == stepScanRead && !made {
-			made = true
-			if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
-				t.Errorf("the first write to plans: %v", err)
+	reads, placed, landed := 0, make(chan bool), make(chan error, 1)
+	st.Steps = func(step Step, _ Landing) error {
+		switch step {
+		case stepScanRead:
+			if reads++; reads == 1 {
+				go func() {
+					_, err := firstWriteLand(t, st, "plans/p.md", "# p\n")
+					landed <- err
+				}()
+				<-placed
+				time.Sleep(100 * time.Millisecond) // a key that didn't wait would be in the table now
 			}
+		case stepSyncStore:
+			close(placed)
 		}
 		return nil
 	}
@@ -44,14 +50,16 @@ func TestRescanRetriesAfterFirstWriteMadeStore(t *testing.T) {
 	if _, err := st.scanStores(); err != nil {
 		t.Errorf("scan: %v", err)
 	}
-	keys := takeFolderKeys(st)
-	if slices.Contains(keys, "dev") || !slices.Contains(keys, "plans") || !made {
-		t.Errorf("keys %v (first write made: %v), want plans and not dev", keys, made)
+	if err := <-landed; err != nil {
+		t.Errorf("the first write to plans: %v", err)
+	}
+	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") || !slices.Contains(keys, "plans") || reads != 1 {
+		t.Errorf("keys %v after %d reads, want plans and not dev after one", keys, reads)
 	}
 }
 
-// A space newly listed with its repository, while a first write to
-// another space makes its store: the scan reads again, and the found
+// A space newly listed with its repository, while the table changes under
+// the scan (gen): it reads again, and the found
 // repository is set up and said in the log once, not on each read.
 func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 	st := firstWriteStore(t, true, "main/.git", "dev/.git")
@@ -70,9 +78,9 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 	st.Steps = func(step Step, l Landing) error {
 		if step == stepScanRead && !made {
 			made = true
-			if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
-				t.Errorf("the first write to plans: %v", err)
-			}
+			st.repos.Lock()
+			st.repos.gen++
+			st.repos.Unlock()
 		}
 		return nil
 	}
@@ -83,7 +91,7 @@ func TestRescanRetrySaysFoundRepoOnce(t *testing.T) {
 		}
 	})
 	if n := strings.Count(log, "found a git repository in "+qa+":"); n != 1 || !made {
-		t.Errorf("qa found %d times (first write made: %v), want once\n%s", n, made, log)
+		t.Errorf("qa found %d times (read again: %v), want once\n%s", n, made, log)
 	}
 }
 

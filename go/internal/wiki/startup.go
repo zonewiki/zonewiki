@@ -219,7 +219,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // own start (Upkeep's AtStart: the git store's repositories; then the
 // sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
-// left open (FinishSpaceMove) and the task files it left uncommitted
+// left open (FinishSpaceMove), the repositories of spaces that have none yet
+// (KeepStoresMade) and the task files it left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named), the home
 // page, what an earlier run left (drafts, imports, and where the store has
@@ -252,6 +253,10 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// has nothing loaded yet and no semantic index (StartSemantic): what it
 	// keeps of the space goes from its files, before any is read.
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.Spaces.FinishSpaceMove(ph, wk.Search.DropSpace) })
+	// The repositories of the spaces and users that have none yet (added
+	// while Zonewiki didn't run, or their making cut off), before anything
+	// writes in one; from here on each is made with its space.
+	wk.Store.KeepStoresMade()
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
 	// before the naming's landing could take it in; on a store without
 	// upkeep too.

@@ -13,9 +13,9 @@
 // no hook is called while it is held. A pack, a prune or a join
 // takes the one CommitMu, freed after each repository, never
 // held across a loop over them: a landing in one repository waits for
-// another's prune, as it waits for a commit. A store made on its first
-// write (makeStore) holds its repository's making lock, below CommitMu
-// and above the tables, over its git and the rename.
+// another's prune, as it waits for a commit. A store being made
+// (makeStore) holds its repository's making lock, below CommitMu and above
+// the tables, over its git and the rename.
 //
 // The pages' router reads the table in every call (listedStores), under
 // its lock for a copy: so the router is never called while that is held,
@@ -75,8 +75,8 @@ type repo struct {
 	// refused: when backErr last refused the .git there (repoBack); nil:
 	// not since it last had none.
 	refused atomic.Pointer[time.Time]
-	// making: held while the store is made on its first write
-	// (makeStore), so one write makes it and the others find it made.
+	// making: held while the store is made (makeStore), so one makes it
+	// and the others find it made.
 	making sync.Mutex
 }
 

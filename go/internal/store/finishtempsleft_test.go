@@ -253,7 +253,12 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 func TestFirstWriteOfAListedKeySaysItsFolderIsGone(t *testing.T) {
 	st := finishTempsStore(t, true)
 	lostStoreMust(t, ListRepos(st.Cfg.Data, false, RepoMade{Key: "plans", How: repoByWrite, Sha: strings.Repeat("a", 40)}))
-	st.Steps = func(step Step, _ Landing) error { t.Errorf("made up to %s", step); return nil }
+	st.Steps = func(step Step, _ Landing) error {
+		if step != stepScanRead { // the scan that judges it
+			t.Errorf("made up to %s", step)
+		}
+		return nil
+	}
 	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil || !strings.Contains(err.Error(), "mount it again") {
 		t.Errorf("%v, want the lost space's words", err)
 	}

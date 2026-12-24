@@ -1,9 +1,13 @@
 package wiki
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -99,5 +103,36 @@ func TestMyTasksTabsAreGivenAtAStartAndAReload(t *testing.T) {
 	log := storetest.GitIn(t, wk.Store, layouttest.Own("bob"), "log", "--format=%an %s", "--", layouttest.ListsFile("")).Stdout
 	if strings.TrimSpace(log) != "Zonewiki Give My tasks its tabs" {
 		t.Errorf("bob's registry's history:\n%s", log)
+	}
+}
+
+// A start makes the repositories of the users and spaces that have none, a
+// viewer's home and a private space too, before it serves; the command that
+// added them (the settings alone taken) made none.
+func TestAStartMakesTheRepositoriesMissing(t *testing.T) {
+	if storetest.KeptWhole() {
+		t.Skip("a wiki kept whole makes no repositories")
+	}
+	wk := mineSeedStartWiki(t)
+	spaceFile := func(name string) {
+		p := wk.Store.StatePath(people.SpaceFilesDir, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte("title = X\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spaceFile("dev")
+	spaceFile("~alice/journal")
+	wk.Access.TakeSpacesNow()
+	keys := []string{"dev", "~/alice/home", "~/alice/journal", "~/vera/home"}
+	for _, key := range keys {
+		if _, err := os.Lstat(filepath.Join(wk.Store.Cfg.Data, key)); !os.IsNotExist(err) {
+			t.Errorf("%s is there before the start: %v", key, err)
+		}
+	}
+	mineSeedStart(t, wk)
+	for _, key := range keys {
+		if git, err := history.HasGitDir(filepath.Join(wk.Store.Cfg.Data, key)); !git || err != nil {
+			t.Errorf("%s has no repository after the start (%v)", key, err)
+		}
 	}
 }

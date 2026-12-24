@@ -278,6 +278,7 @@ func TestAStoreLostToADeletionIsFinishedAfterItsBytes(t *testing.T) {
 		}
 		spaceEraseFinish(t, st, id)
 		spaceEraseAllGone(t, st, outside)
+		st.SwapGoingNow() // its intent is gone
 		st.rescanStores()
 		if _, err := firstWriteLand(t, st, "dev/p.md", "# new\n"); err != nil {
 			t.Errorf("a new space of the name: %v", err)
