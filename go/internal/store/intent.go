@@ -685,7 +685,7 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
-	why, err := goneGain(ctx, pages, files, i) // before anything can stop the walk: a later start may find another file there
+	why, err := st.goneGain(ctx, pages, files, i) // before anything can stop the walk: a later start may find another file there
 	if why = cmp.Or(st.leftWhy(p, f, keys), why); why != "" {
 		return false, in.leave(i, files, why)
 	}
@@ -1029,8 +1029,10 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 // leaves its old lists.json before its task files go), doesn't follow those
 // before it, all in place: a file one of them put (partEnds: not taken away)
 // isn't there now, whatever the others hold; "" where all are or i is
-// neither, an error where none is gone and one can't be read.
-func goneGain(ctx context.Context, pages Pages, files []partFile, i int) (string, error) {
+// neither, an error where none is gone and one can't be read. One that pages
+// say isn't there while something is at its place on disk can't be read: its
+// store isn't listed now (its space's file or its user gone), and may be again.
+func (st *Store) goneGain(ctx context.Context, pages Pages, files []partFile, i int) (string, error) {
 	if !slices.ContainsFunc(files[i:], partFile.loses) {
 		return "", nil
 	}
@@ -1045,6 +1047,10 @@ func goneGain(ctx context.Context, pages Pages, files []partFile, i int) (string
 			case err != nil:
 				untold = fmt.Errorf("its gain in the store %q can't be judged: %w", f.Store, err)
 			case now.sum == "":
+				if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); err == nil {
+					untold = fmt.Errorf("its gain in the store %q can't be read: something is at its place, but the wiki may list no such space now", f.Store)
+					continue
+				}
 				return fmt.Sprintf("a file it put in the store %q is gone: the old copy stays", f.Store), nil
 			}
 		}

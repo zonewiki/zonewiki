@@ -40,7 +40,7 @@ internal/shared/sharedtest 42/43 97.7%
 internal/spaces 2112/2375 88.9%
 internal/storage 376/381 98.7%
 internal/storage/storagetest 0/1538 0.0%
-internal/store 4817/5324 90.5%
+internal/store 4753/5241 90.7%
 internal/store/storetest 65/99 65.7%
 internal/taskfiles 1875/1978 94.8%
 internal/tasklogic 435/605 71.9%
