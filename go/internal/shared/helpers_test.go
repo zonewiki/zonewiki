@@ -83,13 +83,10 @@ func testShared(t testing.TB, pages map[string]string) *Shared {
 }
 
 // settleShared: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleShared(sh *Shared) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		sh.Packing.Lock()
-		running := sh.Packing.Running
-		sh.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !sh.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

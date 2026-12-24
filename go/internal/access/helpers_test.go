@@ -86,13 +86,10 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 }
 
 // settleAccess: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleAccess(ac *Access) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		ac.Packing.Lock()
-		running := ac.Packing.Running
-		ac.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !ac.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

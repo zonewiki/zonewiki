@@ -91,13 +91,10 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 }
 
 // settlePages: what the store still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settlePages(pg *Pages) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		pg.Packing.Lock()
-		running := pg.Packing.Running
-		pg.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !pg.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

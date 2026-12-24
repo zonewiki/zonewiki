@@ -103,14 +103,11 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 }
 
 // settleTasks: what the tasks still have running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds), and
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
 // the mark that follows a commit of task files not written (EndTasksMark).
 func settleTasks(tk *Tasks) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		tk.Packing.Lock()
-		running := tk.Packing.Running
-		tk.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !tk.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}

@@ -115,14 +115,11 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 }
 
 // settleSpaces: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack a commit started (waited for up to ten seconds), and
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
 // the mark that follows a commit of task files not written (EndTasksMark).
 func settleSpaces(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		cn.Packing.Lock()
-		running := cn.Packing.Running
-		cn.Packing.Unlock()
-		if !running || time.Now().After(end) {
+		if !cn.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
