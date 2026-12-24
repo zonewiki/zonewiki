@@ -464,7 +464,7 @@ A list does the same with its own set, to who doesn't manage it ("This tab is ev
 Edit starts from the tab as its set has it, or as its button shows it where no set the page has holds it (the default tabs one who isn't in the main space sees).
 
 A change sends the whole set (`TasksCore.tabsAfter` makes it; one save at a time).
-The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete) it is a notice.
+The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete), or with that one closed meanwhile, it is a notice.
 After a save the page loads again on the tab saved (`?view=<name>`; after Delete as the view opens), and what the browser tab remembered is forgotten.
 When the set was changed elsewhere meanwhile (409) a notice says "The tabs were changed elsewhere meanwhile: here they are as they are now." and the page loads again; another refusal is said in the dialog, or for a move or a delete as a notice.
 

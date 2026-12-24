@@ -104,13 +104,19 @@ const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group
 // One save at a time: a second Enter while the first is on its way would
 // send the same was_tabs and come back a conflict. (Save isn't disabled
 // meanwhile: it would lose the focus, and a refusal keeps the dialog open.)
+// After a good save none goes until the page loads again, or is back from
+// the browser's cache.
 let saving = false;
+window.addEventListener('pageshow', e => { if (e.persisted) saving = false; });
 form.addEventListener('submit', async e => {
   e.preventDefault();
   if (saving) return;
   saving = true;
-  let message;
-  try { message = await onSave(read(), f.whom.value); } finally { saving = false; }
+  const asked = onSave;
+  let message = NOT_SAVED;
+  try { message = await asked(read(), f.whom.value); } finally { saving = !message; }
+  // Closed meanwhile, or another tab's dialog now: said beside it.
+  if (message && !(dialog.open && onSave === asked)) { showNotice(message); return; }
   errorEl.textContent = message;
   errorEl.hidden = !message;
 });

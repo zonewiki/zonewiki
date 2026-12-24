@@ -1155,6 +1155,50 @@ def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Later", "Mine"])
 
 
+def test_a_saved_tab_is_not_sent_again_while_the_page_loads(page, wiki):
+    """Enter pressed again after a good save, before the next page is there,
+    sends nothing (it would be told "changed elsewhere"); on the page back
+    from the browser's cache (pageshow, persisted) Save works again."""
+    tabs_edit_mine(page)
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
+    # (Playwright's evaluate waits for a page on its way: a key says pageshow.)
+    page.evaluate("""addEventListener('keydown', e => {
+        if (e.key === 'F9') dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+    })""")
+    sent, loads = [], []
+    page.on("request", lambda r: sent.append(r) if "/api/tasks/settings" in r.url else None)
+    page.route(re.compile(r"/tasks\?list=mine"), lambda route: loads.append(route))   # the next page waits here
+    page.locator("#task-tab-modal [name=name]").fill("Jobs")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: len(loads) == 1, settled=False)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    assert len(sent) == 1
+    page.keyboard.press("F9")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: len(sent) == 2, settled=False)
+    loads[0].continue_()
+
+
+def test_a_late_refusal_is_not_said_in_another_tabs_dialog(page, wiki):
+    """A save refused after its dialog was closed and another tab's opened:
+    a notice says why, the other dialog shows no error and can be saved."""
+    tabs_edit_mine(page)
+    held = []   # the first save waits here
+    page.route("**/api/tasks/settings", lambda route: route.continue_() if held else held.append(route))
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="today")
+    wait_until(page, lambda: len(held) == 1, settled=False)
+    page.keyboard.press("Escape")
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    page.locator("#task-tab-modal [name=name]").fill("Now")
+    held[0].continue_()
+    expect(page.locator(".task-undo-toast")).to_contain_text("Two tabs are called today")
+    expect(page.locator("#task-tab-error")).to_be_hidden()
+    tabs_edit_save(page)
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Now", "Work"])
+
+
 def test_a_second_save_waits_for_the_first(page, wiki):
     """Save pressed twice while the first is on its way sends one save: no
     "changed elsewhere" from the second."""
