@@ -107,7 +107,6 @@ func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 const (
 	savedInPart       = "Saved in part, not committed: check it (Zonewiki's log says what failed)."
 	savedNotCommitted = "Saved, but not committed to the history (Zonewiki's log says why)."
-	savedUnsynced     = "Saved and committed, but a power cut could still take it out of the history (Zonewiki's log says why)."
 )
 
 // landingSaid: what the task API and the MCP tools tell of a write, a
@@ -118,9 +117,7 @@ const (
 // any other error, a WriteError of a change not made among them, whatever
 // it wraps. Every branch of a joined error is read: a change not made
 // beside one placed and not committed is "in part", and "in part" wins
-// over "not committed". A commit made whose sync failed
-// (storage.ErrCommitUnsynced, beside the ErrNotCommitted Land adds) is said
-// as that, unless another branch is worse. Fixed words: the store's or git's own text may name where
+// over "not committed". Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
 func landingSaid(err error) (said string, ok bool) {
 	return worstSaid(pagefiles.LandingLeftBy(err))
@@ -130,12 +127,10 @@ func landingSaid(err error) (said string, ok bool) {
 // worst of them.
 func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 	switch {
-	case left.InPart, (left.NotCommitted || left.Unsynced) && left.NotMade: // a change not made beside one placed: saved in part
+	case left.InPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case left.NotCommitted:
 		return savedNotCommitted, true
-	case left.Unsynced:
-		return savedUnsynced, true
 	}
 	return "", false
 }

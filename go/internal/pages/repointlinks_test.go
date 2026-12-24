@@ -70,13 +70,13 @@ func TestTellsPartOnlyToWhoSeesIt(t *testing.T) {
 	}
 }
 
-// Two places' failures said as one keep that links are committed but not
-// surely on disk, whichever of them says it.
-func TestMoreLinksLeftKeepsTheUnsynced(t *testing.T) {
+// Two places' failures said as one keep that links aren't committed yet,
+// whichever of them says it.
+func TestMoreLinksLeftKeepsTheUncommitted(t *testing.T) {
 	t.Parallel()
-	left, unsynced := &LinksLeft{err: errors.New("a"), left: true}, &LinksLeft{err: errors.New("b"), unsynced: true}
-	for _, errs := range [][]error{{left, unsynced}, {unsynced, left}} {
-		if got := moreLinksLeft(errs...).Error(); !strings.Contains(got, "check_links") || !strings.Contains(got, "a power cut") {
+	left, uncommitted := &LinksLeft{err: errors.New("a"), left: true}, &LinksLeft{err: errors.New("b"), uncommitted: true}
+	for _, errs := range [][]error{{left, uncommitted}, {uncommitted, left}} {
+		if got := moreLinksLeft(errs...).Error(); !strings.Contains(got, "check_links") || !strings.Contains(got, "not committed yet") {
 			t.Errorf("told %q", got)
 		}
 	}

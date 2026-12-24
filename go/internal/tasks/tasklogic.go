@@ -74,7 +74,7 @@ func (tk *Tasks) CatchUpTasks(paths []string) error {
 	for path, rel := range unkept {
 		if tk.oldCopyUnkept(rel, path) {
 			oplog.Logf("%s holds a moved task's old copy the history lacks, and couldn't be committed: a write that would drop it is refused", rel)
-			return pagefiles.NotCommittedFirst("a task file changed by hand", nil, errors.New("see Zonewiki's log"))
+			return pagefiles.NotCommittedFirst("a task file changed by hand", errors.New("see Zonewiki's log"))
 		}
 	}
 	return nil
