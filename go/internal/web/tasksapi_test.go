@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -10,9 +11,13 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -130,5 +135,57 @@ func TestABatchCompleteKeepsTheOtherOwnersTask(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A batch update that moves an archived task to a space with another of its
+// id in the same month's archive is refused, both kept.
+func TestABatchMoveOntoAnArchivedTaskOfTheSameIDIsRefused(t *testing.T) {
+	wk := gardenWiki(t)
+	storetest.GitOn(t, wk.Store, "garden")
+	batchMoveSameID(t, wk)
+}
+
+func TestOnSQLiteABatchMoveOntoAnArchivedTaskOfTheSameIDIsRefused(t *testing.T) {
+	wk := pageReadsOnSQLite(t, nil)
+	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+		t.Fatal(err)
+	}
+	batchMoveSameID(t, wk)
+}
+
+func batchMoveSameID(t *testing.T, wk *wiki.Wiki) {
+	const id = "0a1b2c3d-0000-4000-8000-0000000000e1"
+	lists := map[access.Owner]string{taskmodel.SharedOwner(): "board", taskmodel.SpaceOwner("garden"): "beds"}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "board", false)
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for o, list := range lists {
+		suiteByHand(t, wk, wk.Access.TaskFiles.PathIn(o, list, "closed-2020-01.json"), `[{"id":"`+id+`","title":"of `+list+`","list":"`+list+`","closed_at":"2020-01-05T10:00:00"}]`)
+	}
+	send := func(confirm string) (*httptest.ResponseRecorder, error) {
+		w := httptest.NewRecorder()
+		body := `{"tasks":[{"id":"` + id + `","list":"garden/beds","confirm":"` + confirm + `"}]}`
+		return w, web(wk).apiBatchUpdate(w, withUser(httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(body)), "alice"))
+	}
+	w, err := send("")
+	if err == nil && w.Code == http.StatusConflict { // asked first
+		var asked struct{ Confirm string }
+		if err := json.Unmarshal(w.Body.Bytes(), &asked); err != nil {
+			t.Fatal(err)
+		}
+		w, err = send(asked.Confirm)
+	}
+	if !errors.Is(err, taskfiles.ErrIDTaken) {
+		t.Errorf("answered %v: %s", err, w.Body)
+	}
+	for o, list := range lists {
+		_, closed, err := wk.Access.TaskFiles.OwnerTasksStrict(o)
+		if err != nil || len(closed) != 1 || closed[0].Title != "of "+list {
+			t.Errorf("%s's: %+v, %v", o, closed, err)
+		}
 	}
 }

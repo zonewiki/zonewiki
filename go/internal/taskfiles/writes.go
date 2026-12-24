@@ -47,12 +47,15 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 // tasks.json of no list, when the shared tasks are some: a write of
 // another place's tasks alone holds no file of the shared ones, which
 // their readers would be told of); closed: one in another format that
-// holds the same tasks is left as it is, unless the write reformats.
+// holds the same tasks is left as it is, unless the write reformats;
+// replaced: the ids of the tasks it holds, in an archive the write didn't
+// read, whose place one of tasks takes (joined, oneOfEachID).
 type planned struct {
 	path                  string
 	owner                 Owner
 	tasks                 []*Task
 	stays, create, closed bool
+	replaced              []string
 }
 
 // plan: the files of owners, of user's, and what each is to hold of
@@ -162,6 +165,7 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 		in[p] = []*Task{}
 	}
 	var fresh []string
+	unread := map[string][]*Task{} // what the archives the write didn't read hold
 	current := s.currentMonth()
 	for _, t := range closed {
 		p := closedIn(s.dirOf(owner, t.List))
@@ -185,7 +189,7 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 				if err != nil {
 					return nil, err
 				}
-				order, in[p] = append(order, p), slices.DeleteFunc(there, func(x *Task) bool { return x.ID == t.ID })
+				order, unread[p] = append(order, p), there
 			}
 		}
 		in[p] = append(in[p], t)
@@ -193,9 +197,28 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 	order = append(fresh, order...)
 	out := make([]planned, len(order))
 	for i, p := range order {
-		out[i] = planned{path: p, owner: owner, tasks: in[p], stays: p == closedIn(s.Dir(owner)), closed: true}
+		tasks, replaced := joined(unread[p], in[p])
+		out[i] = planned{path: p, owner: owner, tasks: tasks, stays: p == closedIn(s.Dir(owner)), closed: true, replaced: replaced}
 	}
 	return emptiesLast(out), nil
+}
+
+// joined: a closed file's tasks there with those a write puts into it, each
+// in the place of the one there of its id, whose ids are replaced: the
+// owner's own older copy, or another task, which oneOfEachID refuses.
+func joined(there, put []*Task) (tasks []*Task, replaced []string) {
+	if len(there) == 0 {
+		return put, nil
+	}
+	ids := plannedIDs(put)
+	for _, t := range there {
+		if ids[t.ID] {
+			replaced = append(replaced, t.ID)
+		} else {
+			tasks = append(tasks, t)
+		}
+	}
+	return append(tasks, put...), replaced
 }
 
 // emptiesLast: files, those that keep a task before those left without

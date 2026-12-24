@@ -16,7 +16,8 @@ var ErrIDTaken = refusal.RefuseAs(refusal.RefusedConflict, msgIDTaken)
 
 // oneOfEachID: ErrIDTaken where files, planned, put a task of another
 // owner's into the files of an owner who has another task of its id, in
-// files or in one the write didn't read (an archive). A stopped move's old
+// files or in one the write didn't read (an archive), or in the place of
+// that one (planned's replaced). A stopped move's old
 // copy is no other task: an open move's record names it at that owner's
 // file (oldCopyOf), and the task moved back takes its place (givenBack,
 // unique). Asked after mayWritePlanned, so of who writes there alone.
@@ -31,6 +32,12 @@ func (s *Store) oneOfEachID(files []planned) error {
 	}
 	beside := map[Owner]map[string]bool{}
 	for _, c := range came {
+		if c.instead {
+			if (c.twice || !slices.Contains(had[c.id], c.owner)) && !s.oldCopyOf(c.owner, c.id) {
+				return ErrIDTaken // not the owner's own older copy
+			}
+			continue
+		}
 		if !slices.ContainsFunc(had[c.id], func(o Owner) bool { return o != c.owner }) {
 			continue // no other owner's: made here, or moved between the owner's own files
 		}
@@ -47,17 +54,21 @@ func (s *Store) oneOfEachID(files []planned) error {
 }
 
 // arrival: a task a planned file is to hold and doesn't now; twice: its
-// owner is to have two of its id.
+// owner is to have two of its id; instead: it takes the place of the one
+// of its id there (planned's replaced).
 type arrival struct {
-	id    string
-	owner Owner
-	twice bool
+	id             string
+	owner          Owner
+	twice, instead bool
 }
 
 // cameIn: the arrivals of files.
 func (s *Store) cameIn(files []planned) ([]arrival, error) {
 	var came []arrival
 	for _, f := range files {
+		for _, id := range f.replaced {
+			came = append(came, arrival{id: id, owner: f.owner, instead: true})
+		}
 		if s.holds(f.path, f.tasks) {
 			continue
 		}
@@ -108,7 +119,8 @@ func (s *Store) seenIn(path string) ([]*Task, error) {
 	return seen, nil
 }
 
-// idOwners: by id, the owners whose files among files hold it now (seenIn).
+// idOwners: by id, the owners whose files among files hold it now (seenIn),
+// but for the tasks replaced there.
 func (s *Store) idOwners(files []planned) (map[string][]Owner, error) {
 	had := map[string][]Owner{}
 	for _, f := range files {
@@ -117,7 +129,7 @@ func (s *Store) idOwners(files []planned) (map[string][]Owner, error) {
 			return nil, err
 		}
 		for _, t := range seen {
-			if !slices.Contains(had[t.ID], f.owner) {
+			if !slices.Contains(f.replaced, t.ID) && !slices.Contains(had[t.ID], f.owner) {
 				had[t.ID] = append(had[t.ID], f.owner)
 			}
 		}
