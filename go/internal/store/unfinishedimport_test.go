@@ -54,7 +54,7 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			// A raw store: a folder before its start, which an import didn't finish in.
-			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +94,7 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 // is refused with the reason, never taken as whole.
 func TestAnUnfinishedImportThatCantBeLookedForRefuses(t *testing.T) {
 	// A raw store: a folder before its start, which an import didn't finish in.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

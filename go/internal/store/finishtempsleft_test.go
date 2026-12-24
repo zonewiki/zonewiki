@@ -142,8 +142,8 @@ func TestFinishTempsSaysWhatAnOlderZonewikiLeft(t *testing.T) {
 	}
 }
 
-// A folder in .zone/tmp that only begins like a temp folder of a first
-// write or an adopt (someone's own) is left with what it holds; one named
+// A folder in .zone/tmp that only begins like a temp folder of a store
+// being made or an adopt (someone's own) is left with what it holds; one named
 // as Zonewiki names them goes, or as 0.9.0 named a store's.
 func TestFinishTempsLeavesOtherNames(t *testing.T) {
 	st := finishTempsStore(t, true)

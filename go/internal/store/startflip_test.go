@@ -141,7 +141,7 @@ func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
 		if log := start(st); strings.Contains(log, "found a git repository") {
 			t.Errorf("%s: the start that made main/ says it found it:\n%s", name, log)
 		}
-		next, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})
+		next, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {}, func() {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
 func startFolderStore(t *testing.T, format string, entries ...string) (*Store, error) {
 	t.Helper()
 	// A raw store: a folder before its start, which the test takes.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

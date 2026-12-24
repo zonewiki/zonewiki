@@ -165,7 +165,7 @@ func TestFinishAdoptsNeverStopsTheStart(t *testing.T) {
 
 // FinishAdopts, which the command calls beside a running server, leaves
 // the server's maker, listed or not.
-func TestFinishAdoptsLeavesFirstWrites(t *testing.T) {
+func TestFinishAdoptsLeavesStoresBeingMade(t *testing.T) {
 	st := finishTempsStore(t, true)
 	write := finishTempsCut(t, st, "plans", stepListStore)
 	finishAdoptsStage(t, st, "~/alice/journal", true)

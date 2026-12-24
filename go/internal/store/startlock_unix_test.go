@@ -20,7 +20,7 @@ import (
 // unsupported (ENOTSUP, ENOSYS), the start goes on without it, logged.
 func TestStartLockErrorRefuses(t *testing.T) {
 	// A raw store: the start's lock, taken before the folder is.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestStartLockErrorRefuses(t *testing.T) {
 // start writes the format file: what it holds can't be seen.
 func TestStartRefusesUnlistableNewWiki(t *testing.T) {
 	// A raw store: a new wiki's folder, before its first start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -118,11 +118,30 @@ func (u unread) failures(s *Settings) map[storage.StoreKey]error {
 	return out
 }
 
-// closedErr: why the store key is closed; nil for any other.
+// awayErr: why a store isn't there to write to now, storage.ErrStoreAway to
+// errors.Is, in its own words, which are the log's: a writer is told by
+// awayRefused.
+type awayErr struct{ error }
+
+// away: why as an awayErr; nil for nil.
+func away(why error) error {
+	if why == nil {
+		return nil
+	}
+	return awayErr{why}
+}
+
+// Is: storage.ErrStoreAway.
+func (awayErr) Is(target error) bool { return target == storage.ErrStoreAway }
+
+// Unwrap: the why itself.
+func (e awayErr) Unwrap() error { return e.error }
+
+// closedErr: why the store key is closed (away); nil for any other.
 func (st *Store) closedErr(key storage.StoreKey) error {
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	return st.repos.closed[key]
+	return away(st.repos.closed[key])
 }
 
 // absentErr: why the store key, no key of the table, isn't simply not there
@@ -141,7 +160,7 @@ func (st *Store) absentErr(key storage.StoreKey) error {
 	case refused != nil:
 		return refused
 	case why != nil:
-		return why
+		return away(why)
 	case !found || has:
 		return nil
 	}

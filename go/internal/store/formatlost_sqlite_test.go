@@ -36,7 +36,7 @@ func TestFormatRefusalOnAnotherStoreSaysTheSame(t *testing.T) {
 	for format, says := range map[string]string{"3\n": "run Zonewiki 0.9's zonewiki format", "2\n": runsOn08} {
 		dir := formatRefusalWiki(t, format, "", false)
 		// Never started: the subject is the folder before its start.
-		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 		if err != nil {
 			t.Fatal(err)
 		}

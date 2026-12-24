@@ -76,7 +76,7 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 				tk.NoteTaskCommit(c.Changed, c.Sha)
 			}
 		},
-		func(old, s *people.Settings) { tk.EndGoneUsersGrants(old, s) })
+		func(old, s *people.Settings) { tk.EndGoneUsersGrants(old, s) }, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

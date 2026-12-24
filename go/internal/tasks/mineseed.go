@@ -31,8 +31,8 @@ const mineSeedView = "Today"
 // mineSeedTabs and mine's view mineSeedView, their registry alone in a
 // quiet commit by Zonewiki. The key is the mark, not the file: a set
 // saved (Open alone too, SetTabs) stays as it is. A registry that can't
-// be read is left as it is, logged, and asked again at the next reload or
-// start; one written and not committed is logged as such (its key is
+// be read is left as it is, logged, and asked again at the next reload, home
+// made (HomesMade) or start; one written and not committed is logged as such (its key is
 // there: the next commit of the file takes it). Under the task files'
 // lock alone, never the pages': whose change of the settings brings it here
 // may hold that (removing a user).

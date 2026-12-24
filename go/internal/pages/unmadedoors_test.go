@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/shared"
@@ -104,13 +105,13 @@ func TestUnmadeDoorsUploadIsRefused(t *testing.T) {
 		t.Fatalf("SeeUpload into %s: %v, there %v", f, err, there)
 	}
 	ph := sharedtest.HoldPages(t, pg)
-	if err := unmadeDoorsUpload(ph, pg, f, "a.txt", "hello\n", seen); err == nil || !strings.Contains(err.Error(), "isn't made yet") {
-		t.Errorf("alice's upload into %s: %v, want why it isn't made", f, err)
+	if err := unmadeDoorsUpload(ph, pg, f, "a.txt", "hello\n", seen); !errors.Is(err, storage.ErrStoreAway) || err.Error() != pagefiles.StoreAway(storage.ErrStoreAway).Error() {
+		t.Errorf("alice's upload into %s: %v, want that nothing can be written there now", f, err)
 	}
 	var said []string
 	for _, at := range []string{f, probetest.Spaces.Absent} {
 		err := pg.StoreUpload(ph, probetest.Bob, access.SpacePlace(at), "a.txt", bytes.NewReader([]byte("bob\n")), "", seen)
-		if err == nil || strings.Contains(err.Error(), "made yet") {
+		if err == nil || errors.Is(err, storage.ErrStoreAway) {
 			t.Fatalf("bob's upload into %s: %v", at, err)
 		}
 		said = append(said, probetest.Swap(err.Error()))

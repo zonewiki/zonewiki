@@ -108,7 +108,7 @@ func TestClonesStoreTable(t *testing.T) {
 		{"a key in another case", alice, "Dev", cloneNo},
 		{"an escaped slash", alice, "dev%2Fx", cloneNo},
 		{"a .git suffix", alice, "dev.git", cloneNo},
-		{"a made space before its first write", alice, "ops", cloneNo},
+		{"a made space whose store isn't made", alice, "ops", cloneNo},
 		{"the wiki's folder", alice, "", cloneNo},
 		{"a path into a store", alice, "dev/x", cloneNo},
 		{"the old layout's folder of a space", alice, "spaces/dev", cloneNo},

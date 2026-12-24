@@ -288,3 +288,96 @@ func TestAUserAddedBesideAnothersRoundHasTheirTabs(t *testing.T) {
 		t.Error("vera has no tabs")
 	}
 }
+
+// Whoever's round makes a home, its user has their tabs: a user's change in
+// effect whose round hasn't begun, while a round for a space added by hand
+// takes on the user's home too, and gives no tabs for its own change.
+func TestAHomeMadeByASpacesRoundHasItsTabs(t *testing.T) {
+	wk := storesMadeWiki(t)
+	held, free := make(chan bool, 10), make(chan bool)
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == "make-store" {
+			held <- true
+			<-free
+		}
+		return nil
+	}
+	defer func() { wk.Steps = nil }()
+	rest := storesMadeTaken(t, wk, "vera")
+	storesMadePut(t, wk, "byhand")
+	other := make(chan bool)
+	go func() { defer close(other); wk.TakeSpacesNow() }()
+	<-held
+	<-held
+	rest() // passes over vera's home: the other round's
+	if storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has tabs before her home is made")
+	}
+	close(free)
+	<-other
+	storesMadeThere(t, wk, "~/vera/home", "byhand")
+	if !storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has no tabs")
+	}
+}
+
+// storesMadeTaken: the editor name added to the settings file by hand and
+// taken up by a request's look, its rest handed back, not yet run.
+func storesMadeTaken(t *testing.T, wk *spacesTestWiki, name string) (rest func()) {
+	t.Helper()
+	f, err := people.ReadConfigFile(wk.ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	storesMadeUser(f, name, "role", "editor")
+	if err := os.WriteFile(wk.ConfigPath(), []byte(f.Text()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadMu.Lock()
+	defer wk.ReloadMu.Unlock()
+	wk.LastLook = time.Time{}
+	if rest, err = wk.lookAtSettings(); err != nil || wk.Settings().Users[name] == nil {
+		t.Fatalf("%s isn't in effect: %v", name, err)
+	}
+	return rest
+}
+
+// So too where the home fails in the change's own round and is made by its
+// second try (makeHomesOfNew), after the tabs were refused.
+func TestAHomeMadeByTheSecondTryHasItsTabs(t *testing.T) {
+	wk := storesMadeWiki(t)
+	var first atomic.Bool
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == "make-store" && first.CompareAndSwap(false, true) {
+			return os.ErrPermission
+		}
+		return nil
+	}
+	defer func() { wk.Steps = nil }()
+	if err := storesMadeAdd(wk, "vera"); err != nil {
+		t.Fatal(err)
+	}
+	storesMadeThere(t, wk, "~/vera/home")
+	if !first.Load() || !storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has no tabs")
+	}
+}
+
+// So too where a deletion for good makes the home, under the page lock its
+// caller holds: the user came into effect while it ran, their own change's
+// round not begun.
+func TestAHomeMadeByADeletionHasItsTabs(t *testing.T) {
+	wk := storesMadeWiki(t)
+	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "shed", "The shed", nil); err != nil {
+		t.Fatal(err)
+	}
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\nended = yes\n")
+	storesMadeTaken(t, wk, "vera") // its rest never run, as if its request hung
+	if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err != nil {
+		t.Fatal(err)
+	}
+	storesMadeThere(t, wk, "~/vera/home")
+	if !storesMadeTabs(t, wk, "vera") {
+		t.Error("vera has no tabs")
+	}
+}

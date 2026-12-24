@@ -102,7 +102,7 @@ func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
 			return s, err
 		}})
 	// A raw store: a folder before its first start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

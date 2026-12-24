@@ -77,6 +77,9 @@ var (
 	// lies in is a space's being deleted for good: doing it again never
 	// helps.
 	ErrSpaceErasing = errors.New("a space it writes in is being deleted for good")
+	// ErrStoreAway: a write refused, nothing written, as a store it lies in
+	// can't be written to now: its space has none yet, or it is closed.
+	ErrStoreAway = errors.New("a store it writes in isn't there to write to now")
 	// ErrSequenceLeft: the same refusal where it takes away or moves an
 	// old copy an earlier change left (refused as changed, or a write
 	// beside it failed): the page would be in two places. Always as a

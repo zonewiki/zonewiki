@@ -924,7 +924,8 @@ def test_rename_list_keeps_text_not_yet_in_git(client, shop):
 def test_a_corrupt_tasks_file_stops_a_list_rename_with_nothing_written(client, shop):
     (shop / layout.closed_file()).write_text("{not json")
     before = (shop / "main/lists.md").read_text(), (shop / layout.lists_file()).read_text()
-    assert client.post("/tasks/rename-list", data={"list": "shop", "new_name": "food"}, headers=HOST).status_code == 500
+    r = client.post("/tasks/rename-list", data={"list": "shop", "new_name": "food"}, headers=HOST)
+    assert r.status_code == 503 and "temporarily unavailable" in r.get_data(as_text=True)   # as the task API says it
     assert ((shop / "main/lists.md").read_text(), (shop / layout.lists_file()).read_text()) == before
 
 

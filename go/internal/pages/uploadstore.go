@@ -148,12 +148,16 @@ func UploadedMeanwhile(err error) bool {
 // uploadRefusal: the refusal of an upload to filename (at rel) for err,
 // the store's answer at its name: a name no upload can have as such, else
 // (a link, a folder, what can't be looked at) logged and said as one that
-// can't be written now, never as a bad name.
+// can't be written now, never as a bad name; a closed store in the words
+// every write there gets (pagefiles.StoreAway).
 func uploadRefusal(rel, filename string, err error) error {
 	if errors.Is(err, shared.ErrNoUpload) {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	oplog.Logf("an upload to %s can't be written: %v", rel, err)
+	if errors.Is(err, storage.ErrStoreAway) {
+		return pagefiles.StoreAway(err)
+	}
 	return refusal.Refuse(msgUploadUnwritable, filename)
 }
 

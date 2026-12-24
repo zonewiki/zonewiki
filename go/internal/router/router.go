@@ -611,7 +611,8 @@ func (r *Router) Version(text string) (storage.VersionAt, storage.History, bool)
 // its Expects', its Also); storage.ErrAcrossStores where they lie in two,
 // naming both and a rel of each; storage.ErrBadName for a rel in no
 // store, or a landing that names none; Absent's why for a store that isn't
-// simply not there. It writes nothing.
+// simply not there, the list read again once that is told, as storeOf's: a
+// store made meanwhile is no "none". It writes nothing.
 func (r *Router) For(l storage.Landing) (Key, error) {
 	var rels []string
 	for _, w := range l.Writes {
@@ -635,10 +636,16 @@ func (r *Router) For(l storage.Landing) (Key, error) {
 	var keyRel string
 	for _, rel := range rels {
 		l, ok := r.keyOf(ls, rel)
+		if !ok {
+			why := cmp.Or(r.absentErr(context.Background(), rel), storage.ErrBadName)
+			if l, ok, err = r.keyNow(rel); err != nil {
+				return "", err
+			} else if !ok {
+				return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, why)
+			}
+		}
 		k := l.Key
 		switch {
-		case !ok:
-			return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, cmp.Or(r.absentErr(context.Background(), rel), storage.ErrBadName))
 		case keyRel == "":
 			key, keyRel = k, rel
 		case k != key:

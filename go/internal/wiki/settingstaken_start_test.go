@@ -11,13 +11,13 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-// A wiki NewWiki makes has its hook SettingsTaken: the call isn't
-// nil-guarded (tookRest), so a wiki without it would panic at the
-// first change of the settings rather than keep a gone user's connections
-// or a former admin's links.
+// A wiki NewWiki makes has its hooks SettingsTaken and HomesMade: the calls
+// aren't nil-guarded (tookRest, MakeStores), so a wiki without them would
+// panic at the first change of the settings rather than keep a gone user's
+// connections or a former admin's links.
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
-	if NewWiki().Store.SettingsTaken == nil {
-		t.Fatal("NewWiki left SettingsTaken nil")
+	if st := NewWiki().Store; st.SettingsTaken == nil || st.HomesMade == nil {
+		t.Fatal("NewWiki left a hook of the store nil")
 	}
 }
 

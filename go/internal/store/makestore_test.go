@@ -710,3 +710,77 @@ func TestAStoreLostIsNotMadeAnewByTheMaker(t *testing.T) {
 		t.Errorf("plans has a repository again (%v)", err)
 	}
 }
+
+// HomesMade is called once after a round, or a single making, that brought a
+// user's home, and for no other: not at the start, which does what follows
+// itself, for a space, for a home that is there, nor by a command. None of
+// the maker's locks is held then: another round takes on the same homes.
+func TestHomesMadeFollowsAMadeHome(t *testing.T) {
+	st := makerStore(t)
+	called := 0
+	st.HomesMade = func() {
+		called++
+		for name, mu := range map[string]*sync.Mutex{"scanMu": &st.scanMu, "placing": &st.placing, "ReloadMu": &st.ReloadMu, "CommitMu": &st.CommitMu, "making": &st.repoOf("~/carol/home").making} {
+			if !mu.TryLock() {
+				t.Errorf("%s is held", name)
+				continue
+			}
+			mu.Unlock()
+		}
+		st.round.Lock()
+		defer st.round.Unlock()
+		if len(st.round.keys) > 0 {
+			t.Errorf("the round still notes %v", st.round.keys)
+		}
+	}
+	says := func(what string, want int, do func()) {
+		t.Helper()
+		called = 0
+		if do(); called != want {
+			t.Errorf("%s: called %d times, want %d", what, called, want)
+		}
+	}
+	gone := func(keys ...string) {
+		t.Helper()
+		for _, key := range keys {
+			if err := os.RemoveAll(keyDir(st.Cfg.Data, storage.StoreKey(key))); err != nil {
+				t.Fatal(err)
+			}
+			makerUnlisted(t, st, key)
+		}
+		if _, err := st.scanStores(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says("a command", 0, func() { st.MakeStores(); st.MakeStore("~/carol/home") })
+	says("the start", 0, st.KeepStoresMade)
+	says("nothing to make", 0, func() { st.MakeStores(); st.MakeStore("~/carol/home") })
+	gone("plans", "~/alice/journal")
+	says("a space and a private one", 0, func() { st.MakeStore("plans"); st.MakeStores() })
+	gone("~/alice/home", "~/carol/home", "plans")
+	says("a round of two homes", 1, st.MakeStores)
+	gone("~/carol/home")
+	says("a home alone", 1, func() { st.MakeStore("~/carol/home") })
+	gone("~/carol/home")
+	st.Steps = func(at Step, _ Landing) error {
+		if at == stepMakeStore {
+			return errors.New("full")
+		}
+		return nil
+	}
+	says("a home that can't be made", 0, func() { finishStderr(t, func() { st.MakeStores(); st.MakeStore("~/carol/home") }) })
+}
+
+// makerUnlisted: key's line off the list of the repositories made.
+func makerUnlisted(t *testing.T, st *Store, key string) {
+	t.Helper()
+	list := st.StatePath(ReposListName)
+	b, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := slices.DeleteFunc(strings.SplitAfter(string(b), "\n"), func(l string) bool { return strings.HasPrefix(l, key+"\t") })
+	if err := os.WriteFile(list, []byte(strings.Join(lines, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

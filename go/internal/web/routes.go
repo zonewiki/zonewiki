@@ -255,7 +255,7 @@ func (sv *Server) apiNewNote(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		return
 	}
 	if err != nil {
-		serverError(w, r, err) // not a refusal: a write or its commit that failed
+		writeFailed(w, r, err) // not a refusal: a write or its commit that failed
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"slug": slug})

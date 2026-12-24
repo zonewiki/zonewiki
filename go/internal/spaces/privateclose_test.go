@@ -273,7 +273,7 @@ func TestTheStartWritesNothingIntoAClosedPrivateSpace(t *testing.T) {
 	if err := journalClosed(t, ph, wk); err != nil {
 		t.Fatal(err)
 	}
-	storetest.GitOn(t, wk.Store, "~/alice/home") // alice's personal space, its first write made
+	storetest.GitOn(t, wk.Store, "~/alice/home") // alice's personal space, its store made
 	hand := `[{"id":"j1","title":"milk","list":"errands"}]`
 	own := filepath.Join(wk.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
 	for _, f := range []string{filepath.Join(dir, "tasks.json"), own} {

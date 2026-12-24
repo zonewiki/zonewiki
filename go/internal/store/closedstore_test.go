@@ -166,15 +166,15 @@ func TestAStoreThatCantBeToldIsClosed(t *testing.T) {
 				}
 			}
 			for _, rel := range []string{"plans/p.md", "plans/new.md"} {
-				if _, err := firstWriteLand(t, st, rel, "# Ours\n"); err == nil || errors.Is(err, storage.ErrBadName) {
-					t.Errorf("a write to %s: %v, want why it is closed", rel, err)
+				if _, err := firstWriteLand(t, st, rel, "# Ours\n"); !errors.Is(err, storage.ErrStoreAway) || strings.Contains(err.Error(), "plans") {
+					t.Errorf("a write to %s: %v, want it refused in plain words", rel, err)
 				}
 			}
 			if _, err := st.storeFor(storage.Landing{Also: []string{"plans/p.md"}}); err == nil || !strings.Contains(err.Error(), why.Error()) {
 				t.Errorf("a landing's store: %v, want %v", err, why)
 			}
-			if err := st.SequenceHistoryRefused("plans"); err == nil {
-				t.Error("a sequence there isn't refused")
+			if err := st.SequenceHistoryRefused("plans"); !errors.Is(err, storage.ErrStoreAway) || strings.Contains(err.Error(), "plans") {
+				t.Errorf("a sequence there: %v, want it refused in plain words", err)
 			}
 			if _, err := st.CloneRefs(t.Context(), "plans", io.Discard); !errors.Is(err, ErrCloneRefused) {
 				t.Errorf("a clone: %v, want ErrCloneRefused", err)

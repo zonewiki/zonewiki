@@ -537,7 +537,8 @@ func (st *Store) cutSequence(l Landing) ([]seqPart, error) {
 
 // keyOf: the store rel lies in (storeFor of rel alone).
 func (st *Store) keyOf(rel string) (storage.StoreKey, error) {
-	return st.storeFor(storage.Landing{Also: []string{rel}})
+	key, err := st.storeFor(storage.Landing{Also: []string{rel}})
+	return key, awayRefused(err)
 }
 
 // writeKeys: the store of each of ws; refused, the wiki's refusal

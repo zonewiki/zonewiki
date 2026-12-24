@@ -37,7 +37,8 @@ export async function uploadFile(file, { page = '', task = '', newTask = false, 
     } catch (_) {
       return null;
     }
-    if (res.status === 409) {
+    const plain = res.headers.get('Content-Type')?.startsWith('text/plain');
+    if (res.status === 409 && !plain) {
       let existing = name;
       try { existing = JSON.parse(said).filename || name; } catch (_) { /* the name sent */ }
       if (!clash(existing)) return null;
@@ -47,9 +48,10 @@ export async function uploadFile(file, { page = '', task = '', newTask = false, 
       rename = true;
       continue;
     }
-    // Not allowed (403), no such task or place (404), too large (413) or the
-    // wiki full (507): the server says why, in plain text.
-    if ([403, 404, 413, 507].includes(res.status) && res.headers.get('Content-Type')?.startsWith('text/plain')) alert(said);
+    // Not allowed (403), no such task or place (404), nothing written there
+    // for now (409, not the question above), too large (413) or the wiki full
+    // (507): the server says why, in plain text.
+    if ([403, 404, 409, 413, 507].includes(res.status) && plain) alert(said);
     let url = '';
     try { if (res.ok) url = JSON.parse(said).url || ''; } catch (_) { /* no link */ }
     return url ? { url, name, image } : null;

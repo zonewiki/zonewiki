@@ -355,16 +355,16 @@ func (st *Store) StoreFolders() ([]string, error) {
 	return folders, nil
 }
 
-// routerKeys: the wiki's stores now (storeKeys), fixed, for a router
-// that lives for one question over the stores of this moment (storeFor,
-// contentSize's own); the table's error where it refuses, so no router
-// is built then.
-func (st *Store) routerKeys() (router.Stores, error) {
+// routerKeys: the wiki's stores as they are now (storeKeys; the closed
+// ones, which listedStores has, not among them), as a router that lives for
+// one question asks them (router.Stores: storeFor, contentSize's own); the
+// table's error where it refuses, which then fails the question.
+func (st *Store) routerKeys() ([]router.Listed, error) {
 	keys, err := st.storeKeys()
 	if err != nil {
 		return nil, err
 	}
-	return router.Fixed(keys...), nil
+	return router.Fixed(keys...)()
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

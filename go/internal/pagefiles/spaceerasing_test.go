@@ -39,3 +39,18 @@ func TestSequenceUnreadIsAConflictInPlainWords(t *testing.T) {
 		}
 	}
 }
+
+// A write in a space whose store isn't there to write to is a conflict in
+// plain words, the store and why only in its cause; any other error is as it
+// was.
+func TestStoreAwayIsAConflictInPlainWords(t *testing.T) {
+	err := StoreAway(fmt.Errorf("%w: the store %q isn't made yet", storage.ErrStoreAway, "dev"))
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !errors.Is(err, storage.ErrStoreAway) || err.Error() != string(msgStoreAway) {
+		t.Errorf("answers %v", err)
+	}
+	for _, other := range []error{nil, storage.ErrSpaceErasing, storage.ErrBadName} {
+		if got := StoreAway(other); got != other {
+			t.Errorf("%v became %v", other, got)
+		}
+	}
+}

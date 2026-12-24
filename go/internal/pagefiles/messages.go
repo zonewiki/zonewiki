@@ -21,6 +21,10 @@ const msgAcrossStores said.Message = "This change reaches two spaces, which are 
 // (storage.ErrSpaceErasing, SpaceErasing): nothing was written.
 const msgSpaceErasing said.Message = "A space this change writes in is being deleted for good: nothing was written."
 
+// msgStoreAway: a change in a space whose store isn't made yet or is
+// closed (storage.ErrStoreAway, StoreAway): nothing was written.
+const msgStoreAway said.Message = "Nothing was written: a space this change writes in can't be written to right now. Ask whoever runs this wiki to look at Zonewiki's log, which says why."
+
 // msgSequenceUnread: any change while the record of an unfinished one
 // can't be read (storage.ErrSequenceUnread, SequenceUnread): nothing was
 // written, and no start finishes it.

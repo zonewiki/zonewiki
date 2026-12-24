@@ -85,7 +85,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 		}
 	}
 	// A raw store: the folder's check, on a folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 		t.Skip("no git")
 	}
 	// A raw store: the folder's check, on a folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

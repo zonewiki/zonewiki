@@ -70,7 +70,7 @@ func TestLandWritesRefusesOtherStoresNameInTests(t *testing.T) {
 // landReplacedSubject: the message of main's last commit after st lands
 // landHideStore: a wiki of several stores as production's (firstWriteStore:
 // dev, plans and alice's journal listed, the users alice and carol), plans
-// made by a first write; dev and the journal listed, not made.
+// made; dev and the journal listed, not made.
 func landHideStore(t *testing.T) *Store {
 	t.Helper()
 	st := firstWriteStore(t, true)

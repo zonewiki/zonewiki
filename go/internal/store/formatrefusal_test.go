@@ -232,7 +232,7 @@ func TestFormatRefusalOneCheck(t *testing.T) {
 			dir := formatRefusalWiki(t, c.format, c.journal, c.key)
 			want := FormatRefusalIn(dir)
 			// Never started: the subject is the folder before its start.
-			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -281,7 +281,7 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 		t.Fatalf("FormatRefusalIn = %v, want %q", err, want)
 	}
 	// Never started: the subject is the folder before its start.
-	st, newErr := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, newErr := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if newErr != nil {
 		t.Fatal(newErr)
 	}
@@ -392,7 +392,7 @@ func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Never started: the subject is the folder before its start.
-		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -429,7 +429,7 @@ func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Never started: the subject is the folder before its start.
-		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -474,7 +474,7 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 		t.Skip("a folder without permissions can still be looked into (root)")
 	}
 	// Never started: the subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestFormatRefusalInLostFormatFile(t *testing.T) {
 		t.Fatalf("FormatRefusalIn = %v, want %v", err, want)
 	}
 	// Never started: the subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +541,7 @@ func TestNewWikiErrorFormatStageFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Never started: the subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,7 +67,7 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 	var pg *Pages
 	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
-		func(old, s *people.Settings) { pg.EndGoneUsersGrants(old, s) })
+		func(old, s *people.Settings) { pg.EndGoneUsersGrants(old, s) }, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

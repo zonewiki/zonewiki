@@ -187,9 +187,14 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
-	wk.Tasks.SeedMineTabs() // a user added has My tasks' tabs before their first visit (mineseed.go)
+	wk.Tasks.SeedMineTabs() // a user enabled, or made an editor, whose home is there already (homesMade: a new one's)
 	wk.News.KickDigests()
 }
+
+// homesMade: what follows a user's home made while the wiki is served
+// (HomesMade, from the store's maker), whichever request's round made it:
+// its user has My tasks' tabs before their first visit (SeedMineTabs).
+func (wk *Wiki) homesMade() { wk.Tasks.SeedMineTabs() }
 
 // committed: what a commit git made does beyond git (Committed, from
 // the store's Land, under CommitMu): the mark of the task files follows it

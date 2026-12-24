@@ -276,7 +276,7 @@ func TestRouterWalkGoesOnWhenAStoreIsAdded(t *testing.T) {
 }
 
 // A store made while Absent is asked of it answers a read and a page's path
-// itself, whatever Absent said.
+// itself, and is a landing's store, whatever Absent said.
 func TestRouterStoreMadeWhileAbsentIsAsked(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -293,6 +293,9 @@ func TestRouterStoreMadeWhileAbsentIsAsked(t *testing.T) {
 		}
 		if p, err := made().PagePath(ctx, "ops/p"); err != nil || filepath.ToSlash(p) != "made/p" {
 			t.Errorf("PagePath, Absent saying %s: %q, %v; want the made store's", what, p, err)
+		}
+		if key, err := made().For(storage.Landing{Also: []string{"ops/p.md"}}); err != nil || key != "ops" {
+			t.Errorf("For, Absent saying %s: %q, %v; want the made store", what, key, err)
 		}
 	}
 }

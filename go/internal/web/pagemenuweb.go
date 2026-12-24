@@ -180,10 +180,10 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // alone knows (the names can't tell them again: renameAsk, folderMoveAsk,
 // listAsk), by the code the door sends back to the dialog (refused=): a
 // fixed list, said in fixed words, so a link puts no words of its own in a
-// dialog. "erasing" and "unread" are the store's own, said as it says them
+// dialog. "erasing", "unread" and "away" are the store's own, said as it says them
 // (landingRefusedSaid), which names no space.
 var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole,
-	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread,
+	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread, "away": storage.ErrStoreAway,
 	"listschanged": tasks.ErrListsChanged, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
 
 // listGoneCode: the code of ErrListGone, said on the view of a list that
@@ -214,7 +214,7 @@ func landingRefusedArg(err error) string {
 // was sent back with; "" for a code not on the list, or none.
 func landingRefusedSaid(code string) string {
 	if refused, ok := landingRefusals[code]; ok {
-		return pagefiles.SequenceUnread(pagefiles.SpaceErasing(refused)).Error()
+		return pagefiles.StoreAway(pagefiles.SequenceUnread(pagefiles.SpaceErasing(refused))).Error()
 	}
 	return ""
 }

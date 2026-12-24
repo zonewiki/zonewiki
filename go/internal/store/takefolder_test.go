@@ -309,7 +309,7 @@ func TestTakeFolderOfAnImportPassesAnOlderFormat(t *testing.T) {
 // A store that took no folder yet answers with an error, never an empty
 // list of stores.
 func TestNewStoresTableRefuses(t *testing.T) {
-	st := New(func(Commit) {}, func(old, s *Settings) {})
+	st := New(func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if keys, err := st.storeKeys(); !errors.Is(err, errNotTaken) || keys != nil {
 		t.Errorf("keys %q, %v; want errNotTaken", keys, err)
 	}

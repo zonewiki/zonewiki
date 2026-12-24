@@ -52,8 +52,7 @@ func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 
 // spacesByHandRepo: where git keeps the wiki and the folder of the store
 // rel is in isn't there yet, that store made a listed repository first
-// (storetest.GitOn's also key), as its first write through Zonewiki makes
-// it: a hand writes into a store Zonewiki made. A folder already there is
+// (storetest.GitOn's also key), as the server's maker makes it: a hand writes into a store Zonewiki made. A folder already there is
 // left as the test made it (one with no repository is the test's case).
 func spacesByHandRepo(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()

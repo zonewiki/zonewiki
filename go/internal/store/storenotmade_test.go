@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -38,6 +39,48 @@ func notMadeNothing(t *testing.T, st *Store, what, head string) {
 	firstWriteTmpEmpty(t, st)
 }
 
+// notMadeSaid: err is ErrNotMade, said as pagefiles.StoreAway says it, which
+// names no store.
+func notMadeSaid(err error) bool {
+	return errors.Is(err, router.ErrNotMade) && !errors.Is(err, storage.ErrBadName) && err.Error() == pagefiles.StoreAway(storage.ErrStoreAway).Error()
+}
+
+// A store that comes into the table while a landing, or a move's check, looks
+// for it is never called none of the wiki's: it is there, or not made yet.
+func TestAStoreMadeBetweenTheLooksIsNoNone(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if err := st.makeStore("plans"); err != nil {
+		t.Fatal(err)
+	}
+	with := st.repos.keys
+	without := slices.DeleteFunc(slices.Clone(with), func(k storage.StoreKey) bool { return k == "plans" })
+	put := func(keys []storage.StoreKey) {
+		st.repos.Lock()
+		defer st.repos.Unlock()
+		st.putKeysLocked(slices.Clone(keys))
+	}
+	for what, ask := range map[string]func() error{
+		"a landing":      func() error { _, err := st.storeFor(storage.Landing{Also: []string{"plans/p.md"}}); return err },
+		"a move's check": func() error { return st.SequenceHistoryRefused("plans") },
+	} {
+		none, last := 0, error(nil)
+		for range 5000 {
+			put(without)
+			made := make(chan bool)
+			go func() { put(with); close(made) }()
+			for err := ask(); err != nil; err = ask() { // asked over and over while it comes
+				if !errors.Is(err, router.ErrNotMade) {
+					none, last = none+1, err
+				}
+			}
+			<-made
+		}
+		if none > 0 {
+			t.Errorf("%s: %d of 5000 times none of the wiki's: %v", what, none, last)
+		}
+	}
+}
+
 // No landing and no sequence makes a store: into a listed one that isn't
 // made yet, a made space's or a private one's, each is refused with why, of
 // writes, of files on disk, of both, a draft or one that only expects, and a
@@ -67,8 +110,8 @@ func TestNoWriteMakesAStore(t *testing.T) {
 			} {
 				l.User, l.Message, l.AsksNoRoom = "alice", "Write", true
 				what += " in " + key
-				if _, err := st.LandWrites(t.Context(), l); !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrBadName) {
-					t.Errorf("%s: %v, want ErrNotMade", what, err)
+				if _, err := st.LandWrites(t.Context(), l); !notMadeSaid(err) {
+					t.Errorf("%s: %v, want ErrNotMade in plain words", what, err)
 				}
 				notMadeNothing(t, st, what, head)
 			}
@@ -81,8 +124,8 @@ func TestNoWriteMakesAStore(t *testing.T) {
 			} {
 				for _, kind := range []string{SequenceMove, SequenceTasks} {
 					_, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Both", AsksNoRoom: true, Writes: ws}, sequenceSays(kind))
-					if !errors.Is(err, router.ErrNotMade) || errors.Is(err, storage.ErrBadName) {
-						t.Errorf("a sequence, %s %s: %v, want ErrNotMade", what, key, err)
+					if !notMadeSaid(err) {
+						t.Errorf("a sequence, %s %s: %v, want ErrNotMade in plain words", what, key, err)
 					}
 					notMadeNothing(t, st, "a sequence, "+what+" "+key, head)
 				}

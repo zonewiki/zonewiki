@@ -107,11 +107,8 @@ func (st *Store) storesSize(ctx context.Context) (int64, error) {
 	if r != nil {
 		return r.Size(ctx)
 	}
-	keys, err := st.routerKeys()
-	if err != nil { // not a size of 0: no stores read as nothing kept
-		return 0, err
-	}
-	r = router.New(st.StoreOf, keys, st.openBare, readRules).WithWay(st.storeWay)
+	// A table that refuses fails it: no stores read as nothing kept is no 0.
+	r = router.New(st.StoreOf, st.routerKeys, st.openBare, readRules).WithWay(st.storeWay)
 	defer closeRouter(r)
 	return r.Size(ctx)
 }

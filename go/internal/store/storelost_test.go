@@ -17,7 +17,7 @@ import (
 func storeLostRestart(t *testing.T, st *Store) *Store {
 	t.Helper()
 	// A raw store: not started, it takes st's folder as the next start does.
-	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +128,8 @@ func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 }
 
 // Somebody who removed a space's folder on purpose takes its line off the
-// list: the space is one never written in again, whose first write makes
-// its repository.
+// list: the space is one never written in again, whose repository the
+// server's maker makes anew.
 func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
 	st := firstWriteStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
@@ -228,7 +228,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 	_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# New\n")
 	storeWayRefused(t, "a write", err)
 	// A raw store: not started, it takes st's folder as the next start does.
-	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,6 +27,7 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -246,20 +247,16 @@ func asRead(files []partFile) []partFile {
 // written) where the store key keeps no history: the wiki keeps none,
 // or the start set up no repository for it (GitSetup never ran), as the store holds it, no disk read; one
 // (RefusedInvalid) in its own words where key is none of the wiki's
-// stores (storeKeys), and its error where it is closed or not made yet
-// (absentErr).
+// stores, and the plain refusal where it is closed or not made yet, both as
+// a landing there is told (keyOf).
 // A sequence needs it: its start tells what landed by the commits after
 // each store's head. Nil where it keeps one. Asked again by the checks of a
 // move across stores (pages' historyAcrossRefused), so its dialog says it.
 func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
-	keys, err := st.storeKeys()
-	if err != nil {
+	switch at, err := st.keyOf(path.Join(string(key), "index.md")); {
+	case err != nil && !errors.Is(err, storage.ErrBadName):
 		return err
-	}
-	if !slices.Contains(keys, key) {
-		if err := st.absentErr(key); err != nil {
-			return err
-		}
+	case err != nil || at != key:
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
 		return refusal.Refuse(MsgSequenceNoStore)
 	}

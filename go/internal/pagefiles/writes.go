@@ -203,7 +203,20 @@ func SequenceUnread(err error) error {
 	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSequenceUnread), err}
 }
 
-// storeRefusal: AcrossStores', SpaceErasing's and SequenceUnread's
+// StoreAway: err as the wiki refuses it where it is storage.ErrStoreAway
+// (a write in a space whose store isn't made yet or is closed: nothing
+// written): a conflict whose message says so, its cause still
+// storage.ErrStoreAway to errors.Is, the store and why not said (whoever
+// refuses logs them); any other err as it is. Said by the store's Land and
+// LandSequence, and by the checks of a move across stores.
+func StoreAway(err error) error {
+	if !errors.Is(err, storage.ErrStoreAway) {
+		return err
+	}
+	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgStoreAway), err}
+}
+
+// storeRefusal: AcrossStores', SpaceErasing's, StoreAway's and SequenceUnread's
 // refusal: its words, and
 // to errors.Is and errors.As both the refusal (refusal.RefusalOf finds
 // it) and the store's error, whose words (the stores' names) it doesn't

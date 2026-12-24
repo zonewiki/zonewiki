@@ -226,6 +226,9 @@ func (st *Store) coWriterLines(l Landing) ([]string, error) {
 	var names, lines []string
 	for _, rel := range rels {
 		draft, err := st.Draft(rel)
+		if errors.Is(err, storage.ErrStoreAway) { // closed: nothing can be written there either
+			return nil, awayRefused(err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("commit %q: who wrote %s's draft can't be read, so its co-writers can't be named: nothing written: %w", l.Message, rel, err)
 		}
@@ -336,12 +339,21 @@ func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 // errors.Is, nothing written); storage.ErrBadName for a rel in none, but
 // why where its store is closed or not made yet (absentErr).
 func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
-	keys, err := st.routerKeys()
-	if err != nil {
-		return "", err
-	}
-	key, err := router.New(st.StoreOf, keys, nil, storage.NameRules{}).WithAbsent(st.absentErr).For(l)
+	key, err := router.New(st.StoreOf, st.routerKeys, nil, storage.NameRules{}).WithAbsent(st.absentErr).For(l)
 	return key, pagefiles.AcrossStores(err)
+}
+
+// awayRefused: err, storeFor's or a draft's in a closed store, as its writer
+// is told it: a store not made yet, closed, or that can't be told is one
+// that can't be written to now (pagefiles.StoreAway: neither the store nor
+// why); the log says both. A change across stores, and a rel in none, as
+// they are.
+func awayRefused(err error) error {
+	if err == nil || errors.Is(err, storage.ErrAcrossStores) || errors.Is(err, storage.ErrBadName) {
+		return err
+	}
+	oplog.Logf("a write refused: %v", err)
+	return pagefiles.StoreAway(away(err))
 }
 
 // landingStore: the store a lands in (storeFor), l's message set as it
@@ -349,7 +361,7 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error) {
 	key, err := st.storeFor(a)
 	if err != nil {
-		return "", err
+		return "", awayRefused(err)
 	}
 	message, err := st.otherStoresNamed(l.Message, key, landedRels(a))
 	if err != nil {
