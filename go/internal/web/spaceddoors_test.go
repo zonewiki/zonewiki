@@ -224,9 +224,6 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /api/tasks/reorder": spacedDoorsJSON("/api/tasks/reorder", func(a spacedDoorsAim) string {
 		return `{"moves":[{"id":"` + spacedDoorsTask(a) + `","after":"","before":""}]}`
 	}),
-	"POST /api/tasks/restore": spacedDoorsJSON("/api/tasks/restore", func(a spacedDoorsAim) string {
-		return `{"tasks":[{"id":"` + spacedDoorsTask(a) + `","title":"Sneaked"}]}`
-	}),
 	"POST /api/tasks/import": spacedDoorsJSON("/api/tasks/import", func(a spacedDoorsAim) string {
 		return `{"file":{"tasks":[{"id":"` + spacedDoorsTask(a) + `","title":"Sneaked"}]},"list":"` + spacedDoorsList(a) + `"}`
 	}),

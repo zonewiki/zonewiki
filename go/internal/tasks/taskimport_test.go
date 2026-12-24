@@ -98,30 +98,32 @@ func TestANamelessImportHasNoInbox(t *testing.T) {
 	}
 }
 
-// A restore puts a task back only where its user may put one, asked
-// before its id: a viewer is refused the same whether a task of the id is
-// there or not, and nothing is written. Where the user may, a task whose
-// id is there already is skipped, and nothing is written either.
-func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
-	cn := importOpContent(t)
+// An import asks where a task would go before its id: frank, in no space,
+// is refused a task of garden in the same words whether garden has one of
+// the id or not. Where the importer may put it, one whose id is there is
+// skipped, and an import that adds nothing writes nothing.
+func TestAnImportAsksWhereBeforeWhichID(t *testing.T) {
+	cn := newGeneralContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	mustList(t, ph, cn, "alice", "shop", false)
-	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
-	snap := func(id string) []json.RawMessage {
-		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
+	file := func(id string) json.RawMessage {
+		return json.RawMessage(`[{"id": "` + id + `", "title": "Weed", "space": "garden"}]`)
 	}
-	sha := headSHA(t, cn, "main")
-	there, errThere := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(milk.ID))
-	fresh, errFresh := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(tasklogic.UUID4()))
-	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
-		t.Errorf("a viewer's restore: %v / %v", errThere, errFresh)
+	bob, frank := access.AsUser("bob"), access.AsUser("frank")
+	weed := tasklogic.UUID4()
+	if got, err := cn.ImportTasksOp(ph, bob, file(weed), "", "", "", ""); err != nil || !slices.Equal(got.IDs, []string{weed}) {
+		t.Fatalf("bob's task in garden: %+v, %v", got, err)
 	}
-	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap(milk.ID))
-	if err != nil || len(restored) != 0 {
-		t.Errorf("a restore of a task that is there: %v, %v", restored, err)
+	sha := headSHA(t, cn, "garden")
+	there, errThere := cn.ImportTasksOp(ph, frank, file(weed), "", "", "", "")
+	fresh, errFresh := cn.ImportTasksOp(ph, frank, file(tasklogic.UUID4()), "", "", "", "")
+	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there.IDs != nil || fresh.IDs != nil || there.Skipped != 0 {
+		t.Errorf("frank's import: %+v, %v / %+v, %v", there, errThere, fresh, errFresh)
 	}
-	if headSHA(t, cn, "main") != sha {
-		t.Error("a restore that put nothing back committed")
+	if got, err := cn.ImportTasksOp(ph, bob, file(weed), "", "", "", ""); err != nil || len(got.IDs) != 0 || got.Skipped != 1 {
+		t.Errorf("bob's import of a task that is there: %+v, %v", got, err)
+	}
+	if headSHA(t, cn, "garden") != sha {
+		t.Error("an import that added nothing committed")
 	}
 }
 
@@ -147,10 +149,10 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	}
 }
 
-// A restore or an import is refused while a task file of any owner can't
+// An import is refused while a task file of any owner can't
 // be read (here bob's, not JSON), never taken as no task there: whether an
 // id is free can't be told. Nothing is written.
-func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
+func TestAnImportRefusesAnUnreadTaskFile(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "bob", "His own", true) // bob's store made by its first write
@@ -158,44 +160,27 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	sha := headSHA(t, cn, "~/alice/home")
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
-	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
-		t.Errorf("the restore: %v, %v", restored, err)
-	}
 	if got, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || got.IDs != nil {
 		t.Errorf("the import: %v, %v", got.IDs, err)
 	}
 	if headSHA(t, cn, "~/alice/home") != sha {
-		t.Error("a refused restore or import committed")
+		t.Error("a refused import committed")
 	}
 }
 
-// A restore puts back each snapshot that is a task, open or closed, with
-// its id, in its list, in one commit; what isn't an object or a task is
-// left out.
-func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
+// An import files a closed task as closed, at the time it was.
+func TestAnImportKeepsAClosedTasksTime(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
-	sha := headSHA(t, cn, "main")
-	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
-		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
-		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
-		json.RawMessage(`{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00"}`),
-	})
-	if err != nil || len(restored) != 2 || restored[0].ID != bread || restored[1].ID != eggs || restored[1].IsOpen() {
-		t.Fatalf("restored %+v, %v", restored, err)
+	alice, eggs := access.AsUser("alice"), tasklogic.UUID4()
+	file := json.RawMessage(`[{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00"}]`)
+	if got, err := cn.ImportTasksOp(ph, alice, file, "", "", "", ""); err != nil || !slices.Equal(got.IDs, []string{eggs}) {
+		t.Fatalf("import: %+v, %v", got, err)
 	}
-	if b := openByID(cn, "alice")[bread]; b == nil || b.List != "shop" {
-		t.Errorf("bread back: %+v", b)
-	}
-	// The closed one is closed again, at the time it was.
-	closed := cn.TaskFiles.ClosedInYear(access.AsUser("alice"), "2026")
-	if openByID(cn, "alice")[eggs] != nil || len(closed) != 1 || closed[0].ID != eggs || closed[0].ClosedAt != "2026-01-02T10:00:00" {
-		t.Errorf("eggs back: %+v", closed)
-	}
-	if got := storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
-		t.Errorf("commits: %q", got)
+	closed := cn.TaskFiles.ClosedInYear(alice, "2026")
+	if openByID(cn, "alice")[eggs] != nil || len(closed) != 1 || closed[0].ID != eggs || closed[0].List != "shop" || closed[0].ClosedAt != "2026-01-02T10:00:00" {
+		t.Errorf("eggs: %+v", closed)
 	}
 }
 

@@ -307,7 +307,6 @@ var (
 	TasksTagged        = commitWords("Tag tasks")
 	TaskCommentEdited  = commitWords("Edit task comment")
 	TaskCommentDeleted = commitWords("Delete task comment")
-	TasksRestored      = commitWords("Restore tasks")
 	TasksImported      = commitWords("Import %s tasks", aCount)
 	TasksReopened      = commitWords("Reopen tasks")
 	TasksClosedWontDo  = commitWords("Close tasks as won't do")
@@ -385,7 +384,7 @@ var saidWordings = []Word{
 	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,
 	TaskMoved, TasksMoved, TaskMovedAnd, TasksMovedAnd, TasksArchived, TaskFilesRewritten,
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,
-	TaskCommentDeleted, TasksRestored, TasksImported, TasksReopened, TasksClosedWontDo,
+	TaskCommentDeleted, TasksImported, TasksReopened, TasksClosedWontDo,
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,

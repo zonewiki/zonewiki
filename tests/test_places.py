@@ -253,7 +253,6 @@ WRITES = [
     # A position in the manual order: hers, and his by hers.
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"position": "top"}}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "team", "position": {"after": TASK_ID}}}),
-    ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}),
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
     # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
@@ -1116,7 +1115,7 @@ class NoOnesPlace(Place):
 
     def check_refused(self, resp, method, path):
         # How it is refused is its twin's (test_no_ones_folder_refuses_a_write_as_its_twin).
-        if self.address == "lost" and path in ("/api/tasks/restore", "/api/tasks/import"):
+        if self.address == "lost" and path == "/api/tasks/import":
             # Its folder without its file: which task ids are free can't be told.
             assert resp.status_code == 503 and "task storage temporarily unavailable" in resp.data.decode(), resp.status_code
         else:
@@ -1598,8 +1597,8 @@ def test_no_ones_folder_refuses_a_write_as_its_twin(place, who, tmp_path):
             assert place.secret not in text and "diary" not in text
             at.check_unchanged(text)
             return
-        if path in ("/api/tasks/restore", "/api/tasks/import"):
-            # Its task's id, put back or brought in, as one no task has: no one's
+        if path == "/api/tasks/import":
+            # Its task's id, brought in, as one no task has: no one's
             # folder holds no owner's tasks, whose ids alone are taken (as the
             # twin's is, which a write is told by design: ids are the wiki's).
             made = lambda part: re.sub(r'"created_at":"[^"]*"', '"created_at":…', part)     # the second it is made in

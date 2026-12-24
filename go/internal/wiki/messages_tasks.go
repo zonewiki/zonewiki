@@ -10,7 +10,7 @@ const (
 )
 
 // The tasks API's arguments (apiClosed, apiToggleCheck, apiBatchTag,
-// yearArg, apiBatchDelete, apiRestore).
+// yearArg, apiBatchDelete).
 const (
 	MsgTaskLimitInvalid       message = "limit must be a number from 1"
 	MsgTaskIdxNegative        message = "idx must not be negative"

@@ -337,7 +337,7 @@ Pointing at the title shows the task's card (A link's preview card).
 A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row, its title in the text's colour rather than a link's.
 
 A completed recurring task stands for its series: the reference follows `spawned_from` to the current occurrence, so ticking it and reloading shows the next one.
-That link is Zonewiki's own: a task restored or imported keeps `spawned_from` only when it comes back as Zonewiki had it (the undo of its delete; Who made a change in `docs/spec/users.md`), so nobody makes a reference to a closed task stand for a task of theirs.
+That link is Zonewiki's own: an imported task keeps `spawned_from` only when it comes back as Zonewiki had it (one deleted since; Who made a change in `docs/spec/users.md`), so nobody makes a reference to a closed task stand for a task of theirs.
 
 ### Ticking a chip
 
@@ -641,7 +641,7 @@ That is a convention, not a guard: nothing fails when a write has no such test.
 Page writes run one at a time under the page lock, from the reads they decide on to their commit.
 It is taken only through `Shared.WithPagesLocked`, which hands its callback the lock's value, a `PagesHeld`; every function on a page write's path takes that value as its first parameter (`ph`), so the compiler refuses a write called without the lock, and the functions at the bottom of each path refuse at run time a value not of their `Shared` (the zero value among them).
 The doors take it, not the operations, and a guard test holds that only they call `WithPagesLocked` (package web, the wiki's start, package main): a route that writes pages is registered as `writesPages(handler)`, an MCP tool that does says `ToolWritesPages` in `ToolTable`, and code under it never takes it again.
-An upload's store (`saveUpload`, `upload_file`), a list made by an assistant (`create_task_list`) and a restore or import of tasks (`/api/tasks/restore`, `/api/tasks/import`) take it too, as the routes that make a list do: the end of a space holds it, so none of them lands in a space as it ends.
+An upload's store (`saveUpload`, `upload_file`), a list made by an assistant (`create_task_list`) and an import of tasks (`/api/tasks/import`) take it too, as the routes that make a list do: the end of a space holds it, so none of them lands in a space as it ends.
 The lock order is the page lock, then the task files' lock (`TaskFiles.Lock`), then `CommitMu`.
 Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first, and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
 

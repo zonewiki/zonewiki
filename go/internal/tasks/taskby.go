@@ -1,10 +1,10 @@
 // Who a comment or a history entry is by, in what a client sends
 // (docs/spec/users.md, Who made a change): the lists come back whole for an
-// undo (a deleted task restored, a comment's delete undone, an import), and
-// a client could write any name into them. So a name other than the
+// undo (a comment's delete undone) or an import, and a client could write
+// any name into them. So a name other than the
 // sender's own stays only on what Zonewiki itself has seen under that name: that
 // comment, with that text, on that task; that entry of that task's history;
-// and on a task that comes back (restored, imported) only when it comes back
+// and on a task that comes back (imported) only when it comes back
 // as Zonewiki had it (checkArrived), not as another task under its id.
 
 package tasks
@@ -185,15 +185,14 @@ func (tk *Tasks) checkBy(user string, t *access.Task) {
 }
 
 // checkArrived: checkBy for a task that comes back from a snapshot (an
-// undo's restore, an import), which may be any task under any id: names
+// import's), which may be any task under any id: names
 // other than user's stay only when it comes back as Zonewiki had it (taskKey),
 // so a task deleted for good lends its id to no other task that would carry
 // its people's names; nor does it keep a series it says it is in
 // (spawned_from), which would make a [[task:…]] of a closed task stand for
 // it (ResolveTaskRefs). Any other is made by user, as a task they make:
-// its maker is who deletes it for good (mayDeleteTask). Returns whether it
-// came back as Zonewiki had it.
-func (tk *Tasks) checkArrived(user string, t *access.Task) bool {
+// its maker is who deletes it for good (mayDeleteTask).
+func (tk *Tasks) checkArrived(user string, t *access.Task) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	known := tk.seenBy.set[taskKey(t)]
@@ -201,7 +200,6 @@ func (tk *Tasks) checkArrived(user string, t *access.Task) bool {
 	if !known {
 		t.SpawnedFrom, t.CreatedBy = "", user
 	}
-	return known
 }
 
 // checkByLocked: checkBy (seenBy locked); known false: Zonewiki believes no

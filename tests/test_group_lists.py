@@ -21,7 +21,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, put_yes, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, write_page
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS
 
@@ -1245,7 +1245,7 @@ def test_a_new_tasks_files_are_its_uploaders_until_it_is_made(client, wiki):
 
 
 def test_a_deleted_tasks_files_are_no_ones(client, wiki):
-    """A task deleted for good leaves its files for the undo, to no one:
+    """A task deleted for good leaves its files for its return, to no one:
     its id and its files' names don't come to light in anyone's history."""
     sign_in(client, "alice")
     own = client.post("/api/tasks", json={"title": "Renew passport"}, headers=HOST).get_json()
@@ -1261,16 +1261,16 @@ def test_a_deleted_tasks_files_are_no_ones(client, wiki):
         assert who == "alice" or own["id"] not in mcp(client, who, "history")
         assert client.post("/api/tasks", json={"title": "Taken", "id": own["id"]}, headers=HOST).status_code in (400, 409)
     assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).read_bytes() == PNG
-    # The undo brings the task back, and its files with it.
+    # Her import brings the task back, and its files with it.
     sign_in(client, "alice")
-    assert client.post("/api/tasks/restore", json={"tasks": [own]}, headers=HOST).status_code == 201
+    assert [t["id"] for t in bring_in(client, own)] == [own["id"]]
     assert client.get(url, headers=HOST).data == PNG
 
 
 def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
     """On a file system that ignores case, a task's id in capitals names its
     files' folder: it is no task's id, so nobody puts a file there or reads
-    one by it, and no task restored or imported takes it."""
+    one by it, and no task imported takes it."""
     upper = IDS["open"].upper()
     sign_in(client, "alice")
     assert upload(client, task=IDS["open"]).status_code == 200
@@ -1280,8 +1280,6 @@ def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
         assert client.get(layout.task_upload_url(upper, "offer.png"), headers=HOST).status_code == 404
     assert not (wiki / layout.task_files(layout.MAIN, upper)).exists()
     sign_in(client, "alice")
-    [restored] = client.post("/api/tasks/restore", json={"tasks": [{"title": "Twin", "id": upper}]}, headers=HOST).get_json() or [None]
-    assert restored is None
     out = client.post("/api/tasks/import", json={"file": [{"title": "Twin", "id": upper}], "list": "team"}, headers=HOST).get_json()
     assert out["added"] == 0 and out["skipped"] == 1
 
@@ -1300,7 +1298,7 @@ def test_its_words_suggest_nothing_to_anyone_else(client, wiki):
 
 
 def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
-    """A snapshot (an undo's restore, an import) is whatever its sender made
+    """A snapshot (an import's) is whatever its sender made
     it: its assignee is one of the list's members, as for any write, and the
     names in its history (who had it) and its series (spawned_from) are what
     Zonewiki had for that task, or nothing."""
@@ -1309,27 +1307,28 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     forged = {"title": "Smuggled", "list": REF, "assignee": "bob", "spawned_from": closed_one,
               "history": [{"at": "2026-01-01T09:00", "event": "assigned", "by": "alice", "from": "", "to": "bob"},
                           {"at": "2026-01-01T09:01", "event": "assigned", "by": "carol", "from": "bob", "to": "carol"}]}
-    [back] = client.post("/api/tasks/restore", json={"tasks": [forged]}, headers=HOST).get_json()
-    imported = client.post("/api/tasks/import", json={"file": [{**forged, "title": "Smuggled too"}], "list": REF},
+    imported = client.post("/api/tasks/import", json={"file": [forged], "list": REF},
                            headers=HOST).get_json()
     assert imported["unassigned"] == 1
-    [again] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in imported["ids"]]
-    for t in (back, again):
-        assert t.get("assignee") is None and t.get("spawned_from") is None, t
-        assert [(e.get("from"), e.get("to")) for e in t["history"] if e["event"] == "assigned"] == [(None, None), (None, None)], t["history"]
-        # bob had it, the history said: no longer a way to give it to him.
-        resp = client.put(f"/api/tasks/{t['id']}", json={"assignee": "bob"}, headers=HOST)
-        assert resp.status_code == 400 and "bob isn't in the space hiring" in resp.get_json()["error"]
+    [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in imported["ids"]]
+    assert t.get("assignee") is None and t.get("spawned_from") is None, t
+    assert [(e.get("from"), e.get("to")) for e in t["history"] if e["event"] == "assigned"] == [(None, None), (None, None)], t["history"]
+    # bob had it, the history said: no longer a way to give it to him.
+    resp = client.put(f"/api/tasks/{t['id']}", json={"assignee": "bob"}, headers=HOST)
+    assert resp.status_code == 400 and "bob isn't in the space hiring" in resp.get_json()["error"]
     # A [[task:…]] of the closed task stands for itself, not for the smuggled one.
     chips = client.post("/api/render-notes", json={"notes": [f"[[task:{closed_one[:8]}]]"]}, headers=HOST).get_data(as_text=True)
     assert "Smuggled" not in chips
-    # The undo of a delete brings the task back as it was: its series too.
-    hers = client.get("/api/tasks", headers=HOST).get_json()
-    spawn = next(t for t in hers if t["id"] == IDS["hers"])
+    # One deleted and imported again comes back as it was: its series too.
+    first = client.post("/api/tasks", json={"title": "Weekly call", "list": REF, "due_date": "2030-01-01",
+                                            "rec_type": "weekly", "rec_interval": 1}, headers=HOST).get_json()["id"]
+    for change in ({"assignee": "carol"}, {"completed": True}):
+        assert client.put(f"/api/tasks/{first}", json=change, headers=HOST).status_code == 200
+    [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == first]
     assert client.delete(f"/api/tasks/{spawn['id']}", headers=HOST).status_code == 204
-    [undone] = client.post("/api/tasks/restore", json={"tasks": [spawn]}, headers=HOST).get_json()
-    assert undone["assignee"] == "carol" and [e.get("to") for e in undone["history"] if e["event"] == "assigned"] == \
-        [e.get("to") for e in spawn["history"] if e["event"] == "assigned"]
+    [undone] = bring_in(client, spawn)
+    assert undone["assignee"] == "carol" and undone["spawned_from"] == first
+    assert [e.get("to") for e in undone["history"] if e["event"] == "assigned"] == ["carol"]
 
 
 def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
@@ -1541,10 +1540,10 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
 
 
 def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
-    """A restored or imported task of the group's whose list is gone goes
+    """An imported task of the group's whose list is gone goes
     to the group's general, as its snapshot says the space; for someone who
     isn't in the group, or with a space that is none, nowhere; where the
-    group can have no general, to the restorer's own Inbox, which the
+    group can have no general, to the importer's own Inbox, which the
     import says."""
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers", "for": "group:hiring"}, headers=HOST).status_code == 302
@@ -1552,7 +1551,7 @@ def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
     assert task["space"] == "hiring"
     assert client.delete(f"/api/tasks/{task['id']}", headers=HOST).status_code == 204
     assert client.post("/tasks/delete-list", data={"list": "hiring/offers", "to": ""}, headers=HOST).status_code == 302
-    [back] = client.post("/api/tasks/restore", json={"tasks": [task]}, headers=HOST).get_json()
+    [back] = bring_in(client, task)
     assert back["list"] == "hiring/general" and back["space"] == "hiring" and back["private"] is False
     copy = {**task, "id": None, "title": "Imported offer"}
     out = client.post("/api/tasks/import", json={"file": [copy]}, headers=HOST).get_json()
@@ -1562,11 +1561,10 @@ def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
     assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     for snap in (copy, {"title": "Nowhere", "list": "gone", "space": "nosuch"}):
         assert client.post("/api/tasks/import", json={"file": [snap]}, headers=HOST).status_code == 400
-        assert client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).status_code == 400
     assert "general" not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # With general a list for everyone too, the group's is its own.
     sign_in(client, "bob")
-    assert client.post("/api/tasks/restore", json={"tasks": [{"title": "Main one", "list": "gone"}]}, headers=HOST).status_code == 201
+    assert len(bring_in(client, {"title": "Main one", "list": "gone"})) == 1
     sign_in(client, "alice")
     out = client.post("/api/tasks/import", json={"file": [{**copy, "title": "Another offer"}]}, headers=HOST).get_json()
     [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in out["ids"]]
@@ -1664,10 +1662,10 @@ def test_a_start_leaves_a_tasks_files_in_another_space_to_no_one(client, wiki):
     assert not git(wiki, "status", "--porcelain") and not git(wiki, "status", "--porcelain", space=layout.MAIN)
 
 
-def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki):
-    """A task restored or imported under the id of another space's files
-    (a task deleted for good, a dialog never saved) is left out, an import's
-    told apart from those already here: it would take those files up."""
+def test_an_imported_task_takes_up_no_other_spaces_files(client, wiki):
+    """A task imported under the id of another space's files (a task deleted
+    for good, a dialog never saved) is left out, told apart from those
+    already here: it would take those files up."""
     sign_in(client, "alice")
     own = client.post("/api/tasks", json={"title": "Renew passport"}, headers=HOST).get_json()
     up(client, PNG, "passport.png", task=own["id"])
@@ -1675,8 +1673,6 @@ def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki
     sign_in(client, "bob")
     out = client.post("/api/tasks/import", json={"file": [{"title": "Mine now", "id": own["id"]}], "list": "team"}, headers=HOST).get_json()
     assert (out["added"], out["skipped"], out["elsewhere"]) == (0, 0, 1)
-    restored = client.post("/api/tasks/restore", json={"tasks": [{"title": "Mine now", "id": own["id"], "list": "team"}]}, headers=HOST)
-    assert not (restored.get_json() or [])
     client.live.stop()
     assert sign_in(client, "bob").get(layout.task_upload_url(own['id'], "passport.png"), headers=HOST).status_code == 404
     assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).exists()

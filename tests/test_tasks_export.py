@@ -144,14 +144,14 @@ def test_import_into_the_inbox_puts_the_tasks_in_no_list(client, wiki_dir):
     assert '"general"' not in (wiki_dir / layout.lists_file()).read_text()
 
 
-def test_an_undone_delete_goes_back_where_it_was_or_into_the_inbox(client, wiki_dir):
-    """POST /api/tasks/restore: the list the snapshot names when it is
+def test_import_into_no_list_puts_each_task_where_it_was_or_into_the_inbox(client, wiki_dir):
+    """An import into All tasks: the list the file's task names when it is
     there, else, with users, general for a shared task (made for it) and
     the Inbox for a private one."""
     make_list(client, "shop", headers=HOST)
     snaps = [{"id": "r-1", "title": "Milk", "list": "shop"}, {"id": "r-2", "title": "Salt", "list": "gone"},
              {"id": "r-3", "title": "Tea"}, {"id": "r-4", "title": "Rice", "list": "gone", "private": True}]
-    assert client.post("/api/tasks/restore", json={"tasks": snaps}, headers=HOST).status_code == 201
+    assert imp(client, snaps).get_json()["added"] == 4
     tasks = {t["title"]: t.get("list") for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert tasks == {"Milk": "shop", "Salt": "general", "Tea": "general", "Rice": None}
     registry = (wiki_dir / layout.lists_file()).read_text()

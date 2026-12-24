@@ -284,7 +284,7 @@ func (s *Store) everyIDsTasks() ([]*Task, error) {
 }
 
 // IDsLocked: the ids of every owner's tasks, a closed private space's too
-// (everyIDsTasks), in lower case, so a restored or imported task never
+// (everyIDsTasks), in lower case, so an imported task never
 // takes one another file has, in any case (their files' folders would be
 // one on a file system that ignores case): look an id up in lower case.
 // Read strictly, wiki-wide: where a file of any owner can't be read, which

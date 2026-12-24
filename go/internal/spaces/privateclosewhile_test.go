@@ -225,13 +225,13 @@ func TestAnImportOnItsWayLandsNothingInAClosedPrivateSpace(t *testing.T) {
 	alice := access.AsUser("alice")
 	folder := layouttest.Private("alice", "journal", "vault")
 	plan := &mdimport.Plan{Pages: []mdimport.Page{{Slug: folder + "/day", Text: "# Vaultday\n"}}, Index: mdimport.Page{Slug: folder + "/index", Text: "# Vault\n\n- [[" + folder + "/day]]\n"}}
-	snap := []json.RawMessage{json.RawMessage(`{"id": "SOW1", "title": "Vaulttask", "private": true, "space": "private/journal", "list": "private/journal/errands"}`)}
+	file := json.RawMessage(`[{"title": "Vaulttask", "private": true, "space": "private/journal", "list": "private/journal/errands"}]`)
 	mustDo(t, journalClosed(t, ph, wk))
 	before := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("alice", "journal"))))
 	if _, err := wk.ImportOp(ph, alice, folder, plan, fstest.MapFS{}, "", ""); err == nil {
 		t.Error("the pages landed")
 	}
-	_, taskErr := wk.RestoreTasksOp(ph, alice, snap)
+	_, taskErr := wk.ImportTasksOp(ph, alice, file, "", "", "", "")
 	after := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("alice", "journal"))))
 	for p, text := range after {
 		if before[p] != text {

@@ -211,7 +211,6 @@ WRITES = [
     ("POST /import/apply", "POST", "/import/apply", {"data": {"id": "0" * 32}}),
     ("POST /import/cancel", "POST", "/import/cancel", {"data": {"id": "0" * 32}}),
     ("POST /example-pages", "POST", "/example-pages", {}),
-    ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": "new-id-1", "title": "Restored"}]}}),
     # Her own things, from when she was an editor, and new ones: refused too.
     ("POST /api/notes", "POST", "/api/notes", {"data": {"title": "New note"}}),
     ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1"}}),

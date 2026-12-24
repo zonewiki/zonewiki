@@ -77,7 +77,6 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 var probeDoorsScans = map[string]string{
 	"GET /_tasks/files/{task}/_assets/{file}": "finds the task by its id in every list",
 	"POST /api/upload#task":                   "finds the task by its id in every list",
-	"POST /api/tasks/restore":                 "finds the tasks by their ids in every list",
 	"POST /tasks/rename":                      "renames a tag in every list and page the asker writes, reading all",
 	"GET /api/pages-list":                     "lists every page, then what the asker sees",
 	"GET /api/search":                         "searches every page, then shows what the asker sees",

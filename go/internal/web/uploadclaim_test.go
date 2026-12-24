@@ -24,7 +24,7 @@ func uploadClaimAsk(wk *wiki.Wiki, who, id string, kv ...string) (int, string) {
 // An upload claims an id no task has only where it says that the task is
 // new. Any other is refused as for a task its sender doesn't see, in the
 // same words for an id no task ever had, a deleted task's and one in a
-// space they aren't in; so a deleted task's undo still brings it back,
+// space they aren't in; so an import still brings a deleted task back,
 // whoever uploaded to it.
 func TestAnUploadToADeletedTaskClaimsNoId(t *testing.T) {
 	const never = "0a1b2c3d-0000-4000-8000-0000000000e3"
@@ -47,9 +47,9 @@ func TestAnUploadToADeletedTaskClaimsNoId(t *testing.T) {
 					}
 				}
 			}
-			w := unreadSpaceAsk(t, wk, "bob", "POST", "/api/tasks/restore", `{"tasks":[{"id":"`+id+`","title":"Plan","created_at":"2026-01-01T00:00:00Z"}]}`)
-			if w.Code != http.StatusCreated || wk.Tasks.TaskFiles.Find(id) == nil {
-				t.Errorf("the delete's undo: %d %s", w.Code, w.Body)
+			w := unreadSpaceAsk(t, wk, "bob", "POST", "/api/tasks/import", `{"file":[{"id":"`+id+`","title":"Plan"}],"list":"team"}`)
+			if w.Code != http.StatusOK || wk.Tasks.TaskFiles.Find(id) == nil {
+				t.Errorf("the deleted task imported: %d %s", w.Code, w.Body)
 			}
 		})
 	}

@@ -19,7 +19,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import (HOST, confirm_of, content_hash, git_setup, make_space_repo, move_yes, promote_yes, put_yes,
+from tests.conftest import (HOST, bring_in, confirm_of, content_hash, git_setup, make_space_repo, move_yes, promote_yes, put_yes,
                             write_page)
 
 
@@ -928,11 +928,10 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
         assert [e["event"] for e in new["history"]] == ["created"]
 
 
-def test_undoing_a_delete_keeps_a_task_private(alice, wiki):
+def test_a_private_task_imported_again_stays_private(alice, wiki):
     snap = next(t for t in alice.get("/api/tasks", headers=HOST).get_json() if t["id"] == TASK_ID)
     assert alice.delete(f"/api/tasks/{TASK_ID}", headers=HOST).status_code == 204
-    restored = alice.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).get_json()
-    assert [t["private"] for t in restored] == [True]
+    assert [(t["id"], t["private"]) for t in bring_in(alice, snap)] == [(TASK_ID, True)]
     assert TASK_ID in her_tasks(wiki)
 
 

@@ -372,7 +372,6 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/batch-complete` | Complete/uncomplete multiple tasks; body `{ ids: [...], completed: bool }`; returns JSON array of updated tasks; see below |
 | POST   | `/api/tasks/batch-tag` | Add/remove tags from multiple tasks; body `{ ids: [...], add: [...], remove: [...] }` |
 | POST   | `/api/tasks/batch-update` | Change fields of several tasks in one commit; body `{ tasks: [{ id, ...fields as PUT takes them, history? }] }`; see below |
-| POST   | `/api/tasks/restore`   | Re-insert full task snapshots; body `{ tasks: [...] }`; returns restored tasks (201); see below |
 | POST   | `/api/tasks/reorder`   | The user's own order of My tasks, or a list's manual order; see Reordering, below |
 | GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus, title }`, and `new`: the counts on the Tasks links; see below |
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |
@@ -429,11 +428,6 @@ Status keys (`completed`, `wont_do`, `skip`) are refused (400), and so is a task
 It returns the updated tasks.
 Each change is one task's update (`ChangeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
 A change that moves a task to another space without its yes (`confirm`, Moving a task or a list to another space in `docs/spec/tasks.md`) is 409 `{error: the question, confirm: the yes, id: the task}`, nothing written; `PUT /api/tasks/<id>` answers the same without `id`.
-
-### Restoring snapshots
-
-`POST /api/tasks/restore` undid a delete, while the task app had one; nothing in the app calls it now.
-Snapshots keep their original id/created_at/completion state, as far as those are an id and times as Zonewiki writes them (A task snapshot's ids and times in `docs/spec/security.md`); unknown fields are dropped, existing ids skipped.
 
 ### Reordering
 

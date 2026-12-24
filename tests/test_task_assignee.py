@@ -9,7 +9,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, make_list, put_yes
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, make_list, put_yes
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol", "dan", "eve")}
 USER_SETTINGS = {"alice": {"role": "admin"}, "carol": {"role": "viewer"}, "dan": {"disabled": "yes"},
@@ -252,21 +252,15 @@ class TestFormerAssignee:
 
 
 class TestSnapshots:
-    """A restored or imported task has an assignee only as a write would take it."""
+    """An imported task has an assignee only as a write would take it."""
 
-    def restore(self, client, **fields):
-        snap = {"id": "restored-1", "title": "Back", **fields}
-        assert client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).status_code == 201
-        [task] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == "restored-1"]
-        return task
-
-    def test_an_undone_delete_keeps_it(self, alice):
-        assert self.restore(alice, assignee="bob")["assignee"] == "bob"
+    def test_an_import_keeps_it(self, alice):
+        assert bring_in(alice, {"title": "Back", "assignee": "bob"})[0]["assignee"] == "bob"
 
     @pytest.mark.parametrize("fields", [{"assignee": "carol"}, {"assignee": "zed"}, {"assignee": 7},
                                         {"assignee": "bob", "private": True}])
     def test_but_not_a_name_that_cant_be_assigned_nor_on_a_private_task(self, alice, fields):
-        assert "assignee" not in self.restore(alice, **fields)
+        assert "assignee" not in bring_in(alice, {"title": "Back", **fields})[0]
 
     def test_an_import_drops_other_wikis_people(self, alice):
         """And those here who can't be given tasks, a viewer or a disabled
@@ -675,7 +669,7 @@ class TestASharedTaskIsInAList:
         assert mine["private"] is True and "list" not in mine
         assert "Mine" not in (wiki_dir / layout.tasks_file()).read_text()
 
-    def test_a_restored_task_whose_list_is_gone(self, alice, wiki_dir):
+    def test_an_imported_task_whose_list_is_gone(self, alice, wiki_dir):
         make_list(alice, "own", private=True, headers=HOST)
         snaps = [{"id": "r-1", "title": "In team", "list": "team", "assignee": "bob"},
                  {"id": "r-2", "title": "Gone", "list": "long-gone", "assignee": "bob"},
@@ -685,7 +679,7 @@ class TestASharedTaskIsInAList:
                  {"id": "r-6", "title": "Inbox", "private": True},
                  {"id": "r-7", "title": "Private, a shared list's name", "list": "team", "private": True},
                  {"id": "r-8", "title": "Shared, her list's name", "list": "own"}]
-        assert alice.post("/api/tasks/restore", json={"tasks": snaps}, headers=HOST).status_code == 201
+        assert len(bring_in(alice, *snaps)) == len(snaps)
         got = {t["title"]: (t.get("list"), t["private"], t.get("assignee")) for t in self.tasks(alice).values()}
         assert got == {"In team": ("team", False, "bob"), "Gone": ("general", False, "bob"), "Stray": ("general", False, None),
                        "Own": ("private/own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
@@ -1002,20 +996,17 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     assert "assignee" not in own("Still mine")
 
 
-def test_a_restored_task_keeps_who_made_it(alice, wiki_dir):
-    """The undo of a delete (the task sent back as Zonewiki had it) brings
-    the task back with its maker: anyone else still only closes it. A task
-    restored or imported that Zonewiki didn't have is its sender's, as one
-    they make."""
-    made = new(alice, title="Alice made it")
-    assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 204
-    back = alice.post("/api/tasks/restore", json={"tasks": [made]}, headers=HOST)
-    assert back.status_code == 201 and back.get_json()[0]["created_by"] == "alice"
-    fresh = dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a11", title="Sent by hand", created_by="nobody")
-    sent = alice.post("/api/tasks/restore", json={"tasks": [fresh]}, headers=HOST).get_json()
-    assert sent[0]["created_by"] == "alice"
+def test_an_imported_task_keeps_who_made_it(alice, wiki_dir):
+    """A task deleted and imported again as Zonewiki had it comes back with
+    its maker, whoever imports it: anyone else still only closes it. One
+    Zonewiki didn't have is its importer's, as one they make."""
+    made, hers = new(alice, title="Alice made it"), new(alice, title="Alice made this too")
+    for t in (made, hers):
+        assert alice.delete(f"/api/tasks/{t['id']}", headers=HOST).status_code == 204
+    assert [t["created_by"] for t in bring_in(alice, made)] == ["alice"]
     login(alice, "bob")
     assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
+    assert [t["created_by"] for t in bring_in(alice, hers)] == ["alice"]
     file = {"zone_tasks": 1, "tasks": [dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a12", title="Imported")]}
     ids = alice.post("/api/tasks/import", json={"file": file, "list": "team"}, headers=HOST).get_json()["ids"]
     assert [t["created_by"] for t in alice.get("/api/tasks", headers=HOST).get_json() if t["id"] in ids] == ["bob"]

@@ -1,9 +1,7 @@
 package tasklogic
 
 import (
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/commitwords"
@@ -123,32 +121,5 @@ func TestTaskIDRuleIsTheSnapshots(t *testing.T) {
 	cs := CleanComments([]byte(`[{"id": "_c1", "text": "hi", "at": "2026-01-01T10:00"}]`))
 	if len(cs) != 1 || cs[0].ID != "_c1" {
 		t.Errorf("a comment's id: %+v", cs)
-	}
-}
-
-// restoredUUIDRE: a UUID of version 5 and the RFC 9562 variant (10xx).
-var restoredUUIDRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
-// TestRestoredID: a hand-made id comes back under a folder name, the same
-// every time, and two hand-made ids under two.
-func TestRestoredID(t *testing.T) {
-	ids := []string{"_note1", "-a", "_"}
-	for i := range 16 { // enough that a variant left to chance shows
-		ids = append(ids, "_n"+strconv.Itoa(i))
-	}
-	for _, id := range ids {
-		got := RestoredID(id)
-		if !SnapshotIDRE.MatchString(got) {
-			t.Errorf("RestoredID(%q) = %q, no folder name", id, got)
-		}
-		if !restoredUUIDRE.MatchString(got) {
-			t.Errorf("RestoredID(%q) = %q, not a version 5 UUID with the RFC 9562 variant", id, got)
-		}
-		if again := RestoredID(id); again != got {
-			t.Errorf("RestoredID(%q) gave %q, then %q", id, got, again)
-		}
-	}
-	if RestoredID("_note1") == RestoredID("_note2") {
-		t.Error("two hand-made ids came back under one")
 	}
 }

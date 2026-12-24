@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, append_yes, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, write_page
+from tests.conftest import HOST, append_yes, bring_in, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -701,7 +701,7 @@ class TestAuthors:
         assert [e.get("by") for e in back["history"]][:2] == ["alice", "alice"]
 
     def test_nobody_writes_under_anothers_name(self, client, users):
-        # The lists a client sends whole (an undo, a restore, an import) may
+        # The lists a client sends whole (an undo, an import) may
         # say anything: a name other than the sender's stays only on what
         # Zonewiki has seen under it (docs/spec/users.md, Who made a change).
         login(client, "bob", "bob-pw")
@@ -718,14 +718,8 @@ class TestAuthors:
         [batch] = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task["id"], "history": [forged_h]}]},
                              headers=HOST).get_json()
         assert [(e["event"], e.get("by")) for e in batch["history"]] == [("created", "bob")]
-        snap = {"id": "restored-1", "title": "Restored", "comments": [forged_c], "history": [forged_h]}
-        [restored] = client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).get_json()
-        assert "by" not in restored["comments"][0] and "by" not in restored["history"][0]
-        client.post("/api/tasks/import", json={"file": [{**snap, "id": "00000000-0000-4000-8000-000000000001"}]},
-                    headers=HOST)
-        imported = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["title"] == "Restored"]
-        assert len(imported) == 2
-        assert all("by" not in t["comments"][0] and "by" not in t["history"][0] for t in imported)
+        [imported] = bring_in(client, {"title": "Imported", "comments": [forged_c], "history": [forged_h]})
+        assert "by" not in imported["comments"][0] and "by" not in imported["history"][0]
 
     def test_a_sent_history_doesnt_change_who_made_a_task(self, client, users, wiki_dir):
         """An undo sends a task's history back whole: one that drops its
@@ -767,6 +761,7 @@ class TestAuthors:
                           headers=HOST).status_code == 403
 
     def test_an_undo_keeps_the_names_zone_has_seen(self, client, users, monkeypatch):
+        monkeypatch.setattr(settings, "USERS", {**USERS, "carol": ("carol-pw", "")})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}})   # an owner of the main space (admins:owns) deletes anyone's comment
         login(client, "alice", "alice-pw")
         task = self.shared_task(client, title="Call Sam")
@@ -778,20 +773,23 @@ class TestAuthors:
         client.delete(f"/api/tasks/{task['id']}/comments/{comment['id']}", headers=HOST)
         back = client.put(f"/api/tasks/{task['id']}", json={"comments": task["comments"]}, headers=HOST).get_json()
         assert [(c["text"], c["by"]) for c in back["comments"]] == [("Left a message", "alice")]
-        # The task's delete, undone with its snapshot.
+        # The task's delete, undone by an import of it as it was, by one who is
+        # no admin (whose import keeps any name).
         client.delete(f"/api/tasks/{task['id']}", headers=HOST)
-        [restored] = client.post("/api/tasks/restore", json={"tasks": [back]}, headers=HOST).get_json()
+        client.post("/logout", headers=HOST)
+        login(client, "carol", "carol-pw")
+        [restored] = bring_in(client, back)
         assert restored["comments"][0]["by"] == "alice"
         assert [e["by"] for e in restored["history"]] == [e["by"] for e in back["history"]] == ["alice"]
         # Seen as alice's is that comment, not another under its name.
         other = {**comment, "id": "c-other"}
         put = client.put(f"/api/tasks/{task['id']}", json={"comments": [restored["comments"][0], other]}, headers=HOST)
-        assert put.get_json()["comments"][1]["by"] == "bob"      # its sender's
+        assert put.get_json()["comments"][1]["by"] == "carol"    # its sender's
 
     def test_a_comment_seen_as_someones_stays_on_its_task(self, client, users):
         """Zonewiki has seen alice's comment as hers: that comment, with its text,
-        on its task. Sent to another task, or with other words, by a restore,
-        an import or a whole-list write, it is not hers; nor is a task that
+        on its task. Sent to another task, or with other words, by an import
+        or a whole-list write, it is not hers; nor is a task that
         comes back under a deleted task's id with other words."""
         login(client, "alice", "alice-pw")
         x = self.shared_task(client, title="Pick a caterer")
@@ -805,12 +803,8 @@ class TestAuthors:
         assert client.put(f"/api/tasks/{x['id']}", json={}, headers=HOST).status_code == 200   # Zonewiki reads X again
         forged = {**said, "text": "I approve the budget"}
         snap = {"title": "Budget", "list": "team", "comments": [forged]}
-        [restored] = client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).get_json()
-        assert "by" not in restored["comments"][0]
-        imported = client.post("/api/tasks/import", json={"file": [{**snap, "title": "Budget 2"}], "list": "team"},
-                               headers=HOST).get_json()["ids"]
-        [budget2] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in imported]
-        assert "by" not in budget2["comments"][0]
+        [budget] = bring_in(client, snap)
+        assert "by" not in budget["comments"][0]
         # Word for word, but on another task: the sender's.
         y = self.shared_task(client, title="Sign the lease")
         put = client.put(f"/api/tasks/{y['id']}", json={"comments": [said]}, headers=HOST).get_json()
@@ -818,7 +812,7 @@ class TestAuthors:
         # The deleted task's id with other words: neither its comment nor its
         # history is alice's.
         other = {**gone, "title": "Fire Sam"}
-        [back] = client.post("/api/tasks/restore", json={"tasks": [other]}, headers=HOST).get_json()
+        [back] = bring_in(client, other)
         assert "by" not in back["comments"][0] and all("by" not in e for e in back["history"]), back
 
     def test_an_admins_import_keeps_the_files_names(self, client, users, monkeypatch):

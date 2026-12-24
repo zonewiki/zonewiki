@@ -40,7 +40,7 @@ type Shared struct {
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
 	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
-	// task restore or import (tasksRoutes), so none lands in a space while
+	// task import (tasksRoutes), so none lands in a space while
 	// it is ended (EndSpaceOp). Taken only through WithPagesLocked, which
 	// hands its callback a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:
 	// code under it never takes it again. Lock order: pagesMu, then

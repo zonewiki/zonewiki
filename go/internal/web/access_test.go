@@ -291,34 +291,28 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	return <-done
 }
 
-// A restore or an import into a space that is being ended waits for the
-// end (the page lock, as an upload does) and is refused after it: no task file
+// An import into a space that is being ended waits for the end (the page
+// lock, as an upload does) and is refused after it: no task file
 // of it lands in the ended space.
-func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
-	for path, body := range map[string]string{
-		"/api/tasks/restore": `{"tasks": [{"id": "SOW1", "title": "Sow the beans", "space": "garden"}]}`,
-		"/api/tasks/import":  `{"file": {"tasks": [{"title": "Sow the beans", "space": "garden"}]}}`,
-	} {
-		t.Run(path, func(t *testing.T) {
-			wk := gardenWiki(t)
-			mux := http.NewServeMux()
-			web(wk).tasksRoutes(mux) // as the routes are registered
-			code := endsDuring(t, wk, func() int {
-				w := httptest.NewRecorder()
-				mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", path, strings.NewReader(body)), "alice"))
-				return w.Code
-			})
-			if code < 400 {
-				t.Errorf("%s: %d", path, code)
-			}
-			filepath.WalkDir(filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden")), func(p string, d os.DirEntry, err error) error {
-				if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
-					t.Errorf("a task file in the ended space: %s", p)
-				}
-				return nil
-			})
-		})
+func TestATaskImportWaitsForTheEndOfItsSpace(t *testing.T) {
+	const path, body = "/api/tasks/import", `{"file": {"tasks": [{"title": "Sow the beans", "space": "garden"}]}}`
+	wk := gardenWiki(t)
+	mux := http.NewServeMux()
+	web(wk).tasksRoutes(mux) // as the routes are registered
+	code := endsDuring(t, wk, func() int {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", path, strings.NewReader(body)), "alice"))
+		return w.Code
+	})
+	if code < 400 {
+		t.Errorf("%s: %d", path, code)
 	}
+	filepath.WalkDir(filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden")), func(p string, d os.DirEntry, err error) error {
+		if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
+			t.Errorf("a task file in the ended space: %s", p)
+		}
+		return nil
+	})
 }
 
 // An upload is served from the file the store opened: a range of its

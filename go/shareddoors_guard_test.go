@@ -16,7 +16,7 @@ var sharedForDoors = []string{
 	// The page writes' lock held: a door takes it (wk.Shared.WithPagesLocked)
 	// and hands the value to its handlers and tools (writesPages, the
 	// tools' Write), which hand it on to what writes pages (tasks'
-	// RestoreTasksOp, ImportTasksOp), a parameter of each.
+	// ImportTasksOp), a parameter of each.
 	"PagesHeld",
 	// The upload tickets' limits and prefix.
 	"TicketLifetime", "TicketPrefix", "TicketsPerUser",

@@ -200,8 +200,8 @@ func TestEveryWriteOfTasksSaysTheWritersNews(t *testing.T) {
 	nw.expect("given", nw.newsIn(nw.ask("bob", "GET", "/api/tasks", ""), made.ID), &tasklogic.CardNews{Kind: "given", By: "alice", Said: "alice gave it to you"})
 }
 
-// A deleted task put back has its news in the answer, worked out anew: the
-// "news" sent back with it isn't kept, nor is one a task's file has told.
+// A deleted task imported again has its news worked out anew: the "news"
+// sent back with it isn't kept, nor is one a task's file has told.
 func TestNewsIsNoFieldOfATask(t *testing.T) {
 	nw := newTaskNewsWiki(t)
 	task := nw.task("Back")
@@ -210,12 +210,13 @@ func TestNewsIsNoFieldOfATask(t *testing.T) {
 		t.Fatal(err, sent)
 	}
 	sent[0]["news"] = map[string]string{"kind": "mention", "by": "mallory", "at": "2026-01-01T00:00", "said": "x"}
-	snap, err := json.Marshal(map[string]any{"tasks": sent})
+	snap, err := json.Marshal(map[string]any{"file": sent})
 	if err != nil {
 		t.Fatal(err)
 	}
 	nw.ask("alice", "DELETE", "/api/tasks/"+task.ID, "")
-	nw.expect("put back", nw.newsIn(nw.ask("alice", "POST", "/api/tasks/restore", string(snap)), task.ID), &bobsComment)
+	nw.ask("alice", "POST", "/api/tasks/import", string(snap))
+	nw.expect("put back", nw.newsIn(nw.ask("alice", "GET", "/api/tasks", ""), task.ID), &bobsComment)
 	kept := nw.sv.wk.Access.TaskFiles.Find(task.ID)
 	if _, has := kept.Extra["news"]; has {
 		t.Error("the news sent back is in the task's file")

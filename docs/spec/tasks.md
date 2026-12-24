@@ -206,7 +206,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `description` | string | Markdown, rendered as a page's text (Description); `- [ ] item` lines are checkboxes |
 | `tags` | string[] | One word each (Tags) |
 | `list` | string | The list the task is in, by its address in the API (`shop`, `private/gifts`, `dev/plans`), by its name in its file; no key in the Inbox (A task's list) |
-| `space` | string | A space's task: the space's name; no key for the main space's and your own (where a restored or imported task goes: The list general) |
+| `space` | string | A space's task: the space's name; no key for the main space's and your own (where an imported task goes: The list general) |
 | `assignee` | string | Who has it; no key for no one (Assignee, maker and followers) |
 | `followers` | `["dan", "alice"]` | Who follows it; no key without one (Following a task) |
 | `created_by` | string | Who made it (no key: made before the wiki was named, or written by hand); not taken from a write (Assignee, maker and followers) |
@@ -249,7 +249,7 @@ The API also answers `"private": true|false`, from where the task is kept; `priv
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
-`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). A restore or an import keeps the snapshot's only where the task comes back as Zonewiki had it (the undo of its delete: `checkArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
+`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). An import keeps the file's only where the task comes back as Zonewiki had it (one deleted since: `checkArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
 No key in the file without one (a task from before the wiki was named, or written by hand): no task file is rewritten to add the keys.
 It is not taken from a write.
 
@@ -654,7 +654,7 @@ My tasks' order, which is one user's own, is changed by moves too, so that a pho
 
 **A move is the only way an order changes.**
 No route takes an order whole, and none a place as a number: a `sort_order` sent with a task (one read earlier and sent back) is left aside, a new task goes on top, and a place is given as a position (A position in the order) or a move.
-(A deleted task put back keeps the place it had: `POST /api/tasks/restore`.)
+(A deleted task imported again keeps the place it had: `POST /api/tasks/import`.)
 A task that goes into another space (its list moved there, the task moved to a list there, a list deleted into one there) goes on top of that space's order, as a new task there does, several in the order they had (`PutOnTop`); a write that gives the task a position puts it there instead.
 A closed task that goes into another space leaves its old space's order (`sort_order` null, `LeftItsSpace`), and reopened it goes on top of the new one's (`PlaceReopened`); the next occurrence a repeating task's write makes there goes on top of it too.
 A move places the tasks without a place of its own task's space only, so it writes no other space's files.
@@ -876,7 +876,7 @@ A task assigned to someone who can't be given tasks here comes in as no one's, a
 #### A task keeps its id
 
 One whose id is in the wiki already is skipped: importing the same file twice adds nothing, and a file exported here brings back only what was deleted since (an id that isn't a UUID is replaced).
-The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import, a restore (Undo of a delete) and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
+The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
 So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed, or its file is gone and its folder still there (`Store.UnlistedSpaces`; put the file back, or move the folder out of the wiki's), or the folder of a space on `.zone/repos` isn't there (a disk not mounted; `Store.ReposAway`) (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
 A new task is still made then, under another id where its own can't be told free (A task's files).
 It keeps the occurrence before it (`spawned_from`) only when it comes back as Zonewiki had it (a task deleted since; an admin's import keeps the file's), else a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
@@ -1351,7 +1351,7 @@ It asks first, has no undo, and takes the task out of its file in a commit ("Del
 Who may (`MayDeleteTask` in `go/internal/tasks/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and any writer of its space for a task nobody is known to have made (no `created_by`: one made before the wiki was named, or written by hand; on a wiki used before it was named that is every older task of the main space, and no file is rewritten to give them a maker).
 Others have seen a shared task, so anyone else closes it.
 The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs and it stays in the space it was imported into, and never another owner's task of its id: `noteBrought`, `TestAnImportGivesNoRightOverAnotherOwnersTask`).
-Of two owners' tasks of one id (files copied by hand, a pull, a backup put back) a deleted one can't be put back while the other is there: `POST /api/tasks/restore` skips it, as any whose id is here, and the undo from Changes is refused as of a task changed since; it is in the history until the other is gone.
+Of two owners' tasks of one id (files copied by hand, a pull, a backup put back) a deleted one can't be put back while the other is there: an import skips it, as any whose id is here, and the undo from Changes is refused as of a task changed since; it is in the history until the other is gone.
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
 
 ### Setting dates quickly
@@ -1719,7 +1719,7 @@ an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
 `POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`FindForWriteLocked`).
-`PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and restore snapshots), dropping bad entries and renumbering duplicate ids.
+`PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and an import's), dropping bad entries and renumbering duplicate ids.
 
 ## News on your tasks
 
@@ -2303,7 +2303,7 @@ There is no Inbox for a viewer (they make no task), nor in sharing mode, where w
 
 #### The list general
 
-A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), an imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/tasks/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
 An embed of no list on the space's pages starts its new tasks there (Embedding a list), and `POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
 It is made only as `general` of a place that isn't yours alone (a wiki not named yet answers nothing but its setup page, so it makes no task at all): any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
@@ -2318,7 +2318,7 @@ Where who owns the space can't be read the name is refused too, and a space left
 Your own lists and your private spaces' are yours: you call one `general` as you like.
 The server's own making of it (above) stays, whoever's delete, undo, import or new task caused it.
 Its owners rename a `general` away, and it moves, is made private or is deleted as any list; a name that looks like a list's of its space is refused as ever (List names, above).
-A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, a restored or imported task, a new task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
+A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, an imported task, a new task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
 So **no list is handed to a space's owners by its name**: who may give the name owns the place.
 Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into it) are not read (`CanManageList`), and a rename away from `general` or a name that looks the same writes the entry with none (`PlanListRename`), so they don't come to manage the list under its new name.
 
@@ -2583,7 +2583,7 @@ Only that space's tasks' files are ever committed there: a new task's dialog's w
 What the history holds in the main space's `_tasks/files/` is the main space's past, every version of it, those from when every task's files were kept there, whatever its space, too: in a wiki Zonewiki 0.8 moved into `spaces/`, which this release starts all the same, every member of the main space reads there the files the private and the group tasks had before the move.
 On disk a task's files count only in the folder of the space the task is in: a copy anywhere else (one made by hand, one a stopped or refused move left, a file a wiki of Zonewiki 0.8 kept in the main space's) is no one's.
 No start moves or removes such a leftover, and none is named in the log: its address and an assistant's `read_file` look in the folder of the task's space alone, and no search finds it; that space's history and the admin's export and backup hold it, as any file there.
-While it lies there a restore by the API (`POST /api/tasks/restore`) and an import skip the task once it is deleted (`TaskFolderElsewhere`, below); the undo of the delete from Changes brings it back all the same, with its own files. A move of the task to that space keeps it beside the task's own.
+While it lies there an import skips the task once it is deleted (`TaskFolderElsewhere`, below); the undo of the delete from Changes brings it back all the same, with its own files. A move of the task to that space keeps it beside the task's own.
 An admin who wants it gone deletes `_tasks/files/<id>/` in the folder of the space the task isn't in, once no change left open names it (What the space it left keeps, in `docs/spec/spaces.md`), and with git commits that in the space's repository: no start commits a task's file taken away or put there by hand.
 A move whose files can't go along (in the folder they go to, something that is no folder where a folder goes, or no file where a file goes) is refused before anything is written, the task and its files where they were ("The task's files can't go with it to #team: … is in the way there. Nothing is moved", 409; `mayCarryTaskFiles`, which asks the store, on git as on SQLite, and refuses as well where it can't list either folder whole: "The task's files can't all be read, so they can't go with it to #team. Nothing is moved"); one cut off all the same (a kill, a crash) leaves every file whole, and the next start finishes it from its record, as above.
 An undo of the move takes the files back with the task: the task's undo files it in its old space again, and the files go along (Undo, in What can be undone in `docs/spec/rendering.md`).
@@ -2611,7 +2611,7 @@ Any other for an id no task has is refused as for a task the user doesn't see ("
 else a file sent to a deleted task would take its id, and the delete's undo by the API would leave the task out (`TestAnUploadToADeletedTaskClaimsNoId`).
 The dialog of a task deleted meanwhile says it in an alert, takes the placeholder out and keeps the text; an assistant's `upload_file` never claims one.
 An upload refused for its name, or for what it holds, claims nothing.
-A claim ends as any landing places a task of its id, whoever wrote it: made, restored, imported, moved or brought back by an undo (`taskfiles.Store.Filed`, told by every landing of task files, and `DropUnsaved`).
+A claim ends as any landing places a task of its id, whoever wrote it: made, imported, moved or brought back by an undo (`taskfiles.Store.Filed`, told by every landing of task files, and `DropUnsaved`).
 A landing refused leaves it, and one whose failed write couldn't be taken back ends only those of the task files left changed.
 Where the record can't be written then, the claim has ended all the same while Zonewiki runs, and the log says that the file still has it.
 A start ends each claim whose id a task has (`KeepUnsaved`, for a stop between the two), and while a space can't be read it keeps the others as their uploader's files alone: they don't prove an id free, so a new task sent with one gets another id, without those files.
@@ -2620,8 +2620,8 @@ While a space's task files can't be read, a task found under exactly its id in a
 Whose the files of an id found nowhere else are can't be told then (`FindStrict`'s error), as the task may be in what can't be read: they are no one's, kept in no folder and seen by no one, the uploader of a dialog's files too until the task is made (`taskFilesOwner`, `KeptFolder`, `SeesTaskFiles`), and a file for a new task is refused as for no task ("No such task"), to everyone alike; whether a space's folder holds an id's files is asked of the store (`TaskFolderAnywhere`: the files under the id in each folder `TaskFilesFolders` names, then a `List` of its `_assets`), and a folder it can't look into or reaches through a link counts as holding them, as does anything under `_tasks/files/<id>/` the store never names (an inner repository's `.git`, a `.zone`: its `Entries` says it didn't see all).
 Once there is no task of that id any more (deleted for good; the files stay in its space's folder, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.
-A task restored by the API or imported (`POST /api/tasks/restore`, Import tasks) whose id has files in another space's folder than the one it goes to (a deleted task's, a dialog's not saved) is skipped, as one whose id is here: it would take those files up (`TaskFolderElsewhere`), and so is every one while a space's folder can't be listed; the files in the folder of the space it goes to it takes up.
-A task's id in another case is no task's (`Find` matches it, `SeesTaskFiles` refuses it): on a file system that ignores case (macOS, Windows) it would name the task's folder, so nobody reads or puts a file by it, and no task restored or imported takes an id another task has in any case (`IDsLocked`).
+A task imported (Import tasks) whose id has files in another space's folder than the one it goes to (a deleted task's, a dialog's not saved) is skipped, as one whose id is here: it would take those files up (`TaskFolderElsewhere`), and so is every one while a space's folder can't be listed; the files in the folder of the space it goes to it takes up.
+A task's id in another case is no task's (`Find` matches it, `SeesTaskFiles` refuses it): on a file system that ignores case (macOS, Windows) it would name the task's folder, so nobody reads or puts a file by it, and no imported task takes an id another task has in any case (`IDsLocked`).
 An assistant's `upload_file` takes a task's id as `page`.
 A file's history is its folder's space's (above).
 
@@ -3040,7 +3040,7 @@ Shared tasks are in `main/_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false`.
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit.
-Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
+Ids are random UUIDs, unique across all files; importing a deleted task again never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 
 Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/internal/tasks/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
 Zonewiki itself (`""`) reads only the shared ones.

@@ -11,7 +11,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import (create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
+from tests.conftest import (bring_in, create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
                              tabs_of_labels, write_page)
 
 
@@ -718,84 +718,74 @@ class TestSpawnedFrom:
                         if t.get("spawned_from") == task["id"]]
         assert spawned_left == []
 
-class TestRestore:
-    def test_restore_roundtrips_all_fields(self, client):
+class TestImportedFields:
+    """What a task imported again (deleted since) keeps of its fields, and
+    what of a file isn't taken."""
+
+    def test_all_fields_come_back(self, client):
         task = create_task(client, title="Full", description="notes",
                            tags=["a"], due_date="2026-09-01",
                            start_date="2026-08-30",
                            rec_type="weekly", rec_interval=2).get_json()
         client.delete(f"/api/tasks/{task['id']}")
         assert client.get("/api/tasks").get_json() == []
-        resp = client.post("/api/tasks/restore", json={"tasks": [task]})
-        assert resp.status_code == 201
-        restored = client.get("/api/tasks").get_json()[0]
+        [restored] = bring_in(client, task)
         assert restored["id"] == task["id"]
         assert restored["created_at"] == task["created_at"]
         for field in ("title", "description", "tags", "due_date",
                       "start_date", "recurrence"):
             assert restored[field] == task[field]
 
-    def test_restore_keeps_yearly_recurrence(self, client):
+    def test_yearly_recurrence_stays(self, client):
         # Regression: the snapshot sanitizer whitelisted only daily/weekly/
-        # monthly, so undoing the delete of a yearly task silently dropped
-        # its recurrence.
+        # monthly, so a yearly task silently lost its recurrence.
         task = create_task(client, title="Birthday", due_date="2030-05-01",
                            rec_type="yearly", rec_interval=1).get_json()
         assert task["recurrence"]["type"] == "yearly"
         client.delete(f"/api/tasks/{task['id']}")
-        client.post("/api/tasks/restore", json={"tasks": [task]})
-        restored = client.get("/api/tasks").get_json()[0]
+        [restored] = bring_in(client, task)
         assert restored["recurrence"] == task["recurrence"]
 
-    def test_restore_drops_unknown_recurrence_type(self, client):
-        resp = client.post("/api/tasks/restore", json={"tasks": [
-            {"title": "T", "recurrence": {"type": "hourly", "interval": 1}}]})
-        assert resp.get_json()[0]["recurrence"] is None
+    def test_an_unknown_recurrence_type_is_dropped(self, client):
+        [t] = bring_in(client, {"title": "T", "recurrence": {"type": "hourly", "interval": 1}})
+        assert t["recurrence"] is None
 
-    def test_restore_drops_unknown_fields(self, client):
+    def test_unknown_fields_are_dropped(self, client):
         snap = create_task(client, title="T").get_json()
         client.delete(f"/api/tasks/{snap['id']}")
         snap["evil"] = "payload"
-        client.post("/api/tasks/restore", json={"tasks": [snap]})
-        restored = client.get("/api/tasks").get_json()[0]
+        [restored] = bring_in(client, snap)
         assert "evil" not in restored
 
-    def test_restore_takes_ids_and_times_only_as_zone_writes_them(self, client):
+    def test_ids_and_times_only_as_zone_writes_them(self, client):
         # The browser builds the cards from them: an id that could be
         # markup gets a new one, a time that is none is now.
         evil = 'x"><form method=post action=/delete/main/index><button>ok</button></form>'
-        resp = client.post("/api/tasks/restore", json={"tasks": [
+        opened, done, by_hand = back = bring_in(
+            client,
             {"title": "Open", "id": evil, "created_at": "<b>", "spawned_from": evil,
              "history": [{"at": "2026-01-02T10:00", "event": "created", "by": "<i>"}],
              "comments": [{"id": evil, "at": "2026-01-02T10:00", "by": "<i>", "text": "hi"}]},
             {"title": "Done", "id": "<textarea>", "closed_at": "<textarea>"},
             {"title": "By hand", "id": "old-1", "created_at": "2025-03-04",
-             "comments": [{"id": "c1", "at": "2026-01-02T10:00", "by": settings.TEST_USER, "text": "hi"},
-                          {"id": "c2", "at": "2026-01-02T11:00", "by": "alice", "text": "ho"}]}]})
-        assert resp.status_code == 201
+             "comments": [{"id": "c1", "at": "2026-01-02T10:00", "by": settings.TEST_USER, "text": "hi"}]})
         stamp = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
         uuid = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
-        opened, done, by_hand = resp.get_json()
-        assert "<" not in resp.get_data(as_text=True).replace("\\u003c", "<")
+        assert "<" not in json.dumps(back)
         assert uuid.match(opened["id"]) and stamp.match(opened["created_at"])
         assert opened["spawned_from"] is None
         assert "by" not in opened["history"][0] and "by" not in opened["comments"][0]
         assert re.match(r"^[0-9a-f]{8}$", opened["comments"][0]["id"])
         assert uuid.match(done["id"]) and stamp.match(done["closed_at"])
         assert client.get("/api/tasks/closed").get_json()[0]["id"] == done["id"]
-        # What a file written by hand may hold stays.
-        assert by_hand["id"] == "old-1" and by_hand["created_at"] == "2025-03-04"
+        # What a file written by hand may hold stays, but for an id that is no UUID.
+        assert uuid.match(by_hand["id"]) and by_hand["created_at"] == "2025-03-04"
         assert by_hand["comments"][0]["id"] == "c1" and by_hand["comments"][0]["by"] == settings.TEST_USER
-        # A name the restorer can't vouch for (not theirs) is dropped, the comment kept.
-        assert by_hand["comments"][1]["id"] == "c2" and "by" not in by_hand["comments"][1]
 
-    def test_restore_requires_tasks(self, client):
-        assert client.post("/api/tasks/restore", json={"tasks": []}).status_code == 400
-
-    def test_restore_keeps_fractional_sort_order(self, client):
+    def test_a_fractional_sort_order_stays(self, client):
         # Regression: a move between two tasks leaves a fractional
-        # sort_order; undoing that task's delete dropped it, and the task
-        # fell back to Unsorted.
+        # sort_order; a snapshot dropped it, and the task fell back to
+        # Unsorted.
         below = create_task(client, title="Below").get_json()
         above = create_task(client, title="Above").get_json()
         task = create_task(client, title="Between").get_json()
@@ -803,8 +793,8 @@ class TestRestore:
         snap = next(t for t in client.get("/api/tasks").get_json() if t["id"] == task["id"])
         assert snap["sort_order"] == -0.5
         client.delete(f"/api/tasks/{task['id']}")
-        client.post("/api/tasks/restore", json={"tasks": [snap]})
-        assert next(t for t in client.get("/api/tasks").get_json() if t["id"] == task["id"])["sort_order"] == -0.5
+        [back] = bring_in(client, snap)
+        assert back["id"] == task["id"] and back["sort_order"] == -0.5
 
 # ── due-count ────────────────────────────────────────────────────────────────
 
@@ -1139,16 +1129,16 @@ class TestClosedByYear:
         assert not own_tasks_file(wiki_dir, f"closed-{year-1}-05.json").exists()
         assert closed_files(wiki_dir) == {"closed.json": ["new"]}
 
-    def test_delete_and_restore_archived_task(self, client, wiki_dir):
+    def test_delete_and_import_archived_task(self, client, wiki_dir):
         year = self._seed(wiki_dir)
         arch = own_tasks_file(wiki_dir, f"closed-{year-1}-05.json")
-        # The task as the browser has it for an undo (it says it is private, in the Inbox).
+        # The task as an export has it (it says it is private, in the Inbox).
         [snapshot] = client.get(f"/api/tasks/closed?year={year-1}").get_json()
         assert client.delete("/api/tasks/old").status_code == 204
         assert not arch.exists()
-        # Undo puts it back into its own month, not this month's file.
-        assert client.post("/api/tasks/restore", json={"tasks": [snapshot]}).status_code == 201
-        assert self._ids(arch) == ["old"]
+        # An import files it in its own month, not this month's file (its id was no UUID: a new one).
+        back = client.post("/api/tasks/import", json={"file": [snapshot]}).get_json()
+        assert back["added"] == 1 and self._ids(arch) == back["ids"]
         assert self._ids(own_tasks_file(wiki_dir, "closed.json")) == ["new"]
 
     def test_batch_delete_reaches_archives(self, client, wiki_dir):
@@ -1316,12 +1306,6 @@ class TestClosedByMonth:
         back_at = {t["id"]: t["closed_at"] for t in again["tasks"]}
         assert back_at.pop(uid["undated"]).startswith(f"{date.today():%Y-%m}") and closed_at.pop(uid["undated"]) == "once"
         assert back_at == closed_at
-        # Undo of a delete (restore): a task goes back to its month.
-        snap = next(t for t in again["tasks"] if t["id"] == uid["y2-nov"])
-        assert client.delete(f"/api/tasks/{uid['y2-nov']}").status_code == 204
-        assert f"closed-{year-2}-11.json" not in closed_files(wiki_dir)
-        assert client.post("/api/tasks/restore", json={"tasks": [snap]}).status_code == 201
-        assert closed_files(wiki_dir)[f"closed-{year-2}-11.json"] == [uid["y2-nov"]]
 
     def test_a_write_files_an_ended_month_in_its_commit(self, client, git_wiki_dir):
         """Without a start: the write that first comes by files the task
@@ -1382,7 +1366,7 @@ class TestMalformedInput:
     instead of being rejected with a 400 the client can show."""
 
     @pytest.mark.parametrize("path", ["/api/tasks", "/api/tasks/batch-delete",
-                                      "/api/tasks/batch-complete", "/api/tasks/restore",
+                                      "/api/tasks/batch-complete", "/api/tasks/import",
                                       "/api/tasks/reorder", "/api/tasks/batch-tag"])
     @pytest.mark.parametrize("body", ["[1, 2]", '"text"', "not json", "null"])
     def test_non_object_body_is_400(self, client, path, body):
@@ -1431,9 +1415,8 @@ class TestTagCleaning:
         [t] = client.post("/api/tasks/batch-tag", json={"ids": [tid], "remove": ["local llm"]}).get_json()
         assert t["tags"] == []
 
-    def test_restore_cleans_tags(self, client):
-        snap = {"id": "snap-1", "title": "Restored", "tags": ["a b", "#c"]}
-        [t] = client.post("/api/tasks/restore", json={"tasks": [snap]}).get_json()
+    def test_import_cleans_tags(self, client):
+        [t] = bring_in(client, {"title": "Imported", "tags": ["a b", "#c"]})
         assert t["tags"] == ["a-b", "c"]
 
     def test_hand_edited_file_is_cleaned_on_read(self, client, wiki_dir):
@@ -1627,7 +1610,7 @@ class TestImportance:
         [nxt] = [t for t in client.get("/api/tasks").get_json() if t["title"] == "Water plants"]
         assert nxt["id"] != task["id"] and nxt["importance"] == "high"
 
-    def test_several_at_once_and_a_restored_task(self, client):
+    def test_several_at_once_and_an_imported_task(self, client):
         a, b = (create_task(client, title=t).get_json() for t in ("A", "B"))
         resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": a["id"], "importance": "low"},
                                                                       {"id": b["id"], "importance": "high"}]})
@@ -1636,8 +1619,8 @@ class TestImportance:
         assert got == {"A": "low", "B": "high"}
         snap = next(t for t in client.get("/api/tasks").get_json() if t["title"] == "B")
         client.delete(f"/api/tasks/{b['id']}")
-        client.post("/api/tasks/restore", json={"tasks": [snap]})
-        assert next(t for t in client.get("/api/tasks").get_json() if t["title"] == "B")["importance"] == "high"
+        [back] = bring_in(client, snap)
+        assert back["importance"] == "high"
 
 
 class TestKeep:
@@ -1698,11 +1681,11 @@ class TestKeep:
         assert client.get("/api/tasks").get_json() == []
         assert client.get("/api/tasks/closed").get_json()[0]["wont_do"] is True
 
-    def test_restore_keeps_keep_and_last_done(self, client):
+    def test_import_keeps_keep_and_last_done(self, client):
         tid = self._keep_task(client)["id"]
         task = client.put(f"/api/tasks/{tid}", json={"completed": True}).get_json()
         client.delete(f"/api/tasks/{tid}")
-        restored = client.post("/api/tasks/restore", json={"tasks": [task]}).get_json()[0]
+        [restored] = bring_in(client, task)
         assert restored["keep"] is True and restored["last_done"] == task["last_done"]
 
     def test_bad_last_done_is_rejected(self, client):
@@ -1836,8 +1819,8 @@ class TestHistory:
         # An edit keeps only the entries Zonewiki has had: its own.
         task = create_task(client).get_json()
         assert client.put(f"/api/tasks/{task['id']}", json={"history": sent}).get_json()["history"] == task["history"]
-        # A task that comes back (an undo) keeps its entries, checked.
-        [back] = client.post("/api/tasks/restore", json={"tasks": [{"title": "Back", "history": sent}]}).get_json()
+        # A task that comes back (an import) keeps its entries, checked.
+        [back] = bring_in(client, {"title": "Back", "history": sent})
         assert back["history"] == [
             {"at": "2026-01-01T10:00", "event": "start", "from": None, "to": "2026-01-02"}]
 
@@ -1850,11 +1833,11 @@ class TestHistory:
         assert task["history"][0]["event"] == "created"
         assert self._events(task)[-1] == ("due", _future(39), _future(40))
 
-    def test_restore_keeps_history(self, client):
+    def test_import_keeps_history(self, client):
         tid = create_task(client).get_json()["id"]
         task = client.put(f"/api/tasks/{tid}", json={"start_date": _future(2)}).get_json()
         client.delete(f"/api/tasks/{tid}")
-        restored = client.post("/api/tasks/restore", json={"tasks": [task]}).get_json()[0]
+        [restored] = bring_in(client, task)
         assert restored["history"] == task["history"]
 
 
@@ -1963,11 +1946,11 @@ class TestComments:
         assert nxt["comments"] == []
         assert [c["text"] for c in client.get("/api/tasks/closed").get_json()[0]["comments"]] == ["first round"]
 
-    def test_restore_keeps_them(self, client):
+    def test_import_keeps_them(self, client):
         task = create_task(client).get_json()
         snap = client.post(self._url(task["id"]), json={"text": "noted"}).get_json()
         client.delete(f"/api/tasks/{task['id']}")
-        [restored] = client.post("/api/tasks/restore", json={"tasks": [snap]}).get_json()
+        [restored] = bring_in(client, snap)
         assert restored["comments"] == snap["comments"]
 
     def test_searchable(self, client):

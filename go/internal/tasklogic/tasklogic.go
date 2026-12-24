@@ -6,7 +6,6 @@ package tasklogic
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"math"
@@ -567,26 +566,13 @@ func FindTaskBacklinks(open []*taskmodel.Task, slug string, from func(*taskmodel
 // rule: a UUID as Zonewiki makes them, or a word of letters, digits, -
 // and _ as a file written by hand may have it, never starting with - or
 // _); an id that names no folder as a file written by hand may have it
-// (SnapshotRefRE: a comment's, the task a spawn came from, and a task's
-// that comes back under RestoredID), a time as Timestamp() writes it, or
-// its day alone.
+// (SnapshotRefRE: a comment's, the task a spawn came from), a time as
+// Timestamp() writes it, or its day alone.
 var (
 	SnapshotIDRE   = place.TaskFolderRE
 	SnapshotRefRE  = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 	SnapshotTimeRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$`)
 )
-
-// RestoredID: the id a task whose id was written by hand and names no
-// folder (SnapshotRefRE but not SnapshotIDRE: "_note1", "-a") comes back
-// under: a UUID's shape made from that id, the same every time, so a
-// second undo of its delete finds it there and puts back nothing.
-func RestoredID(handID string) string {
-	sum := sha256.Sum256([]byte("zonewiki restored task id\x00" + handID))
-	sum[6] = sum[6]&0x0f | 0x50 // version 5, a name's
-	sum[8] = sum[8]&0x3f | 0x80 // the RFC 9562 variant, as UUID4's
-	h := hex.EncodeToString(sum[:16])
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-}
 
 // byUser: who a snapshot's history entry or comment says it is by, if that
 // could be a user's name; else no one.

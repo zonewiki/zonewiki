@@ -137,8 +137,7 @@ func TestNewTasksAreMadePastASpaceWhoseTasksCantBeRead(t *testing.T) {
 
 // While dev's tasks can't be read, the files of the tasks that can be are
 // opened and added to by who sees the task. Refused stay a file for a new
-// task, dev's own files, an import and the undo of a delete, in words that
-// name no space.
+// task, dev's own files and an import, in words that name no space.
 func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 	unreadSpaceEach(t, func(t *testing.T, wk *wiki.Wiki, ids unreadSpaceIDs) {
 		for _, who := range []string{"alice", "bob", "carol"} {
@@ -152,14 +151,9 @@ func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 					t.Errorf("%s, a file more for %s: %d, want %d", who, id, code, want)
 				}
 			}
-			task := `{"id":"` + ids.free + `","title":"Back","list":"team","created_at":"2026-01-01T00:00:00Z"}`
-			for target, body := range map[string]string{
-				"/api/tasks/restore": `{"tasks":[` + task + `]}`,
-				"/api/tasks/import":  `{"file":{"zone_tasks":1,"tasks":[` + task + `]},"list":"team"}`,
-			} {
-				if w := unreadSpaceAsk(t, wk, who, "POST", target, body); w.Code != http.StatusServiceUnavailable {
-					t.Errorf("%s, %s: %d %s", who, target, w.Code, w.Body)
-				}
+			file := `{"file":{"zone_tasks":1,"tasks":[{"id":"` + ids.free + `","title":"Back","created_at":"2026-01-01T00:00:00Z"}]},"list":"team"}`
+			if w := unreadSpaceAsk(t, wk, who, "POST", "/api/tasks/import", file); w.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s, an import: %d %s", who, w.Code, w.Body)
 			}
 		}
 		// alice's id claimed before stays hers, one refused a file is claimed by no one.
@@ -172,8 +166,8 @@ func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 }
 
 // A claim of a new task's id ends as any task of that id is written,
-// whoever writes it: made from an import and moved into dev, brought back
-// there by a restore of a delete, or by an undo from Changes. While dev's
+// whoever writes it: made from an import and moved into dev, imported
+// there by another, or brought back by an undo from Changes. While dev's
 // tasks can't be read then, alice, who had claimed the id and isn't in dev,
 // gets another id for her new task, never that of dev's.
 func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
@@ -205,9 +199,9 @@ func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
 			wikitest.WithGroups(t, wk, nil, "alice", "bob:dev", "carol")
 			return id
 		},
-		"restored": func(t *testing.T, wk *wiki.Wiki) string {
+		"imported by another": func(t *testing.T, wk *wiki.Wiki) string {
 			claim(t, wk, id)
-			do(t, wk, "bob", "POST", "/api/tasks/restore", `{"tasks":[{"id":"`+id+`","title":"Plan","list":"dev/general","created_at":"2026-01-01T00:00:00Z"}]}`)
+			do(t, wk, "bob", "POST", "/api/tasks/import", `{"file":[{"id":"`+id+`","title":"Plan"}],"list":"dev/general"}`)
 			return id
 		},
 		"undone from Changes": func(t *testing.T, wk *wiki.Wiki) string {

@@ -1126,13 +1126,14 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 ### A task snapshot's ids and times
 
-A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/internal/tasks/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
+A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/internal/tasks/tasklogic.go`), on `POST /api/tasks/import`:
 
 | Field | Allowed | Otherwise |
 |-------|---------|-----------|
-| `id`, `spawned_from` | Letters, digits, `-` and `_`, at most 64 | A new id, no `spawned_from` |
+| `id` | A UUID | A new id |
+| `spawned_from` | Letters, digits, `-` and `_`, at most 64 | None |
 | `created_at`, `closed_at` | As `Timestamp()` writes them, or a day alone | Now |
-| A comment's id | As `id` | A new one |
+| A comment's id | As `spawned_from` | A new one |
 | `by` on a comment or history entry | What could be a user's name | No one |
 
 The browser builds the task cards from these, so markup in them would be an element on every user's task list, a form among them (the same one click as a form in a page).
@@ -1142,7 +1143,7 @@ Restoring or making a task with an id that is taken tells that it is taken, to s
 
 **Nobody is brought in by a snapshot.**
 A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
-Else a user could restore or import a task with a comment "by" a colleague.
+Else a user could import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 
 - its assignee is one of its list's members, as for any write;

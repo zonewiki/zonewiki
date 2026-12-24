@@ -1,7 +1,6 @@
-// Tasks put back and brought in whole (docs/spec/tasks.md): RestoreTasksOp,
-// the undo of a delete, which re-inserts task snapshots, and ImportTasksOp,
-// which adds an export's tasks; both take the page lock's value (ph), so
-// the routes /api/tasks/restore and /api/tasks/import call them under it.
+// Tasks brought in whole (docs/spec/tasks.md, Export and import):
+// ImportTasksOp, which adds an export's tasks. It takes the page lock's
+// value (ph), so the route /api/tasks/import calls it under it.
 
 package tasks
 
@@ -22,10 +21,10 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// readWithIDsLocked: what a restore or an import reads under the task
-// files' lock: the tasks user sees, for a write, and every owner's ids
-// (IDsLocked: ids stay unique across the files; refused while a file of
-// any owner can't be read).
+// readWithIDsLocked: what an import reads under the task files' lock: the
+// tasks user sees, for a write, and every owner's ids (IDsLocked: ids stay
+// unique across the files; refused while a file of any owner can't be
+// read).
 func (tk *Tasks) readWithIDsLocked(user access.Asker) (active, closed []*access.Task, ids map[string]bool, err error) {
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return nil, nil, nil, err
@@ -34,69 +33,6 @@ func (tk *Tasks) readWithIDsLocked(user access.Asker) (active, closed []*access.
 		return nil, nil, nil, err
 	}
 	return active, closed, ids, nil
-}
-
-// RestoreTasksOp re-inserts user's task snapshots snaps (undo after
-// delete), their ids and dates kept, each where placeSnapshot puts it (its
-// list, else its place's general); ids that exist already are skipped, and
-// a snapshot that isn't an object or a task is left out. Refused, nothing
-// written, when user may not put one where it would go, or a task file
-// can't be read. The restored tasks, written in one commit. Under the page
-// lock (ph), as every one that makes a list does (a place's general
-// here), so no task lands in a space while it ends.
-func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []json.RawMessage) ([]*access.Task, error) {
-	if err := tk.CheckHeld(ph, "RestoreTasksOp"); err != nil {
-		return nil, err
-	}
-	tk.TaskFiles.Lock()
-	defer tk.TaskFiles.Unlock()
-	active, closed, existing, err := tk.readWithIDsLocked(user)
-	if err != nil {
-		return nil, err
-	}
-	restored := []*access.Task{}
-	lists, generals := tk.TaskLists(user), map[access.Owner]bool{}
-	for _, s := range snaps {
-		snap, ok := jsonobj.As[jsonobj.Obj](s)
-		if !ok {
-			continue
-		}
-		t := tk.sanitizeSnapshot(snap)
-		if t == nil {
-			continue
-		}
-		known := tk.checkArrived(user.Name, t)
-		// Where it would go is asked before its id: who may not put a task
-		// there is told the same whether a task of that id is there or not.
-		toGeneral, err := tk.placedToPut(user, t, func() (bool, error) { return tk.placeSnapshot(user, t, snap, lists) })
-		if err != nil {
-			return nil, err
-		}
-		// Nor one whose id has files in another space's folder: a stranger's
-		// leftover, a dialog's not saved, which it would take up.
-		if existing[strings.ToLower(t.ID)] || tk.TaskFolderElsewhere(t.ID, t.Owner) {
-			continue
-		}
-		if toGeneral {
-			generals[t.Owner] = true
-		}
-		// Its assignee as any write takes one: one of its list's members,
-		// unless it comes back as Zonewiki had it (the undo of a delete).
-		if !known && !t.Private() && tk.AssigneeGone(t) {
-			t.Assignee = ""
-		}
-		existing[strings.ToLower(t.ID)] = true
-		if !t.IsOpen() {
-			closed = append(closed, t)
-		} else {
-			active = append(active, t)
-		}
-		restored = append(restored, t)
-	}
-	if err := tk.writeRestoredLocked(user, restored, active, closed, generals); err != nil {
-		return nil, err
-	}
-	return restored, nil
 }
 
 // placedToPut: place puts the task t where it goes (placeSnapshot,
@@ -111,21 +47,6 @@ func (tk *Tasks) placedToPut(user access.Asker, t *access.Task, place func() (ge
 	return general, tk.MayPutAt(user, t.Owner)
 }
 
-// writeRestoredLocked: RestoreTasksOp's tasks written, the open and the
-// closed with those restored among them, in one commit with the generals
-// of the places they went to that weren't made yet (ensureGenerals);
-// nothing where none was restored. Under TaskFiles' lock.
-func (tk *Tasks) writeRestoredLocked(user access.Asker, restored, active, closed []*access.Task, generals map[access.Owner]bool) error {
-	if len(restored) == 0 {
-		return nil
-	}
-	also, err := tk.ensureGenerals(generals)
-	if err != nil {
-		return err
-	}
-	return tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...)
-}
-
 // importMax: the most tasks one import takes.
 const importMax = 10000
 
@@ -137,12 +58,12 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // imported into (its ref), where the tasks go, and tag and newTags the
 // params of that view, whose tags they get as a new task there would
 // (NewTaskTags). Without list (All tasks, a tag's view) a task goes where
-// its own list says, as an undo's does (placeSnapshot). A task exported
-// private stays private wherever it is imported: into a shared list it
-// goes to the user's Inbox instead; one with no private folder (an
-// anonymous visitor) leaves it out. A task keeps its id, and one whose id
-// is here already is skipped, so the same file imported twice adds
-// nothing. also: more tags for them, the user's own for this import.
+// its own list says (placeSnapshot). A task exported private stays private
+// wherever it is imported: into a shared list it goes to the user's Inbox
+// instead; one with no private folder (an anonymous visitor) leaves it
+// out. A task keeps its id, and one whose id is here already is skipped,
+// so the same file imported twice adds nothing. also: more tags for them,
+// the user's own for this import.
 // Refused, nothing written, for one who may write no tasks, a file that
 // isn't an export or holds a task that can't be read, a list user may not
 // write, or a task file that can't be read. The added tasks are written in
@@ -202,8 +123,8 @@ type Imported struct {
 
 // ensureGenerals: the lists "general" of the places owners (the main
 // space's, a space's) made where there is none, under the task files' lock,
-// which the caller holds: where a restore's or an import's tasks whose list
-// is gone go (placeSnapshot), each its space's owners' (EnsureGeneralLocked),
+// which the caller holds: where an import's tasks whose list is gone
+// go (placeSnapshot), each its space's owners' (EnsureGeneralLocked),
 // not the one who brings them. The registries written.
 func (tk *Tasks) ensureGenerals(owners map[access.Owner]bool) ([]string, error) {
 	var paths []string

@@ -1,6 +1,6 @@
 // A task's files where the task goes to another space: a move whose files
 // can't go along is refused before anything is written (mayCarryTaskFiles),
-// and a task restored takes up none of another space (TaskFolderElsewhere).
+// and a task imported takes up none of another space (TaskFolderElsewhere).
 // What a stopped move left in a folder not the task's space's stays there,
 // no one's (KeptFolder). Who reads their past is access/taskfilespast.go's.
 
@@ -88,12 +88,12 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 
 // TaskFolderElsewhere: some space's folder other than owner's holds a
 // folder of the task id's files: a deleted task's of another space, a
-// dialog's not saved, which a task restored or imported under that id into
+// dialog's not saved, which a task imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
 // there). Owner's own folder never does; anything the store lists in it
 // does, and so does a folder it can't list all of. An id that is no
-// folder's name (TaskFilesFolder; a snapshot's "_note1") takes up none:
-// nothing is looked at, and its task is put back without files.
+// folder's name ("_note1", TaskFilesFolder) takes up none: nothing is
+// looked at.
 func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine, named := place.TaskFilesFolder(owner, id)
 	if !named {

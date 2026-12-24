@@ -67,8 +67,8 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	}
 }
 
-// An id that is no folder's name takes up no folder, so a restore puts
-// its task back (TaskFolderElsewhere false). (R7k.)
+// An id that is no folder's name takes up no folder (TaskFolderElsewhere
+// false). (R7k.)
 func TestR7kABadIDHasNoTaskFilesFolder(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
@@ -79,29 +79,19 @@ func TestR7kABadIDHasNoTaskFilesFolder(t *testing.T) {
 	}
 }
 
-// The undo of a delete puts back a task whose id a task file kept but no
-// folder is named by ("_note1", "-a", edited by hand): it isn't skipped,
-// and comes back under a new id, as a snapshot's id is a task's id only
-// where its files' folder could be named so (tasklogic.SnapshotIDRE is
-// place.TaskFolderRE: one rule). (R7k, review M1; R7d.)
-func TestR7kARestoreBringsBackATaskWhoseIDNamesNoFolder(t *testing.T) {
+// A task whose id was written by hand and names no folder ("_note1", "-a")
+// is imported under a new id, one its files' folder can be named by.
+// (R7k, review M1; R7d.)
+func TestR7kAnImportGivesATaskWhoseIDNamesNoFolderANewOne(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	for _, id := range []string{"_note1", "-a"} {
-		snap := []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
-		restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap)
-		if err != nil || len(restored) != 1 || restored[0].Title != "Milk" || !place.TaskFolderRE.MatchString(restored[0].ID) {
-			t.Fatalf("the restore of %q: %v, %v; want it back under an id a folder may have", id, restored, err)
+		file := json.RawMessage(`[{"id": "` + id + `", "title": "Milk"}]`)
+		got, err := cn.ImportTasksOp(ph, access.AsUser("alice"), file, "shop", "", "", "")
+		if err != nil || len(got.IDs) != 1 || !place.TaskFolderRE.MatchString(got.IDs[0]) || openByID(cn, "alice")[got.IDs[0]] == nil {
+			t.Errorf("the import of %q: %+v, %v; want it here under an id a folder may have", id, got, err)
 		}
-		// The undo repeated (a second click, a resent request) finds it
-		// back already: nothing is restored twice.
-		if again, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap); err != nil || len(again) != 0 {
-			t.Errorf("the restore of %q again: %v, %v; want nothing restored", id, again, err)
-		}
-	}
-	if open := openByID(cn, "alice"); len(open) != 2 {
-		t.Errorf("alice's open tasks after the undos: %d; want the two once each", len(open))
 	}
 }
 

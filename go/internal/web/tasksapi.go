@@ -1,7 +1,7 @@
 // The tasks API: the /api/tasks routes. Each reads its request and answers.
 // The writes of one task (create, change, comment, tag, delete) are in
 // tasks.go, which the MCP tools share, and so are moves in the manual order
-// (tasklogic.PlaceTasks), and so are a restore and an import (taskrestore.go);
+// (tasklogic.PlaceTasks), and so is an import (taskimport.go);
 // the routes that write several at once and have no tool (batch complete,
 // batch update, a comment's edit) put theirs together here from the same
 // parts (ChangeTaskFields, CompleteTask, KeepDone, UncompleteTask …).
@@ -242,7 +242,6 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tasks/batch-delete", editorsTasksRoute(sv.apiBatchDelete))
 	// Restore and import can put tasks into a space: under the page lock, as an
 	// upload is, so none lands in a space as it ends (spaceEndRoute).
-	mux.HandleFunc("POST /api/tasks/restore", sv.writesPages(tasksRouteHeld(sv.apiRestore)))
 	mux.HandleFunc("GET /api/tasks/export", tasksRoute(sv.apiExport))
 	mux.HandleFunc("POST /api/tasks/import", sv.writesPages(tasksRouteHeld(sv.apiImport)))
 	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(sv.apiBatchComplete))
@@ -631,26 +630,6 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
-	return nil
-}
-
-// apiRestore re-inserts task snapshots (undo after delete):
-// {tasks: [...]}, as RestoreTasksOp puts them back; answers the restored
-// tasks (201).
-func (sv *Server) apiRestore(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
-	data, err := jsonObject(r)
-	if err != nil {
-		return err
-	}
-	snaps, ok := jsonobj.As[[]json.RawMessage](data["tasks"])
-	if !ok || len(snaps) == 0 {
-		return refusal.Refuse(wiki.MsgTaskBadRequest)
-	}
-	restored, err := sv.wk.Tasks.RestoreTasksOp(ph, userOf(r), snaps)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusCreated, sv.apiTasks(r, restored))
 	return nil
 }
 

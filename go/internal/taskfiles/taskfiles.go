@@ -312,7 +312,7 @@ func (ts Touches) In(rels []string) []string {
 
 // Moved: a task the write in progress filed under another owner than the
 // file that held it before (From, To), or filed where no file held it
-// before (New: a task made, restored or imported; From is then nobody's).
+// before (New: a task made, imported or put back; From is then nobody's).
 type Moved struct {
 	ID       string
 	From, To Owner
