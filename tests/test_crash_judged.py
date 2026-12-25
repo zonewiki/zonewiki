@@ -818,9 +818,11 @@ def test_design_refused_save_running(repo):
     is refused for later."""
     repo.save("old")
 
-    def asked(there="the save", k=3, killed=False, by=VERSION, **more):
+    def asked(there="the save", k=3, killed=False, by=VERSION, first=None, **more):
         met, ledger = Counter(), refused_under(**more)
         ledger.marks[1]["how"] = by
+        if first:
+            ledger = Ledger(ledger.base, [first, *ledger.marks], ledger.log)
         return [f.lost for f in oracles.o1(ledger, k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_RUNNING]
 
     found = ["page cut"], 0
@@ -831,9 +833,19 @@ def test_design_refused_save_running(repo):
     assert asked(save=(0, 3)) == asked(save=(3, 7), k=5, edit=(5, 6)) == found      # answered by then, or not put there by that save
     assert asked(refused=False) == asked(by=DRAFT) == found
     assert asked("the edit", puts=("the edit", "else")) == (["page old"], 0)        # a text a mark has is judged by that mark
+    # Another page's save, one of another text, one its user may not make, and a recording that doesn't say.
+    for meant in ([["page", "main/q.md", "the save"]], [["page", P, "else"]], [], None):
+        assert asked(meant=meant) == found
+    # A save answered before it, whose text is gone again as the refused one comes: what that one replaced isn't what the page must hold.
+    answered = {"name": "save", "how": VERSION, "run": 1, "begun": before(0), "ended": before(3), "did": [["page", P, "answered"]], "open": []}
+    lost = {"puts": ("answered", "old", "the save"), "save": (6, None), "edit": (9, None), "k": 9}
+    assert asked(first=answered, **lost) == found
+    repo.save("answered")
+    assert asked(first=answered, **lost) == found
+    assert asked(first=answered, **{**lost, "puts": ("else", "answered", "the save")}) == ([], 1)
     repo.save("newer")
     assert asked() == ([], 1)
-    repo.torn("HEAD~1:p.md")
+    repo.torn("HEAD~2:p.md")
     assert asked() == found                                                         # the text before it is in no version
 
 

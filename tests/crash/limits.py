@@ -344,19 +344,22 @@ def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history:
                and _ran(ledger, n, saved_at) and _ran(ledger, n, edit_at) for n in group)
 
 
-def refused_running(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool]) -> bool:
+def refused_running(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool], expected: set[str | None]) -> bool:
     """The page name holds text after a cut before op k, and the recording shows
     that it held it right before the cut. A save that was running then had put
-    it there, and was refused later: at the cut it was one whose text may be
-    there or not, like any other's. The text before it is in a commit that is
-    there (in_history), so nothing is lost."""
+    it there, one that meant this very text for this page, and was refused
+    later: at the cut it was one whose text may be there or not, like any
+    other's. The text before it is one the page must hold (expected, the
+    ledger's), else an answered save's was gone already; and it is in a commit
+    that is there (in_history), so nothing is lost."""
     now = state(ledger.log, whole(ledger.log, k)).get(name)
     if now is None or now.data != text.encode() or not (puts := _puts(ledger.log, name, k)):
         return False
     saved_at, before = puts[-1]
-    if not before or not in_history(before.data):
+    if not before or before.data.decode(errors="replace") not in expected or not in_history(before.data):
         return False
-    return any(mark.get("refused") and mark["how"] == VERSION and not ledger.is_answered(n, k) and _ran(ledger, n, saved_at) for n, mark in ledger.begun_by(k))
+    return any(mark.get("refused") and mark["how"] == VERSION and ["page", name, text] in (mark.get("meant") or [])
+               and not ledger.is_answered(n, k) and _ran(ledger, n, saved_at) for n, mark in ledger.begun_by(k))
 
 
 def _puts(log: Log, name: str, k: int) -> list[tuple[int, Node | None]]:

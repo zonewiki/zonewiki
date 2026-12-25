@@ -324,9 +324,9 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path |
             earlier = {v for m in ledger.marks for kind, name, v in m["did"] if (kind, name) == thing} | set(ledger.base.get(thing, []))
             how = "old" if got[0] in earlier else "cut"
             if folder and not killed and len(got) == 1:
-                its = thing[1], got[0], ledger, k, partial(_kept_whole, folder / space_of(thing[1]))
+                its = thing[1], got[0], ledger, k, partial(_kept_whole, folder / space_of(thing[1])), a.values
                 # Another mark's text is judged by that mark.
-                if limit := limits.REFUSED_TEXT if limits.refused_under_edit(*its, a.values) else limits.REFUSED_RUNNING if how == "cut" and limits.refused_running(*its) else "":
+                if limit := limits.REFUSED_TEXT if limits.refused_under_edit(*its) else limits.REFUSED_RUNNING if how == "cut" and limits.refused_running(*its) else "":
                     met[limit] += 1
                     continue
         out.append(Finding("O1", op, f"{thing[0]} {how}", f"{thing[1]} must hold {' or '.join(short(v) for v in a.values)}\n"
