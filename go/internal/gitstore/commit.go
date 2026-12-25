@@ -37,7 +37,8 @@ const checkIgnoreTimeout = 60 * time.Second
 // LandPaths: rels, written above the store under root, landed as l's
 // under the commit lock, as landPlaced lands a Land's. An error (a step's
 // stop, a sync, git): the files stay as written, uncommitted, l.User's
-// drafts (since a draft's own time where one is noted).
+// drafts (since a draft's own time where one is noted); one of files that
+// changed while it waited is a storage.ErrPutBack, and an ErrChanged.
 func LandPaths(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	if err := o.landable(context.Background()); err != nil {
 		return storage.Landed{}, err
@@ -46,7 +47,11 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 	lock := o.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	return landPlaced(o, storage.NameRules{}, root, l, rels, nil, nil) // the wiki's folder: its top
+	d, err := landPlaced(o, storage.NameRules{}, root, l, rels, nil, nil) // the wiki's folder: its top
+	if errors.Is(err, storage.ErrPutBack) {                               // it placed nothing itself
+		return putBack(err, nil)
+	}
+	return d, err
 }
 
 // landPlaced: Land's steps once its writes are placed, under the commit
@@ -54,7 +59,8 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // committed (commitWaiting), told (committed). The lock is held from the line
 // to the commit, so no other landing's line or commit comes between them.
 // One that ends before it is known committed (or to have nothing to
-// commit), also by a panic, leaves rels l.User's drafts (keepDrafts) and
+// commit), also by a panic, leaves rels l.User's drafts (keepDrafts; of a
+// storage.ErrPutBack l.Also alone) and
 // no line; a line that can't be taken out is an error too. disturbed (nil:
 // l placed nothing) is syncDue's and stillLies'.
 func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() bool) (d storage.Landed, err error) {
@@ -62,6 +68,9 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	good := false
 	defer func() {
 		if !good {
+			if errors.Is(err, storage.ErrPutBack) { // what l placed there still is Land's to note
+				rels = l.Also
+			}
 			o.keepDrafts(root, l, rels, before)
 			err = errors.Join(err, note.cutBack())
 		}

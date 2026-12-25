@@ -79,9 +79,24 @@ func TestLandingLeftByReadsEachBranch(t *testing.T) {
 		{NothingWritten("it stopped", errors.Join(failed, back)), LandingLeft{NotMade: true}},
 		{fmt.Errorf("a move: %w", errors.Join(back, failed)), LandingLeft{InPart: true, NotCommitted: true}},
 		{errors.Join(failed, NothingWritten("it stopped", back)), LandingLeft{NotCommitted: true, NotMade: true}},
+		{NotCommitted(errors.Join(failed, back, storage.ErrPutBack)), LandingLeft{InPart: true, NotCommitted: true, PutBack: true}},
 	} {
 		if left := LandingLeftBy(c.err); left != c.left {
 			t.Errorf("%v: %+v, want %+v", c.err, left, c.left)
 		}
+	}
+}
+
+// A change whose files didn't stay is never said to be written: where none of
+// it is there it is no write at all, else it is there in part.
+func TestNotCommittedOfAChangePutBackDoesntSayWritten(t *testing.T) {
+	none := fmt.Errorf("%w: %w", storage.ErrChanged, storage.ErrPutBack)
+	if got := NotCommitted(none); got != none || WrittenAnyway(got) {
+		t.Errorf("none of it there: %v", got)
+	}
+	part := NotCommitted(fmt.Errorf("%w: %w: %w", storage.ErrNotCommitted, storage.ErrTakeBack, storage.ErrPutBack))
+	var we *WriteError
+	if !errors.As(part, &we) || !WrittenAnyway(part) || we.Said() != "the change didn't stay whole, as its files were changed meanwhile: check it and make it again" {
+		t.Errorf("part of it there: %v", part)
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -77,17 +79,21 @@ func (w *lockWaitWiki) write(path, text string, mode os.FileMode) {
 	}
 }
 
-// notSaved: d and err are those of a landing not committed, and the history
-// has the first commit alone.
-func (w *lockWaitWiki) notSaved(d storage.Landed, err error) {
+// notSaved: d and err are those of a landing whose files didn't stay
+// (storage.ErrPutBack), left those that did: refused as changed where none
+// did, else in place in part; and the history has the first commit alone.
+func (w *lockWaitWiki) notSaved(d storage.Landed, err error, left ...string) {
 	w.t.Helper()
-	if !errors.Is(err, storage.ErrNotCommitted) || d.Version != "" || len(d.Changed) > 0 || w.commits() != "1" {
-		w.t.Errorf("%+v, %v, %s commits; want ErrNotCommitted and no commit", d, err, w.commits())
+	part := len(left) > 0
+	if !errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrChanged) == part || errors.Is(err, storage.ErrNotCommitted) != part ||
+		errors.Is(err, storage.ErrTakeBack) != part || pagefiles.WrittenAnyway(err) != part || !slices.Equal(d.Written, left) ||
+		d.Version != "" || len(d.Changed) > 0 || w.commits() != "1" {
+		w.t.Errorf("%+v, %v, %s commits; want ErrPutBack, %q left and no commit", d, err, w.commits(), left)
 	}
 }
 
 // A person's git that put the old files back while a landing waited took
-// its change away: the landing says it isn't committed, also where only one
+// its change away: the landing says it didn't stay, also where only one
 // of its files was put back, or where it removed or moved the file.
 func TestGitstoreAWaitThatLostTheTextIsNoSave(t *testing.T) {
 	t.Parallel()
@@ -97,20 +103,22 @@ func TestGitstoreAWaitThatLostTheTextIsNoSave(t *testing.T) {
 	for name, c := range map[string]struct {
 		git    []string
 		writes []storage.Write
+		left   []string
 	}{
-		"reset":                {reset, saves},
-		"stash":                {[]string{"stash", "-q"}, saves},
-		"checkout":             {[]string{"checkout", "-q", "-f", "HEAD"}, saves},
-		"one of two put back":  {[]string{"checkout", "-q", "HEAD", "--", "main/a.md"}, append(saves[:1:1], storage.Write{Rel: "main/n.md", Text: &text})},
-		"a removal taken back": {reset, []storage.Write{{Rel: "main/a.md"}}},
-		"a move taken back":    {reset, []storage.Write{{Rel: "main/m.md", From: "main/a.md"}}},
+		"reset":                {reset, saves, nil},
+		"stash":                {[]string{"stash", "-q"}, saves, nil},
+		"checkout":             {[]string{"checkout", "-q", "-f", "HEAD"}, saves, nil},
+		"one of two put back":  {[]string{"checkout", "-q", "HEAD", "--", "main/a.md"}, append(saves[:1:1], storage.Write{Rel: "main/n.md", Text: &text}), []string{"main/n.md"}},
+		"a removal taken back": {reset, []storage.Write{{Rel: "main/a.md"}}, nil},
+		"a move taken back":    {reset, []storage.Write{{Rel: "main/m.md", From: "main/a.md"}}, []string{"main/m.md"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newLockWaitWiki(t)
-			w.notSaved(w.besidePerson(c.git, func() (storage.Landed, error) {
+			d, err := w.besidePerson(c.git, func() (storage.Landed, error) {
 				return w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: c.writes})
-			}))
+			})
+			w.notSaved(d, err, c.left...)
 			if got, err := os.ReadFile(filepath.Join(w.st.root, "main", "a.md")); err != nil || string(got) != "# A\n" {
 				t.Errorf("main/a.md: %q, %v; the person's git was to put it back", got, err)
 			}
@@ -127,7 +135,7 @@ func TestGitstoreAWaitThatLostADraftIsNoCommit(t *testing.T) {
 	d, err := w.besidePerson([]string{"reset", "-q", "--hard"}, func() (storage.Landed, error) {
 		return LandPaths(&w.st.opts, w.st.root, storage.Landing{User: "alice", Message: "Draft"}, []string{"main/a.md"})
 	})
-	w.notSaved(d, notCommitted(err))
+	w.notSaved(d, err)
 }
 
 // A person's `git commit -a` that took the text in left nothing to commit:
@@ -172,6 +180,9 @@ func TestGitstoreAHandEditDuringAWaitIsNotCommitted(t *testing.T) {
 	if got, err := os.ReadFile(file); err != nil || string(got) != "by hand" {
 		t.Errorf("%q, %v; want the edit as it was made", got, err)
 	}
+	if by := gitstoreDraftWriter(w.drafts, w.st.root, "main/n.md"); by != "" {
+		t.Errorf("the edit by hand is noted as %s's draft", by)
+	}
 }
 
 // What can't be told after a wait is never "still there": a folder handed
@@ -182,7 +193,7 @@ func TestGitstoreAWaitWhoseFilesCantBeToldFails(t *testing.T) {
 	w.hold(0)
 	w.paused = func(int) { w.release() }
 	d, err := LandPaths(&w.st.opts, w.st.root, storage.Landing{Message: "All"}, []string{"main"})
-	w.notSaved(d, notCommitted(err))
+	w.notSaved(d, err)
 }
 
 // A person's git that takes the lock and puts an old text back while the
@@ -202,4 +213,56 @@ func TestGitstoreADraftLostBeforeTheWaitIsNoCommit(t *testing.T) {
 	}
 	w.paused = func(int) { w.release() }
 	w.notSaved(w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Draft", Also: []string{"main/a.md"}}))
+}
+
+// A git that still holds the lock when the landing gives up may have put the
+// files back already: that is said, never "written"; where they lie as the
+// landing left them, it is written and not committed.
+func TestGitstoreALockGivenUpOnLooksAtTheFiles(t *testing.T) {
+	t.Parallel()
+	for name, back := range map[string]bool{"put back": true, "as placed": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newLockWaitWiki(t)
+			w.hold(0)
+			w.paused = func(n int) {
+				if back && n == 1 {
+					w.write(filepath.Join(w.st.root, "main", "n.md"), "by hand", 0o644)
+				}
+			}
+			d, err := w.save("N")
+			if back {
+				w.notSaved(d, err)
+			} else if !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrPutBack) {
+				t.Errorf("%+v, %v; want ErrNotCommitted alone", d, err)
+			}
+		})
+	}
+}
+
+// A file that can't be looked at after the wait may still hold the text: it
+// is among those left, never "nothing written".
+func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsLeft(t *testing.T) {
+	t.Parallel()
+	w := newLockWaitWiki(t)
+	dir := filepath.Join(w.st.root, "main")
+	w.hold(0)
+	w.paused = func(int) {
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Error(err)
+		}
+		w.release()
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	d, err := w.save("N")
+	if _, seen := os.Lstat(filepath.Join(dir, "n.md")); seen == nil {
+		t.Skip("this process looks into a folder it may not")
+	}
+	if chmod := os.Chmod(dir, 0o755); chmod != nil {
+		t.Fatal(chmod)
+	}
+	if !errors.Is(err, storage.ErrPutBack) {
+		t.Skipf("git ended first: %v", err)
+	}
+	w.notSaved(d, err, "main/n.md")
 }

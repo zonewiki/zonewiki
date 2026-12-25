@@ -100,6 +100,7 @@ func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 // but not all of them for good, or not in the history (landingSaid).
 const (
 	savedInPart       = "Saved in part, not committed: check it (Zonewiki's log says what failed)."
+	putBackInPart     = "Not saved whole: its files were changed meanwhile. Check it, then do it again (Zonewiki's log says more)."
 	savedNotCommitted = "Saved, but not committed to the history (Zonewiki's log says why)."
 )
 
@@ -118,9 +119,12 @@ func landingSaid(err error) (said string, ok bool) {
 }
 
 // worstSaid: landingSaid's words for what the branches of an error say, the
-// worst of them.
+// worst of them; one whose files didn't stay (LandingLeft.PutBack) is never
+// said to be saved.
 func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 	switch {
+	case left.PutBack && left.InPart:
+		return putBackInPart, true
 	case left.InPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case left.NotCommitted:

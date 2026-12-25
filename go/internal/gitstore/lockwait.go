@@ -40,7 +40,8 @@ func metLock(r gitrepo.Result) bool {
 // commits only what still lies as l left it (still: stillLies). A lock
 // gone when looked at gets one more try at once; one of lockBound's age, one
 // from the future (a wrong clock), one that can't be looked at and any
-// other error fail at once.
+// other error fail at once. One given up on is still's error too where the
+// files no longer lie as l left them (storage.ErrPutBack).
 func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	d, err := commitRels(o, rules, root, l, rels, func() error { return nil })
 	if _, met := err.(lockMetError); !met {
@@ -69,6 +70,11 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 		}
 		d, err = commitRels(o, rules, root, l, rels, still)
 	}
+	if _, met := err.(lockMetError); met { // the git that holds it may have put files back already
+		if back := still(); back != nil {
+			err = fmt.Errorf("%w; %w", back, err)
+		}
+	}
 	if waited {
 		end := "then committed"
 		if err != nil {
@@ -83,7 +89,7 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 // before it: what l placed or took away (disturbed; nil: l placed nothing)
 // and what lay there already (l.Also, looked at now). The git waited for may
 // have put old files back (reset --hard, stash), or a hand have edited one:
-// neither is l's change. An error where one differs or can't be told, as a
+// neither is l's change. A storage.ErrPutBack where one differs or can't be told, as a
 // folder can't; a file made anew with the same text differs too.
 func stillLies(root string, l storage.Landing, disturbed func() bool) func() error {
 	look := func(rel string) (at storage.Stamp, told bool) {
@@ -106,7 +112,7 @@ func stillLies(root string, l storage.Landing, disturbed func() bool) func() err
 			differs = differs || !told || at != was
 		}
 		if differs {
-			return fmt.Errorf("commit %q: its files don't lie as they did before it waited for another git, or that can't be told", l.Message)
+			return fmt.Errorf("commit %q: %w since it waited for another git, or that can't be told", l.Message, storage.ErrPutBack)
 		}
 		return nil
 	}

@@ -613,7 +613,7 @@ func (tk *Tasks) keepListPages(ph shared.PagesHeld, user access.Asker, plan *lis
 			seen = append(seen, t.Pages...)
 		}
 	}
-	if err := keep(seen); errors.Is(err, storage.ErrNotCommitted) {
+	if err := keep(seen); errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrPutBack) {
 		return pagefiles.NotCommittedFirst("pages with text not in git yet", errors.New("see Zonewiki's log"))
 	} else if err != nil {
 		return err

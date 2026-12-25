@@ -270,8 +270,37 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	}
 	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before,
 		func() bool { return p.disturbed(d.At) })
+	if errors.Is(err, storage.ErrPutBack) {
+		left := p.stillPut()
+		s.opts.keepDrafts(s.root, l, left, before)
+		return putBack(err, left)
+	}
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
+}
+
+// putBack: Land's answer where its files no longer lay as it put them
+// (err, a storage.ErrPutBack), left those that do or can't be looked at:
+// none, an ErrChanged, nothing of it written; else in place in part, as
+// one taken back in part.
+func putBack(err error, left []string) (storage.Landed, error) {
+	if len(left) == 0 {
+		return storage.Landed{}, fmt.Errorf("%w: %w", storage.ErrChanged, err)
+	}
+	return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w", storage.ErrTakeBack, err))
+}
+
+// stillPut: the rels the writes placed or took away that lie as they left
+// them (asPut), or can't be looked at, sorted.
+func (p *landPlan) stillPut() []string {
+	var left []string
+	for path := range p.put {
+		if _, same, err := p.asPut(path); err != nil || same {
+			left = append(left, p.rel(path))
+		}
+	}
+	slices.Sort(left)
+	return left
 }
 
 // placing: l's Placing called (its view taken), and what it returned, to

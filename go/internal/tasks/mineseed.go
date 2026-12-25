@@ -42,7 +42,7 @@ func (tk *Tasks) SeedMineTabs() {
 	s := tk.Settings()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		switch err := tk.seedMineTabsLocked(s, name); {
-		case errors.Is(err, storage.ErrNotCommitted):
+		case errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrPutBack):
 			oplog.Logf("My tasks of %s is given its tabs, not committed yet: %v", name, err)
 		case err != nil:
 			oplog.Logf("My tasks of %s isn't given its tabs yet: %v", name, err)

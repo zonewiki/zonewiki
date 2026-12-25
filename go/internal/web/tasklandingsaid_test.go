@@ -53,6 +53,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 	}{
 		{storage.ErrTakeBack, savedInPart},
 		{storage.ErrNotCommitted, savedNotCommitted},
+		{fmt.Errorf("%w: %w", storage.ErrTakeBack, storage.ErrPutBack), putBackInPart},
 	} {
 		t.Run(c.said, func(t *testing.T) {
 			wk, kept := landingSaidWiki(t, c.fail)
@@ -66,7 +67,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 			}
 			_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
 				jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})
-			if err == nil || !strings.HasPrefix(err.Error(), c.said) || !strings.Contains(c.said, "not committed") {
+			if err == nil || !strings.HasPrefix(err.Error(), c.said) || strings.Contains(c.said, "not committed") == (c.said == putBackInPart) {
 				t.Errorf("the tool: %v", err)
 			}
 			for _, said := range []string{w.Body.String(), fmt.Sprint(err)} {

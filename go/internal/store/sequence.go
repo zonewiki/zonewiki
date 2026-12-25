@@ -237,7 +237,9 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // refused as changed, else Pending, and the parts after it go on: the
 // error says the change is made (pagefiles.MadeInPart). A part taken back
 // in part (storage.ErrTakeBack) didn't land: part 1 ends it as any failure
-// of it, a later one is as one refused as changed (takenBackLater). A part that
+// of it, a later one is as one refused as changed (takenBackLater); so is one
+// whose files another git put back (storage.ErrPutBack), but part 1's intent
+// stays where some may lie there (ended). A part that
 // writes a file one before it put rests on that text (landRested). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
 // A gain that won't land (refused as changed) or whose MayFail write
@@ -362,14 +364,15 @@ func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, sto
 // partInPlace: the state noted of a part whose landing answered err where
 // all of it is in place: partLanded, or partWritten without a version
 // (storage.ErrNotCommitted); "" where it isn't: refused, failed, or taken
-// back in part (storage.ErrTakeBack, which is an ErrNotCommitted too), when
+// back in part (storage.ErrTakeBack, which is an ErrNotCommitted too) or put
+// back by another's git while it waited (storage.ErrPutBack), when
 // no part that loses may land after it. The one answer to that, for the
 // running sequence (partState) and the start (replayPart).
 func partInPlace(err error) string {
 	switch {
 	case err == nil:
 		return partLanded
-	case errors.Is(err, storage.ErrTakeBack):
+	case errors.Is(err, storage.ErrTakeBack), errors.Is(err, storage.ErrPutBack):
 		return ""
 	case errors.Is(err, storage.ErrNotCommitted):
 		return partWritten
@@ -378,12 +381,12 @@ func partInPlace(err error) string {
 }
 
 // takenBackLater: err, parts[i]'s, where that is a later part taken back in part
-// (storage.ErrTakeBack), as one refused as changed (storage.ErrChanged: left,
+// (storage.ErrTakeBack) or put back (storage.ErrPutBack), as one refused as changed (storage.ErrChanged: left,
 // never landed again), by which the callers tell it from one the next start
 // finishes; what failed only as text, as no caller may take the sequence for
 // uncommitted or for taken back itself. Any other err, part 1's too, as it is.
 func takenBackLater(i int, err error) error {
-	if i == 0 || !errors.Is(err, storage.ErrTakeBack) {
+	if i == 0 || !errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack) {
 		return err
 	}
 	return fmt.Errorf("%w: %v", storage.ErrChanged, err)
@@ -414,11 +417,15 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 }
 
 // ended: landParts' answer where parts[i] ended the sequence with end
-// (partState): part 1's, the intent removed (nothing landed); a gain
+// (partState): part 1's, the intent removed (nothing landed), but kept as it
+// is where files of it that were put back in part may lie in the new space
+// (storage.ErrPutBack): the start judges them (finishFirst); a gain
 // that won't land noted left with the losses after it; one to be tried
 // again as it is, pending.
 func (in *sequenceIntent) ended(parts []seqPart, i int, state string, end error) error {
 	switch {
+	case i == 0 && errors.Is(end, storage.ErrPutBack) && errors.Is(end, storage.ErrNotCommitted):
+		oplog.Logf("a sequence %s: its first part's files were changed meanwhile, some may be in place: its intent kept for the next start", in.f.ID)
 	case i == 0:
 		if err := in.remove(); err != nil {
 			oplog.Logf("a sequence %s, nothing landed, isn't removed: %v", in.f.ID, err)

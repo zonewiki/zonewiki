@@ -70,10 +70,15 @@ func NotCommittedFirst(what string, told error) error {
 }
 
 // NotCommitted: a write's own commit failed (GitCommit): the change is on
-// disk, in the Uncommitted list, but not in the history.
+// disk, in the Uncommitted list, but not in the history. One whose files
+// didn't stay (storage.ErrPutBack) is never said to be written: err as it is
+// where nothing of it is, else that it is there in part.
 func NotCommitted(err error) error {
-	if err == nil {
-		return nil
+	switch back := errors.Is(err, storage.ErrPutBack); {
+	case err == nil, back && !errors.Is(err, storage.ErrNotCommitted):
+		return err
+	case back:
+		return &WriteError{msg: "the change didn't stay whole, as its files were changed meanwhile: check it and make it again", err: err, written: true}
 	}
 	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
 }
@@ -84,6 +89,7 @@ type LandingLeft struct {
 	InPart       bool // taken back in part (storage.ErrTakeBack)
 	NotCommitted bool // placed, its commit failed
 	NotMade      bool // a change not made (a WriteError not written)
+	PutBack      bool // some of its files changed while its commit waited (storage.ErrPutBack), beside InPart
 }
 
 // LandingLeftBy: the LandingLeft of err. What a change not made wraps is
@@ -101,6 +107,8 @@ func LandingLeftBy(err error) LandingLeft {
 			return // nothing of it saved: what it wraps is its own (WriteError.Said)
 		case err == storage.ErrTakeBack: // ==, not errors.Is: walk unwraps, and stops at a change not made
 			left.InPart = true
+		case err == storage.ErrPutBack:
+			left.PutBack = true
 		case err == storage.ErrNotCommitted, isWrite:
 			left.NotCommitted = true
 		}

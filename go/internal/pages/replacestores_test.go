@@ -254,3 +254,14 @@ func TestReplaceAcrossStoresSecondUncommittedKeepsDrafts(t *testing.T) {
 		t.Errorf("told %q", msg)
 	}
 }
+
+// A second store whose pages didn't all stay (storage.ErrPutBack) has them
+// said to be checked and written again, never kept as drafts the next save
+// commits.
+func TestReplaceAcrossStoresSecondPutBackSaysToCheck(t *testing.T) {
+	err := replacedInPart([]storage.StoreKey{"dev"}, []storage.StoreKey{"main"},
+		pagefiles.NotCommitted(fmt.Errorf("%w: %w: %w", storage.ErrNotCommitted, storage.ErrTakeBack, storage.ErrPutBack)))
+	if msg := err.Error(); strings.Contains(msg, "your drafts") || strings.Contains(msg, "nothing was written") || !strings.Contains(msg, "didn't stay whole") {
+		t.Errorf("told %q", msg)
+	}
+}
