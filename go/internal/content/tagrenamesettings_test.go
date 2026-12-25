@@ -329,7 +329,7 @@ func TestTagSettingsRefusedSettleTheTasks(t *testing.T) {
 	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
 	tagRenameKeptWrite(t, cn, own, hand)
 	var settled error
-	_, err = cn.withTagSettings(alice, plan, taskfiles.TaskLanding{Settle: func(_ storage.Landed, err error) { settled = err }})
+	_, err = cn.withTagSettings(alice, plan.settings, taskfiles.TaskLanding{Settle: func(_ storage.Landed, err error) { settled = err }})
 	if !errors.Is(err, taskfiles.ErrChanged) || !errors.Is(settled, taskfiles.ErrChanged) {
 		t.Errorf("refused with %v, settled with %v", err, settled)
 	}
