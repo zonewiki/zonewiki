@@ -18,7 +18,7 @@ func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 		layouttest.Own("alice", "plans"): "# Plans\n\nno match here\n",
 	})
 	searchWithUsers(t, wk, "alice", "bob")
-	hits, err := wk.GrepPages(access.AsUser("alice"), "quillfeather", false)
+	hits, err := wk.GrepPages(t.Context(), access.AsUser("alice"), "quillfeather", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || storetest.KeptWhole()) {
 		t.Errorf("GrepsWithGo %v: Go's regexp unless git greps", wk.GrepsWithGo())
 	}
-	if hits, err := wk.GrepPages(access.AsUser("bob"), "quillfeather", false); err != nil || len(hits) != 2 {
+	if hits, err := wk.GrepPages(t.Context(), access.AsUser("bob"), "quillfeather", false); err != nil || len(hits) != 2 {
 		t.Errorf("bob's grep: %+v, %v: want garden's and his diary's", hits, err)
 	}
 }

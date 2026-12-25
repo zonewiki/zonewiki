@@ -158,6 +158,7 @@ web. Each imports of Zonewiki only what is below it
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
     Zonewiki's commit subjects, said and read back by one table),
+    internal/clientregex (limits a regex),
     internal/said (the types of the wiki's catalog of texts;
     go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
     operator's, and text as a terminal may be shown it), internal/place

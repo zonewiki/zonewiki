@@ -329,7 +329,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	found, err := tl.wk.Pages.GrepPages(user, pattern, ignoreCase)
+	found, err := tl.wk.Pages.GrepPages(tl.context(), user, pattern, ignoreCase)
 	unread, err := grepUnread(err)
 	if err != nil {
 		return "", err

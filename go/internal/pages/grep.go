@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"zonewiki/internal/access"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -19,7 +20,7 @@ import (
 // --no-index: pages not yet committed count too, in its own process,
 // which a timeout can kill), else Go's regexp (RE2) over the store's
 // texts (storage.GrepTexts). A pattern refused (bad syntax) or that takes
-// too long is a refusal, as is any failed read, a folder the store
+// too long, or past ctx's end, is a refusal, as is any failed read, a folder the store
 // couldn't go into among them: the hits of the rest would read as all. An
 // entry that is no page (storage.OnlyPagesSkipped: a pipe named as one)
 // is only logged, as a tag's rename passes over it (SeenPagesStrict). A
@@ -36,7 +37,7 @@ import (
 // finds it (CanFind), asked once the store has answered. The listing is
 // the scope's alone, never the wiki's: what can't be read in a place user
 // doesn't see takes none of their hits away. Its error is a refusal.
-func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
+func (pg *Pages) GrepPages(ctx context.Context, user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
 	in, err := pg.SeenScope(user)
 	if err != nil {
 		oplog.Logf("the folders to grep couldn't be listed: %v", err)
@@ -45,14 +46,14 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 		return nil, nil
 	}
 	listed := map[string]bool{}
-	err = pg.PageStore().Names(context.Background(), in, func(slug string) bool { listed[slug] = true; return true })
+	err = pg.PageStore().Names(ctx, in, func(slug string) bool { listed[slug] = true; return true })
 	if err != nil {
 		oplog.Logf("the pages to grep couldn't all be listed: %v", err)
 		if !storage.OnlyPagesSkipped(err) {
 			return nil, refusal.Refuse(msgGrepUnlisted)
 		}
 	}
-	found, err := pg.grepStore(storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
+	found, err := pg.grepStore(ctx, storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
 	unread := grepAnswer(err)
 	if unread != nil && !errors.Is(unread, ErrGrepPartUnread) {
 		return nil, unread
@@ -73,7 +74,7 @@ func grepAnswer(err error) error {
 	var e *storage.GrepError
 	switch {
 	case errors.As(err, &e) && e.TimedOut:
-		return refusal.Refuse(msgGrepTookTooLong, int(storage.GrepTimeout.Seconds()))
+		return refusal.Refuse(msgGrepTookTooLong, int(clientregex.Timeout.Seconds()))
 	case errors.As(err, &e) && e.Pattern != "":
 		// What is wrong with the pattern itself is the asker's to hear
 		// ("-e option, '(': missing closing parenthesis"); anything else
@@ -115,8 +116,8 @@ func (pg *Pages) GrepsWithGo() bool {
 // its name rules), else Go's regexp over its texts (storage.GrepTexts;
 // a store that couldn't be opened fails its reads: an error, never no
 // hits).
-func (pg *Pages) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
-	ps, ctx := pg.PageStore(), context.Background()
+func (pg *Pages) grepStore(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	ps := pg.PageStore()
 	if g, ok := storage.GrepperOf(ps); ok && !pg.GrepsWithGo() {
 		return g.Grep(ctx, ask)
 	}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -177,6 +178,32 @@ func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 	_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
 	if ran || err == nil {
 		t.Errorf("a tool that writes pages without Write ran: %v, %v", ran, err)
+	}
+}
+
+// A request that has ended ends the search of a tool that matches a
+// pattern: an error, nothing found and nothing written.
+func TestAnEndedRequestEndsAToolsSearch(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	before := wikitest.DoorsFiles(t, wk)
+	for name, args := range map[string]string{
+		"grep_wiki":        `{"pattern": "Plan"}`,
+		"replace_in_pages": `{"find": "Plan", "replace": "New", "dry_run": false}`,
+	} {
+		read, ok := jsonobj.Parse([]byte(args))
+		if !ok {
+			t.Fatal(args)
+		}
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		if out, err := web(wk).callMCPTool(withUser(r.WithContext(ended), "alice"), name, read); err == nil {
+			t.Errorf("%s: %v; want an error", name, out)
+		}
+	}
+	if !maps.Equal(wikitest.DoorsFiles(t, wk), before) {
+		t.Error("an ended request changed a file")
 	}
 }
 

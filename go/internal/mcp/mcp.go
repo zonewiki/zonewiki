@@ -7,6 +7,7 @@
 package mcp
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -69,8 +70,17 @@ const (
 // one for a call through its wiki (For, in Server.tools), and a test where
 // it calls a tool (toolsFor in this package's tests, For in the others').
 type Tools struct {
-	wk *wiki.Wiki
-	By shared.Handed // the token or connection the call came through, for an upload ticket (none: the ticket is never spent)
+	wk  *wiki.Wiki
+	By  shared.Handed   // the token or connection the call came through, for an upload ticket (none: the ticket is never spent)
+	Ctx context.Context // the request's: a search stops once it has ended (none: at its time limit alone)
+}
+
+// context: Ctx, or one that never ends.
+func (tl *Tools) context() context.Context {
+	if tl.Ctx == nil {
+		return context.Background()
+	}
+	return tl.Ctx
 }
 
 // For: the assistants' tools of the wiki wk, where they are used: the

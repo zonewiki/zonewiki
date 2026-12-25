@@ -57,6 +57,8 @@ var layers = []layerRow{
 	{dir: "internal/modetest", level: 0, testsOnly: true},
 	{dir: "internal/plaintest", level: 0, testsOnly: true},
 
+	{dir: "internal/clientregex", level: 0, noFiles: true},
+
 	{dir: "internal/asker", level: 1},
 	{dir: "internal/atomicfile", level: 1},
 	{dir: "internal/commitwords", level: 1},

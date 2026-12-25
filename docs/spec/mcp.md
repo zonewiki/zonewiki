@@ -379,7 +379,7 @@ For exact text and all its occurrences (ticket ids, names, TODOs, a term to repl
 Pages only: no tasks, nothing in `_` folders.
 
 Hits are ordered by slug (byte order: `a` before `a-b`), then line.
-`GrepPages` asks the page store's grep (`storage.Grepper`): the git store's runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`storage.GrepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
+`GrepPages` asks the page store's grep (`storage.Grepper`): the git store's runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`clientregex.Timeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
 A bad pattern is a tool error that says what is wrong with it; the timeout, the regex giving up on a line (PCRE's match limit), or any failed read is one that says only that the search failed.
 A page of theirs that couldn't be read (its mode, a disk's fault) leaves the other hits shown, and the answer ends "Note: a part of the wiki couldn't be read, so this may lack something", no place named, "No line matches" too (`ErrGrepPartUnread`, `TestGrepSaysAPageItCouldntRead`; git's own error and the texts' walk alike, `TestGitstoreTellsAPageItCouldntRead`);
   a folder git couldn't open refuses it (below); any other word git says is a failure.
@@ -573,7 +573,8 @@ All its pages or none, checked before the first space lands: a page the writer m
 A landing that fails after others landed (a page changed in between, git failing) leaves those spaces replaced and committed and the rest untouched, every page whole, and says so: "Replaced in main and committed there; in ~/bob/home nothing was written: …"; the same call again replaces in the spaces where nothing was written. Where a space's commit failed after its pages were written (a stale `index.lock`), the answer says so: those pages are kept as the writer's drafts, committed under the writer's name by the next save of them (a call again finds nothing to replace in them). Not one landing over all spaces (a `store.Sequence`): a replace has no pair of writes that must land together, as a move has.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
-**A regex can't hang the server**: RE2 matches in time linear in the text (it never backtracks), so even `(a+)+$` runs in the server, without the process and timeout the Python Zonewiki needed (whose regexes had lookarounds, at the price of a pattern backtracking for hours).
+**A regex can't hang the server**: RE2 never backtracks, so even `(a+)+$` runs in the server, under the limits in Regexes from AI clients (`docs/spec/security.md`).
+A search they stop writes nothing, no page and no part of one, and is a tool error that says so.
 
 #### `append_to_page`
 

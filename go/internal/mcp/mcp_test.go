@@ -10,9 +10,11 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -293,14 +295,14 @@ func TestReplaceKeepsADollar(t *testing.T) {
 }
 
 func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
-	re := regexp.MustCompile(regexp.QuoteMeta("BUG"))
+	re := plaintest.Must(clientregex.Compile("BUG", false))
 	lit := func(string, []int) (string, error) { return "ONE", nil }
 	text := "BUG and `BUG`\n```\nBUG\n```\nlast BUG"
-	got, changed, _ := replaceLines(text, re, lit, false)
+	got, changed, _ := replaceLines(t.Context(), text, re, lit, false)
 	if got != "ONE and `BUG`\n```\nBUG\n```\nlast ONE" || len(changed) != 2 || changed[1].number != 5 {
 		t.Errorf("got %q, %+v", got, changed)
 	}
-	if got, _, _ := replaceLines(text, re, lit, true); strings.Contains(got, "BUG") {
+	if got, _, _ := replaceLines(t.Context(), text, re, lit, true); strings.Contains(got, "BUG") {
 		t.Errorf("include code: %q", got)
 	}
 	if got := goPattern(`a\Z\d\\Z`); got != `a\z\d\\Z` {
@@ -506,7 +508,7 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hits, _, err := spec.hits(wk, asker.Asker{})
+	hits, _, err := spec.hits(t.Context(), wk, asker.Asker{})
 	if err != nil || len(hits) != 2 || hits[1].Slug != "main/b" {
 		t.Fatalf("hits %v %v", hits, err)
 	}

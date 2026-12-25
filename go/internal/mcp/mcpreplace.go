@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -27,8 +28,8 @@ import (
 
 // ── replace_in_pages ────────────────────────────────────────────────────────
 // A regex is Go's (RE2): no lookarounds or backreferences, but it can't
-// backtrack for hours, so it runs in the server (Python needed a process
-// of its own with a timeout). The replacement names groups as \1 and
+// backtrack for hours, and clientregex.Regex limits its size and stops it, so
+// it runs in the server. The replacement names groups as \1 and
 // \g<name> (goTemplate).
 
 // changedLine is a line replace changed: its number, before and after,
@@ -41,8 +42,8 @@ type changedLine struct {
 
 // replaceLines: content with re replaced line by line, code (fenced
 // blocks, inline spans) left alone unless includeCode, and the lines that
-// changed.
-func replaceLines(content string, re *regexp.Regexp, repl func(body string, m []int) (string, error),
+// changed; ctx's error once it has ended.
+func replaceLines(ctx context.Context, content string, re *clientregex.Regex, repl func(body string, m []int) (string, error),
 	includeCode bool) (string, []changedLine, error) {
 	var out strings.Builder
 	var changed []changedLine
@@ -58,21 +59,24 @@ func replaceLines(content string, re *regexp.Regexp, repl func(body string, m []
 		}
 		var b strings.Builder
 		last, n := 0, 0
-	matches:
-		for _, m := range re.FindAllStringSubmatchIndex(body, -1) {
+		err := re.Each(ctx, body, func(m []int) error {
 			// A match touching inline code (an empty one: starting in it) stays.
 			for _, c := range code {
 				if c[0] < max(m[1], m[0]+1) && m[0] < c[1] {
-					continue matches
+					return nil
 				}
 			}
 			r, err := repl(body, m)
 			if err != nil {
-				return "", nil, err
+				return err
 			}
 			b.WriteString(body[last:m[0]] + r)
 			last = m[1]
 			n++
+			return nil
+		})
+		if err != nil {
+			return "", nil, err
 		}
 		b.WriteString(body[last:])
 		if n > 0 && b.String() != body {
@@ -149,7 +153,7 @@ type replaceSpec struct {
 	dryRun               bool // the default: nothing written
 	under                string
 	maxPages, limit      int
-	re                   *regexp.Regexp
+	re                   *clientregex.Regex
 }
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
@@ -186,7 +190,13 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	if spec.isRegex {
 		pattern = goPattern(spec.find)
 	}
-	if _, err := regexp.Compile(pattern); err != nil {
+	ignoreCase, err := boolArg(args, "ignore_case")
+	if err != nil {
+		return nil, err
+	}
+	if spec.re, err = clientregex.Compile(pattern, ignoreCase); errors.Is(err, clientregex.ErrTooLarge) {
+		return nil, ToolErr("find can't be searched for, so nothing was done: " + err.Error())
+	} else if err != nil {
 		msg := "find is not a valid regex: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ")
 		var perr *syntax.Error
 		if errors.As(err, &perr) && (perr.Code == syntax.ErrInvalidPerlOp || perr.Code == syntax.ErrInvalidEscape) {
@@ -206,21 +216,16 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	if spec.limit, err = mcpInt(args, "limit", 50, 500); err != nil {
 		return nil, err
 	}
-	ignoreCase, err := boolArg(args, "ignore_case")
-	if err != nil {
-		return nil, err
-	}
-	if ignoreCase {
-		pattern = "(?i)" + pattern
-	}
-	spec.re = regexp.MustCompile(pattern)
 	return spec, nil
 }
 
 // hits: the pages under spec.under that user may write and the replacement
-// changes, each with its new text, and how many occurrences in all.
-func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
-	tmpl, bad := goTemplate(spec.replace, spec.re)
+// changes, each with its new text, and how many occurrences in all; none
+// and an error where clientregex.Timeout or ctx ended first.
+func (spec *replaceSpec) hits(ctx context.Context, wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
+	defer cancel()
+	tmpl, bad := goTemplate(spec.replace, spec.re.Std())
 	if bad != nil {
 		bad = ToolErr("replace: " + bad.Error() + ` (groups are \1 or \g<name>, the whole match \g<0>; a literal backslash is \\)`)
 	}
@@ -228,7 +233,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 		if !spec.isRegex {
 			return spec.replace, nil
 		}
-		return string(spec.re.ExpandString(nil, tmpl, body, m)), bad
+		return string(spec.re.Std().ExpandString(nil, tmpl, body, m)), bad
 	}
 	var hits []replaceHit
 	total := 0
@@ -240,11 +245,16 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, at, err := wk.Access.PageStore().Read(context.Background(), p.Slug)
-		if err != nil {
-			return nil, 0, err
+		content, at, err := wk.Access.PageStore().Read(ctx, p.Slug)
+		var text string
+		var changed []changedLine
+		if err == nil {
+			text, changed, err = replaceLines(ctx, content, spec.re, repl, spec.includeCode)
 		}
-		text, changed, err := replaceLines(content, spec.re, repl, spec.includeCode)
+		if ctx.Err() != nil {
+			return nil, 0, ToolErr(fmt.Sprintf("Nothing was replaced: the search took longer than %ds, or the call was given up. "+
+				"Try a simpler find, or narrow under.", int(clientregex.Timeout.Seconds())))
+		}
 		if err != nil {
 			return nil, 0, err
 		}
@@ -316,7 +326,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	hits, total, err := spec.hits(tl.wk, user)
+	hits, total, err := spec.hits(tl.context(), tl.wk, user)
 	if err != nil {
 		return "", err
 	}

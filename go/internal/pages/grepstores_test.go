@@ -60,17 +60,17 @@ func TestGrepOverStoresIsGitsOverWhatTheAskerSees(t *testing.T) {
 	if cn.GrepsWithGo() {
 		t.Fatal("a git wiki in a store per space greps with Go")
 	}
-	hits, err := cn.GrepPages(access.AsUser("alice"), "needle(?=!)", false)
+	hits, err := cn.GrepPages(t.Context(), access.AsUser("alice"), "needle(?=!)", false)
 	if got := fmt.Sprint(hits); err != nil || got != "[{main/a 2 needle!} {~/alice/home/mine 1 needle! hers}]" {
 		t.Errorf("alice's grep: %s, %v", got, err)
 	}
-	if _, err := cn.GrepPages(access.AsUser("alice"), grepStoresGivesUp("zebracorn"), false); err == nil {
+	if _, err := cn.GrepPages(t.Context(), access.AsUser("alice"), grepStoresGivesUp("zebracorn"), false); err == nil {
 		t.Error("the pattern doesn't give up where it reads the word")
 	}
-	if hits, err := cn.GrepPages(access.AsUser("alice"), grepStoresGivesUp("quokkaflute"), false); err != nil || hits != nil {
+	if hits, err := cn.GrepPages(t.Context(), access.AsUser("alice"), grepStoresGivesUp("quokkaflute"), false); err != nil || hits != nil {
 		t.Errorf("alice's grep read bob's diary: %v, %v", hits, err)
 	}
-	hits, err = cn.GrepPages(access.AsUser("bob"), "NEEDLE(?=! H)", true)
+	hits, err = cn.GrepPages(t.Context(), access.AsUser("bob"), "NEEDLE(?=! H)", true)
 	if got := fmt.Sprint(hits); err != nil || got != "[{~/bob/home/secret 1 needle! his}]" {
 		t.Errorf("bob's grep: %s, %v", got, err)
 	}

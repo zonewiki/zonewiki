@@ -299,6 +299,7 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 	var out []mcp.ToolContent
 	var err error
 	tl := sv.tools()
+	tl.Ctx = r.Context()
 	tl.By, _ = r.Context().Value(handedKey{}).(shared.Handed)
 	var text string // a Run or Write tool's answer, given with a landing's error too
 	switch {

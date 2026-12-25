@@ -21,7 +21,7 @@ var grepSeenPages = []string{"main/a.md", "garden/a.md", "garden/b.md", "~/alice
 // grepSeenSlugs: the pages who's grep for needle hits, A–Z.
 func grepSeenSlugs(t *testing.T, cn *Pages, who string) []string {
 	t.Helper()
-	hits, err := cn.GrepPages(access.AsUser(who), "needle", false)
+	hits, err := cn.GrepPages(t.Context(), access.AsUser(who), "needle", false)
 	if err != nil {
 		t.Errorf("%s's grep: %v", who, err)
 	}
@@ -70,7 +70,7 @@ func TestOnSQLiteTheGrepFindsWhatTheAskerSees(t *testing.T) {
 	if got := grepSeenSlugs(t, cn, "bob"); !slices.Equal(got, bobs) {
 		t.Errorf("past garden's damaged row bob's grep hits %q, want %q", got, bobs)
 	}
-	if hits, err := cn.GrepPages(access.AsUser("alice"), "needle", false); err == nil {
+	if hits, err := cn.GrepPages(t.Context(), access.AsUser("alice"), "needle", false); err == nil {
 		t.Errorf("alice's grep over garden's damaged row: %v, no error", hits)
 	}
 }
@@ -151,7 +151,7 @@ func TestGrepRefusesPastASeenUnreadableFolder(t *testing.T) {
 	if _, err := os.ReadDir(locked); err == nil {
 		t.Skip("a folder of mode 0 is read all the same here")
 	}
-	if hits, err := cn.GrepPages(access.AsUser("alice"), "needle", false); err == nil {
+	if hits, err := cn.GrepPages(t.Context(), access.AsUser("alice"), "needle", false); err == nil {
 		t.Errorf("alice's grep past her unreadable folder: %v, no error", hits)
 	}
 	if got, want := grepSeenSlugs(t, cn, "bob"), []string{"main/a"}; !slices.Equal(got, want) {

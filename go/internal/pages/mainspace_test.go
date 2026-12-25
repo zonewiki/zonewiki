@@ -28,7 +28,7 @@ func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 	for _, git := range []bool{true, false} {
 		cn.Cfg.Caps.History = git
 		for _, pattern := range []string{"zzsecret(a|aa)*c", "(", "a(?=b)"} {
-			if hits, err := cn.GrepPages(access.AsUser("frank"), pattern, false); err != nil || len(hits) != 0 {
+			if hits, err := cn.GrepPages(t.Context(), access.AsUser("frank"), pattern, false); err != nil || len(hits) != 0 {
 				t.Errorf("git %v, %q: %v %v", git, pattern, hits, err)
 			}
 		}

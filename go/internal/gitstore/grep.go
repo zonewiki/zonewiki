@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
@@ -52,7 +53,7 @@ func grepFound(perl bool) {
 
 // Grep: storage.Grepper's, by git grep --no-index (pages not yet
 // committed count too) with PCRE where git has it, else extended
-// regexes, in its own process under storage.GrepTimeout; the attributes
+// regexes, in its own process under clientregex.Timeout; the attributes
 // of no tree (ownTextEnv: a committed "*.md binary" would make -I skip
 // every page), none where the wiki has no repository, as git then
 // refuses the variable. git's words in the C locale, so that they are read the same
@@ -84,7 +85,7 @@ func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHi
 		if ask.IgnoreCase {
 			args = append(args, "-i")
 		}
-		call := gitrepo.Call{Timeout: storage.GrepTimeout, Env: env}
+		call := gitrepo.Call{Timeout: clientregex.Timeout, Env: env}
 		r = gitrepo.Repo{Dir: s.root}.Run(ctx, call, append(append(args, "-e", ask.Pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
 			return nil, &storage.GrepError{TimedOut: true}
@@ -110,7 +111,7 @@ func (s *Store) grepEnv(ctx context.Context) ([]string, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("gitstore: the wiki's repository: %v", err)
 	}
-	r := gitrepo.Repo{Dir: s.root}.Run(ctx, gitrepo.Call{Timeout: storage.GrepTimeout, Env: env}, "rev-parse", "--git-dir")
+	r := gitrepo.Repo{Dir: s.root}.Run(ctx, gitrepo.Call{Timeout: clientregex.Timeout, Env: env}, "rev-parse", "--git-dir")
 	if r.Code == gitrepo.TimedOut {
 		return nil, &storage.GrepError{TimedOut: true}
 	} else if r.Code == 128 && strings.HasPrefix(r.Stderr, "fatal: not a git repository") {

@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/plaintest"
-	"zonewiki/internal/storage"
 )
 
 func TestGrepTimeout(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/a": "# A\n"})
 	cn.Cfg.Caps.History = true
-	plaintest.Set(t, &storage.GrepTimeout, time.Nanosecond)
-	if _, err := cn.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
+	plaintest.Set(t, &clientregex.Timeout, time.Nanosecond)
+	if _, err := cn.GrepPages(t.Context(), access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -32,7 +32,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/top": "needle", "main/a[1]*?/x": "needle", "main/a1/x": "hay", "main/notes/_drafts/y": "needle",
 		"main/notes/.old/z": "needle", "main/notes/n": "needle"})
 	cn.Cfg.Caps.History = true
-	hits, err := cn.GrepPages(access.Asker{}, "needle", false)
+	hits, err := cn.GrepPages(t.Context(), access.Asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)
@@ -71,7 +71,7 @@ func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur.Close()
-	if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err == nil {
+	if hits, err := cn.GrepPages(t.Context(), access.Asker{}, "needle", false); err == nil {
 		t.Errorf("grepped past a folder it can't list: %v", hits)
 	}
 }
@@ -83,11 +83,11 @@ func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/b": "a.b", "main/a": "# A\naxb\n", "main/c": "ab"})
 	cn.Cfg.Caps.History = false
-	hits, err := cn.GrepPages(access.Asker{}, "a.b", false)
+	hits, err := cn.GrepPages(t.Context(), access.Asker{}, "a.b", false)
 	if fmt.Sprint(hits) != "[{main/a 2 axb} {main/b 1 a.b}]" || err != nil {
 		t.Errorf("%v %v", hits, err)
 	}
-	if hits, err := cn.GrepPages(access.Asker{}, "a(?=b)", false); hits != nil || err == nil || !strings.Contains(err.Error(), "(?=") {
+	if hits, err := cn.GrepPages(t.Context(), access.Asker{}, "a(?=b)", false); hits != nil || err == nil || !strings.Contains(err.Error(), "(?=") {
 		t.Errorf("look-around: %v %v", hits, err)
 	}
 }
@@ -98,12 +98,12 @@ func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
 	cn, fail := x3FailingWiki(t, "", nil)
 	storeLand(t, cn, "alice", "Create", map[string]string{"main/top.md": "needle\n", "main/notes/n.md": "needle\n"})
-	if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err != nil || len(hits) != 2 {
+	if hits, err := cn.GrepPages(t.Context(), access.Asker{}, "needle", false); err != nil || len(hits) != 2 {
 		t.Fatalf("the grep, the store listing: %v, %v", hits, err)
 	}
 	for _, f := range []string{"Folders", "Names"} {
 		*fail = f
-		if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err == nil {
+		if hits, err := cn.GrepPages(t.Context(), access.Asker{}, "needle", false); err == nil {
 			t.Errorf("grepped past a store whose %s failed: %v", f, hits)
 		}
 	}
@@ -116,11 +116,11 @@ func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
 func TestGrepRefusedStoreTable(t *testing.T) {
 	pg := r5SplitPages(t)
 	alice := access.AsUser("alice")
-	if hits, err := pg.GrepPages(alice, "B", false); err != nil || len(hits) == 0 {
+	if hits, err := pg.GrepPages(t.Context(), alice, "B", false); err != nil || len(hits) == 0 {
 		t.Fatalf("before the refusal: %d hits, %v", len(hits), err)
 	}
 	cutTempsJoin18Refuse(t, pg)
-	if hits, err := pg.GrepPages(alice, "B", false); err == nil {
+	if hits, err := pg.GrepPages(t.Context(), alice, "B", false); err == nil {
 		t.Errorf("with the table refused: %d hits, no error", len(hits))
 	}
 }

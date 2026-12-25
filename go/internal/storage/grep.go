@@ -10,10 +10,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
+	"zonewiki/internal/clientregex"
 )
 
 // GrepAsk: what a grep looks for: the pattern (a regex in the store's own
@@ -65,14 +64,9 @@ type Grepper interface {
 	Grep(ctx context.Context, ask GrepAsk) ([]GrepHit, error)
 }
 
-// GrepTimeout: how long a grep may read (GrepTexts, a store's Grep): far
-// less than other reads, so that a pattern that backtracks badly, or a
-// wiki too large, ends in an answer instead of a minute of work.
-var GrepTimeout = 10 * time.Second
-
 // GrepTexts: Grepper's Grep over p's Texts, with Go's regexp (RE2: no
-// look-around, no backreferences, no time lost on a line), under
-// GrepTimeout, a hit kept only where ask.In covers its page: for a store
+// look-around, no backreferences) as clientregex.Compile takes it, under
+// clientregex.Timeout, looked at within a page too, a hit kept only where ask.In covers its page: for a store
 // with no grep of its own, and for the git store where git can't be run.
 // A scope the name rules refuse is Texts' to refuse, after the pattern
 // is: a store that has the rules checks it first (Grepper's order).
@@ -83,25 +77,19 @@ func GrepTexts(ctx context.Context, p Pages, ask GrepAsk) ([]GrepHit, error) {
 	if err := grepScopeOK(ask.In); err != nil {
 		return nil, err
 	}
-	re, err := regexp.Compile(ask.Pattern)
-	if err == nil && ask.IgnoreCase {
-		re, err = regexp.Compile("(?i)" + ask.Pattern)
-	}
+	re, err := clientregex.Compile(ask.Pattern, ask.IgnoreCase)
 	if err != nil {
 		words := strings.TrimPrefix(err.Error(), "error parsing regexp: ")
 		return nil, &GrepError{Pattern: words, Detail: words}
 	}
-	ctx, cancel := context.WithTimeout(ctx, GrepTimeout)
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
 	defer cancel()
 	var hits []GrepHit
 	err = p.Texts(ctx, ask.In, func(pi PageInfo, text string) bool {
-		if ctx.Err() != nil {
-			return false
-		}
 		if ask.In.Covers(pi.Slug) { // whatever a store hands out
-			hits = grepLines(hits, re, pi.Slug, text)
+			hits = grepLines(ctx, hits, re, pi.Slug, text)
 		}
-		return true
+		return ctx.Err() == nil
 	})
 	if ctx.Err() != nil { // a store may stop at an ended context and say nothing
 		return nil, &GrepError{TimedOut: true}
@@ -133,8 +121,9 @@ func grepScopeOK(in Scope) error {
 
 // grepLines: hits with the lines of the page slug's text that re
 // matches; none for a binary text (a NUL in its first 8000 bytes, as
-// git's -I). The text's line ends are "\n" (Pages), a "\r" is the line's.
-func grepLines(hits []GrepHit, re *regexp.Regexp, slug, text string) []GrepHit {
+// git's -I). It stops once ctx has ended, which its caller asks. The
+// text's line ends are "\n" (Pages), a "\r" is the line's.
+func grepLines(ctx context.Context, hits []GrepHit, re *clientregex.Regex, slug, text string) []GrepHit {
 	if strings.IndexByte(text[:min(len(text), 8000)], 0) >= 0 {
 		return hits
 	}
@@ -143,7 +132,11 @@ func grepLines(hits []GrepHit, re *regexp.Regexp, slug, text string) []GrepHit {
 	}
 	text = strings.TrimSuffix(strings.ToValidUTF8(text, "\uFFFD"), "\n")
 	for n, line := range strings.Split(text, "\n") {
-		if re.MatchString(line) {
+		matched, err := re.Match(ctx, line)
+		if err != nil {
+			return hits
+		}
+		if matched {
 			hits = append(hits, GrepHit{Slug: slug, Number: n + 1, Line: line})
 		}
 	}

@@ -232,7 +232,7 @@ func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.Pa
 }
 
 // Grep: storage.GrepTexts over Texts: Go's regexp (RE2) on each page's
-// text, under storage.GrepTimeout; a scope the rules refuse ErrBadScope
+// text, under clientregex.Timeout; a scope the rules refuse ErrBadScope
 // before the pattern is looked at.
 func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
 	if err := ask.In.Valid(s.rules, storage.PagesOnly); err != nil {

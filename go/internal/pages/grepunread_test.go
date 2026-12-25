@@ -30,11 +30,11 @@ func TestGrepSaysAPageItCouldntRead(t *testing.T) {
 	}
 	for _, git := range []bool{true, false} {
 		cn.Cfg.Caps.History = git
-		hits, err := cn.GrepPages(access.AsUser("alice"), "needle", false)
+		hits, err := cn.GrepPages(t.Context(), access.AsUser("alice"), "needle", false)
 		if !errors.Is(err, ErrGrepPartUnread) || fmt.Sprint(hits) != "[{main/a 1 needle} {~/alice/home/b 1 needle}]" {
 			t.Errorf("git %v: alice's grep: %v, %v; want the hits of the others and ErrGrepPartUnread", git, hits, err)
 		}
-		if hits, err := cn.GrepPages(access.AsUser("bob"), "needle", false); err != nil || fmt.Sprint(hits) != "[{main/a 1 needle}]" {
+		if hits, err := cn.GrepPages(t.Context(), access.AsUser("bob"), "needle", false); err != nil || fmt.Sprint(hits) != "[{main/a 1 needle}]" {
 			t.Errorf("git %v: bob's grep: %v, %v", git, hits, err)
 		}
 	}
@@ -73,7 +73,7 @@ func TestOnSQLiteTheGrepsOwnSkips(t *testing.T) {
 		"no page": {&storage.Skipped{Entries: []string{"main/x: no file"}, Pages: []string{"main/x"}}, 2, func(err error) bool { return err == nil }},
 	} {
 		skip = c.skip
-		if hits, err := cn.GrepPages(access.AsUser("bob"), "needle", false); len(hits) != c.hits || !c.want(err) {
+		if hits, err := cn.GrepPages(t.Context(), access.AsUser("bob"), "needle", false); len(hits) != c.hits || !c.want(err) {
 			t.Errorf("%s: %v, %v; want %d hits", name, hits, err, c.hits)
 		}
 	}

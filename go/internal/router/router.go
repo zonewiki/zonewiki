@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -760,7 +761,7 @@ func (r *Router) Texts(ctx context.Context, in storage.Scope, see func(storage.P
 
 // Grep: the lines of the pages in ask.In matching ask.Pattern
 // (storage.Grepper) of every store ask.In reaches, asked in keys' order
-// under one storage.GrepTimeout: each store's own grep given its part of
+// under one clientregex.Timeout: each store's own grep given its part of
 // the scope, its hits in the wiki's names (renamed's Grep), all of them
 // by slug, then line, as Grepper's (keys' order isn't: main-x/a comes
 // before main/a). A store whose
@@ -770,7 +771,7 @@ func (r *Router) Texts(ctx context.Context, in storage.Scope, see func(storage.P
 // whole's (fanOut's failed), no hits; their skips joined, with the hits
 // of what could be read.
 func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
-	ctx, cancel := context.WithTimeout(ctx, storage.GrepTimeout)
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
 	defer cancel()
 	var hits []storage.GrepHit
 	err := r.fanOut(askedGrep, ask.In, func(e Entry, more *bool) error {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/clientregex"
 )
 
 // grepTextsPages: Pages whose Texts hands out texts by slug, in the
@@ -135,7 +136,7 @@ func TestGrepTextsDropsHitsOfAFailedListing(t *testing.T) {
 }
 
 // A context that ends, before or during the reading, by its deadline
-// (GrepTimeout's or the caller's) or cancelled: TimedOut and no hit,
+// (clientregex.Timeout's or the caller's) or cancelled: TimedOut and no hit,
 // though Texts returned nil.
 func TestGrepTextsTimesOutWithNoHits(t *testing.T) {
 	t.Parallel()
@@ -163,12 +164,12 @@ func TestGrepTextsTimesOutWithNoHits(t *testing.T) {
 	}
 }
 
-// GrepTexts reads under GrepTimeout, whatever the caller's context: its
-// end is TimedOut. Not parallel: it sets GrepTimeout.
+// GrepTexts reads under clientregex.Timeout, whatever the caller's context: its
+// end is TimedOut. Not parallel: it sets clientregex.Timeout.
 func TestGrepTextsReadsUnderGrepTimeout(t *testing.T) {
-	was := GrepTimeout
-	GrepTimeout = time.Millisecond
-	t.Cleanup(func() { GrepTimeout = was })
+	was := clientregex.Timeout
+	clientregex.Timeout = time.Millisecond
+	t.Cleanup(func() { clientregex.Timeout = was })
 	p := grepTextsWiki()
 	p.before = func() { time.Sleep(5 * time.Millisecond) }
 	got, err := GrepTexts(context.Background(), p, GrepAsk{Pattern: "hit", In: Whole()})
@@ -200,5 +201,39 @@ func TestGrepTextsKeepsOnlyTheScopesHits(t *testing.T) {
 	}
 	if got, err := GrepTexts(context.Background(), grepTextsWiki(), GrepAsk{Pattern: "hit", In: In("x")}); got != nil || err != nil {
 		t.Errorf("a scope holding none of the pages: %+v, %v", got, err)
+	}
+}
+
+// grepStopsAt: a context that has ended once it was asked left times.
+type grepStopsAt struct {
+	context.Context
+	left int
+}
+
+func (c *grepStopsAt) Err() error {
+	if c.left--; c.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// grepLines asks at each line, so one large page doesn't outlast the
+// context; a pattern past the limits is a GrepError in Zonewiki's words,
+// nothing read.
+func TestGrepTextsStopsWithinAPage(t *testing.T) {
+	t.Parallel()
+	re, err := clientregex.Compile("x", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &grepStopsAt{Context: t.Context(), left: 3}
+	if hits := grepLines(ctx, nil, re, "big", strings.Repeat("x\n", 1000)); len(hits) != 3 || ctx.left != -1 {
+		t.Errorf("%d hits, %d asked past the end; want 3 and 1", len(hits), -ctx.left)
+	}
+	p := grepTextsWiki()
+	got, err := GrepTexts(t.Context(), p, GrepAsk{Pattern: "(?:abcdefghijk){1000}", In: Whole()})
+	var ge *GrepError
+	if got != nil || !errors.As(err, &ge) || ge.Pattern != clientregex.ErrTooLarge.Error() || p.asked != 0 {
+		t.Errorf("too large a pattern: %+v, %v, Texts asked %d", got, err, p.asked)
 	}
 }

@@ -1291,7 +1291,9 @@ And Zonewiki keeps only what it has had:
 
 A regex from an AI client can't hang the server.
 `grep_wiki` runs `git grep` in its own process, killed after 10 s.
-`replace_in_pages` matches with Go's RE2, which takes time linear in the text (no backtracking, so no lookarounds or backreferences; `replace_in_pages` in `docs/spec/mcp.md`).
+Where Go's regexp matches (`replace_in_pages`, its literal texts too, and `grep_wiki` without `git grep`), the pattern goes through `clientregex.Compile`: RE2 doesn't backtrack (so no lookarounds or backreferences), but its time grows with the text times the compiled pattern, and to find every match of a line may take a pass for each.
+So a pattern over 10,000 bytes, or over 10,000 characters and operators with its repeats written out (`x{1000}` is 1000), is refused before it is compiled, and the matching stops after the same 10 s (`clientregex.Timeout`) or when the request ends, within a long line too.
+A search stopped is an error, never the matches found so far.
 
 Nor can it read what its asker may not see.
 Whether a regex matches, fails or takes long tells what it read, so `grep_wiki`'s engine is handed only the folders its asker sees (`SeenFolders`), never the whole wiki with the hits filtered after.
