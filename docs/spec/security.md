@@ -874,6 +874,7 @@ A request that came over HTTPS (`isHTTPS`: a proxy's `X-Forwarded-Proto: https`)
 a page on `http://` of the same host (one a network attacker may serve) can't write.
 Over plain http only the host and port are compared, so a proxy that ends TLS without passing `X-Forwarded-Proto` works as before.
 Requests without `Origin` (curl, scripts) are allowed.
+`/oauth/token`, `/oauth/revoke` and `/oauth/register` take a write from any origin (`oauthOpen`): an assistant's client calls them, and they act on nothing a cookie gives (OAuth for `/mcp`, above).
 
 Without it any web page could post a form to `localhost:5080` and delete or overwrite pages, or write tasks (the tasks API parses text/plain bodies, which need no CORS preflight).
 Raw HTML in markdown would turn such an overwrite into a stored script.
@@ -939,6 +940,8 @@ So in a page's raw HTML, and in task descriptions and comments, these tags show 
 
 - those that make or submit a form: `form`, `input`, `button`, `select`, `textarea`, `option`, `optgroup`, `datalist`, `fieldset`, `keygen`, `isindex`;
 - those that change what the page is: `meta` (a refresh to another site), `base`;
+- `link`, by which a browser looks a host's name up (A page loads nothing from other hosts, below);
+- SVG's animations, `set`, `animate`, `animateMotion` and `animateTransform`: they can give a link an address that no `href` in the page spells, so no check sees it. The animation is lost;
 - `script`. None in a page runs (Scripts in pages don't run, above), but a `<script type="application/json">` is data, and Zonewiki's own scripts read such a block (A page brings its tasks along in `docs/spec/tasks.md`). So a script element in a page is always Zonewiki's.
 
 Zonewiki's own checkboxes and controls aren't raw HTML and stay.
@@ -1080,7 +1083,7 @@ A frame from elsewhere can show a sign-in form that isn't Zonewiki's.
   And every response says `X-DNS-Prefetch-Control: off`, so the browser doesn't look up the hosts of a page's links on its own either.
 - **`Referrer-Policy: same-origin`** on every response: what a page does load from elsewhere isn't told which page asked.
 - **`external-content`** (the settings file) names hosts that images, media and frames may come from all the same: `upload.wikimedia.org, *.example.org`, or `*` for any (`Settings.LoadsFrom`).
-  It takes host names only (`externalRE`), so the setting can't add a rule to the policy.
+  It takes host names only, each with a port or none (`media.example.org:8443`; `externalRE`), so the setting can't add a rule to the policy.
   Scripts, styles and fonts never come from elsewhere.
   A named host can be told names from the reader's view, by CSS alone: `a[href*="/plans"] { background: url(https://that.host/plans) }` in a page's `<style>` asks the host only if the view holds such a link.
   The view has links the page's writer may not know of, the reader's private pages that link to it among them; the text of a page can't be read that way.
@@ -1390,7 +1393,7 @@ Each with the same numbers (`NewThrottle`):
 | Count | What it counts |
 |-------|----------------|
 | The password's (`loginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
-| The token's (`mcpThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
+| The token's (`mcpThrottle`) | `/mcp`, `/git/`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
 | The welcome links' (`welcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
 | The space names' (`spaceNameThrottle`) | A new space refused because its name is or was one, by client and user (**New space** on `/spaces`; not a private space's); a space made clears it, another refusal doesn't count (A space's name in `docs/spec/users.md`) |
 | The problem reports' (`reportThrottle`) | Each report given to the mail, sent or not, by user and not by client; one refused before doesn't count (Reporting a problem in `docs/spec/navigation.md`) |
@@ -1461,7 +1464,7 @@ What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users
 
 A search costs what a few words do (A query is a few words in `docs/spec/search.md`):
 
-- a query is cut at 500 characters;
+- a query is cut at 500 characters; an assistant's longer one (`search_wiki`, `search_tasks`) is refused;
 - it ranks by at most 32 distinct words;
 - only 8 of those that match nothing are looked for as typos, each among every word of the index;
 - with semantic search the tokenizer stops at the model's 512 tokens and costs n log n in a word's length.
