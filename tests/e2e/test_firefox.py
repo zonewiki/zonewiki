@@ -5,7 +5,7 @@ import pytest
 from test_page_user import alices, reloaded_form_is_saved  # noqa: F401 (a fixture)
 from test_tasks import press_below_an_open_card
 from test_undo_mine import undo_mine_core
-from test_visual_editor import LIST_PAGE, visual_uploads_open, visual_uploads_text
+from test_visual_editor import LIST_PAGE, visual_open, visual_text
 
 
 @pytest.fixture(scope="module")
@@ -24,11 +24,11 @@ def test_a_slow_click_below_an_open_card_moves_no_task(page, wiki):
 def test_text_typed_on_a_clicked_task_list_goes_before_it(page, wiki):
     # Regression: a click on a task list's box selects it, and a letter
     # typed then replaced the whole box.
-    box = visual_uploads_open(page, wiki, "main/shop", LIST_PAGE)
+    box = visual_open(page, wiki, "main/shop", LIST_PAGE)
     box.locator(".zv-block", has_text="[[tasks:").click()
     page.keyboard.type("milk")
     head, rest = LIST_PAGE.split("[[tasks:", 1)
-    assert visual_uploads_text(page) == head + "milk\n\n[[tasks:" + rest
+    assert visual_text(page) == head + "milk\n\n[[tasks:" + rest
 
 
 def test_undo_takes_back_my_typing_not_their_change(page, wiki):
