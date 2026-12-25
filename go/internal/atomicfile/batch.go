@@ -22,8 +22,9 @@ const stagers = 32
 // away. Either is called once.
 type Staged struct {
 	tmp, path string
-	create    bool  // Place links, never writing over a file (CreateFrom)
-	Size      int64 // how many bytes it holds
+	create    bool        // Place links, never writing over a file (CreateFrom)
+	Size      int64       // how many bytes it holds
+	Info      os.FileInfo // the temp as written: once placed, the same file under its name, but for its ctime
 }
 
 // StageSynced: WriteSynced of texts[i] to paths[i], up to the rename: each
@@ -148,6 +149,9 @@ func stageNew(path string, r io.Reader, perm os.FileMode, synced bool) (*Staged,
 func closeStaged(tmp *os.File, s *Staged, err error, synced bool) (*Staged, error) {
 	if err == nil && synced {
 		err = SyncFile(tmp)
+	}
+	if err == nil {
+		s.Info, err = tmp.Stat()
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr

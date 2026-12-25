@@ -46,7 +46,7 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 	lock := o.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	return landPlaced(o, storage.NameRules{}, root, l, rels, nil) // the wiki's folder: its top
+	return landPlaced(o, storage.NameRules{}, root, l, rels, nil, nil) // the wiki's folder: its top
 }
 
 // landPlaced: Land's steps once its writes are placed, under the commit
@@ -55,8 +55,9 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // to the commit, so no other landing's line or commit comes between them.
 // One that ends before it is known committed (or to have nothing to
 // commit), also by a panic, leaves rels l.User's drafts (keepDrafts) and
-// no line; a line that can't be taken out is an error too.
-func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore) (d storage.Landed, err error) {
+// no line; a line that can't be taken out is an error too. disturbed (nil:
+// l placed nothing) is syncDue's.
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() bool) (d storage.Landed, err error) {
 	var note *savedNote
 	good := false
 	defer func() {
@@ -81,7 +82,7 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	}
 	d, err = commitRels(o, rules, root, l, rels)
 	if err != nil || len(d.Changed) > 0 { // one that failed may be made all the same
-		o.syncDue(l)
+		o.syncDue(l, disturbed)
 	}
 	if err != nil {
 		return storage.Landed{}, err
@@ -99,11 +100,14 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 }
 
 // syncDue notes (KeptUnsynced) that l's commit is to be on disk before a
-// write is placed, where it took in texts that lay there already: l places
-// nothing itself, or Keeps one. Such a text may be old, and the write after
-// l finds it committed. Not for a landing that places its own.
-func (o *Options) syncDue(l storage.Landing) {
-	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Writes) == 0) {
+// write is placed, where it may hold a text that isn't l's own: l places
+// nothing itself, or Keeps one, or what it placed was disturbed (an edit by
+// hand that came before git read the file). Such a text may be old, and the
+// write after l finds it committed. Asked once git is done, so no edit it
+// took in is missed; one after it costs a sync nobody needed. Not for a
+// landing whose own writes lie as it placed them.
+func (o *Options) syncDue(l storage.Landing, disturbed func() bool) {
+	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Writes) == 0 || disturbed != nil && disturbed()) {
 		*o.KeptUnsynced = true
 	}
 }

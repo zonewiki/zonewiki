@@ -49,10 +49,11 @@ type Options struct {
 	// such a landing fails where Sync is.
 	SyncWhole func() error
 	// KeptUnsynced: a commit that took in a text which lay there already (of
-	// a landing that places nothing itself, or that Keeps) isn't known to be
-	// on disk, so the next Land with writes asks SyncWhole before it places
-	// any, and is refused where that fails: one for all of the repository's
-	// landings, under the commit lock; nil: not remembered.
+	// a landing that places nothing itself, or that Keeps, or whose files
+	// were changed by hand before git read them) isn't known to be on disk,
+	// so the next Land with writes asks SyncWhole before it places any, and
+	// is refused where that fails: one for all of the repository's landings,
+	// under the commit lock; nil: not remembered.
 	KeptUnsynced *bool
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
@@ -251,7 +252,8 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if l.Draft {
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
-	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before)
+	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before,
+		func() bool { return p.disturbed(d.At) })
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
 }
@@ -287,6 +289,7 @@ type landPlan struct {
 	staged []*atomicfile.Staged   // each text's temp, nil once placed or for none
 	made   []string               // the folders made for the writes, the deepest first
 	was    map[string]fs.FileInfo // each path written, removed or moved from, as it was before (Lstat); absent: not there
+	put    map[string]fs.FileInfo // each path as placeOne left it: the file it put there (its ctime aside), nil: taken away
 	aside  *asides                // the old files set aside, for the take-back
 	left   bool                   // a take-back left rels changed: their asides are kept
 	back   []backStep             // the take-back of each write placed, in their order
@@ -303,7 +306,7 @@ type landPlan struct {
 // it: storage.LeadsThroughAWrite, and for a path named twice:
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
-	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, aside: &asides{root: s.root, top: s.opts.Aside, at: map[string]string{}},
+	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, put: map[string]fs.FileInfo{}, aside: &asides{root: s.root, top: s.opts.Aside, at: map[string]string{}},
 		failed: map[int]error{}, unmade: map[string]bool{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
@@ -732,6 +735,11 @@ func (p *landPlan) placeOne(i int) error {
 			return err
 		}
 		p.noteBack(i, func() error { return atomicfile.Rename(to, from) }, to, from)
+		moved, ok := p.put[from]
+		if !ok {
+			moved = p.was[from]
+		}
+		p.put[to], p.put[from] = moved, nil
 		if w.Text == nil {
 			return nil
 		}
@@ -742,6 +750,7 @@ func (p *landPlan) placeOne(i int) error {
 		if aside, err = p.setAside(i, true); err != nil {
 			return err
 		}
+		p.put[to] = nil
 	case from != "" || p.thereNow(i): // what the move brought, or the old file: set aside, put back by the take-back (a move's before its move back)
 		if aside, err = p.setAside(i, false); err != nil {
 			return err
@@ -753,9 +762,28 @@ func (p *landPlan) placeOne(i int) error {
 		if err := st.Place(); err != nil {
 			return err
 		}
+		p.put[to] = st.Info
 	}
 	p.noteBack(i, func() error { return p.aside.putBack(to, aside, p.backSynced()) }, to)
 	return nil
+}
+
+// disturbed: a path the writes placed or took away isn't as they left it
+// (p.put, and its stamp at, taken once all were placed), or can't be looked
+// at: someone else's hand was there since. p.put tells an edit made before
+// the stamp was taken, the stamp one that kept the file's times.
+func (p *landPlan) disturbed(at map[string]storage.Stamp) bool {
+	for path, put := range p.put {
+		now, err := os.Lstat(path)
+		switch {
+		case put == nil && err != nil && notThere(err):
+		case put == nil || err != nil:
+			return true
+		case !os.SameFile(put, now) || !put.ModTime().Equal(now.ModTime()) || storage.FileStamp(now) != at[p.rel(path)]:
+			return true
+		}
+	}
+	return false
 }
 
 // takeBack: each write placed taken back, the last first, then the
