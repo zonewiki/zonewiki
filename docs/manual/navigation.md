@@ -22,7 +22,6 @@ Zonewiki's version is at the bottom right of the page, in a window wide enough f
 Click a line to go there; the one you're in is shaded.
 Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and again to open it.
 Folded, only the line you're in stays, and **Tasks** shows how many are due.
-Zonewiki remembers it in this browser.
 
 **Private** and **Notes** carry a small lock: only you see what's in them.
 A viewer has neither.
@@ -31,21 +30,20 @@ If you're in one space, its line carries the space's title and goes to its home 
 In several, up to five have a line each: the one you're in and the ones you opened last.
 **All your spaces** under them opens a menu of every one, the ones you opened last first.
 
+Once you have private spaces besides your private pages, they have a heading of their own, **Private spaces**.
+**Private** comes first, then up to five have a line each; with more, **All private spaces** opens a menu of them.
+A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
+[Teams](teams.md) explains private pages and spaces.
+
 The button beside the logo, or `b`, collapses the sidebar to a strip of icons, and opens it again.
-Zonewiki remembers it in this browser.
-Point at an icon to see its name.
+Point at an icon to see its name; **Spaces** and **Private** stand for all your spaces there, as on a phone.
+Zonewiki remembers in this browser what you folded or collapsed.
 
 In a narrow window, and beside the editor's preview, the sidebar is always the strip.
 The button then opens it over the page: `Esc` or a click beside it closes it.
 
 With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
 On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
-
-Once you have private spaces besides your private pages, they have a heading of their own, **Private spaces**: **Private** first, then up to five with a line each; with more, **All private spaces** opens a menu of them.
-On the strip and on a phone, the icons **Spaces** and **Private** stand for all of these.
-A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
-
-[Teams](teams.md) explains private pages and spaces.
 
 ### Pages that link here
 
@@ -73,14 +71,14 @@ The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 ## The user menu
 
 Your initial at the foot of the sidebar opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
-Where whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.
+If whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.
 It goes to them by mail, not to the wiki's other users, and **What gets sent** shows what is added to your words.
 A photo is sent with all its file holds, often the place it was taken too.
 
 On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
 Search is in the tab bar there.
 
-On a computer there are no "new" buttons: a new note is `c n`, a new task `c t`, and a new page comes from a link to it (see [Pages](pages.md)).
+On a computer there are no "new" buttons: a new note is `c` then `n`, a new task `c` then `t`, and a new page comes from a link to it (see [Pages](pages.md)).
 
 While you are the only one in the wiki, Zonewiki leaves out what is for working with others:
 
@@ -92,8 +90,7 @@ They come back once someone else uses the wiki, a viewer too.
 **Assign…**, a task's **Assignee** field and the `a` key wait for someone you can give a task to, so not a viewer.
 An admin alone finds **Invite people** on the empty home page.
 
-Next to these buttons, a count of uncommitted changes may appear: pages changed outside Zonewiki, or not saved as a version yet.
-[History and undo](history.md) explains what to do with them.
+At the top right of a page, a count of [uncommitted changes](history.md#uncommitted-changes) may appear: pages changed outside Zonewiki, or not saved as a version yet.
 
 ## The tab bar on a phone
 
@@ -130,7 +127,6 @@ It shows only the kinds of news there are, each heading with how many are unread
 - **Mentions on pages**: pages where someone [mentioned you](writing.md#mentioning-someone) or [wants you to see](writing.md#telling-someone-about-a-page), each with the line about you.
 - **Pages you watch**: [watched pages](history.md#watching-pages) others changed, with who and how often.
   **What changed** shows everything since you last looked, in one view.
-  If a line says that some pages you watch couldn't be read, their news show once Zonewiki can read them again.
 - **Tasks**: tasks with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
 
 Opening something marks it read.
@@ -253,8 +249,6 @@ These act on the selected tasks:
 | `Shift+F10` or `Menu` | The task's ⋯ menu |
 | `Ctrl+Z` | Undo the last action, while its notice shows |
 
-`@` and `a` work only once someone else uses the wiki (see [Teams](teams.md)).
-
 ### In a task's dialog
 
 | Keys | Does |
@@ -277,11 +271,12 @@ The page you're on stays as it is, but what would show *other* pages is hidden:
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts, what is new on a task ("bob commented"), and the uncommitted count;
 - the search dialog's lists (it shows nothing until you type);
-- the names of your spaces: **All your spaces** opens the list of your spaces without a menu, search's **Where** offers no space, and the ⋯ menu has no **Move to space…**.
+- the names of your spaces, in the sidebar, in search's **Where** and in the ⋯ menu, which has no **Move to space…** then.
+  **All your spaces** opens the list of your spaces, without a menu.
 
 Press `S` (Shift+s) to turn it on.
-A thin amber bar then runs across the top, with an amber **Sharing** button at the top right: click it, or press `S` again, to turn it off.
-It stays on, also after a reload, until you turn it off.
+A thin amber bar then runs across the top, with an amber **Sharing** button at the top right.
+Click it, or press `S` again, to turn it off; until then it stays on, also after a reload.
 Phones have no switch for it.
 
 ### Pages not for sharing
@@ -316,13 +311,13 @@ Folded sections print unfolded, and a page always prints light, even when your s
 Zonewiki follows your device: when your system is set to dark mode, so is Zonewiki.
 To choose yourself, open **Settings**, then the **Appearance** tab, and click **Light** or **Dark**; **Automatic** follows your device again.
 
-You choose while signed in. The choice holds for the browser you make it in for a year, also after you sign out, so your phone and your computer can differ.
-Printed pages are always light.
+You choose while signed in.
+The choice holds for a year in the browser you make it in, also after you sign out, so your phone and your computer can differ.
 
 ## Zonewiki on your home screen
 
 On a phone you can add Zonewiki to the home screen, so it opens like an app, with its own icon.
 In your phone's browser, open its menu and choose **Add to Home screen** (on an iPhone, the share button, then **Add to Home Screen**).
 
-On Android, Zonewiki opens as an app of its own only when your wiki is reached over HTTPS;
-over plain `http://` the icon just opens a browser tab.
+On Android, Zonewiki opens as an app of its own only when your wiki is reached over HTTPS.
+Over plain `http://` the icon just opens a browser tab.
