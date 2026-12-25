@@ -163,30 +163,6 @@ func gitLandFiles(t *testing.T, st *Store) map[string]string {
 	return out
 }
 
-// A Landing of three pages whose second placing fails notes no draft
-// for what it took back (the files and the folders it made gone, as the
-// contract's landAllOrNone holds).
-func TestGitstoreLandTakesBackWhatItMade(t *testing.T) {
-	t.Parallel()
-	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/index.md": "# Home\n"})
-	n := 0
-	st.failAt = func(what, _ string) error {
-		if n++; what == "write" && n == 2 {
-			return errors.New("the disk refused")
-		}
-		return nil
-	}
-	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "main/a/x/1.md", Text: storagetest.Text("1")}, {Rel: "main/b/2.md", Text: storagetest.Text("2")}, {Rel: "main/index.md", Text: storagetest.Text("3")},
-	}})
-	if err == nil || pagefiles.WrittenAnyway(err) || len(d.Written) != 0 {
-		t.Errorf("%+v, %v: want the write's error, nothing written", d, err)
-	}
-	if len(drafts.by) != 0 {
-		t.Errorf("drafts noted for nothing written: %v", drafts.by)
-	}
-}
-
 // An overwrite of two pages whose second placing fails and whose take-back
 // of the first fails too: ErrTakeBack (ErrNotCommitted), written anyway
 // (not "nothing written"), the first page in Written, uncommitted and alice's draft.
@@ -328,11 +304,13 @@ func TestGitstoreLandRefusesAWriteThroughALink(t *testing.T) {
 	}
 }
 
-// A failed placing gives a changed page its old bytes and moves a moved
-// one back: the wiki as it was, nothing committed.
+// A failed placing gives a changed page its old bytes, moves a moved one
+// back and takes the new ones away (their folders too, as the contract's
+// landAllOrNone holds): the wiki as it was, nothing committed, no draft
+// noted for what was taken back.
 func TestGitstoreLandTakesBackWhatItChangedAndMoved(t *testing.T) {
 	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n", "main/m.md": "# M\n", "main/b.md": "# B\n"})
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n", "main/m.md": "# M\n", "main/b.md": "# B\n"})
 	was := gitLandFiles(t, st)
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "b.md" {
@@ -340,41 +318,66 @@ func TestGitstoreLandTakesBackWhatItChangedAndMoved(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "main/a/x/1.md", Text: storagetest.Text("1")}, {Rel: "main/b/2.md", Text: storagetest.Text("2")},
 		{Rel: "main/a.md", Text: storagetest.Text("A2")}, {Rel: "main/d/m.md", From: "main/m.md", Text: storagetest.Text("M2")}, {Rel: "main/b.md", Text: storagetest.Text("B2")},
 	}})
-	if err == nil || pagefiles.WrittenAnyway(err) {
-		t.Errorf("%v: want the write's error", err)
+	if err == nil || pagefiles.WrittenAnyway(err) || len(d.Written) != 0 {
+		t.Errorf("%+v, %v: want the write's error, nothing written", d, err)
+	}
+	if len(drafts.by) != 0 {
+		t.Errorf("drafts noted for nothing written: %v", drafts.by)
 	}
 	if now := gitLandFiles(t, st); !maps.Equal(now, was) {
 		t.Errorf("after the take-back: %q, was %q", now, was)
 	}
 }
 
-// A stop at the step sync or commit (Hooks.Step) leaves the writes
-// placed, uncommitted, in Landed.Written and the writer's drafts; without
-// a stop the steps come in their order and the hook hears the version.
+// A failure after the writes are placed (a stop at the step sync or commit
+// (Hooks.Step), git commit refused), Options.Sync on or off, says so in its
+// class: ErrNotCommitted, written anyway, never a plain error; the writes
+// uncommitted, in Landed.Written and the writer's drafts, the hook told
+// nothing. Without one the steps come in their order and the hook hears the
+// version.
 func TestGitstoreLandStopsAtItsSteps(t *testing.T) {
 	t.Parallel()
-	for _, stop := range []storage.Step{storage.StepSync, storage.StepCommit, ""} {
+	const gitCommit = "git commit"
+	for _, c := range []struct {
+		stop string
+		sync bool
+	}{
+		{"", true},
+		{string(storage.StepSync), true}, {string(storage.StepCommit), true},
+		{string(storage.StepSync), false}, {string(storage.StepCommit), false}, {gitCommit, false},
+	} {
 		var steps []storage.Step
 		var told []storage.Landed
-		hooks := storage.Hooks{
-			Landed: func(_ storage.Landing, d storage.Landed) { told = append(told, d) },
-			Step: func(s storage.Step, _ storage.Landing) error {
-				if steps = append(steps, s); s == stop {
-					return errors.New("stopped")
-				}
-				return nil
-			}}
 		st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
-		st = st.With(Options{Hooks: hooks, Git: st.opts.Git, Drafts: drafts, Sync: true})
-		d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/n/b.md", Text: storagetest.Text("# B\n")}}})
-		switch {
-		case stop == "" && (err != nil || len(told) != 1 || told[0].Version != d.Version || !slices.Equal(steps, []storage.Step{storage.StepSync, storage.StepCommit})):
-			t.Errorf("no stop: %+v, %v; steps %q, told %+v", d, err, steps, told)
-		case stop != "" && (err == nil || !slices.Equal(d.Written, []string{"main/n/b.md"}) || gitstoreDraftWriter(drafts, st.root, "main/n/b.md") != "alice" || len(told) != 0):
-			t.Errorf("stopped at %s: %+v, %v; drafts %v, told %+v", stop, d, err, drafts.by, told)
+		o := st.opts
+		o.Sync = c.sync
+		o.Hooks.Landed = func(_ storage.Landing, d storage.Landed) { told = append(told, d) }
+		o.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
+			if steps = append(steps, s); string(s) == c.stop {
+				return errors.New("stopped")
+			}
+			return nil
+		}
+		o.Git = gitLandAltered{st.opts.Git, func(args []string, r gitrepo.Result) gitrepo.Result {
+			if c.stop == gitCommit && slices.Contains(args, "commit") {
+				return gitrepo.Result{Code: 128, Stderr: "index.lock exists"}
+			}
+			return r
+		}}
+		d, err := st.With(o).Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/n/b.md", Text: storagetest.Text("# B\n")}}})
+		if c.stop == "" {
+			if err != nil || len(told) != 1 || told[0].Version != d.Version || !slices.Equal(steps, []storage.Step{storage.StepSync, storage.StepCommit}) {
+				t.Errorf("no stop: %+v, %v; steps %q, told %+v", d, err, steps, told)
+			}
+			continue
+		}
+		if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || !slices.Equal(d.Written, []string{"main/n/b.md"}) ||
+			gitstoreDraftWriter(drafts, st.root, "main/n/b.md") != "alice" || d.Version != "" || len(told) != 0 {
+			t.Errorf("stopped at %s, sync %v: %+v, %v; drafts %v, told %+v: want written, not committed", c.stop, c.sync, d, err, drafts.by, told)
 		}
 	}
 }
@@ -436,34 +439,6 @@ func (g gitLandAltered) RunGitShares(paths []string, args ...string) gitrepo.Res
 
 func (g gitLandAltered) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) gitrepo.Result {
 	return g.alter(args, g.inner.RunGitEnv(timeout, input, env, args...))
-}
-
-// A failure after the writes are placed (a stop at sync or commit, git
-// commit refused) says so in its class: ErrNotCommitted, written anyway,
-// the writes in Written and the writer's drafts; never a plain error.
-func TestGitstoreLandSaysWrittenNotCommittedAfterPlacing(t *testing.T) {
-	t.Parallel()
-	for _, stop := range []string{string(storage.StepSync), string(storage.StepCommit), "git commit"} {
-		st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
-		o := st.opts
-		o.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
-			if string(s) == stop {
-				return errors.New("stopped")
-			}
-			return nil
-		}
-		o.Git = gitLandAltered{st.opts.Git, func(args []string, r gitrepo.Result) gitrepo.Result {
-			if stop == "git commit" && slices.Contains(args, "commit") {
-				return gitrepo.Result{Code: 128, Stderr: "index.lock exists"}
-			}
-			return r
-		}}
-		d, err := st.With(o).Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/n.md", Text: storagetest.Text("N")}}})
-		if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || !slices.Equal(d.Written, []string{"main/n.md"}) ||
-			gitstoreDraftWriter(drafts, st.root, "main/n.md") != "alice" || d.Version != "" {
-			t.Errorf("%s: %+v, %v; drafts %v: want written, not committed", stop, d, err, drafts.by)
-		}
-	}
 }
 
 // gitLandHeld: st's commit lock held while l lands: Land started, the

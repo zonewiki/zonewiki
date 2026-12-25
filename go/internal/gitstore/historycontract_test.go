@@ -250,12 +250,20 @@ func TestGitstoreUnversionedTellsTheIndexApart(t *testing.T) {
 
 // A wiki whose .git is damaged (a HEAD git can't read) inside another
 // repository answers with an error, never with the outer repository's
-// history or files.
+// history or files; so too where the wiki's parent has a ':' in its name,
+// which splits a GIT_CEILING_DIRECTORIES list in two.
 func TestGitstoreHistoryOfADamagedRepositoryIsAnError(t *testing.T) {
 	t.Parallel()
-	outer := t.TempDir()
-	wiki, sha := historyDamagedOuter(t, outer)
-	historyDamagedCheck(t, wiki, sha)
+	for name, parent := range map[string]string{"plain": "outer", "a colon": "a:b"} {
+		t.Run(name, func(t *testing.T) {
+			outer := filepath.Join(t.TempDir(), parent)
+			if err := os.Mkdir(outer, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			wiki, sha := historyDamagedOuter(t, outer)
+			historyDamagedCheck(t, wiki, sha)
+		})
+	}
 }
 
 // The same where the wiki's root is relative ("wiki" from the outer
@@ -273,18 +281,6 @@ func TestGitstoreHistoryOfADamagedRepositoryByARelativeRoot(t *testing.T) {
 		t.Chdir(wiki)
 		historyDamagedCheck(t, ".", sha)
 	})
-}
-
-// The same where the wiki's parent has a ':' in its name, which splits
-// a GIT_CEILING_DIRECTORIES list in two.
-func TestGitstoreHistoryOfADamagedRepositoryUnderAColon(t *testing.T) {
-	t.Parallel()
-	outer := filepath.Join(t.TempDir(), "a:b")
-	if err := os.Mkdir(outer, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	wiki, sha := historyDamagedOuter(t, outer)
-	historyDamagedCheck(t, wiki, sha)
 }
 
 // historyDamagedOuter: a repository in outer with o.md committed, and a

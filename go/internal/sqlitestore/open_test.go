@@ -142,26 +142,6 @@ func TestOpenRefusesANewerSchemaAndLeavesIt(t *testing.T) {
 	}
 }
 
-func TestOpenRefusesADatabaseItDidNotMake(t *testing.T) {
-	cases := map[string]string{
-		"tables, no version": "CREATE TABLE notes (x)",
-		"an older version":   "PRAGMA user_version = -1",
-	}
-	for name, q := range cases {
-		path := filepath.Join(t.TempDir(), "other.db")
-		raw := sqliteRaw(t, path)
-		if _, err := raw.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil || errors.Is(err, ErrNewerSchema) {
-			t.Errorf("%s: Open answered %v, want a refusal", name, err)
-		}
-		if n := sqliteAsk[int](t, raw, "SELECT count(*) FROM sqlite_schema WHERE name = 'meta'"); n != 0 {
-			t.Errorf("%s: the store's tables were written into a database it didn't make", name)
-		}
-	}
-}
-
 func TestOpenRefusesAFileThatIsNoDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "page.md")
 	text := []byte("# A page, not a database\n\nwith enough text to fill SQLite's header of 100 bytes, which it reads first, and then some more.\n")
@@ -209,8 +189,8 @@ func TestOpenLeavesAFileItRefusesByteForByte(t *testing.T) {
 		path, before := sqliteForeign(t, qs...)
 		if _, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 			t.Fatalf("%s: Open took it", name)
-		} else if name == "a newer schema" && !errors.Is(err, ErrNewerSchema) {
-			t.Errorf("%s: %v, want ErrNewerSchema", name, err)
+		} else if newer := name == "a newer schema"; newer != errors.Is(err, ErrNewerSchema) {
+			t.Errorf("%s: %v, want ErrNewerSchema: %v", name, err, newer)
 		}
 		if after, _ := os.ReadFile(path); string(after) != string(before) {
 			t.Errorf("%s: the file changed though Open refused it (bytes 18, 19: %v, were %v)", name, after[18:20], before[18:20])
