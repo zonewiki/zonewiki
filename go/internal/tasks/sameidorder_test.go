@@ -131,8 +131,8 @@ func TestAWaitWhereOneOnlyReadsOutlastsTheirWrites(t *testing.T) {
 func sameIDWiki(t *testing.T, puts []sameIDPut) *Tasks {
 	t.Helper()
 	cn := taskMoveWiki(t)
-	writeSpace(t, cn, "attic", "members = alice:reads, bob:writes\n")
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "attic", "members = alice:reads, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	storetest.GitOn(t, cn.Store, "attic", "~/alice/journal")
 	for _, p := range puts {
 		path := filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(p.owner)), p.file+".json")

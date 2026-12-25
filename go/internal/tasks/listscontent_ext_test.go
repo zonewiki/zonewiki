@@ -31,7 +31,7 @@ import (
 func TestCreateList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob", "vera")
+	accesstest.Users(t, cn.Access, "alice", "bob", "vera")
 	cn.Settings().Users["vera"].Role = people.RoleViewer
 	ph := sharedtest.HoldPages(t, cn)
 	if ref := mustList(t, ph, cn, "alice", " #Shop List ", false); ref != "shop-list" {
@@ -77,7 +77,7 @@ func TestCreateList(t *testing.T) {
 func TestTaskInAList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
@@ -162,7 +162,7 @@ func TestTaskInAList(t *testing.T) {
 func TestShareList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "gifts", true)
@@ -200,7 +200,7 @@ func TestShareList(t *testing.T) {
 func TestFilterCases(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "anna", "bob")
+	accesstest.Users(t, cn.Access, "anna", "bob")
 	now := clock(t, cn, time.Now())
 	raw, err := os.ReadFile("../../testdata/filter_cases.json")
 	if err != nil {
@@ -261,7 +261,7 @@ func TestFilterCases(t *testing.T) {
 func TestListSettings(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
@@ -335,7 +335,7 @@ func TestPlaceSnapshot(t *testing.T) {
 			}
 		}
 	}
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "gifts", true)
@@ -384,7 +384,7 @@ func TestPlaceSnapshot(t *testing.T) {
 func TestInbox(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob", "vera")
+	accesstest.Users(t, cn.Access, "alice", "bob", "vera")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	// A shared task in no list, from a file by hand: a stray until the
 	// next start, which puts it in #general.
@@ -516,7 +516,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	cn := testTasks(t, nil)
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)

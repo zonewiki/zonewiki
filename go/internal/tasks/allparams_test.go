@@ -102,7 +102,7 @@ func TestAllTasksSettingsOverAnUnreadRegistryRefused(t *testing.T) {
 func TestAViewsSettingsAreOneVersionEach(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		view, says string

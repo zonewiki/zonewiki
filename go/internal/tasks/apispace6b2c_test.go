@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -40,7 +41,7 @@ func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
 func TestTasksByID6b2c(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	shared := newTestTask(t, ph, cn, "alice", "Sweep", false)
 	mine := newTestTask(t, ph, cn, "alice", "Mine", true)
@@ -66,7 +67,7 @@ func TestTasksByID6b2c(t *testing.T) {
 func TestASnapshotsLinksSpaceIsNoGroup6b2c(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "shop", false)
 	lists, own := cn.TaskLists(access.AsUser("alice")), taskmodel.UserOwner("alice")
 	for space, want := range map[string]taskmodel.Owner{"main": taskmodel.SharedOwner(), "~/alice/home": own, "~/alice/dev": own, "dev": own} {

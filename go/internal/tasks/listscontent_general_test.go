@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -203,7 +204,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	t.Parallel()
 	cn := listsContentOpsWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	writeSpace(t, cn, "orchard", "title = The orchard\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "orchard", "title = The orchard\nmembers = alice:owns, bob:writes\n")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	listsContentMakeGeneral(t, cn, taskmodel.SpaceOwner("garden"))
 	ph := sharedtest.HoldPages(t, cn)

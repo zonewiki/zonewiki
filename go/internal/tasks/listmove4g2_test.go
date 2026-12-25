@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
@@ -26,7 +27,7 @@ import (
 func listMove4g2Tasks(t *testing.T) *Tasks {
 	t.Helper()
 	tk := r5MarkSplit(t)
-	withGroups(t, tk, nil, "alice:dev")
+	accesstest.Groups(t, tk.Access, nil, "alice:dev")
 	return tk
 }
 
@@ -163,7 +164,7 @@ func TestListMoveAcrossStores(t *testing.T) {
 // sees it once before the move and not at all between the parts.
 func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
 	tk := listMove4g2Tasks(t)
-	withGroups(t, tk, nil, "alice:dev", "bob")
+	accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 	ph := sharedtest.HoldPages(t, tk)
 	task := listMove4g2Board(t, ph, tk)
 	if n := listMove4g2BetweenSeen(tk, "bob", task.ID); n != 1 {
@@ -267,8 +268,10 @@ func TestListMoveStoppedKeepsTheListWhereDevCantHaveIt(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"closed":  func(t *testing.T, tk *Tasks) { writeSpace(t, tk, "dev", "members = @dev:writes\nended = private\n") },
-		"deleted": func(t *testing.T, tk *Tasks) { writeSpace(t, tk, "dev", "ended = erased\n") },
+		"closed": func(t *testing.T, tk *Tasks) {
+			accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\nended = private\n")
+		},
+		"deleted": func(t *testing.T, tk *Tasks) { accesstest.WriteSpace(t, tk.Access, "dev", "ended = erased\n") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			tk, task := listMove4g2Stopped(t)
@@ -308,7 +311,7 @@ func TestListMoveStoppedNeverTakesAnotherListForIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tk := listMove4g2Tasks(t)
-			withGroups(t, tk, nil, "alice:dev", "bob")
+			accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 			ph := sharedtest.HoldPages(t, tk)
 			task := listMove4g2Board(t, ph, tk)
 			tk.Steps = func(step store.Step, _ store.Landing) error {
@@ -444,7 +447,7 @@ func TestListShareAcrossStoresSaysShareWordsInTheGroupsStore(t *testing.T) {
 	}
 	home := "~/alice/home"
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", home + "/c": "# C\n"})
-	withGroups(t, tk, nil, "alice:dev")
+	accesstest.Groups(t, tk.Access, nil, "alice:dev")
 	storetest.GitOn(t, tk.Store)
 	tk.HistoryKeys()
 	ph := sharedtest.HoldPages(t, tk)

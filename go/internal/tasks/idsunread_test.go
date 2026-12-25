@@ -96,7 +96,7 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 					fault, _ = storetest.OnSQLite(t, writersSQLiteOpen, "")
 				}
 				cn := testTasks(t, nil)
-				withGroups(t, cn, nil, "alice", "bob:dev")
+				accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 				ph := sharedtest.HoldPages(t, cn)
 				mine := newTestTask(t, ph, cn, "alice", "Own", true).ID
 				devs := newTestTask(t, ph, cn, "bob", "Dev's", false, "list", "dev/general").ID
@@ -176,7 +176,7 @@ func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
 		storetest.OnSQLite(t, writersSQLiteOpen, "")
 	}
 	cn := testTasks(t, nil)
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	ph := sharedtest.HoldPages(t, cn)
 	older := cn.walkTasks()
 	made := newTestTask(t, ph, cn, "bob", "New", false, "list", "dev/general").ID
@@ -199,7 +199,7 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 		storetest.OnSQLite(t, writersSQLiteOpen, "")
 	}
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	open := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "general", "tasks.json")
 	newTestTask(t, ph, cn, "alice", "Paint", false, "list", "general")
@@ -251,7 +251,7 @@ func idsUnreadText(t *testing.T, cn *Tasks, file string) []byte {
 // files nor a refusal for good.
 func TestANewTaskPastBrokenClaimsOnSQLiteToo(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e2"
 	accesstest.PutFile(t, cn.Access, "main/_tasks/files/"+id+"/a.txt", []byte("x"))
 	path := cn.StatePath("unsaved-files.json")

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -18,9 +19,9 @@ import (
 func tagSettingsWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "dev", "members = alice:owns, bob:writes\n")
-	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
-	writeSpace(t, cn, "hid", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "read", "members = alice:owns, bob:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "hid", "members = alice:owns\n")
 	tabs := `[{"name": "T", "filter": "#old"}]`
 	writeRegistry(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "todo", "owners": ["alice"], "tabs": `+tabs+`}, {"name": "bobs", "new": "old", "owners": ["bob"]}],
  "all": {"new": "old"}, "all_tabs": `+tabs+`, "mine_tabs": `+tabs+`}`)

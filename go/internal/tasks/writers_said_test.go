@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -30,8 +31,8 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 // says who writes in its space (WritersSaid), as its readers still see it.
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = frank:owns, alice:reads, bob:writes\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
 	owner, label := taskmodel.SpaceOwner("x"), cn.Access.SpaceLabel(access.SpacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := cn.AssigneeGone(&access.Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
@@ -80,7 +81,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 // off says no more than its name.
 func TestAnAssigneesPlaceIsToldToWhoSeesTheSpace(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:reads, bob:writes\n")
 	for _, c := range []struct{ user, assignee, want string }{
 		{"frank", "alice", " (who only reads its space now: it counts as no one's)"},
 		{"frank", "dana", " (who doesn't see its list anymore: it counts as no one's)"},

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -48,7 +49,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	})
 	t.Run("with users", func(t *testing.T) {
 		cn := testTasks(t, nil)
-		withGroups(t, cn, nil, "alice:dev", "bob:ops", "carol:dev")
+		accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob:ops", "carol:dev")
 		ph := sharedtest.HoldPages(t, cn)
 		devList, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 		if err != nil {
@@ -66,7 +67,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			layouttest.Own("bob", "x"): {"Bob's by id", "Bob's by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
-				withGroups(t, cn, nil, "alice", "bob:ops", "carol:dev")
+				accesstest.Groups(t, cn.Access, nil, "alice", "bob:ops", "carol:dev")
 			}
 			for _, slug := range slugs {
 				w := want[slug]
@@ -92,7 +93,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withGroups(t, cn, nil, "alice:dev", "bob:ops", "dana:admins")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob:ops", "dana:admins")
 	ph := sharedtest.HoldPages(t, cn)
 	devList, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
@@ -130,7 +131,7 @@ func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 		{"narrowed", layouttest.Space("dev", "x"), ""},
 	} {
 		if c.when == "narrowed" && cn.Within(cn.PlaceOf("main/wiki-guide"), place.Everyone()) {
-			writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
+			accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = @dev, admins:owns\n")
 		}
 		if got := seen(c.slug); got != c.want {
 			t.Errorf("%s, %s: %q, want %q", c.when, c.slug, got, c.want)

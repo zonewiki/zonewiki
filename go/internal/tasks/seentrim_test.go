@@ -34,8 +34,8 @@ func TestAFullFileOfLooksKeepsThoseOfTasksNotReadOrSeen(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tk := membersWiki(t)
-			writeSpace(t, tk, journal, open)
-			writeSpace(t, tk, "ops", "members = alice:owns\n")
+			accesstest.WriteSpace(t, tk.Access, journal, open)
+			accesstest.WriteSpace(t, tk.Access, "ops", "members = alice:owns\n")
 			now, alices := tk.Now(), taskmodel.UserOwner("alice")
 			put := func(path, id string, months int) string {
 				task := &access.Task{ID: id, Title: id, CreatedAt: "2020-01-01T10:00:00"}
@@ -54,7 +54,7 @@ func TestAFullFileOfLooksKeepsThoseOfTasksNotReadOrSeen(t *testing.T) {
 				"journal":   put(tk.TaskFiles.OpenPath(taskmodel.PrivateSpaceOwner("alice", "journal")), "journal", 0),
 			}
 			if c.closed != "" {
-				writeSpace(t, tk, c.closed, open+"members = alice:owns\nended = yes\n")
+				accesstest.WriteSpace(t, tk.Access, c.closed, open+"members = alice:owns\nended = yes\n")
 			}
 			if c.broken != "" {
 				accesstest.ByHandAt(t, tk.Access, files[c.broken], "[{")

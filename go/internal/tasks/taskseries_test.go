@@ -18,7 +18,7 @@ import (
 func seriesContent(t *testing.T) *Tasks {
 	t.Helper()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	clock(t, cn, time.Date(2026, 12, 11, 12, 0, 0, 0, cn.Zone()))
 	return cn
 }
@@ -313,7 +313,7 @@ func TestASkipAgainGivesBackTheSameNextOccurrence(t *testing.T) {
 	for _, change := range []string{"", "comment", `{"due_date": "2099-01-01"}`, `{"tags": ["x"]}`, `{"description": "Theirs"}`,
 		`{"assignee": "alice"}`, `{"assignee": null}`, `{"rec_type": "weekly"}`, `{"rec_type": null}`, `{"follow": true}`, `{"start_date": "2026-12-12"}`, `{"keep": true}`} {
 		cn := seriesContent(t)
-		withUsers(t, cn, "alice", "bob")
+		accesstest.Users(t, cn.Access, "alice", "bob")
 		cn.WithPagesLocked(func(ph shared.PagesHeld) { teamList(t, ph, cn, "alice") })
 		alice := access.AsUser("alice")
 		seriesTask(t, cn, `{"title": "Below"}`)

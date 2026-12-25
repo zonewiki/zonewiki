@@ -3,7 +3,7 @@ package tasks
 // The helpers tasks' own tests call: tasks alone (testTasks), made as
 // content's testContent makes a content, without pages. What sets that
 // wiki up and reads it back is accesstest's, but for the few here that
-// differ (withGroups, withUsers, writeSpace, storeCommit, headSHA).
+// differ (storeCommit, listsContentWriteWikiFiles, headSHA).
 
 import (
 	"context"
@@ -237,8 +237,8 @@ func onEachStore(t *testing.T, run func(t *testing.T)) {
 func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 	onEachStore(t, func(t *testing.T) {
 		cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
-		withUsers(t, cn, "alice")
-		writeSpace(t, cn, "garden", "members = alice:owns\n")                                                // a space's folder a task's files may go to
+		accesstest.Users(t, cn.Access, "alice")
+		accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns\n")                              // a space's folder a task's files may go to
 		accesstest.Land(t, cn.Access, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
 		run(t, cn)
 	})
@@ -371,7 +371,7 @@ func listsContentOpsWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	// Landed, not put on disk: garden's first write makes its store.
 	accesstest.Land(t, cn.Access, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 	return cn
@@ -395,14 +395,14 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 			pages = nil
 		}
 		cn := testTasks(t, pages)
-		withUsers(t, cn, "alice", "bob")
+		accesstest.Users(t, cn.Access, "alice", "bob")
 		ph := sharedtest.HoldPages(t, cn)
 		mustList(t, ph, cn, "alice", "todo", true)
-		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+		accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 		file := cn.StatePath(people.SpaceFilesDir, "~alice/journal")
 		switch how {
 		case "unparsable":
-			writeSpace(t, cn, "~alice/journal", "[[[\n")
+			accesstest.WriteSpace(t, cn.Access, "~alice/journal", "[[[\n")
 		case "file unreadable":
 			modetest.Unreadable(t, file)
 		case "folder unreadable":
@@ -559,7 +559,7 @@ func mustList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, name string, p
 func narrowedMain(t *testing.T) *Tasks {
 	t.Helper()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	return cn
 }
 
@@ -652,7 +652,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	if cn.Cfg.Sync {
 		t.Error("a test's wiki has ZONE_SYNC on")
 	}
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		teamList(t, ph, cn, "alice")
@@ -827,9 +827,9 @@ func taskMoveWiki(t *testing.T) *Tasks {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("carol", "")+user("vera", "role = viewer\n"))
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
-	writeSpace(t, cn, "yard", "members = alice:writes, carol:writes\n")
-	writeSpace(t, cn, "wide", "members = everyone:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "yard", "members = alice:writes, carol:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "wide", "members = everyone:writes\n")
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"commons", "wide"}} {
 			if _, err := cn.CreateListOp(ph, access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
@@ -928,41 +928,6 @@ func undoHistoryTaskFile(t *testing.T, cn *Tasks, sha, title string) string {
 	return ""
 }
 
-// withGroups: users as "name" or "name:group,group", and the groups made of
-// groups (group → what it includes), as a settings file would give them;
-// each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces); the stores read again by them, so each
-// user's personal space is a store.
-func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...string) {
-	t.Helper()
-	s := cn.Settings()
-	s.Users, s.Includes = map[string]*people.User{}, includes
-	for _, u := range users {
-		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &people.User{Name: name, Role: people.RoleEditor}
-		if groups != "" {
-			s.Users[name].Groups = strings.Split(groups, ",")
-		}
-	}
-	s.JoinGroups()
-	if err := cn.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	storetest.StartStores(t, cn.Store, cn.Settings()) // a user's own space, which no space's file makes
-}
-
-// withUsers: the users are these names alone, each an editor, as a
-// settings file gives a user with no role; the stores read again by
-// them, so each user's personal space is a store.
-func withUsers(t *testing.T, cn *Tasks, names ...string) {
-	t.Helper()
-	cn.Settings().Users = map[string]*people.User{}
-	for _, n := range names {
-		cn.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
-	}
-	storetest.StartStores(t, cn.Store, cn.Settings())
-}
-
 // writeRegistry writes owner's lists.json as written by hand.
 func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 	t.Helper()
@@ -973,26 +938,6 @@ func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 		t.Fatal(err)
 	}
 	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(owner)))
-}
-
-// writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up; a space with no file before
-// is a store at once (the stores read again).
-func writeSpace(t *testing.T, cn *Tasks, name, text string) {
-	t.Helper()
-	p := cn.StatePath(people.SpaceFilesDir, name)
-	_, err := os.Stat(p)
-	made := errors.Is(err, os.ErrNotExist)
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cn.TakeSpacesNow()
-	if made { // a space's store, read as a start reads it; a change of its file waits as it would
-		storetest.StartStores(t, cn.Store, cn.Settings())
-	}
 }
 
 // x1FolderMade: the folder rel (from the wiki's folder) is there: on git
@@ -1210,7 +1155,7 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Task
 	cn := writersOnSQLiteAs(t, wrap)
 	accesstest.TakeConfig(t, cn.Access, config)
 	for name, members := range spaces {
-		writeSpace(t, cn, name, members)
+		accesstest.WriteSpace(t, cn.Access, name, members)
 	}
 	return cn, fail
 }

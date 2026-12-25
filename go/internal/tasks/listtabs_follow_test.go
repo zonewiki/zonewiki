@@ -141,7 +141,7 @@ func TestADeleteDropsOwnTabs(t *testing.T) {
 func TestADeleteInAPrivateSpaceReachesItsUsersRegistry(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	storetest.GitOn(t, cn.Store, "~/alice/home") // her registry committed by hand below
 	listsContentJournalList(t, cn, "todo")
 	alice := taskmodel.UserOwner("alice")

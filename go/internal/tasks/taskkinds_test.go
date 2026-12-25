@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
@@ -31,7 +32,7 @@ func TestTheTaskKindsSayWhoReadsAndWhere(t *testing.T) {
 func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withGroups(t, cn, nil, "alice:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev")
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Alice's own", true)
 	id := task.ID[:8]

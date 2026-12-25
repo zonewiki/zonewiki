@@ -33,7 +33,7 @@ func startFilesNothingOfAClosedSpace(t *testing.T) {
 		cn := listsContentOpsWiki(t)
 		movesPutFile(t, cn, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
 		movesPutFile(t, cn, rel, []byte(ownerHoldsOneTask))
-		writeSpace(t, cn, "garden", c.file)
+		accesstest.WriteSpace(t, cn.Access, "garden", c.file)
 		cn.TakeSpacesNow()
 		_ = os.Remove(cn.TasksCheckedPath())
 		cn.SetUpTasks()

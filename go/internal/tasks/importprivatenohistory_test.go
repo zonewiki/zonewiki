@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -41,7 +42,7 @@ func importPrivateNoHistoryFiles(t *testing.T, root string) map[string]string {
 func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 	t.Parallel()
 	tk := testTasks(t, nil)
-	withUsers(t, tk, "alice")
+	accesstest.Users(t, tk.Access, "alice")
 	tk.WithPagesLocked(func(ph shared.PagesHeld) { mustList(t, ph, tk, "alice", "shop", false) })
 	tk.Store.Cfg.Caps.History = false
 	alice := access.AsUser("alice")

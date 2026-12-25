@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -20,7 +21,7 @@ import (
 func oldCopyKept(t *testing.T) (tk *Tasks, path string) {
 	t.Helper()
 	tk = r5MarkSplit(t)
-	withGroups(t, tk, nil, "alice:dev", "bob")
+	accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 	write := func(m1 access.Owner) error {
 		lockRead(tk.TaskFiles, "alice")
 		defer tk.TaskFiles.Unlock()

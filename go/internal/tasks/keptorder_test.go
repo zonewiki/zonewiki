@@ -55,8 +55,8 @@ func keptOrderHidden(damaged func(cn *Tasks) string) map[string]func(t *testing.
 	return map[string]func(t *testing.T, cn *Tasks) (access.Asker, func()){
 		"a connection not given dev": func(*testing.T, *Tasks) (access.Asker, func()) { return keptOrderNarrow, func() {} },
 		"dev closed": func(t *testing.T, cn *Tasks) (access.Asker, func()) {
-			writeSpace(t, cn, "dev", keptOrderShut)
-			return keptOrderAlice, func() { writeSpace(t, cn, "dev", keptOrderOpen) }
+			accesstest.WriteSpace(t, cn.Access, "dev", keptOrderShut)
+			return keptOrderAlice, func() { accesstest.WriteSpace(t, cn.Access, "dev", keptOrderOpen) }
 		},
 		"dev's file unreadable": func(t *testing.T, cn *Tasks) (access.Asker, func()) {
 			path := damaged(cn)
@@ -311,21 +311,21 @@ func TestReorderMineKeepsTasksOfAClosedPrivateSpace(t *testing.T) {
 	const space, open = "~alice/journal", "title = Journal\n"
 	keptOrderLists(t, ph, cn)
 	id, name := keptOrderTasks(t, cn, ph, false)
-	writeSpace(t, cn, space, open)
+	accesstest.WriteSpace(t, cn.Access, space, open)
 	listsContentJournalList(t, cn, "todo")
 	const j = "j-todo" // the task it makes
 	name[j] = "j"
 	if err := cn.PositionMine(keptOrderAlice, []string{j}, tasklogic.OrderPos{At: "after", Task: id["p1"]}, "Reorder My tasks"); err != nil {
 		t.Fatal(err)
 	}
-	writeSpace(t, cn, space, open+"ended = yes\n")
+	accesstest.WriteSpace(t, cn.Access, space, open+"ended = yes\n")
 	if _, gone := cn.TasksOfIDs(keptOrderAlice, map[string]bool{j: true}); !gone[j] {
 		t.Error("TasksOfIDs tells a closed private space's task from a deleted one: MineOrderToSave could let go of the deleted")
 	}
 	if err := cn.PositionMine(keptOrderAlice, []string{id["p3"]}, tasklogic.OrderPos{At: "top"}, "Reorder My tasks"); err != nil {
 		t.Fatal(err)
 	}
-	writeSpace(t, cn, space, open)
+	accesstest.WriteSpace(t, cn.Access, space, open)
 	if got := keptOrderNames(name, cn.MineOrder(keptOrderAlice)); got != "p3 p1 j d1 p2 d2" {
 		t.Errorf("open again: %q", got)
 	}

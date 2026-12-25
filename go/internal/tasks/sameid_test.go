@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
@@ -30,7 +31,7 @@ func sameIDTask(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, title string
 // given the other's.
 func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob", "carol")
+	accesstest.Users(t, cn.Access, "alice", "bob", "carol")
 	ph := sharedtest.HoldPages(t, cn)
 	id := newTestTask(t, ph, cn, "alice", "Alice's", true).ID
 	sameIDTask(t, ph, cn, "bob", "Bob's", true, id)
@@ -69,7 +70,7 @@ func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 // write by that id changes.
 func TestWhoSeesTwoTasksOfAnIDIsGivenTheFirst(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	id := newTestTask(t, ph, cn, "alice", "Everyone's", false).ID
 	sameIDTask(t, ph, cn, "bob", "Bob's", true, id)
@@ -103,7 +104,7 @@ func findForWriteSameID(cn *Tasks, who access.Asker, id string) (active, closed 
 // each once.
 func TestAnIDHasOneRecordWhileTheOpenMovesCantBeTold(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	id := newTestTask(t, ph, cn, "alice", "Everyone's", false).ID
 	sameIDTask(t, ph, cn, "bob", "Bob's", true, id)

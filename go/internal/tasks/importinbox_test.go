@@ -41,7 +41,7 @@ func importInboxReader(t *testing.T, ph shared.PagesHeld, cn *Tasks) error {
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	writeSpace(t, cn, "garden", "members = alice, bob, frank:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice, bob, frank:reads\n")
 	want := cn.MayPutAt(access.AsUser("frank"), taskmodel.SpaceOwner("garden"))
 	if want == nil {
 		t.Fatal("frank may put a task in garden")

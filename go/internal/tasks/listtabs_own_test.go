@@ -47,7 +47,7 @@ func ownListTabsSaveFiles(t *testing.T, cn *Tasks, paths []string) []string {
 func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "read", "members = alice:owns, bob:reads\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
 	ref, err := cn.CreateListOp(ph, alice, "readlist", false, false, "read", "")

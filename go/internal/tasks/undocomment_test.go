@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
@@ -205,7 +206,7 @@ func TestTheUndoOfACommentsDeleteAsksWhoMayWriteNow(t *testing.T) {
 	for _, members := range []string{"alice:owns, bob:reads", "alice:owns"} {
 		cn := undoCommentWiki(t)
 		undo := deletedComment(t, cn, bob, sameIDWritten, "c2")
-		writeSpace(t, cn, "garden", "members = "+members+"\n")
+		accesstest.WriteSpace(t, cn.Access, "garden", "members = "+members+"\n")
 		if _, err := cn.UpdateTask(bob, sameIDWritten, undo, ""); err == nil {
 			t.Errorf("%s: taken", members)
 		}

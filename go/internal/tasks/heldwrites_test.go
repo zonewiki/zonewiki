@@ -6,6 +6,7 @@ package tasks
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -16,7 +17,7 @@ import (
 func heldWiki(t *testing.T) (*Tasks, string) {
 	t.Helper()
 	cn, path := configContent(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"))
-	writeSpace(t, cn, "recipes", "members = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "recipes", "members = alice:owns, bob:writes\n")
 	return cn, path
 }
 
@@ -50,7 +51,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	if cn.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}
-	across := acrossChange(t, cn, func() { writeSpace(t, cn, "recipes", "members = alice:owns\n") })
+	across := acrossChange(t, cn, func() { accesstest.WriteSpace(t, cn.Access, "recipes", "members = alice:owns\n") })
 	for _, bob := range []access.Asker{bob, across(bob)} {
 		if cn.MayUpload(bob, files) == nil {
 			t.Error("bob, taken off recipes, uploads to a task of its list")

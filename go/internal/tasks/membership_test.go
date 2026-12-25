@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -17,7 +18,7 @@ import (
 func membersWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := testTasks(t, nil)
-	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	accesstest.Groups(t, cn.Access, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
 	cn.Settings().Users["vera"].Role = people.RoleViewer
 	cn.Settings().Users["carol"].Disabled = true

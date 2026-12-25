@@ -21,7 +21,7 @@ func TestANewTaskTakesNoClosedSpacesTasksId(t *testing.T) {
 	const shut, free, draft = "0a1b2c3d-0000-4000-8000-0000000000e1", "0a1b2c3d-0000-4000-8000-0000000000e2", "0a1b2c3d-0000-4000-8000-0000000000e3"
 	path := cn.TaskFiles.OpenPath(taskmodel.PrivateSpaceOwner("bob", "journal"))
 	accesstest.ByHandAt(t, cn.Access, path, `[{"id":"`+shut+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
-	writeSpace(t, cn, "~bob/journal", "title = Journal\nended = yes\n") // after its tasks: the stores are read again with it
+	accesstest.WriteSpace(t, cn.Access, "~bob/journal", "title = Journal\nended = yes\n") // after its tasks: the stores are read again with it
 	cn.TaskFiles.ForgetParsed()
 	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
 	list := ownList(t, ph, cn, "alice")

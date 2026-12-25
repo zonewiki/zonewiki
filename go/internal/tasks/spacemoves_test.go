@@ -71,7 +71,7 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	if err := moveTask(cn, "bob", one.ID, "later", strings.Replace(yes, "board#", "later#", 1)); moveQuestion(err) == "" {
 		t.Errorf("a yes to board moved it to later: %v", err)
 	}
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, carol:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes, carol:writes\n")
 	if err := moveTask(cn, "bob", one.ID, "board", yes); moveQuestion(err) == "" {
 		t.Errorf("a yes from before carol joined moved it: %v", err)
 	}
@@ -146,12 +146,12 @@ func TestAMoveIntoASpaceTheMoverIsntInIsToNoList(t *testing.T) {
 func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
-	writeSpace(t, cn, "shed", "members = alice:writes, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "shed", "members = alice:writes, bob:writes\n")
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "tools", false, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	writeSpace(t, cn, "shed", "members = alice:writes, bob:writes\nended = yes\n")
+	accesstest.WriteSpace(t, cn.Access, "shed", "members = alice:writes, bob:writes\nended = yes\n")
 	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 	limited := access.AsUser("alice").WithSpaces([]string{"main", "garden"})
 	var said []string
@@ -246,7 +246,7 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:owns\n")
 	ph := sharedtest.HoldPages(t, cn)
 	_, read := cn.SetListPlaceOp(ph, access.AsUser("bob"), "garden/beds", "yard", "", "")
 	_, out := cn.SetListPlaceOp(ph, access.AsUser("bob"), "garden/beds", "nowhere", "", "")

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -32,9 +33,9 @@ type newsForToldRow struct {
 func newsForToldWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes, vera:writes\n")
-	writeSpace(t, cn, "y", "members = frank:owns\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes, vera:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "y", "members = frank:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:reads, alice:writes, bob:writes, frank:writes\n")
 	return cn
 }
 
@@ -60,7 +61,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 					list += ", " + w + ":writes"
 				}
 			}
-			writeSpace(t, cn, "x", list+"\n")
+			accesstest.WriteSpace(t, cn.Access, "x", list+"\n")
 		}
 	}
 	disable := func(who string) func(*testing.T, *Tasks) {
@@ -70,7 +71,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		return func(_ *testing.T, cn *Tasks) { delete(cn.Settings().Users, who) }
 	}
 	ended := func(t *testing.T, cn *Tasks) {
-		writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes\nended = yes\n")
+		accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:writes, bob:writes\nended = yes\n")
 	}
 	gone := func(t *testing.T, cn *Tasks) {
 		if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "x")); err != nil {
@@ -81,7 +82,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 	back := func(who string) func(*testing.T, *Tasks) {
 		return func(t *testing.T, cn *Tasks) {
 			demote(who)(t, cn)
-			writeSpace(t, cn, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes\n")
+			accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes\n")
 		}
 	}
 	toY := func(task *access.Task) { task.Owner = taskmodel.SpaceOwner("y") }
@@ -117,7 +118,9 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "main space, follower writes", reader: "alice", task: toMain, told: true},
 		{name: "main space, follower reads", reader: "dana", task: func(task *access.Task) { toMain(task); follower("dana")(task) }},
 		{name: "main space, everyone writes", reader: "dana",
-			wiki: func(t *testing.T, cn *Tasks) { writeSpace(t, cn, place.MainSpaceFile, "members = everyone:writes\n") },
+			wiki: func(t *testing.T, cn *Tasks) {
+				accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:writes\n")
+			},
 			task: func(task *access.Task) { toMain(task); follower("dana")(task) }, told: true},
 		{name: "demoted reader follows the list", reader: "alice", task: func(task *access.Task) {
 			toMain(task)
@@ -130,7 +133,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			if _, err := cn.FollowListOp(access.AsUser("alice"), "board", true); err != nil {
 				t.Fatal(err)
 			}
-			writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
+			accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
 			if cn.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner(), List: "board"}, "alice") == "" {
 				t.Fatal("alice doesn't follow the list board")
 			}

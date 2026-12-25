@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -19,8 +20,8 @@ import (
 func oldCopyReader(t *testing.T) (tk *Tasks, path string) {
 	t.Helper()
 	tk = r5MarkSplit(t)
-	writeSpace(t, tk, "dev", "members = alice:writes, bob:reads\n")
-	withGroups(t, tk, nil, "alice", "bob")
+	accesstest.WriteSpace(t, tk.Access, "dev", "members = alice:writes, bob:reads\n")
+	accesstest.Groups(t, tk.Access, nil, "alice", "bob")
 	write := func(m1 access.Owner) error {
 		lockRead(tk.TaskFiles, "alice")
 		defer tk.TaskFiles.Unlock()

@@ -47,9 +47,9 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	}
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Shared word", false)
-	writeSpace(t, cn, "everyone", "members = everyone\n") // no space's name: never read
-	writeSpace(t, cn, "all", "members = everyone\n")
-	writeSpace(t, cn, "devs", "members = @dev\n")
+	accesstest.WriteSpace(t, cn.Access, "everyone", "members = everyone\n") // no space's name: never read
+	accesstest.WriteSpace(t, cn.Access, "all", "members = everyone\n")
+	accesstest.WriteSpace(t, cn.Access, "devs", "members = @dev\n")
 	for slug, want := range map[string]bool{"main/plans": true, layouttest.Space("devs", "x"): false, layouttest.Space("all", "x"): false, layouttest.Own("bob", "x"): false} {
 		got := cn.TasksEveryReaderSees(cn.PlaceOf(slug), []string{task.ID})[task.ID] != nil
 		if got != want {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -17,7 +18,7 @@ import (
 // the lists show, for who reads both spaces and who reads main alone.
 func TestTaskMoveSettledRecordsSayWhatTheListsDo(t *testing.T) {
 	tk := listMove4g2Tasks(t)
-	withGroups(t, tk, nil, "alice:dev", "bob")
+	accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 	write := func(m1 access.Owner) error {
 		lockRead(tk.TaskFiles, "alice")
 		defer tk.TaskFiles.Unlock()

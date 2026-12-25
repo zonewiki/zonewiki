@@ -48,7 +48,7 @@ func TestLastActivity(t *testing.T) {
 func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Shared one", false)
 	mine := newTestTask(t, ph, cn, "alice", "Alice's own", true)
@@ -106,7 +106,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Water plants", true, "due_date", tasksyntax.IsoDay(cn.Today()), "rec_type", "weekly")
@@ -162,7 +162,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 	// The store's methods, not bound to a store: each run's is its wiki's.
 	for name, read := range map[string]func(*taskfiles.Store, access.Asker) []*access.Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
 		cn := testTasks(t, nil)
-		withUsers(t, cn, "alice")
+		accesstest.Users(t, cn.Access, "alice")
 		storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 		var ids []string
 		ph := sharedtest.HoldPages(t, cn)
@@ -221,7 +221,7 @@ func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 func TestASharedTaskStaysShared(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{})
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "bob", "Errand", false)
@@ -309,7 +309,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	}
 
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mow := newTestTask(t, ph, cn, "alice", "Mow", false)

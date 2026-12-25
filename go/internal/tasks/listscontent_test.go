@@ -35,7 +35,7 @@ func TestRenameList(t *testing.T) {
 		layouttest.Own("alice", "gifts"): "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=main/shop]] and [[tasks: list=shop]]\n",
 		layouttest.Own("bob", "gifts"):   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "gifts", true)
@@ -268,7 +268,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 func TestDeleteList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	for _, l := range []struct {
@@ -377,7 +377,7 @@ func TestDeleteList(t *testing.T) {
 func TestPins(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "work", false)
@@ -461,7 +461,7 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	make("alice", "team", false)
 	make("alice", "gifts", true)
 	mustList(t, ph, cn, "alice", "quiet", false)
@@ -478,7 +478,7 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 func TestPinOrder(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob", "vera")
+	accesstest.Users(t, cn.Access, "alice", "bob", "vera")
 	ph := sharedtest.HoldPages(t, cn)
 	for _, n := range []string{"a", "b", "c", "d"} {
 		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), n, false, n != "d", "", ""); err != nil {
@@ -512,7 +512,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if err := taskfiles.Write(cn.TaskFiles.ClosedPath(taskmodel.SharedOwner()), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
 	storetest.StartStores(t, cn.Store, cn.Settings()) // alice's folder made by hand: her store, as a start reads it
 	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
@@ -568,7 +568,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
 	broken := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
@@ -593,7 +593,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	if err := os.MkdirAll(cn.TaskFiles.Dir(taskmodel.SharedOwner()), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +617,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	t.Parallel()
 	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
-	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
 	ph := sharedtest.HoldPages(t, cn)
 	for i, name := range []string{"secretplan", "laterplan"} {

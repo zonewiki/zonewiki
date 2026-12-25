@@ -44,7 +44,7 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestTasksMtimesTellAFolderItCantRead")
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
 	before, _ := cn.TasksMtimes()
@@ -61,7 +61,7 @@ func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "")
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Own", true)
 	cn.TaskFiles.ForgetParsed()
 	*fault = func(op, arg string) error {
@@ -86,7 +86,7 @@ func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
 	cn := testTasks(t, map[string]string{"main/notes/a": "# A\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")

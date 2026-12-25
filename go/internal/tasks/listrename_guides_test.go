@@ -119,7 +119,7 @@ func TestZonewikiMayNotMakeTheGuidePullInAPage(t *testing.T) {
 	t.Parallel()
 	cn := listRenameGuidesWiki(t, "main/wiki-guide.md", "# Guide\n\n@notes/loop.md\n@notes/style.md\n",
 		"main/notes/style.md", "# S\n", "main/notes/x.md", "# X\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	guide := filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")
 	if cn.GuidePullRefused(access.Asker{}, guide, "# Guide\n\n@notes/loop.md\n@notes/style.md\n@notes/x.md\n") == nil {
 		t.Error("Zonewiki may have the wiki's guide pull in a page of a space it isn't in")

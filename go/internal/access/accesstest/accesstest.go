@@ -396,7 +396,8 @@ func LockFolder(t testing.TB, ac *access.Access, dir string, mode os.FileMode) {
 }
 
 // Groups: users as "name" or "name:group,group", and the groups made of
-// groups (group → what it includes), as a settings file would give them;
+// groups (group → what it includes), as a settings file would give them,
+// each user an editor, as it gives one with no role;
 // each group's folder its people's, as a space's file of @<group>:writes
 // makes it (WriteGroupSpaces).
 func Groups(t testing.TB, ac *access.Access, includes map[string][]string, users ...string) {
@@ -405,7 +406,7 @@ func Groups(t testing.TB, ac *access.Access, includes map[string][]string, users
 	s.Users, s.Includes = map[string]*people.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &people.User{Name: name}
+		s.Users[name] = &people.User{Name: name, Role: people.RoleEditor}
 		if groups != "" {
 			s.Users[name].Groups = strings.Split(groups, ",")
 		}
@@ -417,13 +418,14 @@ func Groups(t testing.TB, ac *access.Access, includes map[string][]string, users
 	storetest.StartStores(t, ac.Store, ac.Settings()) // a user's own space, which no space's file makes
 }
 
-// Users: the wiki's users are names, in no group, each one's own space a
+// Users: the wiki's users are names, in no group, each an editor, as a
+// settings file gives a user with no role, and each one's own space a
 // store.
 func Users(t testing.TB, ac *access.Access, names ...string) {
 	t.Helper()
 	ac.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
-		ac.Settings().Users[n] = &people.User{Name: n}
+		ac.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
 	storetest.StartStores(t, ac.Store, ac.Settings())
 }

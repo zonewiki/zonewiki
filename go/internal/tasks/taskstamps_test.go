@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -19,7 +20,7 @@ func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
 	storetest.OnDiskOnly(t, "a task file's mtime set back by hand")
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	alice := taskmodel.UserOwner("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Alpha", false, "list", "")

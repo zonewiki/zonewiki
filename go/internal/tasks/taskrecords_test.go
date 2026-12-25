@@ -18,7 +18,7 @@ import (
 // one kept while only its file changed would read it from the old file.
 func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
@@ -49,7 +49,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 // it: none by the id's start, for "" or another user's.
 func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	team := newTestTask(t, ph, cn, "alice", "Milk", false, "description", "Oat")
 	own := newTestTask(t, ph, cn, "alice", "Diary", true)
@@ -80,7 +80,7 @@ func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
 // A task its file lost since the records were made is none, not its record.
 func TestAWholeTaskItsFileLostIsNone(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	milk := newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Milk", false)
 	open, _ := cn.taskRecords(access.AsUser("alice"))
 	if fullTaskOf(open, milk.ID) == nil {

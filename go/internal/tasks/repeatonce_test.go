@@ -112,7 +112,7 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 		}, true, true},
 	} {
 		cn := sameIDWiki(t, nil)
-		writeSpace(t, cn, "hidden", "members = bob:writes\n")
+		accesstest.WriteSpace(t, cn.Access, "hidden", "members = bob:writes\n")
 		path := cn.TaskFiles.PathIn(c.owner, c.list, "closed-2025-01.json")
 		storeTasksByHand(t, cn, path, next(c.change))
 		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "tasks.json"), &access.Task{ID: sameIDWritten, Title: "Water", List: "board",

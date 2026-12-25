@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
@@ -110,8 +111,8 @@ func TestChangeTaskRefusesAPlaceInMyTasksUnwritten(t *testing.T) {
 // its user only reads, unless its tags stay as they are.
 func TestTagsRefusedSaysWhatTagTasksWould(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = frank:owns, alice:reads, bob:writes\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
 	task, err := cn.CreateTask(access.AsUser("bob"), changeTaskData(`{"title": "Report", "list": "x/general", "tags": ["old"]}`), "Add")
 	if err != nil {
 		t.Fatal(err)

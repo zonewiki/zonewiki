@@ -86,7 +86,7 @@ func TestAListWhoseTasksFilesCantGoStaysOnEveryStore(t *testing.T) {
 // along.
 func TestAnUndoWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+		accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 		storetest.GitOn(t, cn.Store, "garden", "~/alice/home", "~/alice/journal")
 		listsContentJournalList(t, cn, "days")
 		listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: foldersTaskID, Title: "Sow", List: "days", Owner: listsContentJournalOwner})

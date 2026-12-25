@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -93,7 +94,7 @@ func TestR6LeftTaskFilesCommittedInTheirStore(t *testing.T) {
 func r6DevSpaceSplit(t *testing.T) *Tasks {
 	t.Helper()
 	tk := r5MarkSplit(t)
-	withUsers(t, tk, "alice")
+	accesstest.Users(t, tk.Access, "alice")
 	tk.Settings().Users["alice"].Groups = []string{"dev"}
 	tk.Settings().JoinGroups()
 	if !slices.Contains(tk.TaskFiles.EveryOwner(), taskmodel.SpaceOwner("dev")) {

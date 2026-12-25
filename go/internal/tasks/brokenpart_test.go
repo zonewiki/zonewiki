@@ -47,8 +47,8 @@ func brokenListWiki(t *testing.T, how string) *Tasks {
 		cn = testTasks(t, pages)
 	}
 	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
-	writeSpace(t, cn, "dev", "members = bob, carol\n")
-	writeSpace(t, cn, "zeta", "members = alice:owns, bob\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob, carol\n")
+	accesstest.WriteSpace(t, cn.Access, "zeta", "members = alice:owns, bob\n")
 	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, false, "zeta", ""); err != nil {
@@ -122,7 +122,7 @@ func TestAListsRenameAsksOnlyTheSpacesItsNameFollowsIntoOnSQLiteToo(t *testing.T
 			t.Run(how+"/"+c.who, func(t *testing.T) {
 				cn := brokenListWiki(t, how)
 				if c.who == "bob" {
-					writeSpace(t, cn, "zeta", "members = alice, bob:owns\n")
+					accesstest.WriteSpace(t, cn.Access, "zeta", "members = alice, bob:owns\n")
 				}
 				unlisted := c.list == "main/hall" && how != "objects"
 				_, err := cn.RenameListOp(sharedtest.HoldPages(t, cn), access.AsUser(c.who), c.list, "plank", "")
@@ -146,7 +146,7 @@ func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 		t.Run(fmt.Sprintf("sees dev %v", sees), func(t *testing.T) {
 			cn := brokenListWiki(t, "objects")
 			if sees {
-				writeSpace(t, cn, "dev", "members = bob, carol, dana\n")
+				accesstest.WriteSpace(t, cn.Access, "dev", "members = bob, carol, dana\n")
 			}
 			named := "# B\n\n[[tasks: list=main/hall]]\n"
 			movesPutFile(t, cn, "dev/b.md", []byte(named))
@@ -178,7 +178,7 @@ func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 func brokenListLocked(t *testing.T, ref, locked string, op func(cn *Tasks, ph shared.PagesHeld) error) {
 	t.Helper()
 	cn := brokenListWiki(t, "none")
-	writeSpace(t, cn, "zeta", "members = alice:owns, bob, dana\n")
+	accesstest.WriteSpace(t, cn.Access, "zeta", "members = alice:owns, bob, dana\n")
 	drafts := map[string]string{"main/p.md": "carol", "zeta/p.md": "bob", "dev/b.md": "bob"}
 	text := "# T\n\n[[tasks: list=" + ref + "]]\n\ndraft\n"
 	for rel, who := range drafts {

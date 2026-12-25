@@ -3,6 +3,7 @@ package tasks
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
@@ -37,7 +38,7 @@ func TestACountMadeAcrossAChangeIsNotKept(t *testing.T) {
 	}
 	across := request()
 	cn.OpenTasksFor(across)
-	writeSpace(t, cn, "recipes", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "recipes", "members = alice:owns\n")
 	if cn.Settings() == across.User.Since {
 		t.Fatal("the change isn't in effect")
 	}

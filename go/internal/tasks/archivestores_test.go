@@ -27,7 +27,7 @@ func TestArchiveStoresStartWithoutGit(t *testing.T) {
 		t.Fatal("the fixture keeps a history: this is the start without git")
 	}
 	clock(t, cn, time.Date(2026, 12, 10, 12, 0, 0, 0, cn.Zone()))
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	writeRegistry(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "work"}]}`)
 	shared, hers := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed.json"), cn.TaskFiles.ClosedPath(taskmodel.UserOwner("alice"))
 	for path, task := range map[string]*access.Task{

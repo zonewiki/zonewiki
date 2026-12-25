@@ -87,7 +87,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 // is no shared Inbox for its tasks to go to.
 func TestANamelessImportHasNoInbox(t *testing.T) {
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	for _, ref := range []string{"inbox", "none"} {
 		if _, err := cn.importTargetOf(access.Asker{}, ref); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 			t.Errorf("a nameless import into %q: %v", ref, err)

@@ -24,7 +24,7 @@ import (
 func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
@@ -59,7 +59,7 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 			}
 			cn.TakeSpacesNow()
 		} else {
-			writeSpace(t, cn, "~alice/journal", *text)
+			accesstest.WriteSpace(t, cn.Access, "~alice/journal", *text)
 		}
 		noList(alice, name)
 		if _, ok := tasksyntax.ResolveList("private/todo", cn.TaskLists(alice)); !ok {
@@ -86,10 +86,10 @@ func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T)
 func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
 	files := cn.StatePath(people.SpaceFilesDir, "~alice")
 	modetest.Unreadable(t, files)
@@ -117,7 +117,7 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	ref, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", "")
@@ -157,7 +157,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	for _, space := range []string{"nospace", "../alice", "journal/x", layouttest.Tasks(layouttest.Main), "@dev", "dev"} {
 		refused(alice, space, "alice")
 	}
-	writeSpace(t, cn, "~alice/journal", "[[[\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "[[[\n")
 	refused(alice, "journal", "unreadable")
 	if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	cn.TakeSpacesNow()
 	refused(alice, "journal", "removed")
 	// A removed space that never had a list gets no _tasks/ folder.
-	writeSpace(t, cn, "~alice/diary", "title = Diary\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/diary", "title = Diary\n")
 	if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "~alice/diary")); err != nil {
 		t.Fatal(err)
 	}

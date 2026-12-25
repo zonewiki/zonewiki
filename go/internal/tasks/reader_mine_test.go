@@ -3,6 +3,7 @@ package tasks
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -14,7 +15,7 @@ import (
 // run; it fails while My tasks keeps it.
 func TestAReadersTaskThatCountsAsNoOnesIsNotInTheirMyTasks(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = bob:reads, frank:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "members = bob:reads, frank:owns\n")
 	task := &access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}
 	if !cn.AssigneeGone(task) {
 		t.Fatal("bob's task of x is his, though he reads x alone")

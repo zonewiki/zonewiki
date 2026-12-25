@@ -134,7 +134,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/general", "devplans", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("dev/general deleted by who owns no space: %v", err)
 	}
-	writeSpace(t, cn, "dev", "members = @dev:writes, alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = @dev:writes, alice:owns\n")
 	if err := cn.PinListOp(access.AsUser("alice"), "dev/general", "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -427,10 +427,10 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 func TestAListForASpaceReopenedMeanwhileNeverGoesToTheMainSpace(t *testing.T) {
 	cn := membersWiki(t)
 	ph, dana := sharedtest.HoldPages(t, cn), access.AsUser("dana")
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = dana:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = dana:owns\n")
 	mustList(t, ph, cn, "dana", "plans", false)
 	dana.Under = cn.Settings()
-	writeSpace(t, cn, "garden", "title = The garden\nended = yes\nmembers = dana:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nended = yes\nmembers = dana:owns\n")
 	garden := access.SpacePlace("garden")
 	if !cn.MayRestore(dana, garden) || cn.MayWriteTasksAt(dana, garden) != nil {
 		t.Fatal("dana doesn't both reopen garden and write there")
@@ -492,8 +492,8 @@ func TestATakenNameIsRefusedAlikeByBothDoorsOfAMove(t *testing.T) {
 func TestAMoveToWhereOneMayNotPutListsTellsNothingOfThem(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = bob:owns\n")
-	writeSpace(t, cn, "orchard", "title = The orchard\nmembers = alice:owns, bob:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = bob:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "orchard", "title = The orchard\nmembers = alice:owns, bob:reads\n")
 	ph, alice, bob := sharedtest.HoldPages(t, cn), access.AsUser("alice"), access.AsUser("bob")
 	places := map[string]access.Owner{"": taskmodel.SharedOwner(), "dev": taskmodel.SpaceOwner("dev"), "orchard": taskmodel.SpaceOwner("orchard")}
 	for group := range places {

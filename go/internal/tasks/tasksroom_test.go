@@ -20,7 +20,7 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)

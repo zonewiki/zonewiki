@@ -18,7 +18,7 @@ import (
 func setupStoreWiki(t *testing.T) (*Tasks, string) {
 	t.Helper()
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return s })
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	if err := os.Remove(cn.TasksCheckedPath()); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}

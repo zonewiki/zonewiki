@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -45,7 +46,7 @@ func TestListUnreadIsSaidOnlyToWhoSeesTheLists(t *testing.T) {
 		expect(access.AsUser(who), "dev/devwork", false)
 		expect(access.AsUser(who), "private/alice/journal", false)
 	}
-	writeSpace(t, cn, "dev", "members = alice:owns\nended = yes\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\nended = yes\n")
 	expect(alice, "dev/devwork", false)
 }
 

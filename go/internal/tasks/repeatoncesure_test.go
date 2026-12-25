@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -147,7 +148,7 @@ func TestTheChainOfASeriesIsFollowedToAnOpenOne(t *testing.T) {
 		{"a link two owners have", []link{{"f1", "e5", main, false}, {"f1", "", garden, false}, {"f2", "f1", main, true}}, 1},
 	} {
 		cn := sameIDWiki(t, nil)
-		writeSpace(t, cn, "hidden", "members = bob:writes\n")
+		accesstest.WriteSpace(t, cn.Access, "hidden", "members = bob:writes\n")
 		files := map[string][]*access.Task{}
 		for _, l := range c.links {
 			x := &access.Task{ID: id(l.id), Title: "Water", CreatedAt: "2025-01-02T00:00:00"}

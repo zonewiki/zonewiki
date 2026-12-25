@@ -25,7 +25,7 @@ func TestHistoryByRelReadsATaskFileAtItsStoresHead(t *testing.T) {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/t": "first\n"})
-	writeSpace(t, tk, "dev", "members = @dev:writes\n")
+	accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\n")
 	storetest.GitOn(t, tk.Store)
 	if keys := tk.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"dev", "main"}) {
 		t.Fatalf("HistoryKeys: %q", keys)
@@ -65,7 +65,7 @@ func r5MarkSplit(t *testing.T) *Tasks {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	tk := testTasks(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	writeSpace(t, tk, "dev", "members = @dev:writes\n")
+	accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\n")
 	storetest.GitOn(t, tk.Store)
 	if keys := tk.HistoryKeys(); len(keys) != 2 {
 		t.Fatalf("HistoryKeys: %q", keys)
@@ -124,7 +124,7 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 	storetest.OnSQLite(t, writersSQLiteOpen, "TestAStartCommitsATaskFileLeftUncommitted")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
-	withUsers(t, tk, "alice")
+	accesstest.Users(t, tk.Access, "alice")
 	accesstest.ByHand(t, tk.Access, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
 	accesstest.LandDraft(t, tk.Access, "alice", "main/_tasks/tasks.json", `[{"id": "2026-12-22_aaaa", "title": "left"}]`+"\n")
 	accesstest.LandDraft(t, tk.Access, "alice", "main/a.md", "# A draft\n")

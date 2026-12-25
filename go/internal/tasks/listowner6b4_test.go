@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 )
@@ -16,7 +17,7 @@ import (
 func TestListOwner6b4(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	withGroups(t, cn, nil, "alice:dev", "bob")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	board := mustList(t, ph, cn, "alice", "board", false)
 	mine := mustList(t, ph, cn, "alice", "own", true)
