@@ -182,9 +182,10 @@ Afterwards:
 > Of the pages, uploads and tasks, only what is in the history moves.
 > [Commit what isn't committed yet](history.md#uncommitted-changes) before you export; if the export command still names files with such changes, commit them and export again.
 > Pages and files that git ignores are not in the export, nor is a git repository inside a space's folder.
+> Nor is a text someone left in the editor when [changes clashed](writing.md#when-changes-clash): they open the page's editor, choose what becomes of it, and you export again.
 > The export names them: read what it says before you delete the old wiki, and copy them by hand.
 > It also names what somebody changed while it was being made: export again to take that along.
-> The file says it too: when something was left out, `NOT-IN-THIS-EXPORT.txt` in its `wiki` folder names every such file and repository, so after a **Download** unpack the file and look for that list before you cancel the wiki.
+> The file says it too: when something was left out, `NOT-IN-THIS-EXPORT.txt` in its `wiki` folder names every such file, text and repository, so after a **Download** unpack the file and look for that list before you cancel the wiki.
 
 The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
 With the binary the commands are `zonewiki export` and `zonewiki import FILE`.

@@ -36,6 +36,9 @@ var pagesForDoors = []string{
 	// zonewiki space adopt's report counts in a folder's pages (design-8
 	// section 5).
 	"LinksFromTop",
+	// What the wiki's WaitingDrafts hands zonewiki export: whose a draft
+	// left is and of which page, nothing of its text.
+	"WaitingDraft",
 }
 
 // pagesNotForDoors: the rest of package pages' exported top-level names,

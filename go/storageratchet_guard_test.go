@@ -324,6 +324,7 @@ var storageReadsIn = map[string]string{
 	"internal/pages/merge.go DraftLeft":              zoneOwnFile,
 	"internal/pages/merge.go DropDraft":              zoneOwnFile,
 	"internal/pages/merge.go LeaveDraft":             zoneOwnFile,
+	"internal/pages/waitingdrafts.go":                zoneOwnFile,
 	"internal/pages/moveuploads.go DropStagedCopies": "a sweep at start: the staged copies a stopped move left",
 	"internal/pages/moveuploads.go untrackedIn":      "whether a folder has a repository, before git is asked what it holds",
 	"internal/pages/pagelog.go movePartOf":           "a move's pairing (.zone/moves, the store's)",

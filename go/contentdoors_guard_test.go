@@ -31,7 +31,7 @@ var contentDoors = map[string]string{
 	"Shared.LandPlace": skipsTheAccessQuestion, "Shared.ListFollowsLocked": skipsTheAccessQuestion,
 	"Shared.PageFile": skipsTheAccessQuestion, "Shared.ReadPage": skipsTheAccessQuestion,
 	"Tasks.CatchUpTasks": skipsTheAccessQuestion, "Tasks.TaskUndoLocked": skipsTheAccessQuestion,
-	"Pages.SweepAtStart": skipsTheAccessQuestion, "Pages.CleanLeftDrafts": skipsTheAccessQuestion,
+	"Pages.SweepAtStart": skipsTheAccessQuestion, "Pages.CleanLeftDrafts": skipsTheAccessQuestion, "Pages.WaitingDrafts": skipsTheAccessQuestion,
 	"Pages.DropStagedCopies": skipsTheAccessQuestion,
 	"Tasks.NoteTaskCommit":   skipsTheAccessQuestion, "Tasks.SetUpTasks": skipsTheAccessQuestion, "Tasks.EndTasksMark": skipsTheAccessQuestion,
 	"Shared.UploadOf": skipsTheAccessQuestion,

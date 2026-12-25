@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -349,5 +350,43 @@ func TestExportSaysWhenItCantTellWhatWasCommittedMeanwhile(t *testing.T) {
 	}
 	if strings.Contains(list, data) {
 		t.Errorf("the list says where the wiki is: %q", list)
+	}
+}
+
+// The texts users left in a conflict stay behind, and the export says so:
+// whose and of which page, none of their words.
+func TestExportsListNamesTheDraftsLeft(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	at := time.Now().Format(time.RFC3339)
+	draft := `{"content":"my words","base":"","at":"` + at + `"}`
+	transferSpacesWrite(t, data, map[string]string{
+		".zone/drafts/alice/dev/b.json": draft, ".zone/drafts/_/main/home.json": draft, ".zone/drafts/bob/dev/b.json": "my words, cut o"})
+	if err := os.Symlink(t.TempDir(), filepath.Join(data, ".zone", "drafts", "carol")); err != nil {
+		t.Skip("no links here: ", err)
+	}
+	_, stderr, list, _ := leftOutExport(t, data)
+	for _, said := range []string{stderr, list} {
+		if !strings.Contains(said, "3 texts left unsaved in the editor aren't in the export") || !strings.Contains(said, ".zone/drafts/carol: it is a link") ||
+			strings.Contains(said, "my words") || strings.Contains(said, data) {
+			t.Errorf("said: %q", said)
+		}
+	}
+	for _, line := range []string{".zone/drafts/_/main/home.json (of the page main/home)", ".zone/drafts/alice/dev/b.json (alice's, of the page dev/b)",
+		".zone/drafts/bob/dev/b.json (bob's, of the page dev/b; it can't be read: it is damaged)"} {
+		if strings.Count(list, "\n  "+line+"\n") != 1 {
+			t.Errorf("the list hasn't the line %q once:\n%s", line, list)
+		}
+	}
+}
+
+// A draft its user saves while the export looks around is told as one or
+// as a change of the page, never as neither: the drafts are looked at
+// before git is asked.
+func TestExportsListMissesNoDraftSavedMeanwhile(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{
+		".zone/drafts/alice/dev/b.json": `{"content":"# Mine","base":"","at":"` + time.Now().Format(time.RFC3339) + `"}`})
+	if _, list := leftOutAtStatus(t, data, "rm .zone/drafts/alice/dev/b.json"); !strings.Contains(list, "alice's, of the page dev/b") {
+		t.Errorf("the list: %q", list)
 	}
 }

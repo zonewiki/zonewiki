@@ -19,6 +19,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -298,6 +299,13 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}
+}
+
+// WaitingDrafts: the pages' (Pages.WaitingDrafts), for the host's export,
+// which leaves them behind and says so. No door of a user's: it names
+// everyone's.
+func (wk *Wiki) WaitingDrafts() (drafts []pages.WaitingDraft, unread []string) {
+	return wk.Pages.WaitingDrafts()
 }
 
 // finishSequences: the sequences an earlier run left open finished

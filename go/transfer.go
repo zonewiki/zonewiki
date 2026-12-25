@@ -674,7 +674,11 @@ func withoutHostPaths(data, said string) string {
 // leftOutKinds: what the archive is without, or an import of it will be:
 // none where that is nothing.
 func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
-	kinds := append(notInGitKinds(wk), r.committedSinceKinds(wk)...) // in this order: committedSince
+	// In this order: a draft its user saves meanwhile is a change git is asked
+	// about after it, and that one committed meanwhile committedSince's.
+	kinds := draftKinds(wk)
+	kinds = append(kinds, notInGitKinds(wk)...)
+	kinds = append(kinds, r.committedSinceKinds(wk)...)
 	if n := len(r.tooBig); n > 0 {
 		kinds = append(kinds, leftOutKind{
 			short: fmt.Sprintf("%s %s too big to take along, and isn't in the export: copy it by hand.",
@@ -690,6 +694,34 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
 	}
 	for _, left := range r.behind {
 		plain("an import of", "leaves out "+left+".")
+	}
+	return kinds
+}
+
+// draftKinds: the texts users left in the editor that still wait for them
+// (WaitingDrafts), each by its file, its user and its page, and the folders
+// of such texts that can't be looked into.
+func draftKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
+	drafts, unread := wk.WaitingDrafts()
+	var names []string
+	for _, d := range drafts {
+		says := "of the page " + d.Page
+		if d.User != "" {
+			says = d.User + "'s, " + says
+		}
+		if d.Unread != "" {
+			says += "; it can't be read: " + d.Unread
+		}
+		names = append(names, d.File+" ("+says+")")
+	}
+	if n := len(names); n > 0 {
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "text left unsaved in the editor isn't", "texts left unsaved in the editor aren't")+" in the export", names, "",
+			"Whose text it is opens the page's editor, which offers it: Keep mine or Merge by hand puts it into the page, Reload theirs into the page's history. Then export again, or copy the file by hand."))
+	}
+	if len(unread) > 0 {
+		kinds = append(kinds, leftOutNames("whether more texts were left unsaved in the editor can't be told, and none of these folders is in the export", unread, "",
+			"Make them readable (a link: put what it leads to in its place) and export again, or copy them by hand."))
 	}
 	return kinds
 }
