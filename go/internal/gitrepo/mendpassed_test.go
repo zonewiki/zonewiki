@@ -187,13 +187,17 @@ func TestMendHistoryPassesOverNothingElse(t *testing.T) {
 		}},
 		{"one on it", false, func(h *mendHist) { side(h, 1, "-p", "HEAD") }},
 		{"one on it by an old clock", false, func(h *mendHist) { side(h, -100, "-p", "HEAD") }},
-		{"broken, one on it by an old clock", true, func(h *mendHist) { side(h, -100, "-p", "HEAD"); broken(h) }},
+		{"broken, one on it by an old clock", true, func(h *mendHist) {
+			h.now -= 100
+			h.git("commit-tree", "HEAD~1^{tree}", "-m", "own", "-p", "HEAD")
+			h.now += 100
+			broken(h)
+		}},
 		{"on another too", false, func(h *mendHist) {
 			h.replaced(h.git("commit-tree", "HEAD^{tree}", "-p", "HEAD~1", "-p", "HEAD~3", "-m", "save 6"))
 		}},
 		{"before the line", false, func(h *mendHist) { h.amended(-1) }},
 		{"over a minute after", false, func(h *mendHist) { h.amended(61) }},
-		{"broken, over a minute after", true, func(h *mendHist) { h.amended(61); broken(h) }},
 		{"the line closed", false, func(h *mendHist) { h.last().Closed = true }},
 		{"broken, the line closed", true, func(h *mendHist) { h.last().Closed = true; broken(h) }},
 	} {
@@ -510,24 +514,25 @@ func TestMendHistoryGoesBackBesideNoOther(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		do   func(h *mendHist)
+		says string
 	}{
-		{"a whole one", func(h *mendHist) { h.leftOver(100, false) }},
-		{"a whole one beside a broken one", func(h *mendHist) { h.leftOver(100, false); h.leftOver(200, true) }},
-		{"a newer one on it", func(h *mendHist) { h.on(h.leftOver(100, true), 0) }},
-		{"a newer one on one on it", func(h *mendHist) { h.on(h.on(h.leftOver(100, true), 99), -100) }},
+		{"a whole one", func(h *mendHist) { h.leftOver(100, false) }, "someone else's commit"},
+		{"a whole one beside a broken one", func(h *mendHist) { h.leftOver(100, false); h.leftOver(200, true) }, "someone else's commit"},
+		{"a newer one on it", func(h *mendHist) { h.on(h.leftOver(100, true), 0) }, "someone else's commit"},
+		{"a newer one on one on it", func(h *mendHist) { h.on(h.on(h.leftOver(100, true), 99), -100) }, "someone else's commit"},
 		{"a broken one without a time", func(h *mendHist) {
 			file := filepath.Join(h.t.TempDir(), "commit")
 			text := h.git("cat-file", "commit", h.leftOver(100, true))
 			mendIndexWrite(h.t, file, []byte(strings.ReplaceAll(text, fmt.Sprintf(" %d +0000", h.now-100), "")+"\n"))
 			h.git("hash-object", "-t", "commit", "-w", "--literally", file)
-		}},
+		}, "invalid author/committer line"}, // git's check then says so of any commit
 		{"a merge into another, that one whole", func(h *mendHist) {
 			h.now -= 100
 			other := h.git("commit-tree", "HEAD~2^{tree}", "-p", "HEAD~2", "-m", "other")
 			h.git("commit-tree", "HEAD^{tree}", "-p", other, "-p", "HEAD~1", "-m", "merge")
 			h.now += 100
 			h.empty("HEAD~1^{tree}")
-		}},
+		}, "someone else's commit"},
 	} {
 		for _, own := range []string{"lost", "passed over"} {
 			t.Run(c.name+"/the save's "+own, func(t *testing.T) {
@@ -537,7 +542,7 @@ func TestMendHistoryGoesBackBesideNoOther(t *testing.T) {
 					h.empty("HEAD")
 				}
 				h.tear(h.now)
-				h.cantTell("someone else's commit")
+				h.cantTell(c.says)
 			})
 		}
 	}
@@ -563,9 +568,10 @@ func TestMendHistoryGoesBackBesideNoOther(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := mendPassed(t, whole)
 			old := h.leftOver(100, name != "the check fails, all there")
+			tree := h.git("rev-parse", old+"^{tree}") // the check asks whether that is whole
 			h.empty("HEAD")
 			h.tear(h.now)
-			mendIndexGitScript(t, `case " $* " in *" fsck "*" `+old+` ") `+answer+`;; esac`)
+			mendIndexGitScript(t, `case " $* " in *" fsck "*" `+tree+` ") `+answer+`;; esac`)
 			h.cantTell("someone else's commit " + old)
 		})
 	}

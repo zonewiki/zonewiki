@@ -901,7 +901,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		{"not closed, its tree lost, the branch at it, a commit elsewhere, no log", func(h *mendHist) {
 			h.open()
 			h.now++
-			h.git("commit-tree", "HEAD^{tree}", "-p", made(3), "-m", "own")
+			h.git("commit-tree", "HEAD~1^{tree}", "-p", made(3), "-m", "own")
 			h.empty("HEAD^{tree}")
 			noLog(h)
 		}, ""},
@@ -1575,7 +1575,7 @@ func TestMendHistoryAsksForNoReplacedCommit(t *testing.T) {
 
 	h = whole.copied(t)
 	h.git("replace", "--graft", "HEAD", "HEAD~3")
-	h.empty("HEAD:same.md")
+	h.empty("HEAD")
 	h.cantTell("is newer")
 }
 

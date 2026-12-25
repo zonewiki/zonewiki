@@ -19,7 +19,7 @@ import (
 // closed, that may be passed over, but for those given up before: made in
 // the line's minute and on nothing else, and broken itself, or changing
 // nothing but the line's files. "": none, or that can't be told, and
-// othersWork then refuses for any there.
+// beside then refuses for any whole one there.
 func (m *historyMend) passOver(last SavedLanding) string {
 	var on []string
 	for id, c := range m.commits {
@@ -53,7 +53,8 @@ func (m *historyMend) looked(id string) (whole, broken bool) {
 	return false, err == nil && len(lost) > 0
 }
 
-// givenUpBefore: the broken commits on last's Head from before its line,
+// givenUpBefore: the commits on last's Head from before its line, broken by
+// themselves,
 // when the branch was at Head: an earlier start gave them up for that, and
 // they lie there still. Were the branch at one after all, the way back from
 // it would lead to Head too, its first parent.
@@ -63,7 +64,7 @@ func (m *historyMend) givenUpBefore(last SavedLanding) (ids []string) {
 		if len(c.parents) == 0 || c.parents[0] != last.Head || c.at == 0 || c.at >= last.At {
 			continue
 		}
-		if _, broken := m.looked(id); broken {
+		if _, broken := m.alone(id); broken {
 			ids = append(ids, id)
 		}
 	}

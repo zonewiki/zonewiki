@@ -87,9 +87,15 @@ type historyMend struct {
 	landings []SavedLanding          // the oldest first; the last's Made also ownCommit's
 	stop     func(step string) error // a test's stop after a step
 	commits  map[string]commit       // the whole commits: the loose ones, and packed's
-	begun    []string                // those without a parent that othersWork left out
-	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which othersWork leaves out
-	passed   string                  // the last landing's own by the note alone (passOver), which othersWork leaves out; "": none
+	begun    []string                // those without a parent that beside left out
+	broken   []string                // those broken by themselves that beside left out
+	leftBy   []string                // those the branch had gone back from, as its log says, that beside left out
+	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which beside leaves out
+	passed   string                  // the last landing's own by the note alone (passOver), which beside leaves out; "": none
+	guess    string                  // the last landing's Made as the log or the branch's file shows it (ownCommit), not the note; "": none
+	lines    []logLine               // the branch's log, as ownCommit read it
+	steps    []backStep              // the way back's
+	landed   bool                    // the way back started at a commit of the note's
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -179,6 +185,9 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 		return 0, "", err
 	}
 	to, given, err := m.wayBack()
+	if err == nil {
+		err = m.beside(to, given)
+	}
 	if err != nil {
 		return 0, "", err
 	}
@@ -608,7 +617,7 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 		if err != nil {
 			return "", nil, err
 		}
-		given, times = append(given, to), append(times, at)
+		given, times, m.steps = append(given, to), append(times, at), append(m.steps, backStep{to, parent, at})
 		if slices.Max(times)-slices.Min(times) > lostSpan {
 			return "", nil, errors.New("the commits that would be given up lie more than 10 minutes apart")
 		}
@@ -620,8 +629,8 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 // what the last landing left, and what is given up beside the way: the last
 // landing's commit where the branch's file is an older one, or the one
 // passed over (passOver; "": not known whether there was one). An error
-// where someone else's work shows beside the last landing's, asked wherever
-// the way starts at a commit of the note.
+// where the log shows someone else's work after the last landing's, asked
+// wherever the way starts at a commit of the note.
 func (m *historyMend) wayStart() (to string, given []string, err error) {
 	_, whole := m.commits[m.id]
 	switch {
@@ -634,7 +643,8 @@ func (m *historyMend) wayStart() (to string, given []string, err error) {
 		}
 		return to, given, nil
 	case m.noted(m.id):
-		if err := m.othersWork(m.last()); err != nil {
+		m.landed = true
+		if err := m.othersInLog(m.last()); err != nil {
 			return "", nil, err
 		}
 		if made := cmp.Or(m.last().Made, m.passed); made != "" && made != m.id {
@@ -647,8 +657,9 @@ func (m *historyMend) wayStart() (to string, given []string, err error) {
 }
 
 // before: the one step back from the commit x, which isn't whole (checked),
-// and x's time. Only where Go finds that x, or an object git misses for
-// it, is lost.
+// and x's time: to the commit it amended, else to its parent. Only where Go
+// finds that x, or an object git misses for it, is lost, and where x is a
+// landing's or broken by itself.
 func (m *historyMend) before(x string, checked Result) (to string, at int64, err error) {
 	lost, err := m.lost(checked, x)
 	if err != nil {
@@ -659,12 +670,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 	}
 	m.loss = true
 	if !slices.Contains(lost, x) {
-		read := m.ask("cat-file", "-p", x)
-		c := commitHeader(read.Stdout)
-		if read.Code != 0 || c.at == 0 || len(c.parents) == 0 {
-			return "", 0, fmt.Errorf("the commit %s has no parent, or can't be read: %s", x, strings.TrimSpace(read.Stderr))
-		}
-		return c.parents[0], c.at, nil
+		return m.beforeReadable(x)
 	}
 	for _, l := range slices.Backward(m.landings) {
 		if l.Made == x {
@@ -679,6 +685,25 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		return to, m.last().At, err
 	}
 	return "", 0, notKnown(x)
+}
+
+// beforeReadable: before of a commit whose own object is there.
+func (m *historyMend) beforeReadable(x string) (to string, at int64, err error) {
+	if !m.made(x) {
+		if err := m.mayGiveUp(x); err != nil {
+			return "", 0, err
+		}
+	}
+	read := m.ask("cat-file", "-p", x)
+	c := commitHeader(read.Stdout)
+	from := m.amended(x)
+	if from == "" && len(c.parents) > 0 {
+		from = c.parents[0]
+	}
+	if read.Code != 0 || c.at == 0 || from == "" {
+		return "", 0, fmt.Errorf("the commit %s has no parent, or can't be read: %s", x, strings.TrimSpace(read.Stderr))
+	}
+	return from, c.at, nil
 }
 
 // notKnown: the way back ends at the lost commit x, which no landing made.
@@ -711,7 +736,8 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	case to == "":
 		return "", errors.New("the last save doesn't say where the branch was")
 	}
-	return to, m.othersWork(last)
+	m.landed = true
+	return to, m.othersInLog(last)
 }
 
 // ownCommit finds the commit of the note's last line where that isn't
@@ -719,24 +745,21 @@ func (m *historyMend) lastLanding() (to string, err error) {
 // or its file, shows as made on its Head in its minute, for no other landing.
 // An error where two show. None is put in for one that merely lies on Head:
 // no file can show that it wasn't another branch's, so it is passed over
-// (passOver), or othersWork refuses for it. Reads the packs' commits too
-// (packed), and finds those given up before.
-func (m *historyMend) ownCommit() error {
-	if len(m.landings) == 0 {
-		return nil
-	}
-	last := m.last()
+// (passOver), or beside refuses for it. Reads the packs' commits (packed) and
+// the branch's log too, also without a note, and finds those given up before.
+func (m *historyMend) ownCommit() (err error) {
 	if err := m.packed(); err != nil {
 		return err
 	}
+	if m.lines, _, err = m.branchLog(); err != nil || len(m.landings) == 0 {
+		return err
+	}
+	last := m.last()
 	m.stale = m.givenUpBefore(last)
 	if last.Closed {
 		return nil
 	}
-	lines, _, err := m.branchLog()
-	if err != nil {
-		return err
-	}
+	lines := slices.Clone(m.lines)
 	if c := m.commits[m.id]; len(c.parents) > 0 {
 		lines = append(lines, logLine{c.parents[0], m.id, c.at, "commit:"})
 	}
@@ -750,6 +773,7 @@ func (m *historyMend) ownCommit() error {
 		}
 		last.Made = l.to
 	}
+	m.guess = last.Made
 	m.landings = append(slices.Clone(m.landings[:len(m.landings)-1]), last)
 	if last.Made == "" {
 		m.passed = m.passOver(last)
@@ -848,54 +872,8 @@ func (m *historyMend) noted(id string) bool {
 	return slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return strings.HasPrefix(l.Made, id) || strings.HasPrefix(l.Head, id) })
 }
 
-// othersWork: an error where something shows a commit beside or after the
-// landing last's own: a whole one that no landing made, on its Head (but
-// for the one passed over and those given up before), on its own or on the
-// one passed over, or anywhere else, not known and no older than last (on a
-// lost one, say), or the branch's log. One without a parent, newer than the
-// torn file, was never the branch's: git can't write over that, so each save
-// tried there begins anew.
-func (m *historyMend) othersWork(last SavedLanding) error {
-	known, own := m.known(), map[string]bool{}
-	for _, l := range m.landings {
-		own[l.Made] = true
-	}
-	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
-		c := m.commits[id]
-		switch {
-		case own[id], id == m.passed, slices.Contains(m.stale, id):
-		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, last.Made), slices.Contains(c.parents, m.passed):
-			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
-		case c.at < last.At || known[id]:
-		case len(c.parents) == 0 && m.torn && c.at > m.written.Unix():
-			m.begun = append(m.begun, id)
-		default:
-			return fmt.Errorf("someone else's commit %s is newer than the last save", id)
-		}
-	}
-	return m.othersInLog(last)
-}
-
-// known: the commits the note names, and what they stand on as far as whole
-// commits lead: the branch had them by the last landing.
-func (m *historyMend) known() map[string]bool {
-	known, next := map[string]bool{}, []string(nil)
-	for _, l := range m.landings {
-		next = append(next, l.Made, l.Head)
-	}
-	for len(next) > 0 {
-		id := next[0]
-		next = next[1:]
-		if !known[id] {
-			known[id] = true
-			next = append(next, m.commits[id].parents...)
-		}
-	}
-	return known
-}
-
-// othersInLog: othersWork by the branch's log, which ends at a commit the
-// note doesn't name, or goes on after last's, be it in a cut line. One that
+// othersInLog: an error where the branch's log ends at a commit the note
+// doesn't name, or goes on after last's, be it in a cut line. One that
 // only ends earlier lost its end in the cut: older than last, and naming
 // neither its commit nor the one it found.
 func (m *historyMend) othersInLog(last SavedLanding) error {
@@ -966,6 +944,12 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 		m.Dir, m.ref, was, to, m.gaveUp(given), said)
 	if len(m.begun) > 0 {
 		said += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
+	}
+	if len(m.leftBy) > 0 && m.logShort() {
+		said += "; left out, as the branch's log goes back from them, but may have lost its end: " + strings.Join(m.leftBy, " ")
+	}
+	if len(m.broken) > 0 {
+		said += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")
 	}
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
 		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
