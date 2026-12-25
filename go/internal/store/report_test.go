@@ -13,6 +13,7 @@ import (
 	"net/mail"
 	"net/textproto"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -240,9 +241,18 @@ func TestSpoolReportsLeaveRoom(t *testing.T) {
 }
 
 // A mail the disk has no room for (here a limit on a file's size) leaves
-// nothing of itself, in the folder or beside it. Not parallel: the limit is
-// the process's.
+// nothing of itself, in the folder or beside it. Run as a process of its
+// own, which the limit holds for: go's log of a package's tests, written
+// beside them, is longer.
 func TestSpoolMailLeavesNoPart(t *testing.T) {
+	if os.Getenv("SPOOL_LEAVES_NO_PART") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "SPOOL_LEAVES_NO_PART=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
+			t.Errorf("in its own process: %v\n%s", err, out)
+		}
+		return
+	}
 	st := startedStore(t, nil)
 	signal.Ignore(syscall.SIGXFSZ)
 	defer signal.Reset(syscall.SIGXFSZ)
