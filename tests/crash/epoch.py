@@ -392,7 +392,7 @@ def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict)
     for i, m in enumerate(rec.marks):
         by = f" by {m['user']}" if "group" in m else ""
         how = "a" if ledger.is_answered(i, cut.at) else "s" if ledger.sent[i] < cut.at else "-"
-        out.append(f"  {how} run {m['run']} {now - ledger.time(ledger.sent[i]):7.2f} s  {m['name']}{by} ({m['how']}) "
+        out.append(f"  {how} run {m['run']} {now - ledger.sent_at(i):7.2f} s  {m['name']}{by} ({m['how']}) "
                    f"{m.get('status', '')} {', '.join(d[1] for d in m['did'])}" + ("" if m["ended"] else "  no answer: killed"))
     if not killed:
         left, there = state(log, cut), state(log, whole(log, cut.at))

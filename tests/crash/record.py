@@ -125,6 +125,11 @@ class Session:
     def commit(self, path: str, message: str, synced: bool = True, own: bool = False) -> str:
         return self.order("commit", path=path, message=message, synced=synced, own=own)
 
+    def said(self, since: int = 0) -> str:
+        """The servers' log from byte since on."""
+        log = self._live.log
+        return log.read_bytes()[since:].decode(errors="replace") if log.exists() else ""
+
     def length(self) -> int:
         """How long the trace is now: Log.at_line of it is the moment. What a
         client was answered before lies within it."""

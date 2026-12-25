@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import PERSONS, PLACE, VERSION, Kept, Ledger, gives, held
+from tests.crash.ledger import PERSONS, VERSION, Kept, Ledger, gives, held
 
 LAST_HALF_MINUTE = "design-last-half-minute"
 PERSONS_COMMIT = "design-persons-commit-lost"
@@ -19,7 +19,7 @@ DUE_SYNC = "putoff-due-sync-forgotten"
 YOUNG_LOCK = "design-young-lock"
 ON_LOST = "design-persons-on-lost"
 MOVE_LEFT = "putoff-move-left"
-MOVED_FILE = "putoff-moved-file"
+SAVE_PASSED = "design-save-under-persons-lost"
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
@@ -34,8 +34,8 @@ SAID = {
     DUE_SYNC: "A restart forgets a due sync: a text committed by itself in one process, written over within 40 s by a later one, then a cut",
     YOUNG_LOCK: "a git's lock younger than a minute is left, with a line in the log; the start after the minute mends the rest",
     MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
-    MOVED_FILE: "a file moved between spaces isn't synced again: a hand edit in place no sync had covered, moved, then a cut; "
-                "a folder's other old copies stay with the cut one",
+    SAVE_PASSED: "a person's last commit is lost on a save's whole one, whose line in the note is open and which no log of the branch names: "
+                 "both are given up and named, and the save's texts are committed anew",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
@@ -83,7 +83,7 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
 def _unsynced(ledger: Ledger, k: int, space: str) -> set[str]:
     """The commits a person made in the space that a cut before op k may lose."""
     return {mark["sha"] for i, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("space", "main") == space
-            and not (mark["synced"] and ledger.is_answered(i, k)) and ledger.time(k) - ledger.time(ledger.sent[i]) <= AGE}
+            and not (mark["synced"] and ledger.is_answered(i, k)) and ledger.time(k) - ledger.sent_at(i) <= AGE}
 
 
 def _zonewikis(ledger: Ledger, sha: str) -> bool:
@@ -123,11 +123,28 @@ def killed_save(reason: str, space: str, ledger: Ledger, k: int, torn: list[tupl
     for n, mark in enumerate(ledger.marks[1:], 1):
         if mark["run"] == ledger.marks[first]["run"]:
             continue
-        if ledger.sent[n] < k and _killed(ledger, n - 1) and ledger.time(k) - ledger.time(ledger.sent[n - 1]) <= LANDING:
+        if ledger.sent[n] < k and _killed(ledger, n - 1) and ledger.time(k) - ledger.sent_at(n - 1) <= LANDING:
             if _made(ledger, ledger.sent[n], space, sha) and not _made(ledger, ledger.sent[first], space, sha):
                 return True
         first = n
     return False
+
+
+def save_passed(went: tuple[str, str, set[str]], space: str, ledger: Ledger, k: int, head: str, given_up: str, torn: list[tuple[str, int]],
+                line: list[tuple[str, int]], told: Told, o1_holds: bool) -> bool:
+    """A start went back over given_up, the image's newest whole commit. went:
+    from where to where, and what it named (oracles._went_back). The image's
+    branch names a person's commit (head) that wasn't synced and isn't whole;
+    given_up is Zonewiki's and stands right under it (line: the history with
+    nothing lost); the note's last line is open on given_up's parent, where the
+    branch went; no line of the branch's log has either; both are named."""
+    under = [sha for sha, _ in line]
+    under = under[under.index(head):][:3] if head in under else []
+    if not o1_holds or len(under) < 3 or under[1] != given_up or head not in _unsynced(ledger, k, space) or head not in {sha for sha, _ in torn}:
+        return False
+    last = told.note[-1] if told.note else {}
+    return (_zonewikis(ledger, given_up) and "at" in last and last.get("head") == under[2] and went[:2] == (head, under[2]) and {head, given_up} <= went[2]
+            and not any(sha.encode() in told.logged for sha in under[:2]))
 
 
 def _killed(ledger: Ledger, last: int) -> bool:
@@ -157,7 +174,7 @@ def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
         return False
     log = ledger.log
     committed, over = log.at_line(kept.alone["begun"]), log.at_line(kept.over["ended"] or kept.over["begun"])
-    if ledger.time(log.at_line(kept.over["begun"])) - ledger.time(log.at_line(kept.alone["ended"] or kept.alone["begun"])) > AGE:
+    if ledger.sent_at(next(i for i, m in enumerate(ledger.marks) if m is kept.over)) - ledger.time(log.at_line(kept.alone["ended"] or kept.alone["begun"])) > AGE:
         return False
     return not _synced(log, f"{space}/.git/refs/heads", committed, over)
 
@@ -181,13 +198,11 @@ def record_waits(its: str, log: str, folder: Path, accepted: dict[str, str]) -> 
 def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path, accepted: dict[str, str]) -> str:
     """The limit met for a move (mark i) whose records (ids) a start left open,
     "" for none. The log names each as left or not finished, and all pages and
-    uploads are over, whole: what is in neither space, or missing in the new
-    one, is beyond any limit. And:
+    uploads are over, whole, and no old copy is cut: what is in neither space, or
+    missing in the new one, is beyond any limit. And:
 
-    - some old copies are cut, each of a page edited by hand (moved_file); the
-      others stay beside them, as the part is left as a whole;
-    - or no copy is cut, and each record waits for a history left as it is
-      (record_waits; accepted is its);
+    - each record waits for a history left as it is (record_waits; accepted is
+      its);
     - or both copies of everything are whole; and one of its spaces is closed,
       or has no repository, or an earlier start left it open too and a save
       there came after."""
@@ -197,8 +212,8 @@ def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[s
     if any(there.get(thing) != [value] for thing, value in gives(move).items() if thing[0] in ("page", "upload") and value is not None):
         return ""
     olds = {old: there[thing][0] for old in move["pages"] if (thing := ("page", old)) in there}
-    if cut := [old for old, text in olds.items() if text != ledger.value(old, i - 1)]:
-        return MOVED_FILE if all(moved_file(ledger, k, move["pages"][old]) for old in cut) else ""
+    if any(text != ledger.value(old, i - 1) for old, text in olds.items()):
+        return ""
     if move["task"] and set(there.get(("task", task := move["task"][0]), [])) != {move["task"][1]} | held("task", ledger.value(task, i - 1, "task")):
         return ""
     if all(waits := [record_waits(its, log, folder, accepted) for its in ids]):
@@ -213,28 +228,6 @@ def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[s
     saved = any(m["how"] == VERSION and any(kind != "space" and name.startswith(f"{s}/") for kind, name, _ in m["did"] for s in spaces)
                 for m in later[started + 1:])
     return MOVE_LEFT if closed or not_made or saved else ""
-
-
-def moved_file(ledger: Ledger, k: int, name: str) -> bool:
-    """Whether the page came to this name by a move begun before op k, right
-    after a person's edit of it in place, at most AGE old at the cut, that
-    nothing of Zonewiki's had written or committed since. A person's own commit
-    that wasn't synced doesn't count."""
-    for i, mark in reversed(ledger.begun_by(k)):
-        if not any((kind, its) == ("page", name) for kind, its, _ in mark["did"]) and name not in mark.get("move", {}).get("texts", {}):
-            continue
-        if "move" not in mark or name not in mark["move"]["texts"]:
-            if mark["name"] == "start":     # it finished the move
-                continue
-            return False
-        old = next(old for old, new in mark["move"]["pages"].items() if new == name)
-        for n, by in reversed(list(enumerate(ledger.marks[:i]))):
-            if old in ledger.committed(n) and not (by["how"] == PERSONS and not (by["synced"] and ledger.is_answered(n, k))):
-                return False
-            if any((kind, its) == ("page", old) for kind, its, _ in by["did"]):
-                return by["how"] == PLACE and ledger.time(k) - ledger.time(ledger.sent[n]) <= AGE
-        return False
-    return False
 
 
 def _synced(log: Log, folder: str, begin: int, end: int) -> bool:

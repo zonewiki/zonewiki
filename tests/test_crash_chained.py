@@ -15,7 +15,7 @@ from tests import test_crash_asked, test_crash_judged
 from tests import test_crash_spaces as made
 from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
-from tests.crash.ledger import DRAFT, PERSONS, PLACE, SAFE, VERSION, Brought, look
+from tests.crash.ledger import DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, look
 from tests.crash.oracles import REPAIRED, History
 
 asked = test_crash_asked.asked
@@ -411,7 +411,7 @@ def test_o6_asks_for_a_save_the_base_brought_along(repo):
         return [(f.op, f.lost) for f in oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=left)]
 
     assert ask() == ask(VERSION, START, left=2.0) == [("append", "page uncommitted")]
-    assert ask(SAFE) == ask(DRAFT) == []
+    assert ask(SAFE) == ask(DRAFT) == ask(WRITTEN) == []
     assert ask(VERSION, START, left=-1.0) == ask(left=2.0) == []        # the repair may be among the last 40 s, or not made yet
     assert ask(VERSION, ("save", VERSION, 1, None, [["page", A, "mine"]])) == []       # this epoch's, not answered
     (repo.repo / "a.md").unlink()

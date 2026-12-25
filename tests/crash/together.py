@@ -15,13 +15,14 @@ is killed while a move runs beside others: a move cut by a kill is asked for
 alone, and beside others by the computed cuts."""
 
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import permutations
 
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, Thing, address, gives, look, moved, short, space_of
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Thing, address, gives, look, moved, short, space_of
 from tests.crash.spaces import ADMIN, READERS, role_in, task_space
 from tests.crash.trace import HarnessError
 
@@ -90,7 +91,7 @@ def orders(acts: list[Act], before: State, spans: list[tuple[int, int | None]], 
 
 def run(e, acts: list[Act], kill: float | None) -> None:
     """The acts begun together on the epoch e, and their marks."""
-    boxes, start = [{} for _ in acts], threading.Barrier(len(acts))
+    boxes, start, logged = [{} for _ in acts], threading.Barrier(len(acts)), len(e.s.said().encode())
     waits = [0.0] + [e.rng.choice((0.0, e.rng.uniform(0, APART))) for _ in acts[1:]]
 
     def ask(act: Act, box: dict, wait: float) -> None:
@@ -121,7 +122,7 @@ def run(e, acts: list[Act], kill: float | None) -> None:
         e.s.settle()
     there = look(e.wiki)
     opened, fault = e.opened("several writers")
-    marks = write(acts, boxes, e.there, there, set(e.open) - set(opened), kill is not None, e.refused)
+    marks = write(acts, boxes, e.there, there, set(e.open) - set(opened), kill is not None, e.refused, e.s.said(logged))
     if fault:
         marks[0]["wrong"] = "; ".join(filter(None, (marks[0].get("wrong"), fault)))
     for mark in marks:
@@ -133,12 +134,15 @@ def run(e, acts: list[Act], kill: float | None) -> None:
     e.there, e.open = there, opened
 
 
-def write(acts: list[Act], boxes: list[dict], before: State, there: State, settled: set[str], killed: bool, is_refused: Callable) -> list[dict]:
+def write(acts: list[Act], boxes: list[dict], before: State, there: State, settled: set[str], killed: bool, is_refused: Callable,
+          logged: str = "") -> list[dict]:
     """The marks of the acts, in an order that explains what lies there. boxes:
     each act's begun, ended, got (its answer) or lost; settled: the files that
-    lay uncommitted before and don't now."""
+    lay uncommitted before and don't now; logged: what the server logged
+    meanwhile."""
     wrong: dict[int, str] = {}
-    refused = {n for n, box in enumerate(boxes) if "got" in box and is_refused(box["got"])}
+    written = uncommitted_beside(acts, boxes, logged)
+    refused = {n for n, box in enumerate(boxes) if "got" in box and is_refused(box["got"])} - written
     for n, (act, box) in enumerate(zip(acts, boxes)):
         status = getattr(box.get("got"), "status_code", 0)
         if act.makes:
@@ -146,7 +150,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
                             f"of {act.makes}")
         if "lost" in box and not killed:
             wrong[n] = (f"{act.name} by {act.user} got no answer: {type(box['lost']).__name__}: {box['lost']}"[:1500])
-        elif status >= 500:
+        elif status >= 500 and n not in written:
             wrong[n] = (f"{act.name} by {act.user} was answered {status}: {box['got'].get_data(as_text=True)[:500]}")
         elif n in refused and not any(meets(act, other, status) for other in acts if other is not act):
             wrong[n] = (f"{act.name} by {act.user} was refused ({status}), though nobody else changed what it is about: "
@@ -173,7 +177,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
     marks = []
     for n in rest:
         act, box, (its, more) = acts[n], boxes[n], steps.get(n, ({}, {}))
-        mark = {"name": act.name, "how": act.how, "user": act.user, "begun": box["begun"], "ended": box.get("ended"),
+        mark = {"name": act.name, "how": WRITTEN if n in written else act.how, "user": act.user, "begun": box["begun"], "ended": box.get("ended"),
                 "did": [[*thing, value] for thing, value in its.items()], "group": {"at": place[n], "size": len(acts)}, **act.more, **more,
                 "committed": []}
         if n in wrong:
@@ -189,6 +193,26 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
         marks.append(mark)
     marks[0]["outcomes"] = [{"of": [place[n] for n in o.of], "did": [[*thing, value] for thing, value in o.did.items()]} for o in all_orders]
     return marks
+
+
+def uncommitted_beside(acts: list[Act], boxes: list[dict], logged: str) -> set[int]:
+    """The acts answered 500 whose text is written all the same, as a person's
+    git held the space's meanwhile (rendering.md "A commit that fails"): the
+    log says so of that very request and space, a line for each, and a person's
+    git was at work in that space between its asking and its answer. No move:
+    what it leaves then is asked as of any other."""
+    lines, out = logged.splitlines(), set()
+    for n, (act, box) in enumerate(zip(acts, boxes)):
+        if getattr(box.get("got"), "status_code", 0) != 500 or act.how != VERSION or act.name.startswith("move "):
+            continue
+        for space in sorted({space for other, its in zip(acts, boxes) if other.how == PERSONS and its["begun"] < box["ended"]
+                             and box["begun"] < its.get("ended", box["ended"]) for space in _spaces(act) & _spaces(other)}):
+            says = re.compile(rf"\b[A-Z]+ {re.escape(box['got'].request.path)}: {re.escape(space)}: the change is written but not committed\b")
+            if line := next((line for line in lines if says.search(line)), None):
+                lines.remove(line)
+                out.add(n)
+                break
+    return out
 
 
 def meets(one: Act, other: Act, status: int) -> bool:

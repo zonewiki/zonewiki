@@ -39,6 +39,7 @@ from pathlib import Path
 from tests.crash.fsmodel import AGE, Log
 
 VERSION, DRAFT = "version", "draft"             # by Zonewiki, committed or not
+WRITTEN = "written"                             # by Zonewiki, answered as written and not committed (together.uncommitted_beside)
 PLACE, SAFE, REMOVED = "place", "safe", "removed"   # by hand: in place; synced and renamed; deleted
 COMMIT, PERSONS = "commit", "persons"           # a commit alone, Zonewiki's or a person's
 HAND = (PLACE, SAFE, REMOVED)
@@ -243,6 +244,16 @@ class Ledger:
         """The moment of a cut before op at."""
         return self.log.ops[max(at, 1) - 1].t
 
+    def sent_at(self, i: int) -> float:
+        """When mark i's operation began: the first change that ended after it
+        was asked, so never before that, and no later than anything it did. Of
+        one that changed nothing before its answer or its run's end the change
+        before it, so that nothing old passes as young."""
+        n, end = self.sent[i], self.answered[i]
+        if end is None:
+            end = next((at for at, m in zip(self.sent[i + 1:], self.marks[i + 1:]) if m["run"] > self.marks[i]["run"]), len(self.log.ops))
+        return self.log.ops[n].t if n < end else self.time(n)
+
     def begun_by(self, k: int) -> list[tuple[int, dict]]:
         return [(i, m) for i, m in enumerate(self.marks) if self.sent[i] < k]
 
@@ -381,6 +392,13 @@ class Ledger:
         where it lies as the base had it; "" for none."""
         how, by = self._made().get(thing, ("", ""))
         return by if how == VERSION and value == self.value(thing[1], -1, thing[0]) else ""
+
+    def only_written(self, thing: Thing, value: str | None, k: int) -> bool:
+        """Whether what lies there was last answered as written and not
+        committed, in this epoch or one before: no commit of it is promised."""
+        if by := self.last_of(thing[1], value, k, thing[0]):
+            return by[1]["how"] == WRITTEN
+        return self._made().get(thing, ("", ""))[0] == WRITTEN and value == self.value(thing[1], -1, thing[0])
 
     def kept(self, k: int, there: dict[Thing, list[str]], unsure: list[Kept] | None = None) -> list[Kept]:
         """The texts whose commit must be there after a cut at k that left

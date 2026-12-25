@@ -6,13 +6,14 @@ answers made by hand; no server, no strace."""
 import itertools
 import json
 import random
+import threading
 from types import SimpleNamespace
 
 import pytest
 
 from tests import test_crash_spaces as made
 from tests.crash import ops, oracles, together
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, gives, moved
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, gives, moved
 from tests.crash.spaces import Rights, o4
 from tests.crash.together import Act, after, changed, orders, write
 
@@ -66,20 +67,25 @@ def test_who_was_taken_out_writes_no_more():
 # The marks.
 
 class Said:
-    def __init__(self, status=200):
-        self.status_code = status
+    def __init__(self, status=200, path=""):
+        self.status_code, self.request = status, SimpleNamespace(path=path)
 
     def get_data(self, as_text):
         return "said"
 
 
-def marks_of(acts, there, statuses=(), settled=(), killed=False, spans=None, before=BASE):
+def asked_by(act):
+    """The path of a save of its page."""
+    return next((f"/edit/{name.removesuffix('.md')}" for kind, name in sorted(act.about) if kind == "page"), "")
+
+
+def marks_of(acts, there, statuses=(), settled=(), killed=False, spans=None, before=BASE, logged=""):
     boxes = []
     for n in range(len(acts)):
         status = statuses[n] if n < len(statuses) else 200
         begun, ended = spans[n] if spans else (3, 9)
-        boxes.append({"begun": begun, **({"lost": ConnectionResetError("x")} if status is None else {"got": Said(status), "ended": ended})})
-    return write(acts, boxes, before, there, set(settled), killed, lambda r: r.status_code in (403, 409))
+        boxes.append({"begun": begun, **({"lost": ConnectionResetError("x")} if status is None else {"got": Said(status, asked_by(acts[n])), "ended": ended})})
+    return write(acts, boxes, before, there, set(settled), killed, lambda r: r.status_code >= 400, logged)
 
 
 def wrongs(*args, **more):
@@ -134,6 +140,48 @@ def test_a_persons_commit_takes_the_git_of_its_space_and_nobodys_right():
     hand = Act("commit by hand", PERSONS, "hand", None, lambda state: ({}, {}), {P}, {"file": P[1]})
     for status, wrong in ((409, False), (403, True)):
         assert bool(wrongs([hand, in_space("bob", "b", Q[1])], BASE, (200, status))) == wrong
+
+
+# A save beside a person's git commit.
+
+NOT_COMMITTED = ("Zonewiki: POST /edit/main/p: main: the change is written but not committed: no version made: git add for \"Update main/p\" failed: "
+                 "fatal: Unable to create '/w/main/.git/index.lock': File exists.\n")
+
+
+def by_hand(file="main/q.md"):
+    return Act("commit by hand", PERSONS, "hand", None, lambda state: ({}, {}), {("page", file)}, {"file": file})
+
+
+def test_a_save_beside_a_persons_commit_may_be_written_and_not_committed():
+    acts, there = [text("bob", "b"), by_hand()], {**BASE, P: ["b"]}
+
+    def wrong(acts=acts, there=there, statuses=(500,), logged=NOT_COMMITTED, **more):
+        return wrongs(acts, there, statuses, logged=logged, **more)
+
+    marks = {m["name"]: m for m in marks_of(acts, there, (500,), logged=NOT_COMMITTED)}
+    assert not wrong() and marks["save"]["how"] == WRITTEN and "refused" not in marks["save"] and marks["save"]["did"] == [[*P, "b"]]
+    assert not wrong(statuses=(500, 409))                                       # the person's git was at work, and failed
+    assert "no order of save by bob (answered)" in wrong(there=BASE)            # the page must hold the text
+    # Without the log's line, of this request and this space, or without a person's git beside it.
+    for logged in ("", NOT_COMMITTED.replace("/main/p:", "/main/p2:"), NOT_COMMITTED.replace(" main: ", " dev: "),
+                   NOT_COMMITTED.replace("the change is written but not committed", "nothing was written")):
+        assert "save by bob was answered 500" in wrong(logged=logged)
+    assert "was answered 500" in wrong([acts[0], text("tester", "x", Q[1])], {**there, Q: ["x"]})
+    assert "was answered 500" in wrong([acts[0], by_hand("dev/p.md")])
+    for spans, found in (([(1, 3), (3, 5)], True), ([(3, 5), (1, 3)], True), ([(1, 4), (3, 5)], False)):
+        assert ("was answered 500" in wrong(spans=spans)) == found
+    assert "was answered 502" in wrong(statuses=(502,))
+    # A line speaks of one request.
+    two = [text("bob", "b"), text("carol", "b"), by_hand()]
+    assert wrong(two, statuses=(500, 500)).count("was answered 500") == 1 and not wrong(two, statuses=(500, 500), logged=NOT_COMMITTED * 2)
+    acts = [move(), by_hand()]
+    assert "move page by tester was answered 500" in wrong(acts, {**BASE, NEW: ["old"]}, logged=NOT_COMMITTED.replace("/edit/main/p:", "/edit/dev/p:"))
+
+
+def test_what_was_only_written_must_hold():
+    ledger = ledger_with([text("bob", "b", how=WRITTEN), by_hand()], {**BASE, P: ["b"]}, [(2, 5), (3, 7)])
+    assert held_at(ledger, 9) == {"b"} and held_at(ledger, 4) == {"old", "b"}
+    assert ledger.only_written(P, "b", 9) and not ledger.only_written(P, "old", 9)
 
 
 @pytest.mark.parametrize("user, what", [("tester", "move page"), ("tester", "members"), ("tester", "commit all"), ("bob", "save")])
@@ -359,9 +407,33 @@ def test_writers_begin_together_and_the_lost_answer_of_one_takes_no_other(monkey
 
     e.asked = asked
     acts = [text("tester", "a"), text("bob", "x", "main/q.md")]
+    e.s.said = lambda since=0: ""
     acts[0].ask, acts[1].ask = (lambda: lies.update({P: ["a"]})), (lambda: lies.update({Q: ["x"]}))
     together.run(e, acts, None)
     assert len(there) == 2 and [m["run"] for m in e.s.marks] == [1, 1] and not any(m.get("wrong") for m in e.s.marks) and e.there[P] == ["a"]
+
+
+@pytest.mark.parametrize("when, found", [("before", True), ("meanwhile", False)])
+def test_only_what_the_server_logs_meanwhile_says_that_a_save_is_written(monkeypatch, when, found):
+    lies, log, both = dict(BASE), ["Zonewiki: é\n"], threading.Barrier(2)
+    monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
+    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, opened=lambda name: ([P[1]], ""),
+                        refused=lambda r: getattr(r, "status_code", 0) >= 400,
+                        s=SimpleNamespace(marks=[], length=itertools.count(1).__next__, said=lambda since=0: "".join(log).encode()[since:].decode()))
+    e.asked = lambda act, box, killed: box.update(got=act())
+
+    def save():
+        both.wait(10)
+        lies[P] = ["a"]
+        log.extend([NOT_COMMITTED] * (when == "meanwhile"))
+        both.wait(10)
+        return Said(500, "/edit/main/p")
+
+    log.extend([NOT_COMMITTED] * (when == "before"))
+    acts = [text("tester", "a"), by_hand()]
+    acts[0].ask, acts[1].ask = save, lambda: (both.wait(10), both.wait(10), "ab" * 20)[2]
+    together.run(e, acts, None)
+    assert any("was answered 500" in m.get("wrong", "") for m in e.s.marks) == found
 
 
 def test_changed_says_what_came_and_went():

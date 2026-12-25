@@ -20,7 +20,7 @@ from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
 from tests.crash.image import locks
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Ledger, look
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Ledger, look
 from tests.crash.ops import refused, uncommitted
 from tests.crash.trace import HarnessError
 
@@ -246,10 +246,11 @@ def test_o6_an_answered_save_uncommitted_and_a_draft(repo):
         return [f.lost for f in found]
 
     assert asked(3) == asked(3, killed=True) == ["page uncommitted"]
-    assert asked(2) == asked(3, DRAFT) == asked(3, SAFE) == []
+    assert asked(2) == asked(3, DRAFT) == asked(3, SAFE) == asked(3, WRITTEN) == []
     st = (repo.repo / "p.md").stat()
     named = {"p.md": [[1, 1], [st.st_mtime_ns, st.st_size], None]}
     assert asked(2, notes=named) == ["noted file uncommitted"] and asked(2, notes=named, killed=True) == []
+    assert asked(3, DRAFT, notes=named) == ["noted file uncommitted"] and asked(3, WRITTEN, notes=named) == []
     assert asked(2, notes={"p.md": [[st.st_mtime_ns + 1, st.st_size]]}) == []
     (repo.repo / "p.md").unlink()
     assert asked(2, notes=named) == ["noted file uncommitted"] and asked(2, notes={"p.md": [None, [1, 1]]}) == []
@@ -347,7 +348,7 @@ NO_NOTE = "the branch's last commit is lost, and there is no saved note"
 
 
 def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="main", torn=((SHA, 0),), more=(), **mark):
-    times = [0.0] + [later] * (STEPS - 1)
+    times = [0.0] * 2 + [later] * (STEPS - 2)
     ledger = judged_ledger((PERSONS, 1, answered, [], {"sha": SHA, "synced": False, **mark}), *more, times=times)
     return limits.persons_commit(reason, space, ledger, k, list(torn), o1) == SHA
 
@@ -476,6 +477,9 @@ def test_putoff_due_sync_forgotten(synced_at):
         return bool(met)
 
     assert met() and not met(run=1) and not met(later=AGE + 0.1) and not met(commit=None)
+    times = [0.0] * 5 + [AGE + 1] * (STEPS - 5)     # the pause right before the write over it
+    ledger = judged_ledger((DRAFT, 1, 2, "mine", {"open": [P]}), (COMMIT, 2, 3, []), (VERSION, 5, 7, "new", {"run": 2}), times=times)
+    assert len(oracles.o2(ledger, 9, page("new"), set())[0]) == 1
     synced_at(4)        # all of that .git
     assert not met()
     synced_at(8)        # only after the write over it
@@ -531,7 +535,7 @@ def judged(repo, monkeypatch):
         verdict = oracles.judge(repo.wiki, ledger, 11, lines, repo.wiki / "config", repo.wiki / "log")
         return verdict, [f"{f.oracle} {f.lost}" for f in verdict.findings if f.lost != "died while serving"]
 
-    judge.sha, judge.repo = sha, repo
+    judge.sha, judge.repo, judge.lines, judge.marks = sha, repo, lines, marks
     return judge
 
 
@@ -576,6 +580,68 @@ def test_a_persons_commit_lost_hides_no_other_loss(judged):
     assert found == [] and verdict.met == {limits.PERSONS_COMMIT: 1, limits.LAST_HALF_MINUTE: 1}
 
 
+def test_a_persons_lost_commit_a_start_writes_anew_was_not_whole_in_the_cut(judged):
+    """git writes the same tree again in a commit that fails later."""
+    git = judged.repo.repo / ".git/objects"
+    tree = judged.repo.git("rev-parse", f"{judged.sha}^{{tree}}")
+    file = git / tree[:2] / tree[2:]
+    whole = file.read_bytes()
+
+    def left(folder, log):
+        file.write_bytes(whole)
+        with open(log, "a") as said:
+            said.write(LEFT_LOST.format(repo=judged.repo.repo, sha=judged.sha))
+
+    verdict, found = judged(lambda: judged.repo.torn(tree), did=left)
+    assert found == [] and verdict.met[limits.PERSONS_COMMIT] == 1
+    verdict, found = judged(did=left)           # whole as the cut left it: why was the history left?
+    assert found and "O5 a whole history left as broken" in found[0] and not verdict.met[limits.PERSONS_COMMIT]
+
+
+THIRD = "12" * 20
+
+
+def test_design_save_under_persons_lost():
+    line, went = [(SHA, 2), (OTHER, 1), (THIRD, 0)], (SHA, THIRD, {SHA, OTHER})
+    is_open = {"at": 1, "head": THIRD, "files": {}}
+
+    def met(went=went, note=(is_open,), logged=b"", torn=((SHA, 2),), given_up=OTHER, line=line, o1=True, space="main", later=AGE, more=(), **mark):
+        ledger = judged_ledger((PERSONS, 1, 3, [], {"sha": SHA, "synced": False, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
+        return limits.save_passed(went, space, ledger, 5, SHA, given_up, list(torn), line, limits.Told(list(note), LOG, logged), o1)
+
+    assert met() and met(note=[{"made": THIRD, "parent": FROM}, is_open], logged=f"{FROM} {THIRD} Zonewiki".encode())
+    assert not met(synced=True) and not met(later=AGE + 0.1) and not met(space="dev") and not met(sha=FROM)      # no person's that the cut may take
+    assert not met(torn=()) and not met(o1=False)
+    assert not met(more=[(PERSONS, 0, 1, [], {"sha": OTHER, "synced": True})])              # a person's whole commit given up
+    assert not met(given_up=THIRD) and not met(line=[line[0], (FROM, 1), *line[1:]])        # it doesn't stand right under
+    assert not met(note=()) and not met(note=[is_open, {"made": OTHER, "parent": THIRD}]) and not met(note=[{**is_open, "head": OTHER}])   # its line is closed
+    assert not met(logged=f"{THIRD} {OTHER} Zonewiki".encode()) and not met(logged=f"{OTHER} {SHA} hand".encode())      # the log names it
+    assert not met(went=(SHA, THIRD, {SHA})) and not met(went=(SHA, FROM, {SHA, OTHER})) and not met(went=("", "", set()))     # not named, or elsewhere
+
+
+@pytest.mark.parametrize("named, met", [(True, True), (False, False)])
+def test_a_whole_save_given_up_with_a_persons_lost_commit_is_counted_once_both_are_named(judged, named, met):
+    repo = judged.repo
+    under, save = repo.git("rev-parse", "HEAD~2"), repo.git("rev-parse", "HEAD")
+    # The save's commit under the person's: the fixture's the other way round.
+    tree = repo.git("rev-parse", "HEAD^{tree}")
+    whole_one = repo.git("commit-tree", f"{under}^{{tree}}", "-p", under, "-m", "save", at=1_700_000_007)
+    persons = repo.git("commit-tree", tree, "-p", whole_one, "-m", "by hand", at=1_700_000_008)
+    judged.lines["main"][:2] = [(persons, 1_700_000_008), (whole_one, 1_700_000_007)]
+    judged.marks[1][4]["sha"] = persons
+    (repo.repo / ".git/refs/heads/main").write_text(persons + "\n")
+    (repo.repo / ".git/zonewiki-saved").write_text(json.dumps({"at": 1_700_000_007, "head": under, "files": {}}) + "\n")
+    repo.torn(persons)
+
+    def start(folder, log):
+        (repo.repo / ".git/refs/heads/main").write_text(under + "\n")
+        log.write_text(f"Zonewiki: a power cut broke the history in {repo.repo}: refs/heads/main went back from {persons} to {under}, its newest whole commit; "
+                       f"commits given up: 2: {persons} {whole_one if named else save}; the files are as they were\n")
+
+    verdict, found = judged(did=start)
+    assert ("O5 a whole commit given up" in found) != met and bool(verdict.met[limits.SAVE_PASSED]) == met
+
+
 def test_an_old_commit_lost_beside_a_persons_is_found(judged):
     old = judged.repo.git("rev-parse", "HEAD~3")
     judged.repo.torn(judged.sha)
@@ -595,6 +661,34 @@ def test_o6_of_a_history_left_broken_asks_for_the_saves_of_before(repo):
     ledger = judged_ledger((VERSION, 1, 3, "new"))
     for left, found in ((None, 1), (2.0, 1), (-1.0, 0)):
         assert len(oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), set(), left=left)) == found
+
+
+def test_a_save_is_as_old_as_its_first_change_not_as_the_pause_before_it(repo):
+    repo.save("old")
+    (repo.repo / "p.md").write_text("new")
+
+    def asked(times):
+        ledger = judged_ledger((VERSION, 2, 4, "new"), times=times)
+        return len(oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), set(), left=ledger.time(9) - AGE))
+
+    assert asked([0.0] * 2 + [42.0] * (STEPS - 2)) == 0         # sent after the pause
+    assert asked([0.0] * 3 + [42.0] * (STEPS - 3)) == 1         # before it
+    assert asked([0.0, 0.0, 1.9, *[42.0] * (STEPS - 3)]) == 1 and asked([0.0, 0.0, 2.1, *[42.0] * (STEPS - 3)]) == 0
+
+
+def test_when_an_operation_began():
+    times = [0.0, 1.0, 50.0, 51.0, 99.0] + [100.0] * (STEPS - 5)
+    ledger = judged_ledger((VERSION, 2, 4, "a"), (VERSION, 4, 4, []), (VERSION, 4, None, []), (VERSION, 4, None, "b", {"run": 2}), (VERSION, STEPS, None, []), times=times)
+    # The second and third did nothing before their answer or the next run: they may be as old as the change before.
+    assert [ledger.sent_at(i) for i in range(5)] == [50.0, 51.0, 51.0, 99.0, 100.0]
+
+
+def test_a_persons_commit_right_after_a_pause_is_a_young_one():
+    def met(times):
+        ledger = judged_ledger((PERSONS, 2, 4, [], {"sha": SHA, "synced": False}), times=times)
+        return limits.persons_commit(LOST, "main", ledger, 6, [(SHA, 0)], True) == SHA
+
+    assert met([0.0] * 2 + [42.0] * (STEPS - 2)) and not met([0.0] * 3 + [42.0] * (STEPS - 3))
 
 
 def test_a_whole_history_the_start_calls_broken_is_a_finding(judged):

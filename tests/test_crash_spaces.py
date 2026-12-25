@@ -414,17 +414,10 @@ def test_a_save_after_a_start_that_held_the_move_is_the_limits(tmp_path, sent, m
     assert bool(asked(tmp_path, BOTH, 11, LEFT, ledger)[1]) == met
 
 
-@pytest.mark.parametrize("how, later, committed, met", [(PLACE, AGE - 0.5, False, True), (PLACE, AGE + 0.5, False, False), (SAFE, 1, False, False), (PLACE, 1, True, False)])
-def test_a_hand_edit_moved_unsynced_is_the_limits_to_the_age(how, later, committed, met):
-    edit = ("edit by hand", how, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
-    between = [("commit all", COMMIT, 3, 4, [])] if committed else []
-    ledger = spaces_ledger(edit, *between, moved(7, sent=5), times=[0.0] * 9 + [later] * 3)
-    there = {**AFTER, ("page", NEW): ["cut"]}
-    counted = oracles.Counter()
-    assert [f.lost for f in oracles.o1(ledger, 10, there, met=counted)] == ([] if met else ["page cut"])
-    assert dict(counted) == ({limits.MOVED_FILE: 1} if met else {})
-    gone = {thing: value for thing, value in there.items() if thing != ("page", NEW)}
-    assert [f.lost for f in oracles.o1(ledger, 10, gone, met=oracles.Counter())] == ["page gone"]       # never the page itself
+def test_a_page_cut_where_it_moved_to_is_found_though_edited_by_hand_before():
+    edit = ("edit by hand", PLACE, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
+    ledger = spaces_ledger(edit, moved(7, sent=5))
+    assert o1(ledger, 10, {**AFTER, ("page", NEW): ["cut"]}) == ["page cut"]        # the move syncs what it found
 
 
 EDIT = ("edit by hand", PLACE, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
@@ -433,31 +426,14 @@ TWO = {**MOVE, "pages": {OLD: NEW, "main/b.md": "dev/b.md"}, "texts": {NEW: TEXT
 B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
 
 
-@pytest.mark.parametrize("there, wrong", [
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], **B_NEW}, []),              # its old copy, that no sync covered
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], **B_OLD}, ["page in both spaces"]),       # b.md isn't over yet
-    ({("page", NEW): [TEXT], **B_OLD}, ["folder half moved"]),
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT]}, ["page in both spaces", "page in neither space"]),
-    ({("page", NEW): [TEXT]}, ["page in neither space"]),
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, []),      # b.md stays beside it: the part is left as a whole
-    ({("page", OLD): [TEXT], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, ["page in both spaces"] * 2),   # nothing is cut, so why was it left?
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["cut"], **B_NEW}, ["page in both spaces"] * 2),     # b.md's old copy cut
-    (B_NEW, ["page in neither space"])])
-def test_a_hand_edit_moved_unsynced_excuses_its_own_move_alone(tmp_path, there, wrong):
+def test_an_old_copy_cut_and_left_is_found_though_edited_by_hand_before(tmp_path):
     record_in(tmp_path)
     for space in ("main", "dev"):
         (tmp_path / space / ".git").mkdir(parents=True)
     ledger = spaces_ledger(EDIT, moved(None, [], TWO, sent=3), base=EDITED)
-    found, met, _, _ = asked(tmp_path, there, 5, LEFT, ledger)
-    assert [said.split(",")[0] for said in found] == wrong
-    assert met == ({} if wrong or ("page", OLD) not in there else {limits.MOVED_FILE: 1 + (("page", "main/b.md") in there)})
-
-
-@pytest.mark.parametrize("synced, met", [(False, True), (True, False)])
-def test_a_persons_commit_not_synced_covers_no_hand_edit(synced, met):
-    commit = ("commit by hand", PERSONS, 3, 4, [], {"sha": "a", "synced": synced})
-    ledger = spaces_ledger(EDIT, commit, moved(7, sent=5), base=EDITED)
-    assert ledger.committed(1) == [OLD] and limits.moved_file(ledger, 8, NEW) == met
+    for b_old in ({}, B_OLD):
+        found, met, _, _ = asked(tmp_path, {("page", OLD): ["cu"], ("page", NEW): [TEXT], **b_old, **B_NEW}, 5, LEFT, ledger)
+        assert [said.split(",")[0] for said in found] == ["page in both spaces"] * (1 + bool(b_old)) and met == {}
 
 
 # A move that waits for a history left as it is.
