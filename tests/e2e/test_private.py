@@ -251,6 +251,14 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     expect(alice.locator("#modal-page-list .page-list-visited a")).to_have_text(["Plans"])
 
 
+def _sign_out_seeing_what_is_left(page):
+    """Sign out, the sign-in page's script held back: it empties the storage
+    too, and would hide what the page signed out from left there."""
+    page.route("**/zonewiki.js*", lambda route: route.abort())
+    page.evaluate("document.querySelector('form.signout-form, form.menu-signout').requestSubmit()")
+    page.wait_for_url("**/login**", ready=False)
+
+
 def test_signing_out_leaves_nothing_seen_in_the_browser(alice, wiki):
     """Sign out while presenting a private page, a second tab open: neither
     tab's storage says what was seen, and what the page kept (the
@@ -266,10 +274,37 @@ def test_signing_out_leaves_nothing_seen_in_the_browser(alice, wiki):
     # A reload opens it again, so what is kept outlives a page's load.
     alice.reload()
     expect(alice.locator(".presentation-overlay")).to_be_visible()
-    alice.evaluate("document.querySelector('form.signout-form, form.menu-signout').requestSubmit()")
-    alice.wait_for_url("**/login**")
+    _sign_out_seeing_what_is_left(alice)
     assert "diary" not in alice.evaluate(kept)
     other.wait_for_function(f"!{kept}.includes('diary')")
+
+
+def test_signing_out_of_the_editor_leaves_no_place_in_the_browser(alice, wiki):
+    """Signed out from a private page's editor, scrolled down: its save of
+    the reader's place on leaving comes after the storage was emptied, and
+    writes nothing."""
+    wiki.write(layout.own("alice", "diary"), "# Dear diary\n\n" + "".join(f"A long secret number {i}\n\n" for i in range(150)))
+    alice.goto("/edit/~/alice/home/diary")
+    alice.evaluate("window.scrollTo(0, 1500)")
+    alice.wait_for_function("window.scrollY > 1000")
+    _sign_out_seeing_what_is_left(alice)
+    assert "diary" not in alice.evaluate("JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])")
+
+
+def test_an_ended_session_keeps_what_was_seen_past_the_sign_in_page(alice, wiki):
+    """alice's session ends without Sign out: the sign-in page takes nothing
+    from the browser's storage, so she has it all as she signs in again."""
+    wiki.write("main/plans", "# Plans\n\n## One\n\nx\n")
+    alice.goto("/page/main/plans")
+    alice.evaluate("localStorage.setItem('zone-tasks-folded:list:garden', '[]')")
+    alice.context.clear_cookies()
+    alice.goto("/page/main/plans")
+    alice.wait_for_url("**/login**")
+    alice.fill("input[name=username]", "alice")
+    alice.fill("input[name=password]", "pw")
+    alice.locator("input[name=password]").press("Enter")
+    alice.wait_for_url(lambda u: "/login" not in u)
+    assert alice.evaluate("localStorage.getItem('zone-tasks-folded:list:garden')") == "[]"
 
 
 def test_the_menu_and_g_c_open_changes(page, wiki):

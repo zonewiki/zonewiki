@@ -2574,6 +2574,43 @@ def test_signing_out_removes_what_the_browser_kept_of_what_was_seen():
                    "session": ["other"], "before": True, "other": []}
 
 
+def test_what_a_page_keeps_on_leaving_after_its_sign_out_goes_too():
+    """The editor keeps the reader's place as the page goes (pagehide),
+    after Sign out emptied the storage: that is removed as well."""
+    got = editsync_run(SEEN_PAGE + """
+      const local = fakeStorage(), session = fakeStorage();
+      const page = await seenPage(local, session, 'alice');
+      page.press();
+      put(session, 'zone_place', 'other');
+      page.h.pagehide?.();
+      return has(session);
+    """)
+    assert got == ["other"]
+
+
+def test_the_sign_in_page_takes_only_what_no_one_is_named_for():
+    """A page with no one signed in (the sign-in page): what an ended session
+    left waits for its user's return; what was written after a Sign out goes."""
+    got = editsync_run(SEEN_PAGE + """
+      const local = fakeStorage(), session = fakeStorage();
+      const out = {};
+      await seenPage(local, session, 'alice');
+      put(local, 'zone_pres');
+      put(session, 'zoneHistory');
+      await seenPage(local, session, undefined);
+      await seenPage(local, session, 'alice');
+      out.ended = [has(local), has(session)];
+      (await seenPage(local, session, 'alice')).press();
+      put(local, 'zone_pres');
+      put(session, 'zoneHistory');
+      await seenPage(local, session, undefined);
+      out.signedOut = [has(local), has(session)];
+      return out;
+    """)
+    assert got == {"ended": [["zone-user", "zone_pres"], ["zone-user", "zoneHistory"]],
+                   "signedOut": [["zone-copy-signedout|alice", "zone-user"], ["zone-user"]]}
+
+
 def test_the_next_user_gets_nothing_the_browser_kept_of_the_one_before():
     """A session that ended without Sign out: its user, back, has all that
     was kept; another user's first page removes it, from both storages, as

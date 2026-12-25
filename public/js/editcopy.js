@@ -108,10 +108,14 @@ const forgetSeen = (store, kept = stays) => quietly(() => keysIn(store, OURS)
 
 // A page of user's loads: what is kept in storage (a function giving it) is
 // theirs, or goes, also when no one is known to have left it (a tab
-// that wrote after its user signed out). The copies go by purgeOthers.
+// that wrote after its user signed out). The copies go by purgeOthers. A
+// page with no one signed in (user '': the sign-in page) leaves what is
+// someone's, for their return after a session that merely ended.
 function claimStorage(storage, user) {
   const store = quietly(storage, null);
-  if (!store || quietly(() => store.getItem(OWNER_KEY) === user, false)) return;
+  if (!store) return;
+  const owner = quietly(() => store.getItem(OWNER_KEY), null);
+  if (owner === user || (owner !== null && !user)) return;
   if (forgetSeen(store, k => stays(k) || k.startsWith(COPY_PREFIX))) quietly(() => store.setItem(OWNER_KEY, user));
 }
 
@@ -288,10 +292,17 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const local = () => window.localStorage;
   const session = () => window.sessionStorage;
   for (const storage of [local, session]) claimStorage(storage, document.body.dataset.user || '');
+  // This tab's sessionStorage emptied, and again as the page goes: the
+  // editor keeps the reader's place then (js/place.js). Added only now, so
+  // it runs after the other modules' pagehide.
+  const forgetSession = () => {
+    forgetSeen(quietly(session, null));
+    window.addEventListener('pagehide', () => forgetSeen(quietly(session, null)), { once: true });
+  };
   // Signed out in another tab, or another user's page loaded there: this
   // tab's sessionStorage, which only it reaches, goes too.
   window.addEventListener('storage', e => {
-    if (e.key === OWNER_KEY && e.newValue === null) forgetSeen(quietly(session, null));
+    if (e.key === OWNER_KEY && e.newValue === null) forgetSession();
   });
   const store = pageCopies();
   store?.purgeOthers();
@@ -331,7 +342,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   const signOff = () => {
     leaving = true;
     signOut(local, document.body.dataset.user);
-    forgetSeen(quietly(session, null));
+    forgetSession();
   };
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the

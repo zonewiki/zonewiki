@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to five things no
+"""The browser's code (public/*.js, public/js/) is held to six things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -26,6 +26,9 @@ reached through markdownSurface (public/js/surface-markdown.js), so that
 a visual editor surface can take the textarea's place: no other file
 names their ids, and the files that hand a field to the surface don't
 read or change it as a textarea.
+
+What is kept in the browser's storage has a key that starts with "zone",
+and is read only after another user's was removed (js/editcopy.js).
 """
 
 import json
@@ -364,3 +367,43 @@ def test_the_surface_guard_tells_a_reach_from_its_neighbours():
                  "notesSurface = markdownSurface(app.descTextarea, {", "get descTextarea() { return descTextarea; },",
                  "notesSurface.element.hidden = show;"):
         assert not reach("js/tasknotes.js", line), line
+
+
+def _keys_not_ours(source: str) -> list[str]:
+    """What source writes to localStorage or sessionStorage under a key that
+    isn't seen to start with "zone": there, or in the const that names it."""
+    ours = re.findall(r"const (\w+) = (?:\([^=]*(?:= [\w.]+)?\) => )?['\"`]zone", source)
+    return [arg for arg in re.findall(r"\b(?:local|session)Storage\.setItem\(\s*(['\"`]?[\w$-]*)", source)
+            if not re.match(r"['\"`]zone", arg) and arg not in ours]
+
+
+def _storage_before_emptied(entry) -> list[str] | None:
+    """The modules using the browser's storage that run before
+    js/editcopy.js, in the order the browser runs entry's imports; None
+    where entry's don't reach it."""
+    order: list = []
+    walking: set = set()
+
+    def run(path):
+        if path in order or path in walking:
+            return
+        walking.add(path)
+        for name in re.findall(r"^(?:import |(?:import|export) [\w\s{},*$]+ from )['\"](\.[^'\"]+)['\"]", path.read_text(), re.M):
+            run((path.parent / name).resolve())
+        order.append(path)
+
+    run(entry.resolve())
+    editcopy = (PUBLIC / "js" / "editcopy.js").resolve()
+    if editcopy not in order:
+        return None
+    return [p.name for p in order[:order.index(editcopy)] if re.search(r"\b(?:local|session)Storage\.", p.read_text())]
+
+
+def test_what_the_browser_keeps_goes_with_its_user():
+    """Sign out and the next user's first page remove the keys that start
+    with "zone" (js/editcopy.js), before another module reads the storage:
+    so every key does, and no module that uses the storage runs earlier."""
+    assert _keys_not_ours("const A = 'zone-a';\nconst b = () => 'x' + 1;\n"
+                          "localStorage.setItem(A, 1); sessionStorage.setItem(b(), 1); localStorage.setItem('seen', 1)") == ["b", "'seen"]
+    assert {p.name: keys for p in SOURCES if (keys := _keys_not_ours(p.read_text()))} == {}
+    assert _storage_before_emptied(PUBLIC / "zonewiki.js") == []
