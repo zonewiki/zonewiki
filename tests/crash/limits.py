@@ -56,6 +56,7 @@ _WHOLE = re.compile(r"the commit ([0-9a-f]{40,64}) is whole itself and stands on
 _BESIDE = re.compile(r"someone else's commit ([0-9a-f]{40,64}) (stands on the last save's or beside it|is newer than the last save"
                      r"|is newer than what is lost, and isn't on the way back|stood on the branch, or beside it, and isn't on the way back)")
 _ENDS = re.compile(r"the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
+_TAKEN = re.compile(r"the commit ([0-9a-f]{40,64}) isn't broken itself, and not known to be as the last save made it")
 _STOOD = "stood on the branch, or beside it, and isn't on the way back"
 _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
 _NOT_BY_HAND = (b"pull", b"merge", b"reset:")       # the log's words for what a repair doesn't go back past
@@ -172,16 +173,20 @@ def _made(ledger: Ledger, k: int, space: str, sha: str) -> bool:
     return f"{space}/.git/objects/{sha[:2]}/{sha[2:]}" in state(ledger.log, whole(ledger.log, k))
 
 
-def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: set[str]) -> bool:
+def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: set[str], whole: set[str] = frozenset()) -> bool:
     """A history left as it is. reason: why, in the log's words, which name one
     commit; standing: a person's whole commits that stand on one the cut lost,
     and the lost ones, as the image's objects say (oracles.on_lost). A reason
     in other words, or that names any other, is something else's; so is one
     that takes a save's commit (one not in persons) at the log's end for
-    another's."""
+    another's. One that calls the commit not broken, as the start took it for
+    the open last save's, is met only for a person's whole one (whole:
+    oracles.persons_whole)."""
     named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason)
     if ends := _ENDS.fullmatch(reason):
-        return o1_holds and ends[1] in standing & persons
+        named, standing = ends, standing & persons
+    if taken := _TAKEN.fullmatch(reason):
+        named, standing = taken, standing & whole
     return o1_holds and named is not None and named[1] in standing
 
 

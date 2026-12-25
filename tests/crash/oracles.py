@@ -894,7 +894,8 @@ class _Ask:
             gone = [(sha, self.now - at - 1) for sha, at in torn if sha != lost and at + 1 <= self.now]
             if lost:
                 self.accepted[space] = limits.PERSONS_COMMIT
-            elif limits.persons_on_lost(reason, self.standing.get(space, set()), texts_hold, {m.get("sha", "") for m in ledger.marks if m["how"] == PERSONS}):
+            elif limits.persons_on_lost(reason, self.standing.get(space, set()), texts_hold, {m.get("sha", "") for m in ledger.marks if m["how"] == PERSONS},
+                                        self.whole.get(space, set())):
                 self.accepted[space] = limits.ON_LOST
             elif limits.persons_on_save(reason, space, ledger, k, before.head, lacked, line, tells, texts_hold):
                 self.accepted[space] = limits.ON_SAVE

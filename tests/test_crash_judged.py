@@ -1262,6 +1262,10 @@ def test_only_a_reason_in_known_words_is_met_on_a_lost_commit():
     known = (LOST, f"the commit {SHA} is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be", ON_SAVED, BESIDE,
              f"{commit} is newer than the last save", f"{commit} stood on the branch, or beside it, and isn't on the way back",
              f"the branch's log ends at {SHA}, which isn't Zonewiki's")
+    taken = f"the commit {SHA} isn't broken itself, and not known to be as the last save made it"
+    assert limits.persons_on_lost(taken, {SHA, OTHER}, True, {SHA}, {SHA}) and not limits.persons_on_lost(taken, {SHA, OTHER}, False, {SHA}, {SHA})
+    assert not limits.persons_on_lost(taken, {SHA, OTHER}, True, {SHA}, {OTHER}) and not limits.persons_on_lost(taken, {OTHER}, True, {SHA}, {SHA, OTHER})
+    assert not limits.persons_on_lost(f"{taken}, and more", {SHA}, True, {SHA}, {SHA})
     for reason in known:
         assert limits.persons_on_lost(reason, {SHA}, True, {SHA}) and not limits.persons_on_lost(reason, {SHA}, False, {SHA}) and not limits.persons_on_lost(reason, {OTHER}, True, {SHA})
         assert not limits.persons_on_lost(f"{reason}, and more", {SHA}, True, {SHA})
@@ -1275,8 +1279,12 @@ def test_the_limits_words_are_the_repairs():
     go = "".join(path.read_text() for path in (oracles.REPO / "go/internal/gitrepo").glob("mend*.go"))
     for words in ("the lost commit %s isn't Zonewiki's, or not known to be", "the commit %s is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be",
                   "someone else's commit %s %s", "stands on the last save's or beside it", "is newer than the last save", "is newer than what is lost, and isn't on the way back",
-                  "stood on the branch, or beside it, and isn't on the way back", "the branch's log ends at %s, which isn't Zonewiki's", TORN):
+                  "stood on the branch, or beside it, and isn't on the way back", "the branch's log ends at %s, which isn't Zonewiki's",
+                  " isn't broken itself, and not known to be as the last save made it", TORN):
         assert f'"{words}"' in go, words
+
+
+TAKEN = "the commit {sha} isn't broken itself, and not known to be as the last save made it"
 
 
 def on_lost_met(judged, change, log=STANDS):
@@ -1296,6 +1304,7 @@ def test_a_persons_whole_commit_on_a_lost_one_is_the_limits(judged, how):
     met, found = on_lost_met(judged, lose)
     # The commit under it is 98 s old at the cut, and so its loss is a finding.
     assert met == 1 and found == ["O5 old commits gone"]
+    assert on_lost_met(judged, lambda: None, STANDS.replace("someone else's commit {sha} is newer than the last save", TAKEN)) == (met, found)
 
 
 def test_only_a_persons_whole_commit_on_a_lost_one_is_the_limits(judged):
