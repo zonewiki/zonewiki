@@ -271,6 +271,11 @@ func TestATwinGoesWhereTheLogCantBeRead(t *testing.T) { // not beside others: it
 		"gone":       func(t *testing.T, log string) { mustDo(t, os.Remove(log)) },
 		"cut":        func(t *testing.T, log string) { mustDo(t, os.Truncate(log, 0)) }, // shorter than at the change: what was in it is gone
 		"a folder":   func(t *testing.T, log string) { mustDo(t, os.Remove(log)); mustDo(t, os.Mkdir(log, 0o700)) },
+		"a line garbled": func(t *testing.T, log string) {
+			text, err := os.ReadFile(log)
+			mustDo(t, err)
+			mustDo(t, os.WriteFile(log, append(text, "{\"space\":\"barn\",\"rem\n"...), 0o600))
+		},
 	} {
 		wk := twinsWiki(t)
 		st := followRename(t, wk, "dev", "build")

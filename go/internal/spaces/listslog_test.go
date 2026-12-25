@@ -456,6 +456,30 @@ func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not besid
 	}
 }
 
+// A line of the log cut off before the change (a power cut) says nothing
+// of what was listed since, so it keeps nobody's leaving from the log: the
+// next line goes on its own.
+func TestALineCutOffBeforeTheChangeIsNoneSince(t *testing.T) {
+	t.Parallel()
+	const cutOff = "{\"space\":\"attic\",\"add"
+	wk := movedGroups(t)
+	spacesWriteSpace(t, wk, "yard", "members = ben:owns, @other:reads\n")
+	spacesWriteSpace(t, wk, "attic", "members = ben:owns\n")
+	followLook(wk)
+	path := wk.StatePath(people.SpacesLogName)
+	mustDo(t, os.WriteFile(path, []byte(cutOff), 0o600))
+	st := followStep(t, wk, nil, func(f *settingsfile.File) { SetGroups(f, "rob", nil) })
+	followLook(wk)
+	mustDo(t, wk.SetSpaceMembers("ben", "attic", entries(t, wk, "ben:owns, @other:reads")))
+	wk.followLists(st)
+	text, err := os.ReadFile(path)
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(path, []byte(strings.TrimPrefix(string(text), cutOff+"\n")), 0o600)) // movedLines reads every line
+	if got := movedLines(t, wk); got != "root: yard -rob" {
+		t.Errorf("logged %q", got)
+	}
+}
+
 // Nor by way of admins, which may have been put on the list since as a
 // group may: its members would read who was an admin.
 func TestNoOneIsSaidToHaveLeftAsAnAdminWhereTheLogCantBeRead(t *testing.T) { // not beside others: what it logs goes to stderr

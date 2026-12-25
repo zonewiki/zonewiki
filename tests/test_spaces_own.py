@@ -279,6 +279,18 @@ def test_a_members_form_opened_before_another_change_is_refused(client, wiki):
         assert space_file(wiki, "garden") == before
 
 
+def test_a_members_form_of_a_list_written_by_hand_is_taken(client, wiki):
+    """However the list is written in the file (case, spaces, a name twice,
+    an entry that can't be read, a role left out, none at all), the form
+    opened on it is of that list: its save isn't refused as an older one's."""
+    garden(client, wiki)
+    for by_hand in ("members =  Alice:OWNS ,bob:reads,  BOB, carol:reigns, @Dev\n", "members = alice:owns,\n", "members =\n", ""):
+        write_space(wiki, "garden", by_hand)
+        sign_in(client, "dana")
+        resp = set_members(client, "garden", "carol, alice:owns")
+        assert resp.status_code == 303 and "members = carol:writes, alice:owns\n" in space_file(wiki, "garden"), (by_hand, body(resp)[:500])
+
+
 def test_a_yes_to_a_member_change_is_to_its_own_space(client, wiki):
     """Letting bob into two spaces of one title and one list asks the same
     question; the shed's yes asks again for the barn, and lets him into the
