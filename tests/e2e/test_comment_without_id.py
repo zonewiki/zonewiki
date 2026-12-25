@@ -145,3 +145,14 @@ def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wi
     upload_ends(page, held)
     expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
     assert texts(page) == ["Theirs"]
+
+
+@pytest.mark.task_dialog
+def test_one_by_no_readable_name_has_no_edit_button(page, wiki):
+    """It is someone's, whose edit the server would refuse."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, {**HAND, "by": ["bob"]}, OTHER)
+    items = opened(page, beside=False).locator(".task-comment-list li")
+    expect(items.nth(0).get_by_role("button", name="Edit comment")).to_have_count(1)
+    expect(items.nth(1)).to_contain_text('["bob"]')
+    expect(items.nth(1).get_by_role("button", name="Edit comment")).to_have_count(0)

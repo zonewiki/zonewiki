@@ -1730,6 +1730,7 @@ A longer comment that is there already (written into the file by hand) stays who
 ### Who may change a comment
 
 A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before the wiki was named, or written by hand) is anyone's to edit or delete: on a wiki used before it was named that is every older comment, and none is rewritten to give it an author.
+A `by` written by hand that is no text (`null`, a list) is someone's all the same, never no one's (`commentBy` in `go/internal/taskmodel/task.go`): it shows as it is there, and only the space's owners delete the comment.
 The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by its space's owners).
 
 A comment written into the task's file by hand may have no id, until the next write of the task's comments gives it one.

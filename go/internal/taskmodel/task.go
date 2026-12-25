@@ -176,7 +176,7 @@ func FromJSON(o jsonobj.Obj) *Task {
 			By: e.Str("by"), From: e.Str("from"), To: e.Str("to")})
 	}
 	for _, c := range jsonobj.List(o["comments"]) {
-		t.Comments = append(t.Comments, Comment{ID: c.Str("id"), At: c.Str("at"), By: c.Str("by"),
+		t.Comments = append(t.Comments, Comment{ID: c.Str("id"), At: c.Str("at"), By: commentBy(c),
 			Text: c.Str("text")})
 	}
 	for k, v := range o {
@@ -188,6 +188,16 @@ func FromJSON(o jsonobj.Obj) *Task {
 		}
 	}
 	return t
+}
+
+// commentBy: who the comment c in a file is by; "" (anyone's to change) only
+// where by isn't there or is "". One that is no text (null, a list: written
+// by hand) is someone's all the same: its JSON, which is no user's name.
+func commentBy(c jsonobj.Obj) string {
+	if by, ok := jsonobj.ScalarText(c["by"]); ok || !c.Has("by") {
+		return by
+	}
+	return string(c["by"])
 }
 
 // recurrenceFromJSON: a series as stored; a missing or bad type is daily,

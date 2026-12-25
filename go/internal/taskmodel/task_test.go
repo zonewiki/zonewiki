@@ -144,6 +144,26 @@ func TestTaskFromOddValues(t *testing.T) {
 	}
 }
 
+// Who a comment is by, however a hand wrote it: no one only where nothing
+// or "" is there, and written back it is no one's no more than before.
+func TestACommentsByIsNeverReadAsNoOnes(t *testing.T) {
+	for by, want := range map[string]string{``: "", `"by": "", `: "", `"by": "bob", `: "bob", `"by": 5, `: "5", `"by": false, `: "false",
+		`"by": null, `: "null", `"by": [], `: "[]", `"by": ["bob"], `: `["bob"]`, `"by": {"name": "bob"}, `: `{"name": "bob"}`} {
+		text := `[{"id": "a", "comments": [{"id": "c", ` + by + `"text": "hi"}]}]`
+		for _, round := range []string{"by hand", "written back"} {
+			v, ok := jsonobj.Parse([]byte(`{"tasks": ` + text + `}`))
+			if !ok {
+				t.Fatal(text)
+			}
+			task := FromJSON(jsonobj.List(v["tasks"])[0])
+			if got := task.Comments[0].By; got != want {
+				t.Errorf("%s, %s: by %q, want %q", by, round, got, want)
+			}
+			text, _ = Encode([]*Task{task})
+		}
+	}
+}
+
 // Same: two tasks are written alike. Every field a file has is noticed, a
 // list that is empty and one that isn't there are one, and whose the task
 // is (not in the file) doesn't count; what Same takes for the same is
