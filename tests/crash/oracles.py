@@ -711,7 +711,7 @@ class _Ask:
         v = self.v
         self.there = look(self.folder)
         allowed = self.ledger.allowed(self.k, self.killed)
-        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions())
+        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions(), self.gone())
         texts = o1(self.ledger, self.k, self.there, self.killed)
         v.findings += texts + access.o3_lists(self.ledger, allowed, self.there)
         if not server:      # the texts are asked all the same: they lie on the disk
@@ -751,6 +751,25 @@ class _Ask:
                     break
             if pages and not any(name in out for name in pages):
                 self.v.skip("O3", "a page's history and old version, as git gives none of the space")
+        return out
+
+    def gone(self) -> dict[str, str]:
+        """A page that each space but main, which all read, has no more, by its
+        history, with the last commit that wrote a text of it."""
+        out = {}
+        for space in spaces(self.folder):
+            if space == "main":
+                continue
+            said = git(self.folder / space, "log", "--format=%x00%H", "--name-only", "--no-renames", "--diff-filter=AM", "HEAD")
+            for commit in said.stdout.decode(errors="replace").split("\0")[1:]:
+                sha, *names = commit.split()
+                its = [f"{space}/{name}" for name in names if name.endswith(".md") and not name.startswith("_")]
+                if lacks := [name for name in its if ("page", name) not in self.there]:
+                    out[lacks[0]] = sha
+                    break
+            else:
+                if said.returncode:
+                    self.v.skip("O3", "a deleted page, as git gives no history of the space")
         return out
 
     def writes(self, users: dict) -> None:
@@ -852,12 +871,12 @@ def _by_token(user: str, server: Serving, folder: Path, left: set[str], rights: 
     bearer = {**HOST, "Authorization": f"Bearer {TOKENS[user]}"}
     basic = {**HOST, "Authorization": "Basic " + base64.b64encode(f"{user}:{TOKENS[user]}".encode()).decode()}
 
-    def call(tool: str, args: dict) -> tuple[bool, str]:
+    def call(tool: str, args: dict) -> tuple[int, str]:
         r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}, headers=bearer)
         said = r.get_json(silent=True) if r.status_code == 200 else None
         if not isinstance(said, dict) or "result" not in said:
-            return False, r.get_data(as_text=True)
-        return not said["result"].get("isError"), "\n".join(part.get("text", "") for part in said["result"]["content"])
+            return -1 if r.status_code == 200 else r.status_code, r.get_data(as_text=True)      # -1: an error of the protocol's
+        return access.REFUSED if said["result"].get("isError") else 200, "\n".join(part.get("text", "") for part in said["result"]["content"])
 
     def clone(space: str, commit: str) -> tuple[int, bytes]:
         for wait in (0.05, 0.2, 1, None):

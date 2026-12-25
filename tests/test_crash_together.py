@@ -421,6 +421,23 @@ def test_writers_begin_together_and_the_lost_answer_of_one_takes_no_other(monkey
     assert len(there) == 2 and [m["run"] for m in e.s.marks] == [1, 1] and not any(m.get("wrong") for m in e.s.marks) and e.there[P] == ["a"]
 
 
+def test_a_page_a_move_took_away_can_be_restored_from_its_old_name(monkeypatch):
+    """Offered are the texts it may have held as it went: of any of the writers."""
+    lies, ticks = dict(BASE), itertools.count(1)
+    monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
+    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={"main/p": ({"x"}, True)}, went={}, opened=lambda name: ([], ""),
+                        refused=lambda r: False, s=SimpleNamespace(marks=[], length=lambda: next(ticks), said=lambda since=0: ""),
+                        asked=lambda act, box, killed: box.update(got=act()))
+    acts = [move(), text("bob", "x", "main/q.md")]
+
+    def goes():
+        lies[NEW] = lies.pop(P)
+
+    acts[0].ask, acts[1].ask = goes, (lambda: lies.update({Q: ["x"]}))
+    together.run(e, acts, None)
+    assert e.went == {"main/p": ({"old"}, False)} and e.gone == {} and not any(m.get("wrong") for m in e.s.marks)
+
+
 @pytest.mark.parametrize("when, found", [("before", True), ("meanwhile", False)])
 def test_only_what_the_server_logs_meanwhile_says_that_a_save_is_written(monkeypatch, when, found):
     lies, log, both = dict(BASE), ["Zonewiki: é\n"], threading.Barrier(2)

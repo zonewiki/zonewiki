@@ -270,7 +270,7 @@ class Onward:
             except GitFault:
                 opened[space] = None
         rights = Rights(ledger, k, ledger.allowed(k, killed), there, lambda space: tokens_in(self.folder / space))
-        return ledger.hand_on(k, there, killed, opened, rights.tokens()[0], rights.names())
+        return ledger.hand_on(k, there, killed, opened, rights.tokens()[0], rights.names(), rights.names("upload"))
 
 
 BROUGHT = "brought.json"    # in a recording's folder: what its base brought along

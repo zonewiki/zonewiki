@@ -301,16 +301,16 @@ def test_a_base_whose_own_start_fails_is_said(onward):
 
 def test_an_epoch_goes_on_with_what_it_brings_along(onward):
     left = onward.next.parent / "image-0"
-    for name, text in (("main/a.md", "mine"), ("main/b.md", "zqt-7-1.")):
-        (left / name).parent.mkdir(exist_ok=True)
+    for name, text in (("main/a.md", "mine"), ("main/b.md", "zqt-7-1."), ("main/_assets/x.bin", "x")):
+        (left / name).parent.mkdir(exist_ok=True, parents=True)
         (left / name).write_text(text)
     subprocess.run(["git", "init", "-q", str(left / "main")], check=True)
     ledger = made.spaces_ledger(("save", VERSION, 1, 2, [["page", "main/a.md", "mine"]]), base={("page", "main/b.md"): ["zqt-7-1."]})
     ledger.brought = Brought(held={"main": {"zqt-6-1."}})
     for as_left in (True, False):
         got = Brought.of(onward(ledger, as_left=as_left)[0]["brought"])
-        assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}},
-                              names={"main": {"main/a", "main/b"}})
+        assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/_assets/x.bin", "main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}},
+                              names={"main": {"main/a", "main/b"}}, uploads={"main": {"main/_assets/x.bin"}})
     (left / "main/.git/index").write_bytes(b"no index")
     assert onward(ledger)[0]["brought"]["open"] == {"main": None}
 
@@ -509,6 +509,19 @@ def test_the_name_of_a_page_gone_an_epoch_earlier_is_still_secret():
             assert ledger.hand_on(1, there, False, {}, {}, rights.names()).names == {**names, "main": {"main/p"}, "dev": {"dev/p"}}
 
 
+def test_the_name_of_an_upload_gone_an_epoch_earlier_is_still_secret():
+    gone = f"{made.HOME}/_assets/gone.bin"
+    for uploads, found, counted in (({made.HOME: {gone}}, [made.READS_IT + "an upload's name is shown"], 0), ({}, [], 0), (None, [], 1)):
+        ledger, there, v = made.spaces_ledger(base=made.wiki()), made.wiki(), oracles.Verdict()
+        ledger.brought = Brought.of(json.loads(json.dumps(Brought(uploads=uploads).said())))
+        assert ledger.brought.uploads == uploads
+        rights = made.Rights(ledger, 1, ledger.allowed(1), there)
+        made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": "deleted gone.bin"}), rights, {}, v)
+        assert [f.lost for f in v.findings] == found and sum(n for why, n in v.unasked.items() if "an upload gone before" in why) == counted
+        if uploads is not None:
+            assert ledger.hand_on(1, there, False, {}, {}, {}, rights.names("upload")).uploads == {**uploads, "dev": {"dev/_assets/x.bin"}}
+
+
 def test_a_text_that_moved_away_an_epoch_earlier_is_no_leak(asked, monkeypatch):
     assert test_crash_asked.keys(moved_before(asked, monkeypatch, Brought(held={"main": {"zqt-1-2."}}))) == []
 
@@ -524,7 +537,7 @@ def test_a_text_that_went_from_a_space_an_epoch_earlier_is_still_secret(asked, m
 
 def test_what_an_older_folder_doesnt_say_is_counted_as_not_asked(asked, repo, monkeypatch):
     verdict = moved_before(asked, monkeypatch, None)
-    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked if said != test_crash_asked.NO_TOKEN] == ["O3", "O3"]
+    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked if said != test_crash_asked.NO_TOKEN] == ["O3"] * 3
     monkeypatch.undo()
     # O2 and O6: only where the text is in no version.
     ledger, unasked = made.spaces_ledger(SAVE, base={("page", A): ["mine"]}), Counter()

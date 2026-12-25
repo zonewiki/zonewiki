@@ -71,6 +71,16 @@ def set_up(wiki: Path) -> None:
     settings.USERS = {ADMIN: (settings.TEST_PASSWORD, ""), **{user: (password, TOKENS[user]) for user, password in READERS.items()}}
 
 
+def title_words(said: str) -> str:
+    """As Zonewiki titles a page by its name (mdtext.TitleWords): each word's
+    first letter in upper case, where str.title() takes one after a digit too."""
+    out, start = [], True
+    for c in said:
+        out.append(c.title() if start else c)
+        start = not (c.isalpha() or c.isdecimal() or c in "'\u2019")
+    return "".join(out)
+
+
 def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     """A git that only looks: it takes no lock and writes no index."""
     return subprocess.run(["git", "-C", str(repo), "-c", "safe.directory=*", "-c", "core.quotepath=off", *args],
@@ -482,9 +492,10 @@ class Epoch:
         """The open spaces that have the list."""
         def has(space: str) -> bool:
             try:
-                return f'"{LIST}"' in (self.wiki / space / "_tasks/lists.json").read_text(encoding="utf-8")
+                text = (self.wiki / space / "_tasks/lists.json").read_text(encoding="utf-8")
             except FileNotFoundError:
                 return False
+            return any(entry["name"] == LIST for entry in json.loads(text)["lists"])     # a pin of that name is none
         return [space for space in (*self.spaces(), *self.private()) if has(space)]
 
     def one(self, kill: float | None = None) -> None:
@@ -525,7 +536,7 @@ class Epoch:
         folder = self.rng.choice(("", "", "deep/", f"{name}/er/"))
         if self.rng.random() < 0.3:     # the dialog's: a heading alone, its name the token
             page = f"{space}/{folder}{name}"
-            self.do("new", VERSION, lambda: self.user.post("/new", data={"slug": page}), self._holds(page, f"# {page.title()}\n\n"), kill)
+            self.do("new", VERSION, lambda: self.user.post("/new", data={"slug": page}), self._holds(page, f"# {title_words(page)}\n\n"), kill)
         else:
             text = self.user.text(token)
             page = f"{space}/{folder}{name}"

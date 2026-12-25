@@ -60,6 +60,11 @@ PLANTS = {
     "P8": Plant("packs aren't synced before the loose objects go", "go/internal/gitrepo/gitrepo.go",
                 '{{"core.fsync", "pack,derived-metadata,-loose-object,-reference"}}', '{{"core.fsync", "-pack,derived-metadata,-loose-object,-reference"}}',
                 (("O5", "history broken: the pack "), ("O5", "a whole history left as broken: the pack "))),
+    # Not by a removed member who clones: P6 makes that finding too.
+    "P9": Plant("a clone asks nobody whether they read the space", "go/internal/access/clone.go",
+                "!ac.Finds(p, user) || !ac.storeListed(key) {\n\t\treturn CloneAnswer{}\n\t}\n\tif !ac.SeesTasksAt(user, p) {",
+                "!ac.storeListed(key) {\n\t\treturn CloneAnswer{}\n\t}\n\tif _ = p; false {",
+                (("O3", "one whose private space it isn't reads again: a history is cloned"), ("O3", "one who was never a member reads again: a history is cloned"))),
 }
 
 

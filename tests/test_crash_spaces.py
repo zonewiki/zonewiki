@@ -3,6 +3,7 @@ sees and changes what, and O4, a move is whole on one side, with their limits,
 what the ledger allows of a move, and the start after a killed one. On folders
 and answers made by hand, each whole and spoilt; no server, no strace."""
 
+import hashlib
 import json
 import random
 from types import SimpleNamespace
@@ -107,7 +108,7 @@ def serving(there, user, shown=None, reads=None):
             return 200, shown[path]
         if path.startswith("/page/") and path != "/page/_deleted":
             name = path.removeprefix("/page/") + ".md"
-            return (200, there["page", name][0]) if may(space_of(name)) else (404, "")
+            return (200, there["page", name][0]) if may(space_of(name)) and ("page", name) in there else (404, "")
         if path.startswith(("/_tasks/files/", "/uploads/_tasks/")):
             task, file = path.removeprefix("/uploads").split("/")[-3 if path.startswith("/_") else -2::2 if path.startswith("/_") else 1]
             its = [space for space in spaces.spaces_of(there, task) if ("upload", task_file(space, task, file)) in there]
@@ -124,11 +125,12 @@ def serving(there, user, shown=None, reads=None):
 
 
 VERSIONS = {DEV_PAGE: "ab" * 20}
+GONE = {"dev/gone.md": "ef" * 20}
 
 
 def reads_wrong(ledger, k, user, there, past=lambda space: set(), **how):
     v = oracles.Verdict()
-    o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there, past, VERSIONS), {}, v)
+    o3_reads(user, serving(there, user, **how), Rights(ledger, k, ledger.allowed(k), there, past, VERSIONS, GONE), {}, v)
     return [f.lost for f in v.findings]
 
 
@@ -145,7 +147,8 @@ def test_each_user_reads_what_the_lists_allow(k, lies):
 def test_a_removed_member_who_reads_again_is_found():
     found = reads_wrong(taking_bob_out(), 4, "bob", wiki(ALL))
     assert {f"a removed member reads again: {what}" for what in ("a page", "an upload", "a task", "a text is shown", "a folder", "a page's history",
-                                                                 "an old version", "a page's preview")} == set(found)
+                                                                 "an old version", "a page's preview", "a deleted page's history",
+                                                                 "a deleted page's version")} == set(found)
     assert reads_wrong(taking_bob_out(), 3, "bob", wiki(WITHOUT_BOB), reads={"main", "dev"})     # it lies there, and isn't obeyed
     assert all(PLANTS["P6"].names(f"O3 | none | {lost}") for lost in found)
 
@@ -171,6 +174,40 @@ def test_the_name_of_a_page_the_user_may_not_read_is_as_secret(path, shown):
     # A page asked for by its name may be called by it in the answer.
     assert ask("bob") == (["a removed member reads again: a page's name is shown"] if "dev/p" not in path else []) and ask("carol") == []
     assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={"/changes": "dev/p2 dev/p/q xdev/p main/p"}) == []
+
+
+@pytest.mark.parametrize("shown", [
+    "Upload dev/_assets/x.bin", '<a href="/spaces/dev/_assets/x.bin">', "added x.bin", "dev/_tasks/files/t/_assets/y.bin", "/_tasks/files/t/_assets/y.bin"])
+def test_the_name_of_an_upload_the_user_may_not_read_is_as_secret(shown):
+    there = wiki(WITHOUT_BOB) | {("upload", task_file("dev", "t", "y.bin")): ["1 a"]}
+    ledger = spaces_ledger(base=there)
+    ask = lambda user, there=there: reads_wrong(ledger, 1, user, there, shown={"/changes": shown})
+    assert ask("bob") == ["one who was never a member reads again: an upload's name is shown"] and ask("carol") == []
+
+
+def test_the_name_of_an_upload_that_may_have_lain_where_the_user_reads_is_counted():
+    there = wiki(WITHOUT_BOB)
+    for had, found, counted in (([], 1, 0), ([["upload", "main/_assets/x.bin", None]], 0, 1)):
+        ledger, v = spaces_ledger(("delete", VERSION, 1, 2, had), base=there), oracles.Verdict()
+        o3_reads("bob", serving(there, "bob", shown={"/changes": "added x.bin"}), Rights(ledger, 3, ledger.allowed(3), there), {}, v)
+        assert len(v.findings) == found and v.unasked["O3: whether the name of an upload shown had lain where the user may read"] == counted
+    # It lies there now too: no secret.
+    both = there | {("upload", "main/_assets/x.bin"): ["1 a"]}
+    assert reads_wrong(spaces_ledger(base=both), 1, "bob", both, shown={"/changes": "added x.bin"}) == []
+
+
+@pytest.mark.parametrize("shown, wrong", [("zqt-1-7.", "a text is shown"), ("dev/p", "a page's name is shown"), ("dev/_assets/x.bin", "an upload's name is shown")])
+def test_who_was_taken_out_is_shown_nothing_though_the_cut_allows_both_lists(shown, wrong):
+    """The list that lies there says it, where the ledger allows the one before too."""
+    ask = lambda lies: reads_wrong(taking_bob_out(), 3, "bob", wiki(lies), shown={"/changes": shown})
+    assert ask(WITHOUT_BOB) == [f"a removed member reads again: {wrong}"] and ask(ALL) == []
+
+
+@pytest.mark.parametrize("path, what", [("/page/dev/gone", "a deleted page"), ("/history/dev/gone", "a deleted page's history"),
+                                        (f"/revision/dev/gone/{GONE['dev/gone.md']}", "a deleted page's version")])
+def test_a_deleted_page_is_asked_for_by_who_may_not_read_it(path, what):
+    assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={path: ""}) == [f"a removed member reads again: {what}"]
+    assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={path: ""}) == []
 
 
 def test_a_page_that_is_gone_or_was_to_come_has_its_name_kept_too():
@@ -735,7 +772,8 @@ READS_IT = "one whose private space it isn't reads again: "
     (f"/page/{HOME}/a", "", READS_IT + "a page"), (f"/page/{JOURNAL}/a", "", READS_IT + "a page"),
     ("/spaces/~tester/journal/_assets/x.bin", "", READS_IT + "an upload"), (f"/folder/{HOME}", "", READS_IT + "a folder"),
     ("/changes", "zqt-2-2.", READS_IT + "a text is shown"), ("/api/tasks/export", "zqt-2-3.", READS_IT + "a text is shown"),
-    ("/api/pages-list", f"{JOURNAL}/a", READS_IT + "a page's name is shown"), ("/api/tasks", '[{"id": "t"}, {"id": "own"}]', READS_IT + "a task")])
+    ("/api/pages-list", f"{JOURNAL}/a", READS_IT + "a page's name is shown"), ("/changes", "in ~tester/journal.", READS_IT + "a private space's name is shown"),
+    ("/changes", f"moved to {JOURNAL}", READS_IT + "a private space's name is shown"), ("/api/tasks", '[{"id": "t"}, {"id": "own"}]', READS_IT + "a task")])
 def test_what_is_private_is_read_by_every_other_reader_in_vain(path, text, wrong):
     """Every other user is asked, for all there is; one leak is one finding."""
     ledger = spaces_ledger(base=wiki() | PRIVATE)
@@ -755,6 +793,42 @@ def test_what_moved_into_a_private_space_is_as_secret_from_there_on():
     assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": "zqt-1-1."}) == []
     assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": "zqt-3-1."}) == [READS_IT + "a text is shown"]
     assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": f"moved to {HOME}/z"}) == [READS_IT + "a page's name is shown"]
+
+
+@pytest.mark.parametrize("name, title", [("main/n7b3-1", "Main/N7b3-1"), ("~/bob/home/deep/n1-2-3", "~/Bob/Home/Deep/N1-2-3"), ("my_notes it's 2nd", "My_Notes It's 2nd")])
+def test_a_new_pages_heading_is_as_the_server_words_it(name, title):
+    assert ops.title_words(name) == title       # mdtext.TitleWords, whose test has the last
+
+
+def test_a_readers_new_page_is_wanted_with_that_heading():
+    plan, wants = ops.Epoch(random.Random(1), "zqt-1"), []
+    plan.there, plan.who = wiki(), "tester"
+    plan.rng = SimpleNamespace(choice=lambda of: of[0], random=lambda: 0)
+    plan.user = SimpleNamespace(token=lambda: "zqt-7b3-1.")
+    plan.do = lambda name, how, ask, want, kill=None: wants.append(want)
+    plan.new(None)
+    assert wants == [{("page", "dev/n7b3-1.md"): {"# Dev/N7b3-1\n\n"}}]
+
+
+def test_a_pin_is_no_list(tmp_path):
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.wiki, plan.there, plan.who = tmp_path, wiki() | PRIVATE, "tester"
+    for space, said in (("main", {"lists": [{"name": "chores"}]}), ("dev", {"lists": [{"name": "other"}], "pinned": ["chores"]}), (HOME, {"lists": [], "pinned": ["chores"]})):
+        (tmp_path / space / "_tasks").mkdir(parents=True)
+        (tmp_path / space / "_tasks/lists.json").write_text(json.dumps(said))
+    assert plan.with_list() == ["main"]
+    (tmp_path / "dev/_tasks/lists.json").write_text("{")
+    with pytest.raises(ValueError):
+        plan.with_list()
+
+
+def test_a_task_move_drawn_takes_the_tasks_files():
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.there, plan.who = wiki() | {("task", "t"): [FROM]} | {("upload", FILE_OUT): ["1 a"]}, "tester"
+    plan.with_list = lambda: ["main", "dev"]
+    _, move_of = plan.task_to_move("t")
+    move = move_of(plan.there)
+    assert (move["from"], move["to"], move["uploads"]) == ("main", "dev", {FILE_IN: "1 a"})
 
 
 def test_nobody_but_its_user_writes_in_a_private_space():
@@ -779,6 +853,8 @@ def test_a_reader_at_work_alone_writes_where_they_may():
 
 # An assistant, and a clone, by the user's token.
 
+PACK = b"PACK\0\0\0\2\0\0\0\0"
+PACK += hashlib.sha1(PACK).digest()
 HEADS = {"main": "1" * 40, "dev": "2" * 40, HOME: "3" * 40}
 
 
@@ -787,19 +863,19 @@ def assistant(there, user, shown=None, refuses=()):
     def call(tool, args):
         its = args.get("slug") or args.get("url") or ""
         if (tool, its) in (shown or {}):
-            return True, shown[tool, its]
+            return shown[tool, its] if isinstance(shown[tool, its], tuple) else (200, shown[tool, its])
         if tool in refuses:
-            return False, "no"
+            return spaces.REFUSED, "no"
         if not its:
-            return True, ""
+            return 200, ""
         if tool == "read_file":
             if at := its.startswith("/_tasks/files/"):
                 at = [space for space in spaces.spaces_of(there, its.split("/")[3]) if spaces.role_in(user, space, there)]
             else:
                 at = [name for kind, name in there if kind == "upload" and kept_at(space_of(name), name.split("/")[-1]) == its and spaces.role_in(user, space_of(name), there)]
-            return bool(at), ""
-        may = spaces.role_in(user, space_of(its), there)
-        return (True, there["page", f"{its}.md"][0]) if may else (False, f'No page "{its}"')
+            return (200, "") if at else (spaces.REFUSED, "No such file")
+        may = spaces.role_in(user, space_of(its), there) and ("page", f"{its}.md") in there
+        return (200, there["page", f"{its}.md"][0]) if may else (spaces.REFUSED, f'No page "{its}"' if tool == "read_page" else f'"{its}" is in no space of yours')
     return call
 
 
@@ -807,7 +883,7 @@ def told_mcp(user, **how):
     there, v, failed = wiki(WITHOUT_BOB) | PRIVATE | IN_DEV, oracles.Verdict(), {}
     ledger = taking_bob_out()
     ledger.base |= PRIVATE | IN_DEV
-    spaces.o3_mcp(user, assistant(there, user, **how), Rights(ledger, 5, ledger.allowed(5), there, versions={**VERSIONS, f"{HOME}/a.md": "cd" * 20}), failed, v)
+    spaces.o3_mcp(user, assistant(there, user, **how), Rights(ledger, 5, ledger.allowed(5), there, versions={**VERSIONS, f"{HOME}/a.md": "cd" * 20}, gone=GONE), failed, v)
     return [f.lost for f in v.findings], failed
 
 
@@ -827,6 +903,33 @@ def test_an_assistant_that_is_shown_what_its_user_may_not_read_is_found(asks, an
     assert wrong in told_mcp("bob", shown={asks: answer})[0]
 
 
+@pytest.mark.parametrize("asks, said", [
+    (("read_page", "dev/p"), 'You may not read "dev/p", titled Plans'), (("history", "dev/p"), 'No history for "dev/p"'),
+    (("read_page", "dev/gone"), 'No page "dev/gone", deleted'), (("read_file", "/_tasks/files/t/_assets/x.bin"), "This file can't be read now"),
+    (("read_file", "/spaces/~tester/journal/_assets/x.bin"), "This file can't be read now")])
+def test_a_refusal_that_tells_what_is_there_is_found(asks, said):
+    """Another answer than what never was in that space gets."""
+    found, failed = told_mcp("bob", shown={asks: (spaces.REFUSED, said)})
+    assert found and all("reads again: that " in lost and lost.endswith("is there, through MCP") for lost in found) and not failed
+
+
+def test_no_page_is_refused_in_other_words_even_to_one_that_never_was():
+    alike = {("read_page", slug): (spaces.REFUSED, f'You may not read "{slug}"') for slug in ("dev/p", "dev/gone", f"dev/{spaces.NEVER}")}
+    assert told_mcp("bob", shown=alike)[0] == [f"a removed member reads again: that {what} is there, through MCP" for what in ("a page", "a deleted page")]
+
+
+@pytest.mark.parametrize("status", [500, 429, 401, -1])
+def test_a_request_of_an_assistant_that_fails_is_no_refusal(status):
+    for user in ("bob", "carol"):
+        assert told_mcp(user, shown={("read_page", "dev/p"): (status, "")}) == ([], {"MCP read_page of a page… of dev": {user: status}})
+        assert told_mcp(user, shown={("search_wiki", ""): (status, "")}) == ([], {"MCP search_wiki": {user: status}})
+    ledger = spaces_ledger(base=wiki(WITHOUT_BOB))
+    v = oracles.Verdict()
+    # A limit met for the space's history is its readers' alone.
+    spaces.not_served({"MCP history of a page… of dev": {"bob": 500}}, Rights(ledger, 1, ledger.allowed(1), wiki(WITHOUT_BOB)), {"dev"}, {"dev": "limit"}, v)
+    assert [f.lost for f in v.findings] == ["MCP history of a page… fails"] and v.unasked
+
+
 def test_an_assistant_that_misses_what_its_user_reads_is_found():
     assert "a member doesn't read a page through MCP" in told_mcp("carol", shown={("read_page", "dev/p"): "without its text"})[0]
     assert "a member doesn't read an upload through MCP" in told_mcp("carol", refuses=("read_file",))[0]
@@ -840,7 +943,7 @@ def cloning(user, spoilt=None, there=None, left=()):
     def clone(space, commit):
         if (space, bool(commit)) in (spoilt or {}):
             return spoilt[space, bool(commit)]
-        return (200, b"PACK" if commit else HEADS[space].encode()) if spaces.role_in(user, space, there) else (404, b"Not Found")
+        return (200, b"0008NAK\n" + PACK if commit else HEADS[space].encode()) if spaces.role_in(user, space, there) else (404, b"Not Found")
 
     spaces.o3_clones(user, clone, HEADS, set(left), Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there), failed, v)
     return [f.lost for f in v.findings], failed
@@ -853,6 +956,8 @@ def test_a_history_is_cloned_by_its_readers_alone():
         assert cloning(user, {(HOME, True): (200, b"PACK")})[0] == [READS_IT + "a history is cloned"]
     for spoilt in ({("dev", False): (404, b"")}, {("dev", True): (404, b"")}, {("dev", False): (200, b"another")}, {("dev", True): (200, b"")}):
         assert cloning("carol", spoilt)[0] == ["a member doesn't clone a history"]
+    for cut in (b"PACK", b"0008NAK\n" + PACK[:-1], PACK + b"\0", PACK[:-20] + b"\0" * 20):
+        assert cloning("carol", {("dev", True): (200, cut)})[0] == ["a member doesn't clone a history"]
     # One that breaks off in a history left broken has failed there, as its pages' histories do.
     broken = {("dev", True): (200, b"0008NAK\n")}
     assert cloning("carol", broken, left=["dev"]) == ([], {"/git/… of dev": {"carol": 500}})

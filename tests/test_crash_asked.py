@@ -2,6 +2,7 @@
 spaces is asked, and that nothing one found goes with what fails after it. The
 server serves a folder as its lists say; each test spoils one thing."""
 
+import base64
 import json
 import shutil
 import subprocess
@@ -11,6 +12,8 @@ import pytest
 from tests import test_crash_spaces as made
 from tests.crash import limits, oracles, spaces
 from tests.crash.ledger import PERSONS, SAFE, look, space_of
+from tests.crash.ops import CLONES, TOKENS
+from tests.goserver import token_hash
 
 LISTS = {"main": "members = everyone:writes, admins:owns\n", "dev": "members = tester:owns, carol:reads\n"}
 FILES = {"main/p.md": "zqt-1-1.\n", "dev/a.md": "zqt-1-2.\n", "dev/b.md": "zqt-1-3.\n", "dev/_assets/x.bin": "x"}
@@ -64,6 +67,38 @@ class AskedWiki:
         return Answer(302)
 
 
+class ByToken:
+    """Whoever's token is sent: MCP and /git/, as they should be. spoilt: (user,
+    tool or "/git/", slug or space): let in all the same."""
+
+    def __init__(self, folder, spoilt):
+        self.folder, self.spoilt, self.asked = folder, spoilt, []
+
+    def reads(self, user, what, name):
+        self.asked.append((user, what, name))
+        return bool(spaces.role_in(user, space_of(name), look(self.folder))) or (user, what, name) in self.spoilt
+
+    def post(self, path, headers, **more):
+        if path.startswith("/git/"):
+            return self.git(path, headers, b"0008NAK\n" + made.PACK)
+        user, = (user for user, token in TOKENS.items() if headers["Authorization"] == f"Bearer {token}")
+        tool, args, there = more["json"]["params"]["name"], more["json"]["params"]["arguments"], look(self.folder)
+        page = args.get("slug") or ("dev/x" if "url" in args else "")
+        ok = not page or self.reads(user, tool, page) and (tool == "read_file" or ("page", f"{page}.md") in there)
+        text = "" if not page else "No such file" if tool == "read_file" and not ok else there["page", f"{page}.md"][0] if ok and tool == "read_page" else f'No page "{page}"'
+        return Answer(200, json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": text}], "isError": not ok}}))
+
+    def get(self, path, headers, **more):
+        return self.git(path, headers, subprocess.run(["git", "-C", str(self.folder / path.split("/")[2]), "rev-parse", "HEAD"], capture_output=True).stdout)
+
+    def git(self, path, headers, gives):
+        user, _, token = base64.b64decode(headers["Authorization"].removeprefix("Basic ")).decode().partition(":")
+        assert TOKENS[user] == token
+        its = Answer(200) if self.reads(user, "/git/", f"{path.split('/')[2]}/x") else Answer(404)
+        its.get_data = lambda as_text=False: gives
+        return its
+
+
 def commit(repo):
     for args in (["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "s"]):
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=u", "-c", "user.email=u@example.com", *args], check=True, capture_output=True)
@@ -85,11 +120,12 @@ def asked(tmp_path, monkeypatch):
     (tmp_path / "config").write_text("")
     base, lines = look(wiki), oracles.lines_of(wiki)
 
-    def judge(*marks, change=lambda wiki: None, shown=None, lets=(), log="", k=3):
+    def judge(*marks, change=lambda wiki: None, shown=None, lets=(), log="", k=3, by_token=None):
         users = {user: AskedWiki(wiki, user, shown or {}, lets) for user in (spaces.ADMIN, *spaces.READERS)}
 
         class Served:
             up, took, late, client = True, 0.1, False, users[spaces.ADMIN]
+            client.client = client
 
             def __init__(self, folder, to):
                 self.log = to
@@ -100,6 +136,9 @@ def asked(tmp_path, monkeypatch):
 
         monkeypatch.setattr(oracles, "Serving", Served)
         monkeypatch.setattr(oracles, "_users", lambda server, folder, v, out: out.update(users))
+        if by_token:
+            monkeypatch.setattr(oracles.GoClient, "beside", lambda other: by_token)
+            (tmp_path / "config").write_text(CLONES + "".join(f"token = {token_hash(token)}\n" for token in TOKENS.values()))
         change(wiki)
         return oracles.judge(wiki, made.spaces_ledger(*marks, base=base), k, lines, tmp_path / "config", tmp_path / "log")
 
@@ -146,6 +185,43 @@ MOVE = {**made.MOVE, "pages": {"main/p.md": "dev/p.md"}, "texts": {"dev/p.md": F
 def test_each_oracle_is_asked(asked, how, found):
     verdict = asked(**how)
     assert set(found) <= set(keys(verdict)) and verdict.errors == []
+
+
+def test_each_users_token_is_asked(asked):
+    """The whole wiki has no finding, and an assistant and a clone let in too far have."""
+    server = ByToken(asked.wiki, ())
+    verdict = asked(by_token=server)
+    assert keys(verdict) == [] and verdict.errors == [] and NO_TOKEN not in verdict.unasked
+    assert {(user, what) for user, what, _ in server.asked} >= {(user, what) for user in TOKENS for what in ("read_page", "history", "read_file", "/git/")}
+    for what, name, lost in (("read_page", "dev/a", "a page through MCP"), ("/git/", "dev/x", "a history is cloned")):
+        assert f"O3 {NEVER} reads again: {lost}" in keys(asked(by_token=ByToken(asked.wiki, {("bob", what, name)})))
+
+
+def test_an_error_of_the_protocols_is_no_refusal(asked):
+    server = ByToken(asked.wiki, ())
+    server.post = lambda path, **more: Answer(200, '{"error": {"code": -32603}}') if path == "/mcp" else ByToken.post(server, path, **more)
+    assert "O7 MCP read_page of a page… fails" in keys(asked(by_token=server))
+
+
+def test_a_personal_space_is_asked_for_who_writes_in_it(asked):
+    home = asked.wiki / made.HOME
+    home.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    commit(home)
+    assert f"O3 {made.READS_IT.replace('reads again: ', 'writes')}" in keys(asked(lets=[("bob", made.HOME)]))
+
+
+def test_a_deleted_page_of_a_space_is_asked_for(asked):
+    (asked.wiki / "dev/gone.md").write_text("zqt-1-4.\n")
+    commit(asked.wiki / "dev")
+    had = subprocess.run(["git", "-C", str(asked.wiki / "dev"), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    (asked.wiki / "dev/gone.md").unlink()
+    commit(asked.wiki / "dev")
+    for path in ("/page/dev/gone", "/history/dev/gone", f"/revision/dev/gone/{had}"):
+        assert any(key.startswith(f"O3 {NEVER} reads again: a deleted page") for key in keys(asked(shown={("bob", path): (200, "")})))
+    head = subprocess.run(["git", "-C", str(asked.wiki / "dev"), "symbolic-ref", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    (asked.wiki / "dev/.git" / head).unlink()
+    assert asked().unasked["O3: a deleted page, as git gives no history of the space"] == 1
 
 
 def test_o4_is_asked_and_what_it_met_and_left_is_counted(asked):

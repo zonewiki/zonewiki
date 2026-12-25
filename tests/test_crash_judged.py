@@ -1359,6 +1359,9 @@ def test_a_plant_is_caught_by_its_own_finding_alone():
     for how in ("history broken", "a whole history left as broken"):
         assert [name for name, p in plants.PLANTS.items() if p.names(f"O5 | none | {how}: {torn}")] == ["P8"]
     assert not p8.names("O5 | none | history broken: the log doesn't say")
+    p9 = plants.PLANTS["P9"]
+    assert [p9.names(f"O3 | none | {who} reads again: {what}") for who in ("a removed member", "one who was never a member", "one whose private space it isn't")
+            for what in ("a history is cloned", "a page")] == [False, False, True, False, True, False]
     assert p5.names("O6 | autosave | noted file uncommitted") and not p5.names("O6 | save | page uncommitted")      # as an unchanged server had it once
     assert p4.names("O5 | none | history broken: the log doesn't say")
     for main in ("history broken: the branch's log ends at N, which isn't Zonewiki's", "a whole commit given up", "old commits gone"):

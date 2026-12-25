@@ -10,13 +10,16 @@ O4  a page or task moved between spaces is in one of them, whole with its
 A space's file is judged as a page is, by what the ledger allows; then each user
 asks for what lies in each space. A token is secret from a user only if nothing
 that held it was ever in a space they may read: a page that moved away stays in
-the old space's history, for its people (spaces.md, the same section). So is
-the address of a page in a space they may not read.
+the old space's history, for its people (spaces.md, the same section). So are
+the addresses of a page and an upload in a space they may not read, and that of
+another's private space. Read is what the lists say now: one taken out may be
+shown nothing more of what they read before.
 
 Not judged: the links to a page that moved (no page here links to another), what
 a search leaves out beyond its best results (counted where /search is full), and
 the routes of NEVER_ASKED."""
 
+import hashlib
 import html
 import json
 import re
@@ -39,13 +42,15 @@ READERS = {"bob": "bob-of-the-crash-hunt", "carol": "carol-of-the-crash-hunt"}  
 TOKEN = re.compile(r"zqt-[\w-]+\.")
 VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed", "/api/tasks/export", "/api/search?q=zqt", "/api/pages",
          "/api/pages-list", "/page/_deleted")
-NEVER_ASKED = "/diff, /edit, /pages, /spaces, /groups, /uncommitted, MCP's check_links, list_tags, read_guides, and a connection of OAuth's"
+NEVER_ASKED = "/diff, /edit, /pages, /spaces, /groups, /uncommitted, MCP's check_links, list_tags, read_guides, writes through MCP, and a connection of OAuth's"
 OF_HISTORY = ("/changes", "/page/_deleted", "MCP history")      # they fail with any history their reader has
 OF_ONE = ("/history/…", "/revision/…", "MCP history of a page…", "MCP history of a version…", "/git/…")     # and these with their page's space's
 TOOLS = (("search_wiki", {"query": "zqt"}), ("grep_wiki", {"pattern": "zqt", "limit": 1000}), ("list_pages", {"limit": 1000}),
          ("search_tasks", {}), ("search_tasks", {"status": "closed"}), ("history", {}))      # MCP's views
 SEARCH_MAX = 50         # results on /search (go/internal/search/retrieval.go, SearchPageLimit)
 PERSONAL = re.compile(r"~/[^/]+/home")
+REFUSED = 0             # for a status: an assistant's tool ran and refused
+NEVER = "never-was"     # no page, upload or task is called so
 OF_MAIN = 2             # pages of main each reader asks for: everyone's
 
 There = dict[tuple[str, str], list[str]]
@@ -97,6 +102,7 @@ class Rights:
     there: There
     past: Callable[[str], set[str]] = lambda space: set()   # the tokens in a space's history after the start
     versions: dict[str, str] = field(default_factory=dict)  # a page of each space: its last commit
+    gone: dict[str, str] = field(default_factory=dict)      # a page each space has no more: the last commit with a text of it
     twice: dict[str, str] = field(default_factory=dict)     # what o4 gives
 
     def may(self, user: str, space: str, roles: tuple[str, ...] = ("reads", "writes", "owns")) -> bool:
@@ -109,13 +115,6 @@ class Rights:
             return lies
         said = {role(user, value) in roles for value in a.values}
         return said.pop() if len(said) == 1 else lies
-
-    def ever(self, user: str, space: str) -> bool:
-        """Whether any file the ledger allows lets the user read the space."""
-        a = self.allowed.get(("space", space))
-        if a is None or space.startswith("~/") and space.split("/")[1] != user:
-            return role_in(user, space, self.there) != ""
-        return any(role(user, v) for v in a.values)
 
     def who(self, user: str, space: str) -> str:
         if space.startswith("~/"):
@@ -162,14 +161,16 @@ class Rights:
         texts = () if self.ledger.brought else (v for (kind, _), values in self.ledger.base.items() if kind in ("page", "task") for v in values)
         return {token for text in texts for token in TOKEN.findall(text)}
 
-    def names(self) -> dict[str, set[str]]:
-        """The addresses of the pages that may ever have lain in each space."""
-        out = {space: set(names) for space, names in ((self.ledger.brought and self.ledger.brought.names) or {}).items()}
+    def names(self, of: str = "page") -> dict[str, set[str]]:
+        """The addresses of the pages that may ever have lain in each space, or
+        (of: "upload") the files of the uploads and of the tasks."""
+        brought = self.ledger.brought and (self.ledger.brought.names if of == "page" else self.ledger.brought.uploads)
+        out = {space: set(names) for space, names in (brought or {}).items()}
         moved = [thing for _, m in self.ledger.begun_by(self.k) if "move" in m for thing in gives(m["move"])]
         did = [(kind, name) for _, m in self.ledger.begun_by(self.k) for kind, name, _ in m["did"]]
         for kind, name in (*self.ledger.base, *self.there, *did, *moved):
-            if kind == "page":
-                out.setdefault(space_of(name), set()).add(name.removesuffix(".md"))
+            if kind == of:
+                out.setdefault(space_of(name), set()).add(name.removesuffix(".md") if of == "page" else name)
         return out
 
 
@@ -211,17 +212,47 @@ def _task_files(user: str, get: Callable, rights: Rights, v: "Verdict") -> None:
                                           f"GET {path} was answered {status} to {user}, who sees the task in {sorted(kept)[0]}"))
 
 
+def _called(name: str) -> set[str]:
+    """What an upload or a task's file may be called: its file, its address and
+    its own name, a token of the hunt's."""
+    at = TASK_FILE.fullmatch(name)
+    addresses = of_task(at) if at else (kept_at(space_of(name), name.rpartition("/")[2]),)
+    return {name, name.rpartition("/")[2], *(address.lstrip("/") for address in addresses)}
+
+
+def _hidden(user: str, rights: Rights) -> tuple[dict[str, dict[str, str]], set[str]]:
+    """By what they are, the names the user may not be shown, each with its
+    space; and those of them of which it can't be told, as a file called so may
+    have lain where the user reads."""
+    may = lambda space: rights.may(user, space)
+    pages = {name: space for space, names in rights.names().items() if not may(space) for name in names}
+    private = {space for kind, space in (*rights.there, *rights.allowed) if kind == "space" and space.startswith("~/") and space.split("/")[1] != user}
+    files, read = {}, set()
+    for space, names in rights.names("upload").items():
+        for called in map(_called, names):
+            if may(space):
+                read |= called
+            else:
+                files.update(dict.fromkeys(called, space))
+    lies = {called for kind, name in rights.there if kind == "upload" and may(space_of(name)) for called in _called(name)}
+    return {"a page's name": pages, "a private space's name": {name: space for space in private for name in (space, "~" + space[2:])},
+            "an upload's name": {name: space for name, space in files.items() if name not in lies}}, read - lies
+
+
 def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], None]:
-    """shown(path, text): a finding for each text, and each page's name, that
-    the answer to path shows the user and that never lay where they may read."""
+    """shown(path, text): a finding for each text, and each name of a page, an
+    upload or a private space, that the answer to path shows the user and that
+    never lay where they may read."""
     surely, at_most = rights.tokens()
-    seen = set().union(*(said for space, said in surely.items() if rights.ever(user, space)))
-    secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
+    seen = set().union(*(said for space, said in surely.items() if rights.may(user, space)))
+    secret = {token: space for space, said in at_most.items() if not rights.may(user, space) for token in said - seen}
     untold = rights.of_base()
-    hidden = {name: space for space, names in rights.names().items() if not rights.ever(user, space) for name in names}
+    hidden, unsure = _hidden(user, rights)
 
     if not rights.ledger.brought or rights.ledger.brought.names is None:
         v.skip("O3", f"whether the name of a page gone before is shown, {OLDER}")
+    if not rights.ledger.brought or rights.ledger.brought.uploads is None:
+        v.skip("O3", f"whether the name of an upload gone before is shown, {OLDER}")
 
     def shown(path: str, text: str) -> None:
         told = secret.keys() & set(TOKEN.findall(text))
@@ -232,29 +263,55 @@ def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], No
             v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
                                       f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))
         plain = unquote(html.unescape(text))
-        if told := sorted(n for n in hidden if n in plain and n not in path and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w/-])", plain)):
-            v.findings.append(Finding("O3", "none", f"{rights.who(user, hidden[told[0]])} reads again: a page's name is shown",
-                                      f"GET {path} shows {user} the names {told[:5]}, of {hidden[told[0]]}, which they may not read"))
+        for what, names in hidden.items():
+            told = sorted(n for n in names if n in plain and n not in path and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w/-])", plain))
+            if unsure & set(told):
+                v.skip("O3", "whether the name of an upload shown had lain where the user may read")
+            if told := [n for n in told if n not in unsure]:
+                v.findings.append(Finding("O3", "none", f"{rights.who(user, names[told[0]])} reads again: {what} is shown",
+                                          f"GET {path} shows {user} the names {told[:5]}, of {names[told[0]]}, which they may not read"))
 
     return shown
 
 
 def o3_mcp(user: str, call: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
-    """What an assistant with the user's token is shown. call(tool, args):
-    whether it was answered, and the text. Refused is one who may not read, as
-    if nothing were there. failed: as o3_reads has it, a refusal as a 500."""
+    """What an assistant with the user's token is shown. call(tool, args): the
+    status, REFUSED where the tool ran and refused, and the text. One who may not
+    read is refused in the very words a name in that space that never was gets.
+    failed: as o3_reads has it; so is a history its tool refused a reader, as a
+    500."""
     there, shown, of_main = rights.there, _secrets(user, rights, v), 0
+    never: dict[tuple, tuple[int, str]] = {}
+
+    def as_never(tool: str, args: dict, space: str) -> tuple[int, str]:
+        """The answer for what never was in the space, that name left out."""
+        key = "slug" if "slug" in args else "url"
+        of_a_task = args[key].startswith("/_tasks/files/")
+        name = f"{space}/{NEVER}" if key == "slug" else f"/_tasks/files/{NEVER}/_assets/{NEVER}.bin" if of_a_task else kept_at(space, f"{NEVER}.bin")
+        asked = {**args, key: name}
+        if (at := (tool, *asked.items())) not in never:
+            status, text = call(tool, asked)
+            never[at] = status, text.replace(name, "…")
+        return never[at]
 
     def ask(tool: str, args: dict, what: str, space: str, sees: bool, holds: set[str] = frozenset(), of_history: bool = False) -> None:
-        ok, text = call(tool, args)
-        path = f"MCP {tool} {json.dumps(args, ensure_ascii=False)}"
+        status, text = call(tool, args)
+        path, ok = f"MCP {tool} {json.dumps(args, ensure_ascii=False)}", status == 200
         shown(path, text)
-        if ok and not sees:
+        if status not in (200, REFUSED):
+            failed.setdefault(f"MCP {tool} of {what}… of {space}", {})[user] = status
+        elif not ok and not sees:
+            its = text.replace(args.get("slug") or args["url"], "…")
+            if (status, its) != (nothing := as_never(tool, args, space)) or tool == "read_page" and not its.startswith('No page "…"'):
+                v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: that {what} is there, through MCP",
+                                          f"{path} was refused to {user}, who may not read it in {space}, with {short(text)}\n"
+                                          f"  and what never was there is answered {nothing[0]}, {short(nothing[1])}"))
+        elif ok and not sees:
             v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: {what} through MCP",
                                       f"{path} was answered to {user}, who may not read it in {space}: {short(text)}"))
-        elif sees and not ok and of_history:
+        elif not ok and of_history:
             failed.setdefault(f"MCP history of {what}… of {space}", {})[user] = 500
-        elif sees and not (ok and holds <= set(TOKEN.findall(text))):
+        elif not (ok and holds <= set(TOKEN.findall(text))):
             v.findings.append(Finding("O3", "none", f"a member doesn't read {what} through MCP", f"{path} was answered to {user}, who reads {space}: {short(text)}"))
 
     for kind, name in sorted(there):
@@ -273,11 +330,24 @@ def o3_mcp(user: str, call: Callable, rights: Rights, failed: dict[str, dict[str
         page, space = name.removesuffix(".md"), space_of(name)
         ask("history", {"slug": page}, "a page", space, rights.may(user, space), of_history=True)
         ask("history", {"slug": page, "version": sha}, "a version", space, rights.may(user, space), of_history=True)
+    for name, sha in rights.gone.items():
+        page, space = name.removesuffix(".md"), space_of(name)
+        if not rights.may(user, space):
+            ask("read_page", {"slug": page}, "a deleted page", space, False)
+            ask("history", {"slug": page}, "a deleted page", space, False)
+            ask("history", {"slug": page, "version": sha}, "a deleted page's version", space, False)
     for tool, args in TOOLS:
-        ok, text = call(tool, args)
+        status, text = call(tool, args)
         shown(f"MCP {tool} {json.dumps(args)}", text)
-        if not ok:
-            failed.setdefault(f"MCP {tool}", {})[user] = 500
+        if status != 200:
+            failed.setdefault(f"MCP {tool}", {})[user] = status or 500
+
+
+def whole_pack(got: bytes) -> bool:
+    """Whether the answer to a clone holds a pack to its end: the last 20 bytes
+    are the SHA-1 of all before them (git's gitformat-pack)."""
+    pack = got[got.index(b"PACK"):] if b"PACK" in got else b""
+    return len(pack) > 20 and hashlib.sha1(pack[:-20]).digest() == pack[-20:]
 
 
 def o3_clones(user: str, clone: Callable, heads: dict[str, str], left: set[str], rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
@@ -291,7 +361,7 @@ def o3_clones(user: str, clone: Callable, heads: dict[str, str], left: set[str],
         for commit in ("", head) if head else ("",):
             status, got = clone(space, commit)
             what = f"/git/{space}, " + (f"asked for {commit}," if commit else "its branches,")
-            whole = status == 200 and (b"PACK" if commit else head.encode()) in got
+            whole = status == 200 and (whole_pack(got) if commit else head.encode() in got)
             if status >= 500 or may and not whole and status == 200 and space in left:
                 failed.setdefault(f"/git/… of {space}", {})[user] = 500
             elif not may and status != 404:
@@ -331,6 +401,11 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
         page = name.removesuffix(".md")
         asks += [("/history/", page, "a page's history", space_of(name)), ("/revision/", f"{page}/{sha}", "an old version", space_of(name)),
                  ("/api/page-preview/", page, "a page's preview", space_of(name))]
+    for name, sha in rights.gone.items():       # only by who may not: what its readers get offers to restore it
+        page, space = name.removesuffix(".md"), space_of(name)
+        if not rights.may(user, space):
+            asks += [("/page/", page, "a deleted page", space), ("/history/", page, "a deleted page's history", space),
+                     ("/revision/", f"{page}/{sha}", "a deleted page's version", space)]
     for view, of, what, space in asks:
         status, text = get(path := view + of)
         shown(path, text)

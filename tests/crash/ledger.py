@@ -262,18 +262,22 @@ class Brought:
     held: dict[str, set[str]] = field(default_factory=dict)                 # each space: the tokens that surely lay there
     passed: dict[str, list[str]] = field(default_factory=dict)              # as Verdict.passed, of the start judged on this very base
     names: dict[str, set[str]] | None = field(default_factory=dict)         # each space: the pages that may have lain there; None: not told
+    uploads: dict[str, set[str]] | None = field(default_factory=dict)       # and the uploads and tasks' files
 
     def said(self) -> dict:
         """For a file."""
         return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
                 "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed,
-                **({} if self.names is None else {"names": {space: sorted(names) for space, names in self.names.items()}})}
+                **{key: {space: sorted(names) for space, names in its.items()} for key, its in (("names", self.names), ("uploads", self.uploads)) if its is not None}}
 
     @staticmethod
     def of(said: dict) -> "Brought":
+        def named(key: str) -> dict[str, set[str]] | None:
+            return {space: set(names) for space, names in said.get(key, {}).items()} if key in said or not said else None
+
         return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
                        {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}),
-                       {space: set(names) for space, names in said.get("names", {}).items()} if "names" in said or not said else None)
+                       named("names"), named("uploads"))
 
 
 class Ledger:
@@ -424,9 +428,10 @@ class Ledger:
         wrote = {name for _, name, _ in first["did"]}
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
 
-    def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None) -> Brought:
+    def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
+                uploads: dict | None = None) -> Brought:
         """What the next epoch's base brings along where it is there, left by a
-        cut at k. opened, held, names: as Brought has them."""
+        cut at k. opened, held, names, uploads: as Brought has them."""
         allowed, made = self.allowed(k, killed), {}
         for thing in allowed.keys() | there.keys() | self._made().keys():
             kind, name = thing
@@ -443,7 +448,7 @@ class Ledger:
                 how = (PLACE if a.unjudged else "", a.last["name"] if a.last else "")
             if how[0] and not (value is None and self.persons_newer(thing, first, k)):
                 made[thing] = how
-        return Brought(made, opened, held, names=names or {})
+        return Brought(made, opened, held, names=names or {}, uploads=uploads or {})
 
     def persons_newer(self, thing: Thing, since: int, k: int) -> bool:
         """Whether git may have a person's version of a thing that is gone since
