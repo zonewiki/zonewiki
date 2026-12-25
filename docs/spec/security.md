@@ -1212,7 +1212,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 Where git lists the files of commits (Changes and the tool `history`, a page's history across a rename, the deleted pages, what Undo looks at), Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/history/gitstore.go`), so a name comes as the file's own, whatever it holds.
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"~/alice/home/_assets/K\303\274ndigung.pdf"`).
-Read as a path, that text starts with no private folder, so Changes would show other users' private files so named to everyone.
+Read as a path, that text starts with no private folder, so Changes would show other users' private files and a space's files so named to everyone.
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
@@ -1228,7 +1228,7 @@ A message may name what its reader doesn't see: "Move ~/alice/home/plan to main/
 Whether a reader is told a commit's own words at all is another question, asked first (What a commit says to whom in `docs/spec/rendering.md`):
 one holding any file they don't see, a task's file too, or whose files git doesn't give, is told in Zonewiki's words, and one made by hand reads as written to who reads its whole repository (nobody without an account, or with a disabled one).
 
-In every other message the names are hidden, in the text and in its Source, on Changes, a page's History and in the tool `history` alike (`HideCommitNames` in `CommitSaid`).
+In every other message the names are hidden, in the text and in its Source, on Changes, a page's History and in the tool `history` alike (`HideCommitNames` and `HideSourceNames` in `CommitSaid`).
 What git holds stays as it landed; where each space has its repository, a message lands without other places' names too (What a message may name as it lands, below).
 
 | The message names | Who doesn't see it reads | It lands in another place's repository as |
@@ -1239,7 +1239,7 @@ What git holds stays as it landed; where each space has its repository, a messag
 | A space of a user the wiki doesn't have (`~/ghost/journal`, a removed user's) | likewise, whoever they are | the same |
 | That user's folder alone (`~/ghost`) | likewise, whoever they are | written |
 | Any other word with a `/` that names no space ("and/or", "open 24/7", a page of a removed space) | likewise, whoever they are; what stays: below | written |
-| A list of a space whose tasks they don't see | "A list changed", for the whole message | written |
+| A list of the main space or a made one whose tasks they don't see | "A list changed", for the whole message; a Source naming one is replaced whole | written |
 
 - **A word is read in any case** (`StoreWords`: `Dev/plan` is a word of dev), so it is hidden however it is written.
 - **The commit's own files are hidden by their names**, whole whatever those hold (a space, a comma, a parenthesis, a quote), and the text after the name stays.
@@ -1258,6 +1258,8 @@ What is shown all the same, and accepted:
   after a shown name with nothing between that ends a name (a comma, "and", "to"), read as the words that name goes on in ("main/x gone/Plan", "main/x old - gone/Plan");
   in a URL that names no place of the wiki ("https://h/gone/Plan").
 - **The same of a space whose repository is missing or can't be opened**, where each space has its own, but for the URL, which is hidden: who isn't in dev reads "main/dev/Plan (x)" and "main/x dev/Plan (x)" whole.
+  On reading alone: a message lands judged by the settings, which still name the space.
+- **A list of a private space**, in a commit that holds no file of that space: its name reads as written (`listNameOwners`), as hiding it would tell whoever writes a name whether it is a hidden list's.
   That is so on reading alone: a message lands judged by the settings, which still name the space.
 
 ### What a message may name as it lands
@@ -1273,7 +1275,8 @@ Where the wiki is kept in one store nothing is replaced.
   A word of no place it names lands as written: "client/server", "and/or", `~/ghost` alone, a trailer's `claude/web` (trailers are not set apart: one holding another place's path is replaced).
 - **A space of a user the settings don't have is a place by its spelling alone**, as no user's folder stands for it.
   One of a user they have is judged as that space, closed too, or else as the user's folder, shown to that user alone.
-- **A space that can't be read is a place too**: one whose file is a link or can't be looked at, and on reading one whose file is gone while its folder is there (`UnlistedSpaces`; where one store keeps the wiki, while the folder holds something).
+- **A made space whose file is a link or can't be looked at is a place too.**
+  On reading, a URL naming one whose file is gone while its folder is there is hidden as well (`UnlistedSpaces`; where one store keeps the wiki, while the folder holds something).
 - **Where the settings can't tell the places** (their spaces' files not read) and a word needs judging, the commit is refused, never landed raw.
 - **The log names the place whose path was replaced**, not the words.
 - **Zonewiki's own words never name another place's page**; a wiki a test splits refuses such a message instead.
@@ -1339,7 +1342,8 @@ Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one
 | A filter driver, and any other key that names a command | No key does (A repository's filters and config, below) |
 
 **A caller can't turn one back on.**
-The settings come after a caller's own environment (`Repo.Env`, `Call.Env`), a `GIT_CONFIG_PARAMETERS` in it is left out, and a `-c` or `--config-env` that names one of them, a key of the sections `hook`, `include` or `includeIf`, or an alias that isn't a shell command, is refused before git runs (`settingInArgs`).
+The config settings come after a caller's own environment (`Repo.Env`, `Call.Env`), a `GIT_CONFIG_PARAMETERS` in it is left out, and a `-c` or `--config-env` that names one of them, a key of the sections `hook`, `include` or `includeIf`, or an alias that isn't a shell command, is refused before git runs (`settingInArgs`).
+`GIT_NO_LAZY_FETCH` alone stands before a caller's environment, which could change it; no caller in Zonewiki's code does.
 
 **The git's version** decides what these settings reach:
 
@@ -1354,7 +1358,8 @@ So no config reaches git but that of the wiki's own repositories and the host's 
 
 - **An import** never unpacks the archive's (An imported archive, below).
 - **An adopt** runs no git in the source or on it and takes neither its config nor its hooks, `info/` or index (Adopting a repository in `docs/spec/deployment.md`).
-- **A `.git` Zonewiki didn't make** opens no store: only a folder whose repository is on `.zone/repos`, the list of those it made or took in, is handed to git.
+- **A `.git` Zonewiki didn't make** opens no store: only a folder whose repository is on `.zone/repos`, the list of those it made or took in, is opened as a space's.
+  Before it makes a repository Zonewiki asks git whether another one lies around the folder and ignores it (`outerRepo`: `rev-parse` and `check-ignore`, which run no filter).
   A space the settings list elsewhere is closed, every write refused, and the log names `zonewiki space adopt` (A repository per space in `docs/spec/deployment.md`; what the list trusts: Each space is its own repository, above).
 
 A `.gitattributes` in the files can still name a driver the host's config defines.

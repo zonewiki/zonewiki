@@ -1237,7 +1237,7 @@ A run says that before it puts anything in place, with the files the space keeps
 Its objects are copied, never linked, and the branch laid out in a repository of its own, without the source's config, hooks, `info/` or index (`MakeSkeleton` in `go/internal/adopt`); from there it is fetched into one Zonewiki makes.
 The source is opened once, and the checks and the copy read the folder that was opened (`os.Root`), so one swapped for a link meanwhile, itself or a folder on its way, gives nobody another's repository; its head is read once too, so a commit made meanwhile isn't taken.
 
-**After a stop**: what a run does, in order, is a temp folder in `.zone/tmp/`, the space's line on `.zone/repos`, the rename into the space's place (both under the settings lock), the space's file.
+**After a stop**: what a run does, in order, is a temp folder in `.zone/tmp/`, the space's line on `.zone/repos`, the rename into the space's place, the space's file (the last three under the settings lock).
 Until that file is there no one reads a made or private space, and no other of its name is made.
 The exit code says where it stopped, and the way on is always the same command again:
 
