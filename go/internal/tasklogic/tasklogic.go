@@ -551,14 +551,15 @@ func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 }
 
 // UntouchedSpawn: the occurrence task spawned is still as the spawn made it
-// (its history ends with the "repeat", but for moves that left it in the
-// space from, task's as the write read it, as with their list; its title, notes, tags, importance,
-// comments and repetition are task's, and no one follows it who doesn't
-// follow task); only such a spawn may go when task is reopened.
-func UntouchedSpawn(spawn, task *taskmodel.Task, from taskmodel.Owner) bool {
+// (its history ends with the "repeat", but for moves that were was's too, as
+// with their list, and left both in one space; its title, notes, tags,
+// importance, comments and repetition are task's, and no one follows it who
+// doesn't follow task); only such a spawn may go when task is reopened.
+// was: task as the write read it, before its own move.
+func UntouchedSpawn(spawn, task, was *taskmodel.Task) bool {
 	h := spawn.History
-	if spawn.Owner == from {
-		h = beforePlacings(h)
+	if made := beforePlacings(h); spawn.Owner == was.Owner && len(lacking(h[len(made):], was.History)) == 0 {
+		h = made
 	}
 	if len(h) == 0 || h[len(h)-1].Event != "repeat" || spawn.Keep {
 		return false

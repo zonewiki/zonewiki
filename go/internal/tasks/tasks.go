@@ -780,7 +780,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	for _, x := range active {
 		was[x.ID] = true
 	}
-	active, closed = tk.moveStatus(tk.statusMoves(user, active, nil), t, space, st, active, closed)
+	active, closed = tk.moveStatus(tk.statusMoves(user, active, nil), t, old, st, active, closed)
 	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
 		return nil, err
 	}
@@ -931,12 +931,12 @@ func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map
 // the pool), or reopened, its place in the order the caller's to give
 // (tasklogic.PlaceReopened). A status it has already changes nothing; one a
 // closed task can't take is refused before (closedOtherwise).
-// from: whose it was as the write read it (uncompleteTask).
-func (tk *Tasks) moveStatus(m *statusMoves, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+// was: t as the write read it (uncompleteTask).
+func (tk *Tasks) moveStatus(m *statusMoves, t, was *access.Task, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
 	if !t.IsOpen() {
 		if st == tasklogic.StatusOpen {
 			// Reopen (also takes away what a skip spawned).
-			active = append(tk.uncompleteTask(m, t, from, active), t)
+			active = append(tk.uncompleteTask(m, t, was, active), t)
 			closed = tasklogic.Without(closed, t)
 		}
 		return active, closed
@@ -1340,7 +1340,7 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 	m := tk.statusMoves(user, active, set)
 	for _, t := range moving {
 		old := t.Clone()
-		active, closed = tk.moveStatus(m, t, t.Owner, st, active, closed)
+		active, closed = tk.moveStatus(m, t, old, st, active, closed)
 		undos.Note(old, t, nil, nil)
 	}
 	msg := commitwords.TasksCompleted.Say()

@@ -121,6 +121,9 @@ func TestUntouchedSpawn(t *testing.T) {
 	c1 := taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hi"}
 	task := taskmodel.Task{Title: "Water", Description: "the plants", Tags: []string{"home"}, Importance: "high", Comments: []taskmodel.Comment{c1},
 		Recurrence: &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, Followers: []string{"anna"}}
+	// Its list went to another space and was deleted into one there since.
+	withList := []taskmodel.HistoryEntry{{At: "2026-01-02T10:00", Event: "moved", By: "anna"}, {At: "2026-01-02T11:00", Event: "listed", By: "anna"}}
+	task.History = append([]taskmodel.HistoryEntry{{Event: "created"}, {Event: "done"}}, withList...)
 	spawned := func(change func(*taskmodel.Task)) *taskmodel.Task {
 		s := task
 		s.Tags = slices.Clone(task.Tags)
@@ -138,14 +141,17 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"no history", func(s *taskmodel.Task) { s.History = nil }, false},
 		{"changed since", func(s *taskmodel.Task) { s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}) }, false},
 		{"moved with its list, or as that was deleted", func(s *taskmodel.Task) {
-			s.History = append(s.History, taskmodel.HistoryEntry{Event: "moved"}, taskmodel.HistoryEntry{Event: "listed"})
+			s.History = append(s.History, withList...)
 		}, true},
+		{"moved with its list, then alone in its space", func(s *taskmodel.Task) {
+			s.History = append(append(s.History, withList...), taskmodel.HistoryEntry{At: "2026-01-02T12:00", Event: "listed", By: "anna"})
+		}, false},
 		{"changed, then moved with its list", func(s *taskmodel.Task) {
-			s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}, taskmodel.HistoryEntry{Event: "moved"})
+			s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}, withList[0])
 		}, false},
 		{"moved alone to another space", func(s *taskmodel.Task) {
 			s.Owner = taskmodel.UserOwner("anna")
-			s.History = append(s.History, taskmodel.HistoryEntry{Event: "moved"}, taskmodel.HistoryEntry{Event: "listed"})
+			s.History = append(s.History, withList...)
 		}, false},
 		{"kept", func(s *taskmodel.Task) { s.Keep = true }, false},
 		{"title", func(s *taskmodel.Task) { s.Title = "Water!" }, false},
@@ -169,7 +175,7 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"the task followed since", func(s *taskmodel.Task) { s.Followers = nil }, true},
 		{"a new comment", func(s *taskmodel.Task) { s.Comments = append(s.Comments, taskmodel.Comment{ID: "c2", Text: "new"}) }, false},
 	} {
-		if got := UntouchedSpawn(spawned(c.change), &task, task.Owner); got != c.want {
+		if got := UntouchedSpawn(spawned(c.change), &task, &task); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

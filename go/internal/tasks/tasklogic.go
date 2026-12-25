@@ -782,13 +782,13 @@ func (tk *Tasks) completeTask(m *statusMoves, t *access.Task) *access.Task {
 // uncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
 // since (tasklogic.UntouchedSpawn), may be of another owner's task of t's id
-// or is where m's user only reads (staysThere); from: whose t was as the
-// write read it; m.protect's ids are never removed.
-func (tk *Tasks) uncompleteTask(m *statusMoves, t *access.Task, from access.Owner, active []*access.Task) []*access.Task {
+// or is where m's user only reads (staysThere); was: t as the write read
+// it; m.protect's ids are never removed.
+func (tk *Tasks) uncompleteTask(m *statusMoves, t, was *access.Task, active []*access.Task) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t, from) && !m.protect[a.ID] && !tk.staysThere(m, a, from) {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t, was) && !m.protect[a.ID] && !tk.staysThere(m, a, was.Owner) {
 				continue
 			}
 			kept = append(kept, a)

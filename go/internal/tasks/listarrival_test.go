@@ -153,17 +153,20 @@ func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 	if got := imported(string(file), "later"); got != "created listed" {
 		t.Errorf("deleted and imported into another list: %q", got)
 	}
-	// Nor does it stay someone's who isn't in the other list's space.
-	carols := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "board", "assignee", "carol")
-	if file, err = json.Marshal([]any{cn.APITaskFor(alice, carols)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.DeleteTask(alice, carols.ID, "Delete"); err != nil {
-		t.Fatal(err)
-	}
-	imported(string(file), "garden/beds")
-	if got := cn.TaskFiles.Find(carols.ID); got.Owner.Shared() || got.Assignee != "" {
-		t.Errorf("imported into garden, which carol isn't in: in %q, assigned to %q", got.Owner, got.Assignee)
+	// Nor does it stay someone's who isn't in the other list's space, as carol
+	// isn't in garden; bob is.
+	for who, want := range map[string]string{"carol": "", "bob": "bob"} {
+		theirs := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "board", "assignee", who)
+		if file, err = json.Marshal([]any{cn.APITaskFor(alice, theirs)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.DeleteTask(alice, theirs.ID, "Delete"); err != nil {
+			t.Fatal(err)
+		}
+		imported(string(file), "garden/beds")
+		if got := cn.TaskFiles.Find(theirs.ID); got.Owner.Shared() || got.Assignee != want {
+			t.Errorf("%s's imported into garden: in %q, assigned to %q, want %q", who, got.Owner, got.Assignee, want)
+		}
 	}
 }
 
@@ -286,8 +289,8 @@ func TestANarrowedConnectionHearsOfNoListOutsideIt(t *testing.T) {
 }
 
 // Reopening takes the next occurrence away where both went with their list,
-// also on the way to another space; one that was moved alone stays, wherever
-// the reopened task goes in that write.
+// also on the way to another space; one that was moved alone stays, within
+// its space or back into it too, wherever the reopened task goes in that write.
 func TestAReopenAfterItsListWent(t *testing.T) {
 	t.Parallel()
 	gone := func(to string) func(*Tasks, shared.PagesHeld, string, string, *shared.AskError) error {
@@ -303,6 +306,15 @@ func TestAReopenAfterItsListWent(t *testing.T) {
 	alone := func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
 		return listArrivalMove("garden/beds")(cn, ph, next, ask)
 	}
+	within := func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
+		return listArrivalMove("board")(cn, ph, next, ask)
+	}
+	back := func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error {
+		if err := within(cn, ph, id, next, ask); err != nil {
+			return err
+		}
+		return listArrivalMove("later")(cn, ph, next, nil)
+	}
 	for name, c := range map[string]struct {
 		way    func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error
 		reopen string
@@ -313,6 +325,9 @@ func TestAReopenAfterItsListWent(t *testing.T) {
 		"its list deleted, reopened on its way to the board": {gone("garden/beds"), `{"completed": false, "list": "board"}`, false},
 		"the next moved alone":                               {alone, `{"completed": false}`, true},
 		"the next moved alone, reopened on its way after it": {alone, `{"completed": false, "list": "garden/beds"}`, true},
+		"the next moved alone within the space":              {within, `{"completed": false}`, true},
+		"the next moved alone within it, the task after it":  {within, `{"completed": false, "list": "board"}`, true},
+		"the next moved alone, and back":                     {back, `{"completed": false}`, true},
 	} {
 		for _, closing := range []string{`{"completed": true}`, `{"skip": true}`} {
 			cn := taskMoveWiki(t)
