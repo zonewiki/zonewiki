@@ -1,7 +1,9 @@
 package web
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
@@ -78,13 +80,13 @@ func TestAFileNotForSharingIsHiddenWhenOpened(t *testing.T) {
 	for _, path := range []string{"/uploads/dev/quince.png", "/spaces/dev/_assets/quince.png", "/uploads/dev/quince.html", "/uploads/main/quince.png"} {
 		for _, a := range asks {
 			for _, method := range []string{"GET", "HEAD"} {
-				plain, was, _ := hiddenFileAsk(t, wk, h, "alice", method, path, "0", a.header)
+				plain, was, wasHead := hiddenFileAsk(t, wk, h, "alice", method, path, "0", a.header)
 				code, body, head := hiddenFileAsk(t, wk, h, "alice", method, path, "1", a.header)
 				if plain >= 400 {
 					t.Fatalf("%s %s as %s, not sharing: %d", method, path, a.name, plain)
 				}
 				if !a.hides || strings.Contains(path, "main") {
-					if code != plain || body != was {
+					if code != plain || body != was || !maps.EqualFunc(head, wasHead, slices.Equal[[]string]) {
 						t.Errorf("%s %s as %s: %d %.60q in sharing mode, else %d %.60q", method, path, a.name, code, body, plain, was)
 					}
 					continue
@@ -101,6 +103,9 @@ func hiddenFileSaid(t *testing.T, asked, method string, code int, body string, h
 	if code != http.StatusForbidden || head.Get("Cache-Control") != "no-store" || head.Get("Content-Disposition") != "" ||
 		method == "GET" && !strings.Contains(body, "<h1>Hidden file</h1>") {
 		t.Errorf("%s: %d %v %.80q; want Hidden file", asked, code, head, body)
+	}
+	if csp := head.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "frame-ancestors 'none'") || head.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("%s: without a page's security headers: %v", asked, head)
 	}
 	if strings.Contains(body, "quince") || strings.Contains(body, "bytes of") {
 		t.Errorf("%s: the answer names the file or has its bytes", asked)

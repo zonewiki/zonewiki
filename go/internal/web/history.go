@@ -539,14 +539,16 @@ func uncommittedUnknown(r *http.Request, err error) string {
 }
 
 // visibleUncommitted: the uncommitted files the request may see: pages
-// as HiddenPage says, other files (uploads, tasks files) as CanSeePath;
+// as HiddenPage says, other files (uploads, a .md one too, whose name no
+// page has: SafeSlug; tasks files) as CanSeePath;
 // and apart (notShared) those of the others that sharing mode hides, whose
 // names no answer may tell. A page it hides is in neither.
 func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) (shown, notShared []wiki.UncommittedFile) {
 	for _, f := range files {
-		seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && f.Slug == "", f.Filepath, func() bool { return sv.wk.Access.CanSeePath(rq.User, f.Filepath) })
+		_, isPage := sv.wk.Access.SafeSlug(f.Slug)
+		seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && !isPage, f.Filepath, func() bool { return sv.wk.Access.CanSeePath(rq.User, f.Filepath) })
 		switch {
-		case !seen || f.Slug != "" && sv.wk.Pages.HiddenPage(rq, f.Slug):
+		case !seen || isPage && sv.wk.Pages.HiddenPage(rq, f.Slug):
 		case hidden:
 			notShared = append(notShared, f)
 		default:
@@ -569,8 +571,8 @@ func (sv *Server) committable(rq *shared.Req, files []wiki.UncommittedFile) (out
 // apiCommitAll commits every file the uncommitted list shows or counts
 // (uncommittedView: in sharing mode no page not for sharing) that the user
 // may commit (committable), one commit each. The files not for sharing
-// come last, so that one that fails holds up no other, and are in
-// committed alone, never named. Where git can't say which are
+// come last, so that one that fails holds up none the list names, and are
+// in committed alone, never named. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
