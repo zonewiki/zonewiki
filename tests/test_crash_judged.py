@@ -922,6 +922,33 @@ def test_a_start_that_goes_back_keeps_a_persons_whole_commit_and_names_a_lost_on
     assert found() == ["O5 a person's lost commit isn't named"]
 
 
+@pytest.mark.parametrize("what", ["", "^{tree}", ":h.md"])
+@pytest.mark.parametrize("how", ["missing", "empty", "no object"])
+def test_a_persons_commit_git_shows_to_lack_something_isnt_whole(repo, how, what):
+    repo.save("one")
+    sha, unasked = repo.save("hand", "h.md"), Counter()
+    asked = lambda: oracles.persons_whole(repo.repo, judged_ledger((PERSONS, 1, 2, [], {"sha": sha})), 9, "main", unasked)
+    assert asked() == {sha}
+    lost = repo.torn(f"{sha}{what}", b"no object" if how == "no object" else b"")
+    if how == "missing":
+        (repo.repo / ".git/objects" / lost[:2] / lost[2:]).unlink()
+    assert asked() == set() and not unasked
+
+
+@pytest.mark.parametrize("fault", ["exit 1", "exit 128", "kill -9 $$", "echo 'fatal: detected dubious ownership' >&2; exit 128",
+                                   "echo 'error: unable to open loose object: Permission denied' >&2; echo 'fatal: bad object x' >&2; exit 128"])
+def test_a_git_that_fails_doesnt_say_that_a_persons_commit_is_broken(judged, monkeypatch, tmp_path, fault):
+    ledger, unasked = judged_ledger((PERSONS, 1, 2, [], {"sha": judged.sha})), Counter()
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/git").write_text(f"#!/bin/sh\n{fault}\n")
+    (tmp_path / "bin/git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}/bin:{os.environ['PATH']}")
+    assert oracles.persons_whole(judged.repo.repo, ledger, 9, "main", unasked) == set()
+    assert unasked == {"O5: whether a person's commit was whole after the cut, as git failed there": 1}
+    monkeypatch.setenv("PATH", str(tmp_path / "none"))
+    assert oracles.persons_whole(judged.repo.repo, ledger, 9, "main", unasked) == set() and unasked.total() == 2
+
+
 def test_a_persons_commit_lost_hides_no_other_loss(judged, no_way_back):
     verdict, found = judged(lambda: judged.repo.torn(judged.sha), LEFT_LOST)
     assert found == [] and verdict.met[limits.PERSONS_COMMIT] == 1 and verdict.unasked["O6: saves of the last 40 s, as the history was left broken"] == 1

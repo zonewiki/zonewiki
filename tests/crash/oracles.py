@@ -17,6 +17,7 @@ O8  a later start changes nothing (tests/crash/again.py)
 `dep` is docs/spec/deployment.md."""
 
 import base64
+import errno
 import hashlib
 import http.client
 import json
@@ -179,7 +180,7 @@ def reachable(repo: Path, *revs: str) -> tuple[set[str], str]:
             return ids, "git cat-file broke off"
         said = out[at:end].decode().split()
         if len(said) != 3:
-            return ids, " ".join(said)
+            return ids, " ".join([*said, *read.stderr.decode(errors="replace").split()])[:500]      # why, where it isn't merely missing
         data = out[end + 1:end + 1 + int(said[2])]
         if hashlib.sha1(f"{said[1]} {said[2]}\0".encode() + data).hexdigest() != said[0]:
             return ids, f"{said[1]} {said[0]} is torn"
@@ -360,11 +361,26 @@ def o5_kept(space: str, before: History, whole_one: str, after: History, line: l
     return out
 
 
-def persons_whole(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
+# How git says that an object is lost or torn, and the system's reasons for which it says so of one that isn't.
+_LACKS = re.compile(r"bad object|bad tree|is empty|is torn|corrupt| missing|missing |unable to read|unable to unpack|could not read|not a valid object|unable to parse|could not parse", re.I)
+_FAILED = [os.strerror(n) for n in (errno.EACCES, errno.EPERM, errno.EMFILE, errno.ENFILE, errno.ENOMEM, errno.EIO, errno.EAGAIN, errno.ENOSPC)] + ["out of memory"]
+
+
+def persons_whole(repo: Path, ledger: Ledger, k: int, space: str, unasked: Counter | None = None) -> set[str]:
     """The commits a person made in the space that the repository a cut left
-    holds whole by themselves, whatever they stand on."""
-    its = {m["sha"] for _, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
-    return {sha for sha in its if not reachable(repo, "--no-walk", sha)[1]}
+    holds whole by themselves, whatever they stand on. unasked: gets those of
+    which git, failing otherwise than for what is lost, tells nothing."""
+    out = set()
+    for sha in sorted({m["sha"] for _, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}):
+        try:
+            broken = reachable(repo, "--no-walk", sha)[1]
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            broken = f"git failed: {type(e).__name__}"
+        if not broken:
+            out.add(sha)
+        elif unasked is not None and (not _LACKS.search(broken) or any(said.lower() in broken.lower() for said in _FAILED)):
+            unasked["O5: whether a person's commit was whole after the cut, as git failed there"] += 1
+    return out
 
 
 def o5_persons(space: str, repo: Path, said: str, ledger: Ledger, k: int, whole: set[str], tells: limits.Told, head: str, after: History) -> list[Finding]:
@@ -624,7 +640,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
         notes[space] = noted(folder / space)
         standing[space] = on_lost(folder / space, ledger, k, space)
         tells[space] = told(folder / space)
-        whole[space] = persons_whole(folder / space, ledger, k, space)
+        whole[space] = persons_whole(folder / space, ledger, k, space, v.unasked)
     ask = _Ask(folder, ledger, k, lines, before, whole_ones, torn, notes, standing, tells, whole, now, v, killed, given or {})
     if young := [lock for lock in locks(folder) if time.time() - lock.stat().st_mtime < 60]:
         with v.part("a start beside a young lock"):
