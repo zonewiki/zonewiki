@@ -7,8 +7,10 @@ package search
 
 import (
 	"context"
+	"maps"
 	"math"
 	"strings"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -63,6 +65,41 @@ func (sr *Search) semanticRead(path string) (string, error) {
 	}
 	text, _, err := sr.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
 	return text, err
+}
+
+// relatedShown: how many pages RelatedPages gives.
+const relatedShown = 5
+
+// RelatedPages: the pages most similar in meaning to slug, best first
+// (semantic search only): of listed, the slugs of the door's own listing,
+// those rq shows, asked before the top five, so they are five its user may
+// see. Pages linked either way are left out (linking: those that link to
+// it); the point is connections not written down yet. Whether the asker
+// may read slug itself the door has asked.
+func (sr *Search) RelatedPages(rq *shared.Req, slug string, listed map[string]bool, linking []pagefiles.PageRef) []semantic.IDScore {
+	// A page with [[task:…]] has its tasks' titles in its vector
+	// (SemanticText): to a visitor, who sees no task, it is related to
+	// nothing and nothing to it (visitorSkips), or what is next to what would
+	// tell of a title.
+	if sr.Semantic == nil || sr.visitorSkips(rq, slug) {
+		return nil
+	}
+	sr.Semantic.Poke()
+	linked := map[string]bool{}
+	maps.Copy(linked, sr.PageMetaEntryOf(slug).Targets)
+	for _, b := range linking {
+		linked[b.Slug] = true
+	}
+	// And a page's vector may be of an earlier text than the page's now, so
+	// the vectors are asked too: none of a text that says tasks' titles is
+	// compared for a visitor, whatever the page says now.
+	plain := SeesNoTask(rq)
+	return sr.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool {
+		if plain && tasks {
+			return false
+		}
+		return other == slug || listed[other] && !sr.HiddenPage(rq, other) && !sr.visitorSkips(rq, other)
+	}, linked, relatedShown)
 }
 
 // semanticTasks: every task for the index, each embedded as its

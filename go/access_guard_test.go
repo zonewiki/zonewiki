@@ -1285,7 +1285,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/privateweb.go Server.groupRoute":            1, // a group's home, after Sees of its place
 		"internal/web/privateweb.go Server.privateRoute":          1, // the asker's own home, after Writes of its place
 		"internal/web/views.go Server.buildBreadcrumb":            1, // the page shown, after its door's gate
-		"internal/mcp/mcptools.go Tools.mcpPageLinks":             1, // the page read_page shows, after namedPage (NameFor) of the same name
 		"internal/mcp/mcpwrite.go Tools.writePage":                1, // after mcpPageSlug or newSlug (NameFor, then CanWrite) of the same name
 	}
 	s := readSource(t)

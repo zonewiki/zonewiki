@@ -331,9 +331,9 @@ func (rq *Req) listSeen(sh *Shared, see func(storage.PageInfo) bool) error {
 	return sh.Listed(sh.PageStore().List(rq.Context(), in, see))
 }
 
-// slugSet: every page's slug (PageFiles) as a set, whoever may see the
+// SlugSet: every page's slug (PageFiles) as a set, whoever may see the
 // page, once per request: for whether a page is there, not for what to show.
-func (rq *Req) slugSet(sh *Shared) map[string]bool {
+func (rq *Req) SlugSet(sh *Shared) map[string]bool {
 	if rq == nil {
 		rq = &Req{}
 	}
@@ -346,7 +346,7 @@ func (rq *Req) slugSet(sh *Shared) map[string]bool {
 	return rq.slugs
 }
 
-// MayBeThere: whether a link to slug may lead to a page: one of slugSet's,
+// MayBeThere: whether a link to slug may lead to a page: one of SlugSet's,
 // or, in a place the asker sees whose own listing failed (unlisted), one
 // that the store has or couldn't say it hasn't. Only for how a link is
 // drawn: a page is not called missing for a listing that failed. Elsewhere
@@ -354,7 +354,7 @@ func (rq *Req) slugSet(sh *Shared) map[string]bool {
 // the way) would else be drawn otherwise while some space is broken, and
 // tell who doesn't see that space of it.
 func (rq *Req) MayBeThere(sh *Shared, slug string) bool {
-	if rq.slugSet(sh)[slug] {
+	if rq.SlugSet(sh)[slug] {
 		return true
 	}
 	if !slices.ContainsFunc(rq.unlisted, func(folder string) bool { return InFolder(slug, folder) }) || !sh.CanSee(rq.User, slug) {

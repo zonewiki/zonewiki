@@ -6,7 +6,6 @@
 package web
 
 import (
-	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -122,37 +121,15 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 }
 
 // relatedSection: the "Related" section, the pages most similar in
-// meaning (semantic search only). Pages already linked either way are left
-// out; the point is connections you haven't written down.
-func (sv *Server) relatedSection(rq *shared.Req, slug, path string, backlinks []wiki.PageRef) *linkSection {
-	// A page with [[task:…]] has its tasks' titles in its vector
-	// (SemanticText): to a visitor, who sees no task, it is related to
-	// nothing and nothing to it (VisitorSkips), or what is next to what would
-	// tell of a title.
-	if sv.wk.Search.Semantic == nil || sv.wk.Search.VisitorSkips(rq, slug) {
-		return nil
-	}
-	sv.wk.Search.Semantic.Poke()
-	// And a page's vector may be of an earlier text than the page's now, so
-	// the vectors are asked too: none of a text that says tasks' titles is
-	// compared for a visitor, whatever the page says now.
-	plain := search.SeesNoTask(rq)
-	files := map[string]string{}
-	known := map[string]bool{}
-	for _, p := range rq.PageFiles(sv.wk.Shared) { // asked only where the request's listing didn't fail (frameLinked)
-		if !sv.wk.Pages.HiddenPage(rq, p.Slug) && !sv.wk.Search.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
-			files[p.Slug], known[p.Slug] = p.Path, true
-		}
-	}
-	_, exclude := sv.wk.Pages.PageMeta(path, slug)
-	exclude = maps.Clone(exclude)
-	for _, b := range backlinks {
-		exclude[b.Slug] = true
+// meaning (RelatedPages) with their titles.
+func (sv *Server) relatedSection(rq *shared.Req, slug string, backlinks []wiki.PageRef) *linkSection {
+	listed := rq.SlugSet(sv.wk.Shared) // asked only where the request's listing didn't fail (frameLinked)
+	if !listed[slug] || sv.wk.Pages.HiddenPage(rq, slug) {
+		return nil // a page read but found in no list (the wiki's guide, to who isn't in the main space)
 	}
 	var related []wiki.PageRef
-	for _, r := range sv.wk.Search.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
-		title, _ := sv.wk.Pages.PageMeta(files[r.ID], r.ID)
-		related = append(related, wiki.PageRef{Slug: r.ID, Title: title})
+	for _, r := range sv.wk.Search.RelatedPages(rq, slug, listed, backlinks) {
+		related = append(related, wiki.PageRef{Slug: r.ID, Title: sv.wk.Pages.PageMetaEntryOf(r.ID).Title})
 	}
 	if related == nil {
 		return nil

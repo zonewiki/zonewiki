@@ -445,7 +445,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 // the links the render found (Files). chip: the breadcrumb's of the
 // backlinks. The view and the editor both frame a page with it; the
 // breadcrumb, the contents and the menu are theirs. Where the listing of
-// what they see failed (visibleBacklinks), the frame without Backlinks, their
+// what they see failed (Pages.Backlinks), the frame without Backlinks, their
 // chip and Related, and LinksUnread, never a page nothing links to; the
 // error only of a request that ended.
 func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
@@ -453,7 +453,7 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	// The backlinks and the related pages go by the request's listing: one
 	// that failed is said in their place (LinksUnread), not a page nothing
 	// links to, and stops nobody from reading the page itself.
-	backlinks, err := sv.visibleBacklinks(rq, slug)
+	backlinks, err := sv.wk.Pages.Backlinks(rq, slug)
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return f, "", err
@@ -465,7 +465,7 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
 	f.LinkSections = sv.linkSections(rq, backlinks, tasks)
 	if !f.LinksUnread {
-		if rel := sv.relatedSection(rq, slug, path, backlinks); rel != nil {
+		if rel := sv.relatedSection(rq, slug, backlinks); rel != nil {
 			f.LinkSections = append(f.LinkSections, *rel)
 		}
 	}
@@ -587,22 +587,6 @@ func seenRow(f pageFrame) template.HTML {
 func metaRowOf(content string, file fileRowView) template.HTML {
 	meta, _ := mdtext.ParseFrontmatter(content)
 	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr, File: file})
-}
-
-// visibleBacklinks: the pages that link to slug, those the user sees; the
-// error of a listing that failed as a whole (Content.Backlinks).
-func (sv *Server) visibleBacklinks(rq *shared.Req, slug string) ([]wiki.PageRef, error) {
-	all, err := sv.wk.Pages.Backlinks(rq, slug)
-	if err != nil {
-		return nil, err
-	}
-	var backlinks []wiki.PageRef
-	for _, b := range all {
-		if !sv.wk.Pages.HiddenPage(rq, b.Slug) {
-			backlinks = append(backlinks, b)
-		}
-	}
-	return backlinks, nil
 }
 
 // pageLinkedTasks: the open tasks that link to the page slug (its text

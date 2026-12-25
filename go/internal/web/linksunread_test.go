@@ -7,12 +7,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -125,6 +129,43 @@ func TestRelatedIsLeftOutWhereThePagesCantAllBeListedOnSQLiteToo(t *testing.T) {
 	}
 	if now := do("alice", "GET", "/page/zeta/golf", nil).Body.String(); !strings.Contains(outside, ">Related<") || brokenPastAgo.ReplaceAllString(now, "ago") != brokenPastAgo.ReplaceAllString(outside, "ago") {
 		t.Error("alice's page: no Related before, or changed")
+	}
+}
+
+// The wiki's guide, which who isn't in the main space reads but finds in no
+// list, shows them the pages of theirs that link to it, no other, and no
+// Related.
+func TestTheGuideSeenOutsideMainNamesNoPageOfIt(t *testing.T) {
+	const car = "Termin beim Mechaniker, Bremsen quietschen, Werkstatt.\n"
+	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n\n" + car, "main/a": "# Main close\n\n" + car,
+		"main/b": "# Main links\n\n[[wiki-guide]]\n", "~/alice/home/c": "# Own close\n\n" + car, "~/alice/home/d": "# Own links\n\n[[/main/wiki-guide]]\n"})
+	file := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("members = bob:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	x := wikitest.SemanticIndex(t, wk)
+	x.Sync()
+	wk.Search.Semantic = x
+	t.Cleanup(func() { wk.Search.Semantic = nil })
+	for who, want := range map[string][]string{"alice": {"backlinks Own links"}, "bob": {"backlinks Main links", "related Main close"}} {
+		f, _, err := web(wk).frameLinked(&shared.Req{User: access.AsUser(who)}, "main/wiki-guide", "", "# Guide\n",
+			func([]wiki.TaskLink, []render.PageHeading) []string { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range f.LinkSections {
+			for _, l := range s.Links {
+				got = append(got, s.ID+" "+l.Title)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", who, got, want)
+		}
 	}
 }
 

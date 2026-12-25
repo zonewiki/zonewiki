@@ -352,7 +352,7 @@ type PageMetaEntry struct {
 	Refs []embeds.Ref
 	// ForReaders: the page holds an embed of a kind whose words depend on
 	// the reader ([[task:…]]), code included (Kinds.ForReaders): search
-	// reads it with their words in place (VisitorSkips).
+	// reads it with their words in place (visitorSkips).
 	ForReaders bool
 	// summary: what a folder shows under its title (PageSummary), worked
 	// out (summarized) only once a folder lists the page (FolderSummary):

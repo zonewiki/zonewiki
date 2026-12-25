@@ -144,6 +144,23 @@ func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
 	}
 }
 
+// The wiki's guide, read by an admin outside the main space, names none of
+// its pages: neither those that link to it nor those close in meaning, of
+// which her own are named.
+func TestTheGuideReadOutsideMainNamesNoPageOfIt(t *testing.T) {
+	const car = "Termin beim Mechaniker, Bremsen quietschen, Werkstatt.\n"
+	wk, alice := unlistedAdminOutsideMain(t, map[string]string{"main/wiki-guide": "# Guide\n\n" + car,
+		"main/a": "# A\n\n" + car, "main/b": "# B\n\n[[wiki-guide]]\n", "~/alice/home/c": "# C\n\n" + car, "~/alice/home/d": "# D\n\n[[/main/wiki-guide]]\n"})
+	x := wikitest.SemanticIndex(t, wk)
+	x.Sync()
+	wk.Search.Semantic = x
+	t.Cleanup(func() { wk.Search.Semantic = nil })
+	got, err := toolsFor(wk).readPage(storeReadsArgs("slug", "main/wiki-guide"), "", alice)
+	if err != nil || !strings.HasSuffix(got, "\nLinked from (1): ~/alice/home/d\nRelated, not linked (close in meaning): ~/alice/home/c") {
+		t.Errorf("read_page: %q, %v", got, err)
+	}
+}
+
 // Another user's folder that can't be read refuses that admin nothing, so
 // it isn't told to her that there is one.
 func TestReplaceOfAnAdminOutsideMainPastAnUnlistedFolderNotSeen(t *testing.T) {

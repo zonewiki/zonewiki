@@ -361,7 +361,7 @@ A page's header, then its raw markdown, frontmatter included:
 - then its place in the link graph (`pageLinks`):
   `Linked from (N): …`, the pages linking to it (`FindBacklinks`, the page's Backlinks; the first 50 named, then "… and N more"),
   `Broken links (no such page): …` when it has any (`missingLinks`),
-  and, with semantic search, `Related, not linked (close in meaning): …`: the page view's Related (`related`, its floor and its prose minimum), pages linked either way left out, so the model sees connections not written down yet.
+  and, with semantic search, `Related, not linked (close in meaning): …`: the page view's Related (`Search.RelatedPages`, its floor and its prose minimum), pages linked either way left out, so the model sees connections not written down yet.
 
 So the model sees where a page sits without reading other pages.
 

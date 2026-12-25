@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -41,17 +40,13 @@ import (
 
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
-// Of the pages user finds (CanFind); a link to one they don't isn't broken.
+// Of the pages user finds (FindBacklinks); a link to one they don't isn't broken.
 // Where a part they see couldn't be listed it says so (linkPages).
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	stats, listed := tl.linkStats(user)
-	var linking []string
-	for _, b := range tl.wk.Pages.FindBacklinks(slug, stats) {
-		if tl.wk.Access.CanFind(user, b.Slug) {
-			linking = append(linking, b.Slug)
-		}
-	}
-	shown := strings.Join(linking[:min(len(linking), backlinksShown)], ", ")
+	rq := &shared.Req{User: user}
+	linking := tl.wk.Pages.FindBacklinks(rq, slug, stats)
+	shown := joinSlugs(linking[:min(len(linking), backlinksShown)])
 	if shown == "" {
 		shown = "no other page"
 	}
@@ -62,20 +57,19 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	if dead, _ := listed.dead(tl.missingLinks(content, listed, slug, user)); len(dead) > 0 {
 		out += "\nBroken links (no such page): " + strings.Join(dead, ", ")
 	}
-	if tl.wk.Search.Semantic != nil {
-		// As the page view's Related: pages close in meaning that aren't
-		// linked either way, the connections not written down yet.
-		tl.wk.Search.Semantic.Poke()
-		_, targets := tl.wk.Pages.PageMeta(tl.wk.Access.PagePathKey(slug), slug)
-		linked := maps.Clone(targets)
-		for _, s := range linking {
-			linked[s] = true
-		}
-		if related := tl.wk.Search.Semantic.Related(slug, tl.wk.Access.VisibleSlugs(user), linked, 5); len(related) > 0 {
-			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
-		}
+	if related := tl.wk.Search.RelatedPages(rq, slug, listed.slugs, linking); len(related) > 0 {
+		out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 	}
 	return out + listed.note()
+}
+
+// joinSlugs: the pages' slugs, as an answer names them.
+func joinSlugs(refs []wiki.PageRef) string {
+	slugs := make([]string, len(refs))
+	for i, r := range refs {
+		slugs[i] = r.Slug
+	}
+	return strings.Join(slugs, ", ")
 }
 
 func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {

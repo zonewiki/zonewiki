@@ -527,7 +527,7 @@ The hover rules are wrapped in `@media (hover: hover)` because a tap leaves `:ho
 
 ### Related
 
-Only with semantic search on (see Search → Semantic search): up to 5 pages closest in meaning, leaving out pages already linked either way (`relatedSection`).
+Only with semantic search on (see Search → Semantic search): up to 5 pages closest in meaning, leaving out pages already linked either way (`Search.RelatedPages`).
 Absent when none clears the similarity floor.
 
 ### Linked tasks

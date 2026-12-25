@@ -180,7 +180,7 @@ func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 
 // The meta entry, read through the kinds (Refs with code masked, ForReaders
 // on the text as it is), says of every page what it said before: the
-// lists ListPages reads, and the flag VisitorSkips reads, a [[task:…]] in
+// lists ListPages reads, and the flag visitorSkips reads, a [[task:…]] in
 // a code block counted.
 func TestTheMetaEntrySaysWhatItSaidOfTheEmbeds(t *testing.T) {
 	t.Parallel()

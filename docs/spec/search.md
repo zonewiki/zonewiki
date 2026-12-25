@@ -277,7 +277,7 @@ A search finds what its user may see and nothing else, and what they may not see
   (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/internal/search/retrieval_test.go`).
 - **The semantic index** holds every page's vectors, but a search looks only at the visible ones (pages, sections, tasks, Related, and the pages a new page is compared with).
   A similarity is between the query and one doc, with a fixed floor: no other doc takes part in it, so what an asker doesn't see moves nothing there.
-  A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`relatedSection`).
+  A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`Search.RelatedPages`).
   The semantic index follows the pages on its own, after a save, so a page's vectors can be of an earlier text than the page's now:
   each page there says whether the file its vectors were made from had a reference (`semPage.TaskRefs`, kept in the cache),
   and vectors that say tasks' titles rank only a doc that says them too, which only who sees tasks searches (`vectorsFor`), and are compared for no visitor's Related (`semantic.Index.RelatedWhere`), whatever the page says now.
@@ -609,7 +609,7 @@ A lookup of words the wiki doesn't have keeps every meaning hit over the search 
 
 ### Related pages
 
-Each page's vector is the mean of its chunks; `related` lists the nearest above the related floor.
+Each page's vector is the mean of its chunks; `Search.RelatedPages`, for the page view and `read_page` alike, lists the nearest above the related floor.
 A page with little prose (under `semantic.RelatedMinChars`, 100 letters and digits outside links: `proseChars` ignores `[[wikilinks]]`, link labels and bare URLs) neither gets a list nor appears in one.
 That covers near-empty pages, whose vector is little more than their title, and hubs that are only lists of links (like the index), whose vector averages everything they link to; their neighbours were noise.
 Search still finds them.

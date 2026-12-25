@@ -388,6 +388,11 @@ func TestRetryUnembedded(t *testing.T) {
 	}
 }
 
+// Related: RelatedWhere among the pages known (nil: all).
+func (x *Index) Related(slug string, known, exclude map[string]bool, limit int) []IDScore {
+	return x.RelatedWhere(slug, among(known), exclude, limit)
+}
+
 func TestSemanticRelated(t *testing.T) {
 	wk := newTestWiki(t, semanticPages)
 	r := newRecorder()

@@ -2,7 +2,7 @@
 // browser's (its results as a page lists them are retrievalweb.go's) and an
 // assistant's (retrieve: sections rather than pages), with what is asked of
 // each doc (the query's filters, is: and in:, a phrase) and what an asker
-// may see of the results (DocHider, VisitorSkips), a result's line under
+// may see of the results (DocHider, visitorSkips), a result's line under
 // its title and the query log. What is indexed, the docs made from pages and
 // tasks, is in searchdocs.go; the index of each place's docs, and which a
 // search reads, in searchindex.go; how the rankings, by words and by
@@ -85,7 +85,7 @@ func (sr *Search) HiddenDoc(rq *shared.Req, d *SearchDoc) bool {
 	if d.IsTask() {
 		return rq != nil && !sr.CanSeeTask(rq.User, d.Task)
 	}
-	return sr.HiddenPage(rq, d.Slug) || sr.VisitorSkips(rq, d.Slug)
+	return sr.HiddenPage(rq, d.Slug) || sr.visitorSkips(rq, d.Slug)
 }
 
 // DocHider: HiddenDoc for the docs of one search, asking about each task
@@ -106,7 +106,7 @@ func (sr *Search) DocHider(rq *shared.Req) func(*SearchDoc) bool {
 	}
 }
 
-// VisitorSkips: search leaves the page slug out for rq, a public wiki's
+// visitorSkips: search leaves the page slug out for rq, a public wiki's
 // visitor: it holds an embed whose words depend on the reader (ForReaders:
 // a [[task:…]], code included), and search reads such a page with the
 // tasks' titles in their place (pageWords), which a match
@@ -116,7 +116,7 @@ func (sr *Search) DocHider(rq *shared.Req) func(*SearchDoc) bool {
 // take no part in a visitor's ranking either; this asks the page as it is
 // now, for a result made from a doc of a moment before, and for what
 // search's indexes don't answer (Related).
-func (sr *Search) VisitorSkips(rq *shared.Req, slug string) bool {
+func (sr *Search) visitorSkips(rq *shared.Req, slug string) bool {
 	return SeesNoTask(rq) && sr.PageMetaEntryOf(slug).ForReaders
 }
 
@@ -200,7 +200,7 @@ func (sr *Search) Retrieve(rq *shared.Req, raw string, limit int, under string, 
 	x := sr.ChunkIndex(rq)
 	pagesOnly := under != "" || quicknote
 	pageOK := func(slug string) bool {
-		return shared.InFolder(slug, under) && (!quicknote || sr.InQuicknote(rq.Who(), slug)) && !sr.HiddenPage(rq, slug) && !sr.VisitorSkips(rq, slug)
+		return shared.InFolder(slug, under) && (!quicknote || sr.InQuicknote(rq.Who(), slug)) && !sr.HiddenPage(rq, slug) && !sr.visitorSkips(rq, slug)
 	}
 	hidden := sr.DocHider(rq)
 	var keep func(*SearchDoc) bool

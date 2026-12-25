@@ -1179,15 +1179,10 @@ func (x *Index) hasContent(p *semPage) bool {
 	return p != nil && p.prose >= x.relatedMinChars
 }
 
-// Related: the pages most similar to slug (by their mean vectors), best
-// first, of those in known (nil: all). Pages with little prose
-// (relatedMinChars) take no part, either way.
-func (x *Index) Related(slug string, known, exclude map[string]bool, limit int) []IDScore {
-	return x.RelatedWhere(slug, func(other string, _ bool) bool { return other == slug || known == nil || known[other] }, exclude, limit)
-}
-
-// RelatedWhere: Related among the pages takes says yes to, the page itself
-// one of them (none without): each asked with whether its vector is of a
+// RelatedWhere: the pages most similar to slug (by their mean vectors),
+// best first, of those takes says yes to, the page itself one of them (none
+// without). Pages with little prose (relatedMinChars) take no part, either
+// way. Each is asked with whether its vector is of a
 // text that says tasks' titles, as chunkScores asks.
 func (x *Index) RelatedWhere(slug string, takes func(slug string, tasks bool) bool, exclude map[string]bool, limit int) []IDScore {
 	x.mu.Lock()
@@ -1200,7 +1195,7 @@ func (x *Index) RelatedWhere(slug string, takes func(slug string, tasks bool) bo
 	return x.nearest(me, pages, pageVecs, slug, takes, exclude, limit)
 }
 
-// RelatedToText is Related for a page's text, which the index may not have
+// RelatedToText is RelatedWhere for a page's text, which the index may not have
 // yet (a page just written; the worker catches up later): its sections are
 // embedded now, those the index knows reused. None for little prose, or
 // when embedding fails.

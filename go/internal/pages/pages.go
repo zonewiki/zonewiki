@@ -436,38 +436,18 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	return counts
 }
 
-// FindBacklinks: those of listed (Shared.StatsAround) with a link to slug,
-// A–Z by title, each page's entry by the stamp of that listing (MetaAt).
-// Whoever may see them: its caller asks that of each, after this.
-func (pg *Pages) FindBacklinks(slug string, listed []pagefiles.PageStat) []pagefiles.PageRef {
+// FindBacklinks: those of listed with a link to slug that rq shows
+// (HiddenPage; rq nil: all), A–Z by title, each page's entry by the stamp
+// of that listing (MetaAt): no page asked again for its own. Who sees them
+// is asked once all are read, so that a space its user was taken out of
+// meanwhile shows none. listed is the
+// door's own listing, and what couldn't be listed the door's to say
+// (Backlinks refuses, the tools' linkStats names it): of a page that isn't
+// in listed this says nothing.
+func (pg *Pages) FindBacklinks(rq *shared.Req, slug string, listed []pagefiles.PageStat) []pagefiles.PageRef {
 	var out []pagefiles.PageRef
-	pg.fillPageMeta(context.Background())
-	for _, p := range listed {
-		if p.Slug == slug {
-			continue
-		}
-		if e := pg.MetaAt(context.Background(), p.Slug, p.At); e.Targets[slug] {
-			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
-	return out
-}
-
-// Backlinks: FindBacklinks among the pages the request lists, each
-// page's entry by the stamp of that listing (MetaPages, MetaAt): no page
-// asked again for its own. The error of a listing that failed for what
-// the request's user sees (ShownStats), never "no page links here".
-func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, error) {
-	stats, whole, err := rq.ShownStats(pg.Shared)
-	if err != nil {
-		return nil, err
-	}
 	pg.fillPageMeta(rq.Context())
-	var out []pagefiles.PageRef
-	listed := make([]pagefiles.PageFile, 0, len(stats))
-	for _, p := range stats {
-		listed = append(listed, p.PageFile)
+	for _, p := range listed {
 		if p.Slug == slug {
 			continue
 		}
@@ -475,10 +455,27 @@ func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, er
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}
+	out = slices.DeleteFunc(out, func(b pagefiles.PageRef) bool { return pg.HiddenPage(rq, b.Slug) })
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	return out
+}
+
+// Backlinks: FindBacklinks among the pages the request lists. The error of
+// a listing that failed for what the request's user sees (ShownStats),
+// never "no page links here".
+func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, error) {
+	stats, whole, err := rq.ShownStats(pg.Shared)
+	if err != nil {
+		return nil, err
+	}
+	out := pg.FindBacklinks(rq, slug, stats)
 	if whole {
+		listed := make([]pagefiles.PageFile, 0, len(stats))
+		for _, p := range stats {
+			listed = append(listed, p.PageFile)
+		}
 		pg.prunePageMeta(listed)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out, nil
 }
 

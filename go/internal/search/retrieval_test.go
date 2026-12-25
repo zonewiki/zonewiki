@@ -1815,7 +1815,7 @@ func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 	}
 }
 
-// VisitorSkips keeps from a visitor every page with a [[task:…]], one in a
+// visitorSkips keeps from a visitor every page with a [[task:…]], one in a
 // fenced block or inline code too (search puts the task's title there as
 // well), and no page with only [[tasks: …]]: the meta entry's ForReaders,
 // read on the text as it is, says what its TaskRefs said (C7b). Whoever
@@ -1830,16 +1830,18 @@ func TestVisitorSkipsAPageWithATaskRefInCode(t *testing.T) {
 		"main/plain":  "# Plain\n\n[[task:abc]] is no ref.\n",
 	}
 	wk := testSearch(t, pages)
+	wk.Cfg.Public = store.PublicView // a visitor finds the pages: what hides one is visitorSkips
 	visitor, alice := &sharedpkg.Req{User: access.AsUser(store.Visitor)}, &sharedpkg.Req{User: access.AsUser("alice")}
+	skips := func(rq *sharedpkg.Req, slug string) bool { return wk.HiddenDoc(rq, &search.SearchDoc{Slug: slug}) }
 	for slug, text := range pages {
-		if got, want := wk.VisitorSkips(visitor, slug), tasksyntax.TaskRefRE.MatchString(text); got != want {
+		if got, want := skips(visitor, slug), tasksyntax.TaskRefRE.MatchString(text); got != want {
 			t.Errorf("%s: a visitor skips it: %v, want %v", slug, got, want)
 		}
-		if wk.VisitorSkips(alice, slug) || wk.VisitorSkips(nil, slug) {
+		if skips(alice, slug) || skips(nil, slug) {
 			t.Errorf("%s: skipped for alice or Zonewiki", slug)
 		}
 	}
-	if !wk.VisitorSkips(visitor, "main/fenced") {
+	if !skips(visitor, "main/fenced") {
 		t.Error("a page whose only [[task:…]] is in a fenced block reaches a visitor")
 	}
 }

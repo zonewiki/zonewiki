@@ -28,7 +28,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 )
 
 func unixNano(n int64) time.Time { return time.Unix(0, n) }
@@ -754,12 +753,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	stats, listed := tl.linkStats(user)
-	var linking []wiki.PageRef
-	for _, b := range tl.wk.Pages.FindBacklinks(slug, stats) {
-		if tl.wk.Access.CanFind(user, b.Slug) {
-			linking = append(linking, b)
-		}
-	}
+	linking := tl.wk.Pages.FindBacklinks(&shared.Req{User: user}, slug, stats)
 	unversioned := tl.unversionedPages(slug)
 	kept, err := tl.wk.Pages.DeletePageOp(ph, user, slug, suffix)
 	if err != nil {
@@ -771,11 +765,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		out += unversioned.deleted()
 	}
 	if len(linking) > 0 {
-		var slugs []string
-		for _, b := range linking {
-			slugs = append(slugs, b.Slug)
-		}
-		out += "\nThese pages still link to it: " + strings.Join(slugs, ", ")
+		out += "\nThese pages still link to it: " + joinSlugs(linking)
 	}
 	return out + pending + listed.note(), nil
 }
