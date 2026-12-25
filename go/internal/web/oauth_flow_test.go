@@ -186,7 +186,7 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 		t.Fatalf("refused, yet %d codes made", n)
 	}
 	// Allowed.
-	w = ask(func(q url.Values) { q.Set("answer", "allow") })
+	w = ask(func(q url.Values) { q.Set("answer", "allow"); q.Set("may", "write") })
 	back := strings.TrimPrefix(w.Header().Get("Refresh"), "0; url=")
 	to, err := url.Parse(back)
 	if w.Code != http.StatusOK || err != nil || !strings.HasPrefix(back, oauthFlowCallback+"?") {

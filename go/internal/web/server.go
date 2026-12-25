@@ -948,6 +948,8 @@ func formRead(w http.ResponseWriter, r *http.Request, always ...string) bool {
 	switch {
 	case tooLarge(err):
 		tooLargeError(w, bodyMax)
+	case err != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead): // a link followed, or an address typed
+		http.Error(w, "This address can't be read: what follows its ? is garbled. Write a % there as %25 and a ; as %3B, or leave that part out.", http.StatusBadRequest)
 	case err != nil, r.MultipartForm != nil && len(r.MultipartForm.File) > 0,
 		slices.ContainsFunc(always, func(field string) bool { return !r.PostForm.Has(field) }):
 		badRequestPage(w)

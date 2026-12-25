@@ -185,6 +185,7 @@ func TestAConnectionsReach(t *testing.T) {
 		{"the main space left out", everything, form("write", "private", "space:dev", "space:ops"), access.Less{Spaces: spaces("dev", "ops")}},
 		{"the main space alone", everything, form("write", "space:main"), access.Less{NoPrivate: true, Spaces: spaces("main")}},
 		{"none", everything, form("read"), access.Less{ReadOnly: true, NoPrivate: true, Spaces: spaces()}},
+		{"what it may do left out, as by the form a viewer had: only reads", everything, url.Values{"choose": {"1"}, "see": {"private", "space:main", "space:dev", "space:ops"}}, access.Less{ReadOnly: true}},
 		{"the one it lacked ticked again: every space", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
 		// It had all of hers (and one she has left): all ticked, nothing
 		// new, so it isn't handed the spaces she joins later.

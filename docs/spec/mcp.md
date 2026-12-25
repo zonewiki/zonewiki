@@ -114,6 +114,7 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
 
 - **What may it see?** (`see` in the form, with `choose`; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), and their private pages, notes and tasks, all ticked.
 - **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** (the default: "it sees and changes what you do, no more") or **Only read** ("it searches and reads what you see, and changes nothing").
+  A form without it gives reading alone.
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
 - The two questions are a template of their own (`partials/reach.html`), which Change… on Connect an assistant shows too.
 - **Allow takes the password again** (`POST /oauth/authorize`), as making a token does and for the same reason: a connection outlasts the session, so a session someone else got hold of mustn't be enough.

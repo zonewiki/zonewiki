@@ -346,7 +346,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 	f = reach{Viewer: sv.wk.Access.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
-		f.ReadOnly = form.Get("may") == "read"
+		f.ReadOnly = form.Get("may") != "write" // left out (a viewer's form, sent once they are an editor): no more than was asked
 	}
 	// A viewer's reads only, and is kept so (the question says it changes
 	// nothing): made an editor later, they don't find it writing.

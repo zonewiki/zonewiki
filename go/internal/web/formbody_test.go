@@ -431,6 +431,9 @@ func TestAGarbledFilterIsNotDropped(t *testing.T) {
 			if h.ServeHTTP(w, r); w.Code != status {
 				t.Errorf("%s%s: %d %.100s, want %d", target, query, w.Code, w.Body, status)
 			}
+			if said := strings.HasPrefix(w.Body.String(), "This address can't be read"); said != (status == http.StatusBadRequest) {
+				t.Errorf("%s%s says %.100s", target, query, w.Body)
+			}
 		}
 	}
 	_, do := brokenPastWeb(t) // its past in git, which /changes needs

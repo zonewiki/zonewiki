@@ -66,7 +66,7 @@ def answer_of(resp):
 
 def allow(client, params, password):
     """The user's Allow: the response, and the code the client gets (None: none)."""
-    resp = client.post("/oauth/authorize", headers=HOST, data={**params, "answer": "allow", "password": password})
+    resp = client.post("/oauth/authorize", headers=HOST, data={"may": "write", **params, "answer": "allow", "password": password})
     if "Refresh" not in resp.headers:
         return resp, None
     return resp, answer_of(resp)[1].get("code")

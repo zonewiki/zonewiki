@@ -1525,6 +1525,7 @@ OAuth's `/oauth/token` and `/oauth/revoke` answer such a form as JSON (`invalid_
 One order holds for a form that is a try, at a password or a token, or an ask for a reset link: the body's limit, the form read, the throttle or cap, and only then what it says is checked.
 So a form that can't be read whole is no try and is told nothing (`/login`, `/password/forgot`, `/password`, `/oauth/token` …), while every wrong password or token that is checked counts, and every ask; the form comes before the throttle because it names the account a try is for.
 A garbled query of a GET is refused (400) where the filter lost from it would have narrowed the answer: the tasks a scope names and their export (`/api/tasks`, `/closed`, `/closed-years`, `/closed-count`, `/export`), `/tasks`, `/changes`, `/search`, `/api/search`, `/api/mentionable`.
+The answer says so in words, since a link or a typed address leads there.
 What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users.md`).
 
 ### Search queries
