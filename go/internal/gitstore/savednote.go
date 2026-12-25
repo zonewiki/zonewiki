@@ -81,18 +81,27 @@ func sureOf(unsure *atomic.Bool, err error) error {
 // mendNote: the note at path written anew, synced, where a sync of it
 // failed (unsure): the system may count what it couldn't write as written,
 // so no later sync of that file tells whether it is on disk. Under the
-// commit lock, as a line added meanwhile would be lost. Its folder isn't
-// synced. Where it fails unsure stays.
+// commit lock, as a line added meanwhile would be lost. Its folder is synced
+// after the rename: without it a power cut could bring the old file back.
+// Where it fails unsure stays.
 func mendNote(path string, unsure *atomic.Bool) error {
 	if unsure == nil || !unsure.Swap(false) { // before it is read: a failure from here on counts anew
 		return nil
 	}
 	size, _, err := noteFile(path)
-	if err == nil && size > 0 {
-		var b []byte
-		if b, err = os.ReadFile(path); err == nil {
-			err = atomicfile.WriteFromSynced(path, bytes.NewReader(b), 0o600)
-		}
+	if notThere(err) || err == nil && size == 0 {
+		return nil
+	}
+	var b []byte
+	if err == nil {
+		b, err = os.ReadFile(path)
+	}
+	if err == nil {
+		err = atomicfile.WriteFromSynced(path, bytes.NewReader(b), 0o600)
+	}
+	if err == nil {
+		dir := filepath.Dir(path)
+		err = atomicfile.SyncDirs(dir, dir)
 	}
 	if err != nil {
 		return sureOf(unsure, fmt.Errorf("the saved note not written anew after a failed sync: %w", err))
@@ -420,10 +429,12 @@ func removalLost(was []noted) bool {
 	return false
 }
 
-// DropSaved: the saved note of the store in root removed, its .old too,
-// once its commits are on disk.
+// DropSaved: the saved note of the store in root removed, its .old too, and
+// the temp file of a rewrite a crash cut off (mendNote), once its commits
+// are on disk.
 func DropSaved(root string) error {
 	path := filepath.Join(root, ".git", savedNoteName)
+	atomicfile.DropTemps(path)
 	for _, p := range []string{path + ".old", path} {
 		if err := os.Remove(p); err != nil && !notThere(err) {
 			return fmt.Errorf("the saved note not removed: %w", err)

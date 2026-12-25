@@ -129,3 +129,67 @@ func TestNoteIsSyncedByTheFileThatWroteTheLine(t *testing.T) {
 		t.Errorf("%v, the note synced %d times", err, syncs)
 	}
 }
+
+// The note written anew counts once its name is on disk too: its folder is
+// synced after the rename, and where that sync fails the save or sequence is
+// refused and the next writes it anew.
+func TestNoteWrittenAnewIsOnDiskByItsName(t *testing.T) {
+	st, path := unsureNote(t, func(string) error { return nil })
+	broken := errors.New("the disk refuses")
+	for next, do := range map[string]func() error{
+		"a save":     func() error { _, err := syncNamesLand(st, "# After\n"); return err },
+		"a sequence": func() error { return MendSaved(st.root, st.opts.NoteUnsure) },
+	} {
+		st.opts.NoteUnsure.Store(true)
+		old := unsureNoteFile(t, path)
+		var folder error
+		var after atomic.Int32 // a save syncs side by side
+		atomicfile.SyncFile = func(f *os.File) error {
+			if f.Name() != filepath.Dir(path) {
+				return nil
+			}
+			if now, err := os.Lstat(path); err == nil && !os.SameFile(old, now) {
+				after.Add(1)
+			}
+			return folder
+		}
+		folder = broken
+		if err := do(); !errors.Is(err, broken) || !st.opts.NoteUnsure.Load() {
+			t.Errorf("%s, .git not synced: %v, unsure %v; want it refused and still unsure", next, err, st.opts.NoteUnsure.Load())
+		}
+		folder = nil
+		after.Store(0)
+		if err := do(); err != nil || after.Load() == 0 || st.opts.NoteUnsure.Load() {
+			t.Errorf("%s: %v, .git synced %d times after the rename, unsure %v", next, err, after.Load(), st.opts.NoteUnsure.Load())
+		}
+	}
+}
+
+// A .git that became a file has no note to write anew: no sequence is
+// refused for it.
+func TestNoteUnsureWhereGitIsAFile(t *testing.T) {
+	root, unsure := t.TempDir(), new(atomic.Bool)
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unsure.Store(true)
+	if err := MendSaved(root, unsure); err != nil {
+		t.Error(err)
+	}
+}
+
+// A rewrite a crash cut off leaves its temp file in .git: it goes with the
+// note, a start's.
+func TestDropSavedTakesACutRewriteAlong(t *testing.T) {
+	_, path := unsureNote(t, func(string) error { return nil })
+	temp := filepath.Join(filepath.Dir(path), "."+savedNoteName+".tmp-7")
+	if err := os.WriteFile(temp, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := DropSaved(filepath.Dir(filepath.Dir(path))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(temp); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the temp file stays: %v", err)
+	}
+}

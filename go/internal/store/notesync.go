@@ -48,8 +48,8 @@ func (r *repo) syncNoteSoon() {
 // began. Without CommitMu: a line of the next save may go to the disk with
 // it, early, which does no harm. A failure is no save's: logged, the first
 // till one succeeds, and not tried again, as the next save writes the note
-// anew (gitstore's Options.NoteUnsure). A note that went away meanwhile is none: it was synced
-// before it was renamed, or it isn't needed any more.
+// anew (gitstore's Options.NoteUnsure). A note that went away meanwhile is
+// none: it was synced before it was renamed, or it isn't needed any more.
 func (r *repo) syncNotes() {
 	for r.noteSync.due() {
 		err := gitstore.SyncSaved(r.dir(), &r.noteUnsure)
