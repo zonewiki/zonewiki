@@ -158,7 +158,7 @@ The full rules: [Backups](../spec/deployment.md#backups).
 ### After a power cut
 
 What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
-Only with the setting `ZONE_SYNC=off` can it take the last saves themselves.
+Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
 
 A power cut can take the history entries of about the last half minute.
 With them goes a text you had saved and then changed again or deleted in that time.
@@ -174,7 +174,7 @@ The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-
 Deleted pages stay in the history, so a page deleted is never quite gone.
 To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
 Backups, exports and clones made before still hold it, so delete those too if it must be gone everywhere.
-If the wiki has a folder `.zone/archive/before-format-4`, an old copy of the wiki is in it; whoever runs the server can delete that folder once all is well.
+If the wiki has a folder `.zone/archive/before-format-4`, the old copy of the wiki in it may still hold it too; whoever runs the server can delete that folder once all is well.
 
 ## Moving to another Zonewiki
 
