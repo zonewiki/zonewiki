@@ -1,12 +1,14 @@
 package web
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/store/storetest"
@@ -48,5 +50,61 @@ func TestCommitSaidFailingNamesNoServerPath(t *testing.T) {
 		if resp.StatusCode != 500 || strings.Contains(string(body), wk.Store.Cfg.Data) || !strings.Contains(string(body), ".git/index.lock") {
 			t.Errorf("%s: %d %s", url, resp.StatusCode, body)
 		}
+	}
+}
+
+// Commit All commits what the uncommitted list shows who asks, no more:
+// in sharing mode neither a page of a noshare folder nor one with a
+// noshare tag, whose names its answer would tell; out of it every one.
+func TestCommitAllCommitsWhatTheListShows(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files left uncommitted on disk")
+	wk := wikitest.New(t, nil)
+	storetest.GitOn(t, wk.Store)
+	wk.Store.Settings().NoshareFolder = []string{"main/hush/"}
+	wk.Store.Settings().NoshareTags = map[string]bool{"noshare": true}
+	for rel, text := range map[string]string{"main/hush/a.md": "# A\n", "main/p.md": "# P\n", "main/tagged.md": "---\ntags: noshare\n---\n# T\n"} {
+		file := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := gateSignedIn(t, wk)
+	ask := func(method, path, sharing string, into any) {
+		t.Helper()
+		r, w := httptest.NewRequest(method, path, nil), httptest.NewRecorder()
+		r.Host = "localhost"
+		r.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
+		h.ServeHTTP(w, r)
+		if err := json.Unmarshal(w.Body.Bytes(), into); w.Code != http.StatusOK || err != nil {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	listed := func(sharing string) (files []string) {
+		var rows []struct{ Filepath string }
+		ask("GET", "/api/uncommitted", sharing, &rows)
+		for _, row := range rows {
+			files = append(files, row.Filepath)
+		}
+		return files
+	}
+	for _, c := range []struct {
+		sharing string
+		want    []string
+	}{
+		{"1", []string{"main/p.md"}},
+		{"0", []string{"main/hush/a.md", "main/tagged.md"}},
+	} {
+		shown := listed(c.sharing)
+		var got struct{ Files []string }
+		ask("POST", "/api/commit-all", c.sharing, &got)
+		if !slices.Equal(shown, c.want) || !slices.Equal(got.Files, shown) {
+			t.Errorf("sharing %s: the list shows %v, Commit All committed %v, want %v", c.sharing, shown, got.Files, c.want)
+		}
+	}
+	if left := listed("0"); len(left) > 0 {
+		t.Errorf("left uncommitted: %v", left)
 	}
 }

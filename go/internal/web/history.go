@@ -547,25 +547,27 @@ func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFil
 	return out
 }
 
-// apiCommitAll commits every uncommitted file the user may see and, a page,
-// may write (Pages.MayCommit), one commit each. Where git can't say which are
+// apiCommitAll commits every file the uncommitted list shows (uncommittedView:
+// in sharing mode no page not for sharing) that the user may commit
+// (Pages.MayCommit), one commit each. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
-	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r))
+	rq := sv.newReq(r)
+	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
 	}
 	committed := []string{}
-	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
-		if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
+	for _, f := range sv.visibleUncommitted(rq, entries) {
+		if !sv.wk.Pages.MayCommit(rq.User, f.Filepath) {
 			continue
 		}
-		if err := sv.wk.Pages.CommitFile(ph, userOf(r), f.Filepath); err != nil {
+		if err := sv.wk.Pages.CommitFile(ph, rq.User, f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
