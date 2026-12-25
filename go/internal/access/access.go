@@ -284,11 +284,11 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 	user.Under = s              // what is asked below is of the same settings as the title
 	switch {
 	case ac.ClosedTo(p, user) && ac.closedForGood(p):
-		return MsgSpaceEndedPrivate.With(spaceTitleIn(s, p))
+		return MsgSpaceEndedPrivate.With(said.SpaceName(spaceTitleIn(s, p)))
 	case ac.ClosedTo(p, user):
-		return MsgSpaceEndedClosed.With(spaceTitleIn(s, p))
+		return MsgSpaceEndedClosed.With(said.SpaceName(spaceTitleIn(s, p)))
 	case ac.archivedTo(p, user):
-		return msgSpaceArchived.With(spaceTitleIn(s, p))
+		return msgSpaceArchived.With(said.SpaceName(spaceTitleIn(s, p)))
 	case user.Name == store.Visitor:
 		return MsgVisitor.With()
 	case s.Users != nil && AccountGone(s, user.Name):
@@ -302,7 +302,7 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 	case !ac.Member(p, user).In(): // asked with no place, or not in it: no title is said
 		return MsgReadOnly.With()
 	}
-	return MsgSpaceReadsOnly.With(spaceTitleIn(s, p))
+	return MsgSpaceReadsOnly.With(said.SpaceName(spaceTitleIn(s, p)))
 }
 
 // writeAsked: ok, whether user writes at p (Writes; with no place, whether

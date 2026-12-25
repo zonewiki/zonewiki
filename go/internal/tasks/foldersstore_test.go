@@ -16,6 +16,16 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
+// foldersHidden: err, a carry refused for what is in the way, says neither
+// the list nor where that lies in sharing mode (Said.Unlisted).
+func foldersHidden(t *testing.T, err error) {
+	t.Helper()
+	const want = "The task's files can't go with it to (hidden): (hidden) is in the way there. Nothing is moved"
+	if r, ok := refusal.RefusalOf(err); !ok || r.Unlisted().String() != want {
+		t.Errorf("sharing: %v, want %q", r, want)
+	}
+}
+
 // A task's files don't go where a file lies in the place of a folder they
 // need; with nothing in the way they may.
 func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
@@ -27,9 +37,11 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 			t.Fatalf("nothing in the way: %v", err)
 		}
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)), plaintest.TextPtr("in the way"))
-		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
+		err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds")
+		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
 		}
+		foldersHidden(t, err)
 	})
 }
 
@@ -41,9 +53,11 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 		garden := taskmodel.SpaceOwner("garden")
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), plaintest.TextPtr("in the way"))
-		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
+		err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds")
+		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
 		}
+		foldersHidden(t, err)
 	})
 }
 

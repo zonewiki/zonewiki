@@ -269,7 +269,7 @@ func (ac *Access) MainLabel(user Asker) string {
 // file (SpaceGoneIn), in the words making a list there says of a private
 // space its user hasn't (newListOwner): only its user is ever told, and
 // the words don't tell a removed space from one never made.
-func goneSaid(p place.Place) said.Said { return MsgListNoPrivateSpace.With(p.Space) }
+func goneSaid(p place.Place) said.Said { return MsgListNoPrivateSpace.With(said.SpaceName(p.Space)) }
 
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a

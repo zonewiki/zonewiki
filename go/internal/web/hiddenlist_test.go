@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
@@ -131,27 +132,62 @@ func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 	}
 }
 
-// A task given to someone outside its space (a drop By person) is refused
-// without the space's title in sharing mode, or its list's name.
-func TestARefusedAssigneeNamesNoSpaceInSharingMode(t *testing.T) {
+// A refusal of the tasks' API names no space in sharing mode, whatever the
+// change was refused for; one picked or typed in the New list dialog stays
+// where the user isn't in it or doesn't own it. bob owns Fruit club, which alice reads alone and which is
+// archived halfway; dev isn't his to own.
+func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
 	wk, _ := unnamedLists(t)
-	var task *access.Task
+	wikitest.FileSettings(t, wk)
+	bob := access.AsUser("bob")
+	if _, err := wk.Spaces.MakeSpaceOp(bob, "secretlab", "Fruit club", []people.SpaceEntry{{Who: "alice", Role: people.SpaceReads}}); err != nil {
+		t.Fatal(err)
+	}
+	var given, kept *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		task = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", "dev/plum")
+		if _, err := wk.Tasks.CreateListOp(ph, bob, "bench", false, false, "secretlab", ""); err != nil {
+			t.Fatal(err)
+		}
+		given = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", "dev/plum")
+		kept = wikitest.NewTask(ph, t, wk, "bob", "Plan", false, "list", "secretlab/bench")
 	})
 	mux := http.NewServeMux()
 	web(wk).tasksRoutes(mux)
-	for _, sharing := range []bool{true, false} {
-		r, w := httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(`{"tasks": [{"id": "`+task.ID+`", "assignee": "alice"}]}`)), httptest.NewRecorder()
-		want := "alice isn't in the space dev: a task of its list #plum is given to one of its members"
-		if sharing {
-			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
-			want = "alice isn't in the space (hidden): a task of its list (hidden) is given to one of its members"
+	give, done := `{"tasks": [{"id": "`+given.ID+`", "assignee": "alice"}]}`, `{"completed": true}`
+	const reads, archived = " but not change it: you read it alone. Ask one of its owners.", " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+	for _, c := range []struct {
+		archive                 bool
+		who, method, path, body string
+		want, sharing           string
+	}{
+		{false, "bob", "POST", "batch-update", give, "alice isn't in the space dev: a task of its list #plum is given to one of its members",
+			"alice isn't in the space (hidden): a task of its list (hidden) is given to one of its members"},
+		{false, "alice", "PUT", kept.ID, done, "You can read Fruit club" + reads, "You can read (hidden)" + reads},
+		{false, "bob", "POST", "lists", `{"name": "x", "for": "group:nosuch"}`, "You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it",
+			"You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it"},
+		{false, "bob", "POST", "lists", `{"name": "general", "for": "group:dev"}`,
+			"#general takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them",
+			"(hidden) takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"},
+		{true, "alice", "PUT", kept.ID, done, "Fruit club" + archived, "(hidden)" + archived},
+		{false, "bob", "PUT", kept.ID, done, "Fruit club" + archived, "(hidden)" + archived},
+		{false, "bob", "POST", "lists", `{"name": "x", "for": "group:secretlab"}`, "Fruit club" + archived, "(hidden)" + archived},
+	} {
+		if c.archive {
+			if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", true); err != nil {
+				t.Fatal(err)
+			}
 		}
-		mux.ServeHTTP(w, withUser(r, "bob"))
-		var got struct{ Error string }
-		if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
-			t.Errorf("sharing %v: %d %s, want %q", sharing, w.Code, w.Body, want)
+		for _, sharing := range []bool{true, false} {
+			r, w, want := httptest.NewRequest(c.method, "/api/tasks/"+c.path, strings.NewReader(c.body)), httptest.NewRecorder(), c.want
+			if sharing {
+				r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+				want = c.sharing
+			}
+			mux.ServeHTTP(w, withUser(r, c.who))
+			var got struct{ Error string }
+			if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
+				t.Errorf("%s, %s, sharing %v: %d %s, want %q", c.who, c.path, sharing, w.Code, w.Body, want)
+			}
 		}
 	}
 }

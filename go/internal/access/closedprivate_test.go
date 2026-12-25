@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -208,6 +209,10 @@ func TestAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
 	}
 	if !ac.CanSeeInHistory(AsUser("alice"), "~/alice/home/a.md") {
 		t.Error("alice's home's past went with it")
+	}
+	err := ac.MayPutAt(AsUser("alice"), taskmodel.PrivateSpaceOwner("alice", "journal"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Text() != "You have no private space called journal" || r.Unlisted().String() != "You have no private space called (hidden)" {
+		t.Errorf("a task put there: %v", err)
 	}
 	writeSpace(t, ac, "~alice/journal", "title = Quillwort\n")
 	if got := closedPrivateDoors(ac, AsUser("alice")); !slices.Equal(got, was) {
