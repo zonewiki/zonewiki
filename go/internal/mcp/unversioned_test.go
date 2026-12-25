@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -134,6 +136,39 @@ func TestAnUndoWhereGitIgnoresPromisesNoUndo(t *testing.T) {
 		got := unversionedCall(t, wk, "undo_changes", map[string]any{"versions": []string{string(log[0].Sha.ID) + "@main"}})
 		if strings.Contains(got, "can be undone") == ignored || strings.Contains(got, "git ignores main/drafts/kept.md") != ignored {
 			t.Errorf(".gitignore %q: %s", ignore, got)
+		}
+	}
+}
+
+// So is an upload an undo brings back, and what it writes in a task file.
+func TestAnUndoOfAnUploadOrATaskGitIgnoresSaysSo(t *testing.T) {
+	t.Parallel()
+	upload, open := layouttest.Uploads(layouttest.Main, "x.bin"), layouttest.Tasks(layouttest.Main, "lists", "chores", "tasks.json")
+	for file, change := range map[string]func(wk *wiki.Wiki){
+		upload: func(wk *wiki.Wiki) {
+			wikitest.LandTexts(t, wk, "alice", "Add", map[string]*string{upload: plaintest.TextPtr("bytes")})
+			wikitest.LandTexts(t, wk, "alice", "Delete", map[string]*string{upload: nil})
+		},
+		open: func(wk *wiki.Wiki) { // the list's one task closed, so its file of open ones is gone
+			unversionedCall(t, wk, "create_task_list", map[string]any{"name": "chores", "space": "main"})
+			unversionedCall(t, wk, "create_task", map[string]any{"title": "Sweep", "list": "main/chores"})
+			unversionedCall(t, wk, "update_task", map[string]any{"id": wk.Access.TaskFiles.Open(access.AsUser("alice"))[0].ID, "status": "done"})
+		},
+	} {
+		for ignore, ignored := range map[string]bool{"*.bin\ntasks.json\n": true, "": false} {
+			wk := unversionedWiki(t, "")
+			change(wk)
+			if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, file)); !os.IsNotExist(err) {
+				t.Fatalf("%s before the undo: %v, want none", file, err)
+			}
+			sha := storetest.HeadSHA(t, wk.Store, "main")
+			if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(ignore), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			got := unversionedCall(t, wk, "undo_changes", map[string]any{"versions": []string{sha + "@main"}})
+			if strings.Contains(got, "can be undone") == ignored || strings.Contains(got, "git ignores "+file+" (.gitignore)") != ignored {
+				t.Errorf("%s, .gitignore %q: %s", file, ignore, got)
+			}
 		}
 	}
 }

@@ -233,6 +233,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	if len(written) > 0 {
 		cn.ForgetUsage()
 	}
+	plan.Done.Written = cn.seenWritten(user, landed.D)
 	if cn.ChangedMeanwhile(err) {
 		return "", "", "", cn.undoChangedRefusal(plan, tw)
 	}
@@ -251,6 +252,12 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		return key, landed.Version, rest, nil
 	}
 	return key, landed.Version, "", err
+}
+
+// seenWritten: the files a landing wrote that user sees, from the wiki's
+// folder: what a door may name to them and ask git of (Shared.GitIgnored).
+func (cn *Content) seenWritten(user access.Asker, d storage.Landed) []string {
+	return slices.DeleteFunc(slices.Clone(d.Written), func(rel string) bool { return !cn.CanSeePath(user, rel) })
 }
 
 // undoRest: of an undo's sequence seq whose first part made the version

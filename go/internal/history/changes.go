@@ -751,9 +751,12 @@ const NoClientName = "An MCP client"
 // in several stores, its first part's. Rest: where its parts in other
 // stores weren't all made, what becomes of them (UndoRest); Left: the
 // pages, uploads and tasks of the parts left, which the lists before
-// leave out, by name ("the task" and its title for a task).
+// leave out, by name ("the task" and its title for a task). Written: the
+// files it wrote that its user sees, from the wiki's folder; none where a
+// commit is read back as an undo (Changes).
 type Undone struct {
 	Sha                                 storage.VersionAt
+	Written                             []string
 	Rest                                UndoRest
 	Left                                []string
 	Back, Gone                          []string
