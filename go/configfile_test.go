@@ -598,7 +598,7 @@ func TestUserLinks(t *testing.T) {
 		t.Errorf("mode %o", st.Mode().Perm())
 	}
 	// The name is taken while the invite is open.
-	if code, _, errs := run("password\npassword\n", "add", "dave"); code == 0 || !strings.Contains(errs, "open invite") {
+	if code, _, errs := run("password\npassword\n", "add", "dave"); code == 0 || !strings.Contains(errs, "revoke it on the Users tab of the Admin page") {
 		t.Errorf("add over an invite: %d %q", code, errs)
 	}
 	for _, c := range []struct {

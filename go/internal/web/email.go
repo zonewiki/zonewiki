@@ -447,9 +447,9 @@ func usersEmailDone(done, name string) string {
 	case "email-sent":
 		return "Sent " + name + " a link to confirm the address: no mail goes to it until they did."
 	case "email-unsent":
-		return name + "'s address is kept, but no link was sent: too many were sent lately. They send it again on their Mail settings."
+		return name + "'s address is kept, but no link was sent: too many were sent lately. They can send it again on the Notifications tab of their Settings."
 	case "email-failed":
-		return name + "'s address is kept, but Zonewiki couldn't send the link. They send it again on their Mail settings."
+		return name + "'s address is kept, but Zonewiki couldn't send the link. They can send it again on the Notifications tab of their Settings."
 	case "email-kept":
 		return name + "'s address is kept, not confirmed: this wiki sends no mail."
 	case "email-removed":

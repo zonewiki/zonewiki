@@ -868,7 +868,11 @@ Should the lists' change stop part way, an entry left naming the ended group cou
 
 **The admin page** (`/admin`, `go/internal/web/admin.go`) is the admins' way to manage the wiki in the browser, as `zonewiki user` is on the host.
 "Admin" in the user menu opens it (on a phone too), shown to admins only; for anyone else `/admin` and everything under it is a 404, as for a page that isn't there.
-It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), which `/admin` opens, and **Wiki** (`/admin/wiki`, `admin_wiki.html`), which has the wiki's timezone (The wiki's timezone, below).
+It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), which `/admin` opens, and **Wiki** (`/admin/wiki`, `admin_wiki.html`), which has what an admin sets of the wiki itself:
+
+- **Timezone**: the wiki's timezone (The wiki's timezone, below);
+- **Listed spaces**: whether owners may list a space (A listed space, below);
+- **Editor**: the editor a page opens in for whoever hasn't chosen one (Choosing the editor in `docs/spec/editor.md`).
 
 ### The Users tab
 

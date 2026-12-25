@@ -235,3 +235,13 @@ func TestMailChoicesNotWrittenSayNotSaved(t *testing.T) {
 		t.Errorf("unwritable: %d %q", w.Code, w.Body)
 	}
 }
+
+// Where an address's link wasn't sent, the admin reads where its user sends
+// it again, by the name that tab has on the screen.
+func TestUnsentLinkNamesTheNotificationsTab(t *testing.T) {
+	for _, done := range []string{"email-unsent", "email-failed"} {
+		if said := usersEmailDone(done, "bob"); !strings.HasSuffix(said, " They can send it again on the Notifications tab of their Settings.") {
+			t.Errorf("%s: %q", done, said)
+		}
+	}
+}

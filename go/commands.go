@@ -190,7 +190,7 @@ func inviteOpen(wk *wiki.Wiki, name string) error {
 			people.StateDirName, err, name)
 	}
 	if link := spaces.LinkFor(links, name); link != nil && link.Kind == "invite" {
-		return fmt.Errorf("%s has an open invite. Wait for it, or revoke it on the Users page.", name)
+		return fmt.Errorf("%s has an open invite. Wait for it, or revoke it on the Users tab of the Admin page.", name)
 	}
 	return nil
 }
