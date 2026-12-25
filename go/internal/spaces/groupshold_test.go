@@ -154,6 +154,7 @@ func TestARenamingHoldsWhereTheGroupGoesByTheNewName(t *testing.T) {
 	t.Parallel()
 	was := userSection("root", "role = admin\n") + userSection("ann", "groups = dev\n") + userSection("ben", "")
 	const owned, included = "[group dev]\nowners = ben\n", "[group all]\nincludes = dev\n"
+	of := "[group dev]\nincludes = web\n" + userSection("root", "role = admin\n") + userSection("ben", "groups = web\n")
 	rename := func(f *settingsfile.File) { RenameGroupInFile(f, SettingsOf(f.Text()), "dev", "build") }
 	other := func(f *settingsfile.File) { f.Set("root", "groups", "build") }
 	for name, c := range map[string]struct {
@@ -175,6 +176,8 @@ func TestARenamingHoldsWhereTheGroupGoesByTheNewName(t *testing.T) {
 			[]func(f *settingsfile.File){other}, false},
 		"included still, another of the new name": {included + userSection("root", "role = admin\n"),
 			[]func(f *settingsfile.File){other}, false},
+		"made of a group, renamed":                       {of, []func(f *settingsfile.File){rename}, true},
+		"made of a group still, another of the new name": {of, []func(f *settingsfile.File){other}, false},
 	} {
 		f := spacesMustParse(t, c.was)
 		for _, edit := range c.now {

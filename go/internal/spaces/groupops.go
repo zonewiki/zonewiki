@@ -102,8 +102,10 @@ func groupsHold(was, made, now *people.Settings) bool {
 
 // renamingHolds: the group old is called name in the settings now, was being
 // those before: there is a group of the new name, which there wasn't, and
-// nothing that named the old one does still without the new. That would be
-// a text from before the renaming, with another group of the new name in it.
+// nothing that named the old one does still without the new, nor has the
+// old one still an owner or an included group that the new one hasn't. That
+// would be a text from before the renaming, with another group of the new
+// name in it.
 // Nobody comes or leaves by a renaming, so whoever left right after is
 // nothing to look for.
 func renamingHolds(was, now *people.Settings, old, name string) bool {
@@ -120,9 +122,11 @@ func renamingHolds(was, now *people.Settings, old, name string) bool {
 			return false
 		}
 	}
-	for _, o := range was.Owners[old] {
-		if slices.Contains(now.Owners[old], o) && !slices.Contains(now.Owners[name], o) {
-			return false
+	for _, of := range [][2]map[string][]string{{was.Owners, now.Owners}, {was.Includes, now.Includes}} {
+		for _, n := range of[0][old] {
+			if slices.Contains(of[1][old], n) && !slices.Contains(of[1][name], n) {
+				return false
+			}
 		}
 	}
 	return slices.Contains(access.KnownGroups(now), name)

@@ -963,7 +963,7 @@ So these look at the settings in effect once more after their write, and say don
 | A mail address removed by an admin or by oneself (`setAddress`) | the user has neither the address there was nor the one that waited |
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
-| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not; renamed: there is a group of the new name, and nobody and nothing that had the old name has it still without the new |
+| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not; renamed: there is a group of the new name, and nobody and nothing that had the old name has it still without the new (its people, its owners, what it includes, what includes it) |
 | The Wiki tab: the timezone, the listed spaces, the editor (`setAdminWiki`) | the setting is as sent |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
