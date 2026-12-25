@@ -174,25 +174,26 @@ func (r *exportRun) catchUp(repo exportRepo) (moved bool, err error) {
 // moved on since is named in the space it was typed in. One look, no
 // further round: what is written after the copies was never to be in them.
 // untold: a line for each repository that can't tell, without this
-// computer's paths.
-func (r *exportRun) committedSince(data string) (files, untold []string) {
+// computer's paths. An error where a copy's own last commit can't be read
+// any more: then the archive would be broken, not only without something.
+func (r *exportRun) committedSince(data string) (files, untold []string, err error) {
 	for _, repo := range r.repos {
-		changed, err := r.changedAfterCopy(repo)
+		copied, err := lastCommit(r.stop, gitrepo.Repo{Dir: r.cloneDir(repo)})
+		if err != nil {
+			return nil, nil, fmt.Errorf("the copy of %s: %w", cmp.Or(repo.folder, repo.dir), err)
+		}
+		changed, err := r.changedAfterCopy(repo, copied)
 		if err != nil {
 			untold = append(untold, fmt.Sprintf("%s: %s", cmp.Or(repo.folder, "the wiki's folder"), withoutHostPaths(data, err.Error())))
 		}
 		files = append(files, changed...)
 	}
-	return files, untold
+	return files, untold, nil
 }
 
-// changedAfterCopy: the files the commits of repo that its copy hasn't
-// changed, sorted, each once (committedSince).
-func (r *exportRun) changedAfterCopy(repo exportRepo) (files []string, err error) {
-	copied, err := lastCommit(r.stop, gitrepo.Repo{Dir: r.cloneDir(repo)})
-	if err != nil {
-		return nil, err
-	}
+// changedAfterCopy: the files the commits of repo after copied, its copy's
+// last, changed, sorted, each once (committedSince).
+func (r *exportRun) changedAfterCopy(repo exportRepo, copied string) (files []string, err error) {
 	now, err := lastCommit(r.stop, gitrepo.Repo{Dir: repo.dir})
 	if err != nil || now == copied {
 		return nil, err

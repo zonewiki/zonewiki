@@ -46,7 +46,8 @@ The wiki's settings file:
 Moving a wiki:
   export > FILE            write the whole wiki, its history and its users,
                            to one file (exit code 3: written, but without
-                           what it names on stderr)
+                           what it names on stderr; 4: written, but something
+                           couldn't be read)
   import [OPTIONS] < FILE  make the wiki from such a file, in an empty wiki
                            folder (--users-only, --max-size SIZE)
 

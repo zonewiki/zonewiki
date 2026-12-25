@@ -158,6 +158,7 @@ Notes from another app, such as an Obsidian vault, come in as pages instead: see
 
    If the command stops with an error, `my-wiki.tar.gz` is not a whole export: do what the error says and export again.
    If it says that the file is written without something, it ends with exit code 3, not 0: the file is good, but look at what is missing before you delete the old wiki.
+   Exit code 4 says that the file is written, but Zonewiki couldn't read something: it isn't in the file, or what is missing may not all be named. Make it readable and export again.
    So a script may delete the old wiki after exit code 0 only.
    Other files that git ignores, such as an editor's backup or a picture you put beside a page by hand, are left out without a word, also with exit code 0.
 

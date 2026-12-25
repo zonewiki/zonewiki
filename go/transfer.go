@@ -52,17 +52,19 @@ const exportUsage = `Usage: zonewiki export [--output FILE] [--work FOLDER]
   It works while Zonewiki runs. The file is as private as the wiki: it holds every user's
   private pages and the hashes of their passwords.
   Exit code: 0 the file holds all of the wiki; 3 the file is written, but texts or files named
-  on stderr aren't in it (every one of them: NOT-IN-THIS-EXPORT.txt in the file); 1 the export
-  failed, or what isn't in the file couldn't all be told; 2 wrong options.
+  on stderr aren't in it (every one of them: NOT-IN-THIS-EXPORT.txt in the file); 4 the file is
+  written, but something couldn't be read, so it isn't in it or what isn't couldn't all be told;
+  1 the export failed: there is no file to use; 2 wrong options.
   Delete the wiki only after 0. What never moves isn't named and doesn't count: keys, open links,
   search's indexes, and files git ignores that are no page, markdown file, upload or task file.`
 
 // The exit codes of a zonewiki export that wrote its file, where the file
 // is without something: exportLeftOut where all of that is named,
-// exportUntold, a failure's, where it can't all be told or read.
+// exportUntold where it can't all be told or read, whatever else is named.
+// 1 is a failure's alone: no file, or none to use.
 const (
-	exportUntold  = 1
 	exportLeftOut = 3
+	exportUntold  = 4
 )
 
 const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--work FOLDER] FILE
@@ -624,8 +626,7 @@ func (r *exportRun) report() {
 		where = fmt.Sprintf("to %s (%s)", r.output, store.FormatSize(r.size))
 	}
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
-	// Last, as r.said may be stderr too: that line tells a file written from a
-	// failure, whose exit code is 1 as well.
+	// Last, as r.said may be stderr too: the line that says what the code means.
 	switch code := r.leftOutCode(); code {
 	case exportLeftOut:
 		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, without what is named above; %s in it names all of that (exit code %d).\n", wikiarchive.LeftOutName, code)
@@ -677,7 +678,10 @@ func leftOutNames(says string, names []string, more, todo string) leftOutKind {
 // this computer (withoutHostPaths), as the archive doesn't (cloneWiki). It
 // isn't cut: git's answer, held whole already, is as long.
 func (r *exportRun) addLeftOut(wk *wiki.Wiki) error {
-	r.leftOut = r.leftOutKinds(wk)
+	var err error
+	if r.leftOut, err = r.leftOutKinds(wk); err != nil {
+		return err
+	}
 	var list strings.Builder
 	for _, left := range r.usersOut { // stderr has it already, as the log
 		fmt.Fprintf(&list, "Zonewiki: %s\n", oneLine(withoutHostPaths(wk.Store.Cfg.Data, left)))
@@ -710,13 +714,17 @@ func withoutHostPaths(data, said string) string {
 }
 
 // leftOutKinds: what the archive is without, or an import of it will be:
-// none where that is nothing.
-func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
+// none where that is nothing. An error where the copy itself can't be read.
+func (r *exportRun) leftOutKinds(wk *wiki.Wiki) ([]leftOutKind, error) {
 	// In this order: a draft its user saves meanwhile is a change git is asked
 	// about after it, and that one committed meanwhile committedSince's.
 	kinds := draftKinds(wk)
 	kinds = append(kinds, notInGitKinds(wk)...)
-	kinds = append(kinds, r.committedSinceKinds(wk)...)
+	since, err := r.committedSinceKinds(wk)
+	if err != nil {
+		return nil, err
+	}
+	kinds = append(kinds, since...)
 	if n := len(r.tooBig); n > 0 {
 		kinds = append(kinds, leftOutKind{
 			short: fmt.Sprintf("%s %s too big to take along, and isn't in the export: copy it by hand.",
@@ -733,7 +741,7 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
 	for _, left := range r.behind {
 		plain("an import of", "leaves out "+left+".")
 	}
-	return kinds
+	return kinds, nil
 }
 
 // draftKinds: the texts users left in the editor that still wait for them
@@ -804,8 +812,11 @@ func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 
 // committedSinceKinds: the files committed since the copy was made
 // (committedSince), which the archive has as they were then, or not at all.
-func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
-	files, untold := r.committedSince(wk.Store.Cfg.Data)
+func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind, err error) {
+	files, untold, err := r.committedSince(wk.Store.Cfg.Data)
+	if err != nil {
+		return nil, err
+	}
 	if len(untold) > 0 {
 		kinds = append(kinds, leftOutNames("which files changed while the export was made can't all be told", untold, "", "Export again.").asUntold())
 	}
@@ -814,7 +825,7 @@ func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 			history.Counted(n, "file", "files")+" changed while the export was made, and those changes aren't in it", files, "",
 			"Export again to take them along, best when fewer people write in the wiki."))
 	}
-	return kinds
+	return kinds, nil
 }
 
 // writeArchiveFile writes the archive of dir as the new file at path, for

@@ -1653,10 +1653,11 @@ def test_export_and_import_pass_the_archive_through_stdout_and_stdin(sandbox, tm
         call = [l for l in _engine_calls(log, "compose") if " run " in l][-1]
         assert call.endswith("run --rm --no-deps -T zonewiki /app/zonewiki " + sent)
         assert r.stdout == ""   # nothing of run.sh's own in the archive
-    # The export's own exit code (3: written, but without something) comes through.
-    r = subprocess.run(["./run.sh", "export"], cwd=repo, env={**env, "FAKE_EXIT": "3"}, capture_output=True, text=True,
-                       stdin=subprocess.DEVNULL)
-    assert r.returncode == 3, r.stderr
+    # The export's own exit codes (3 and 4: written, but without something) come through.
+    for code in (3, 4):
+        r = subprocess.run(["./run.sh", "export"], cwd=repo, env={**env, "FAKE_EXIT": str(code)}, capture_output=True,
+                           text=True, stdin=subprocess.DEVNULL)
+        assert r.returncode == code, r.stderr
 
 
 def test_the_default_wiki_is_zonewiki_in_the_home_folder(sandbox, tmp_path):

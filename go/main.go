@@ -40,7 +40,8 @@ Commands:
   space COMMAND              the wiki's spaces: their member lists and titles (list, add, members, title)
   config COMMAND             the wiki's settings file .zone/config (check, set, unset)
   export [--output FILE]     write the whole wiki to one file, with its history and its users, to
-                             move it to another Zonewiki (exit code 3: written, but without what it names)
+                             move it to another Zonewiki (exit code 3: written, but without what it names;
+                             4: written, but something couldn't be read)
   import FILE                make the wiki from such a file, in an empty ZONE_DATA
   eval [--k N] [--new] FILE  measure search_wiki's retrieval against the questions in FILE
   health [ADDR]              whether a Zonewiki running here answers (the container's healthcheck)

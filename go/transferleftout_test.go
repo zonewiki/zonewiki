@@ -82,8 +82,9 @@ func TestExportListsWhatItLeftOut(t *testing.T) {
 
 // The exit code tells a script whether the wiki may go: 0 only where the
 // archive has all of it, 3 where it is written and names what it is without,
-// 1 where that can't all be told, or a file couldn't be read. The archive
-// is there each time, and stderr's last line says the code.
+// 4 where that can't all be told, or a file couldn't be read, whatever else
+// is left out. The archive is there each time, and stderr's last line says
+// the code.
 func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 	draft := `{"content":"mine","base":"","at":"` + time.Now().Format(time.RFC3339) + `"}`
 	ignore := map[string]map[string]string{"dev": {".gitignore": "/kept-out/\n*~\n"}}
@@ -99,11 +100,12 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 		"ignored, no page's name": {files: map[string]string{"dev/kept-out/_old/c.md": "# C\n"}, code: 3},
 		"a draft":                 {files: map[string]string{".zone/drafts/alice/dev/b.json": draft}, code: 3},
 		"a user's file too big":   {files: map[string]string{".zone/watch/alice.json": strings.Repeat(" ", wikiarchive.UserFileMax+1)}, code: 3},
-		"a folder ignored, shut":  {shut: "dev/kept-out/shut", code: 1},
-		"a folder git can't open": {files: map[string]string{"dev/c.md": "# C\n"}, shut: "dev/shut", code: 1},
-		"a draft unread":          {files: map[string]string{".zone/drafts/alice/dev/b.json": "cut o"}, code: 1},
-		"a folder of drafts shut": {shut: ".zone/drafts/alice", code: 1},
-		"a user's file unread":    {shut: ".zone/watch/alice.json", code: 1},
+		"a folder ignored, shut":  {shut: "dev/kept-out/shut", code: 4},
+		"a folder git can't open": {files: map[string]string{"dev/c.md": "# C\n"}, shut: "dev/shut", code: 4},
+		"a draft unread":          {files: map[string]string{".zone/drafts/alice/dev/b.json": "cut o"}, code: 4},
+		"a draft unread, and a file not committed": {files: map[string]string{".zone/drafts/alice/dev/b.json": "cut o", "dev/c.md": "# C\n"}, code: 4},
+		"a folder of drafts shut":                  {shut: ".zone/drafts/alice", code: 4},
+		"a user's file unread":                     {shut: ".zone/watch/alice.json", code: 4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data := transferSpacesWiki(t, ignore)
@@ -138,6 +140,61 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 			code = exportMain(wiki.NewWiki(), []string{"--output", "-"}, transferSpacesEnv(data), &out, &errs)
 			if code != c.code || out.Len() == 0 || !strings.HasSuffix(errs.String(), fmt.Sprintf("(exit code %d).\n", c.code)) {
 				t.Errorf("to stdout: exit code %d, %d bytes, stderr %q", code, out.Len(), errs.String())
+			}
+		})
+	}
+}
+
+// cutWriter: a stdout that takes no more after its first bytes, as a full
+// disk or a pipe closed at its other end.
+type cutWriter struct{ left int }
+
+func (w *cutWriter) Write(b []byte) (int, error) {
+	n := min(len(b), w.left)
+	w.left -= n
+	if n < len(b) {
+		return n, errors.New("no room")
+	}
+	return n, nil
+}
+
+// Without a whole archive the export failed, 1, though something couldn't be
+// read too: one cut off on its way to stdout, one that can't get its name,
+// and one whose copy of a repository can't be read any more, of which no
+// file is written. None says that the file is written.
+func TestExportWithoutAWholeArchiveIsAFailure(t *testing.T) {
+	const once = `case " $* " in *" status "*) if [ ! -e "$dir/asked" ]; then touch "$dir/asked"; %s; fi;; esac`
+	for name, c := range map[string]struct {
+		stdout bool
+		do     string // run once the copy is made, in the folder the file goes to
+		left   []string
+	}{
+		"cut off":                {stdout: true, do: ":"},
+		"a file came meanwhile":  {do: "echo mine > w.tar.gz", left: []string{"w.tar.gz"}},
+		"the copy can't be read": {do: "rm .zonewiki-export-*/wiki/dev/.git/HEAD"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, to := transferSpacesWiki(t, nil), t.TempDir()
+			transferSpacesWrite(t, data, map[string]string{".zone/drafts/alice/dev/b.json": "cut o"})
+			cutGit(t, fmt.Sprintf(once, "(cd '"+to+"' && "+c.do+") >&2 || exit 1"))
+			output, stdout := filepath.Join(to, "w.tar.gz"), &cutWriter{100}
+			if c.stdout {
+				output = "-"
+			}
+			var errs bytes.Buffer
+			if code := exportMain(wiki.NewWiki(), []string{"--output", output, "--work", to}, transferSpacesEnv(data), stdout, &errs); code != 1 {
+				t.Errorf("exit code %d", code)
+			}
+			if said := errs.String(); said == "" || strings.Contains(said, "The file is written") {
+				t.Errorf("stderr: %q", said)
+			}
+			entries, err := os.ReadDir(to)
+			var left []string
+			for _, e := range entries {
+				left = append(left, e.Name())
+			}
+			if err != nil || !slices.Equal(left, c.left) {
+				t.Errorf("left there: %q, %v", left, err)
 			}
 		})
 	}

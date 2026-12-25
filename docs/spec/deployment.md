@@ -1541,10 +1541,10 @@ The export's exit code says whether the archive has all of the wiki, so `zonewik
 | Exit | The archive | What to do |
 |------|-------------|------------|
 | 0 | written, nothing left out: it holds no list of what was left out | |
-| 1 | none, or not whole: the export failed | what the message says |
-| 1, and stderr ends with "The file is written, but what isn't in it couldn't all be read or told" | written, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read | make it readable and export again |
+| 1 | none, or not whole: the export failed, also where something couldn't be read too (`TestExportWithoutAWholeArchiveIsAFailure`) | what the message says |
 | 2 | none: the options are wrong | |
 | 3 | written, without what stderr and the list name (The list of what was left out, below) | commit or copy that, or let it go; then delete the old wiki |
+| 4 | written whole, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read; also where a 3 would hold too | make it readable and export again |
 | any other, such as 130 | none, or not whole: the command was stopped, or `./run.sh` couldn't run it | export again |
 
 ### What an export holds
@@ -1665,7 +1665,7 @@ The export says so apart, of the pages, uploads and task files among them (`2 fi
 So is an ignored markdown file whose name the wiki refuses as a page's (in a folder `_old`, `README.MD`): the wiki shows it nowhere, but it is a text (`ignoredTold` in `go/transfer.go`).
 Other ignored files the wiki shows nowhere, such as an editor's backup or an image in no `_assets/`, aren't told and don't count for the exit code.
 Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
-The exit code is 3 where any such file is named, 1 where they can't all be told (the table above), so a script that deletes the wiki after an export needs only that.
+The exit code is 3 where any such file is named, 4 where they can't all be told (the table above), so a script that deletes the wiki after an export needs only that.
 
 ### The list of what was left out
 
