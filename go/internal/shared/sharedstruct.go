@@ -67,7 +67,7 @@ type Shared struct {
 		By  map[string]*Watched
 		// unread: the users whose file was there and couldn't be read,
 		// which no write goes over (ChangeWatches), with when it was last
-		// tried.
+		// tried; "": the folder, which couldn't be listed (loadWatches).
 		unread map[string]time.Time
 		// follows: who follows which list, built from by when asked
 		// (ListFollowsLocked) and dropped when by changes.

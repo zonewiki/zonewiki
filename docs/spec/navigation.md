@@ -723,6 +723,7 @@ What an assistant reads for you is no look of yours.
 
 What you watch is yours, not the page's (`go/internal/shared/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`, and the editor you last switched to, Choosing the editor in `docs/spec/editor.md`), out of git, written owner-only, gone with the last watch.
 A file that can't be read is no watches and is never written over until it reads; an empty one (0 bytes, a write a crash of the host cut off: watch files aren't synced to disk) is none, and the next change writes it again.
+The folder of these files, where it can't be listed, is said in the log and tried again until it can be: nobody's watches are known meanwhile.
 
 ```json
 {"watch": {"roadmap": 1764061200, "projects/": 1764061260},

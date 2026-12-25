@@ -7,6 +7,7 @@
 package shared
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -143,15 +144,25 @@ func (sh *Shared) WatchPath(user string) string {
 // loadWatches reads every user's file, once for a wiki's folder
 // (watchStore locked). A file that can't be read is no watches until it
 // can (ChangeWatches reads it again), and is never written over
-// (watchStore.unread).
+// (watchStore.unread). A folder that can't be listed is unread as the file
+// of the user "", whom a move can't change either (movingWatchers), and is
+// tried again each time until it can be.
 func (sh *Shared) loadWatches() {
 	dir := sh.WatchDir()
-	if sh.WatchStore.By != nil && sh.WatchStore.dir == dir {
+	loaded := sh.WatchStore.By != nil && sh.WatchStore.dir == dir
+	if _, unlisted := sh.WatchStore.unread[""]; loaded && !unlisted {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	unlisted := err != nil && !errors.Is(err, os.ErrNotExist)
+	if loaded && unlisted {
 		return
 	}
 	sh.WatchStore.dir, sh.WatchStore.By, sh.WatchStore.follows = dir, map[string]*Watched{}, nil
 	sh.WatchStore.unread = map[string]time.Time{}
-	entries, _ := os.ReadDir(dir)
+	if unlisted {
+		sh.watchUnread("", err)
+	}
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
 		if e.IsDir() || !isJSON {
@@ -179,10 +190,11 @@ func ReadWatched(path string) (*Watched, error) {
 }
 
 // watchUnread: user's file was there and couldn't be read (err), which no
-// write goes over; logged once while it stays so (watchStore locked).
+// write goes over; logged once while it stays so (watchStore locked). ""
+// is the folder of all of them (loadWatches).
 func (sh *Shared) watchUnread(user string, err error) {
 	if _, was := sh.WatchStore.unread[user]; !was {
-		oplog.Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
+		oplog.Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", cmp.Or(user, "anyone"), err)
 	}
 	sh.WatchStore.unread[user] = sh.Now()
 }
