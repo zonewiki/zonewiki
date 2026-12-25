@@ -246,6 +246,7 @@ class Epoch:
             self.open = []
         self.cut: dict | None = None    # the move a kill stopped, until a start has answered
         self.gone: dict[str, tuple[set[str], bool]] = {}    # pages deleted here: what they held; whether answered
+        self.went: dict[str, tuple[set[str], bool]] = {}    # and those a move took to another space, by their old names
         self.stopped = False
         runs = 1 if self.many else self.rng.choice((1, 2, 2, 3, 4))
         for n in range(runs):
@@ -517,12 +518,15 @@ class Epoch:
         return True
 
     def restore(self, kill) -> bool:
-        gone = sorted(page for page in self.gone.keys() - set(self.pages()) if space_of(page) in self.spaces())
+        """Of a page deleted, or moved to another space: the old name offers it
+        too (navigation.md, Deleted Pages), and the page is then in both."""
+        its = {**self.went, **self.gone}
+        gone = sorted(page for page in its.keys() - set(self.pages()) if space_of(page) in self.spaces())
         if not gone:
             return False
         page = self.rng.choice(gone)
-        texts, sure = self.gone[page]
-        # A killed deletion may have no version to restore from.
+        texts, sure = its[page]
+        # A killed deletion or move may have no version to restore from.
         self.do("restore", VERSION, lambda: self.user.restore(page), self._holds(page, *texts, *(() if sure else (None,))), kill)
         return True
 
@@ -582,10 +586,13 @@ class Epoch:
 
     def _move(self, kind: str, kill, path: str, form: dict, pages: dict[str, str], to: str) -> bool:
         """pages: the files' names, old and new."""
-        move = moved(self.there, pages, to)
+        move, held = moved(self.there, pages, to), {old.removesuffix(".md"): self._text(old.removesuffix(".md")) for old in pages}
         if yes := self.ask_yes(kind, lambda: self.user.asked(path, form)):
             self.do(kind, VERSION, lambda: self.user.post(path, data={**form, "confirmed": yes}), {thing: {v} for thing, v in gives(move).items()},
                     kill, move=move)
+            for page, text in held.items():
+                self.gone.pop(page, None)
+                self.went[page] = {text}, kill is None
         return True
 
     def _elsewhere(self, space: str) -> str:
@@ -705,6 +712,7 @@ class Epoch:
         page = self._page()
         self.do("delete by hand", REMOVED, lambda: self.s.delete(f"{page}.md"), self._holds(page, None))
         self.gone.pop(page, None)
+        self.went.pop(page, None)
         return True
 
     def _to_commit(self) -> list[str]:

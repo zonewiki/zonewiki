@@ -601,3 +601,33 @@ def test_the_start_after_a_killed_move_is_held_to_it(tmp_path, monkeypatch, left
     said = plan.s.marks[-1].get("wrong", "")
     assert (wrong in said and bool(said)) if wrong else not said, said
     assert plan.cut is None
+
+
+@pytest.mark.parametrize("gives, wrong", [(TEXT, ""), ("# Page\n\nolder\n", "holds"), (None, "doesn't hold")])
+def test_a_page_that_moved_away_is_restored_from_its_old_name(tmp_path, monkeypatch, gives, wrong):
+    """The old name offers its Restore; the page is then in both spaces. A
+    server that offers none, or brings back another text, is found."""
+    lies = {("space", "main"): [MAIN], ("space", "dev"): [ALL], ("page", OLD): [TEXT]}
+    monkeypatch.setattr(ops, "look", lambda wiki: dict(lies))
+    monkeypatch.setattr(ops, "all_uncommitted", lambda wiki: [])
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.wiki, plan.there, plan.open, plan.gone, plan.went = tmp_path, dict(lies), [], {}, {}
+    plan.s = SimpleNamespace(marks=[], length=lambda: 1)
+
+    def moves(path, **how):
+        del lies["page", OLD]
+        lies["page", NEW] = [TEXT]
+
+    def restores(page):
+        assert page == "main/a"
+        if gives:
+            lies["page", OLD] = [gives]
+
+    plan.user = SimpleNamespace(asked=None, post=moves, restore=restores)
+    monkeypatch.setattr(plan, "ask_yes", lambda name, ask: "yes")
+    assert not plan.restore(None)       # nothing went yet
+    plan._move("move page", None, "/rename/main/a", {}, {OLD: NEW}, "dev")
+    assert plan.restore(None) and plan.s.marks[-1]["name"] == "restore"
+    said = plan.s.marks[-1].get("wrong", "")
+    assert (wrong in said and bool(said)) if wrong else not said, said
+    assert plan.there["page", NEW] == [TEXT]

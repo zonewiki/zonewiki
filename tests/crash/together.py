@@ -131,6 +131,11 @@ def run(e, acts: list[Act], kill: float | None) -> None:
         if ("page", f"{page}.md") not in there:     # what it held as it went may be any other writer's
             texts = {value for mark in marks for kind, name, value in mark["did"] if (kind, name) == ("page", f"{page}.md")} - {None}
             e.gone[page] = texts | set(e.there.get(("page", f"{page}.md"), [])), False
+    for page in {old.removesuffix(".md") for mark in marks if "move" in mark for old in mark["move"]["pages"]}:
+        if ("page", f"{page}.md") not in there:
+            e.gone.pop(page, None)
+            e.went[page] = ({value for mark in marks for kind, name, value in mark["did"] if (kind, name) == ("page", f"{page}.md")} - {None}
+                            | set(e.there.get(("page", f"{page}.md"), []))), False
     e.there, e.open = there, opened
 
 

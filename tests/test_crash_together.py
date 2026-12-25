@@ -406,7 +406,7 @@ def test_what_a_mark_says_it_committed_is_what_counts():
 def test_writers_begin_together_and_the_lost_answer_of_one_takes_no_other(monkeypatch):
     lies, there, ticks = dict(BASE), [], itertools.count(1)
     monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
-    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, opened=lambda name: ([], ""),
+    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, went={}, opened=lambda name: ([], ""),
                         refused=lambda r: False, s=SimpleNamespace(marks=[], length=lambda: next(ticks)))
 
     def asked(act, box, killed):
@@ -425,7 +425,7 @@ def test_writers_begin_together_and_the_lost_answer_of_one_takes_no_other(monkey
 def test_only_what_the_server_logs_meanwhile_says_that_a_save_is_written(monkeypatch, when, found):
     lies, log, both = dict(BASE), ["Zonewiki: é\n"], threading.Barrier(2)
     monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
-    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, opened=lambda name: ([P[1]], ""),
+    e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, went={}, opened=lambda name: ([P[1]], ""),
                         refused=lambda r: getattr(r, "status_code", 0) >= 400,
                         s=SimpleNamespace(marks=[], length=itertools.count(1).__next__, said=lambda since=0: "".join(log).encode()[since:].decode()))
     e.asked = lambda act, box, killed: box.update(got=act())
