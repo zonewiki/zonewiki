@@ -602,7 +602,7 @@ To whoever doesn't write in both it is refused as a move to a place that isn't t
   Also a folder holding something by a page's name that can't be read (a page's name on what is no file, a folder that can't be listed), which would be left behind, and a target the wiki couldn't say is free: the answer names neither, the log does.
 - Each page is judged by where it lands, as one page's move is (who sees and writes there, a move to fewer readers, a connection's limits), never the target folder's own name as a page's: `main/x` moved to `dev` puts `main/x/a` at `dev/a`, the space dev's, for its members.
 - A page that would land where the asker may not write refuses the whole move: in no space's folder, or in that of a space that isn't theirs (`main/private/` and `main/groups/` are main-space folders).
-- Other files in the folder (images, any file but a page) stay where they are, also with Move folder… on the folder view; subfolders left empty are removed. A page moved to another space takes copies of the uploads it shows along, as one page's move does (Private uploads in `docs/spec/users.md`).
+- Other files in the folder (images, any file but a page) stay where they are, also with Move folder… on the folder view; subfolders left empty are removed. A page moved to another space takes copies of the uploads it shows along, as one page's move does (What a move takes along in `docs/spec/spaces.md`).
 - The result lists the moves (the first 20), and counts the files whose links changed as for one page.
 
 #### `rename_task_tag`

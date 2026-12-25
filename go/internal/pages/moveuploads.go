@@ -1,5 +1,5 @@
 // What a page that moves to another space takes along of the uploads it
-// shows (docs/spec/users.md, Private uploads): copies of the files of the
+// shows (docs/spec/spaces.md, What a move takes along): copies of the files of the
 // space it leaves, worked out first without holding any file's bytes
 // (planUploads), landed with the move as writes streamed from their
 // files (shared.FileBody, MoveWithLinks); the moved page's links at the

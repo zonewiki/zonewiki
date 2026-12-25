@@ -145,7 +145,7 @@ It is the same move, asked once for all the pages with who will see them; it is 
 | Its home, still as Zonewiki wrote it | stays, as it says that you alone see the space (`untouchedPrivateHome`: its text, whatever title it was written with); a space that holds nothing else moves nothing: "Nothing was moved: Journal holds no page but its home" |
 | Its home, changed by you | goes, to `<folder>/index`; the next visit of the space makes a new one. Where the target has a home, as a space's top mostly has, the move is refused naming it: choose a folder |
 | A guide | goes where you may write a guide, else the whole move is refused |
-| Uploads its pages show | copied along, as in every move between spaces |
+| Uploads its pages show | copied along, unless the space they go to is another private one of yours (What a move takes along, below) |
 | Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
 
 One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
@@ -562,7 +562,7 @@ the question says what goes and what stays, and asks for the space's name to be 
 No command and no assistant's tool deletes a space: it needs the running server's locks, and a person's yes.
 
 "Delete The garden for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it. Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too."
-The last sentence holds on both stores, as a move between spaces takes the text and not its past, and copies the files a page shows (`TestWhatWasMovedInKeepsItsPastWhereItCameFromOnEveryStore`); it names no space.
+The last sentence holds on both stores, as a move between spaces takes the text and not its past, and leaves the files a page shows where they were (What a move takes along, below; `TestWhatWasMovedInKeepsItsPastWhereItCameFromOnEveryStore`); it names no space.
 The question adds, where it is so (`deleteAsk`, `TestTheQuestionBeforeADeletionOnEveryStore`):
 
 | Case | The question also says |
@@ -639,12 +639,46 @@ Only the spaces the links follow into are read (`PartPages`): one of them that c
 
 ### What a move takes along
 
-A page that moves takes copies of the uploads it shows along, of those kept in the space it leaves only: the files stay there for the other pages that show them, and a file of any other space is not copied.
-A folder's move moves its pages alone: the uploads they show are copied so, and any other file in the folder stays where it was.
-Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/pages/moveuploads.go`).
+**A page that moves to another space takes copies of the uploads it shows along**: each upload of the space it leaves that it links is copied to the uploads of the space it enters, and the page points at the copy.
+The files themselves stay in the space it left, for the other pages that show them.
+A file goes only where the page goes: into a group's `_assets/` with a page moved to the group, into a private space's with one taken there, never into the main space's for either.
+A link to an upload of any other space stays as it is, and nothing of that space is copied.
+A name taken by a different file there gets `-2`, `-3` …; a file there already with the same bytes is the copy.
+The copy is a new file of the space it entered: its history starts with the move, and the file it was copied from keeps its past in the space it left.
+
+**Your private spaces count as one for it**, the personal space among them, as nobody else sees the files either way (`takesUploads`, `uploadLinks` in `go/internal/pages/moveuploads.go`):
+
+- A page moved between two of them copies nothing, and its links show what they showed.
+- A page that leaves them for a space of other people takes along the uploads it shows of any of them: a page of your `journal` that shows a file of the personal space takes that file too.
+
+A folder's move moves its pages alone: the uploads they show are copied so, each once for the whole move, and any other file in the folder stays where it was.
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
-**A moved page's relative links to uploads name the same file after the move** (`_assets/a.png` at a space's top, `../_assets/a.png` one folder down; Relative links to uploads in `docs/spec/rendering.md`).
+#### Which links to uploads count
+
+A link counts in every form the wiki serves as a link to an upload (`uploadRefs`), outside code:
+
+| | Forms |
+|-|-------|
+| The address | `/spaces/~<you>/_assets/<file>`, a private space's `/spaces/~<you>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`, `/uploads/<space>/<file>`, or relative from the page, `_assets/<file>` (next section) |
+| Where it stands | a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out |
+| Kept as written around it | a `?query` or `#fragment` after the name; the wiki's own address before it (`base-url`) |
+
+It counts where the text has it, in an HTML comment too, as a link written out does: the file is taken along, as the text names it to the new readers anyway.
+A link to another site's `/_assets/` (another host, or a path that only ends in one: after `=`, `#`) is no upload.
+
+An address is read whole, spaces and all, or not at all: a quoted attribute's value to its closing quote, one in angle brackets to its `>`.
+A bare `[Deck](/uploads/dev/My Deck.pdf)`, which the page shows no link for, a `<` with a space after it and one never closed name nothing,
+so nothing is copied and the text stays as written, never the file `My` its first word names.
+A reference definition whose title isn't closed on its line (`[d]: /uploads/dev/Report (1).pdf`) is none either, as on the page.
+An address written out in a sentence names the longest file there is (`see /uploads/dev/My Deck.pdf` the file `My Deck.pdf`, `Bob's.pdf` past its quote);
+where no longer name is a file's, its first word is the name, up to a space, a quote or a bracket, without the punctuation after it where only that is a file's (`a.png` in `/uploads/dev/a.png, and`).
+With the wiki's own address before it (`base-url`) it ends where the page's link does, without the sentence's full stop after it, unless a longer file is there.
+A markdown address written with escapes or character references (`a\_b.png`, `A&amp;B.png`) isn't taken along: the file stays, the text as written.
+
+#### A moved page's relative links to uploads
+
+**They name the same file after the move** (`_assets/a.png` at a space's top, `../_assets/a.png` one folder down; Relative links to uploads in `docs/spec/rendering.md`).
 Each is read with the page's old path and written for its new one, in every form the page view resolves: a link, an image, a reference's definition, and raw HTML's `src`, `href`, `poster` and `srcset` (`TakenText` in `go/internal/pages/moveuploads.go`, `movedUploadHref` in `go/internal/pages/movedhrefs.go`).
 
 | The move | A relative link to a file of the space it leaves becomes |
@@ -654,10 +688,25 @@ Each is read with the page's old path and written for its new one, in every form
 | between your private spaces, or to a file that isn't there where every reader of the new place sees the space it leaves | the file's address where it stays (`/uploads/~alice/a.png`), never a file of the same name in the new space |
 | to a file that isn't there, elsewhere (into no one's place too) | the link as written: the address would name the space it leaves to readers who may not know it |
 
-A link counts where the text has it, in an HTML comment too, as a link written out does (`uploadRefs`): the file is taken along, as the text names it to the new readers anyway.
 A link that resolves to no upload of the page's space stays as written: one that climbs above the space, one into another folder's `_assets/`, one written with a backslash escape or a character reference (the page view doesn't resolve those either).
 A page's rewritten text lands in the same landing as its rename, a folder's pages each with its own, so a move stopped part way leaves no page with links written for where it isn't.
 A move's re-pointing of links to pages (`RebaseLinks`) leaves links into an `_assets/` folder as they are.
+
+#### A move whose files can't go along
+
+**It is refused before anything is written**, for every door: a rename, Move to space…, Move to wiki, a folder's move (`uploadsRefused`, asked by the move's checks before their question and again by the move's write).
+Only a page that has a file to take along is refused so: for something in the way where a copy goes (something that is no folder where the uploads' folder is, something that is no file under the file's name, a link on the way), or for a file that can't be read.
+The refusal names it: "“plans” can't take the files it shows along: dev/_assets is in the way there. Nothing was moved".
+Whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
+
+The copies are written with the move, in its one landing and commit (`MoveWithLinks`), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
+They ask for room as any file added does (`CheckRoom`: a full wiki refuses the move); one there already with the same bytes asks none.
+A copy's name must still be free when the landing is placed, and a file there already with the same bytes must still be as the move found it:
+a file uploaded under that name since the move worked it out refuses the move, nothing written, as the page would show that file in place of its own.
+
+A copy that can't be read or written (its file unreadable, a full disk), or a move stopped after the plan (what is done first failing, a moved page that can't be written where it goes), leaves nothing:
+the landing is taken back whole, the page where it was, as it was, no copy and no folder made for one left, and what was there before stays.
+The mover is told the move couldn't be written, naming where its first page would go, or no page where the move named none (the cause in the log).
 
 ### Move to space… between spaces
 

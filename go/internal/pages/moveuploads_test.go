@@ -1,7 +1,7 @@
 package pages
 
 // What a page that moves to another space takes along of the uploads it
-// shows (docs/spec/users.md, Private uploads): copies of the files of the
+// shows (docs/spec/spaces.md, What a move takes along): copies of the files of the
 // space it leaves, each once, under names free in the space it enters,
 // streamed, served only once the move is made; and the temp files a start
 // takes away (SweepAtStart): only those git doesn't track.
