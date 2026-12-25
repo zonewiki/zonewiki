@@ -173,6 +173,11 @@ type Store struct {
 	// known to hold what it put but for what was taken out on purpose. Set by
 	// access, which reads tasks; nil: nothing is noted.
 	SettleCopies func(o OpenSequence, told bool) map[string]bool
+	// HoldsTask: whether a task file of the spaces the files rels are of holds
+	// the task id now; told false where that can't be read
+	// (taskfiles.Store.HoldsTask). Asked at a start alone (settledInPlace). Set
+	// by access; nil: no task is found.
+	HoldsTask func(rels []string, id string) (there, told bool)
 	// Routed: a test's look at every rel told its store (layoutOf: each
 	// read, stat, path or file of a page or file by its name), before the
 	// store is asked; set before the test reads. nil, as in Zonewiki

@@ -145,6 +145,7 @@ func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(m
 	ac.AuthCodes.ByHash = map[string]AuthCode{}
 	ac.TaskFiles = ac.newTaskStore(catchUp, carry)
 	st.SettleCopies = ac.settleCopies
+	st.HoldsTask = ac.TaskFiles.HoldsTask
 	return ac
 }
 

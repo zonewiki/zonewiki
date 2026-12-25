@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
@@ -100,8 +101,10 @@ func (st *Store) stillLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 // (partEnds: not taken away) isn't there now, whatever the others hold, of
 // moved tasks one not meant to go (unmeant), each such part marked where a
 // task file is (loseCopy), and among gone unless its history couldn't be
-// asked why; "" where all are or i is none of these. The error: what can't be
-// read or asked, beside it.
+// asked why; "" where all are or i is none of these. A history that lost the
+// move doesn't count where part i is in place and the tasks it names are in the
+// new space now (settledInPlace). The error: what can't be read or asked, that
+// too, beside it.
 func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, i int) (why string, gone []int, untold error) {
 	tasks := in.f.Kind == SequenceTasks
 	if !tasks && !slices.ContainsFunc(files[i:], partFile.loses) {
@@ -113,6 +116,10 @@ func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, 
 		if tasks {
 			now, asked = unmeant(ctx, pages, in.f.Parts[n], now)
 			err = errors.Join(err, asked)
+		}
+		if now.lost {
+			settled, serr := st.settledInPlace(ctx, pages, files[:i], files[i])
+			now.lost, err = !settled && serr == nil, errors.Join(err, serr)
 		}
 		switch {
 		case len(now.gone) > 0 && why == "":
@@ -131,6 +138,37 @@ func (st *Store) goneGain(ctx context.Context, pages Pages, in *sequenceIntent, 
 		}
 	}
 	return why, gone, untold
+}
+
+// settledInPlace: whether f, a part of moved tasks, follows the parts before
+// it though the history of one's store lost the move (a power cut took the
+// commit, and the file was saved over since): all of f is in place, so nothing
+// is left to take away, and the spaces of before hold each task f names now
+// (HoldsTask), not as an earlier start found it: the file may be an older copy
+// by now. An error, never true, where f's files can't be read or whether a task
+// is there can't be told.
+func (st *Store) settledInPlace(ctx context.Context, pages Pages, before []partFile, f partFile) (bool, error) {
+	mark := history.TaskMarkOfMessage(f.Message)
+	if len(mark.Tasks) == 0 || mark.MoreTasks > 0 || st.HoldsTask == nil {
+		return false, nil
+	}
+	if j, err := judgePart(ctx, pages, f); err != nil || j.placed < j.of {
+		return false, err
+	}
+	var put []string
+	for _, b := range before {
+		_, rels := partEnds(b)
+		put = append(put, rels...)
+	}
+	for _, id := range mark.Tasks {
+		switch there, told := st.HoldsTask(put, id); {
+		case !there && !told:
+			return false, fmt.Errorf("whether the task %s is in the space it moved to can't be told: a task file there can't be read", id)
+		case !there:
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // gainFiles: the files a part in place put, as they are now: those not

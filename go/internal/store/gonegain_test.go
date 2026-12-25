@@ -394,3 +394,69 @@ func TestFinishMovedTaskLeftIsClearedOnlyBesideItsNewCopy(t *testing.T) {
 		})
 	}
 }
+
+// A task's move whose old file is rewritten already, uncommitted, the new
+// space's history without the move's commit and its file saved over since:
+// nothing is left to take away, so the move is finished, but only where the
+// new space holds every task that part names now. Where that can't be told the
+// part waits; else it is left, as where the old file isn't rewritten yet, or
+// the new one is gone.
+func TestFinishMovedTaskInPlaceWhoseHistoryIsLost(t *testing.T) {
+	const one, two = "585172ce-c8e5-429e-913b-2520df3c9b13", "687b65e3-daee-4af9-9d0e-55ee3c51d7d0"
+	holds := func(ids ...string) func([]string, string) (bool, bool) {
+		return func(rels []string, id string) (bool, bool) {
+			return slices.Equal(rels, []string{"dev/moved.md"}) && slices.Contains(ids, id), true
+		}
+	}
+	untold := func(_ []string, id string) (bool, bool) { return id == one, id == one }
+	for name, c := range map[string]struct {
+		holds    func(rels []string, id string) (there, told bool)
+		trailers string
+		old, now string // main's file and dev's as the start finds them; "": gone
+		state    string // main's part after it; "": the move is finished
+	}{
+		"found":                {holds(one), "Task: " + one, "# rest\n", "# later\n", ""},
+		"both found":           {holds(one, two), "Task: " + one + "\nTask: " + two, "# rest\n", "# later\n", ""},
+		"one not found":        {holds(one), "Task: " + one + "\nTask: " + two, "# rest\n", "# later\n", partLeft},
+		"one can't be told":    {untold, "Task: " + one + "\nTask: " + two, "# rest\n", "# later\n", partPending},
+		"more than it names":   {holds(one), "Task: " + one + "\nMore-Tasks: 2", "# rest\n", "# later\n", partLeft},
+		"none named":           {holds(one), "", "# rest\n", "# later\n", partLeft},
+		"nobody to ask":        {nil, "Task: " + one, "# rest\n", "# later\n", partLeft},
+		"not rewritten yet":    {holds(one), "Task: " + one, "# main\n", "# later\n", partLeft},
+		"the new file is gone": {holds(one), "Task: " + one, "# rest\n", "", partLeft},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+			st.HoldsTask = c.holds
+			dir := sequenceIntentDirs(t, st)[0]
+			_, files, err := readSequence(st.Cfg.Data, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[1].Message += "\n\n" + c.trailers
+			if err := writeJSONDurable(filepath.Join(dir, "part-2.json"), files[1]); err != nil {
+				t.Fatal(err)
+			}
+			goneGainGit(t, dev, "reset", "-q", "--hard", "HEAD~1")
+			if c.now != "" {
+				finishFirstPut(t, dev, "dev/moved.md", c.now)
+			}
+			finishFirstPut(t, main, goneGainOld, c.old)
+			at := main.RunGit("rev-parse", "HEAD").Stdout
+			finishStart(t, st)
+			if got := sequenceFile(main, goneGainOld); got != c.old {
+				t.Errorf("main's file %q, want %q as it was", got, c.old)
+			}
+			if c.state == "" {
+				if dirs, status := sequenceIntentDirs(t, st), main.RunGit("status", "--porcelain").Stdout; len(dirs) != 0 || string(status) != "" {
+					t.Errorf("intents %v, main's status %q; want the move finished and committed", dirs, status)
+				}
+				return
+			}
+			if _, f := sequenceIntentOf(t, st); f.Parts[1].State != c.state || string(main.RunGit("rev-parse", "HEAD").Stdout) != string(at) {
+				t.Errorf("parts %+v, main from %s; want its part %s, nothing committed", f.Parts, at, c.state)
+			}
+		})
+	}
+}

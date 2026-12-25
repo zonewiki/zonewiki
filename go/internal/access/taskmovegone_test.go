@@ -1,6 +1,7 @@
 package access
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -285,6 +286,60 @@ func TestTaskMoveGoneAfterItsPartWasLeft(t *testing.T) {
 			}
 			if n := len(taskMove4g1Intents(t, ac)); n != records {
 				t.Errorf("%d records, want %d", n, records)
+			}
+		})
+	}
+}
+
+// A task's move whose old file is rewritten already, uncommitted, kept open by
+// one start that couldn't ask the old space's history, the new space's history
+// then without the move: the next start closes it only where the new file holds
+// the task then, whatever the start before found there. Else the record, which
+// has the task's text, stays.
+func TestTaskMoveGoneInPlaceClosesOnlyWhereTheTaskIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		text  string // the new file as the second start finds it
+		state string // main's part after it; "": the move is closed
+	}{
+		"there, edited": {`[{"id":"m1","title":"Moves, edited"}]` + "\n", ""},
+		"an older copy": {`[{"id":"d1","title":"Dev's"}]` + "\n", "left"},
+		"empty":         {"", "pending"},
+		"no task list":  {"not a task list", "pending"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ac := taskMove4g1Access(t)
+			taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
+			record := filepath.Join(ac.StatePath("sequences"), taskMove4g1Intents(t, ac)[0].Name())
+			b, err := os.ReadFile(filepath.Join(record, "part-2.json"))
+			mustDo(t, err)
+			var part struct{ Writes []struct{ Rel, Text string } }
+			mustDo(t, json.Unmarshal(b, &part))
+			for _, w := range part.Writes {
+				mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, filepath.FromSlash(w.Rel)), []byte(w.Text), 0o644))
+			}
+			branch := filepath.Join(ac.Cfg.Data, "main", ".git", filepath.FromSlash(taskMove4g1Git(t, ac, "main", "symbolic-ref", "HEAD")))
+			was, err := os.ReadFile(branch)
+			mustDo(t, err)
+			mustDo(t, os.WriteFile(branch, []byte(strings.Repeat("ab", 20)+"\n"), 0o644)) // a commit that isn't there
+			taskMove4g3Start(t, ac)
+			b, err = os.ReadFile(filepath.Join(record, "intent.json"))
+			if err != nil || !strings.Contains(string(b), `"copies"`) {
+				t.Fatalf("the first start: %v, the record %s; want it open, the new copy noted", err, b)
+			}
+			mustDo(t, os.WriteFile(branch, was, 0o644))
+			taskMove4g1Git(t, ac, "dev", "reset", "-q", "--hard", "HEAD~1")
+			path := filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")
+			mustDo(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			mustDo(t, os.WriteFile(path, []byte(c.text), 0o644))
+			taskMove4g3Start(t, ac)
+			open, err := ac.OpenSequences()
+			mustDo(t, err)
+			state := ""
+			if len(open) > 0 {
+				state = open[0].Parts[1].State
+			}
+			if state != c.state {
+				t.Errorf("main's part %q, want %q; open %+v", state, c.state, open)
 			}
 		})
 	}
