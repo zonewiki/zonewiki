@@ -102,20 +102,22 @@ func TestAGitWikiWhoseStoresCantBeToldIsNotWhole(t *testing.T) {
 // never the parts that could be.
 func TestThePartsTheSettingsNameAreAllOrAnError(t *testing.T) {
 	t.Parallel()
-	parts := func(dir string) ([]string, error) {
-		s := &people.Settings{Users: map[string]*people.User{"bob": {Name: "bob"}}}
+	users := map[string]*people.User{"bob": {Name: "bob"}}
+	parts := func(dir string, users map[string]*people.User) ([]string, error) {
+		s := &people.Settings{Users: users}
 		return settingsParts(s.WithSpaceBook(people.LoadSpaceBook(dir, nil)))
 	}
 	dir := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(dir, "garden"), []byte("members = bob:owns\n"), 0o600))
-	if got, err := parts(dir); err != nil || !slices.Equal(got, []string{"garden", "main", "~/bob/home"}) {
+	if got, err := parts(dir, users); err != nil || !slices.Equal(got, []string{"garden", "main", "~/bob/home"}) {
 		t.Errorf("all read: %q, %v", got, err)
 	}
-	if got, err := parts(filepath.Join(dir, "garden")); err == nil {
+	// No users: bob's private spaces, unlisted too, would hide a missing refusal.
+	if got, err := parts(filepath.Join(dir, "garden"), nil); err == nil {
 		t.Errorf("the spaces' files not listed: %q, no error", got)
 	}
 	mustDo(t, os.Symlink(filepath.Join(dir, "away"), filepath.Join(dir, "~bob")))
-	if got, err := parts(dir); err == nil {
+	if got, err := parts(dir, users); err == nil {
 		t.Errorf("bob's private spaces not listed: %q, no error", got)
 	}
 }
