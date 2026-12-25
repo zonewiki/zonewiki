@@ -260,6 +260,11 @@ var placeCuts = func() []handCut {
 		{"an older file, no line", func(h *mendHist) (string, string) { return h.placeOlderNoLine() }},
 		{"an older file, the log's end lost", func(h *mendHist) (string, string) { return h.placeOlderCut(3) }},
 		{"an older file, the log's end lost before it", func(h *mendHist) (string, string) { return h.placeOlderCut(4) }},
+		{"an older file, the person's line cut behind its ids", func(h *mendHist) (string, string) {
+			back, lost := h.placeOlderCut(2)
+			h.lineCut(90)
+			return back, lost
+		}},
 		placeThen("13, but for the line's end", lose, func(h *mendHist) { h.lineCut(-1) }),
 		placeThen("13, torn, no note", lose, func(h *mendHist) { h.lineCut(-1); h.noNote(); h.tear(h.now) }),
 		placeThen("13, in its words", lose, func(h *mendHist) { h.lineCut(-6) }),

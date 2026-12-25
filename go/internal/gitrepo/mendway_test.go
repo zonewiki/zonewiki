@@ -538,6 +538,10 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.placeOlderCut(4)
 			h.headAt(h.now)
 		},
+		"an older file, the log's end lost before it, HEAD written before the saves on it": func(h *mendHist) {
+			h.placeOlderCut(4)
+			h.headAt(h.landings[len(h.landings)-3].At)
+		},
 		"an older file, two, the first one's line lost": func(h *mendHist) {
 			_, lost := h.placeOlder(func() { h.typed("a"); h.typed("b") })
 			h.withoutLineTo(strings.Fields(lost)[4])
@@ -613,6 +617,17 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.save(9)
 			h.empty(first, own)
 			h.oldFile(first)
+		},
+		"an older file, at a lost save, no line of a person's, the saves on it far apart": func(h *mendHist) {
+			h.save(7)
+			first := h.last().Made
+			own := h.typed("a")
+			h.save(8)
+			h.now += lostSpan
+			h.save(9)
+			h.empty(first, own)
+			h.oldFile(first)
+			h.logCut(3)
 		},
 		"an older file, at a person's without its tree, the saves on the next far apart": func(h *mendHist) {
 			own := h.typed("a")
