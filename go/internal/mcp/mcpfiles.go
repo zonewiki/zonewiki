@@ -64,22 +64,13 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if name = pagefiles.UploadName(name); name == "" {
 		return "", ToolErr("filename must be a file's name, e.g. 'report.pdf'")
 	}
-	text, err := strArg(args, "text", false)
+	data, given, err := tl.uploadGiven(args)
 	if err != nil {
 		return "", err
 	}
-	encoded, err := strArg(args, "content_base64", false)
+	mark, err := mcpMark(args)
 	if err != nil {
 		return "", err
-	}
-	if args.Has("text") && args.Has("content_base64") {
-		return "", ToolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
-	}
-	var data []byte
-	if args.Has("text") || args.Has("content_base64") {
-		if data, err = tl.uploadData(args.Has("content_base64"), text, encoded); err != nil {
-			return "", err
-		}
 	}
 	page, err := strArg(args, "page", false)
 	if err != nil {
@@ -98,7 +89,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	} else if !ours {
 		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
 	}
-	if !args.Has("text") && !args.Has("content_base64") {
+	if !given {
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload: none for a place user
 		// doesn't write in, which the upload would refuse.
@@ -113,7 +104,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner, user) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ").", nil
 	}
-	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mcpMark(args))
+	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mark)
 	if err != nil {
 		return "", uploadToolErr(err)
 	}
@@ -129,6 +120,28 @@ func uploadToolErr(err error) error {
 		return ToolErr(noTaskWithID)
 	}
 	return err
+}
+
+// uploadGiven: the file's bytes as upload_file's text or content_base64 has
+// them (uploadData); given false where the call has neither.
+func (tl *Tools) uploadGiven(args jsonobj.Obj) (data []byte, given bool, err error) {
+	text, err := strArg(args, "text", false)
+	if err != nil {
+		return nil, false, err
+	}
+	encoded, err := strArg(args, "content_base64", false)
+	if err != nil {
+		return nil, false, err
+	}
+	isText, isBase64 := args.Has("text"), args.Has("content_base64")
+	switch {
+	case isText && isBase64:
+		return nil, false, ToolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
+	case !isText && !isBase64:
+		return nil, false, nil
+	}
+	data, err = tl.uploadData(isBase64, text, encoded)
+	return data, true, err
 }
 
 // uploadData: the bytes upload_file was given, as text or as base64;

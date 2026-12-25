@@ -812,11 +812,12 @@ const ViaArg = "\x00via"
 
 // mcpMark: what ends the message of a commit a tool makes: " (MCP)", and
 // the trailers naming its connection (or the token) and, when the call
-// says, where its text is from (source).
-func mcpMark(args jsonobj.Obj) string {
+// says, where its text is from (source); an error where that is no string,
+// which the commit would lack without a word.
+func mcpMark(args jsonobj.Obj) (string, error) {
 	via, _ := jsonobj.As[string](args[ViaArg])
-	source, _ := jsonobj.As[string](args["source"])
-	return " " + history.AssistantMark + history.CommitTrailers(via, source)
+	source, err := strArg(args, "source", false)
+	return " " + history.AssistantMark + history.CommitTrailers(via, source), err
 }
 
 func msgSuffix(args jsonobj.Obj) (string, error) {
@@ -824,10 +825,14 @@ func msgSuffix(args jsonobj.Obj) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
-		return ": " + s + mcpMark(args), nil
+	mark, err := mcpMark(args)
+	if err != nil {
+		return "", err
 	}
-	return mcpMark(args), nil
+	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
+		return ": " + s + mark, nil
+	}
+	return mark, nil
 }
 
 func commitMsg(action string, args jsonobj.Obj) (string, error) {

@@ -45,18 +45,31 @@ func (tl *Tools) pageToWrite(raw string, user asker.Asker, overwrite bool) (stri
 	return existing, err
 }
 
+// writePageArgs: how write_page is to write (note, overwrite, base_hash),
+// one of another type refused: a base_hash dropped would replace the page
+// without the merge it asks for.
+func writePageArgs(args jsonobj.Obj) (quicknote, overwrite bool, baseHash string, err error) {
+	if quicknote, err = boolArg(args, "note"); err != nil {
+		return false, false, "", err
+	}
+	if overwrite, err = boolArg(args, "overwrite"); err != nil {
+		return false, false, "", err
+	}
+	baseHash, err = strArg(args, "base_hash", false)
+	return quicknote, overwrite, baseHash, err
+}
+
 func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
 		return "", err
 	}
-	quicknote, err := boolArg(args, "note")
+	quicknote, overwrite, baseHash, err := writePageArgs(args)
 	if err != nil {
 		return "", err
 	} else if quicknote {
-		return tl.writeQuicknote(ph, args, content, base, user)
+		return tl.writeQuicknote(ph, args, content, overwrite, base, user)
 	}
-	overwrite := jsonobj.True(args["overwrite"])
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
 		return "", err
@@ -89,7 +102,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		var kept bool
 		old, content, kept, err = tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, func(old string) (string, error) {
 			merged = "" // made again of a page changed meanwhile (ChangePageOp)
-			if baseHash, _ := jsonobj.As[string](args["base_hash"]); baseHash != "" && baseHash != mdtext.ContentHash(old) {
+			if baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
 				return tl.mergeWrite(slug, path, old, content, baseHash, user)
 			}
@@ -148,8 +161,8 @@ func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user 
 
 // writeQuicknote: write_page with quicknote, a new note, named by slug
 // (any words; Zonewiki puts the time in front) or else by the content's title.
-func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content, base string, user asker.Asker) (string, error) {
-	if jsonobj.True(args["overwrite"]) {
+func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content string, overwrite bool, base string, user asker.Asker) (string, error) {
+	if overwrite {
 		return "", ToolErr("A note is always a new one: overwrite doesn't apply. " +
 			"Change an existing note with edit_page.")
 	}
@@ -309,6 +322,10 @@ func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, in
 	if err != nil {
 		return "", 0, err
 	}
+	all, err := boolArg(edit, "replace_all")
+	if err != nil {
+		return "", 0, err
+	}
 	if old == repl {
 		return "", 0, ToolErr(which + "old_string and new_string are the same: nothing to change")
 	}
@@ -317,7 +334,7 @@ func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, in
 		return "", 0, ToolErr(which + "old_string was not found in " + slug + ". It must match the page exactly, line breaks " +
 			"and whitespace included; read_page shows the current text.")
 	}
-	if count > 1 && !jsonobj.True(edit["replace_all"]) {
+	if count > 1 && !all {
 		return "", 0, ToolErr(fmt.Sprintf("%sold_string occurs %d times in %s. Include more of the surrounding text "+
 			"to make it unique, or set replace_all=true to change every one.", which, count, slug))
 	}
