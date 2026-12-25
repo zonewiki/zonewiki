@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
@@ -570,8 +572,11 @@ func (tl *Tools) becameSlugged(old []history.GitEntry, slugged string, user aske
 	switch tl.wk.Access.NameFor(user, slugged) {
 	case access.NameUnjudged:
 		return false, tl.nameUnread(slugged, user)
-	case access.NameUnkept: // a link on the way, say: the page may be behind it
-		return false, tl.unkeptName(slugged, user)
+	case access.NameUnkept:
+		if _, err := tl.wk.Access.PageStore().Stat(context.Background(), slugged); errors.Is(err, syscall.ENOTDIR) {
+			return false, nil // a file where its folder would be: no page is there
+		}
+		return false, tl.unkeptName(slugged, user) // a link: the page may be behind it
 	}
 	log, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slugged))
 	if err != nil {

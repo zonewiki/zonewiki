@@ -226,6 +226,43 @@ func TestAnOldNameWhoseSlugCantBeJudgedIsAnError(t *testing.T) {
 	}
 }
 
+// A file where a folder of the slugged name would be: no page is there, so
+// a deleted page's name as written stays its own, its history read and the
+// page brought back. A text a hand put in the slugged page's place reads as
+// an edit of it: restore_page writes over it once a version holds it.
+func TestAnOldNameWithAFileOrAHandsTextAtItsSlug(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files put there by hand")
+	wk, tl := deletedNameWiki(t)
+	alice, call := access.AsUser("alice"), deletedNameCall(t, tl)
+	plan, byHand := "# Plan\n\nplan one\n\nthe same in both\n", "# By hand\n\nwords of its own\n"
+	wikitest.LandTexts(t, wk, "alice", "Add plans", map[string]*string{"main/My Folder/Plan.md": &plan, "main/My Plan.md": &plan})
+	first := wikitest.HeadSHA(t, wk, "main")
+	call((*Tools).deletePageTool, "slug", "main/My Folder/Plan")
+	call((*Tools).renamePageTool, "slug", "main/My Plan", "new_slug", "main/my-plan")
+	for name, text := range map[string]string{"my-folder": "a file\n", "my-plan.md": byHand} {
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := tl.history(storeReadsArgs("slug", "main/My Folder/Plan"), "", alice); err != nil || !strings.HasPrefix(got, "Versions of main/My Folder/Plan (deleted: ") {
+		t.Errorf("history: %q, %v", got, err)
+	}
+	if got, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "main/My Folder/Plan", "version", first), "", alice); err != nil || !strings.HasPrefix(got, "Brought back the deleted page main/My Folder/Plan as of ") {
+		t.Errorf("restore_page: %q, %v", got, err)
+	}
+	if got := call((*Tools).restorePage, "slug", "main/My Plan", "version", first); !strings.HasPrefix(got, "Restored main/my-plan as of ") {
+		t.Errorf("restore_page over a hand's text: %q", got)
+	}
+	log, err := wk.Pages.PageLog(alice, false, wk.Access.PagePathKey("main/my-plan"))
+	if err != nil || len(log) < 2 {
+		t.Fatalf("versions: %v, %v", log, err)
+	}
+	call((*Tools).restorePage, "slug", "main/my-plan", "version", string(log[1].Sha.ID))
+	if got, err := tl.pageText("main/my-plan"); got != byHand || err != nil {
+		t.Errorf("the hand's text from its version: %q, %v", got, err)
+	}
+}
+
 // The old name of a page renamed to its slug and since moved on from
 // there, or deleted, is no name of the page made there after: history
 // gives the old name's own past, and restore_page brings the page back

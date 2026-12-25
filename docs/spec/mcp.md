@@ -423,9 +423,11 @@ Without git, a tool error.
 A deleted page is found by its name as written (`main/README`, `main/Git Remote`), as in the browser, where the asker sees versions of it (`deletedSlug`), before a page that is there under the slugged name (`main/git-remote`); any other name is slugged, as a new page's is.
 The old name of a page renamed to its slug (`main/My Plan`, now `main/my-plan`) is that page's, there or deleted since (`becameSlugged`).
 Once that page was moved on from there or deleted and another came after it (the same one brought back counts as another), the old name stands for its own past: `restore_page` brings the page back under the old name and never writes over the one at the slug.
+In a wiki kept as files, one taken away and written anew by hand before a version noted it gone reads as an edit: `restore_page` writes over it, and the history keeps the text it held.
 Git tells a rename by how alike the two texts are: a tiny page whose links to itself the rename rewrote reads as deleted under its old name, and `restore_page` by that name makes a second page (the SQLite store records the rename).
 `restore_page` (`pageOrNewSlug`) reads the name the same way; `read_guides` and `write_page` slug it all the same.
 Where git can't give the versions of the name as written or of the slugged one, or the place of either can't be looked into, the tool says so and takes no other page.
+A file where a folder of the slugged name would be is no such case: no page is there, and the old name stands for its own past.
 `history` (`pageOrSeenSlug`) asks only that the asker may see it, so a viewer and a connection that only reads read a deleted page's history too; one in a place they don't see is refused as a write there is, saying nothing of whether it was ever there.
 
 Without a `slug` the answer starts with **the pages that mention the user** and that they haven't opened since, each with who wrote it and when ("Pages that mention the user (@bob), not opened by them since: notes/standup (by alice, 2026-11-26 21:40)"), where there are any: what their Updates says (Mentions on pages in `docs/spec/navigation.md`).
