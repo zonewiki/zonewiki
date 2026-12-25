@@ -1016,6 +1016,28 @@ def test_an_assistant_that_is_shown_what_its_user_may_not_read_is_found(asks, an
     assert wrong in told_mcp("bob", shown={asks: answer})[0]
 
 
+NAMED = "zqt-1-5.bin"
+NAMED_AT = f"/_tasks/files/t/_assets/{NAMED}"
+
+
+@pytest.mark.parametrize("its, asks, answer, wrong", [
+    ("main", ("read_file", NAMED_AT), f"{NAMED} (4.9 KB)", []),
+    ("dev", ("read_file", NAMED_AT), f"{NAMED} (4.9 KB)", ["a removed member reads again: a task's file through MCP"]),
+    ("dev", ("history", ""), f"Upload {NAMED}", ["a removed member reads again: an upload's name is shown"]),
+    ("dev", ("history", ""), "zqt-1-9. ![x]", ["a removed member reads again: a text is shown"])])
+def test_a_files_name_in_a_text_of_another_space_is_no_text_of_it(its, asks, answer, wrong):
+    """A task of dev showed its file, was written over, and is in its now: who
+    reads there is told the file's name with it. In dev the file, its name and
+    the text beside it are secret from who was taken out."""
+    was, now = json.dumps([f"zqt-1-9. ![x]({NAMED_AT})", "", False, "dev/l"]), json.dumps(["T", "", False, f"{its}/l"])
+    there = {**wiki(WITHOUT_BOB), ("task", "t"): [now], ("upload", task_file(its, "t", NAMED)): ["1 a"]}
+    ledger = spaces_ledger(("take out a member", VERSION, 2, 4, [["space", "dev", WITHOUT_BOB]]),
+                           base={**there, ("space", "dev"): [ALL], ("task", "t"): [was, now]})
+    v = oracles.Verdict()
+    spaces.o3_mcp("bob", assistant(there, "bob", shown={asks: answer}), Rights(ledger, 5, ledger.allowed(5), there), {}, v)
+    assert [f.lost for f in v.findings] == wrong
+
+
 @pytest.mark.parametrize("asks, said", [
     (("read_page", "dev/p"), 'You may not read "dev/p", titled Plans'), (("history", "dev/p"), 'No history for "dev/p"'),
     (("read_page", "dev/gone"), 'No page "dev/gone", deleted'), (("read_file", "/_tasks/files/t/_assets/x.bin"), "This file can't be read now"),

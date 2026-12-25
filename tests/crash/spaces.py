@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 ADMIN = "tester"        # settings.TEST_USER
 READERS = {"bob": "bob-of-the-crash-hunt", "carol": "carol-of-the-crash-hunt"}      # and their passwords
-TOKEN = re.compile(r"zqt-[\w-]+\.")
+TOKEN = re.compile(r"zqt-[\w-]+\.(?!bin\b)")     # a text's; an upload is called <token>bin, and its name is judged as one (_hidden)
 VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed", "/api/tasks/export", "/api/search?q=zqt", "/api/pages",
          "/api/pages-list", "/page/_deleted")
 NEVER_ASKED = "/diff, /edit, /pages, /spaces, /groups, /uncommitted, MCP's check_links, list_tags, read_guides, writes through MCP, a connection of OAuth's, " \
