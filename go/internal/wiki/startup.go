@@ -186,7 +186,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 // connections of who is no user any more, however they went (the admin page ends them too, at once), else
 // one came alive again for a user later made under that name; those of who
 // got a new password while a reset link was open (EndResetConnections);
-// the links of who is no admin; My tasks' tabs given to who has none yet
+// the links of who is no admin and the invites of who is a user; My tasks' tabs given to who has none yet
 // (SeedMineTabs); and the morning's mail, whose loop looks again now
 // (who has an address, and the wiki's timezone, say when it is due) and
 // says so in .zone/wake.

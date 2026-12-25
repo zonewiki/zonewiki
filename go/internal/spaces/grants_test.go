@@ -40,7 +40,7 @@ func TestTheEndOfTheFormerAdminsLinksLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := spacesStderrOf(t, func() { wk.EndFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
+	if got := spacesStderrOf(t, func() { wk.EndFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more, and the invites of who is a user: reading the links:") {
 		t.Errorf("log: %q", got)
 	}
 }

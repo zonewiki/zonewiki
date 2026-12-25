@@ -57,6 +57,23 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	}
 }
 
+// An invite whose name was made a user by hand while Zonewiki was down ends
+// at the start, as with a reload; who is no user yet keeps theirs, also one
+// who was taken out meanwhile: the start can't tell them apart.
+func TestAnInviteOfAUserAddedWhileDownEndsAtStart(t *testing.T) {
+	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	wk, _ := configWiki(t, alice)
+	for _, name := range []string{"bob", "carol"} {
+		if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", name, people.RoleEditor, "alice"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk = grantsLaterStart(t, wk, alice+"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	if links, err := wk.Spaces.ReadLinks(); err != nil || len(links) != 1 || links[0].User != "carol" {
+		t.Errorf("links left: %+v, %v; want carol's alone", links, err)
+	}
+}
+
 // A start without the settings file of a wiki that had users is refused
 // (StartKind: restore it from a backup, as its users' spaces are there);
 // it ends no connection before, else every assistant had to connect again

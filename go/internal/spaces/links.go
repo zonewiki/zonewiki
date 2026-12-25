@@ -135,11 +135,8 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 		lifetime, role = resetLifetime, ""
 	}
 	err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-		// Asked again under the links' lock, of the set in effect: an admin
-		// demoted since s was read makes none, else it outlived the end of
-		// the former admins' links (EndFormerAdminsLinks).
-		if by != "" && !sps.Settings().IsAdmin(by) {
-			return nil, errors.New("you are no admin any more.")
+		if err := sps.linkStillFits(kind, name, by); err != nil {
+			return nil, err
 		}
 		links = withoutOpen(s, links, name)
 		link := WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
@@ -150,6 +147,24 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 		return append(links, link), nil
 	})
 	return token, err
+}
+
+// linkStillFits: why the admin by may not make this link after all, asked
+// under the links' lock, of the set in effect: an admin demoted since
+// makeLink's settings were read makes none, nor is an invite made for who
+// became a user since, else it outlived the sweep that ends such links
+// (EndFormerAdminsLinks). Not asked of the host's (by "").
+func (sps *Spaces) linkStillFits(kind, name, by string) error {
+	s := sps.Settings()
+	switch {
+	case by == "":
+		return nil
+	case !s.IsAdmin(by):
+		return errors.New("you are no admin any more.")
+	case kind == "invite" && s.Users[name] != nil:
+		return fmt.Errorf("%s is a user already. For a new password, make them a reset link.", name)
+	}
+	return nil
 }
 
 // withoutOpen: links without name's, but for the record of an unfinished
@@ -233,10 +248,20 @@ func ResetMailable(u *people.User) bool {
 // new in s made just before the sweep goes with it, and is made again).
 // At start there is no old. The record of an unfinished reset (staleReset)
 // stays, whoever made it: EndResetConnections removes it.
-// A failure is logged, and returned.
+//
+// An invite whose name is a user by now (added by a hand edit, which
+// doesn't look at the links) ends with them, whoever made it: left, it
+// opened again once a hand edit took that user out, and made a new one of
+// the name, who got the old one's private files. Judged by the settings in
+// effect as the links are looked at, not by old or s: a late sweep would
+// take the invite of a user removed and invited anew for the one before.
+//
+// A failure is logged, and returned; the next change of the settings or
+// start looks again.
 func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	stale := func(l WelcomeLink) bool {
-		return !staleReset(s, l) && (!MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l))
+		return l.Kind == "invite" && sps.Settings().Users[l.User] != nil ||
+			!staleReset(s, l) && (!MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l))
 	}
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
@@ -245,7 +270,7 @@ func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	sps.linksMu.Unlock()
 	if err != nil {
 		// The next sweep looks again, against the settings in effect then.
-		oplog.Logf("ending the links of who is no admin any more: reading the links: %v", err)
+		oplog.Logf("ending the links of who is no admin any more, and the invites of who is a user: reading the links: %v", err)
 		return err
 	}
 	if !slices.ContainsFunc(links, stale) {
@@ -254,7 +279,7 @@ func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
-		oplog.Logf("ending the links of who is no admin any more: %v", err)
+		oplog.Logf("ending the links of who is no admin any more, and the invites of who is a user: %v", err)
 		return err
 	}
 	return nil
