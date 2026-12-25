@@ -641,6 +641,9 @@ type undoLook struct {
 	err    error
 }
 
+// there: a file was seen at the place.
+func (l undoLook) there() bool { return l.upload != nil || !l.at.IsZero() }
+
 // undoLookAt: the page or upload rel of a, looked at now.
 func (pg *Pages) undoLookAt(a *UndoAsk, rel string) undoLook {
 	if at, isUpload := a.Uploads[rel]; isUpload {
@@ -682,7 +685,9 @@ func (p *UndoPlan) Files(pg *Pages, a *UndoAsk, key storage.StoreKey) error {
 // file: the page or upload rel in the plan, look what Files saw of it:
 // nothing but the changes asked for changed it since the oldest of them,
 // nothing in it is uncommitted (asked first: Files' order), and then what
-// it was before that one (page, upload).
+// it was before that one (page, upload). A file there though the newest
+// change removed it is in no version, also one the history doesn't name as
+// uncommitted (.gitignore hides it): refused as uncommitted.
 func (p *UndoPlan) file(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string, look undoLook, history history.FileHistory, dirty Uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
 	_, isUpload := a.Uploads[rel]
@@ -708,7 +713,7 @@ func (p *UndoPlan) file(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string,
 	}
 	if heldErr != nil {
 		return heldErr
-	} else if held {
+	} else if held || ours[last[0]] == 'D' && look.there() {
 		if isUpload {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
 		}
