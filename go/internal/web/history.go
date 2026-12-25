@@ -593,7 +593,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	committed := []string{}
 	for _, f := range sv.committable(rq, shown) {
 		if err := sv.wk.Pages.CommitFile(ph, rq.User, f.Filepath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
+			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(unlistedRefusal(r, err)), "committed": len(committed), "files": committed})
 			return
 		}
 		committed = append(committed, f.Filepath)
@@ -611,7 +611,8 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 }
 
 // apiCommitFile commits one file of the uncommitted list (the message is
-// the server's; the client sends only the path).
+// the server's; the client sends only the path). A refusal names no space in
+// sharing mode (unlistedRefusal), as Commit All's.
 func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
@@ -633,7 +634,8 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 	for _, f := range files {
 		if f.Filepath == fp {
 			if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
-				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.Access.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
+				why := refusal.RefuseSaid(refusal.RefusedReadOnly, sv.wk.Access.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")))
+				writeJSON(w, http.StatusForbidden, M{"error": unlistedRefusal(r, why).Error()})
 				return
 			}
 			found = true
@@ -644,7 +646,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		return
 	}
 	if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
+		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(unlistedRefusal(r, err))})
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})

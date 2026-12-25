@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -107,4 +109,83 @@ func TestCommitAllCommitsWhatTheListShows(t *testing.T) {
 	if left := listed("0"); len(left) > 0 {
 		t.Errorf("left uncommitted: %v", left)
 	}
+}
+
+// A commit refused as the file's space was archived since the page with the
+// button was opened, or while Commit All made its first commit (git waits
+// here until it is), is refused without the space's name in sharing mode.
+func TestARefusedCommitNamesNoSpaceInSharingMode(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files left uncommitted on disk, and a git that waits")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	wk, _ := brokenPastWeb(t)
+	wikitest.FileSettings(t, wk)
+	bob := access.AsUser("bob")
+	if _, err := wk.Spaces.MakeSpaceOp(bob, "secretlab", "Fruit club", nil); err != nil {
+		t.Fatal(err)
+	}
+	storetest.GitOn(t, wk.Store, "secretlab")
+	h, session := web(wk).NewHandler(), gateSession(t, wk, "bob")
+	for sharing, space := range map[string]string{"0": "Fruit club", "1": "(hidden)"} {
+		if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", false); err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range []string{"main/p.md", "secretlab/plan.md"} {
+			if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)), []byte("# By hand, sharing "+sharing+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		archived := make(chan error, 1)
+		commitSaidGitWaits(t, real, func() { archived <- wk.Spaces.SpaceArchiveOp(bob, "secretlab", true) })
+		want := space + " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+		for _, c := range []struct {
+			door string
+			code int
+		}{{"/api/commit-all", http.StatusInternalServerError}, {"/api/commit-file", http.StatusForbidden}} {
+			r, w := httptest.NewRequest("POST", c.door, strings.NewReader(`{"filepath": "secretlab/plan.md"}`)), httptest.NewRecorder()
+			r.Host = "localhost:5000"
+			r.Header.Set("Content-Type", "application/json")
+			r.AddCookie(session)
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
+			h.ServeHTTP(w, r)
+			var got struct{ Error string }
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != c.code || got.Error != want {
+				t.Errorf("%s, sharing %s: %d %s, want %d %q", c.door, sharing, w.Code, w.Body, c.code, want)
+			}
+		}
+		select {
+		case err := <-archived:
+			if err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("Commit All made no commit to archive the space during")
+		}
+	}
+}
+
+// commitSaidGitWaits: from here on the first git commit (real's) waits until
+// meanwhile, run once it has begun, is done.
+func commitSaidGitWaits(t *testing.T, real string, meanwhile func()) {
+	t.Helper()
+	bin := t.TempDir()
+	begun, done := filepath.Join(bin, "begun"), filepath.Join(bin, "done")
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = commit ] && { : >'" + begun + "'; n=0; while [ ! -e '" + done +
+		"' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done; }; done\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+filepath.Dir(real)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	go func() {
+		for t.Context().Err() == nil {
+			if _, err := os.Stat(begun); err == nil {
+				meanwhile()
+				_ = os.WriteFile(done, nil, 0o644)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
 }
