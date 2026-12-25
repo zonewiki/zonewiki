@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import has_icon, wait_until
+from conftest import card, has_icon, open_edit, sign_in, wait_until
 
 from tests import layout
 from tests import said as say
@@ -39,18 +39,6 @@ def new_task(page, title, ref):
     resp = page.request.post("/api/tasks", data={"title": title, "list": ref})
     assert resp.status == 201, resp.text()
     return resp.json()
-
-
-def card(page, title):
-    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
-
-
-def open_edit(page, title):
-    card(page, title).locator(".task-title").click(button="right")
-    page.get_by_role("menuitem", name="Edit…").click()
-    modal = page.locator("#task-edit-modal")
-    expect(modal).to_be_visible()
-    return modal
 
 
 def three_todos(page):
@@ -294,8 +282,7 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     expect(card(bob, "Buy saffron")).to_be_visible()
     made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Buy saffron")
     assert made["list"] == "recipes/general" and not made["private"], made
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    sign_in(bob, "alice")
     bob.goto("/page/recipes/menu")
     expect(card(bob, "Buy saffron")).to_be_visible()
     wiki.write(layout.own("alice", "mine"), "# Mine\n\n[[tasks:]]\n")

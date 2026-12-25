@@ -8,7 +8,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, page_fits
+from conftest import box_of, page_fits, sign_in
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -176,8 +176,7 @@ def test_leave_a_space(bob, wiki, page):
     """alice, named in the list, leaves by Leave…; the page then names no
     space."""
     make_garden(bob)
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    sign_in(bob, "alice")
     bob.goto("/spaces")
     r = row(bob, "garden")
     r.locator(".space-leave summary").click()
@@ -314,8 +313,7 @@ def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeyp
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     assert page.request.post("/spaces", form={"name": "garden", "title": "The garden"}).ok
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    sign_in(page, "alice")
     page.goto("/spaces")
     r = page.locator('#others ~ .spaces-list li[data-space="garden"]')
     expect(r.locator(".group-name")).to_contain_text("The garden")
@@ -359,8 +357,7 @@ def test_an_owner_lists_a_space_and_another_user_finds_it(bob, wiki):
     expect(bob.locator(".users-done")).to_contain_text("Listed The garden")
     row(bob, "garden").locator(".space-manage summary").click()
     expect(row(bob, "garden").get_by_label("Listed", exact=True)).to_be_checked()
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "carol", "password": "pw"})
+    sign_in(bob, "carol")
     bob.goto("/spaces")
     listed = bob.locator('#listed-spaces ~ .spaces-listed li[data-space="garden"]')
     expect(listed.locator(".group-name")).to_have_text("The garden (garden)")
@@ -393,8 +390,7 @@ def test_ask_to_join_tells_the_owner(bob, wiki):
     the owner finds who asks on Updates, read with Mark read."""
     make_garden(bob)
     assert bob.request.post("/spaces/garden/listed", form={"listed": "yes"}).ok
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "carol", "password": "pw"})
+    sign_in(bob, "carol")
     bob.goto("/spaces")
     listed = bob.locator('.spaces-listed li[data-space="garden"]')
     listed.get_by_role("button", name="Ask to join").click()
@@ -402,8 +398,7 @@ def test_ask_to_join_tells_the_owner(bob, wiki):
     expect(listed.get_by_role("button", name="Ask to join")).to_have_count(0)
     bob.reload()
     expect(listed.locator(".space-asked")).to_have_text("· Asked")
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    sign_in(bob, "bob")
     bob.goto("/updates")
     ask = bob.locator(".updates-ask")
     expect(ask.locator(".updates-row-what")).to_have_text("carol asks to join")
@@ -624,8 +619,7 @@ def test_a_plain_member_opens_who_is_in_a_space(bob, wiki):
     """Who doesn't manage a space has no Manage…; the number of its people
     opens who they are, its member list, its address and its changes."""
     make_garden(bob)
-    bob.request.post("/logout")
-    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    sign_in(bob, "alice")
     bob.goto("/spaces")
     r = row(bob, "garden")
     expect(r.locator(".space-manage")).to_have_count(0)

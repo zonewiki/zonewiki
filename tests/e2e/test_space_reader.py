@@ -10,7 +10,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of
+from conftest import box_of, sign_in
 from tests import layout
 from tests import settings
 
@@ -25,11 +25,6 @@ def bob(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}, "carol": {"groups": "crew"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     return page
-
-
-def sign_in(page, name):
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": name, "password": "pw"})
 
 
 def main_members(wiki, members):

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, open_tab, pick_date, quick_touch, rank, still, today_tabs, wait_until
+from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, card, make_list, open_tab, pick_date, quick_touch, rank, still, today_tabs, wait_until
 from tests import settings
 
 
@@ -21,10 +21,6 @@ def pick_day(picker, d: str):
 
 def tasks_by_title(page) -> dict:
     return {t["title"]: t for t in page.request.get("/api/tasks").json()}
-
-
-def card(page, title):
-    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
 
 
 @pytest.fixture()

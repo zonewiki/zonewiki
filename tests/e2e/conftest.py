@@ -205,6 +205,27 @@ def say_yes(page, times: int = 1):
         ask.locator("[id^=task-share-confirm]").click()
 
 
+def sign_in(page, name: str):
+    """The page's browser signed in as name instead (password pw)."""
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": name, "password": "pw"})
+
+
+def card(page, title: str):
+    """The task's row. Exact title match: has_text is a substring match
+    ("Planned one" would also hit "Unplanned one")."""
+    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
+
+
+def open_edit(page, title: str):
+    """The task's dialog, opened from its row's menu."""
+    card(page, title).locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name="Edit…").click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    return modal
+
+
 def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
     """wiki.write, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses (as tests/conftest.py's

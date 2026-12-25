@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, still, wait_until
+from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, box_of, filter_field, list_page, make_list, quick_touch, settle, sign_in, still, wait_until
 from editor_driver import composed_key, task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
@@ -1715,8 +1715,7 @@ def paint_only_read(page, monkeypatch, description):
     make_list(page, "shop")
     t = new(page, "Paint", description=description, list="shop")
     t = page.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Grey"}).json()
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    sign_in(page, "vera")
     page.goto("/tasks?list=shop")
     pick(page, "Paint")
     return t
@@ -2055,8 +2054,7 @@ def test_the_panels_menu_is_there_beside_a_task_only_read(page, wiki, monkeypatc
     make_list(page, "shop")
     new(page, "Paint", list="shop")
     main_members(wiki, "bob, vera:reads")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    sign_in(page, "vera")
     new(page, "Mine")
     page.goto("/tasks")
     pick(page, "Paint")

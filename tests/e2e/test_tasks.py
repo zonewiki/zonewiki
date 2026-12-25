@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, filter_field, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, today_tabs, wait_until
+from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, filter_field, has_icon, list_page, make_list, more_menu, open_edit, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
@@ -51,13 +51,6 @@ def open_details(page, title: str):
         item.locator(".task-expand-btn").click()
     expect(item).to_have_class(re.compile(r"\btask-details\b"))
     return item
-
-
-def card(page, title: str):
-    # Exact title match — has_text is a substring match ("Planned one" would
-    # also hit "Unplanned one").
-    return page.locator(".task-item").filter(
-        has=page.get_by_text(title, exact=True))
 
 
 def test_view_tabs_segmented_control(page, wiki):
@@ -574,8 +567,7 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     today_tabs(page, "shop", opens_on="")
     today_tabs(page, opens_on="")
     shared = list_tabs_e_shared(page)
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    sign_in(page, "pat")
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
     filter_field(page).fill("#mine")
@@ -625,8 +617,7 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
     today_tabs(page, "shop", opens_on="")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    sign_in(page, "vera")
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-list", "shop")
     expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-whose", re.compile(".*"))
@@ -858,8 +849,7 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     their own, and an edit of everyone's Today one of theirs of its name;
     everyone's set stays as it was. Use everyone's tabs takes theirs out."""
     today_tabs(page, opens_on="")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    sign_in(page, "pat")
     shared = wiki.root / layout.lists_file()
     before = shared.read_text() if shared.exists() else ""
     page.goto("/tasks?view=open")
@@ -1192,8 +1182,7 @@ def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"members = {settings.TEST_USER}:owns\n")
     path.chmod(0o600)
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    sign_in(page, "pat")
     wait_until(page, lambda: 'data-tabs-shared' not in page.request.get("/tasks?view=open").text())
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
@@ -1213,8 +1202,7 @@ def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
     """pat's own Today stands where everyone's is: neither it nor its
     neighbour in pat's set offers a Move toward the other; the rest move."""
     today_tabs(page, opens_on="")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    sign_in(page, "pat")
     page.goto("/tasks?view=open")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-own"))
     page.set_viewport_size({"width": 1600, "height": 800})     # every tab on the line
@@ -1980,14 +1968,6 @@ def test_undo_waits_for_the_write_it_belongs_to(page, wiki):
     page.keyboard.press("Control+z")
     wait_for_field(page, "Second", "start_date", tomorrow())
     wait_for_field(page, "Third", "start_date", tomorrow())
-
-
-def open_edit(page, title: str):
-    card(page, title).locator(".task-title").click(button="right")
-    page.get_by_role("menuitem", name="Edit…").click()
-    modal = page.locator("#task-edit-modal")
-    expect(modal).to_be_visible()
-    return modal
 
 
 def test_modal_days_before_due_sets_start_date(page, wiki):

@@ -16,7 +16,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, more_menu, pick_date, say_yes, settle, today_tabs, wait_until
+from conftest import card, make_list, more_menu, open_edit, pick_date, say_yes, settle, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -49,18 +49,6 @@ def wait_for(page, title, **fields):
         found = [t for t in page.request.get("/api/tasks").json() if t["title"] == title]
         return bool(found) and all(found[0].get(k) == v for k, v in fields.items())
     wait_until(page, there)
-
-
-def card(page, title):
-    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
-
-
-def open_edit(page, title):
-    card(page, title).locator(".task-title").click(button="right")
-    page.get_by_role("menuitem", name="Edit…").click()
-    modal = page.locator("#task-edit-modal")
-    expect(modal).to_be_visible()
-    return modal
 
 
 def open_list_settings(page):

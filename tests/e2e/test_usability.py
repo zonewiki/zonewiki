@@ -7,14 +7,10 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, filter_field, make_list, quick_touch, still, today_tabs, wait_until
+from conftest import TOUCH_PHONE, box_of, card, filter_field, make_list, quick_touch, still, today_tabs, wait_until
 from editor_driver import composed_key, page_editor
 from test_visual_editor import visual_editor_default, visual_editor_open
 from tests import layout, settings
-
-
-def card(page, title):
-    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
 
 
 def titles(page):

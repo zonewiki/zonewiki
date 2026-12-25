@@ -6,7 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, filter_field, make_list, rank, still
+from conftest import TOUCH_PHONE, box_of, filter_field, make_list, rank, sign_in, still
 from tests import settings
 
 OPEN = "/tasks?view=open&group=none"
@@ -191,8 +191,7 @@ def test_who_only_reads_filters_by_a_tag(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
     tag_tasks(page, {"Milk": ["cold"], "Bread": ["dry"]}, list="shop")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    sign_in(page, "vera")
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(tag_row(page, "Milk")).to_have_class(re.compile(r"\btask-reads\b"))
     tag_in(page, "Milk", "cold").click()
@@ -208,8 +207,7 @@ def test_updates_filters_by_a_tag_where_it_has_a_filter(page, wiki, monkeypatch,
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     make_list(page, "team")
     tag_tasks(page, {f"Task {i}": ["odd" if i % 2 else "even"] for i in range(cards)}, list="team", assignee="alice")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    sign_in(page, "alice")
     page.goto("/updates")
     expect(page.locator(".task-item")).to_have_count(cards)
     tag = tag_in(page, "Task 1", "odd")
@@ -263,8 +261,7 @@ def test_a_press_moved_along_a_tag_is_no_click(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
     tag_tasks(page, {"Milk": ["refrigerated"], "Bread": ["dry"]}, list="shop")
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    sign_in(page, "vera")
     page.goto("/tasks?list=shop&view=open&group=none")
     box = box_of(tag_in(page, "Milk", "refrigerated"))
     x, y = box["x"] + 8, box["y"] + box["height"] / 2
