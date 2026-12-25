@@ -178,10 +178,13 @@ def test_a_page_with_a_refused_text_is_counted_and_is_no_base_for_the_next_epoch
     assert "O1 page cut" not in keys(verdict) and verdict.met[limits.REFUSED_TEXT] == 1 and not verdict.mended
 
 
-def test_a_page_with_a_running_saves_text_is_counted_and_is_no_base_for_the_next_epoch(asked, monkeypatch):
+def test_a_page_as_a_running_save_or_delete_left_it_is_counted_and_is_no_base_for_the_next_epoch(asked, monkeypatch):
     monkeypatch.setattr(limits, "refused_running", lambda name, text, *its: (name, text) == ("main/p.md", "zqt-1-9.\n"))
     verdict = asked(change=lambda wiki: (wiki / "main/p.md").write_text("zqt-1-9.\n"))
     assert "O1 page cut" not in keys(verdict) and verdict.met[limits.REFUSED_RUNNING] == 1 and not verdict.mended
+    monkeypatch.setattr(limits, "refused_delete", lambda name, *its: name == "main/p.md")
+    verdict = asked(change=lambda wiki: (wiki / "main/p.md").unlink())
+    assert "O1 page gone" not in keys(verdict) and verdict.met[limits.REFUSED_DELETE] == 1 and not verdict.mended
 
 
 # What was found stays, whatever fails after it.

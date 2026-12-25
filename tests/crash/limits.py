@@ -26,6 +26,7 @@ EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
 REFUSED_TEXT = "design-refused-text-under-edit"
 REFUSED_RUNNING = "design-refused-save-running"
+REFUSED_DELETE = "design-refused-delete-running"
 LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound in go/internal/gitstore/lockwait.go)
 
 SAID = {
@@ -51,6 +52,8 @@ SAID = {
                   "the refused text lies there without a commit, as it did before the edit, and the text before both is in the history",
     REFUSED_RUNNING: "the cut came while a save ran that had placed its text, and was refused only later: the text lies there, as any running save may leave it, "
                      "and the one before it is in the history",
+    REFUSED_DELETE: "the cut came while a delete ran that had taken the page away, and was refused only later: the page is gone, as any running delete may leave it, "
+                    "and its text is in the history",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mend*.go) that a limit may be. Any other words are a finding.
@@ -360,6 +363,30 @@ def refused_running(name: str, text: str, ledger: Ledger, k: int, in_history: Ca
         return False
     return any(mark.get("refused") and mark["how"] == VERSION and ["page", name, text] in (mark.get("meant") or [])
                and not ledger.is_answered(n, k) and _ran(ledger, n, saved_at) for n, mark in ledger.begun_by(k))
+
+
+def refused_delete(name: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool], expected: set[str | None]) -> bool:
+    """The page name is gone after a cut before op k, and the recording shows
+    that a delete of it that was running then had taken it away, one refused
+    later. With nothing lost the page was still gone, or a person's edit that
+    ran had made it anew, its folder not synced since. The text before the
+    delete is one the page must hold (expected, the ledger's), and is in a
+    commit that is there (in_history), so nothing is lost but the edit."""
+    if not (puts := _puts(ledger.log, name, k)):
+        return False
+    (gone_at, before), now = puts[-1], state(ledger.log, whole(ledger.log, k)).get(name)
+    if now is not None:
+        made_at = gone_at
+        if len(puts) < 2 or before is not None or _synced(ledger.log, name.rpartition("/")[0], made_at, k):
+            return False
+        if not any(mark["how"] in HAND and _ran(ledger, n, made_at) and any(did[:2] == ["page", name] and did[2] is not None for did in mark["did"])
+                   for n, mark in ledger.begun_by(k)):
+            return False
+        gone_at, before = puts[-2]
+    if not before or before.data.decode(errors="replace") not in expected or not in_history(before.data):
+        return False
+    return any(mark.get("refused") and mark["name"] == "delete" and ["page", name, None] in (mark.get("meant") or [])
+               and not ledger.is_answered(n, k) and _ran(ledger, n, gone_at) for n, mark in ledger.begun_by(k))
 
 
 def _puts(log: Log, name: str, k: int) -> list[tuple[int, Node | None]]:

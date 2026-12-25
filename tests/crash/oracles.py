@@ -303,8 +303,8 @@ def _note_lines(repo: Path) -> list[dict]:
 
 def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path | None = None, met: Counter | None = None) -> list[Finding]:
     """The spaces' files are O3's. folder: the wiki, whose histories
-    limits.refused_under_edit and refused_running ask, counted in met; without
-    it none is."""
+    limits.refused_under_edit, refused_running and refused_delete ask, counted
+    in met; without it none is."""
     out = []
     allowed = ledger.allowed(k, killed)
     for thing in sorted(allowed.keys() | there.keys()):
@@ -329,6 +329,10 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path |
                 if limit := limits.REFUSED_TEXT if limits.refused_under_edit(*its) else limits.REFUSED_RUNNING if how == "cut" and limits.refused_running(*its) else "":
                     met[limit] += 1
                     continue
+        elif how == "gone" and thing[0] == "page" and folder and not killed:
+            if limits.refused_delete(thing[1], ledger, k, partial(_kept_whole, folder / space_of(thing[1])), a.values):
+                met[limits.REFUSED_DELETE] += 1
+                continue
         out.append(Finding("O1", op, f"{thing[0]} {how}", f"{thing[1]} must hold {' or '.join(short(v) for v in a.values)}\n"
                                                          f"  and holds {short(got)}"))
     return out
@@ -687,8 +691,8 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             v.met[limits.LAST_HALF_MINUTE] += 1
         elif not v.findings:        # else it lies beside a finding
             v.findings.append(Finding("O5", "none", "old commits gone", f"commits are gone that were {max(v.gone):.0f} s old at the cut"))
-    # A page left without its commit, or with a text no mark has, would be a finding to the next epoch, whose marks don't tell why.
-    unlike = any(v.met[limit] for limit in (limits.EDIT_IN_SAVE, limits.REFUSED_TEXT, limits.REFUSED_RUNNING))
+    # A page left without its commit, with a text no mark has, or gone though its delete was refused, would be a finding to the next epoch, whose marks don't tell why.
+    unlike = any(v.met[limit] for limit in (limits.EDIT_IN_SAVE, limits.REFUSED_TEXT, limits.REFUSED_RUNNING, limits.REFUSED_DELETE))
     v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or unlike or access.records(folder))
     return v
 

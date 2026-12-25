@@ -849,6 +849,59 @@ def test_design_refused_save_running(repo):
     assert asked() == found                                                         # the text before it is in no version
 
 
+def refused_delete_beside(delete=(1, 7), edit=(3, 6), how=PLACE, synced=5, **its):
+    """A delete takes p.md away, which held old, and syncs the folder (ops 1 and
+    2); an edit makes it anew (3 and 4), and the delete is refused over it.
+    synced: the op that syncs the folder after that."""
+    log = Log()
+    main = log.there(0, "main", Inode(FOLDER, 0o755))
+    log.there(main, "p.md", Inode(FILE, 0o644, b"old"))
+    x = log.there(0, "x", Inode(FILE, 0o644))
+    when = lambda: (float(n := len(log.ops)), float(n), n, 2 * n, 2 * n + 1)
+    log.write(when(), x, 0, b"x")
+    log.remove(when(), main, "p.md")
+    log.sync(when(), main)
+    log.write(when(), log.make(when(), main, "p.md", FILE, 0o644), 0, b"the edit")
+    while len(log.ops) < STEPS:
+        log.sync(when(), main) if len(log.ops) == synced else log.write(when(), x, 0, b"x")
+
+    def mark(name, how, span, at, did, **more):
+        return {"name": name, "how": how, "run": 1, "begun": before(span[0]), "ended": None if span[1] is None else before(span[1]), "did": did,
+                "open": [P], "group": {"at": at, "size": 2}, **more}
+
+    did = [["page", P, "the edit"]]
+    return Ledger({("page", P): ["old"]}, [mark("edit in place", how, edit, 0, did, outcomes=[{"of": [], "did": []}, {"of": [0], "did": did}]),
+                                           {**mark("delete", VERSION, delete, 1, [], refused=True, meant=[["page", P, None]]), **its}], log)
+
+
+def test_design_refused_delete_running(repo):
+    """The cut comes when the delete has taken the page away, and before what a
+    hand made there, which it is refused for later, is on the disk."""
+    repo.save("old")
+
+    def asked(there=None, k=5, killed=False, base="old", **more):
+        met, ledger = Counter(), refused_delete_beside(**more)
+        ledger.base["page", P] = [base]
+        return [f.lost for f in oracles.o1(ledger, k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_DELETE]
+
+    found = ["page gone"], 0
+    assert asked() == asked(k=2) == asked(k=3) == asked(k=4) == asked(delete=(1, None)) == ([], 1)
+    assert asked("old") == asked("the edit") == ([], 0) and asked("else", how=SAFE) == (["page cut"], 0)
+    assert asked(killed=True) == found                                              # a kill takes no edit
+    assert asked(k=1) == found                                                      # nothing had taken it away
+    assert asked(k=7) == asked(delete=(1, 5)) == asked(delete=(2, 7)) == found      # refused by then, or not taken away by that delete
+    assert asked(k=6) == found and asked(k=6, synced=6) == ([], 1)                  # the edit is synced
+    assert asked(how=VERSION) == asked(edit=(5, 6)) == found                        # no hand made it anew
+    assert asked(refused=False) == asked(name="move page") == found
+    for meant in ([["page", "main/q.md", None]], [["page", P, "else"]], [], None):
+        assert asked(meant=meant) == found
+    assert asked(base="answered") == found                                          # what it took away isn't what the page must hold
+    repo.save("newer")
+    assert asked() == ([], 1)                                                       # an older version
+    repo.torn("HEAD~1:p.md")
+    assert asked() == found                                                         # the text before is in no version
+
+
 def refused_beside(name="save", **more):
     """A save refused as a person's git held the index, and that git's commit:
     their marks, the trace's word of it lying at 20 to 22."""
