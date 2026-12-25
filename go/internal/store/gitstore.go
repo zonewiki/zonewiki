@@ -159,9 +159,8 @@ func (r *repo) foundSetUp() {
 
 // tendSetUp: the repository noted (noteSetUp), its stale locks
 // removed, a damaged index built anew (MendIndex), and Zonewiki's
-// committer given where it has none (a name the host's config gives
-// counts as one: the committer's then; each commit names its author
-// itself, commitAuthor). No hooks: git runs with none (RunGit).
+// committer's name and address each given where it has none
+// (giveCommitter; each commit names its author itself, commitAuthor). No hooks: git runs with none (RunGit).
 func (r *repo) tendSetUp() {
 	r.noteSetUp()
 	// A rescan removes a lock by the start's rule (older than a minute): no
@@ -170,9 +169,7 @@ func (r *repo) tendSetUp() {
 	if said := r.gitRepo().MendIndex(context.Background(), history.GitTimeout); said != "" {
 		oplog.Logf("%s", said)
 	}
-	if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
-		r.setCommitter()
-	}
+	r.giveCommitter()
 }
 
 // spacesReposError: why no repository is made at the wiki's root (the
@@ -554,10 +551,30 @@ func (st *Store) SetCommitter() {
 
 // setCommitter: SetCommitter of the one repository.
 func (r *repo) setCommitter() {
+	r.configure("user.email", history.OwnEmail)
+	r.configure("user.name", AppName)
+}
+
+// giveCommitter: setCommitter's name and address, each only where git has
+// none, in the repository's config or the host's: exit 1 and no word. On
+// any other failure (one that couldn't start says why) nothing is set, so
+// a person's own is never written over.
+func (r *repo) giveCommitter() {
 	for _, kv := range [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}} {
-		if res := r.RunGit("config", kv[0], kv[1]); res.Code != 0 {
-			oplog.Logf("git config %s failed: %s", kv[0], strings.TrimSpace(res.Stderr))
+		switch res := r.RunGit("config", kv[0]); {
+		case res.Code == 1 && res.Stderr == "":
+			r.configure(kv[0], kv[1])
+		case res.Code != 0:
+			oplog.Logf("git config %s can't be read, and is left as it is: %s", kv[0], strings.TrimSpace(res.Stderr))
 		}
+	}
+}
+
+// configure: key set to value in the repository's own config, a failure
+// said in the log.
+func (r *repo) configure(key, value string) {
+	if res := r.RunGit("config", key, value); res.Code != 0 {
+		oplog.Logf("git config %s failed: %s", key, strings.TrimSpace(res.Stderr))
 	}
 }
 
