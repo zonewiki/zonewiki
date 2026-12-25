@@ -533,8 +533,8 @@ func (s *Store) withoutSuperseded(path string, tasks []*Task) ([]*Task, error) {
 // keepOldCopies: files, planned, as a write may write them where they hold old
 // copies an open move hides, which it drops: each such file's copies first
 // settled (mayDrop). Where that fails, a file that changes in nothing else is
-// left as it lies, out of the files returned, logged; any other refuses the
-// write. Asked by every caller of writePlanned, under Lock, the stamp the
+// left as it lies (planned's lies: what it holds still counts, keepDropped),
+// logged; any other refuses the write. Asked by every caller of writePlanned, under Lock, the stamp the
 // landing expects taken before (basisPeek): a hand edit after it refuses the
 // landing.
 func (s *Store) keepOldCopies(files []planned) ([]planned, error) {
@@ -558,7 +558,7 @@ func (s *Store) keepOldCopies(files []planned) ([]planned, error) {
 				return nil, err
 			}
 			oplog.Logf("task files: %s keeps a moved task's old copy, no other write of it is due: %v", f.path, err)
-			continue
+			f.lies = true
 		}
 		out = append(out, f)
 	}

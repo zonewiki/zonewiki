@@ -50,7 +50,11 @@ func (s *Store) keepDropped(tl *taskLanding, files []planned, olds map[string][]
 		for _, t := range twins {
 			keep[t.path] = append(keep[t.path], t.task)
 		}
-		said = append(said, s.twinsSaid(k, twins, left[k]))
+		stays := left[k]
+		if len(stays) == 0 { // moved to another owner's files, or deleted
+			stays = plannedOf(files, k.id)
+		}
+		said = append(said, s.twinsSaid(k, twins, stays))
 	}
 	if len(said) == 0 {
 		return nil
@@ -99,6 +103,18 @@ func twinsIn(files []planned, olds map[string][]*Task) (held map[twinKey][]twin,
 		}
 	}
 	return held, left
+}
+
+// plannedOf: the tasks of the id files are to hold, whoever's.
+func plannedOf(files []planned, id string) (out []*Task) {
+	for _, f := range files {
+		for _, t := range f.tasks {
+			if t.ID == id {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
 }
 
 // withoutOldTwins: twins without the old copies an open move hides, which are

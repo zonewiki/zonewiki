@@ -1,9 +1,7 @@
 package tasks
 
 import (
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -184,48 +182,50 @@ func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
 	}
 }
 
-// An ordinary write, and one that leaves one of two identical copies, run as
-// many gits as without KeepText.
-func TestAWriteThatDropsNoTwinRunsNoMoreGit(t *testing.T) {
-	storetest.OnDiskOnly(t, "git processes")
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	w := newTwinWiki(t, false)
-	if err := w.set(w.beside.ID, "description", "x"); err != nil { // the twin is gone
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	runs := filepath.Join(bin, "runs")
-	if err := os.WriteFile(filepath.Join(bin, "git"), fmt.Appendf(nil, "#!/bin/sh\necho x >> %s\nexec %s \"$@\"\n", runs, real), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	count := func(id, text string) int {
-		_ = os.Remove(runs)
-		if err := w.set(id, "description", text); err != nil {
-			t.Fatal(err)
-		}
-		b, _ := os.ReadFile(runs)
-		return strings.Count(string(b), "x")
-	}
-	copied := func() {
-		for _, x := range openByID(w.Tasks, "alice") {
-			if x.ID == w.kept.ID {
-				w.byHand(t, w.open, x)
+// Where the newest version has both texts, the write makes no version but its
+// own; in a wiki without a history it is made, and the log says the text is
+// gone.
+func TestADroppedTwinNeedsNoVersionOfItsOwn(t *testing.T) {
+	versions := func(w *twinWiki) int { return w.versionsWith(t, `"id"`) }
+	t.Run("in the newest version", func(t *testing.T) {
+		onEachStore(t, func(t *testing.T) {
+			w := newTwinWiki(t, false)
+			if err := w.LandTaskDrafts(map[string][]string{"": {w.open}}, false); err != nil || w.versionsWith(t, twinText) != 1 {
+				t.Fatalf("the hand edit committed: %v, %d versions", err, w.versionsWith(t, twinText))
 			}
+			before := versions(w)
+			var err error
+			said := plaintest.StderrOf(t, func() { err = w.set(w.beside.ID, "description", "x") })
+			if err != nil || versions(w) != before+1 || !strings.Contains(said, "is in the space's history") {
+				t.Errorf("the write: %v, %d versions more, the log %q", err, versions(w)-before, said)
+			}
+		})
+	})
+	t.Run("no history", func(t *testing.T) {
+		w := newTwinWiki(t, false)
+		w.Cfg.Caps.History = false
+		var err error
+		said := plaintest.StderrOf(t, func() { err = w.set(w.beside.ID, "description", "x") })
+		if err != nil || w.inFiles(t, twinText) || !strings.Contains(said, "isn't kept is gone") {
+			t.Errorf("the write: %v, the log %q", err, said)
 		}
+	})
+}
+
+// A history that can't be read is never taken for one that has the text: the
+// write is refused, the file as it was.
+func TestADroppedTwinWithAnUnreadableHistoryRefusesTheWrite(t *testing.T) {
+	storetest.OnDiskOnly(t, "a repository whose HEAD can't be read")
+	w := newTwinWiki(t, false)
+	was := storeFile(t, w.Tasks, w.open)
+	head := filepath.Join(w.Cfg.Data, "main", ".git", "HEAD")
+	if err := os.WriteFile(head, []byte("damaged\n"), 0o666); err != nil {
+		t.Fatal(err)
 	}
-	w.set(w.beside.ID, "description", "warm")
-	ordinary := count(w.beside.ID, "1")
-	copied()
-	alike := count(w.beside.ID, "2")
-	w.TaskFiles.KeepText = nil
-	ordinaryWithout := count(w.beside.ID, "3")
-	copied()
-	alikeWithout := count(w.beside.ID, "4")
-	if ordinary != ordinaryWithout || alike != alikeWithout {
-		t.Errorf("gits: an ordinary write %d (without %d), beside identical copies %d (without %d)", ordinary, ordinaryWithout, alike, alikeWithout)
+	if kept, err := w.keepTaskText(map[string][]*access.Task{w.open: {w.kept}}); kept || err == nil {
+		t.Errorf("the text: kept %v, %v", kept, err)
+	}
+	if err := w.set(w.beside.ID, "description", "x"); err == nil || storeFile(t, w.Tasks, w.open) != was {
+		t.Errorf("the write: %v, the file %s", err, storeFile(t, w.Tasks, w.open))
 	}
 }

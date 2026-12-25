@@ -58,7 +58,8 @@ func twinEdit(f *fixture, held bool) error {
 
 // Two different tasks of one id: both texts are kept before the write, a view
 // held or not, and by a start's filing; the log says which is kept, by place,
-// never by title. Two identical ones ask nothing and say nothing.
+// never by title. Two identical ones, and an ordinary write, ask nothing (so no
+// git runs) and say nothing.
 func TestADroppedTwinIsKeptFirstAndLogged(t *testing.T) {
 	other := task("x", taskmodel.SharedOwner(), "")
 	other.Title = "Another"
@@ -75,6 +76,7 @@ func TestADroppedTwinIsKeptFirstAndLogged(t *testing.T) {
 		{"no history", other, false, line + "this wiki keeps no history"},
 		{"identical", task("x", taskmodel.SharedOwner(), ""), true, ""},
 		{"alike but for the list", listed, true, ""},
+		{"no pair", task("z", taskmodel.SharedOwner(), ""), true, ""},
 	} {
 		for how, write := range map[string]func(f *fixture) error{
 			"an edit":           func(f *fixture) error { return twinEdit(f, false) },
@@ -162,5 +164,60 @@ func TestTheLogSaysWhichTwinIsKept(t *testing.T) {
 	})
 	if want := "task 2 of main/_tasks/closed.json is kept, not task 2 of main/_tasks/tasks.json"; !strings.Contains(said, want) {
 		t.Errorf("the log %q, want %q", said, want)
+	}
+}
+
+// A file left as it lies for an old copy no write may drop yet still holds the
+// twin a read keeps, so the other, in a file that is written, is kept first.
+func TestATwinBesideAFileLeftAsItLiesIsKeptFirst(t *testing.T) {
+	f := oldCopies(t, OpenMove{Unsettled: []string{"x"}})
+	f.put(t, "dev/_tasks/tasks.json", "not a task list")
+	f.put(t, "main/_tasks/tasks.json", `[{"id":"x","title":"X"},{"id":"a","title":"A","history":[{"at":"2026-06-02T08:00:00","event":"created"}]}]`)
+	f.put(t, "main/_tasks/closed.json", `[{"id":"a","title":"Another","closed_at":"2026-06-01T08:00:00"}]`)
+	var asked []string
+	f.KeepText = func(held map[string][]*Task) (bool, error) {
+		for _, tasks := range held {
+			for _, x := range tasks {
+				asked = append(asked, x.Title)
+			}
+		}
+		return true, nil
+	}
+	said := plaintest.StderrOf(t, func() {
+		if err := f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Rewritten", "Archived"); err != nil {
+			t.Error(err)
+		}
+	})
+	if f.text(t, "main/_tasks/closed.json") != "[]\n" || !strings.Contains(f.text(t, "main/_tasks/tasks.json"), `"X"`) {
+		t.Fatalf("closed.json %q, tasks.json %q", f.text(t, "main/_tasks/closed.json"), f.text(t, "main/_tasks/tasks.json"))
+	}
+	if !slices.Contains(asked, "Another") || !strings.Contains(said, "of main/_tasks/tasks.json is kept, not task 1 of main/_tasks/closed.json") {
+		t.Errorf("asked to keep %q, the log %q", asked, said)
+	}
+}
+
+// A twin moved to another space is the one the log says is kept.
+func TestTheLogSaysAMovedTwinIsKept(t *testing.T) {
+	other := task("x", taskmodel.SharedOwner(), "")
+	other.Title = "Another"
+	f, _ := twinStore(t, true, nil, other)
+	said := plaintest.StderrOf(t, func() {
+		f.Lock()
+		defer f.Unlock()
+		open, closed, err := f.ReadForWriteLocked(asker.User("alice"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range open {
+			if x.ID == "x" {
+				x.Owner, x.List = taskmodel.UserOwner("alice"), ""
+			}
+		}
+		if err := f.WriteBothLocked(asker.User("alice"), open, closed, "Move"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(said, "task 1 of main/_tasks/tasks.json is kept, not task 2 of main/_tasks/tasks.json") {
+		t.Errorf("the log %q", said)
 	}
 }

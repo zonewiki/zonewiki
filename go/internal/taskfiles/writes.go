@@ -52,12 +52,14 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 // their readers would be told of); closed: one in another format that
 // holds the same tasks is left as it is, unless the write reformats;
 // replaced: the ids of the tasks it holds, in an archive the write didn't
-// read, whose place one of tasks takes (joined, oneOfEachID).
+// read, whose place one of tasks takes (joined, oneOfEachID); lies: it is
+// left as it lies, not written, for an old copy in it (keepOldCopies).
 type planned struct {
 	path                  string
 	owner                 Owner
 	tasks                 []*Task
 	stays, create, closed bool
+	lies                  bool
 	replaced              []string
 }
 
@@ -266,7 +268,7 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 		return nil, err
 	}
 	writes = slices.DeleteFunc(writes, func(p string) bool {
-		return !slices.ContainsFunc(files, func(f planned) bool { return f.path == p })
+		return !slices.ContainsFunc(files, func(f planned) bool { return f.path == p && !f.lies })
 	})
 	// The leftovers of the files it writes caught up first (CatchUp). Not
 	// when the write in progress holds view already (an operation that
@@ -378,7 +380,7 @@ func (tl *taskLanding) rels() []string {
 // is given back as the landing lands, or refused (givenBack). The old copies
 // its files hold are the caller's to settle first (keepOldCopies, mayDrop).
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
-	back, err := s.givenBack(files)
+	back, err := s.givenBack(slices.DeleteFunc(slices.Clone(files), func(f planned) bool { return f.lies }))
 	if err != nil {
 		return nil, err
 	}
@@ -399,7 +401,7 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 	olds := map[string][]*Task{}
 	twice := false // a file that gains and loses tasks: written in both rounds
 	for _, f := range files {
-		if !reformat && s.holds(f.path, f.tasks) {
+		if s.staysAsIs(f, reformat) {
 			continue
 		}
 		old, err := s.basisPeek(f.path)
@@ -436,6 +438,12 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 		tl.endBarrier(gains)
 	}
 	return tl, s.keepDropped(tl, files, olds)
+}
+
+// staysAsIs: the write leaves f's file: it is left as it lies, or holds its
+// tasks already (reformat: that isn't enough).
+func (s *Store) staysAsIs(f planned, reformat bool) bool {
+	return f.lies || !reformat && s.holds(f.path, f.tasks)
 }
 
 // leaving: the ids of kept, the tasks the file at path holds that go
