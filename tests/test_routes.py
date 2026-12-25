@@ -2049,15 +2049,6 @@ class TestSpecialPages:
 
 class TestHostHeader:
 
-    def test_bad_host_returns_400(self, client):
-        old_allow_remote = settings.ZONE_ALLOW_REMOTE
-        settings.ZONE_ALLOW_REMOTE = False
-        try:
-            resp = client.get("/page/main/index", headers={"Host": "evil.com"})
-            assert resp.status_code == 400
-        finally:
-            settings.ZONE_ALLOW_REMOTE = old_allow_remote
-
     def test_allow_remote_without_hosts_lets_in_addresses_not_names(self, client, monkeypatch):
         # LAN access by IP needs nothing set up; a name could be an
         # attacker's, rebound to the wiki's address (DNS rebinding).
@@ -2071,24 +2062,6 @@ class TestHostHeader:
         # The refusal says how a name of the wiki's gets in.
         body = client.get("/page/main/index", headers={"Host": "nas.local:5000"}).get_data(as_text=True)
         assert '"nas.local"' in body and "hosts" in body
-
-    def test_localhost_at_any_port(self, client, monkeypatch):
-        # zonewiki --addr :8080: the browser sends localhost:8080.
-        monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
-        for host in ("localhost:8080", "127.0.0.1:5000", "[::1]:8080", "LOCALHOST", "localhost"):
-            assert client.get("/page/main/index", headers={"Host": host}).status_code == 200, host
-        for host in ("localhost.evil.example:5000", "127.0.0.2:5000", "evil.example:5000"):
-            assert client.get("/page/main/index", headers={"Host": host}).status_code == 400, host
-
-
-    def test_leaf_hosts_names_who_may_come_in(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "HOSTS", frozenset({"wiki.example.org", "[::1]"}))
-        for allow_remote in (False, True):   # set, the check stays on even with ZONE_ALLOW_REMOTE
-            monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", allow_remote)
-            for host in ("wiki.example.org", "Wiki.Example.org:8443", "localhost:5000", "[::1]:5000"):
-                assert client.get("/page/main/index", headers={"Host": host}).status_code == 200, host
-            for host in ("evil.example", "wiki.example.org.evil.example", "192.168.1.5:5000"):
-                assert client.get("/page/main/index", headers={"Host": host}).status_code == 400, host
 
 # ===========================================================================
 # Request bodies: at most 16 MB, an upload 100 MB
@@ -2723,6 +2696,8 @@ class TestCrossSiteWrites:
     def test_forged_delete_and_edit_are_refused(self, client, wiki_dir):
         write_page(wiki_dir, "main/victim", "# Victim\n\nkeep me\n")
         assert client.post("/delete/main/victim", headers=self.EVIL).status_code == 403
+        # A sandboxed iframe on an attacker's page posts with Origin: null.
+        assert client.post("/delete/main/victim", headers={**HOST, "Origin": "null"}).status_code == 403
         resp = client.post("/edit/main/victim", data={"content": "<script>x</script>"}, headers=self.EVIL)
         assert resp.status_code == 403
         assert (wiki_dir / "main/victim.md").read_text(encoding="utf-8") == "# Victim\n\nkeep me\n"
@@ -2735,25 +2710,6 @@ class TestCrossSiteWrites:
         assert client.delete(f"/api/tasks/{tid}", headers=self.EVIL).status_code == 403
         assert client.put(f"/api/tasks/{tid}", json={"title": "x"}, headers=self.EVIL).status_code == 403
         assert [t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()] == ["Keep"]
-
-    def test_null_origin_is_refused(self, client, wiki_dir):
-        # A sandboxed iframe on an attacker's page posts with Origin: null.
-        write_page(wiki_dir, "main/victim", "# Victim\n")
-        assert client.post("/delete/main/victim", headers={**HOST, "Origin": "null"}).status_code == 403
-        assert (wiki_dir / "main/victim.md").exists()
-
-    def test_a_links_ping_is_refused(self, client, wiki_dir):
-        # A followed <a ping=…> posts same-origin with the session's cookie:
-        # the render renames the attribute, and the checks refuse a ping
-        # that got past it, by its headers or its type.
-        write_page(wiki_dir, "main/victim", "# Victim\n")
-        for headers, kind in (({"Ping-To": "http://localhost:5000/page/main/index"}, None),
-                              ({"Ping-From": "http://localhost:5000/page/main/x"}, None),
-                              ({}, "text/ping"), ({}, "Text/Ping; charset=x")):
-            resp = client.post("/delete/main/victim", headers={**self.SAME, **headers}, data=b"PING",
-                               content_type=kind or "application/octet-stream")
-            assert resp.status_code == 403 and b"ping" in resp.data, (headers, kind)
-        assert (wiki_dir / "main/victim.md").exists()
 
     def test_same_origin_and_originless_writes_work(self, client, wiki_dir):
         write_page(wiki_dir, "main/a", "# A\n")

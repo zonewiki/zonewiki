@@ -44,9 +44,19 @@ func gatesDo(t *testing.T, h http.Handler, method, host, target string, header h
 	return w
 }
 
+// gatesFrom is h asked from the address peer; httptest's own is another
+// machine's.
+func gatesFrom(h http.Handler, peer string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = peer
+		h.ServeHTTP(w, r)
+	})
+}
+
 // The Host check (DNS rebinding): which names get in, at any port and in
 // any case, and the near misses that only start or end like one of them.
-// Refused is 400; let in, /api/health answers 200.
+// Refused is 400, a page asked from this machine too, as a rebound name's
+// request is; let in, /api/health answers 200.
 func TestHostAllowedDecides(t *testing.T) {
 	for _, c := range []struct {
 		name, config string
@@ -56,11 +66,11 @@ func TestHostAllowedDecides(t *testing.T) {
 		{name: "localhost only",
 			in: []string{"localhost", "localhost:5080", "LOCALHOST:5080", "127.0.0.1:1", "[::1]:5080", "[::1]"},
 			out: []string{"evil.example", "localhost.evil.example", "evil.example:5080", "127.0.0.1.nip.io",
-				"10.0.0.1", "10.0.0.1:5080", "[fe80::1]", "host.containers.internal", "wiki.example.org", ""}},
-		{name: "hosts", config: "hosts = wiki.example.org\n",
-			in: []string{"wiki.example.org", "WIKI.Example.org:443", "localhost:5080"},
+				"10.0.0.1", "10.0.0.1:5080", "127.0.0.2:5080", "[fe80::1]", "host.containers.internal", "wiki.example.org", ""}},
+		{name: "hosts", config: "hosts = wiki.example.org, [::1]\n",
+			in: []string{"wiki.example.org", "WIKI.Example.org:443", "localhost:5080", "[::1]:5080"},
 			out: []string{"wiki.example.org.evil.example", "evil.wiki.example.org", "example.org", "xwiki.example.org",
-				"10.0.0.1"}},
+				"10.0.0.1", "192.168.1.5:5080"}},
 		{name: "allow remote", remote: true,
 			in: []string{"10.0.0.1", "10.0.0.1:5080", "[fe80::1]:5080", "[2001:db8::1]", "host.containers.internal",
 				"HOST.CONTAINERS.INTERNAL:5080", "localhost"},
@@ -68,23 +78,31 @@ func TestHostAllowedDecides(t *testing.T) {
 				"10.0.0.256", "1.2.3"}},
 		// With hosts, ZONE_ALLOW_REMOTE lets in no address or .internal
 		// name beyond them.
-		{name: "allow remote with hosts", config: "hosts = wiki.example.org\n", remote: true,
-			in:  []string{"wiki.example.org:443", "localhost"},
-			out: []string{"10.0.0.1", "[fe80::1]", "host.containers.internal"}},
+		{name: "allow remote with hosts", config: "hosts = wiki.example.org, [::1]\n", remote: true,
+			in: []string{"wiki.example.org:443", "WIKI.Example.org", "localhost", "[::1]:5080"},
+			out: []string{"10.0.0.1", "192.168.1.5:5080", "[fe80::1]", "host.containers.internal", "evil.example",
+				"wiki.example.org.evil.example"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk, _ := wikitest.ConfigWiki(t, c.config)
 			wikitest.Set(t, &wk.Store.Cfg.AllowRemote, c.remote)
 			h := web(wk).NewHandler()
+			local := gatesFrom(h, "127.0.0.1:50000")
 			for _, host := range c.in {
 				if w := gatesDo(t, h, "GET", host, "/api/health", nil, nil); w.Code != http.StatusOK {
 					t.Errorf("host %q refused: %d %s", host, w.Code, w.Body)
 				}
+				// No users yet: a page let in is sent to /setup.
+				if w := gatesDo(t, local, "GET", host, "/page/main/index", nil, nil); !gateHeld(w) {
+					t.Errorf("host %q refused a page: %d %s", host, w.Code, w.Body)
+				}
 			}
 			for _, host := range c.out {
-				w := gatesDo(t, h, "GET", host, "/api/health", nil, nil)
-				if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn't reached by the name") {
-					t.Errorf("host %q let in: %d %s", host, w.Code, w.Body)
+				for path, asked := range map[string]http.Handler{"/api/health": h, "/page/main/index": local} {
+					w := gatesDo(t, asked, "GET", host, path, nil, nil)
+					if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn't reached by the name") {
+						t.Errorf("host %q let in to %s: %d %s", host, path, w.Code, w.Body)
+					}
 				}
 			}
 		})
@@ -221,10 +239,14 @@ func TestIsPingDecides(t *testing.T) {
 	for _, hd := range []http.Header{
 		{"Ping-To": {"http://localhost:5080/page/x"}, "Origin": {"http://localhost:5080"}},
 		{"Ping-From": {"http://localhost:5080/page/x"}},
+		{"Content-Type": {"text/ping"}, "Origin": {"http://localhost:5080"}},
+		{"Content-Type": {"Text/Ping; charset=x"}, "Origin": {"http://localhost:5080"}},
 	} {
-		w := gatesDo(t, h, "POST", "localhost:5080", "/edit/gates", hd, url.Values{"text": {"x"}})
-		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "ping changes nothing") {
-			t.Errorf("a ping %v: %d %s", hd, w.Code, w.Body)
+		for _, path := range []string{"/edit/gates", "/delete/gates"} {
+			w := gatesDo(t, gatesFrom(h, "127.0.0.1:50000"), "POST", "localhost:5080", path, hd, url.Values{"text": {"x"}})
+			if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "ping changes nothing") {
+				t.Errorf("a ping %v to %s: %d %s", hd, path, w.Code, w.Body)
+			}
 		}
 	}
 }
