@@ -970,6 +970,15 @@ type TaskUndo struct {
 	To, Left *taskmodel.Task
 }
 
+// TagSettingsUndo: what an undo puts back in the registry of Owner: the
+// texts that name tags the changes undone changed there (a tag's rename),
+// each by its setting. Never the registry itself, which holds the lists'
+// owners and places too, and what others changed since.
+type TagSettingsUndo struct {
+	Owner taskmodel.Owner
+	Back  map[tasksyntax.TagSetting]tasksyntax.TagTextChange
+}
+
 // title: the task as an undo names it: its title in quotes, as the undo
 // puts it back (as the changes left it, for one they made).
 func (u *TaskUndo) Title() said.Said {

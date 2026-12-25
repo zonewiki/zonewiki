@@ -954,11 +954,20 @@ Under the task files' lock (after the page lock, before `CommitMu`), each task h
 A task that already is as it was is left; the commit is made by the task store, the pages written before in it (`WriteBothLocked` with them).
 No mail goes out for a task given back to someone by an undo.
 
+**A tag's rename changes lists' registries too** (Renaming a tag in `docs/spec/tasks.md`), and its undo puts back the texts it changed there, never the registry: `lists.json` also holds the lists' owners, places and pins, and what others changed since.
+What the change did is read from the registry at the commit and at its first parent (`TagSettingsOfCommit`), as the filters and "Tags of a new task" that differ; a registry whose change was anything more than those texts refuses the undo, whatever the commit's subject says ("Change 1a2b3c4 changed more of the lists than a tag's name …"), and so does one the history can't give.
+Several changes of one setting go back together to before the first (`TagSettingsUndoPlan`).
+Under the task files' lock each text goes into the registry as it is now (`TagSettingsUndoLocked`), where it still is what the change wrote and the user may change that setting today; one that already is as it was is left.
+A setting changed since, one whose tab or list is gone or has another name, one of two tabs of one name in one set, or one the user may not change refuses the whole undo, in one sentence for all of these, which names no setting.
+Pins, order, owners and other tabs changed since are no obstacle, and Changes still offers the undo after them.
+The registries are written last, in each store's one commit, and the undo says how many settings went back ("3 filter tabs or settings for new tasks as before").
+Where all spaces share one store, the rename's commit holds the user's own registry too, so another member can't undo it, as they don't see all of it.
+
 #### What can be undone
 
 **What can be undone**, and what the operation refuses otherwise, saying why:
 
-- a change of pages, uploads and tasks (one that changed a list's registry, a task's files or any other file too is not: Undo doesn't put those back; a list is renamed or deleted back by hand);
+- a change of pages, uploads, tasks, and a tag's name in filter tabs and "Tags of a new task" (one that changed anything else in a list's registry, a task's files or any other file too is not: Undo doesn't put those back; a list is renamed or deleted back by hand); a registry is asked only of a commit whose subject is a tag's rename or merge, or an undo;
 - each page, upload and task one its reader sees, each page one they may write (a guide: who writes that guide, Guides in `docs/spec/users.md`; a viewer: none; a change they don't see all of is answered as no change at all, 404, whoever's task, private upload or group's list it touched; so is a commit with no file of its own, an empty one or a merge, which nobody sees anything of), each upload in a place they may upload to (Uploads undone, below);
 - each task one they may write back where it was, as any write of tasks asks (`MayUndoTask`): its list still there and theirs to write (`CanWriteList`; while its space's lists can't be read, the undo is refused as any write to them is, 503, never told that the list is gone), or their own Inbox; a task the change made goes only as deleting it goes (who made it, or its space's owners: `MayDeleteTask`, Deleting a task for good in `docs/spec/tasks.md`), which also makes it the one way an assistant takes a task away, and that undoable; a shared task never back into a private place ("a shared task stays shared"); never back into another space, which a move asks first and an undo can't ("The task … was in another space: move it back instead, which asks first."; Moving a task or a list to another space in `docs/spec/tasks.md`);
 - no page moved (a rename is undone by renaming back, which asks who may);
@@ -992,7 +1001,7 @@ So a file uploaded by mistake is taken away from Changes, and a change that adds
 - **Memory**: the plan holds no copy of a file: "already as it was" is git's comparison (`SameAt`: the blob ids), the sizes git's (`SizeAt`), and the bytes are streamed from the history as the store writes them (`CopyAt`).
 - **Storage**: a file written back asks for room, as an upload does (`CheckRoom`: what it adds over the file there now; refused when the wiki is full, Storage limit in `docs/spec/users.md`); one taken away is counted at once (`ForgetUsage`).
 - **Links**: a page that links the file since is left with a link to nothing, as a page linking an undone page is: the undo doesn't look at who links it, which would also say that a page is there.
-- **Not undone**: a task's files (`_tasks/files/<id>/_assets/` of its space's folder, which go with their task: an upload to a task is no change Undo takes back, and in the commit of a task's move to another space they go back with the task, `CarriedWith`), a list's registry, any other file.
+- **Not undone**: a task's files (`_tasks/files/<id>/_assets/` of its space's folder, which go with their task: an upload to a task is no change Undo takes back, and in the commit of a task's move to another space they go back with the task, `CarriedWith`), a list's registry but for a tag's name in it (Undoing a change of tasks, above), any other file.
 
 This is the history's undo; the editor's Ctrl+Z after pasting a file takes back only the link it put in the text (Undoing an upload in `docs/spec/editor.md`).
 

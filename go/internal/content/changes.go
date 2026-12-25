@@ -354,15 +354,16 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 // changed one of their task files names none of their tasks, and names
 // every task it changed. A task file one of them changed without naming
 // every task it changed (by hand, more than history.TaskTrailersMost) is asked
-// as a page is: no later commit changed it. Asked of the run's store's
-// commits alone (a run is one store's, and its window too): a commit of
-// another store at the same rel is none of its file's.
+// as a page is: no later commit changed it. Nothing is asked of a list's
+// registry (undoFilesAsked). Asked of the run's store's commits alone (a
+// run is one store's, and its window too): a commit of another store at
+// the same rel is none of its file's.
 func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
 	touched := map[string]map[storage.VersionAt]bool{} // file → the run's commits that changed it
 	names := map[string]bool{}                         // the tasks the run names
 	asPage := map[string]bool{}                        // the task files a commit of run changed without naming all it changed
 	for _, e := range run {
-		for _, f := range e.Files {
+		for _, f := range cn.undoFilesAsked(e.Files) {
 			if touched[f] == nil {
 				touched[f] = map[storage.VersionAt]bool{}
 			}
@@ -406,6 +407,13 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 		}
 	}
 	return true
+}
+
+// undoFilesAsked: of files, those a later change of which UndoneTogether
+// asks about: no list's registry, which a pin or a drag of a task changes
+// too; the undo asks its settings one by one (TagSettingsUndoLocked).
+func (cn *Content) undoFilesAsked(files []string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(f string) bool { _, isLists := cn.TaskFiles.ListsOwner(f); return isLists })
 }
 
 // ofOursStore: of the versions all, those of the store of ours (a run's
@@ -466,7 +474,7 @@ func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...
 			return ""
 		}
 	}
-	if len(u.Pages())+len(u.FilesBack)+len(u.FilesGone)+len(u.TasksBack)+len(u.TasksGone)+len(u.TasksReturned) == 0 {
+	if len(u.Pages())+len(u.FilesBack)+len(u.FilesGone)+len(u.TasksBack)+len(u.TasksGone)+len(u.TasksReturned)+u.Settings == 0 {
 		return ""
 	}
 	return history.UndoneSays(u)
@@ -516,6 +524,19 @@ func (cn *Content) undoneIn(user access.Asker, sha string, u *history.Undone) bo
 		} else {
 			u.Back = append(u.Back, slug)
 		}
+	}
+	return cn.undoneTasksIn(v, a, u)
+}
+
+// undoneTasksIn: undoneIn's tasks and settings, of the undo v, read as a;
+// false where one can't be read.
+func (cn *Content) undoneTasksIn(v storage.VersionAt, a *pages.UndoAsk, u *history.Undone) bool {
+	lists, err := cn.TagSettingsOfCommit(v, a.Lists[v])
+	if err != nil {
+		return false
+	}
+	for _, l := range lists {
+		u.Settings += len(l.Back)
 	}
 	if files := a.Tasks[v]; files != nil {
 		changed, err := cn.TasksOfCommit(v, files)

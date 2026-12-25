@@ -28,12 +28,34 @@ type TagSettings struct {
 	regs                   []tagRegistry
 }
 
-// tagRegistry: a registry the rename changes, as it is to be, and the
-// stamp from before it was read.
+// tagRegistry: a registry the rename (or its undo) changes, as it is to
+// be, the stamp from before it was read, and how many settings change.
 type tagRegistry struct {
-	owner access.Owner
-	reg   *taskfiles.Registry
-	at    string
+	owner   access.Owner
+	reg     *taskfiles.Registry
+	at      string
+	changed int
+}
+
+// ChangedOf: how many settings of owner's registry are changed.
+func (p *TagSettings) ChangedOf(owner access.Owner) int {
+	for _, r := range p.regs {
+		if r.owner == owner {
+			return r.changed
+		}
+	}
+	return 0
+}
+
+// readTagRegistry: owner's registry, to change its settings under the task
+// files' lock, which the caller holds; one that can't be read is an error.
+func (tk *Tasks) readTagRegistry(owner access.Owner) (r tagRegistry, err error) {
+	r.owner = owner
+	if r.at, err = tk.TaskFiles.RegistryStamp(owner); err != nil {
+		return r, err
+	}
+	r.reg, err = tk.TaskFiles.ReadListsStrict(owner)
+	return r, err
 }
 
 // PlanTagSettings: what renaming the tag old (lowercase) to name changes
@@ -44,15 +66,11 @@ type tagRegistry struct {
 func (tk *Tasks) PlanTagSettings(user access.Asker, owners []access.Owner, old, name string) (*TagSettings, error) {
 	plan := &TagSettings{}
 	for _, o := range owners {
-		at, err := tk.TaskFiles.RegistryStamp(o)
+		r, err := tk.readTagRegistry(o)
 		if err != nil {
 			return nil, err
 		}
-		reg, err := tk.TaskFiles.ReadListsStrict(o)
-		if err != nil {
-			return nil, err
-		}
-		plan.regs = append(plan.regs, tagRegistry{o, reg, at})
+		plan.regs = append(plan.regs, r)
 	}
 	lists := tk.TaskLists(user)
 	changed := plan.regs[:0]
@@ -75,6 +93,7 @@ func (tk *Tasks) PlanTagSettings(user access.Asker, owners []access.Owner, old, 
 				plan.Misfits++
 			default:
 				plan.Changed++
+				r.changed++
 				return n
 			}
 			return text

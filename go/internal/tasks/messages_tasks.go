@@ -80,6 +80,10 @@ const (
 	msgUndoTaskListGone          message = "The task %s was in the list #%s, which isn't there any more: undoing would leave it in none."
 	msgUndoTaskNoList            message = "The task %s was in no list: a shared task is always in one, and Undo doesn't put it back so."
 	msgUndoTaskUnshare           message = "The change shared the task %s: a shared task stays shared, others have seen it, and Undo doesn't make it private again."
+	msgUndoListsUnreadable       message = "Change %s: its lists can't be read from the history."
+	msgUndoListsMore             message = "Change %s changed more of the lists than a tag's name in filter tabs and settings for new tasks, which Undo doesn't put back."
+	msgUndoSettingsBetween       message = "A filter tab or a setting for new tasks was changed between these changes: undoing them would take that along."
+	msgUndoSettingsSince         message = "A filter tab or a setting for new tasks can't be put back: it was changed again since, is gone, or isn't yours to change. A change is undone whole or not at all."
 	msgUndoTaskOtherSpace        message = "The task %s was in another space: move it back instead, which asks first."
 )
 

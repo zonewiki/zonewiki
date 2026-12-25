@@ -1509,23 +1509,29 @@ type taskUndoTexts struct {
 	parent storage.Version
 }
 
-// read: the tasks of the task file rel, as the change left it or, before,
-// as it was before it, added to into; false where the text can't be
-// read or parsed, never read as a file of no tasks.
-func (r *taskUndoTexts) read(before bool, rel string, into *undoTasks) bool {
+// text: the file rel as the change left it or, before, as it was before
+// it; false where the history can't say.
+func (r *taskUndoTexts) text(before bool, rel string) (string, bool) {
 	ctx, v := context.Background(), r.sha
 	if before {
 		if r.parent == "" {
 			c, err := r.h.Change(ctx, r.sha)
 			if err != nil || len(c.Parents) == 0 {
-				return false
+				return "", false
 			}
 			r.parent = c.Parents[0]
 		}
 		v = r.parent
 	}
 	text, err := r.h.TextAt(ctx, v, rel)
-	if err != nil {
+	return text, err == nil
+}
+
+// read: the tasks of the task file rel (text), added to into; false where
+// the text can't be read or parsed, never read as a file of no tasks.
+func (r *taskUndoTexts) read(before bool, rel string, into *undoTasks) bool {
+	text, ok := r.text(before, rel)
+	if !ok {
 		return false
 	}
 	if strings.TrimSpace(text) == "" {

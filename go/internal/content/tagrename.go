@@ -440,7 +440,7 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err != nil {
 		return nil, tasksChangedMeanwhile(err)
 	}
-	if tasks, err = cn.withTagSettings(user, plan, tasks); err != nil {
+	if tasks, err = cn.withTagSettings(user, plan.settings, tasks); err != nil {
 		return nil, tasksChangedMeanwhile(err)
 	}
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
@@ -453,11 +453,11 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	return done, err
 }
 
-// withTagSettings: tasks, the task files' part of a tag's rename, with the
-// registries plan changes in the same landing, last (RegistriesLast), so
+// withTagSettings: tasks, the task files' part of a tag's rename or an
+// undo, with the registries settings changes in the same landing, last (RegistriesLast), so
 // that each store has one version of it; refused, tasks are settled.
-func (cn *Content) withTagSettings(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding) (taskfiles.TaskLanding, error) {
-	regs, err := cn.PendTagSettings(user, plan.settings)
+func (cn *Content) withTagSettings(user access.Asker, settings *taskspkg.TagSettings, tasks taskfiles.TaskLanding) (taskfiles.TaskLanding, error) {
+	regs, err := cn.PendTagSettings(user, settings)
 	if err == nil {
 		tasks, err = cn.TaskFiles.WithPendingLocked(tasks, regs...)
 	}

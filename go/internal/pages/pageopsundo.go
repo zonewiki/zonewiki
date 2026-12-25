@@ -40,7 +40,9 @@ type undoCommit struct {
 
 // UndoAsk: what an undo was asked for, read and checked (undoAsked): the
 // changes, the pages and uploads they changed with how each change changed
-// each, and the task files each change changed. All of it is the user's to
+// each, the task files each change changed, and the lists' registries,
+// apart from the files: a registry is never written back as a file is, only
+// the settings a tag's rename changed in it go back. All of it is the user's to
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
 type UndoAsk struct {
@@ -49,6 +51,19 @@ type UndoAsk struct {
 	How     map[string]map[string]byte                 // file → commit → A, M or D
 	Uploads map[string]place.Place                     // of files, the uploads, with their places
 	Tasks   map[storage.VersionAt][]history.FileChange // commit → the task files it changed
+	Lists   map[storage.VersionAt][]history.FileChange // commit → the lists' registries it changed
+}
+
+// Changing: of the changes asked for, those that changed one of files
+// (Tasks, Lists).
+func (a *UndoAsk) Changing(files map[storage.VersionAt][]history.FileChange) []storage.VersionAt {
+	var versions []storage.VersionAt
+	for _, c := range a.Commits {
+		if files[c.Sha] != nil {
+			versions = append(versions, c.Sha)
+		}
+	}
+	return versions
 }
 
 // Stores: the stores the changes were made in, each once, in key order:
@@ -172,7 +187,8 @@ func undoWindowsOnce(recentOf func(storage.StoreKey) history.RecentCommits) func
 // one user sees: a store's window read for a version they can't see
 // would tell by the time it takes that the store is there.
 func (pg *Pages) undoAskedOf(user access.Asker, versions []storage.VersionAt, recentOf func(storage.StoreKey) history.RecentCommits) (*UndoAsk, error) {
-	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[storage.VersionAt][]history.FileChange{}}
+	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[storage.VersionAt][]history.FileChange{},
+		Lists: map[storage.VersionAt][]history.FileChange{}}
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recentOf); err != nil {
 			return nil, err
@@ -202,6 +218,10 @@ func (a *UndoAsk) take(pg *Pages, user access.Asker, v storage.VersionAt, recent
 		return nil
 	}
 	for _, c := range changes {
+		if _, isLists := pg.TaskFiles.ListsOwner(c.Path); isLists { // never one of a.Files: its text would be written back whole
+			a.Lists[full] = append(a.Lists[full], c)
+			continue
+		}
 		if _, isTasks := pg.TaskFiles.FileOwner(c.Path); isTasks {
 			a.Tasks[full] = append(a.Tasks[full], c)
 			continue
@@ -285,7 +305,8 @@ func windowOf(key storage.StoreKey) string {
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
 // pages user may write, uploads they may put back (MayUndoUpload) and
-// task files of places they write tasks in (MayWriteTasksAt), and moving
+// task files of places they write tasks in (MayWriteTasksAt), a list's
+// registry alone where it says it renamed a tag (undoTagLists), and moving
 // no page. Whether undoing would lose anything (a file changed since or
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
@@ -314,6 +335,12 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 	}
 	kinds := ""
 	for _, c := range changes {
+		if owner, ok := pg.undoTagLists(subject, c); ok {
+			if err := pg.MayWriteTasksAt(user, pg.OwnerPlace(owner)); err != nil {
+				return err
+			}
+			continue
+		}
 		page, err := pg.UndoFileRefusal(user, v, short, c, changes, none)
 		if err != nil {
 			return err
@@ -326,6 +353,19 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 		return refusal.Refuse(MsgUndoMovedPage, short)
 	}
 	return nil
+}
+
+// undoTagLists: c is a change of a list's registry (owner's) by a commit
+// whose subject starts as a tag's rename or an undo does (of several
+// changes too, ChangesUndone: "Undo "): one an undo may
+// take back, setting by setting. The subject opens nothing: the undo's
+// plan refuses one that changed anything else there (TagSettingsOfCommit).
+func (pg *Pages) undoTagLists(subject string, c history.FileChange) (owner access.Owner, ok bool) {
+	says := func(w commitwords.Word) bool { return w.StartsLike(subject) }
+	if c.Kind != 'M' || !slices.ContainsFunc([]commitwords.Word{commitwords.TagRenamed, commitwords.TagMerged, commitwords.ChangeUndone}, says) {
+		return access.Owner{}, false
+	}
+	return pg.TaskFiles.ListsOwner(c.Path)
 }
 
 // movedPartRefusal: the refusal of an undo of a part of a move across
@@ -439,7 +479,8 @@ type undoStep struct {
 // UndoPlan: what an undo will do, worked out and not yet done (planUndo):
 // the pages and uploads to write, what the uploads written back add to the
 // wiki, the tasks to put back (TaskUndoPlan: whether each still is as the
-// changes left it is asked when it is written, under the task files' lock)
+// changes left it is asked when it is written, under the task files' lock),
+// the lists' settings to put back (TagSettingsUndoPlan, asked likewise)
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.
 type UndoPlan struct {
@@ -447,6 +488,7 @@ type UndoPlan struct {
 	Steps   []undoStep
 	Grows   int64
 	Tasks   []*tasklogic.TaskUndo
+	Lists   []*tasklogic.TagSettingsUndo
 	Done    *history.Undone
 	parents map[[2]string]storage.Version // of a change (its store, its hash), its first parent: what was before it (parentOf)
 	texts   map[undoText]undoTextRead     // the pages' texts from before, read together (readTexts)

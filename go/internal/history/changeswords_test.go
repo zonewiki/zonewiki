@@ -137,6 +137,8 @@ func TestUndoneSays(t *testing.T) {
 			"Undone: a as before; the files x.png, y.png as before; the file z.pdf deleted again."},
 		{Undone{TasksBack: []string{`"t1"`}, TasksGone: []string{`"t2"`, `"t3"`}, TasksReturned: []string{`"t4"`}},
 			`Undone: the task "t1" as before; the tasks "t2", "t3" deleted again; the task "t4" back.`},
+		{Undone{TasksBack: []string{`"t1"`}, Settings: 1}, `Undone: the task "t1" as before; 1 filter tab or setting for new tasks as before.`},
+		{Undone{Settings: 3}, "Undone: 3 filter tabs or settings for new tasks as before."},
 		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft, Left: []string{"main/a", `the task "t1"`}},
 			`Undone: dev/b as before. Not undone, as a file in another space changed meanwhile: main/a, the task "t1".`},
 		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft},

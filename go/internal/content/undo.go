@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	taskspkg "zonewiki/internal/tasks"
 )
 
 // UndoChangesOp undoes changes of the wiki, commits by their versions:
@@ -33,7 +34,9 @@ import (
 // byte (OpenAt). A change is undone whole or not at all, and only where
 // that loses nothing and is the user's to do:
 //   - it changed only pages, uploads (UploadOf) and tasks' files
-//     (taskfiles.Store.FileOwner; not a list's registry, a task's files),
+//     (taskfiles.Store.FileOwner; not a task's files, and of a list's
+//     registry only a tag's name in its settings, which alone goes back:
+//     TagSettingsUndoPlan),
 //     each one user sees (a change user doesn't see all of is no change to
 //     them: refused as missing; so is one with no file of its own, an
 //     empty commit or a merge), each page one they may write, each upload
@@ -48,7 +51,8 @@ import (
 //     would take that along;
 //   - what the uploads written back add fits the wiki (CheckRoom);
 //   - each task it changed is as the changes left it, and is the user's to
-//     put back (TaskUndoLocked, MayUndoTask).
+//     put back (TaskUndoLocked, MayUndoTask), each setting likewise
+//     (TagSettingsUndoLocked).
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
@@ -98,25 +102,52 @@ func (cn *Content) CheckUndo(user access.Asker, versions []storage.VersionAt) er
 	if err := cn.CheckRoom(plan.Grows); err != nil {
 		return err
 	}
-	if len(plan.Tasks) > 0 {
+	if len(plan.Tasks)+len(plan.Lists) > 0 {
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
-		tw, err := cn.TaskUndoLocked(user, plan.Tasks)
-		if err != nil {
-			return err
-		}
-		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
-			return refusal.RefuseAs(refusal.RefusedUnchanged, pages.MsgUndoAlreadyPagesAndTasks)
-		}
+		_, err := cn.undoTasksLocked(user, plan)
+		return err
 	}
 	return nil
+}
+
+// undoTasks: what an undo writes under the task files' lock: the tasks put
+// back (nil: none are), and the settings (nil likewise).
+type undoTasks struct {
+	tasks    *tasklogic.TaskUndoWrite
+	settings *taskspkg.TagSettings
+}
+
+// undoTasksLocked: the tasks and settings of plan put back, checked under
+// the task files' lock, which the caller holds, nothing written; refused
+// where one can't be, and where plan has nothing left to put back.
+func (cn *Content) undoTasksLocked(user access.Asker, plan *pages.UndoPlan) (*undoTasks, error) {
+	w, n := &undoTasks{}, len(plan.Steps)
+	var err error
+	if len(plan.Tasks) > 0 {
+		if w.tasks, err = cn.TaskUndoLocked(user, plan.Tasks); err != nil {
+			return nil, err
+		}
+		n += len(w.tasks.Back) + len(w.tasks.Gone) + len(w.tasks.Returned)
+	}
+	if len(plan.Lists) > 0 {
+		if w.settings, err = cn.TagSettingsUndoLocked(user, plan.Lists); err != nil {
+			return nil, err
+		}
+		n += w.settings.Changed
+	}
+	if n == 0 {
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, pages.MsgUndoAlreadyPagesAndTasks)
+	}
+	return w, nil
 }
 
 // planUndo: what undoing the changes asked for takes, store by store in
 // key order: each page and upload as it was before the oldest of them
 // that changed it, where nothing but these changes changed it since and
 // it holds nothing uncommitted; each task as before the first of them
-// that changed it, read from the history (TaskUndoPlan). Refused where
+// that changed it, read from the history (TaskUndoPlan), and each setting
+// a tag's rename changed (TagSettingsUndoPlan). Refused where
 // there is nothing left to put back, and where uploads' bytes go back in
 // more than one store (UploadsInOneStore). Nothing is written.
 func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
@@ -129,19 +160,18 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 	if err := plan.UploadsInOneStore(); err != nil {
 		return nil, err
 	}
+	var err error
 	if len(a.Tasks) > 0 {
-		var versions []storage.VersionAt
-		for _, c := range a.Commits {
-			if a.Tasks[c.Sha] != nil {
-				versions = append(versions, c.Sha)
-			}
-		}
-		var err error
-		if plan.Tasks, err = cn.TaskUndoPlan(versions, a.Tasks); err != nil {
+		if plan.Tasks, err = cn.TaskUndoPlan(a.Changing(a.Tasks), a.Tasks); err != nil {
 			return nil, err
 		}
 	}
-	if len(plan.Steps) == 0 && len(plan.Tasks) == 0 {
+	if len(a.Lists) > 0 {
+		if plan.Lists, err = cn.TagSettingsUndoPlan(a.Changing(a.Lists), a.Lists); err != nil {
+			return nil, err
+		}
+	}
+	if len(plan.Steps)+len(plan.Tasks)+len(plan.Lists) == 0 {
 		if len(a.Tasks) > 0 {
 			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, pages.MsgUndoAlreadyPagesAndTasks)
 		}
@@ -150,7 +180,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 	return plan, nil
 }
 
-// applyUndo does what plan says, in one commit: the tasks checked and put
+// applyUndo does what plan says, in one commit: the tasks (and settings) checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
 func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, suffix string) (*history.Undone, error) {
@@ -158,21 +188,23 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 		return nil, err
 	}
 	done := plan.Done
-	var tw *tasklogic.TaskUndoWrite
-	if len(plan.Tasks) > 0 {
+	var tw *undoTasks
+	if len(plan.Tasks)+len(plan.Lists) > 0 {
 		// The task files' lock before the first page is written (the page lock,
 		// then TaskFiles.Lock, then CommitMu): the tasks are checked
 		// exactly, and the pages go into the tasks' commit.
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
 		var err error
-		if tw, err = cn.TaskUndoLocked(user, plan.Tasks); err != nil {
+		if tw, err = cn.undoTasksLocked(user, plan); err != nil {
 			return nil, err
 		}
-		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
-			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, pages.MsgUndoAlreadyPagesAndTasks)
+		if t := tw.tasks; t != nil {
+			done.TasksBack, done.TasksGone, done.TasksReturned = t.Back, t.Gone, t.Returned
 		}
-		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
+		if tw.settings != nil {
+			done.Settings = tw.settings.Changed
+		}
 	}
 	if len(done.FilesBack)+len(done.FilesGone) > 0 {
 		// Each upload still as these changes left it in the history (one
@@ -194,8 +226,8 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 }
 
 // landUndo: the plan's pages and uploads written or taken away by user,
-// and the tasks of tw put back (nil: none; planned under the task files'
-// lock the caller holds, PlanBothLocked), in one landing (LandFiles): all
+// and the tasks and settings of tw put back (nil: none; planned under the
+// task files' lock the caller holds, planUndoTasks), in one landing (LandFiles): all
 // or none, each resting on the plan's read of it, so one changed since is
 // not written over (refused as changed since, nothing written); an
 // upload's bytes streamed from the history (its body). Nothing is
@@ -209,7 +241,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // undo is made: no error, and what becomes of the rest (Undone's Rest;
 // what the parts left would have undone in Undone's Left, out of its
 // lists), the error logged.
-func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, suffix string) (storage.StoreKey, string, history.UndoRest, error) {
+func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix string) (storage.StoreKey, string, history.UndoRest, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
@@ -217,7 +249,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	var tasks taskfiles.TaskLanding
 	if tw != nil {
 		var err error
-		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
+		if tasks, err = cn.planUndoTasks(user, tw); err != nil {
 			return "", "", "", tasksChangedMeanwhile(err)
 		}
 		if len(files)+len(tasks.Writes) == 0 {
@@ -248,10 +280,49 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		oplog.Logf("an undo by %s made in part: %v", user.Name, err)
 		if rest == history.UndoRestLeft {
 			plan.Done.Left = cn.undoLeftOut(plan, tasks, partTasks, landed.D.Written, landed.Sequence.Pending)
+			cn.undoSettingsLeft(plan, tasks, tw, landed.D.Written, landed.Sequence.Pending)
 		}
 		return key, landed.Version, rest, nil
 	}
 	return key, landed.Version, "", err
+}
+
+// planUndoTasks: the landing of w's tasks and settings, the registries
+// last (withTagSettings), what a hand left in those files committed first
+// in its writer's name.
+func (cn *Content) planUndoTasks(user access.Asker, w *undoTasks) (tasks taskfiles.TaskLanding, err error) {
+	if w.tasks != nil {
+		if tasks, err = cn.TaskFiles.PlanBothLocked(user, w.tasks.Active, w.tasks.Closed); err != nil {
+			return tasks, err
+		}
+	}
+	if w.settings == nil {
+		return tasks, nil
+	}
+	if tasks, err = cn.withTagSettings(user, w.settings, tasks); err != nil {
+		return tasks, err
+	}
+	return tasks, cn.CatchUpTaskFiles(tasks)
+}
+
+// undoSettingsLeft: the settings an undo would have put back in the parts
+// of a sequence that were left (undoLeftOut's), counted in Done's Left and
+// taken out of what it says was undone.
+func (cn *Content) undoSettingsLeft(plan *pages.UndoPlan, tasks taskfiles.TaskLanding, tw *undoTasks, written []string, pending []storage.StoreKey) {
+	if tw == nil || tw.settings == nil {
+		return
+	}
+	n := 0
+	for _, w := range tasks.Writes {
+		owner, isLists := cn.TaskFiles.ListsOwner(w.Rel)
+		if key, _, err := cn.HistoryOfRel(w.Rel); isLists && err == nil && !slices.Contains(written, w.Rel) && !slices.Contains(pending, key) {
+			n += tw.settings.ChangedOf(owner)
+		}
+	}
+	if n > 0 {
+		plan.Done.Settings -= n
+		plan.Done.Left = append(plan.Done.Left, history.SettingsCount(n))
+	}
 }
 
 // seenWritten: the files a landing wrote that user sees, from the wiki's
@@ -343,9 +414,9 @@ func (cn *Content) undoLeftOut(plan *pages.UndoPlan, tasks taskfiles.TaskLanding
 // undoChangedRefusal: an undo the store found a file of not as the plan
 // read it, nothing written: refused as changed since, naming the first
 // page whose stamp isn't the plan's; where none is seen to differ now and
-// it puts tasks back (tw), a task file changed since it was read
+// it puts tasks or settings back (tw), a file of theirs changed since it was read
 // (errTasksChangedMeanwhile); else the first page.
-func (cn *Content) undoChangedRefusal(plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite) error {
+func (cn *Content) undoChangedRefusal(plan *pages.UndoPlan, tw *undoTasks) error {
 	first := ""
 	for _, s := range plan.Steps {
 		first = cmp.Or(first, s.Slug)

@@ -136,7 +136,7 @@ There's no question first: the undo is itself a new change, and undoing it bring
 
 **Undo** is offered only when it can be done cleanly:
 
-- the change touched only pages, uploaded files and tasks;
+- the change touched only pages, uploaded files and tasks (and the filter tabs and **Tags of a new task** a tag's rename changed);
 - you may edit everything it touched;
 - it didn't rename or move a page, or move a list or a task to another space (rename or move it back instead);
 - nothing it touched has changed since.

@@ -640,6 +640,11 @@ func fewOf(names []string) string {
 	return strings.Join(names[:undoneNames], ", ") + " and " + strconv.Itoa(len(names)-undoneNames) + " more"
 }
 
+// SettingsCount: n settings that name a tag, in words that name none.
+func SettingsCount(n int) string {
+	return strconv.Itoa(n) + " " + Plural(n, "filter tab") + " or " + Plural(n, "setting") + " for new tasks"
+}
+
 // UndoneSays: what an undo did, in a sentence.
 func UndoneSays(u *Undone) string {
 	var parts []string
@@ -659,6 +664,9 @@ func UndoneSays(u *Undone) string {
 	named("task", u.TasksBack, "as before")
 	named("task", u.TasksGone, "deleted again")
 	named("task", u.TasksReturned, "back")
+	if u.Settings > 0 {
+		parts = append(parts, SettingsCount(u.Settings)+" as before")
+	}
 	said := "Undone: " + strings.Join(parts, "; ") + "."
 	switch {
 	case u.Rest == UndoRestLeft && len(u.Left) > 0:
@@ -746,7 +754,8 @@ const NoClientName = "An MCP client"
 // before the changes, a deleted page brought back) and those taken away
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
-// back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
+// back, each by its title in quotes (tasklogic.TaskUndo.Title); and how
+// many filter tabs and settings for new tasks have a tag's name back. Sha: the undo's
 // commit (Land's sha) in its store, zero where none was made; of an undo
 // in several stores, its first part's. Rest: where its parts in other
 // stores weren't all made, what becomes of them (UndoRest); Left: the
@@ -762,6 +771,7 @@ type Undone struct {
 	Back, Gone                          []string
 	FilesBack, FilesGone                []string
 	TasksBack, TasksGone, TasksReturned []string
+	Settings                            int
 }
 
 // Pages: the pages the undo put back and took away, by slug.
