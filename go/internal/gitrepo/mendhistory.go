@@ -508,11 +508,24 @@ func (m *historyMend) newBranch() bool {
 
 // switched: whether HEAD may name another branch than at the last landing,
 // whose line doesn't say which: only a switch writes HEAD, no commit does.
-// In the landing's own second, a HEAD older than one of its files is from
-// before it; not one whose time has no part of a second, as a copy's may.
+// In the landing's own second, a HEAD older than a file of any landing of that
+// second is from before it (the last may have only taken files away); not one
+// whose time has no part of a second, as a copy's may. Only the unbroken run
+// at the note's end counts: a clock set back brings a second twice.
 func (m *historyMend) switched() bool {
 	at := m.headWritten()
-	return m.headSince() && (at.Nanosecond() == 0 || !at.Before(m.last().newest()))
+	if !m.headSince() || at.Nanosecond() == 0 {
+		return m.headSince()
+	}
+	for _, l := range slices.Backward(m.landings) {
+		if l.At != m.last().At {
+			break
+		}
+		if at.Before(l.newest()) {
+			return false
+		}
+	}
+	return true
 }
 
 // headSince: whether HEAD was written in the last landing's second or

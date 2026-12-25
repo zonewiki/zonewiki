@@ -1312,6 +1312,51 @@ func TestMendHistorySeesASwitchInTheSavesSecond(t *testing.T) {
 	}
 }
 
+// A last save that only took a file away has no time of its own: HEAD is from
+// before it where it is older than a file of another save in that second.
+func TestMendHistorySeesASwitchBesideTheSecondsOtherSaves(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, c := range []struct {
+		name         string
+		head, file   int64 // ns after the last save's second began: HEAD, and the file of a save before
+		at           int64 // that save's second, from the last one's
+		savesBetween int
+		between      int64 // their second, from the last one's
+		back         bool
+	}{
+		{"before the other save", 500, 501, 0, 0, 0, true},
+		{"before the first of three", 500, 501, 0, 1, 0, true},
+		{"between the two", 502, 501, 0, 0, 0, false},
+		{"at the other's time", 501, 501, 0, 0, 0, false},
+		{"a time in whole seconds", 0, 501, 0, 0, 0, false},
+		{"another second's save, by a clock set back since", 500, 1e9 + 1, 1, 0, 0, false},
+		{"the same second before a later one's save, by a clock set back since", 500, 501, 0, 1, 3, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			n := len(h.landings)
+			for i := n - 2 - c.savesBetween; i < n; i++ {
+				h.landings[i].At, h.landings[i].Files = h.now, map[string]*[2]int64{"gone": nil}
+				if i < n-1 {
+					h.landings[i].At += c.between
+				}
+			}
+			other := &h.landings[n-2-c.savesBetween]
+			other.At = h.now + c.at
+			other.Files = map[string]*[2]int64{"a": {h.now*1e9 + c.file, 1}}
+			h.tear(h.now)
+			if err := os.Chtimes(h.path("HEAD"), time.Unix(h.now, c.head), time.Unix(h.now, c.head)); err != nil {
+				t.Fatal(err)
+			}
+			if c.back {
+				h.back(whole.last().Made)
+			} else {
+				h.cantTell("HEAD was written")
+			}
+		})
+	}
+}
+
 // A new branch in the last save's second is whole, whether HEAD was written
 // after the save or, as in a space whose first save was cut before its
 // commit, before it.
