@@ -371,7 +371,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 	})
 	if err == nil {
 		err = sv.wk.Spaces.TookEffect(u.Name, "mail address", func(now *wiki.User) bool {
-			return now != nil && now.Email == email && now.EmailPending == ""
+			return now != nil && now.Email == email && now.EmailPending != email // another may wait already
 		})
 	}
 	if err != nil {

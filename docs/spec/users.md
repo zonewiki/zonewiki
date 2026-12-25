@@ -958,14 +958,14 @@ So these look at the settings in effect once more after their write, and say don
 | An admin's **Role** | the user is there with that role |
 | An admin's **Remove…** | the user is gone |
 | One's own password | the user has the new password |
-| Confirming a mail address | it is the user's, and none waits |
+| Confirming a mail address | it is the user's, and waits no more (another may) |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
 
 Where it isn't, the page says "not changed: the settings were changed at the same time. Try again." (409; `/setup` and a link say it in words of their own), and sending it again makes the change.
 A removal has by then ended the user's connections and open link, which the answer says, and may have taken them off the spaces' member lists, which it says too.
 A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
-The other changes of the settings (a user's groups and address set by an admin, one's own address before it is confirmed, tokens, the Groups page) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
+The other changes of the settings (a user's groups and address set by an admin, one's own address before it is confirmed, tokens, the Groups page, the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
 
 ## The wiki's timezone
 

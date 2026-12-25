@@ -43,6 +43,10 @@ func savedOverChanges() map[string]savedOverChange {
 			hasNew, notChanged, mayHold},
 		"address": {"alice", "/email/confirm/", url.Values{}, func(f *settingsfile.File) { f.Set("alice", "email-pending", "alice@example.org") },
 			func(u *people.User) bool { return u.Email == "alice@example.org" && u.EmailPending == "" }, notChanged, mayHold},
+		"address had already": {"alice", "/email/confirm/", url.Values{}, func(f *settingsfile.File) {
+			f.Set("alice", "email", "alice@example.org")
+			f.Set("alice", "email-pending", "alice@example.org")
+		}, func(u *people.User) bool { return u.Email == "alice@example.org" && u.EmailPending == "" }, notChanged, mayHold},
 		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
 			hasNew, "you aren't in effect: send the form again.", "so the wiki may not be named"},
 	}
@@ -127,5 +131,56 @@ func TestANamingSavedOverByAnotherPasswordSignsNoOneIn(t *testing.T) {
 	saved()
 	if w.Code != http.StatusBadRequest || len(w.Result().Cookies()) != 0 || !strings.Contains(w.Body.String(), "send the form again") {
 		t.Errorf("%d, cookies %v, %s", w.Code, w.Result().Cookies(), w.Body)
+	}
+}
+
+// savedOverEdited: the host's text, a settings file's with edit made to it.
+func savedOverEdited(t *testing.T, text string, edit func(f *settingsfile.File)) string {
+	f, err := people.ParseConfig(text)
+	if err != nil {
+		t.Error(err)
+		return text
+	}
+	edit(f)
+	return f.Text()
+}
+
+// A change of a user the host took out at that moment isn't said done, but
+// for their removal, which is in effect whoever made it.
+func TestAChangeOfAUserTakenOutMeanwhileIsNotSaidDone(t *testing.T) {
+	for name, c := range savedOverChanges() {
+		if c.by == "" {
+			continue // the wiki's first user: none is there to take out
+		}
+		t.Run(name, func(t *testing.T) {
+			wk, post := savedOverWiki(t, c)
+			saved := wikitest.WriteOverNext(t, wk, func(old, _ string) string {
+				return savedOverEdited(t, old, func(f *settingsfile.File) { f.RemoveUser("alice") })
+			})
+			w := post()
+			saved()
+			want := http.StatusConflict
+			if name == "remove" {
+				want = http.StatusSeeOther
+			}
+			if w.Code != want || len(w.Result().Cookies()) != 0 {
+				t.Errorf("%d to %q, want %d, cookies %v, %s", w.Code, w.Header().Get("Location"), want, w.Result().Cookies(), w.Body)
+			}
+		})
+	}
+}
+
+// An address confirmed is said so where another waits for its confirmation
+// already: the change is in effect, and its link opens nothing any more.
+func TestAnAddressConfirmedWhileAnotherComesIsSaidConfirmed(t *testing.T) {
+	c := savedOverChanges()["address"]
+	wk, post := savedOverWiki(t, c)
+	saved := wikitest.WriteOverNext(t, wk, func(_, now string) string {
+		return savedOverEdited(t, now, func(f *settingsfile.File) { f.Set("alice", "email-pending", "new@example.org") })
+	})
+	w := post()
+	saved()
+	if u := wk.Store.Settings().Users["alice"]; w.Code != http.StatusSeeOther || u.Email != "alice@example.org" || u.EmailPending != "new@example.org" {
+		t.Errorf("%d, address %q, waiting %q, %s", w.Code, u.Email, u.EmailPending, w.Body)
 	}
 }
