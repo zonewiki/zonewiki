@@ -107,26 +107,18 @@ func newSpaceNameOf(text string) (string, error) {
 }
 
 // SpaceNameTaken: no new space may have the name, for good: a space has it
-// or had it (its file, which an end keeps), a folder lies under it
-// (FolderLies: in a store per space anything at its place on the disk), the history holds anything under <name>/, a connection's
-// limit or a watch names it, or an open intent or a line on .zone/repos holds
-// it (keyHeld). What the history holds there is read by who is in the
-// space of that name (HistoryPlaceOf), so a new space on such a name would
-// be shown a stranger's past. Folders are judged in any case, as PlaceOf
-// and HistoryPlaceOf read a path. A user's or a group's name is no space's,
-// so neither takes it.
+// or had it, a connection's limit or a watch names it, or it is held
+// (nameFreeButFolder, the one list of these), a folder lies under it
+// (FolderLies: in a store per space anything at its place on the disk), or
+// the history holds anything under <name>/. What can't be read takes it.
+// What the history holds there is read by who is in the space of that name
+// (HistoryPlaceOf), so a new space on such a name would be shown a
+// stranger's past. Folders are judged in any case, as PlaceOf and
+// HistoryPlaceOf read a path. A user's or a group's name is no space's, so
+// neither takes it.
 func (sps *Spaces) SpaceNameTaken(name string) bool {
-	if _, ok := sps.Space(name); ok {
-		return true
-	}
-	if there, _ := sps.SpaceFileThere(name); there {
-		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
-	}
 	folder := place.SpaceFolder(name)
-	if sps.FolderLies(folder) || sps.FolderHasHistory(folder) {
-		return true
-	}
-	return sps.grantsName(name) || sps.watchesName(name) || sps.keyHeld(name) != nil
+	return sps.nameFreeButFolder(name) != nil || sps.FolderLies(folder) || sps.FolderHasHistory(folder)
 }
 
 // grantsName: a connection's limit (in .zone/grants) or an open
@@ -918,7 +910,7 @@ func (sps *Spaces) nameUnused(name string) error {
 	if _, ok := sps.Space(name); ok {
 		return fmt.Errorf("the space %s is there (or was, ended): its file names its members", name)
 	}
-	if there, err := sps.SpaceFileThere(name); there { // or can't be looked at
+	if there, err := sps.SpaceFileThere(name); there { // not taken up yet, or can't be looked at
 		return fmt.Errorf("the space %s has a file (%s), or it can't be looked at (%v)", name, people.SpaceFileName(name), err)
 	}
 	if sps.grantsName(name) {
