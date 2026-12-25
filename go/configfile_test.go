@@ -547,6 +547,12 @@ func TestGroupCommand(t *testing.T) {
 	if userMain(wk, []string{"list"}, getenv, strings.NewReader(""), &out, &errs); !strings.Contains(out.String(), "  bob (in design, product)\n") {
 		t.Errorf("user list: %q", out.String())
 	}
+	// A user removed owns no group after it.
+	run("owners", "design", "+carol", "+bob")
+	user("", "remove", "carol")
+	if owners, _ := section("design"); owners != "bob" {
+		t.Errorf("carol removed, design's owners are %q", owners)
+	}
 	// A group that would include itself is refused, and the file stays.
 	before := readFile(t, path)
 	if code, _, errs := run("includes", "dev", "+product"); code != 1 || !strings.Contains(errs, "not changed") ||

@@ -75,8 +75,8 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 // without their section: whoever is added by the name later owns none.
 func TestAUserRemovedFromAFileOwnsNothing(t *testing.T) {
 	t.Parallel()
-	for _, line := range []string{"", "role = boss\n", "rolle = admin\n"} {
-		f := spacesMustParse(t, userSection("ann", "role = admin\n")+userSection("ben", "")+"[group dev]\nowners = ann, ben\n[group ops]\nowners = ben\nid = 9f2c41d07ab35e68\n")
+	for _, line := range []string{"", "role = boss\n", "email = ann@example.com\n"} {
+		f := spacesMustParse(t, userSection("ann", "role = admin\nemail = ann@example.com\n")+userSection("ben", "")+"[group dev]\nowners = ann, ben\n[group ops]\nowners = ben\nid = 9f2c41d07ab35e68\n")
 		f.Lines = strings.Split(strings.Replace(f.Text(), "[user ben]\n", "[user ben]\n"+line, 1), "\n")
 		if broken := settingsError(f.Text()) != nil; broken != (line != "") {
 			t.Fatalf("%q: broken %v", line, broken)

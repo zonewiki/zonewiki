@@ -268,6 +268,52 @@ func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 	}
 }
 
+// An admin's Remove leaves the name nowhere whoever gets it later would
+// inherit from, a group's owners and a space's list among them, also where
+// the user's own section had an error; with one anywhere else in the file
+// nobody is removed, and it stays as it is.
+func TestARemovedUserLeavesTheirNameNowhere(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ after, line, says string }{
+		"a whole file":              {},
+		"an error in their section": {after: "[user bob]\n", line: "role = boss\n"},
+		"in another user's":         {"[user carl]\n", "role = boss\n", "boss"},
+		"in a group's":              {"[group product]\n", "owners = not/one\n", "not/one"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, do := groupFormsWiki(t)
+			for path, edit := range map[string][2]string{
+				wk.Store.StatePath("config"):         {c.after, c.after + c.line},
+				wk.Store.StatePath("spaces", "team"): {"@dev:writes", "@dev:writes, bob:writes, @design:writes"},
+			} {
+				b, err := os.ReadFile(path)
+				if err != nil || !strings.Contains(string(b), edit[0]) {
+					t.Fatalf("%s: %v\n%s", path, err, b)
+				}
+				wikitest.Rewrite(t, path, strings.Replace(string(b), edit[0], edit[1], 1))
+			}
+			was := groupFormsKept(t, wk)
+			w := do("alice", "/admin/users/bob/remove", url.Values{})
+			now := groupFormsKept(t, wk)
+			if c.says != "" {
+				if w.Code != http.StatusConflict || !strings.Contains(html.UnescapeString(w.Body.String()), c.says) || now != was {
+					t.Errorf("answered %d, want 409 naming %q; the files:\n%s", w.Code, c.says, now)
+				}
+				return
+			}
+			if w.Code != http.StatusSeeOther || strings.Contains(now, "bob") || strings.Contains(now, "design") {
+				t.Errorf("answered %d; the files:\n%s", w.Code, now)
+			}
+			for _, kept := range []string{"[user carl]\n", "[group ops]\nowners = ann\n", "alice:owns, @dev:writes\n"} {
+				if !strings.Contains(now, kept) {
+					t.Errorf("%q went too:\n%s", kept, now)
+				}
+			}
+		})
+	}
+}
+
 // Who doesn't manage a group is answered alike whatever id they send, right,
 // wrong or none, and as for a group there isn't; and no page of theirs has
 // the id, though they are in the group. The Users tab, an admin's, has it.
