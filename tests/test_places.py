@@ -1882,6 +1882,12 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(place, who, tmp_path):
         at.check_unchanged(resp.status)
         answer = _answer(client, resp)
         at.check_unchanged(resp.status)
+        if path == "/api/tasks/import":
+            # A task's id that is taken anywhere is skipped, by design: ids are the wiki's. That alone is
+            # told, and only to who knows the id already; the free one's task is in the asker's own Inbox.
+            assert (status, resp.get_json()) == (200, {"added": 0, "skipped": 1, "ids": []})
+            assert json.loads(body)["inbox"] == 1
+            return
         assert answer == (status, present(location, sha), present(body, sha), present(then, sha), *(present(h, sha) for h in headers))
     ask_probes(place, who, named_there(place, who, "writes"), tmp_path, says_nothing)
 

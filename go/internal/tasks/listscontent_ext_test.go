@@ -299,10 +299,10 @@ func TestListSettings(t *testing.T) {
 	}
 }
 
-// A snapshot (an undo's, an import's) puts a task back where it was, and
-// never makes a shared task private nor a private one shared: a private
-// task whose list is gone is in its user's Inbox, a shared one's in
-// #general.
+// A snapshot (an import's) puts a task back where it was, and never makes a
+// private task shared: one whose list is gone, or isn't as private as the
+// task was, is in its user's Inbox, a shared one's too (diverted: it didn't
+// ask for that).
 func TestPlaceSnapshot(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
@@ -317,20 +317,20 @@ func TestPlaceSnapshot(t *testing.T) {
 		private  bool
 		wantList string
 		wantBy   access.Owner
-		general  bool
+		diverted bool
 	}
 	check := func(user string, cases []place) {
 		t.Helper()
 		lists := cn.TaskLists(access.AsUser(user))
 		for _, c := range cases {
 			task := &access.Task{Assignee: "bob"}
-			general, err := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
+			diverted, err := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
 			if err != nil {
 				t.Errorf("%q %+v: %v", user, c, err)
 				continue
 			}
-			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != taskmodel.SharedOwner()) != (task.Assignee == "") {
-				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
+			if task.List != c.wantList || task.Owner != c.wantBy || diverted != c.diverted || (task.Owner != taskmodel.SharedOwner()) != (task.Assignee == "") {
+				t.Errorf("%q %+v: list %q owner %q diverted %v assignee %q", user, c, task.List, task.Owner, diverted, task.Assignee)
 			}
 		}
 	}
@@ -341,30 +341,32 @@ func TestPlaceSnapshot(t *testing.T) {
 	check("alice", []place{
 		{"shop", false, "shop", taskmodel.SharedOwner(), false},
 		{"gifts", true, "gifts", taskmodel.UserOwner("alice"), false},
-		{"gifts", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},     // a shared task with her private list's name: #general
-		{"shop", true, "", taskmodel.UserOwner("alice"), false},                         // a private one whose list is shared: her Inbox
-		{"long-gone", true, "", taskmodel.UserOwner("alice"), false},                    // its list is gone
-		{"", true, "", taskmodel.UserOwner("alice"), false},                             // it was in her Inbox
-		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true}, // a shared one's too
-		{"", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},          // a shared task is always in a list
+		{"gifts", false, "", taskmodel.UserOwner("alice"), true},     // a shared task with her private list's name
+		{"shop", true, "", taskmodel.UserOwner("alice"), true},       // a private one whose list is shared: her Inbox
+		{"long-gone", true, "", taskmodel.UserOwner("alice"), true},  // its list is gone
+		{"", true, "", taskmodel.UserOwner("alice"), false},          // it was in her Inbox
+		{"long-gone", false, "", taskmodel.UserOwner("alice"), true}, // a shared one's too
+		{"", false, "", taskmodel.UserOwner("alice"), true},          // a shared one that names none
 	})
-	// A nameless asker has no Inbox: a shared task of theirs goes in a
-	// list as every shared task does, a private one is refused, never
-	// made a shared one (snapshotPrivate).
-	check("", []place{
-		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
-	})
+	// A nameless asker has no Inbox: a shared task of theirs goes in the list
+	// it names or is refused, as a private one is, never made a shared one
+	// (snapshotPrivate).
+	check("", []place{{"shop", false, "shop", taskmodel.SharedOwner(), false}})
 	for _, who := range []string{"", store.Visitor} {
 		lists := cn.TaskLists(access.AsUser(who))
 		for _, list := range []string{"gifts", "", "shop"} {
 			task := &access.Task{Assignee: "bob"}
-			if general, err := cn.placeSnapshot(access.AsUser(who), task, snap(list, true), lists); err == nil {
-				t.Errorf("%q's private snapshot in %q: placed in %q of %q (general %v)", who, list, task.List, task.Owner, general)
+			if _, err := cn.placeSnapshot(access.AsUser(who), task, snap(list, true), lists); err == nil {
+				t.Errorf("%q's private snapshot in %q: placed in %q of %q", who, list, task.List, task.Owner)
 			}
+		}
+		task := &access.Task{}
+		if _, err := cn.placeSnapshot(access.AsUser(who), task, snap("long-gone", false), lists); err == nil {
+			t.Errorf("%q's shared snapshot of no list: placed in %q of %q", who, task.List, task.Owner)
 		}
 		// Nor imported into a shared list, where one with an Inbox has it go there.
 		shop := lists["shop"]
-		task := &access.Task{}
+		task = &access.Task{}
 		if _, err := cn.placeImported(access.AsUser(who), task, snap("", true), importTarget{list: &shop, lists: lists}); err == nil {
 			t.Errorf("%q's private task imported into shop: placed in %q of %q", who, task.List, task.Owner)
 		}

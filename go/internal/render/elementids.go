@@ -87,7 +87,7 @@ task-edit-rec-unit task-edit-start task-edit-state task-edit-tags task-edit-targ
 task-edit-title task-edit-wontdo task-filter task-filter-search
 task-leave-modal task-leave-text task-import-cancel
 task-import-error task-import-file task-import-form task-import-modal
-task-import-tag task-import-title task-more-btn task-new-list-cancel
+task-import-tag task-import-title task-import-where task-more-btn task-new-list-cancel
 task-new-list-create task-new-list-name task-new-list-private
 task-selbar task-settings task-settings-assignee task-settings-cancel
 task-settings-error task-settings-form task-settings-group

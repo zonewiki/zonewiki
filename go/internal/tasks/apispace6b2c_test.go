@@ -60,25 +60,22 @@ func TestTasksByID6b2c(t *testing.T) {
 }
 
 // A snapshot of a task as the API gave it in a store per space names its
-// links' space ("main", "~/u/home"), not the space its task is in: a task
-// whose list is gone goes to the main space for those, as a snapshot
-// without "space" does (a user's own task where the user has no private
-// folder), to the space a group's name names.
+// links' space: "main" is the main space's list of that name; "~/u/home"
+// says nothing of whose list it was, so a shared task goes to the importer's
+// Inbox, never into the main space's list, as for a space that isn't there.
 func TestASnapshotsLinksSpaceIsNoGroup6b2c(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
-	lists := cn.TaskLists(access.AsUser("alice"))
-	for space, want := range map[string]taskmodel.Owner{
-		"main": taskmodel.SharedOwner(), "~/alice/home": taskmodel.SharedOwner(), "~/alice/dev": taskmodel.SharedOwner(),
-		"dev": taskmodel.SpaceOwner("dev"),
-	} {
+	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "shop", false)
+	lists, own := cn.TaskLists(access.AsUser("alice")), taskmodel.UserOwner("alice")
+	for space, want := range map[string]taskmodel.Owner{"main": taskmodel.SharedOwner(), "~/alice/home": own, "~/alice/dev": own, "dev": own} {
 		task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000002", Title: "x"}
 		snap := jsonobj.Obj{}
-		snap.Set("list", "gone")
+		snap.Set("list", "shop")
 		snap.Set("space", space)
-		if general, err := cn.placeSnapshot(access.AsUser("alice"), task, snap, lists); err != nil || !general || task.Owner != want {
-			t.Errorf("space %q: owner %q (general %v, err %v); want %q", space, task.Owner, general, err, want)
+		if diverted, err := cn.placeSnapshot(access.AsUser("alice"), task, snap, lists); err != nil || diverted != (want == own) || task.Owner != want {
+			t.Errorf("space %q: owner %q (diverted %v, err %v); want %q", space, task.Owner, diverted, err, want)
 		}
 	}
 }

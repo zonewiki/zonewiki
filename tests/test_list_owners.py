@@ -264,18 +264,14 @@ def test_an_admin_who_only_writes_in_the_space_manages_none_of_it(client, garden
     assert "Soak them first" in space_tasks(garden["wiki"])
 
 
-def test_a_general_made_by_a_members_import_is_not_theirs(client, garden):
-    """dave imports a task of garden whose list is gone: garden's general
-    is made for it, and it is its space's owners', not his."""
+def test_a_members_import_makes_no_general(client, garden):
+    """dave imports a task of garden whose list is gone: it goes to his
+    Inbox, and no list is made in garden for it."""
     sign_in(client, "dave")
-    assert len(bring_in(client, {"title": "Mulch", "list": "long-gone", "space": "garden"})) == 1
-    general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
-    assert "owners" not in general, general
-    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "daves"}, headers=HOST)
-    assert resp.status_code == 403, resp.headers.get("Location")
-    sign_in(client, "bob")
-    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST)
-    assert resp.status_code == 200, resp.get_data(as_text=True)
+    before = space_registry(garden["wiki"])
+    [back] = bring_in(client, {"title": "Mulch", "list": "long-gone", "space": "garden"})
+    assert back["private"] is True and "list" not in back and back["tags"] == ["imported"]
+    assert space_registry(garden["wiki"]) == before
 
 
 def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):

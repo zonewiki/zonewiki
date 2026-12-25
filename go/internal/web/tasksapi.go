@@ -676,8 +676,9 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 // ImportTasksOp adds them. file is what apiExport wrote (or a bare list of
 // tasks). Answers {added, skipped, ids, elsewhere (when some were left out
 // as files of their ids are, or may be, in another space), private (when some were left out:
-// exported private, and the importer has no private folder), unassigned
-// (when some lost their assignee)}: ids, the added tasks', for the
+// exported private, and the importer has no private folder), inbox (when
+// some went to the importer's Inbox, tagged imported, instead of where they
+// asked), unassigned (when some others lost their assignee)}: ids, the added tasks', for the
 // notice's Undo (batch-delete).
 func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
@@ -695,6 +696,9 @@ func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.
 	}
 	if got.Private > 0 {
 		out["private"] = got.Private
+	}
+	if got.Inbox > 0 {
+		out["inbox"] = got.Inbox
 	}
 	if got.Unassigned > 0 {
 		out["unassigned"] = got.Unassigned

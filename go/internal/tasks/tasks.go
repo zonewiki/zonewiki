@@ -275,8 +275,7 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 		}
 		// A new task: in its maker's Inbox, which one with none can't
 		// write (inboxRefused); a refused new task is written nowhere.
-		t.List, t.Owner = "", tk.InboxOwner(user)
-		return tk.inboxRefused(user)
+		return tk.intoInbox(user, t)
 	}
 	ref := ""
 	if !data.Null("list") {

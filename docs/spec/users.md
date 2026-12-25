@@ -2137,7 +2137,7 @@ A pin decides nothing about who sees a task or whose it is.
 
 A user's private tasks are in `~/<user>/home/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
 a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
-**Importing a deleted task again**, with no place named, puts it back where it was (`placeSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a private task whose list is gone in your Inbox; a shared one whose list is gone in the list `general` of its space, which the task's `space` names (none: the main space), made for it, and refused where you don't write in that space; never a shared task into a private list but there, nor a private one into the open, nor a space's task into another space).
+**Importing a deleted task again**, with no place named, puts it back where it was (`placeSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a task whose list is gone, or isn't one you see, private or shared, in your Inbox, tagged `#imported`; refused where you see the list but don't write in its space; never a private task into the open, nor a space's task into another space's list: Where imported tasks go in `docs/spec/tasks.md`).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
 **A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in its space's folder (`~/<user>/home/_tasks/files/<id>/_assets/` for a private task) and seen by who sees the task; shared, the task takes them along into its new space (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
 **History**: `~/<user>/home/_tasks/` files (the task files and `lists.json`) show only to that user in history views (`CanSeePath`); the commit messages of task writes ("Update task") name no task.
@@ -2294,7 +2294,7 @@ An undo that sends the task's old `history` leaves no trace, as for the dates.
 **A series** carries its assignee on: a recurring task's next occurrence has the same one (`spawnRecurring`).
 
 **Imported tasks** (`POST /api/tasks/import`; `sanitizeSnapshot`) have an assignee only as a write would take it: a name that can be assigned here, on a task that isn't private.
-So an export from another wiki doesn't bring its people along; the import's toast says how many tasks were assigned to people who can't be given tasks here (`unassigned` in the route's answer).
+So an export from another wiki doesn't bring its people along; the import's toast says how many tasks lost their assignee (`unassigned` in the route's answer).
 
 **Assistants** (`docs/spec/mcp.md`): `create_task` and `update_task` take `assignee` (a user name, `me` for the assistant's user, `none`), `search_tasks` filters by it (`assignee=me`: "what do I have to do"), and a task's text says who it is assigned to.
 

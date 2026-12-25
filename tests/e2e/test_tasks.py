@@ -7955,6 +7955,7 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
     # Here already: nothing to import.
     pick(saved)
     expect(dialog).to_contain_text("Import 1 task from “shop.json”")
+    expect(page.locator("#task-import-where")).to_be_hidden()     # they go into this list
     dialog.get_by_role("button", name="Import").click()
     expect(page.locator(".task-undo-toast")).to_have_text("Nothing imported: the tasks are already here.")
     expect(dialog).to_be_hidden()
@@ -8004,6 +8005,20 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
     dialog.get_by_role("button", name="Import").click()
     expect(page.locator("#task-import-error")).to_be_visible()
     expect(dialog).to_be_visible()
+
+    # On My tasks the dialog says where the tasks go, and the notice what went to the Inbox.
+    page.goto("/tasks?list=mine")
+    other.write_text('[{"title": "Stray"}]')
+    page.locator(".page-menu-btn").click()
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("menuitem", name="Import tasks…").click()
+    chooser.value.set_files(other)
+    expect(page.locator("#task-import-where")).to_have_text(
+        "Each task goes into the list it names. If you have no such list here, it goes into your Inbox, tagged #imported.")
+    dialog.get_by_role("button", name="Import").click()
+    expect(page.locator(".task-undo-toast").last).to_contain_text(
+        "Imported 1 task; 1 went to your Inbox, tagged #imported: private, assigned to no one.")
+    assert task_by_title(page, "Stray")["private"] is True
 
 
 

@@ -1420,7 +1420,7 @@ class TestTagCleaning:
         assert t["tags"] == []
 
     def test_import_cleans_tags(self, client):
-        [t] = bring_in(client, {"title": "Imported", "tags": ["a b", "#c"]})
+        [t] = bring_in(client, {"title": "Imported", "tags": ["a b", "#c"], "private": True})
         assert t["tags"] == ["a-b", "c"]
 
     def test_hand_edited_file_is_cleaned_on_read(self, client, wiki_dir):

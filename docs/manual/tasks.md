@@ -477,6 +477,10 @@ Renaming to a tag that already exists merges the two, after asking.
 
 **Export tasks** in a list's ⋯ menu downloads its tasks as a JSON file, open and closed, with descriptions, comments and history; everyone who sees the list can export it, a viewer too.
 **Import tasks…** reads such a file into the list you are in, if you may add tasks to it; you can give the imported tasks a tag of your own, to find them again.
+On My tasks or All tasks each task goes into the list it names.
+One that names no list you have here goes into your Inbox: private, assigned to no one and tagged `#imported`, so you can filter by the tag and move them together.
+Moved into a shared list, a task without an assignee becomes yours, and its readers see the tag.
+Private tasks that were in no list go into your Inbox without the tag.
 A task already in the wiki is skipped, so importing twice adds nothing, and the notice has **Undo**.
 A plain JSON list such as `[{"title": "Buy seeds"}]` works too.
 See also [Your data](your-data.md).

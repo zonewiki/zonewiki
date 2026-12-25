@@ -1,14 +1,12 @@
 package tasks
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -289,12 +287,6 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	}
 	if _, err := cn.DeleteListOp(ph, alice, "garden/"+listsContentGeneralLookalike, "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("General deleted with its task and no list named: %v", err)
-	}
-	// An import's task whose list is gone.
-	snap := jsonobj.Obj{"list": json.RawMessage(`"gone"`), "space": json.RawMessage(`"garden"`)}
-	restored := &access.Task{ID: "r1", Title: "Prune"}
-	if general, err := cn.placeSnapshot(alice, restored, snap, cn.TaskLists(alice)); err != nil || !general || restored.List != listsContentGeneralLookalike || restored.Owner != garden {
-		t.Errorf("restored: list %q owner %q general %v", restored.List, restored.Owner, general)
 	}
 	cn.TaskFiles.Lock()
 	path, err := cn.EnsureGeneralLocked(garden)

@@ -147,7 +147,7 @@ func TestAListWithALockGoesToNoOtherSpace(t *testing.T) {
 }
 
 // An import makes no list its file names: a task of one that isn't there,
-// a lock in its name or not, goes to the place's general.
+// a lock in its name or not, goes to the Inbox.
 func TestAnImportMakesNoListWithALock(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -156,7 +156,7 @@ func TestAnImportMakesNoListWithALock(t *testing.T) {
 	if err != nil || len(got.IDs) != 1 {
 		t.Fatalf("import: %+v, %v", got, err)
 	}
-	if b := openByID(cn, "alice")[got.IDs[0]]; b == nil || b.List != tasksyntax.GeneralListName || len(listLocks(cn, taskmodel.SharedOwner())) != 0 {
+	if b := openByID(cn, "alice")[got.IDs[0]]; b == nil || b.List != "" || !b.Private() || len(listLocks(cn, taskmodel.SharedOwner())) != 0 {
 		t.Errorf("the task: %+v", b)
 	}
 }

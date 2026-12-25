@@ -75,7 +75,7 @@ var subjectSayFields = map[string]string{"Sequence": "Say"}
 // subjectSayMakers: the functions that return a func saying a commit's
 // words (a Sequence's Say, a taskfiles.PartWords), each of whose returns
 // is read as a Sequence's Say is (saysFunc).
-var subjectSayMakers = []string{"listMoveSays", "listOwnStoreSays"}
+var subjectSayMakers = []string{"listMoveSays", "listOwnStoreSays", "importSays"}
 
 // partWordsTakers: the functions that take a taskfiles.PartWords (each
 // store's words of a task write landed across stores), and which of their
@@ -705,7 +705,7 @@ var listedFolders = map[string]string{
 	"DeleteTask": "../tasks", "TagTasks": "../tasks", "ReorderMine": "../tasks", "PositionMine": "../tasks",
 	"CommitThere": "../shared", "changeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../pages",
 	"madeInPartAnswer":    "../taskfiles",
-	"WriteBothSaidLocked": "../taskfiles", "archiveStore": "../taskfiles", "listMoveSays": "../tasks", "listOwnStoreSays": "../tasks",
+	"WriteBothSaidLocked": "../taskfiles", "archiveStore": "../taskfiles", "listMoveSays": "../tasks", "listOwnStoreSays": "../tasks", "importSays": "../tasks",
 }
 
 // typeName: the name of a literal's type (Landing, store.Landing); "" for

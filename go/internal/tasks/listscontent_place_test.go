@@ -17,63 +17,42 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// A task's snapshot (an import's) whose list is gone
-// goes to its own space's general, as the snapshot names the space, or
-// nowhere, where the importer doesn't write there; never to the main
-// space's.
-func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
+// A task's snapshot (an import's) goes to its space's list where the
+// importer sees it; where it is gone, or theirs to see it isn't, to the
+// importer's Inbox, never to a list general nor to the main space's.
+func TestASnapshotWhoseListIsGoneGoesToTheInbox(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	place := func(user, snapshot string) (*access.Task, bool, bool) {
-		task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000000", Title: "x", Assignee: "alice"}
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
+	dev := taskmodel.SpaceOwner("dev")
+	listsContentMakeGeneral(t, cn, dev)
+	for _, c := range []struct {
+		user, snap, list string
+		owner            access.Owner
+		diverted         bool
+	}{
+		{"alice", `{"list":"devplans","space":"dev"}`, "devplans", dev, false},
+		{"alice", `{"list":"general","space":"dev"}`, tasksyntax.GeneralListName, dev, false}, // named, so it is asked for
+		{"alice", `{"list":"devplans-renamed","space":"dev"}`, "", taskmodel.UserOwner("alice"), true},
+		{"alice", `{"list":"x","space":"nosuch"}`, "", taskmodel.UserOwner("alice"), true}, // no such space
+		{"alice", `{"list":"x","space":"../dev"}`, "", taskmodel.UserOwner("alice"), true}, // no space's name
+		{"bob", `{"list":"devplans","space":"dev"}`, "", taskmodel.UserOwner("bob"), true}, // a list he doesn't see
+		{"bob", `{"list":"devplans-renamed","space":"dev"}`, "", taskmodel.UserOwner("bob"), true},
+		{"bob", `{"list":"gone"}`, "", taskmodel.UserOwner("bob"), true},
+	} {
+		task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000000", Title: "x"}
 		snap := jsonobj.Obj{}
-		if err := json.Unmarshal([]byte(snapshot), &snap); err != nil {
+		if err := json.Unmarshal([]byte(c.snap), &snap); err != nil {
 			t.Fatal(err)
 		}
-		general, err := cn.placeSnapshot(access.AsUser(user), task, snap, cn.TaskLists(access.AsUser(user)))
-		if err != nil {
-			t.Fatalf("%s %s: %v", user, snapshot, err)
+		diverted, err := cn.placeSnapshot(access.AsUser(c.user), task, snap, cn.TaskLists(access.AsUser(c.user)))
+		if err != nil || task.List != c.list || task.Owner != c.owner || diverted != c.diverted {
+			t.Errorf("%s, %s: owner %q, list %q, diverted %v, %v", c.user, c.snap, task.Owner, task.List, diverted, err)
 		}
-		return task, general, false
-	}
-	dev := taskmodel.SpaceOwner("dev")
-	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != tasksyntax.GeneralListName {
-		t.Errorf("alice's: owner %q, list %q (general %v, inbox %v)", task.Owner, task.List, general, inbox)
-	}
-	// Its own list, when it is there.
-	if task, general, _ := place("alice", `{"list":"devplans","space":"dev"}`); general || task.Owner != dev || task.List != "devplans" {
-		t.Errorf("into its list: owner %q, list %q", task.Owner, task.List)
-	}
-	// Where the importer may not put it, it is put there all the same, for
-	// the caller to refuse (MayPutAt), as for a list it names: a write
-	// outside says nothing of what is there.
-	for _, c := range []struct{ user, snap string }{
-		{"bob", `{"list":"devplans-renamed","space":"dev"}`}, // not in it
-		{"alice", `{"list":"x","space":"nosuch"}`},           // no such space
-		{"alice", `{"list":"x","space":"../dev"}`},           // no space's name
-		{"bob", `{"list":"devplans","space":"dev"}`},         // a list he doesn't see
-	} {
-		task, general, inbox := place(c.user, c.snap)
-		if inbox || task.Owner.Shared() || task.Owner.Personal() || cn.MayPutAt(access.AsUser(c.user), task.Owner) == nil {
-			t.Errorf("%s, %s: owner %q, list %q (general %v, inbox %v)", c.user, c.snap, task.Owner, task.List, general, inbox)
-		}
-	}
-	// Where the restorer may put it, MayPutAt lets it.
-	if err := cn.MayPutAt(access.AsUser("alice"), dev); err != nil {
-		t.Errorf("alice may not put a task in dev: %v", err)
-	}
-	// A main space's task: the main space's general, as before.
-	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner() || task.List != tasksyntax.GeneralListName {
-		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
-	}
-	// With general a list of the main space, the space's is its own all the same.
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
-	if task, general, _ := place("alice", `{"list":"gone","space":"dev"}`); !general || task.Owner != dev {
-		t.Errorf("with the main space's general there: owner %q, list %q", task.Owner, task.List)
 	}
 }
 
@@ -107,7 +86,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 
 // general is one per place: a space's made for its tasks leaves the main
 // space its own, and the other way round. Each takes its own place's
-// tasks, from a delete or an import; a member of the space names the
+// tasks, from a delete; a member of the space names the
 // space's as dev/general, and who isn't in it never sees it.
 func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	t.Parallel()
@@ -132,26 +111,6 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	}
 	if got := openByID(cn, "bob")[inMain.ID]; got == nil || got.List != tasksyntax.GeneralListName || !got.Owner.Shared() {
 		t.Errorf("bob's task: %+v", got)
-	}
-	// Imports: each to its own place's.
-	for _, c := range []struct {
-		user, snap string
-		owner      access.Owner
-	}{{"bob", `{"list":"gone"}`, taskmodel.SharedOwner()}, {"alice", `{"list":"gone"}`, taskmodel.SharedOwner()},
-		{"alice", `{"list":"general"}`, taskmodel.SharedOwner()}, {"alice", `{"list":"gone","space":"dev"}`, dev},
-		{"alice", `{"list":"general","space":"dev"}`, dev}} {
-		task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
-		snap := jsonobj.Obj{}
-		if err := json.Unmarshal([]byte(c.snap), &snap); err != nil {
-			t.Fatal(err)
-		}
-		general, err := cn.placeSnapshot(access.AsUser(c.user), task, snap, cn.TaskLists(access.AsUser(c.user)))
-		if err != nil {
-			t.Fatalf("%s %s: %v", c.user, c.snap, err)
-		}
-		if task.Owner != c.owner || task.List != tasksyntax.GeneralListName || general == strings.Contains(c.snap, `"general"`) {
-			t.Errorf("%s %s: owner %q list %q general %v", c.user, c.snap, task.Owner, task.List, general)
-		}
 	}
 	// alice sees both, by their refs; bob the main space's alone.
 	lists := cn.TaskLists(access.AsUser("alice"))
@@ -232,7 +191,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
 	snap := jsonobj.Obj{}
 	snap.Set("list", "dev/plans")
-	if general, err := cn.placeSnapshot(access.AsUser("alice"), task, snap, lists); err != nil || general || task.Owner != dev || task.List != "plans" {
+	if diverted, err := cn.placeSnapshot(access.AsUser("alice"), task, snap, lists); err != nil || diverted || task.Owner != dev || task.List != "plans" {
 		t.Errorf("a snapshot of dev/plans: owner %q, list %q", task.Owner, task.List)
 	}
 }

@@ -255,21 +255,20 @@ class TestSnapshots:
     """An imported task has an assignee only as a write would take it."""
 
     def test_an_import_keeps_it(self, alice):
-        assert bring_in(alice, {"title": "Back", "assignee": "bob"})[0]["assignee"] == "bob"
+        assert bring_in(alice, {"title": "Back", "assignee": "bob"}, list="team")[0]["assignee"] == "bob"
 
     @pytest.mark.parametrize("fields", [{"assignee": "carol"}, {"assignee": "zed"}, {"assignee": 7},
                                         {"assignee": "bob", "private": True}])
     def test_but_not_a_name_that_cant_be_assigned_nor_on_a_private_task(self, alice, fields):
-        assert "assignee" not in bring_in(alice, {"title": "Back", **fields})[0]
+        assert "assignee" not in bring_in(alice, {"title": "Back", **fields}, list="team")[0]
 
     def test_an_import_drops_other_wikis_people(self, alice):
         """And those here who can't be given tasks, a viewer or a disabled
-        user: the toast counts them all as people who can't be given tasks
-        here, not as people who are not users of this wiki."""
+        user: the toast counts them all as tasks that lost their assignee."""
         export = {"zone_tasks": 1, "tasks": [{"title": "Theirs", "assignee": "zed"}, {"title": "Ours", "assignee": "bob"},
                                              {"title": "Viewer's", "assignee": "carol"},
                                              {"title": "Disabled's", "assignee": "dan"}]}
-        resp = alice.post("/api/tasks/import", json={"file": export}, headers=HOST)
+        resp = alice.post("/api/tasks/import", json={"file": export, "list": "team"}, headers=HOST)
         assert resp.status_code == 200 and resp.get_json()["unassigned"] == 3      # the toast says so
         got = {t["title"]: t.get("assignee") for t in alice.get("/api/tasks", headers=HOST).get_json()}
         assert got == {"Theirs": None, "Ours": "bob", "Viewer's": None, "Disabled's": None}
@@ -681,26 +680,27 @@ class TestASharedTaskIsInAList:
                  {"id": "r-8", "title": "Shared, her list's name", "list": "own"}]
         assert len(bring_in(alice, *snaps)) == len(snaps)
         got = {t["title"]: (t.get("list"), t["private"], t.get("assignee")) for t in self.tasks(alice).values()}
-        assert got == {"In team": ("team", False, "bob"), "Gone": ("general", False, "bob"), "Stray": ("general", False, None),
+        assert got == {"In team": ("team", False, "bob"), "Gone": (None, True, None), "Stray": (None, True, None),
                        "Own": ("private/own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
-                       "Private, a shared list's name": (None, True, None), "Shared, her list's name": ("general", False, None)}
-        # #general is made, shared; no list "private" is made for her any more.
-        made = json.loads((wiki_dir / layout.lists_file()).read_text())["lists"]
-        assert [e for e in made if e["name"] == "general"] == [{"name": "general", "tabs": [{"name": "Open", "open": "1"}]}]
+                       "Private, a shared list's name": (None, True, None), "Shared, her list's name": (None, True, None)}
+        # Neither a list general nor a list "private" is made.
+        assert '"general"' not in (wiki_dir / layout.lists_file()).read_text()
         assert '"private"' not in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         shared = (wiki_dir / layout.tasks_file()).read_text()
+        assert "Gone" not in shared and "Stray" not in shared and "her list's" not in shared
         assert "Own gone" not in shared and '"Inbox"' not in shared and "Private, a shared" not in shared
         login(alice, "bob")
-        assert sorted(self.tasks(alice)) == ["Gone", "In team", "Shared, her list's name", "Stray"]
+        assert sorted(self.tasks(alice)) == ["In team"]
 
     def test_an_imported_task(self, alice, wiki_dir):
         imp = lambda file, **body: alice.post("/api/tasks/import", json={"file": file, **body}, headers=HOST)
         file = [{"title": "Theirs", "list": "elsewhere", "assignee": "bob"}, {"title": "Ours", "list": "team", "assignee": "bob"},
                 {"title": "Hers", "private": True, "list": "elsewhere"}]
         # Into All tasks: where each says.
-        assert imp(file).get_json()["added"] == 3
+        out = imp(file).get_json()
+        assert (out["added"], out["inbox"]) == (3, 2) and "unassigned" not in out
         got = {t["title"]: (t.get("list"), t["private"], t.get("assignee")) for t in self.tasks(alice).values()}
-        assert got == {"Theirs": ("general", False, "bob"), "Ours": ("team", False, "bob"), "Hers": (None, True, None)}
+        assert got == {"Theirs": (None, True, None), "Ours": ("team", False, "bob"), "Hers": (None, True, None)}
         # Into the Inbox: hers alone, whatever the file says, and no one's.
         alice.post("/api/tasks/batch-delete", json={"ids": [t["id"] for t in self.tasks(alice).values()]}, headers=HOST)
         for name in ("inbox", "none"):
@@ -715,6 +715,23 @@ class TestASharedTaskIsInAList:
         assert tasks["Was private"]["private"] is True and "list" not in tasks["Was private"]
         login(alice, "bob")
         assert sorted(self.tasks(alice)) == ["Listed"]
+
+    @pytest.mark.parametrize("fields", [
+        {}, {"list": 5}, {"list": "mine"}, {"list": "long-gone"}, {"list": "nosuch/team"}, {"list": "team", "space": "nosuch"},
+        {"list": "own"}, {"list": "team", "space": "~/ann/home"}, {"list": "team", "space": 5}, {"list": "team", "private": True}])
+    def test_an_imported_task_in_the_inbox_is_the_importers_alone(self, alice, fields):
+        """A task the import sent to its importer's Inbox is found by them,
+        and by no one else, whatever they are: an admin, a member, a viewer."""
+        make_list(alice, "own", private=True, headers=HOST)
+        login(alice, "bob")
+        out = alice.post("/api/tasks/import", json={"file": [{"title": "Quokkaflute", "description": "Quokkaflute", **fields}]}, headers=HOST).get_json()
+        assert (out["added"], out["inbox"]) == (1, 1)
+        doors = ("/api/tasks", "/api/tasks/export", "/tasks", "/tasks?list=team", "/changes", "/api/search?q=quokkaflute", "/search?q=quokkaflute")
+        found = lambda: [d for d in doors if "Quokkaflute" in alice.get(d, headers=HOST).get_data(as_text=True)]  # noqa: E731
+        assert {"/api/tasks", "/api/tasks/export"} <= set(found())
+        for who in ("alice", "carol"):
+            login(alice, who)
+            assert found() == [], who
 
     def test_a_task_left_without_a_list_is_filed_when_zone_starts(self, alice, wiki_dir, monkeypatch):
         """A shared task in no list (a wiki from before its first user, a

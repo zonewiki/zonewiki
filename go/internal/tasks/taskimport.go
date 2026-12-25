@@ -6,7 +6,6 @@ package tasks
 
 import (
 	"encoding/json"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +15,8 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -35,20 +36,25 @@ func (tk *Tasks) readWithIDsLocked(user access.Asker) (active, closed []*access.
 	return active, closed, ids, nil
 }
 
-// placedToPut: place puts the task t where it goes (placeSnapshot,
-// placeImported: true for its place's general), then user is asked
-// whether they may put a task there (MayPutAt); refused where either
-// refuses.
-func (tk *Tasks) placedToPut(user access.Asker, t *access.Task, place func() (general bool, err error)) (bool, error) {
-	general, err := place()
+// placedToPut: place puts the task t where it goes (placeImported; true
+// where that is user's Inbox though it asked for another place), then user
+// is asked whether they may put a task there (MayPutAt); refused where
+// either refuses.
+func (tk *Tasks) placedToPut(user access.Asker, t *access.Task, place func() (diverted bool, err error)) (bool, error) {
+	diverted, err := place()
 	if err != nil {
 		return false, err
 	}
-	return general, tk.MayPutAt(user, t.Owner)
+	return diverted, tk.MayPutAt(user, t.Owner)
 }
 
 // importMax: the most tasks one import takes.
 const importMax = 10000
+
+// importedTag: the tag of a task an import put into the Inbox though it had
+// asked for another place, or, being shared, for none (placeSnapshot), to
+// find such tasks by and move them on together.
+const importedTag = "imported"
 
 // importIDRE: an id an imported task may keep (a UUID, as Zonewiki makes them).
 var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
@@ -57,20 +63,22 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // wrote ({zone_tasks: 1, …, tasks}, or a bare list of tasks); list the list
 // imported into (its ref), where the tasks go, and tag and newTags the
 // params of that view, whose tags they get as a new task there would
-// (NewTaskTags). Without list (All tasks, a tag's view) a task goes where
-// its own list says (placeSnapshot). A task exported private stays private
-// wherever it is imported: into a shared list it goes to the user's Inbox
-// instead; one with no private folder (an anonymous visitor) leaves it
-// out. A task keeps its id, and one whose id is here already is skipped,
+// (NewTaskTags). Without list (All tasks, a tag's view) a task goes into
+// the list it names, or, where user sees no such list, into their Inbox,
+// tagged importedTag (placeSnapshot), never into a list it didn't name. A
+// task exported private stays private wherever it is imported: into a
+// shared list it goes to the user's Inbox instead; one with no private
+// folder (an anonymous visitor) leaves it out. A task keeps its id, and one whose id is here already is skipped,
 // so the same file imported twice adds nothing. also: more tags for them,
 // the user's own for this import.
 // Refused, nothing written, for one who may write no tasks, a file that
 // isn't an export or holds a task that can't be read, a list user may not
-// write, or a task file that can't be read. The added tasks are written in
-// one commit, and noted as user's to delete again (noteBrought). What it
-// did, as Imported says. Under the page lock (ph), as every one that makes
-// a list does (a place's general here), so no task lands in a space while
-// it ends.
+// write, a task file or list that can't be read, or a task that needs an
+// Inbox user has none of (inboxRefused). The added tasks are written in
+// one commit, each store's part with the number that came into it
+// (importSays), and noted as user's to delete again (noteBrought). What it
+// did, as Imported says. Under the page lock (ph), so no task lands in a
+// space while it ends.
 func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (Imported, error) {
 	if err := tk.CheckHeld(ph, "ImportTasksOp"); err != nil {
 		return Imported{}, err
@@ -93,15 +101,12 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 		return Imported{}, err
 	}
 	ids := plan.got.IDs
-	added := tasklogic.IDSet(ids)
+	isAdded := tasklogic.IDSet(ids)
+	added := tasklogic.SelectTasks(slices.Concat(plan.active, plan.closed), func(t *access.Task) bool { return isAdded[t.ID] })
 	// The undo deletes them again (mayDeleteTask).
-	tk.noteBrought(user.Name, tasklogic.SelectTasks(slices.Concat(plan.active, plan.closed), func(t *access.Task) bool { return added[t.ID] }))
+	tk.noteBrought(user.Name, added)
 	if len(ids) > 0 {
-		also, err := tk.ensureGenerals(plan.generals)
-		if err != nil {
-			return Imported{}, err
-		}
-		if err := tk.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
+		if err := tk.TaskFiles.WriteBothSaidLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), tk.importSays(added)); err != nil {
 			return Imported{}, err
 		}
 	}
@@ -114,28 +119,32 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 // id's files are in another space's folder, or may be
 // (TaskFolderElsewhere): never which; Private, how many it left out
 // because they were exported private and the importer has no private
-// folder to keep them in (an anonymous visitor's import); Unassigned, how
-// many lost their assignee.
+// folder to keep them in (an anonymous visitor's import); Inbox, how many
+// went to the importer's Inbox, tagged importedTag, though they had asked
+// for another place (placeImported); Unassigned, how many others lost their
+// assignee.
 type Imported struct {
-	IDs                                     []string
-	Skipped, Elsewhere, Private, Unassigned int
+	IDs                                            []string
+	Skipped, Elsewhere, Private, Unassigned, Inbox int
 }
 
-// ensureGenerals: the lists "general" of the places owners (the main
-// space's, a space's) made where there is none, under the task files' lock,
-// which the caller holds: where an import's tasks whose list is gone
-// go (placeSnapshot), each its space's owners' (EnsureGeneralLocked),
-// not the one who brings them. The registries written.
-func (tk *Tasks) ensureGenerals(owners map[access.Owner]bool) ([]string, error) {
-	var paths []string
-	for _, o := range slices.SortedFunc(maps.Keys(owners), access.Owner.Compare) {
-		path, err := tk.EnsureGeneralLocked(o)
-		if err != nil {
-			return nil, err
+// importSays: what each store's part of an import that adds the tasks added
+// says: how many came into that store, never how many the importer brought
+// in all, which its readers aren't to learn; TasksChanged for a store none
+// came into.
+func (tk *Tasks) importSays(added []*access.Task) taskfiles.PartWords {
+	in := map[storage.StoreKey]int{}
+	for _, t := range added {
+		if key, _, ok := tk.StoreOf(tk.registryRel(t.Owner)); ok {
+			in[key]++
 		}
-		paths = append(paths, path)
 	}
-	return tasksyntax.NonEmpty(paths), nil
+	return func(key storage.StoreKey) string {
+		if in[key] == 0 {
+			return commitwords.TasksChanged.Say()
+		}
+		return commitwords.TasksImported.Say(strconv.Itoa(in[key]))
+	}
 }
 
 // notExport: the refusal of a file that isn't one of tasks exported from
@@ -182,9 +191,10 @@ type importTarget struct {
 func (tk *Tasks) importTargetOf(user access.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: tk.TaskLists(user)}
 	to.inbox = tasksyntax.IsInbox(ref, to.lists)
-	if to.inbox && tk.PrivateFolder(user) == "" {
-		// The Inbox is a signed-in user's own: there is no shared one.
-		return importTarget{}, refusal.Refuse(MsgTaskNoInbox)
+	if to.inbox {
+		if err := tk.inboxRefused(user); err != nil {
+			return importTarget{}, err
+		}
 	}
 	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := tasksyntax.ResolveList(ref, to.lists)
@@ -204,13 +214,11 @@ func (tk *Tasks) importTargetOf(user access.Asker, ref string) (importTarget, er
 
 // taskImport: what an import will add, worked out under the task files'
 // lock and not yet written (planImport): the open and closed tasks user
-// writes, the imported ones among them; what the import does (Imported);
-// and the places whose list general takes some (placeSnapshot), which the
-// write makes where there is none.
+// writes, the imported ones among them; and what the import does
+// (Imported).
 type taskImport struct {
 	got            Imported
 	active, closed []*access.Task
-	generals       map[access.Owner]bool
 }
 
 // planImport: the tasks of snaps as user's import adds them to, with the
@@ -225,7 +233,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 	if err != nil {
 		return nil, err
 	}
-	plan := &taskImport{got: Imported{IDs: []string{}}, generals: map[access.Owner]bool{}}
+	plan := &taskImport{got: Imported{IDs: []string{}}}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t, err := tk.importedTask(user, snap)
@@ -236,10 +244,6 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 			plan.got.Private++
 			continue
 		}
-		// Assigned to someone who can't be given tasks here (another
-		// wiki's user): imported as no one's, and said so.
-		who, _ := jsonobj.As[string](snap["assignee"])
-		lost := taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
 		known := tk.knownTask(t)
@@ -248,7 +252,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
-		toGeneral, err := tk.placedToPut(user, t, func() (bool, error) { return tk.placeImported(user, t, snap, to) })
+		diverted, err := tk.placedToPut(user, t, func() (bool, error) { return tk.placeImported(user, t, snap, to) })
 		if err != nil {
 			return nil, err
 		}
@@ -257,15 +261,20 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		existing[strings.ToLower(t.ID)] = true
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		if toGeneral {
-			plan.generals[t.Owner] = true
-		}
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.
 		if !known && !t.Private() && tk.AssigneeGone(t) {
-			t.Assignee, lost = "", true
+			t.Assignee = ""
 		}
-		if lost {
+		// Imported as no one's, though the file names someone (who can't be
+		// given tasks here, or the task is private now), and said so: for
+		// the Inbox's diverted ones with their number.
+		who, _ := jsonobj.As[string](snap["assignee"])
+		switch {
+		case diverted:
+			t.Tags = tasksyntax.Retag(t.Tags, []string{importedTag}, nil)
+			plan.got.Inbox++
+		case t.Assignee == "" && taskmodel.CleanAssignee(who) != "":
 			plan.got.Unassigned++
 		}
 		if t.IsOpen() {
@@ -296,10 +305,11 @@ func (tk *Tasks) importSkips(t *access.Task, existing map[string]bool, got *Impo
 // importedTask: the task an import makes of snap (sanitizeSnapshot), with
 // a new id unless the file's is a UUID; nil when it was exported private
 // and user has no private folder to keep it in (snapshotPrivate), which the
-// import leaves out and counts. Refused when snap is no task.
+// import leaves out and counts. Refused when snap is no task, or doesn't
+// say readably whether it is private (privateUnread).
 func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task, error) {
 	t := tk.sanitizeSnapshot(snap)
-	if t == nil {
+	if t == nil || privateUnread(snap) {
 		return nil, notExport()
 	}
 	if jsonobj.True(snap["private"]) && tk.PrivateFolder(user) == "" {
@@ -311,34 +321,44 @@ func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task
 	return t, nil
 }
 
+// privateUnread: whether the task snap is private can't be told: its
+// "private" is neither true, false nor null, or the word is written in
+// another case. Never read as shared.
+func privateUnread(snap jsonobj.Obj) bool {
+	for key, raw := range snap {
+		if !strings.EqualFold(key, "private") {
+			continue
+		}
+		if _, ok := jsonobj.As[bool](raw); key != "private" || !ok && !jsonobj.IsNull(raw) {
+			return true
+		}
+	}
+	return false
+}
+
 // placeImported: the list and owner of the imported task t (snap, as the
-// file has it) as to says. Into the Inbox: the importer's own (one with no
-// private folder has none: importTargetOf refuses it). Into no list: where its own list
-// says (placeSnapshot); true when that is its place's general. A task exported private
-// stays private, wherever it is imported: into a shared list it goes to the
-// importer's Inbox instead; one with no private folder is refused it
-// (snapshotPrivate), never puts it in the shared list.
-func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (general bool, err error) {
+// file has it) as to says: into the list shown, into the importer's Inbox
+// (intoInbox), or, in a view of neither, where its own list says
+// (placeSnapshot). A task exported private stays private, wherever it is
+// imported: into a shared list it goes to the importer's Inbox instead; one
+// with no private folder is refused it (snapshotPrivate). diverted: it is
+// in the Inbox, and neither the view nor the task asked for that.
+func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (diverted bool, err error) {
 	into := to.list
 	private, err := tk.snapshotPrivate(user, snap)
-	if err != nil {
-		return false, err
-	}
 	switch {
+	case err != nil:
+		return false, err
 	case to.inbox:
-		// Into the Inbox: the importer's own, whatever the file says.
-		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
+		return false, tk.intoInbox(user, t)
 	case into == nil:
 		return tk.placeSnapshot(user, t, snap, to.lists)
 	case private && !into.Private():
-		// A task exported private stays private, wherever it is
-		// imported: in the importer's Inbox.
-		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-	default:
-		t.List, t.Owner = into.Name, into.Owner
-		if into.Private() {
-			t.Assignee = "" // a private task has no assignee
-		}
+		return true, tk.intoInbox(user, t)
+	}
+	t.List, t.Owner = into.Name, into.Owner
+	if into.Private() {
+		t.Assignee = "" // a private task has no assignee
 	}
 	return false, nil
 }

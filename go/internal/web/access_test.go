@@ -291,12 +291,17 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	return <-done
 }
 
-// An import into a space that is being ended waits for the end (the page
+// An import into a list of a space that is being ended waits for the end (the page
 // lock, as an upload does) and is refused after it: no task file
 // of it lands in the ended space.
 func TestATaskImportWaitsForTheEndOfItsSpace(t *testing.T) {
-	const path, body = "/api/tasks/import", `{"file": {"tasks": [{"title": "Sow the beans", "space": "garden"}]}}`
+	const path, body = "/api/tasks/import", `{"file": {"tasks": [{"title": "Sow the beans"}]}, "list": "garden/beds"}`
 	wk := gardenWiki(t)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	mux := http.NewServeMux()
 	web(wk).tasksRoutes(mux) // as the routes are registered
 	code := endsDuring(t, wk, func() int {

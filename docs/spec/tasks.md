@@ -206,7 +206,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `description` | string | Markdown, rendered as a page's text (Description); `- [ ] item` lines are checkboxes |
 | `tags` | string[] | One word each (Tags) |
 | `list` | string | The list the task is in, by its address in the API (`shop`, `private/gifts`, `dev/plans`), by its name in its file; no key in the Inbox (A task's list) |
-| `space` | string | A space's task: the space's name; no key for the main space's and your own (where an imported task goes: The list general) |
+| `space` | string | A space's task: the space's name; no key for the main space's and your own (where an imported task goes: Where imported tasks go) |
 | `assignee` | string | Who has it; no key for no one (Assignee, maker and followers) |
 | `followers` | `["dan", "alice"]` | Who follows it; no key without one (Following a task) |
 | `created_by` | string | Who made it (no key: made before the wiki was named, or written by hand); not taken from a write (Assignee, maker and followers) |
@@ -862,26 +862,35 @@ It holds the shared tasks and your own private ones, marked `"private": true`: w
 ### Import tasks
 
 **Import tasks…** (`POST /api/tasks/import`, `apiImport`): pick such a file, and a dialog (`#task-import-modal`) says what it holds ("Import 12 tasks from “shop.json”") and asks for a tag of your own; **Import** adds its tasks to the list the menu was opened in, Cancel nothing.
+In a view of no list the dialog says where they go, to who has an Inbox (`#task-import-where`): "Each task goes into the list it names. If you have no such list here, it goes into your Inbox, tagged #imported."
 A file that holds no list of tasks is refused at once, in a notice; one with no tasks says "Nothing imported: the file has no tasks.", and one whose tasks are all here already "Nothing imported: the tasks are already here."
 A task left out because files under its id are, or may be, in another space's folder (`TaskFolderElsewhere`, A task's files) isn't here: it is counted apart (`elsewhere` in the answer) and said so, without naming the space ("Nothing imported: 1 was left out: files under its id may be elsewhere in the wiki.").
 A viewer can't import (403).
 
 The notice says what happened ("Imported 12 tasks; 3 already here.") and has **Undo** (also Ctrl+Z, for the few seconds it shows; `showUndo`): the tasks just added are deleted again (`/api/tasks/batch-delete` with the `ids` the import answered).
-One commit, "Import N tasks".
+Its last part says how many went to your Inbox instead of where they asked (`inbox` in the answer; the tag, below): "Imported 12 tasks; 3 already here; 2 lost their assignee; 3 went to your Inbox, tagged #imported: private, assigned to no one."
+One commit, "Import N tasks"; tasks that go into several spaces are one in each, whose N counts that space's own (`importSays`): its readers don't learn how many you brought in elsewhere.
 
-A file that isn't an export (no `tasks` list, or a task without a title) is refused whole (the server's reason shows in the dialog), as is one with more than 10,000 tasks (`importMax`); a bare JSON list of tasks is taken too, so a file written by hand or by a script needs only `[{"title": "…"}]`.
+A file that isn't an export (no `tasks` list, a task without a title, or one whose `private` is neither true, false nor null or is written in another case, `"Private"`: whether it is private can't be told, `privateUnread`) is refused whole (the server's reason shows in the dialog), as is one with more than 10,000 tasks (`importMax`); a bare JSON list of tasks is taken too, so a file written by hand or by a script needs only `[{"title": "…"}]`.
 A task's dates come in as the API keeps them (`YYYY-MM-DD`, a month or day of one digit padded: Dates); one that is no day comes in as none.
 Closed tasks arrive closed.
 
 #### Where imported tasks go
 
 They go into the list the menu was opened in, whatever list they were exported from, so a `shop` export imported into `groceries` shows up there, and they get the tags a new task there would (`new`, or the single tags the view shows); their own tags stay.
-On All tasks (and a tag's embed) each goes where its own list says: the list its address names here, when there is one as private as the task was (a plain name of an older export with `space` is that space's); else a private task into your Inbox, and a shared one into the list `general` of its space (The list general).
+In a view of no list (My tasks, All tasks, a tag's view, an embed of no list on any page) each goes into **the list it names**, when you see that list and it is as private as the task was (`placeSnapshot`); otherwise into **your Inbox**, private and assigned to no one, never into a list it didn't name (no `general` is made or picked for it).
+A plain name of an older export with `space` is that space's list, without it the main space's; with a `space` that is a user's own (`~/ann/home`) or no text, a shared task's list can't be told, and it goes into the Inbox.
+A space you aren't in, a closed one or one that isn't there, and a list that isn't there, are all the same: the task is in your Inbox, and nothing tells you which it was.
+A task put there **gets the tag `#imported`** (`importedTag`; one that has it in any case keeps its spelling), so you can filter by it and move them together, but for a task that asked for the Inbox: one that names it (`inbox`, `none`), or a private one that names no list; so an export of your own Inbox comes back as it was.
+On a shared list's view every private task gets it, whatever it names; on the Inbox's or a private list's view none does.
+The tag is an ordinary one: it stays when the task moves, where the list's readers see it.
+A list you see but can't write refuses the whole import; so does a task that needs the Inbox when you have none (400) or the connection wasn't given your private place.
+What can't be read (a list's registry, a space, a task file) refuses it too (503), and is never taken for a list that is gone.
+A task's text comes in as it is: a plain link in it (`[[beds]]`) is read from the space the task is in, so in your Inbox it may name nothing, or another page, until the task is in a list of its space again.
 `private/<space>/<list>` names a list of your own private space of that name, whoever exported it: another user's file goes into your space's list, or where you have no such space or list, or it is removed, into your Inbox; an import makes no space and writes into no removed one.
-Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
 Imported on the Inbox's view, every task goes into the Inbox: yours alone, without an assignee (an importer with no Inbox of their own is refused: 400).
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
-A task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).
+A task that names an assignee and comes in as no one's is counted, and the toast says how many ("…; 2 lost their assignee"; `unassigned`): someone who can't be given tasks here (no user of this wiki, disabled, a viewer, or none of those a list for some it goes into is for), or any name on a task that goes into the Inbox or a private list. The tasks tagged `#imported` are not counted again: their part of the notice says it.
 
 #### A task keeps its id
 
@@ -2320,7 +2329,7 @@ There is no Inbox for a viewer (they make no task), nor in sharing mode, where w
 
 #### The list general
 
-A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), an imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), and the tasks that were in no list before the Inbox (the main space's).
 A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/tasks/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
 An embed of no list on the space's pages starts its new tasks there (Embedding a list), and `POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
 It is made only as `general` of a place that isn't yours alone (a wiki not named yet answers nothing but its setup page, so it makes no task at all): any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
@@ -2333,9 +2342,9 @@ Otherwise **`general` is a list like any other** in what it does, not in who giv
 New list… and Rename… say it ("#general takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them") before they look whether the name is taken there; Who sees… and Make shared… say first that a list of the place has the name, then their own ("… only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them").
 Where who owns the space can't be read the name is refused too, and a space left with no owner gets no hand-made `general` until it has one again, while the server's own making of it goes on.
 Your own lists and your private spaces' are yours: you call one `general` as you like.
-The server's own making of it (above) stays, whoever's delete, undo, import or new task caused it.
+The server's own making of it (above) stays, whoever's delete, undo or new task caused it.
 Its owners rename a `general` away, and it moves, is made private or is deleted as any list; a name that looks like a list's of its space is refused as ever (List names, above).
-A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, an imported task, a new task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
+A list called `general` has no owners of its own (a name that looks the same, `listNameKey`, counts as `general` here: the lost tasks go to it, `isGeneral`), however it is made or came by its name (a list deleted into it, a new task, a start, New list…, a rename): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it.
 So **no list is handed to a space's owners by its name**: who may give the name owns the place.
 Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into it) are not read (`CanManageList`), and a rename away from `general` or a name that looks the same writes the entry with none (`PlanListRename`), so they don't come to manage the list under its new name.
 

@@ -215,7 +215,7 @@ The full rules: [Moving a wiki](../spec/deployment.md#moving-a-wiki).
 To hand a task list to someone or move it to another wiki, open the list in Tasks, then the **⋯** menu in its toolbar, and choose **Export tasks**.
 You get a JSON file with the tasks the list shows, open and closed, with their descriptions, dates, comments and history.
 
-**Import tasks…** in the same menu adds such a file's tasks to the list you're in.
+**Import tasks…** in the same menu adds such a file's tasks to the list you're in; on My tasks or All tasks each goes into the list it names, or, if you have no such list here, into your Inbox, tagged `#imported`.
 A task keeps its id, so importing the same file twice adds nothing.
 The full rules: [Export and import](../spec/tasks.md#export-and-import).
 

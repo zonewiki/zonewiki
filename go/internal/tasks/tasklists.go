@@ -170,6 +170,16 @@ func (tk *Tasks) inboxRefused(user access.Asker) error {
 	return nil
 }
 
+// intoInbox: t put in user's Inbox: in no list, theirs, and no one's to do;
+// refused, t as it was, for one who has none (inboxRefused).
+func (tk *Tasks) intoInbox(user access.Asker, t *access.Task) error {
+	if err := tk.inboxRefused(user); err != nil {
+		return err
+	}
+	t.List, t.Owner, t.Assignee = "", tk.InboxOwner(user), ""
+	return nil
+}
+
 // PinnedLists: the lists user pinned, in order: the pills of their list
 // switcher, and nothing else. A user's pins are their own (their registry;
 // none until they pin one); one with no private folder has none.

@@ -8,6 +8,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -281,64 +282,67 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 }
 
 // placeSnapshot: where a task from a snapshot (an export's)
-// goes for user: the list its address names ("list", ListRef; a plain name
-// with "space" is that space's, as a snapshot from before addresses wrote
-// it; not where "space" is "main" or a user's own, "~/u/home", which a
-// snapshot in a store per space carries (APITask): the main space's and a
-// private task's, as before; and with "private" the user's own), when user sees that list and it
-// is as private as the snapshot says it was. A private task whose list is
-// gone (or that was in none) goes to user's Inbox. A shared one whose list
-// is gone goes to the list "general" of its place, or to its
-// list whose name looks the same (tasksyntax.ListLike; general: it
-// has to be there, EnsureGeneralLocked), since a shared task is always in a
-// list: the space the snapshot names, else the main space; there the caller
-// asks whether user may put it (MayPutAt), and refuses it where not, as for
-// a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
-// nor a private one shared: a private one of a user with no private
-// folder (Zonewiki itself, a visitor) is refused (snapshotPrivate). A
-// private task has no assignee. A list that can't be read is refused
-// (ListUnread), never taken for gone.
-func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool, err error) {
+// goes for user, in a view of no list: the list its address names ("list",
+// ListRef; a plain name is read in the place snapshotHome says), when user
+// sees that list and it is as private as the snapshot says the task was;
+// otherwise user's Inbox (intoInbox), so a task is never in a wider place
+// than its file names. A private task has no assignee. A list that can't be
+// read is refused (ListUnread), never taken for gone. diverted: it is in the
+// Inbox though it didn't ask for it (asksInbox). user is asked by the caller
+// whether they may put a task there (MayPutAt).
+func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (diverted bool, err error) {
 	private, err := tk.snapshotPrivate(user, snap)
 	if err != nil {
 		return false, err
 	}
 	ref, _ := jsonobj.As[string](snap["list"])
-	space, _ := jsonobj.As[string](snap["space"])
-	home, own := taskmodel.SharedOwner(), tk.InboxOwner(user)
-	switch {
-	case private:
-		home = own
-	case space != "" && space != place.MainSpaceFile && !strings.HasPrefix(space, "~/"):
-		home = taskmodel.SpaceOwner(space)
-	}
-	owner, name, named := tasksyntax.AddressedList(ref, home, own)
-	place := home
-	if named && !owner.Personal() {
-		place = owner
-	}
-	if place.Personal() {
-		place = taskmodel.SharedOwner()
-	}
-	t.List, t.Owner = "", taskmodel.SharedOwner()
-	l, found := tasksyntax.ListInfo{}, false
-	if named {
-		if l, found, err = tk.snapshotList(user, owner, name, private, lists); err != nil {
+	home, readable := tk.snapshotHome(user, snap, private)
+	owner, name, named := tasksyntax.AddressedList(ref, home, tk.InboxOwner(user))
+	if named && readable {
+		l, found, err := tk.snapshotList(user, owner, name, private, lists)
+		if err != nil {
 			return false, err
 		}
+		if found {
+			t.List, t.Owner = l.Name, l.Owner
+			if t.Private() {
+				t.Assignee = ""
+			}
+			return false, nil
+		}
 	}
+	return !asksInbox(snap["list"], private), tk.intoInbox(user, t)
+}
+
+// snapshotHome: the place a snapshot's plain list name is read in: user's
+// own of a private task; else the space its "space" names, as a snapshot
+// from before addresses wrote it: the main space where that is missing,
+// null, "" or "main". False where a shared task's "space" is a user's own
+// ("~/u/home") or no text: which list it means can't be told, and never is
+// it the main space's of that name.
+func (tk *Tasks) snapshotHome(user access.Asker, snap jsonobj.Obj, private bool) (access.Owner, bool) {
+	space, text := jsonobj.As[string](snap["space"])
 	switch {
-	case found:
-		t.List, t.Owner = l.Name, l.Owner
 	case private:
-		t.Owner = taskmodel.UserOwner(user.Name)
-	default:
-		t.List, t.Owner, general = tasklogic.GeneralNameIn(place, lists), place, true
+		return tk.InboxOwner(user), true
+	case !text && !snap.Null("space") || strings.HasPrefix(space, "~/"):
+		return taskmodel.SharedOwner(), false
+	case space == "" || space == place.MainSpaceFile:
+		return taskmodel.SharedOwner(), true
 	}
-	if t.Private() {
-		t.Assignee = ""
+	return taskmodel.SpaceOwner(space), true
+}
+
+// asksInbox: a task whose list is list in its file, and private as it says,
+// asks for the Inbox: by its name (IsInbox), or, a private one, by naming no
+// list, which is where such a task is. A list that is no text asks for a
+// place that can't be told.
+func asksInbox(list json.RawMessage, private bool) bool {
+	ref, text := jsonobj.As[string](list)
+	if !text && !jsonobj.IsNull(list) {
+		return false
 	}
-	return general, nil
+	return tasksyntax.IsInbox(ref, nil) || private && tasksyntax.CleanList(ref) == ""
 }
 
 // snapshotList: the list name of owner a snapshot names, among lists, where

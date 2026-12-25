@@ -372,6 +372,31 @@ def test_an_import_not_undone_says_why_and_can_be_undone_again(tmp_path):
     assert well == [[], False]
 
 
+@pytest.mark.parametrize("answer, notice", [
+    ({}, "Imported 12 tasks."),
+    ({"inbox": 3}, "Imported 12 tasks; 3 went to your Inbox, tagged #imported: private, assigned to no one."),
+    ({"added": 1, "inbox": 1}, "Imported 1 task; 1 went to your Inbox, tagged #imported: private, assigned to no one."),
+    ({"skipped": 3, "unassigned": 2, "inbox": 3},
+     "Imported 12 tasks; 3 already here; 2 lost their assignee; 3 went to your Inbox, tagged #imported: private, assigned to no one."),
+    ({"unassigned": 1}, "Imported 12 tasks; 1 lost its assignee."),
+])
+def test_an_imports_notice_says_what_went_to_the_inbox(tmp_path, answer, notice):
+    assert page_user_run(tmp_path, TASK_APP + """
+        const { initTaskSettings } = await js('tasksettings.js');
+        app.appEl.dataset.writes = '1';
+        document.getElementById = id => id.startsWith('task-settings') ? null
+          : els[id] ??= Object.assign(element(), { value: '', showModal() {}, focus() {}, setAttribute() {} });
+        initTaskSettings(app);
+        reply = () => Response.json(""" + json.dumps({"added": 12, "ids": ["x"], "skipped": 0, **answer}) + """);
+        els['task-import-form'].on.submit({ preventDefault() {} });
+        await settle();
+        said.length = 0;
+        reply = refuse;
+        app.triggerUndo();
+        await settle();
+        out = said[1];""", TASK_STUBS) == notice
+
+
 def test_a_list_not_made_says_why_and_keeps_its_name(tmp_path):
     assert page_user_run(tmp_path, """
         const { makeList } = await js('taskutil.js');

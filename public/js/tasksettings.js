@@ -348,6 +348,7 @@ export function initTaskSettings(app) {
   const importDialog = document.getElementById('task-import-modal' + sfx);
   const importTitle = document.getElementById('task-import-title' + sfx);
   const importTag = document.getElementById('task-import-tag' + sfx);
+  const importWhere = document.getElementById('task-import-where' + sfx);
   const importError = document.getElementById('task-import-error' + sfx);
   // The export's list is the view's source (list=mine on My tasks); an
   // import goes into the list shown, none on My tasks.
@@ -408,6 +409,8 @@ export function initTaskSettings(app) {
     if (!Array.isArray(tasks)) { showNotice('That isn\u2019t a file of tasks exported from Zonewiki.'); return; }
     if (!tasks.length) { showNotice('Nothing imported: the file has no tasks.'); return; }
     importTitle.textContent = `Import ${n(tasks.length)} from \u201c${chosen.name}\u201d`;
+    // Only a view of no list sends each task to its own, and only a user of the wiki has an Inbox.
+    importWhere.hidden = !!scope.list || !app.inboxPrivate;
     importTag.value = '';
     importError.hidden = true;
     importDialog.showModal();
@@ -438,8 +441,10 @@ export function initTaskSettings(app) {
         reload();
         // Undo (the toast's button, Ctrl+Z): the imported tasks go again.
         const lost = out.unassigned
-          ? `; ${out.unassigned === 1 ? '1 was' : `${out.unassigned} were`} assigned to people who can't be given tasks here` : '';
-        app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}.`, async () => {
+          ? `; ${out.unassigned === 1 ? '1 lost its' : `${out.unassigned} lost their`} assignee` : '';
+        // Last, for its colon: what follows is of these tasks alone.
+        const inbox = out.inbox ? `; ${out.inbox} went to your Inbox, tagged #imported: private, assigned to no one` : '';
+        app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}${inbox}.`, async () => {
           const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids }).catch(() => null);
           if (gone?.ok) { reload(); return true; }
           showNotice(gone ? await whyNot(gone, 'The import couldn\u2019t be undone.')

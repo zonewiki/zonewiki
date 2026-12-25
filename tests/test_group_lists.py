@@ -1539,44 +1539,32 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
         assert say.CHANGE_TASKS in mcp(client, who, "history")
 
 
-def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
-    """An imported task of the group's whose list is gone goes
-    to the group's general, as its snapshot says the space; for someone who
-    isn't in the group, or with a space that is none, nowhere; where the
-    group can have no general, to the importer's own Inbox, which the
-    import says."""
+def test_a_task_back_whose_list_is_gone_goes_to_the_importers_inbox(client, wiki):
+    """An imported task of the group's whose list is gone goes to the
+    importer's Inbox, tagged, and to no list general: for one of the group,
+    for someone who isn't in it, and with a space that is none, alike."""
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers", "for": "group:hiring"}, headers=HOST).status_code == 302
     task = client.post("/api/tasks", json={"title": f"Offer the {SECRET}", "list": "hiring/offers"}, headers=HOST).get_json()
     assert task["space"] == "hiring"
+    copy = {**task, "id": None, "title": "Imported offer"}
+    # bob isn't in the group: the same answer while the list is there, once it is gone, and for a space that is none.
+    sign_in(client, "bob")
+    def asked(snap):
+        out = client.post("/api/tasks/import", json={"file": [snap]}, headers=HOST).get_json()
+        return {k: v for k, v in out.items() if k != "ids"}
+    there = asked(copy)
+    sign_in(client, "alice")
     assert client.delete(f"/api/tasks/{task['id']}", headers=HOST).status_code == 204
     assert client.post("/tasks/delete-list", data={"list": "hiring/offers", "to": ""}, headers=HOST).status_code == 302
     [back] = bring_in(client, task)
-    assert back["list"] == "hiring/general" and back["space"] == "hiring" and back["private"] is False
-    copy = {**task, "id": None, "title": "Imported offer"}
-    out = client.post("/api/tasks/import", json={"file": [copy]}, headers=HOST).get_json()
-    assert out["added"] == 1 and "inbox" not in out
-    # bob isn't in the group: refused, as for a space that is none.
+    assert "list" not in back and back["space"] == "~/alice/home" and back["private"] is True and back["tags"] == ["imported"]
     sign_in(client, "bob")
-    assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
-    for snap in (copy, {"title": "Nowhere", "list": "gone", "space": "nosuch"}):
-        assert client.post("/api/tasks/import", json={"file": [snap]}, headers=HOST).status_code == 400
-    assert "general" not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
-    # With general a list for everyone too, the group's is its own.
-    sign_in(client, "bob")
-    assert len(bring_in(client, {"title": "Main one", "list": "gone"})) == 1
+    assert there == asked(copy) == asked({"title": "Nowhere", "list": "gone", "space": "nosuch"}) == {"added": 1, "skipped": 0, "inbox": 1}
+    got = client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+    assert SECRET not in got and "general" not in got
     sign_in(client, "alice")
-    out = client.post("/api/tasks/import", json={"file": [{**copy, "title": "Another offer"}]}, headers=HOST).get_json()
-    [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in out["ids"]]
-    assert t["list"] == "hiring/general" and t["space"] == "hiring"
-    lists = client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert "hiring/general" in lists
-    sign_in(client, "bob")
-    assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     assert "hiring/general" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert "hiring/general" not in mcp(client, "bob", "list_tags")
-    page = client.post("/api/render-notes", json={"notes": ["[[tasks: list=hiring/general]]"]}, headers=HOST).get_data(as_text=True)
-    assert SECRET not in page and "offer" not in page.lower()
 
 
 def up(client, data, name, **form):

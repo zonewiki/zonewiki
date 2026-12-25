@@ -1397,7 +1397,7 @@ def test_an_exported_private_task_stays_private_when_imported(alice, wiki):
     shared_before = (wiki / layout.tasks_file()).read_text() if (wiki / layout.tasks_file()).exists() else ""
     alice.post("/tasks/new-list", data={"name": "shared"}, headers=HOST)
     out = alice.post("/api/tasks/import", json={"file": {"tasks": mine}, "list": "shared"}, headers=HOST).get_json()
-    assert out == {"added": 1, "skipped": 0, "ids": [TASK_ID]}
+    assert out == {"added": 1, "skipped": 0, "ids": [TASK_ID], "inbox": 1}
     # Into a shared list: it stays hers, in her Inbox; no list is made for it.
     back = next(t for t in json.loads((wiki / layout.tasks_file(layout.own("alice"))).read_text()) if t["id"] == TASK_ID)
     assert "list" not in back and '"private"' not in (wiki / layout.lists_file(layout.own("alice"))).read_text()

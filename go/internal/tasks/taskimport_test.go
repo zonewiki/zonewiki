@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // An import is worked out before anything is written: which of the file's
@@ -58,7 +57,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.got.Skipped != 1 || len(plan.got.IDs) != 2 || len(plan.generals) != 0 || plan.got.Unassigned != 0 {
+	if plan.got.Skipped != 1 || len(plan.got.IDs) != 2 || plan.got.Unassigned != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	byTitle := map[string]*access.Task{}
@@ -98,16 +97,17 @@ func TestANamelessImportHasNoInbox(t *testing.T) {
 	}
 }
 
-// An import asks where a task would go before its id: frank, in no space,
-// is refused a task of garden in the same words whether garden has one of
+// An import asks where a task would go before its id: frank, who reads
+// garden, is refused a task of its list in the same words whether garden has one of
 // the id or not. Where the importer may put it, one whose id is there is
 // skipped, and an import that adds nothing writes nothing.
 func TestAnImportAsksWhereBeforeWhichID(t *testing.T) {
 	cn := newGeneralContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	file := func(id string) json.RawMessage {
-		return json.RawMessage(`[{"id": "` + id + `", "title": "Weed", "space": "garden"}]`)
+		return json.RawMessage(`[{"id": "` + id + `", "title": "Weed", "list": "garden/beds"}]`)
 	}
+	importInboxReader(t, ph, cn)
 	bob, frank := access.AsUser("bob"), access.AsUser("frank")
 	weed := tasklogic.UUID4()
 	if got, err := cn.ImportTasksOp(ph, bob, file(weed), "", "", "", ""); err != nil || !slices.Equal(got.IDs, []string{weed}) {
@@ -252,18 +252,18 @@ func TestAnImportCountsATaskWithFilesElsewhereApart(t *testing.T) {
 	}
 }
 
-// An import into no list puts a task where its own place says, and only
-// where the importer may put one: frank, in no space, is refused a task
-// of the space garden, and nothing is written.
+// An import into no list puts a task where its own list says, and only
+// where the importer may put one: frank, who only reads garden, is refused
+// a task of its list, and nothing is written.
 func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
-	sha := headSHA(t, cn, "garden")
-	file := json.RawMessage(`[{"title": "Weed", "space": "garden"}]`)
-	frank := access.AsUser("frank")
-	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
 	ph := sharedtest.HoldPages(t, cn)
+	want := importInboxReader(t, ph, cn)
+	sha := headSHA(t, cn, "garden")
+	file := json.RawMessage(`[{"title": "Weed", "list": "garden/beds"}]`)
+	frank := access.AsUser("frank")
 	got, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
-	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || got.IDs != nil {
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || got.IDs != nil {
 		t.Errorf("frank's import into garden: %v, %v (want %v)", got.IDs, err, want)
 	}
 	if headSHA(t, cn, "garden") != sha {
@@ -276,18 +276,16 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 }
 
 // Every task of an import is asked where it goes, not only the first: a
-// file of a task frank may put and one of the space garden is refused as a
+// file of a task frank may put and one of garden's list, which he only
+// reads, is refused as a
 // whole, and nothing is written. A garden task whose id is there already is
 // refused the same, not skipped: frank learns nothing of garden's ids.
 func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
 	storetest.GitOn(t, cn.Store, "~/frank/home") // a repository to ask
 	frank := access.AsUser("frank")
-	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
-	if want == nil {
-		t.Fatal("frank may put a task in garden")
-	}
 	ph := sharedtest.HoldPages(t, cn)
+	want := importInboxReader(t, ph, cn)
 	refused := func(what string, file json.RawMessage) {
 		t.Helper()
 		sha := headSHA(t, cn, "garden", "~/frank/home")
@@ -299,8 +297,8 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 			t.Errorf("%s: a refused import committed", what)
 		}
 	}
-	refused("his task, then garden's", json.RawMessage(`[{"title": "Mine"}, {"title": "Weed", "space": "garden"}]`))
-	weed := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Weed", "space": "garden"}]`)
+	refused("his task, then garden's", json.RawMessage(`[{"title": "Mine"}, {"title": "Weed", "list": "garden/beds"}]`))
+	weed := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Weed", "list": "garden/beds"}]`)
 	if got, err := cn.ImportTasksOp(ph, access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(got.IDs) != 1 {
 		t.Fatalf("bob's import into garden: %v, %v", got.IDs, err)
 	}
@@ -313,13 +311,13 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 
 // A private task in an import for one with no private folder (a nameless
 // asker) is left out and counted; the batch's shared tasks are imported
-// all the same, one with no list into its place's general.
+// all the same.
 func TestImportLeavesOutPrivateTasksOfOneWithNoPrivateFolder(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	file := json.RawMessage(`[{"title": "Milk", "list": "shop"}, {"title": "Diary", "private": true}, {"title": "Gift", "list": "shop", "private": true}, {"title": "Bread"}]`)
+	file := json.RawMessage(`[{"title": "Milk", "list": "shop"}, {"title": "Diary", "private": true}, {"title": "Gift", "list": "shop", "private": true}, {"title": "Bread", "list": "shop"}]`)
 	got, err := cn.ImportTasksOp(ph, access.AsUser(""), file, "", "", "", "")
 	if err != nil || len(got.IDs) != 2 || got.Private != 2 || got.Skipped != 0 {
 		t.Fatalf("the import: %+v, %v; want Milk and Bread, two private ones left out", got, err)
@@ -328,7 +326,7 @@ func TestImportLeavesOutPrivateTasksOfOneWithNoPrivateFolder(t *testing.T) {
 	if m := open[got.IDs[0]]; m == nil || m.Title != "Milk" || m.List != "shop" || m.Private() {
 		t.Errorf("milk: %+v", m)
 	}
-	if b := open[got.IDs[1]]; b == nil || b.Title != "Bread" || b.List != tasksyntax.GeneralListName || b.Private() {
+	if b := open[got.IDs[1]]; b == nil || b.Title != "Bread" || b.List != "shop" || b.Private() {
 		t.Errorf("bread: %+v", b)
 	}
 	// Into a shared list too: the private ones are left out all the same,
