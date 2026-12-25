@@ -585,7 +585,7 @@ Only what is to be written takes it, and looks at the pages found once more (`se
 | was changed | is matched again (within the same time limit), so the change stays; left alone where nothing matches any more |
 | may no longer be written by the user | is neither written, counted nor named |
 | was deleted, or moved away | is passed over; it isn't followed to its new address |
-| can't be read, or a guide that decides who writes it can't | refuses the whole, nothing written, as in the search |
+| can't be read, or its space's folder (a mount that went) or a guide that decides who writes it can't | refuses the whole, nothing written, as in the search |
 
 A page that came, or began to match, after the search read it is left as one made after the replace: the same call again takes it.
 

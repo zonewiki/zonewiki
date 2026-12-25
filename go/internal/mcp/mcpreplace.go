@@ -245,6 +245,7 @@ func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.A
 		return nil, err
 	}
 	var hits []replaceHit
+	gone := false
 	for _, p := range pagefiles.SortPages(listed) {
 		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
@@ -253,8 +254,14 @@ func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.A
 		if err != nil {
 			return nil, err
 		}
+		gone = gone || h.Slug == ""
 		if len(h.changed) > 0 {
 			hits = append(hits, h)
+		}
+	}
+	if gone {
+		if err := spec.stillListed(wk, user); err != nil {
+			return nil, err
 		}
 	}
 	return spec.stillWritable(wk, user, hits)
@@ -273,22 +280,36 @@ func (spec *replaceSpec) searchAgain(ctx context.Context, wk *wiki.Wiki, user as
 		return nil, err
 	}
 	var now []replaceHit
+	gone := false
 	for _, before := range hits {
 		h, err := spec.hit(ctx, wk, before.Slug, &before)
 		if err != nil {
 			return nil, err
 		}
+		gone = gone || h.Slug == ""
 		if len(h.changed) > 0 {
 			now = append(now, h)
+		}
+	}
+	if gone {
+		if err := spec.stillListed(wk, user); err != nil {
+			return nil, err
 		}
 	}
 	return now, nil
 }
 
+// stillListed: the error where the pages can't all be listed any more, asked
+// once one is to be passed over: a page is gone, or not user's to write, too
+// where its space's folder or a guide can't be read by now (a mount that
+// went), which is no answer about the page.
+func (spec *replaceSpec) stillListed(wk *wiki.Wiki, user asker.Asker) error {
+	_, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under))
+	return err
+}
+
 // stillWritable: those of hits that user may write now, their rights asked
-// once the pages were read. Where one isn't any more, the pages are listed
-// again for the error of a guide or folder that can't be read by now, which
-// says nothing of the page.
+// once the pages were read; where one isn't any more, stillListed's error.
 func (spec *replaceSpec) stillWritable(wk *wiki.Wiki, user asker.Asker, hits []replaceHit) ([]replaceHit, error) {
 	var writable []replaceHit
 	for _, h := range hits {
@@ -297,15 +318,15 @@ func (spec *replaceSpec) stillWritable(wk *wiki.Wiki, user asker.Asker, hits []r
 		}
 	}
 	if len(writable) < len(hits) {
-		if _, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under)); err != nil {
+		if err := spec.stillListed(wk, user); err != nil {
 			return nil, err
 		}
 	}
 	return writable, nil
 }
 
-// hit: the page slug as it is now with the replacement made, nothing
-// changed where it is gone; before's replacement, not matched again, where
+// hit: the page slug as it is now with the replacement made, the zero hit
+// (no Slug) where it is gone; before's replacement, not matched again, where
 // the page still holds the text that was made from (nil: none was).
 func (spec *replaceSpec) hit(ctx context.Context, wk *wiki.Wiki, slug string, before *replaceHit) (replaceHit, error) {
 	content, at, err := wk.Access.PageStore().Read(ctx, slug)

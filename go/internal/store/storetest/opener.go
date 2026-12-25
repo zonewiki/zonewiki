@@ -6,6 +6,7 @@ package storetest
 
 import (
 	"testing"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -60,4 +61,28 @@ func NotYet(t testing.TB, why string) {
 	if KeptWhole() {
 		t.Skip("not yet on this store: " + why)
 	}
+}
+
+// WrapOpened: st's pages from now on read from the store the opener in use
+// opens, wrapped by wrap, until the test ends: for a store that fails, or
+// changes something, in the middle of a call. Fails t on the git store,
+// which has no opener. Not in parallel, as UseStore.
+func WrapOpened(t testing.TB, st *store.Store, wrap func(storage.Store) storage.Store) {
+	t.Helper()
+	before := OpenerInUse()
+	if before == nil {
+		t.Fatal("the git store has no opener to wrap")
+	}
+	UseStore(&store.Opener{Caps: before.Caps, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+		s, err := before.Open(db, rules, sync)
+		if err != nil {
+			return nil, err
+		}
+		return wrap(s), nil
+	}})
+	t.Cleanup(func() {
+		st.ClosePages()
+		UseStore(before)
+	})
+	st.ClosePages()
 }

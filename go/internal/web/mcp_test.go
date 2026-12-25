@@ -149,8 +149,9 @@ func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
 }
 
 // A tool whose table entry says it writes pages (Writes) but is entered
-// without Write, or is entered with Write but says it writes no pages, is
-// refused, never run: the page lock and its value go with Write alone.
+// without Write or Look, or is entered with either but says it writes no
+// pages, or with both, is refused, never run: the page lock's value goes
+// with those alone.
 // Not parallel: it changes the tool table while it runs.
 func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -178,6 +179,23 @@ func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 	_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
 	if ran || err == nil {
 		t.Errorf("a tool that writes pages without Write ran: %v, %v", ran, err)
+	}
+	// A Look, which goes with the lock for its write alone: the same.
+	look := func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld) (string, error), error) {
+		ran = true
+		return "", nil, nil
+	}
+	for what, change := range map[string]func(){
+		"a Look that says it writes no pages": func() { row.Write, row.Look, row.Writes = nil, look, mcp.ToolWritesNothing },
+		"a tool with Write and Look":          func() { row.Look = look },
+	} {
+		ran, row = false, was
+		change()
+		mcp.ToolTable["write_page"] = row
+		_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
+		if ran || err == nil || !strings.Contains(err.Error(), "disagree") {
+			t.Errorf("%s: ran %v, %v; want refused", what, ran, err)
+		}
 	}
 }
 
