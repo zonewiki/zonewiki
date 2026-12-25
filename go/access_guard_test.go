@@ -1970,6 +1970,9 @@ type source struct {
 	// tasks: package tasks (content's tasks, which Content embeds); its
 	// names are the wiki's to the guards, as content's are.
 	tasks *types.Package
+	// taskfiles: package taskfiles, whose Store's …Locked methods only
+	// the access layer and what rests on it calls (contentDoors).
+	taskfiles *types.Package
 	// search: package search (the indexes, the ranking, semantic search),
 	// which Wiki holds as its Search field; its names are the wiki's to
 	// the guards, as they were in package wiki.
@@ -2009,7 +2012,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, taskfiles: typed.taskfiles, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}

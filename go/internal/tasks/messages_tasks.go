@@ -13,6 +13,7 @@ const (
 // Changing fields of several tasks (ChangeTasks).
 const (
 	msgTaskBatchNoStatus message = "batch-update changes fields, not status"
+	msgTaskBatchOneOnly  message = "batch-update takes no position and no seen: send them in the task's own update (PUT /api/tasks/<id>)"
 	msgTaskBatchTwice    message = "batch-update names each task once: put a task's changes in one entry (a move to another space is a change of its own)"
 )
 

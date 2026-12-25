@@ -99,6 +99,7 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, *internalImporter)
 	s.content = im.pkgs["zonewiki/internal/content"]
 	s.shared = im.pkgs["zonewiki/internal/shared"]
 	s.tasks = im.pkgs["zonewiki/internal/tasks"]
+	s.taskfiles = im.pkgs["zonewiki/internal/taskfiles"]
 	s.pages = im.pkgs["zonewiki/internal/pages"]
 	s.search = im.pkgs["zonewiki/internal/search"]
 	s.news = im.pkgs["zonewiki/internal/news"]

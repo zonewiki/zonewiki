@@ -157,7 +157,9 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // contentDoorFolders (main, the web, the tools, search, news, spaces) names
 // a door of shared, pages, tasks, content or (but in search) search: a
 // name of contentDoors, or a method of Shared, Pages, Tasks, Content or Search
-// named Land… or …Locked (but WithPagesLocked, which takes the page writes' lock itself, as the doors do). A use is matched by the
+// named Land… or …Locked (but WithPagesLocked, which takes the page writes' lock itself, as the doors do),
+// or a method of the task files' Store named …Locked (WriteBothLocked:
+// an operation of tasks writes them). A use is matched by the
 // object it names, so search's sr.LandFiles, promoted through its
 // Content's Shared, counts as wk.Shared.LandFiles does.
 // The wiki (go/internal/wiki) may: it is where the access question is
@@ -170,6 +172,9 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // some for their setup), a call by reflection or through an interface.
 func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 	s := readTypedSource(t)
+	if s.taskfiles == nil {
+		t.Fatal("package taskfiles wasn't read: the guard would pass whoever writes the task files")
+	}
 	pkgs := []*types.Package{s.shared, s.pages, s.tasks, s.content, s.search}
 	doors := map[types.Object]string{}
 	for _, pkg := range pkgs {
@@ -188,6 +193,16 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 				doors[obj] = pkg.Name() + "." + name + " (a landing or a step under a lock the caller holds)"
 			}
 		}
+	}
+	stepsOfFiles := 0
+	for obj, name := range contentExportObjects(s.taskfiles) {
+		if strings.HasPrefix(name, "Store.") && strings.HasSuffix(name, "Locked") {
+			doors[obj] = "taskfiles." + name + " (a step under the task files' lock, which the caller holds)"
+			stepsOfFiles++
+		}
+	}
+	if stepsOfFiles == 0 {
+		t.Error("no method of taskfiles.Store named …Locked was found: the guard would pass whoever writes the task files")
 	}
 	for _, name := range slices.Sorted(maps.Keys(contentDoors)) {
 		found := false

@@ -46,8 +46,8 @@ func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
 }
 
 // One change refused refuses all, and says which task's it is: a move to
-// another space that asks first among them. A status, or a task named
-// twice, is refused before.
+// another space that asks first among them. A status, a position, a look, or
+// a task named twice, is refused before.
 func TestChangeTasksRefusesAllAndSaysWhich(t *testing.T) {
 	alice := access.AsUser("alice")
 	cn := taskMoveWiki(t)
@@ -63,6 +63,9 @@ func TestChangeTasksRefusesAllAndSaysWhich(t *testing.T) {
 		{`{"id": "` + two + `", "wont_do": false}`, ""},
 		{`{"id": "` + two + `", "skip": true}`, ""},
 		{titled, ""},
+		{`{"id": "` + two + `", "title": "Two again", "position": "top"}`, ""},
+		{`{"id": "` + two + `", "title": "Two again", "seen": true}`, ""},
+		{`{"id": "` + two + `", "seen": false}`, ""},
 	} {
 		got, refused, err := cn.ChangeTasks(alice, changeTasksOf(titled, c.change), nil)
 		if err == nil || refused != c.refused || got != nil {

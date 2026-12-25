@@ -1234,8 +1234,8 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 // ChangeTasks changes fields of several tasks in one commit by user: each
 // of changes is {id, …fields as UpdateTask takes them}, each task once (a
 // second entry would ride beside a move to another space, checked against
-// the space entered: the move is a write of its own). A status is refused,
-// an id no longer there skipped, and of two owners' tasks of one id the
+// the space entered: the move is a write of its own). A status, a position
+// and a look (seen) are refused, an id no longer there skipped, and of two owners' tasks of one id the
 // first changed, as by one task's update. Each task's fields are changed as
 // one's are (changeTaskFields); one refused refuses all, and refused is its
 // id, so that a move to another space, which asks first task by task
@@ -1299,11 +1299,15 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 }
 
 // changesNamed: the ids of the tasks changes name (ChangeTasks), refused
-// where one asks for a status or two name one task.
+// where one asks for what only one task's update takes (a status, a
+// position, a look) or two name one task.
 func changesNamed(changes []jsonobj.Obj) (map[string]bool, error) {
 	for _, c := range changes {
 		if c.Has("completed") || c.Has("wont_do") || c.Has("skip") {
 			return nil, refusal.Refuse(msgTaskBatchNoStatus)
+		}
+		if c.Has("position") || c.Has("seen") {
+			return nil, refusal.Refuse(msgTaskBatchOneOnly)
 		}
 	}
 	named := map[string]bool{}

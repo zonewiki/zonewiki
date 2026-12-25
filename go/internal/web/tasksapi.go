@@ -837,7 +837,8 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiBatchUpdate answers POST /api/tasks/batch-update: tasks is a list of
-// {id, …fields as PUT takes them} (ChangeTasks).
+// {id, …fields as PUT takes them, but no status, position or seen}
+// (ChangeTasks).
 func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
