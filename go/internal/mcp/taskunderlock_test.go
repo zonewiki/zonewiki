@@ -65,6 +65,7 @@ func TestUpdateTaskKeepsWhatChangedSinceItsRead(t *testing.T) {
 		{"remove_tags", `"remove_tags": ["OLD"]`, `{"tags": ["old", "theirs"]}`, "theirs", "weekly 2 due", "tags: #theirs"},
 		{"a tag spelled anew", `"add_tags": ["Old"], "remove_tags": ["old"]`, `{"add_tags": ["theirs"]}`, "Old theirs", "weekly 2 due", "Updated.\n"},
 		{"one gone by then", `"add_tags": ["Old"], "remove_tags": ["old"]`, `{"tags": ["theirs"]}`, "theirs", "weekly 2 due", "Updated. #Old wasn't put on"},
+		{"one named alike in both", `"add_tags": ["Old"], "remove_tags": ["Old"]`, `{"add_tags": ["theirs"]}`, "theirs", "weekly 2 due", "Updated.\n"},
 		{"repeat_every", `"repeat_every": 3`, `{"rec_type": "monthly", "rec_interval": 5, "rec_from": "completion"}`, "old", "monthly 3 completion", "every 3 months"},
 		{"repeat", `"repeat": "daily"`, `{"rec_type": "monthly", "rec_interval": 5, "rec_from": "completion"}`, "old", "daily 5 completion", "every 5 days"},
 		{"repeat_from", `"repeat_from": "completion"`, `{"rec_type": null}`, "old", "none", "Updated."},
