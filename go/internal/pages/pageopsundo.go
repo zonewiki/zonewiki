@@ -449,7 +449,7 @@ type UndoPlan struct {
 	Tasks   []*tasklogic.TaskUndo
 	Done    *history.Undone
 	parents map[[2]string]storage.Version // of a change (its store, its hash), its first parent: what was before it (parentOf)
-	texts   map[undoText]undoTextRead     // the pages' texts from before, read together (ReadTexts)
+	texts   map[undoText]undoTextRead     // the pages' texts from before, read together (readTexts)
 	Unread  string                        // an upload whose bytes from before the history couldn't give as they were written (its body)
 }
 
@@ -487,13 +487,13 @@ type undoTextRead struct {
 	err  error
 }
 
-// ReadTexts: the texts of the pages among files (a's, the store key's)
+// readTexts: the texts of the pages among files (a's, the store key's)
 // from before the changes, asked of the history at once (TextsAt), where
 // history (UndoLookups) says what changed each since; without it nothing:
 // before asks page by page. It refuses nothing: a text not read is kept
-// with its error, which File refuses the page's undo with in its turn,
-// after its checks, and a page File refuses anyway isn't asked.
-func (p *UndoPlan) ReadTexts(pg *Pages, a *UndoAsk, key storage.StoreKey, files []string, history history.FileHistory) {
+// with its error, which file refuses the page's undo with in its turn,
+// after its checks (a page those refuse may have been read for nothing).
+func (p *UndoPlan) readTexts(pg *Pages, a *UndoAsk, key storage.StoreKey, files []string, history history.FileHistory) {
 	if history == nil {
 		return
 	}
@@ -538,7 +538,7 @@ func (p *UndoPlan) ReadTexts(pg *Pages, a *UndoAsk, key storage.StoreKey, files 
 }
 
 // before: the page rel as it was before the change sha of the store key
-// (its line ends "\n", TextAt), as ReadTexts read it where it did; an
+// (its line ends "\n", TextAt), as readTexts read it where it did; an
 // error where it can't be read (never an empty text in its place).
 func (p *UndoPlan) before(pg *Pages, key storage.StoreKey, sha, rel string) (string, error) {
 	h, parent, err := p.parentIn(pg, key, sha)
@@ -632,21 +632,67 @@ func (p *UndoPlan) LeftOut(left func(key storage.StoreKey, rel string) bool) []s
 	return names
 }
 
-// File: the page or upload rel in the plan: nothing but the changes asked
-// for changed it since the oldest of them, nothing in it is uncommitted,
-// and then what it was before that one (page, upload).
-func (p *UndoPlan) File(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string, history history.FileHistory, dirty Uncommitted) error {
-	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
-	at, isUpload := a.Uploads[rel]
-	var now *storage.FileInfo // an upload as it is now (Files.Stat), nil: not there
-	if isUpload {
-		slug = rel // what the refusals name
+// undoLook: a file of an undo as it was before the history was asked
+// anything of it: its stamp (the zero one: not there), which its write
+// rests on, or why it can't be looked at.
+type undoLook struct {
+	at     storage.Stamp
+	upload *storage.FileInfo // an upload's, nil where it isn't there
+	err    error
+}
+
+// undoLookAt: the page or upload rel of a, looked at now.
+func (pg *Pages) undoLookAt(a *UndoAsk, rel string) undoLook {
+	if at, isUpload := a.Uploads[rel]; isUpload {
 		info, err := pg.undoUploadNow(at, rel)
-		if err != nil {
+		return undoLook{upload: info, err: err}
+	}
+	at, err := pg.PageStamp(strings.TrimSuffix(rel, ".md"))
+	if errors.Is(err, storage.ErrNotExist) {
+		return undoLook{}
+	}
+	return undoLook{at: at, err: err}
+}
+
+// Files: the pages and uploads of a in the store key put in the plan
+// (file), or why one can't be. Nothing holds back who edits a file by hand
+// meanwhile, so the order is what keeps their edit: every file is looked at
+// first, then the history is asked what of it isn't committed, then what
+// changed it since. An edit made before the look is found by one of these;
+// one after it fails the stamp the write rests on.
+func (p *UndoPlan) Files(pg *Pages, a *UndoAsk, key storage.StoreKey) error {
+	files := a.FilesIn(key)
+	looks := make([]undoLook, len(files))
+	for i, rel := range files {
+		looks[i] = pg.undoLookAt(a, rel)
+	}
+	history, dirty, err := pg.UndoLookups(key, a.ShasIn(key), files)
+	if err != nil {
+		return err
+	}
+	p.readTexts(pg, a, key, files, history)
+	for i, rel := range files {
+		if err := p.file(pg, a, key, rel, looks[i], history, dirty); err != nil {
 			return err
 		}
-		now = info
 	}
+	return nil
+}
+
+// file: the page or upload rel in the plan, look what Files saw of it:
+// nothing but the changes asked for changed it since the oldest of them,
+// nothing in it is uncommitted (asked first: Files' order), and then what
+// it was before that one (page, upload).
+func (p *UndoPlan) file(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string, look undoLook, history history.FileHistory, dirty Uncommitted) error {
+	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
+	_, isUpload := a.Uploads[rel]
+	if isUpload {
+		slug = rel // what the refusals name
+		if look.err != nil {
+			return look.err
+		}
+	}
+	held, heldErr := dirty.Has(pg, rel, path)
 	ours := a.How[rel]
 	last, err := pg.undoLastOf(history, rel, len(ours))
 	if err != nil {
@@ -660,8 +706,8 @@ func (p *UndoPlan) File(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string,
 	if len(last) != len(ours) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoHistoryLost, slug)
 	}
-	if held, err := dirty.Has(pg, rel, path); err != nil {
-		return err
+	if heldErr != nil {
+		return heldErr
 	} else if held {
 		if isUpload {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
@@ -670,9 +716,9 @@ func (p *UndoPlan) File(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string,
 	}
 	oldest := last[len(last)-1]
 	if isUpload {
-		return p.upload(pg, key, rel, path, last[0], oldest, ours[oldest] == 'A', now)
+		return p.upload(pg, key, rel, path, last[0], oldest, ours[oldest] == 'A', look.upload)
 	}
-	return p.page(pg, key, rel, path, oldest, ours[oldest] == 'A')
+	return p.page(pg, key, rel, path, oldest, ours[oldest] == 'A', look)
 }
 
 // undoUploadNow: the upload rel of the place at as it is now, as the
@@ -767,11 +813,18 @@ func (u *undoBodyWriter) Write(b []byte) (int, error) {
 // page: the page rel (at path) as it was before the change oldest: gone
 // again where the changes made it, else its text from before (line ends
 // "\n", as the history's TextAt gives a page), unless it already is so.
-func (p *UndoPlan) page(pg *Pages, key storage.StoreKey, rel, path, oldest string, made bool) error {
+// Refused where it isn't as look saw it.
+func (p *UndoPlan) page(pg *Pages, key storage.StoreKey, rel, path, oldest string, made bool, look undoLook) error {
 	slug := strings.TrimSuffix(rel, ".md")
+	if look.err != nil {
+		return look.err
+	}
 	current, at, err := pg.CurrentPageAt(context.Background(), slug)
 	if err != nil {
 		return err
+	}
+	if at != look.at {
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, slug)
 	}
 	if made {
 		if current == nil {
@@ -850,19 +903,20 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 }
 
 // UndoBatch: from how many files on an undo asks the history about all of
-// them at once (undoFilesSince, Unversioned, ReadTexts) rather than file by file: an import
+// them at once (undoFilesSince, Unversioned, readTexts) rather than file by file: an import
 // undone is thousands of files, three git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
 const UndoBatch = 20
 
-// UndoLookups: how UndoChangesOp asks, for files of the changes shas
+// UndoLookups: how an undo (UndoPlan.Files) asks, for files of the changes shas
 // (rels, the store key's, as an undo's all are) by the versions shas,
 // what changed each since and whether it holds what isn't committed: at
 // once for more than UndoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
-// write over that text). What isn't committed is asked of the files' spaces
-// alone (undoScope). No shas: file by file too, as no store's
+// write over that text). What isn't committed is asked first: an edit
+// committed by hand in between is then found by one of the two. It is asked
+// of the files' spaces alone (undoScope). No shas: file by file too, as no store's
 // history is named (an undo always has some).
 func (pg *Pages) UndoLookups(key storage.StoreKey, shas, files []string) (history.FileHistory, Uncommitted, error) {
 	if len(files) <= UndoBatch || len(shas) == 0 {
@@ -873,13 +927,13 @@ func (pg *Pages) UndoLookups(key storage.StoreKey, shas, files []string) (histor
 	if err != nil {
 		return nil, nil, err
 	}
+	held, heldErr := h.Unversioned(ctx, storage.UnversionedAsk{In: pg.undoScope(files)})
 	since, err := undoFilesSince(ctx, h, shas)
 	if err != nil {
 		return nil, nil, err
 	}
-	held, err := h.Unversioned(ctx, storage.UnversionedAsk{In: pg.undoScope(files)})
-	if err != nil {
-		return nil, nil, shared.PendingUnknown(err)
+	if heldErr != nil {
+		return nil, nil, shared.PendingUnknown(heldErr)
 	}
 	set := Uncommitted{}
 	for _, u := range held {

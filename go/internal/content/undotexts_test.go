@@ -16,7 +16,7 @@ import (
 )
 
 // The texts an undo of many pages puts back are asked of the history at
-// once (UndoPlan.ReadTexts, History.TextsAt): the gits it runs, and that a
+// once (UndoPlan.Files, History.TextsAt): the gits it runs, and that a
 // text not read refuses it, by the page it is of.
 
 // undoTextsWas: page i's text before the change: each its own (page 3's

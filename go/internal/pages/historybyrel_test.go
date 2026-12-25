@@ -125,7 +125,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 		read int
 	}{{"dev", devHead, 1}, {"dev", first, 0}, {"ops", devHead, 0}} {
 		plan := &UndoPlan{}
-		plan.ReadTexts(pg, &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {c.sha: 'M'}}}, c.key, []string{"dev/b.md"}, history.FileHistory{"dev/b.md": {c.sha}})
+		plan.readTexts(pg, &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {c.sha: 'M'}}}, c.key, []string{"dev/b.md"}, history.FileHistory{"dev/b.md": {c.sha}})
 		text, err := plan.before(pg, c.key, c.sha, "dev/b.md")
 		if len(plan.texts) != c.read || (err == nil) != (c.read == 1) || err == nil && text != "- [ ] b\n" {
 			t.Errorf("the text before %s of %q: %q %v, %d read together; want %d", c.sha, c.key, text, err, len(plan.texts), c.read)

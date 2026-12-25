@@ -122,16 +122,8 @@ func (cn *Content) CheckUndo(user access.Asker, versions []storage.VersionAt) er
 func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 	plan := &pages.UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
 	for _, key := range a.Stores() {
-		files := a.FilesIn(key)
-		history, dirty, err := cn.UndoLookups(key, a.ShasIn(key), files)
-		if err != nil {
+		if err := plan.Files(cn.Pages, a, key); err != nil {
 			return nil, err
-		}
-		plan.ReadTexts(cn.Pages, a, key, files, history)
-		for _, rel := range files {
-			if err := plan.File(cn.Pages, a, key, rel, history, dirty); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if err := plan.UploadsInOneStore(); err != nil {
