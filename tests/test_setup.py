@@ -232,14 +232,22 @@ class TestSettingTheLogin:
     def test_with_the_wikis_password_sign_in_first(self, client, everywhere, monkeypatch):
         """A wiki with its own password (Zonewiki 0.8's) is named only by
         whoever signs in with it; then the password goes, and the first
-        user's signs in."""
+        user's signs in. Until the naming, signed in or not, no page is
+        shown and none is written."""
+        def held():
+            page = client.get("/page/main/plans", headers=HOST)
+            save = client.post("/api/save/main/plans", data={"content": "# Mine\n"}, headers=HOST)
+            return page.status_code, page.headers.get("Location"), save.status_code
+
         monkeypatch.setattr(settings, "PASSWORD", "wiki-pw-1")
+        assert held() == (302, "/setup", 403), "signed out"
         for resp in (client.get("/setup", headers=HOST), client.post("/setup", data=FORM, headers=HOST)):
             assert resp.status_code == 302 and resp.headers["Location"] == "/login?next=/setup"
         assert "[user" not in config(everywhere)
         assert client.post("/login", data={"password": FORM["password"]}, headers=HOST).status_code == 200   # the form's opens nothing
         resp = client.post("/login?next=/setup", data={"password": "wiki-pw-1"}, headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+        assert held() == (302, "/setup", 403), "signed in with the wiki's password"
         assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
         resp = client.post("/setup", data=FORM, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/"
