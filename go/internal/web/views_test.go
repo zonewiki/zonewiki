@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -11,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -188,7 +190,8 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 		t.Error("signed in with a session that no longer holds: asked when the Req was made, not when a view asks")
 	}
 	none := &shared.Req{User: access.AsUser("alice")}
-	if none.SignedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
+	module, _ := web(wk).currentPlace(none, "")
+	if none.SignedIn() || requestHost(none) != "" || module != "" || web(wk).seesUsage(none) {
 		t.Error("a Req made without a request answers as if it had one")
 	}
 }
@@ -341,6 +344,38 @@ func TestPasteLinkIsWrittenFromNowhere(t *testing.T) {
 	} {
 		if got := pasteLink(c.slug, "X"); got != c.want {
 			t.Errorf("%q: %q, want %q", c.slug, got, c.want)
+		}
+	}
+}
+
+// The settings pages are in no module, but Spaces in its own: every tab an
+// admin has, so a new one too.
+func TestNoSettingsTabButSpacesIsInAModule(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	wikitest.Set(t, &wk.Store.Cfg.Mail, store.MailConfig{Spool: true})
+	sv := web(wk)
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(gateSession(t, wk, "alice"))
+	tabs := sv.settingsTabs(sv.newReq(withUser(r, "alice")))
+	if len(tabs) < 7 {
+		t.Fatalf("an admin's tabs: %v", tabs)
+	}
+	module := regexp.MustCompile(`<body[^>]* data-module="([^"]*)"`)
+	current := regexp.MustCompile(`class="module-link" data-module="([^"]*)"[^>]* aria-current="page"`)
+	for _, tab := range tabs {
+		want := map[string]string{"spaces": "spaces"}[tab.Key]
+		w := team15aGet(t, wk, "alice", tab.Href)
+		body := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: %d", tab.Href, w.Code)
+		}
+		if m := module.FindStringSubmatch(body); (m == nil) != (want == "") || m != nil && m[1] != want {
+			t.Errorf("%s is in the module %q, want %q", tab.Href, m, want)
+		}
+		if m := current.FindStringSubmatch(body); m != nil && m[1] != want {
+			t.Errorf("%s marks the line %q as current", tab.Href, m[1])
 		}
 	}
 }

@@ -682,8 +682,9 @@ func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Pl
 	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }
 
-func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
-	current, at := sv.currentPlace(rq)
+// moduleLinks: the sidebar's modules for who asks, current the view's and at
+// its place (currentPlace).
+func (sv *Server) moduleLinks(rq *shared.Req, current string, at wiki.Place) []moduleLink {
 	private := sv.wk.Access.PrivatePlaces(rq.Who())
 	users := len(private) > 0 // a user with Private: the pages and their tools apart
 	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
@@ -733,20 +734,21 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 
 var moduleViewRE = regexp.MustCompile(`^/(page|history|folder)/(.+)$`)
 
-// currentModule: the module the request's view belongs to: "tasks",
+// currentPlace: the module the request's view belongs to: "tasks",
 // "notes", "private" (a page or folder in one of your private spaces),
 // "spaces" (in a made space), "wiki", or "" for views of none (search
-// results, login).
-func (sv *Server) currentModule(rq *shared.Req) string {
-	module, _ := sv.currentPlace(rq)
-	return module
-}
-
-// currentPlace: currentModule, and for a page or folder in one of the user's
-// private spaces or in a made space they see that place, which the sidebar
-// marks; no place for any other view, one they don't see included.
-func (sv *Server) currentPlace(rq *shared.Req) (module string, at wiki.Place) {
-	if rq == nil || rq.Asked == nil {
+// results, login, a settings page), and for a page or folder in one of the
+// user's private spaces or in a made space they see that place, which the
+// sidebar marks; no place for any other view, one they don't see included.
+// settings: the settings tab the view is (shell.settings), of which Spaces
+// alone is a module.
+func (sv *Server) currentPlace(rq *shared.Req, settings string) (module string, at wiki.Place) {
+	switch {
+	case rq == nil || rq.Asked == nil:
+		return "", at
+	case settings == "spaces":
+		return "spaces", at
+	case settings != "":
 		return "", at
 	}
 	p := rq.Asked.Path
@@ -755,9 +757,7 @@ func (sv *Server) currentPlace(rq *shared.Req) (module string, at wiki.Place) {
 		return "tasks", at
 	case "/notes":
 		return "notes", at
-	case "/spaces":
-		return "spaces", at
-	case "/groups", "/search", "/login", "/assistant", "/password", "/appearance", "/notifications", "/oauth/authorize", "/updates":
+	case "/search", "/login", "/oauth/authorize", "/updates":
 		return "", at
 	}
 	if p == "/admin" || strings.HasPrefix(p, "/admin/") { // in no module
@@ -880,7 +880,7 @@ type pageShell struct {
 	Editing, Wide      bool         // the editor's page (body.editing), in its page's frame; a page view's side columns
 	ShowActions        bool         // new note, new task, search (not on the login page)
 	BadgeInForm        bool         // the remote badge in the view's form (the login page), not the corner
-	Module             string       // the module the page is in (currentModule)
+	Module             string       // the module the page is in (currentPlace)
 	ModuleLinks        []moduleLink // the sidebar's and the action bar's links (moduleLinks); none before a login
 	Sharing, Users     bool
 	SharingCookie      string       // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
@@ -1013,9 +1013,10 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
-	sh.Module = sv.currentModule(rq)
+	module, at := sv.currentPlace(rq, o.settings)
+	sh.Module = module
 	if sh.ShowActions {
-		sh.ModuleLinks = sv.moduleLinks(rq)
+		sh.ModuleLinks = sv.moduleLinks(rq, module, at)
 		sh.NavFirst, sh.NavSections = navSections(sh.ModuleLinks, navFolded(rq), rq.Who().Name == store.Visitor)
 		sh.NavCookie, sh.NavCollapsed = prefCookieName(rq, navCookie), navCollapsed(rq)
 		sh.FoldCookie = prefCookieName(rq, foldCookie)

@@ -324,7 +324,7 @@ func TestAnUnseenPlacesViewIsTheWikis(t *testing.T) {
 				for _, view := range []string{"/page/", "/history/"} {
 					for who, as := range map[string]asker.Asker{"bob": probetest.Bob, "narrowed alice": probetest.Narrowed} {
 						rq := sv.newReq(withAsker(httptest.NewRequest("GET", view+slug, nil), as, ""))
-						if got := sv.currentModule(rq); got != "wiki" {
+						if got, _ := sv.currentPlace(rq, ""); got != "wiki" {
 							t.Errorf("%s's %s%s is in the module %q, not the wiki's", who, view, slug, got)
 						}
 					}

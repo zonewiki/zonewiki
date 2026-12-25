@@ -387,7 +387,7 @@ The server decides who may do what anyway; the flag only hides doors.
 
 ### Current module
 
-`currentModule()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page or folder in one of your private spaces, the private home included → private; one in a made space, and `/spaces` → spaces; `/search` and `/login` → none; everything else, a place you don't see too → wiki.
+`currentPlace()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page or folder in one of your private spaces, the private home included → private; one in a made space, and the settings tab Spaces → spaces; every other settings tab (`shell.settings`, so a new one too), the admin pages, `/search`, `/updates`, `/login` and `/oauth/authorize` → none; everything else, a place you don't see too → wiki.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`moduleLinks`), so the highlight is there at first paint.
 Among the lines of spaces it is the line of the space on screen (`currentPlace`), and **All your spaces** or **Private** above or below it is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
