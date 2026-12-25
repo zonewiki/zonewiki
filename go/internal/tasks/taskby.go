@@ -29,7 +29,7 @@ func commentKey(id string, c Comment) string {
 	return quotedKey("c", id, c.ID, c.By, c.Text)
 }
 
-// quotedKey: parts as one key of seenBy, each quoted: a comment's text may
+// quotedKey: parts as one key of seenBy, each quoted: a text may
 // have any character, and none makes it pass for another part.
 func quotedKey(parts ...string) string {
 	key := ""
@@ -45,8 +45,7 @@ func quotedKey(parts ...string) string {
 // taken again), or of it given to another, said to be another's or put in
 // another series, is not it (checkArrived).
 func taskKey(t *access.Task) string {
-	return "k\x00" + t.ID + "\x00" + t.Title + "\x00" + t.Description + "\x00" + t.CreatedAt + "\x00" + t.CreatedBy + "\x00" +
-		t.Assignee + "\x00" + t.SpawnedFrom
+	return quotedKey("k", t.ID, t.Title, t.Description, t.CreatedAt, t.CreatedBy, t.Assignee, t.SpawnedFrom)
 }
 
 // knownTask: t comes back from a snapshot as Zonewiki had it
@@ -87,14 +86,39 @@ func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.Delet
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	begins := deletedKeys(id, c.ID)
-	tk.seenBy.order = slices.DeleteFunc(tk.seenBy.order, func(key string) bool {
-		earlier := strings.HasPrefix(key, begins)
-		if earlier {
-			delete(tk.seenBy.set, key)
-		}
-		return earlier
-	})
+	tk.forgetLocked(func(key string) bool { return strings.HasPrefix(key, begins) })
 	tk.rememberLocked(deletedKey(user, id, c))
+}
+
+// forgetDeleted: other tasks than Zonewiki had come under the ids (an
+// import's): no comment deleted from the ones before is put back on them
+// (takenBack), under its author's name on what they never saw.
+func (tk *Tasks) forgetDeleted(ids map[string]bool) {
+	if len(ids) == 0 {
+		return
+	}
+	tk.seenBy.Lock()
+	defer tk.seenBy.Unlock()
+	tk.forgetLocked(func(key string) bool {
+		rest, deleted := strings.CutPrefix(key, quotedKey("d"))
+		if !deleted {
+			return false
+		}
+		quoted, _ := strconv.QuotedPrefix(rest) // quotedKey's, as the next is
+		id, _ := strconv.Unquote(quoted)
+		return ids[id]
+	})
+}
+
+// forgetLocked drops the keys that gone says (seenBy locked).
+func (tk *Tasks) forgetLocked(gone func(key string) bool) {
+	tk.seenBy.order = slices.DeleteFunc(tk.seenBy.order, func(key string) bool {
+		if !gone(key) {
+			return false
+		}
+		delete(tk.seenBy.set, key)
+		return true
+	})
 }
 
 // takenBack: tasklogic.TakenBack for a write of user's on the task t, and the

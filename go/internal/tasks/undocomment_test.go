@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
@@ -213,5 +214,53 @@ func TestTheUndoOfACommentsDeleteAsksWhoMayWriteNow(t *testing.T) {
 		if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c3 : No one's" {
 			t.Errorf("%s: %s", members, now)
 		}
+	}
+}
+
+// Another task imported under the id of one deleted for good gets no comment
+// by the undo of a comment's delete on that one: an owner would have bob's
+// words under what he never saw. The task itself, imported back, does.
+func TestTheUndoOfACommentsDeleteKnowsATaskOfATakenID(t *testing.T) {
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	for title, want := range map[string]string{"Water": "bob: Yes", "Sell the garden": ""} {
+		cn := undoCommentWiki(t)
+		made, err := cn.CreateTask(alice, changeTaskData(`{"title": "Water", "list": "garden/beds"}`), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := cn.AddComment(bob, made.ID, "Yes", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cid := task.Comments[0].ID
+		undo := deletedComment(t, cn, alice, made.ID, cid)
+		if err := cn.DeleteTask(alice, made.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		snap := jsonobj.Obj{}
+		for k, v := range map[string]string{"id": made.ID, "title": title, "list": "garden/beds", "created_at": made.CreatedAt, "created_by": "alice"} {
+			snap.Set(k, v)
+		}
+		file, err := json.Marshal([]jsonobj.Obj{snap})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := cn.ImportTasksOp(sharedtest.HoldPages(t, cn), alice, file, "", "", "", ""); err != nil || len(got.IDs) != 1 {
+			t.Fatalf("the import: %+v, %v", got, err)
+		}
+		if _, err := cn.UpdateTask(alice, made.ID, undo, ""); (err == nil) != (want != "") {
+			t.Errorf("%s: %v", title, err)
+		}
+		if now := strings.TrimPrefix(commentsHeld(t, cn, made.ID), cid+" "); now != want {
+			t.Errorf("%s: %q, want %q", title, now, want)
+		}
+	}
+}
+
+// Nor do a task's title and notes pass for one another in what Zonewiki
+// remembers of it (taskKey).
+func TestATasksNotesPassForNoTitle(t *testing.T) {
+	if a, b := taskKey(&access.Task{ID: "t", Title: "Sell", Description: "no\x00not now"}), taskKey(&access.Task{ID: "t", Title: "Sell\x00no", Description: "not now"}); a == b {
+		t.Error("one key for two tasks")
 	}
 }
