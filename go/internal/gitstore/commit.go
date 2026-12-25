@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -202,13 +203,20 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // commit git refused where a second look (toCommit) finds nothing left to
 // commit: a person's commit took the files in after the first, as they lie.
 // Where one is left (a hook refused) or the look fails, the refusal stands;
-// of files put back meanwhile commitWaiting says so.
+// of files put back meanwhile commitWaiting says so. A commit made is one of l's
+// only where it holds each file as staged (holds), asked of git where the files
+// no longer lie as l left them (still), so a landing nobody disturbed asks nothing.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
-	changed, err := toCommit(o.Git, rules, root, l.Message, rels, still)
-	if err != nil || len(changed) == 0 {
+	staged, err := toCommit(o.Git, rules, root, l.Message, rels, still)
+	if err != nil || len(staged) == 0 {
 		return storage.Landed{}, err
 	}
-	d, err := commitChanged(o, l, changed)
+	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
+	if err == nil {
+		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
+			return storage.Landed{}, fmt.Errorf("%w; the commit %q made doesn't hold them all, or that can't be told", back, d.Version)
+		}
+	}
 	if _, refused := err.(refusedError); !refused {
 		return d, err
 	}
@@ -219,18 +227,41 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	return d, nil
 }
 
-// toCommit: those of rels to commit, staged as they lie; none when the
-// newest version has them all so. still, asked once git has read the files,
+// holds: the commit version has each file of staged as it was staged. git commit
+// reads the files anew, so one put back or edited after still's look isn't in it
+// as it was. False where git can't say.
+func holds(git Git, version storage.Version, staged map[string]string) bool {
+	r := git.RunGitShares(slices.Sorted(maps.Keys(staged)), "--literal-pathspecs", "ls-tree", "-z", string(version))
+	if r.Code != 0 {
+		return false
+	}
+	has := map[string]string{}
+	for _, entry := range strings.Split(r.Stdout, "\x00") {
+		as, f, _ := strings.Cut(entry, "\t")
+		if is := strings.Fields(as); len(is) == 3 { // mode, type, id
+			has[f] = is[0] + " " + is[2]
+		}
+	}
+	for f, as := range staged {
+		if has[f] != as {
+			return false
+		}
+	}
+	return true
+}
+
+// toCommit: those of rels to commit, staged as they lie (stageCandidates); none
+// when the newest version has them all so. still, asked once git has read the files,
 // also where nothing is to commit: its error ends it.
-func toCommit(git Git, rules storage.NameRules, root, message string, rels []string, still func() error) (changed []string, err error) {
+func toCommit(git Git, rules storage.NameRules, root, message string, rels []string, still func() error) (staged map[string]string, err error) {
 	c, err := commitCandidates(git, rules, root, message, rels)
 	if err == nil {
-		changed, err = stageCandidates(git, message, c)
+		staged, err = stageCandidates(git, message, c)
 	}
 	if err == nil {
 		err = still()
 	}
-	return changed, err
+	return staged, err
 }
 
 // committed: what follows l's commit d: the drafts of rels forgotten and the
@@ -373,9 +404,9 @@ func commitFailed(message, what string, r gitrepo.Result) error {
 
 // stageCandidates stages c's plain and ruled (git add -u: tracked files
 // alone, so an ignored one untracked meanwhile is an error, never taken) and
-// says which of c changed: the commit's paths, none when the files are as
-// committed.
-func stageCandidates(git Git, message string, c candidates) ([]string, error) {
+// says which of c changed: the commit's paths, each with its mode and blob as
+// staged ("" for a removal), none when the files are as committed.
+func stageCandidates(git Git, message string, c candidates) (map[string]string, error) {
 	all := slices.Concat(c.plain, c.ruled, c.lost)
 	if len(all) == 0 {
 		return nil, nil
@@ -391,17 +422,23 @@ func stageCandidates(git Git, message string, c candidates) ([]string, error) {
 			return nil, commitFailed(message, "add", r)
 		}
 	}
-	r := git.RunGitShares(all, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
+	r := git.RunGitShares(all, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--raw", "--no-abbrev", "-z")
 	if r.Code != 0 {
 		return nil, commitFailed(message, "diff", r)
 	}
-	var changed []string
-	for _, f := range strings.Split(r.Stdout, "\x00") {
-		if f != "" {
-			changed = append(changed, f)
+	staged := map[string]string{}
+	parts := strings.Split(r.Stdout, "\x00") // ":mode mode id id status", path, …
+	for i := 0; i+1 < len(parts); i += 2 {
+		as := strings.Fields(parts[i])
+		if len(as) != 5 {
+			return nil, fmt.Errorf("git diff for %q answered %q", message, parts[i])
+		}
+		staged[parts[i+1]] = as[1] + " " + as[3]
+		if as[4] == "D" {
+			staged[parts[i+1]] = ""
 		}
 	}
-	return changed, nil
+	return staged, nil
 }
 
 // committedRE: the commit git commit says it made ("[main 3b1b793] Update

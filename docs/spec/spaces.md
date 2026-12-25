@@ -426,7 +426,7 @@ One whose writing failed and whose files could be taken back only in part (`ErrT
 - a later part is left, as one whose file was changed meanwhile but with its own reason in the record (`whyTakenBack`), and the answer says so: with a part that puts files, the removals after it are left too;
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
-A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either: a later part is left the same way, and the first ends the change, its record kept for the next start only where some of its files may still lie in the new space.
+A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: a later part is left the same way, and the first ends the change, its record removed.
 
 So a page edited at its old place before that start stays there whole with the edit, and the new space gets it as it was moved.
 An edit made on disk before the move is no such edit: what the change found is synced before its record is written (Which writes are synced, `docs/spec/deployment.md`), so a power cut doesn't bring an older text back.

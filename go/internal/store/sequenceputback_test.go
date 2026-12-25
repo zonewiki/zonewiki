@@ -2,7 +2,9 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -63,17 +65,17 @@ func putBackIn(t *testing.T, r *repo, rels map[string]string) (step func(Step, L
 
 // A move, of pages or of tasks, whose new files a person's git put back while
 // their commit waited for it: no old copy is taken away, then or at a start
-// that doesn't find the moved text in the new space. The record stays only
-// where one of the new files may still lie there, and the start then finishes
-// the move.
+// after it, and no record stays, also where one of the new files lies there: the
+// old pages may be moved again at once.
 func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		for name, c := range map[string]struct {
 			back map[string]string
-			kept bool
+			part bool
 		}{
-			"one of two": {map[string]string{"dev/two.md": "dev's own\n"}, true},
-			"both":       {map[string]string{"dev/one.md": "", "dev/two.md": "dev's own\n"}, false},
+			"one of two, to another text": {map[string]string{"dev/two.md": "dev's older\n"}, true},
+			"one of two":                  {map[string]string{"dev/two.md": "dev's own\n"}, true},
+			"both":                        {map[string]string{"dev/one.md": "", "dev/two.md": "dev's own\n"}, false},
 		} {
 			t.Run(kind+", "+name, func(t *testing.T) {
 				st, main, dev, l := takenBackMove(t, "dev's own\n", false)
@@ -82,45 +84,55 @@ func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 				s, err := st.LandSequence(t.Context(), l, sequenceSays(kind))
 				undone()
 				if !errors.Is(err, storage.ErrPutBack) || len(s.Parts) != 1 || s.InPart(err) ||
-					pagefiles.WrittenAnyway(err) != c.kept || errors.Is(err, storage.ErrChanged) == c.kept {
+					pagefiles.WrittenAnyway(err) != c.part || errors.Is(err, storage.ErrChanged) == c.part {
 					t.Errorf("%+v, %v; want the first part's ErrPutBack alone", s, err)
 				}
 				takenBackOld(t, "after the move", main)
-				if !c.kept {
-					if s := takenBackStates(t, st); s != nil {
-						t.Errorf("states %q, want no intent", s)
-					}
-					finishStart(t, st)
-					takenBackOld(t, "after the start", main)
-					return
-				}
-				if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
-					t.Errorf("states %q, want both parts pending", s)
+				if s := takenBackStates(t, st); s != nil {
+					t.Errorf("states %q, want no intent", s)
 				}
 				finishStart(t, st)
-				takenBackMoved(t, st, main, dev)
+				takenBackOld(t, "after the start", main)
+				if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Move", Writes: []storage.Write{{Rel: "main/three.md", From: "main/two.md"}}}); err != nil {
+					t.Errorf("the old page moved again: %v", err)
+				}
 			})
 		}
 	}
 }
 
-// The record such a move leaves, at a start that finds another text in the new
-// space than the move put or found there: nothing is taken away.
-func TestSequencePutBackThenAnotherTextKeepsTheOldCopies(t *testing.T) {
-	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
-	l.Expect = []storage.Expect{{Rel: "dev/one.md"}, {Rel: "dev/two.md", At: sequenceIntentStamp(t, st, "dev/two.md")}}
-	step, undone := putBackIn(t, dev, map[string]string{"dev/two.md": "dev's older\n"})
-	st.Steps = step
-	_, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-	undone()
-	if !errors.Is(err, storage.ErrPutBack) {
-		t.Errorf("%v, want ErrPutBack", err)
+// putBackAsGitCommits: file is taken away as the next git commit starts,
+// after the landing's last look at its files.
+func putBackAsGitCommits(t *testing.T, file string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" commit \"*) [ -e '%[1]s/done' ] || rm -f '%[2]s'; : > '%[1]s/done';; esac\nexec '%[3]s' \"$@\"\n", bin, file, git)
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A move one of whose new files is taken away as git commits them: the
+// commit holds the others alone, and no old copy is taken away, or that
+// page's text would be in neither space.
+func TestSequenceCommittedWithoutAFileTakesNothingAway(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "", false)
+	putBackAsGitCommits(t, filepath.Join(dev.dir(), "two.md"))
+	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
+	if !errors.Is(err, storage.ErrPutBack) || !pagefiles.WrittenAnyway(err) || len(s.Parts) != 1 {
+		t.Errorf("%+v, %v; want the first part's ErrPutBack, in part", s, err)
+	}
+	takenBackOld(t, "after the move", main)
+	if s := takenBackStates(t, st); s != nil {
+		t.Errorf("states %q, want no intent", s)
 	}
 	finishStart(t, st)
 	takenBackOld(t, "after the start", main)
-	if got := sequenceFile(dev, "dev/two.md"); got != "dev's older\n" {
-		t.Errorf("dev/two.md is %q, want it as the person's git left it", got)
-	}
 }
 
 // A later part put back so, a gain or a loss, whole or in part, is left as one

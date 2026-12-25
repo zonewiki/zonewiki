@@ -239,8 +239,7 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // in part (storage.ErrTakeBack) didn't land: part 1 ends it as any failure
 // of it, a later one is as one refused as changed (takenBackLater), but
 // why noted (whyTakenBack); so is one
-// whose files another git put back (storage.ErrPutBack), but part 1's intent
-// stays where some may lie there (ended). A part that
+// whose files another git put back (storage.ErrPutBack). A part that
 // writes a file one before it put rests on that text (landRested). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
 // A gain that won't land (refused as changed) or whose MayFail write
@@ -424,18 +423,17 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 }
 
 // ended: landParts' answer where parts[i] ended the sequence with end
-// (partState): part 1's, the intent removed (nothing landed), but kept as it
-// is where files of it that were put back in part may lie in the new space
-// (storage.ErrPutBack): the start judges them (finishFirst); a gain
+// (partState): part 1's, the intent removed, also where some of its files may
+// lie in the new space (storage.ErrTakeBack, storage.ErrPutBack): every old copy
+// is there, and its user is told to make the change again, which an open
+// intent would refuse until the next start; a gain
 // that won't land noted left with the losses after it; one to be tried
 // again as it is, pending.
 func (in *sequenceIntent) ended(parts []seqPart, i int, state string, end error) error {
 	switch {
-	case i == 0 && errors.Is(end, storage.ErrPutBack) && errors.Is(end, storage.ErrNotCommitted):
-		oplog.Logf("a sequence %s: its first part's files were changed meanwhile, some may be in place: its intent kept for the next start", in.f.ID)
 	case i == 0:
 		if err := in.remove(); err != nil {
-			oplog.Logf("a sequence %s, nothing landed, isn't removed: %v", in.f.ID, err)
+			oplog.Logf("a sequence %s, its first part not landed, isn't removed: %v", in.f.ID, err)
 		}
 	case state == partLeft:
 		return errors.Join(end, in.note(i, state, "", lossesAfter(parts, i), whyGainFailed))

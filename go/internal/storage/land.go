@@ -56,8 +56,8 @@ var (
 	ErrTakeBack = errors.New("a failed write could not be taken back")
 	// ErrPutBack: the writes were placed, but as their commit came to them
 	// the files no longer lay as placed (another git's reset, an edit by
-	// hand), or that can't be told: nothing is committed, and the text
-	// may be in no file. It is also an ErrChanged where none of the writes
+	// hand), or that can't be told: nothing is committed, or a commit
+	// without all of them, and the text may be in no file. It is also an ErrChanged where none of the writes
 	// lies there still (nothing of it is written: read again, decide
 	// again), else an ErrTakeBack, Landed.Written naming those that do or
 	// can't be looked at. The caller never says "written".

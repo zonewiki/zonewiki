@@ -153,8 +153,8 @@ func TestGitstoreAnEditWithinADeleteIsSyncedBeforeAWriteOverIt(t *testing.T) {
 		}
 		return nil
 	})
-	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Delete a", Writes: []storage.Write{{Rel: "main/a.md"}}}); err != nil {
-		t.Fatal(err)
+	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Delete a", Writes: []storage.Write{{Rel: "main/a.md"}}}); !errors.Is(err, storage.ErrPutBack) {
+		t.Fatalf("%v, want ErrPutBack: the page is there", err)
 	}
 	if got := syncNamesGit(t, st, "show", "HEAD:main/a.md"); got != "# Hand!" {
 		t.Fatalf("the delete's commit holds %q", got)
