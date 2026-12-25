@@ -109,7 +109,7 @@ func (m *historyMend) known() map[string]bool {
 // beside: an error where the branch, taken back to to, would lose a whole
 // commit that no landing made, or may: one that a commit given up brought in
 // (broughtIn), one that stands where the branch may have stood (stoodOn) or
-// on what is lost, or one no older than the last landing (than the commits
+// on what is lost, whatever its time, or one no older than the last landing (than the commits
 // given up, where the way didn't start at the note's). Not one that the branch
 // had left by then (left), nor one broken by itself, which is named (broken);
 // what stands on that counts. One without a parent, newer than the torn file,
@@ -124,6 +124,7 @@ func (m *historyMend) beside(to string, given []string) error {
 	if err != nil {
 		return err
 	}
+	gone := m.goneBackFrom(kept)
 	b := &besideWay{m, kept, brought, m.known(), m.left(to), m.stoodOn(), m.unloggedSince()}
 	for _, id := range slices.Concat(given, m.stale) {
 		b.kept[id] = true // named among those given up
@@ -142,7 +143,38 @@ func (m *historyMend) beside(to string, given []string) error {
 			b.kept[id], again = true, again || broken
 		}
 	}
+	b.nameLeft(gone)
 	return nil
+}
+
+// nameLeft: those of gone (goneBackFrom), and the commit passed over, that
+// nothing names yet: they hold up nothing, but one may hold the only copy of
+// what a commit given up said.
+func (b *besideWay) nameLeft(gone []string) {
+	m := b.m
+	for _, id := range gone {
+		if !b.kept[id] && !m.made(id) {
+			m.leftBy = append(m.leftBy, id)
+		}
+	}
+	if m.passed != "" && !b.kept[m.passed] {
+		m.stale = append(m.stale, m.passed)
+	}
+}
+
+// goneBackFrom: the commits not kept from which the branch went on, as its
+// log says, since a commit was last made on a kept one and is kept itself.
+func (m *historyMend) goneBackFrom(kept map[string]bool) (ids []string) {
+	for _, l := range slices.Backward(m.lines) {
+		from := m.readable(l.from)
+		if kept[from] && kept[l.to] && strings.HasPrefix(l.words, "commit:") {
+			break
+		}
+		if from != "" && !kept[from] && !slices.Contains(ids, from) {
+			ids = append(ids, from)
+		}
+	}
+	return ids
 }
 
 // besideWay: what beside asks of a commit.
@@ -347,14 +379,19 @@ func (m *historyMend) left(to string) map[string]bool {
 	return left
 }
 
-// cameFrom: the commit from which the branch came to x, one given up, as its
-// log says: a rebase leaves it. "": none that can be read, or a reset gave it
-// up by itself. An error where one that no commit --amend made anew is lost,
+// cameFrom: the commit from which the branch came to x, as its log says, but
+// for a reset to x, which gives up by itself what it leaves: a rebase leaves
+// it. "": none that can be read. An error where one that no commit --amend made anew is lost,
 // so that what it stood on isn't known.
 func (m *historyMend) cameFrom(x string, given []string) (from string, err error) {
-	line, there := m.lineTo(x)
-	reset := func(words string) bool { return strings.HasPrefix(line.words, words) }
-	if !there || m.made(x) || strings.Trim(line.from, "0") == "" || slices.ContainsFunc([]string{"reset:", "branch:", wentBack}, reset) {
+	var line logLine
+	for _, l := range m.lines {
+		reset := func(words string) bool { return strings.HasPrefix(l.words, words) }
+		if l.to == x && !slices.ContainsFunc([]string{"reset:", "branch:", wentBack}, reset) {
+			line = l
+		}
+	}
+	if m.made(x) || strings.Trim(line.from, "0") == "" {
 		return "", nil
 	}
 	from = m.readable(line.from)
@@ -367,7 +404,8 @@ func (m *historyMend) cameFrom(x string, given []string) (from string, err error
 
 // broughtIn: the commits not kept that the ones given up stand on, by any of
 // their parents, those the branch came from (cameFrom), and those it was last
-// known to be at (lastLeft, lastLogged), with what they stand on. An error
+// known to be at (lastLeft, lastLogged), with what they stand on and came
+// from in turn: a rebase may have left one that is broken too. An error
 // where one of them is lost, so that what it stood on isn't known.
 func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[string]bool, error) {
 	last, err := m.lastLeft()
@@ -392,7 +430,11 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 		}
 		brought[id] = true
 		if c, there := m.commits[id]; there {
-			next = append(next, c.parents...)
+			from, err := m.cameFrom(id, given)
+			if err != nil {
+				return nil, err
+			}
+			next = append(append(next, c.parents...), from)
 		} else if i := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.Made == id && l.Head != "" }); i >= 0 {
 			next = append(next, m.landings[i].Head)
 		} else {
@@ -406,15 +448,16 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 // whose line isn't closed (guess, passed), would be given up or left behind,
 // is whole by itself, and changes anything but what that landing noted, or
 // those since to: it may be someone else's. One given up may also change
-// nothing since to: the landing undid the ones before.
+// nothing since to: the landing undid the ones before. Compared with to, it
+// must hold one of that landing's files as noted, as any commit of it does.
 func (m *historyMend) asSaved(to string, kept map[string]bool, given []string) error {
 	for _, id := range []string{m.guess, m.passed} {
 		if id == "" || kept[id] && !slices.Contains(given, id) {
 			continue
 		}
 		if whole, broken := m.alone(id); broken || whole &&
-			(m.changesOnly(id, m.last()) || m.changesOnly(id, SavedLanding{Head: to, Files: m.filesSince(to)}) ||
-				slices.Contains(given, id) && m.sameFiles(id, to)) {
+			(m.changesOnly(id, m.last()) || m.holdsOneOf(id, m.last()) &&
+				(m.changesOnly(id, SavedLanding{Head: to, Files: m.filesSince(to)}) || slices.Contains(given, id) && m.sameFiles(id, to))) {
 			continue
 		}
 		return errors.New("the commit " + id + " isn't broken itself, and not known to be as the last save made it")

@@ -104,6 +104,19 @@ func (m *historyMend) changesOnly(id string, l SavedLanding) bool {
 	return changed > 0
 }
 
+// holdsOneOf: whether the commit id has at least one of the landing's files
+// as noted: there with that size, or not there.
+func (m *historyMend) holdsOneOf(id string, l SavedLanding) bool {
+	is, ok := m.files(id)
+	for path, noted := range l.Files {
+		file, there := is[path]
+		if ok && there == (noted != nil) && (!there || strconv.FormatInt(noted[1], 10) == file.size) {
+			return true
+		}
+	}
+	return false
+}
+
 // sameFiles: whether two commits hold the same files, one at least: a git
 // that says nothing isn't taken for two empty ones.
 func (m *historyMend) sameFiles(a, b string) bool {

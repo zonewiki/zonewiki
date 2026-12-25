@@ -1509,7 +1509,7 @@ func TestMendHistorySaysWhatItGaveUp(t *testing.T) {
 		}, ""},
 		"torn, one not known": {func(h *mendHist) { h.open(); h.emptySince(1); h.logCut(1); h.tear(h.now) }, "; commits given up: at most 1;"},
 		"open, its commit on the lost one": {func(h *mendHist) {
-			h.landings = append(h.landings, SavedLanding{At: h.now + 1, Head: h.last().Made})
+			h.landings = append(h.landings, SavedLanding{At: h.now + 1, Head: h.last().Made, Files: map[string]*[2]int64{"same.md": {h.now * 1e9, 6}}})
 			h.person("commit", "-q", "--allow-empty", "-m", "own")
 			own = h.git("rev-parse", "HEAD")
 			mendIndexWrite(h.t, h.ref(), []byte(whole.landings[5].Made+"\n"))
