@@ -98,7 +98,7 @@ func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sh.Cfg.Data, "main", "new.md"), []byte("# New\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if dirty, _, ok := sh.PageChange("dev/b.md", b); !dirty || !ok {
+	if dirty, _, _, ok := sh.PageChange("dev/b.md", b); !dirty || !ok {
 		t.Errorf("PageChange: dirty %v, ok %v", dirty, ok)
 	}
 	if d, err := sh.UncommittedDiff(ctx, b); err != nil || !strings.Contains(d, "+- [x] b") {
@@ -126,7 +126,7 @@ func TestHistoryByRelSharedAsksTheRelsStore(t *testing.T) {
 func TestHistoryByRelSharedAnswersNoOnesRelAsNoPage(t *testing.T) {
 	sh, _, _ := historyByRelShared(t)
 	top := filepath.Join(sh.Cfg.Data, "top.md")
-	if dirty, at, ok := sh.PageChange("top.md", top); dirty || !at.IsZero() || !ok {
+	if dirty, _, at, ok := sh.PageChange("top.md", top); dirty || !at.IsZero() || !ok {
 		t.Errorf("PageChange: %v %v %v; want never committed", dirty, at, ok)
 	}
 	if _, err := sh.UncommittedDiff(context.Background(), top); !errors.Is(err, storage.ErrNotExist) {

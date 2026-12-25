@@ -36,6 +36,10 @@ const (
 	Moved How = 'R'
 	// Untracked: an Unversioned file never versioned, apart from Added.
 	Untracked How = '?'
+	// Ignored: an Unversioned file the store takes into no version (git's
+	// .gitignore; only with UnversionedAsk.Ignored). One a version already
+	// has is taken in like any other, and is never Ignored.
+	Ignored How = '!'
 )
 
 // FileChange: one file a version changed.
@@ -131,14 +135,15 @@ type DeletedAsk struct {
 // UnversionedAsk: one file (Rel), or a part of the wiki (In); the zero
 // Scope with Rel "": none.
 type UnversionedAsk struct {
-	Rel string
-	In  Scope
+	Rel     string
+	In      Scope
+	Ignored bool // also the files the store takes into no version (How Ignored); a store that takes every file has none
 }
 
 // Unversioned: a file not as its newest version has it.
 type Unversioned struct {
 	Rel string
-	How How // Changed, Added (not yet in a version), Untracked (never versioned), Removed
+	How How // Changed, Added (not yet in a version), Untracked (never versioned), Removed, Ignored
 	// Writers: who wrote the text not in a version yet, each once, the
 	// last writer last; none: not known (a hand edit, Zonewiki's own).
 	// Never "" among them. A store hands out a copy, which the caller may

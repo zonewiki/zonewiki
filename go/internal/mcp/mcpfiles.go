@@ -109,7 +109,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", uploadToolErr(err)
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
-		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name), nil
+		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + unversionedOf(tl.wk.Shared.GitIgnored(pagefiles.UploadRel(owner, name))).note(), nil
 }
 
 // uploadToolErr: err, StoreFreeUpload's, as upload_file answers it: its

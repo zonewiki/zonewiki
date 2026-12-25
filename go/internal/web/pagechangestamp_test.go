@@ -31,7 +31,7 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file's mtime set back")
 	_, sv, path := pageChangeStampWiki(t)
-	if _, commit := sv.lastChanged("main/p", path, "P"); commit != nil {
+	if _, commit, _ := sv.lastChanged("main/p", path, "P"); commit != nil {
 		t.Fatalf("committed: %v", commit)
 	}
 	st, err := os.Stat(path)
@@ -45,7 +45,7 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := sv.changeLookups.Load()
-	if _, commit := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
+	if _, commit, _ := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
 		t.Errorf("after the rewrite: %v, asked %d", commit, sv.changeLookups.Load()-before)
 	}
 }
@@ -62,7 +62,7 @@ func TestLastChangedShowsNothingForAPageTheStoreCantLookAt(t *testing.T) {
 	if err := os.Symlink(other, path); err != nil {
 		t.Fatal(err)
 	}
-	if changed, commit := sv.lastChanged("main/p", path, "P"); changed != nil || commit != nil {
+	if changed, commit, _ := sv.lastChanged("main/p", path, "P"); changed != nil || commit != nil {
 		t.Errorf("a link in the page's place: %+v %+v", changed, commit)
 	}
 	sv.pageChanges.Lock()

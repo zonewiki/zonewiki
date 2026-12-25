@@ -1,0 +1,170 @@
+package mcp
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// unversionedWiki: a wiki whose main space has the page main/drafts/kept
+// in git and then a .gitignore of the lines ignore, and the page
+// main/drafts/a on disk alone.
+func unversionedWiki(t *testing.T, ignore string) *wiki.Wiki {
+	t.Helper()
+	wikitest.OnDiskOnly(t, "files on disk that .gitignore hides")
+	wk := wikitest.ImportOpWiki(t)
+	if text, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": "main/drafts/kept", "content": "# Kept\n\nwords\n"}, access.AsUser("alice")); failed {
+		t.Fatal(text)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(ignore), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePageNow(t, wk, "main/drafts/a", "# A\n\nwords\n")
+	return wk
+}
+
+// unversionedCall: a tool's answer to alice, its links aside; a refusal
+// fails the test.
+func unversionedCall(t *testing.T, wk *wiki.Wiki, tool string, args map[string]any) string {
+	t.Helper()
+	text, failed := spacedToolsCall(t, wk, tool, args, access.AsUser("alice"))
+	if failed {
+		t.Fatalf("%s %v: %s", tool, args, text)
+	}
+	return text
+}
+
+const unversionedPromise = "It can be restored from Deleted Pages"
+
+// delete_page promises a way back only where there is one: not for a page
+// git ignores, but for one git tracks in an ignored folder.
+func TestDeletingAPageGitIgnoresPromisesNoRestore(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "drafts/\n")
+	if got := unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/a"}); strings.Contains(got, unversionedPromise) || !strings.Contains(got, "can't be restored: git ignores the page") {
+		t.Errorf("an ignored page: %s", got)
+	}
+	if got := unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/kept"}); !strings.Contains(got, unversionedPromise) || strings.Contains(got, "ignores") {
+		t.Errorf("a tracked page in an ignored folder: %s", got)
+	}
+}
+
+// Where git can't say, no answer claims a version, a commit or a restore.
+func TestGitFailingClaimsNoVersions(t *testing.T) {
+	wk := unversionedWiki(t, "drafts/\n")
+	wikitest.FailingGit(t, "status")
+	u := toolsFor(wk).unversionedPages("main/drafts/a")
+	if got := u.deleted(); strings.Contains(got, "can be restored from") || !strings.Contains(got, "isn't known") {
+		t.Errorf("a delete: %s", got)
+	}
+	if got := u.commits(", in one commit") + u.note(); strings.Contains(got, "in one commit") || !strings.Contains(got, "isn't known whether a version") {
+		t.Errorf("a write: %s", got)
+	}
+}
+
+// Every tool that writes a page or an upload says that git ignores it, and
+// none names a commit there; of a tracked page none says anything.
+func TestAWriteOfAPageGitIgnoresSaysSo(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "drafts/\n*.bin\n")
+	const says = "Zonewiki keeps no version of what is written there"
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"write_page", map[string]any{"slug": "main/drafts/new", "content": "# New\n"}},
+		{"write_page", map[string]any{"slug": "main/drafts/a", "content": "# A\n\nother words\n", "overwrite": true}},
+		{"edit_page", map[string]any{"slug": "main/drafts/a", "old_string": "other", "new_string": "more"}},
+		{"append_to_page", map[string]any{"slug": "main/drafts/a", "content": "last"}},
+		{"replace_in_pages", map[string]any{"find": "more words", "replace": "few words", "dry_run": false}},
+		{"rename_page", map[string]any{"slug": "main/drafts/a", "new_slug": "main/drafts/b"}},
+		{"rename_page", map[string]any{"slug": "main/drafts/", "new_slug": "main/old/drafts/"}},
+		{"upload_file", map[string]any{"filename": "x.bin", "text": "bytes"}},
+	} {
+		got := unversionedCall(t, wk, c.tool, c.args)
+		if !strings.Contains(got, says) || strings.Contains(got, "in one commit") {
+			t.Errorf("%s %v: %s", c.tool, c.args, got)
+		}
+	}
+	// By its name, not its folder's: git add refuses even a tracked file
+	// of an ignored folder.
+	wk = unversionedWiki(t, "*.md\n")
+	got := unversionedCall(t, wk, "edit_page", map[string]any{"slug": "main/drafts/kept", "old_string": "words", "new_string": "more"})
+	got += unversionedCall(t, wk, "replace_in_pages", map[string]any{"find": "more", "replace": "less", "dry_run": false})
+	if strings.Contains(got, "ignores") || !strings.Contains(got, "in one commit") {
+		t.Errorf("a tracked page .gitignore names: %s", got)
+	}
+}
+
+// A page brought back into a folder git ignores since is in no version.
+func TestRestoringWhereGitIgnoresSaysSo(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "")
+	unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/kept"})
+	log, err := wk.Pages.GitLog(wk.Access.PagePathKey("main/drafts/kept"), 2)
+	if err != nil || len(log) != 2 {
+		t.Fatal(log, err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte("drafts/\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if got := unversionedCall(t, wk, "restore_page", map[string]any{"slug": "main/drafts/kept", "version": string(log[1].Sha.ID)}); !strings.Contains(got, "git ignores main/drafts/kept.md") {
+		t.Error(got)
+	}
+}
+
+// So is one an undo brings back, which is then no change to undo.
+func TestAnUndoWhereGitIgnoresPromisesNoUndo(t *testing.T) {
+	t.Parallel()
+	for ignore, ignored := range map[string]bool{"drafts/\n": true, "": false} {
+		wk := unversionedWiki(t, "")
+		unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/kept"})
+		log, err := wk.Pages.GitLog(wk.Access.PagePathKey("main/drafts/kept"), 1)
+		if err != nil || len(log) != 1 {
+			t.Fatal(log, err)
+		}
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(ignore), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		got := unversionedCall(t, wk, "undo_changes", map[string]any{"versions": []string{string(log[0].Sha.ID) + "@main"}})
+		if strings.Contains(got, "can be undone") == ignored || strings.Contains(got, "git ignores main/drafts/kept.md") != ignored {
+			t.Errorf(".gitignore %q: %s", ignore, got)
+		}
+	}
+}
+
+// The task tools say it of the files tasks and lists are kept in.
+func TestATaskWriteGitIgnoresSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, ignored := range []bool{true, false} {
+		ignore := ""
+		if ignored {
+			ignore = "_tasks/\n"
+		}
+		wk := unversionedWiki(t, ignore)
+		say := func(tool string, args map[string]any) string {
+			t.Helper()
+			got := unversionedCall(t, wk, tool, args)
+			if strings.Contains(got, "(.gitignore), so Zonewiki keeps no version") != ignored || ignored && strings.Contains(got, "in one commit") {
+				t.Errorf("ignored %v: %s %v: %s", ignored, tool, args, got)
+			}
+			return got
+		}
+		say("create_task_list", map[string]any{"name": "chores", "space": "main"})
+		say("create_task", map[string]any{"title": "Sweep", "list": "main/chores", "tags": []string{"home"}})
+		id := ""
+		for _, task := range wk.Access.TaskFiles.Open(access.AsUser("alice")) {
+			id = task.ID
+		}
+		say("update_task", map[string]any{"id": id, "title": "Sweep it"})
+		say("update_task", map[string]any{"ids": []string{id}, "add_tags": []string{"soon"}})
+		say("update_task", map[string]any{"ids": []string{id}, "position": "top"})
+		say("rename_task_tag", map[string]any{"tag": "home", "new_tag": "house"})
+		say("rename_task_list", map[string]any{"list": "main/chores", "new_name": "jobs"})
+		say("update_task", map[string]any{"id": id, "status": "done"})
+	}
+}

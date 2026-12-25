@@ -211,6 +211,7 @@ const (
 	MsgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
 	msgUndoHistoryLost     message = "%s: its history doesn't hold these changes anymore."
 	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
+	msgUndoIgnored         message = "%s holds a text git ignores (.gitignore), so it is in no version: undoing would write over it. To keep that text, move it away first; else delete it."
 	MsgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
 )
 

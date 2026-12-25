@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
@@ -55,7 +56,10 @@ func TestUndoOfADeleteKeepsAFileGitignoreHides(t *testing.T) {
 			cn, sha := undoIgnoredDeleted(t, c.rels...)
 			storeByHand(t, cn, c.hidden, plaintest.TextPtr("hidden, in no version\n"))
 			ph := sharedtest.HoldPages(t, cn)
-			undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, c.rels...)
+			// Committing it first, as for other text in no version, is no way out.
+			if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, c.rels...); err == nil || !strings.Contains(err.Error(), "git ignores") || strings.Contains(err.Error(), "commit") {
+				t.Errorf("refused with %v; want that git ignores the file", err)
+			}
 			undoLandHolds(t, cn, "hidden, in no version\n", c.hidden)
 
 			storeByHand(t, cn, c.hidden, nil)

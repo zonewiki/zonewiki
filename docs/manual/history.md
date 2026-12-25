@@ -1,6 +1,7 @@
 # History and undo
 
-Zonewiki keeps every version of every page, so nothing you or anyone else writes is lost for good.
+Zonewiki keeps every version of every page, so nothing you or anyone else writes is lost for good
+(but for pages [git ignores](#every-change-is-a-commit)).
 This page shows how to look back at a page's versions, follow changes across the wiki,
 and bring back an old version, a deleted page or the state before a change.
 
@@ -20,6 +21,11 @@ Each commit is in the name of whoever made the change; an assistant's is in the 
 Two things write a page without a commit: auto-save while you type, and ticking a checkbox on a page.
 Those are kept as [uncommitted changes](#uncommitted-changes) until the next commit of the page,
 or until they sit 10 minutes untouched (2 for ticks alone): then they are committed in the name of whoever wrote them.
+
+One kind of page has no versions: a page that git ignores, because a `.gitignore` file in the space's folder names it or its folder.
+**Text you overwrite or delete there is gone**, and can't be brought back.
+The page says so beside **Changed …**, and so does its **History**: "Git ignores this page (.gitignore), so Zonewiki keeps no new versions of it".
+To keep versions of it, take its line out of the `.gitignore` file, or move the page to a folder that isn't ignored.
 
 Because it's plain git, you can also read the history with any git tool, or back each space up with `git push` (see [Your data](your-data.md)).
 

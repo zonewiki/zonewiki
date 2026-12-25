@@ -8,13 +8,16 @@
   <h1>History — {{.PageTitle}}</h1>
   {{template "hist_back" (dict "slug" .Slug "page_exists" .PageExists "to" "page")}}
 </header>
+{{- with .Unkept}}
+<p class="hist-intro hist-unkept">{{.}}</p>
+{{- end}}
 {{- if .Rows}}
 <p class="hist-intro">Every saved version of this page, newest first. Open one to read it, step through older ones or bring it back. <a href="/changes">Changes across the wiki</a></p>
 <ol class="hist-list">
-{{- if .Uncommitted}}<li class="hist-row hist-current"><a class="hist-main" href="{{url "page" .Slug}}"><span class="hist-when">Now</span><span class="hist-what">Not committed yet</span></a><span class="hist-badge">Current</span></li>{{end -}}
+{{- if .Uncommitted}}<li class="hist-row hist-current"><a class="hist-main" href="{{url "page" .Slug}}"><span class="hist-when">Now</span><span class="hist-what">{{if .Unkept}}In no version{{else}}Not committed yet{{end}}</span></a><span class="hist-badge">Current</span></li>{{end -}}
 {{- range .Rows}}<li class="hist-row{{if .Current}} hist-current{{end}}"><a class="hist-main" href="{{.Href}}"><span class="hist-when">{{.E.Time}}<span class="hist-rel">{{.E.Rel}}</span></span><span class="hist-what">{{.Label}}{{with .E.Writers}}<span class="hist-by"> · {{.}}</span>{{end}}{{with .E.Source}}<span class="hist-by" title="Where the assistant said this text is from"> · from {{.}}</span>{{end}}</span><span class="hist-counts">{{template "hist_counts" .E}}</span></a>{{if .Current}}<span class="hist-badge">Current</span>{{end}}{{if .Across.Href}}<a class="hist-changes" href="{{.Across.Href}}" title="The other side of the move">{{.Across.Label}}</a>{{end}}<a class="hist-changes" href="{{url "diff" $.Slug}}/{{.E.Sha.ID}}" title="What this save changed">Changes</a></li>{{end -}}
 </ol>
-{{- else}}
+{{- else if not .Unkept}}
 <p class="hist-empty">No history yet — history is recorded from this point forward.</p>
 {{- end}}
 </div>

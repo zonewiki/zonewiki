@@ -603,6 +603,21 @@ Clicks are delegated, so presentation slides (cloned from the article) sort too.
 
 Every save of a page is a git commit, so each page has a history of versions, any of which can be viewed, compared and restored, and the whole wiki's changes are listed in Changes, where a change can be undone.
 
+**The exception is a file git ignores**: one that a `.gitignore` (or `.git/info/exclude`) of its space's repository names and git doesn't track.
+Zonewiki shows, finds and changes such a page as any other, but no commit takes it, so none of its text is in a version: what is overwritten or deleted is gone, and no remote has it.
+A page git tracks already keeps its versions, in an ignored folder too.
+Zonewiki says so instead of promising a version (`Shared.GitIgnored`, git status' own answer; where git can't say, that, never that versions are kept):
+
+| Where | What is said |
+|-------|--------------|
+| The page, beside "Changed …", to who could commit it | that git ignores it and Zonewiki keeps no new versions of it; the page view asks git nothing more for it (`Shared.PageChange`), and the answer is kept as long as the page's file and its repository's history stay as they are, so a `.gitignore` edited since shows with the next change of either |
+| Its History | the same line, above the versions from before, if any |
+| An assistant's write | a note that no version is kept (Every write is a version, in `docs/spec/mcp.md`) |
+| An undo that would write over it | refused with that, as committing it first is no way out |
+| `POST /api/commit-file` | 400, that git ignores the file |
+
+The browser's delete and the editor say nothing of their own: the page they are opened from does.
+
 ### Setup and commits
 
 - Git is installed in the container image.

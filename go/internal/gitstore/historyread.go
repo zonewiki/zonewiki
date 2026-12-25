@@ -489,6 +489,9 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 		return nil, err
 	}
 	args := []string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"}
+	if ask.Ignored {
+		args = append(args, "--ignored=traditional") // each file, with --untracked-files=all; never one git tracks
+	}
 	if ask.Rel != "" {
 		args = append(args, "--", ask.Rel)
 	} else {
@@ -527,13 +530,15 @@ func (s *Store) writerOf(rel string) ([]string, time.Time) {
 }
 
 // statusEntry: an entry of git status --porcelain -z ("XY rel"); ok false
-// for an ignored one or none.
+// for none.
 func statusEntry(entry string) (storage.Unversioned, bool) {
-	if len(entry) < 4 || entry[0] == '!' {
+	if len(entry) < 4 {
 		return storage.Unversioned{}, false
 	}
 	u := storage.Unversioned{Rel: entry[3:], How: storage.Changed}
 	switch x, y := entry[0], entry[1]; {
+	case x == '!':
+		u.How = storage.Ignored
 	case x == '?':
 		u.How = storage.Untracked
 	case x == 'A':

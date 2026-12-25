@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 )
 
@@ -72,7 +73,8 @@ type deletedListView struct {
 type historyListView struct {
 	view
 	Slug, PageTitle         string
-	PageExists, Uncommitted bool // Uncommitted: the file differs from its last commit
+	PageExists, Uncommitted bool   // Uncommitted: the file differs from its last commit
+	Unkept                  string // that no versions are kept of it, or that git couldn't say (unkeptSaid); "" where they are
 	Rows                    []historyRow
 	BreadcrumbHTML          template.HTML
 }
@@ -186,8 +188,30 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", access.Crumb{Label: "History", Href: ""})
 	}
 	sv.page(w, rq, http.StatusOK, "history/history.html", "History — "+title, shell{}, &historyListView{Slug: slug,
-		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current,
+		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current, Unkept: sv.unkeptSaid(slug, pageExists),
 		BreadcrumbHTML: bc})
+}
+
+// ignoredSaid: what a page's view and its History say where git ignores its
+// file: the exception to "every save is a version".
+const ignoredSaid = "Git ignores this page (.gitignore), so Zonewiki keeps no new versions of it: text overwritten or deleted is gone."
+
+// unkeptSaid: ignoredSaid for a page git ignores, "" for one whose
+// versions are kept or that isn't there; where git couldn't say, that,
+// never "" as if they were kept.
+func (sv *Server) unkeptSaid(slug string, there bool) string {
+	if !there {
+		return ""
+	}
+	ignored, err := sv.wk.Shared.GitIgnored(slug + ".md")
+	switch {
+	case err != nil:
+		oplog.Logf("whether git ignores %s: %v", slug, err)
+		return "Whether Zonewiki keeps versions of this page couldn't be read (see Zonewiki's log)."
+	case len(ignored) > 0:
+		return ignoredSaid
+	}
+	return ""
 }
 
 // historyTitle: the page's title as the store has its text, and whether
@@ -578,7 +602,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		}
 	}
 	if !found {
-		writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
+		sv.notUncommitted(w, r, fp)
 		return
 	}
 	if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
@@ -586,6 +610,27 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})
+}
+
+// notUncommitted answers a commit of fp, no uncommitted file the user
+// sees: that git ignores it, where it does and they see it (the check the
+// list's files pass, visibleUncommitted).
+func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp string) {
+	asked := wiki.UncommittedFile{Filepath: fp}
+	if slug, is := strings.CutSuffix(fp, ".md"); is {
+		asked.Slug = slug
+	}
+	if storage.CleanRel(fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 {
+		ignored, err := sv.wk.Shared.GitIgnored(fp)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
+			return
+		} else if len(ignored) > 0 {
+			writeJSON(w, http.StatusBadRequest, M{"error": "Not committed: git ignores this file (.gitignore), so Zonewiki keeps no versions of it"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
 }
 
 // pageThere: whether the page slug is there for rq (PageThere); answered

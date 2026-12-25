@@ -41,7 +41,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	sv := web(wk) // what git said is kept by the server: one for every view
 	view := func() (changed *changedView, commit *commitView, asked int64) {
 		before := sv.changeLookups.Load()
-		changed, commit = sv.lastChanged("main/p", path, "P")
+		changed, commit, _ = sv.lastChanged("main/p", path, "P")
 		return changed, commit, sv.changeLookups.Load() - before
 	}
 	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "main/p.md" || asked != 1 {

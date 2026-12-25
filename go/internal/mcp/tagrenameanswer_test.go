@@ -17,11 +17,11 @@ import (
 // as that.
 func TestTagRenameAnswerSaysItsCommits(t *testing.T) {
 	t.Parallel()
-	if got := tagRenameAnswer("Renamed tag #a to #b", 1, nil, 1, ""); got != "Renamed tag #a to #b, in one commit: 1 task." {
+	if got := tagRenameAnswer("Renamed tag #a to #b", 1, nil, 1, "", unversioned{}); got != "Renamed tag #a to #b, in one commit: 1 task." {
 		t.Errorf("one store: %q", got)
 	}
 	left := pages.TagRenamedInPartSaid("later", false)
-	got := tagRenameAnswer("Renamed tag #a to #b", 2, []string{"x", "y"}, 2, left)
+	got := tagRenameAnswer("Renamed tag #a to #b", 2, []string{"x", "y"}, 2, left, unversioned{})
 	if !strings.HasPrefix(got, "Renamed tag #a to #b, in 2 commits, one per space kept apart: 2 tasks, 2 pages (x, y). ") || !strings.Contains(got, left) {
 		t.Errorf("two stores, made in part: %q", got)
 	}
@@ -44,7 +44,7 @@ func TestTagRenameToolSaysWhatItsUserOnlyReads(t *testing.T) {
 	}
 	tl, ph := toolsFor(wk), sharedtest.HoldPages(t, wk.Shared)
 	renamed := func(from, to string, kept bool) string {
-		return tagRenameAnswer("Renamed tag #"+from+" to #"+to, 0, []string{"main/a"}, 1, pages.TagRenamedInPartSaid("", kept))
+		return tagRenameAnswer("Renamed tag #"+from+" to #"+to, 0, []string{"main/a"}, 1, pages.TagRenamedInPartSaid("", kept), unversioned{})
 	}
 	for _, c := range []struct{ user, tag, name, want string }{
 		{"alice", "theirs", "new", "The tag can't be renamed: all it would change is in tasks and pages you can read but not change"},

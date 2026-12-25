@@ -476,18 +476,23 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 // title) and when it last changed (page_changed: in the view beside the
 // tags, in the editor at the file row's end), with Commit where it is
 // uncommitted and commits is set (and the user may commit it), and there
-// whose edits it is (draftOf).
+// whose edits it is (draftOf); where git ignores it, that instead, to the
+// same people.
 func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, commits bool) fileRowView {
 	slug := f.Slug
-	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
+	changed, commit, ignored := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
 	var draft *draftView
 	if commits && commit != nil && !commit.OnlyTicks {
 		draft = sv.draftOf(rq, slug)
 	}
-	if !commits || !sv.wk.Pages.MayCommit(rq.User, slug+".md") {
-		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
+	unkept := ""
+	if ignored {
+		unkept = ignoredSaid
 	}
-	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
+	if !commits || !sv.wk.Pages.MayCommit(rq.User, slug+".md") {
+		commit, unkept = nil, "" // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
+	}
+	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Ignored: unkept, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
 }
 
 // watchMarkOf: the 👁 after "Changed …" of the page in f, where its reader

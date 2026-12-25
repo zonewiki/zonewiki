@@ -362,3 +362,36 @@ func TestGitstoreHoldsTheHistoryWritersContract(t *testing.T) {
 		historyGitWrite(t, st.(*Store).root, rel, text)
 	})
 }
+
+// A file .gitignore hides is told as Ignored where that is asked, of one
+// file and of a part, and named nowhere else; a file git tracks in an
+// ignored folder is one like any other.
+func TestGitstoreUnversionedTellsWhatGitIgnores(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	h, _ := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
+		{User: "alice", Message: "first", At: at, Put: map[string]string{"main/drafts/kept.md": "a\n", "main/drafts/same.md": "b\n"}},
+	}, map[string]string{"main/drafts/hidden.md": "x\n", "main/drafts/kept.md": "a changed\n", "main/loose.md": "y\n", "main/.gitignore": "drafts/\n"})
+	for _, c := range []struct {
+		ask  storage.UnversionedAsk
+		want []string
+	}{
+		{storage.UnversionedAsk{Rel: "main/drafts/hidden.md", Ignored: true}, []string{"! main/drafts/hidden.md"}},
+		{storage.UnversionedAsk{Rel: "main/drafts/hidden.md"}, nil},
+		{storage.UnversionedAsk{Rel: "main/drafts/kept.md", Ignored: true}, []string{"M main/drafts/kept.md"}},
+		{storage.UnversionedAsk{Rel: "main/drafts/same.md", Ignored: true}, nil},
+		{storage.UnversionedAsk{Rel: "main/loose.md", Ignored: true}, []string{"? main/loose.md"}},
+		{storage.UnversionedAsk{In: storage.In("main/drafts"), Ignored: true}, []string{"! main/drafts/hidden.md", "M main/drafts/kept.md"}},
+		{storage.UnversionedAsk{In: storage.In("main/drafts")}, []string{"M main/drafts/kept.md"}},
+	} {
+		got, err := h.Unversioned(t.Context(), c.ask)
+		var show []string
+		for _, u := range got {
+			show = append(show, string(u.How)+" "+u.Rel)
+		}
+		slices.Sort(show)
+		if err != nil || !slices.Equal(show, c.want) {
+			t.Errorf("Unversioned(%+v): %q %v, want %q", c.ask, show, err, c.want)
+		}
+	}
+}

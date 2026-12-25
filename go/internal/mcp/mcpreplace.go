@@ -360,12 +360,13 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	for _, h := range hits {
 		maps.Copy(added, tl.newMissing(h.Slug, h.old, h.Text, user, listed))
 	}
-	commits := "in one commit"
+	unversioned := tl.unversionedPages(slugs...)
+	commits := ", in one commit"
 	if replaced.Stores > 1 {
-		commits = fmt.Sprintf("in %d commits, one per space", replaced.Stores)
+		commits = fmt.Sprintf(", in %d commits, one per space", replaced.Stores)
 	}
-	out := "Replaced " + counted + where + code + ", " + commits + ": " + strings.Join(slugs, ", ")
-	return out + pending + listed.newNote(added), nil
+	out := "Replaced " + counted + where + code + unversioned.commits(commits) + ": " + strings.Join(slugs, ", ")
+	return out + pending + unversioned.note() + listed.newNote(added), nil
 }
 
 // closeInContent: for a new page (semantic search only), the existing pages

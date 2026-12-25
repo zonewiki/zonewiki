@@ -27,7 +27,7 @@ func TestLastChangedKeepsNoFailedAnswer(t *testing.T) {
 	sv.lastChanged("main/p", path, "P")
 	t.Setenv("PATH", realPath)
 	before := sv.changeLookups.Load()
-	if _, commit := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
+	if _, commit, _ := sv.lastChanged("main/p", path, "P"); commit == nil || sv.changeLookups.Load()-before != 1 {
 		t.Errorf("after a failed status: %v, asked %d", commit, sv.changeLookups.Load()-before)
 	}
 }

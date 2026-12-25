@@ -133,7 +133,7 @@ func TestOnBothStoresAPagesViewHasItsLinksAndChange(t *testing.T) {
 		if got := sv.pasteHint(rq, "main/other", false); got == nil || !strings.Contains(got.Link, "Other Title") {
 			t.Errorf("paste hint: %+v", got)
 		}
-		if changed, _ := sv.lastChanged("main/notes", sv.wk.Access.PagePathKey("main/notes"), "Kept Title"); changed == nil {
+		if changed, _, _ := sv.lastChanged("main/notes", sv.wk.Access.PagePathKey("main/notes"), "Kept Title"); changed == nil {
 			t.Errorf("no last change said")
 		}
 	})

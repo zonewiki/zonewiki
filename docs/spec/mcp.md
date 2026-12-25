@@ -10,6 +10,9 @@ How it works (the protocol, the instructions, the size of the tool list, retriev
 `POST /mcp` lets an LLM client (any MCP client) read and write the wiki and the tasks through tools.
 The assistant acts as the user whose token it is: it sees and changes what its user does, no more.
 Every write is a version in the wiki's history (a git commit on the git store) the user can undo, marked as an assistant's; where the wiki keeps no history, the instructions say instead that a write can't be undone (`mcpNoHistorySentence`), and `grep_wiki`'s result says its pattern was matched as a Go regexp, naming no git.
+A file git ignores (`.gitignore`; Version history in `docs/spec/rendering.md`) is the exception: what is written there is in no version, and overwritten or deleted text is gone.
+The answer of each tool that writes pages, uploads, tasks or lists then says so, and names no commit; `delete_page` says that the text can't be restored instead of naming Deleted Pages.
+Where git can't say whether it ignores the file, the answer says that, and promises nothing (`go/internal/mcp/unversioned.go`).
 
 ### What the assistant is told
 

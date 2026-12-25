@@ -60,7 +60,7 @@ func (sv *Server) pageCard(rq *shared.Req, slug, content, section string) M {
 	if text = cutText(text); text != "" {
 		card["text"] = text
 	}
-	if changed, _ := sv.lastChanged(slug, sv.wk.Access.PagePathKey(slug), title); changed != nil {
+	if changed, _, _ := sv.lastChanged(slug, sv.wk.Access.PagePathKey(slug), title); changed != nil {
 		card["changed"] = changed.Rel
 	}
 	return card

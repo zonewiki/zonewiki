@@ -21,10 +21,10 @@ func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
 	if d, err := cn.UncommittedDiff(ctx, a); err != nil || !strings.Contains(d, "+more") {
 		t.Fatalf("the draft's diff: %q %v", d, err)
 	}
-	if dirty, _, ok := cn.PageChange("main/a.md", a); !dirty || !ok {
+	if dirty, _, _, ok := cn.PageChange("main/a.md", a); !dirty || !ok {
 		t.Fatalf("the draft: %v %v", dirty, ok)
 	}
-	if dirty, at, ok := cn.PageChange("main/b.md", b); dirty || at.IsZero() || !ok {
+	if dirty, _, at, ok := cn.PageChange("main/b.md", b); dirty || at.IsZero() || !ok {
 		t.Fatalf("b as landed: %v %v %v", dirty, at, ok)
 	}
 	*fault = storetest.FailOps("Diff")
@@ -33,7 +33,7 @@ func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
 	}
 	for _, op := range []string{"Unversioned", "Log"} {
 		*fault = storetest.FailOps(op)
-		if _, _, ok := cn.PageChange("main/b.md", b); ok {
+		if _, _, _, ok := cn.PageChange("main/b.md", b); ok {
 			t.Errorf("%s failing: ok", op)
 		}
 	}

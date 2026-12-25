@@ -119,6 +119,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
   An uploaded HTML file does run its scripts when it is opened by itself, sealed off from the wiki, and can send out what the file itself holds (HTML files, below).
 - **Git is the undo, a remote the backup.**
   Every change made through Zonewiki is a commit (an assistant's marked by its `Assistant` trailer), and Changes, history and Deleted pages bring things back.
+  Except to a file git ignores (a `.gitignore` in its space's repository): that is in no commit and on no remote, so its overwritten or deleted text is gone (Version history in `docs/spec/rendering.md`).
   Give each space's repository a remote with git and push now and then (A git remote in `docs/spec/deployment.md`; the setting `git-remote` does nothing).
   The remotes have everything but `.zone/` (the users and settings in `config`, the session key, the assistants' connections), so keep a copy of that folder too (Backups in `docs/spec/deployment.md`).
 - **Treat the wiki folder, its git history and remote, and every backup as confidential.**

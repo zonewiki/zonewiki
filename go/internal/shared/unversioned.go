@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -77,6 +79,47 @@ func (sh *Shared) IsUncommitted(path string) (bool, error) {
 	return len(us) > 0, err
 }
 
+// GitIgnored: those of the files rels (from the wiki's folder) the
+// history takes into no version, as git ignores them (.gitignore), in the
+// order given: what is written there is kept nowhere else, and a text
+// written over or deleted is gone. Never a file git tracks, in an ignored
+// folder too. Of the disk as it is: a file to be deleted is asked before.
+// None without git, where nothing is said of versions. An error where the
+// history couldn't say: never "none", its caller says or claims nothing of
+// versions. One question for one file; for several, one of their folders.
+func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
+	if len(rels) == 0 {
+		return nil, nil
+	}
+	ask := storage.UnversionedAsk{Rel: rels[0], Ignored: true}
+	if len(rels) > 1 {
+		var folders []string
+		for _, rel := range rels {
+			folder, _ := path.Split(rel)
+			folders = append(folders, strings.TrimSuffix(folder, "/"))
+		}
+		slices.Sort(folders)
+		ask = storage.UnversionedAsk{In: storage.In(slices.Compact(folders)...), Ignored: true}
+	}
+	us, err := sh.UnversionedFiles(context.Background(), ask)
+	if err != nil {
+		return nil, err
+	}
+	hidden := map[string]bool{}
+	for _, u := range us {
+		if u.How == storage.Ignored {
+			hidden[u.Rel] = true
+		}
+	}
+	var out []string
+	for _, rel := range rels {
+		if hidden[rel] {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
+}
+
 // UncommittedSeen: the files not as committed of the parts of the wiki
 // user sees (SeenPartsScope: no other part is asked, so one that can't be
 // read stops nobody who doesn't see it), each with when it last changed on
@@ -122,20 +165,23 @@ func (sh *Shared) UncommittedDiff(ctx context.Context, path string) (string, err
 // differs from its last commit, or was never committed (dirty), and else
 // when the file at path (where the page's slug leads) was last committed
 // under this name (zero where it never was); ok false where the history
-// couldn't say (what it gave then is no answer to keep).
-func (sh *Shared) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
+// couldn't say (what it gave then is no answer to keep). ignored: git
+// ignores the file (GitIgnored), told by the same question, so a page view
+// asks git nothing more for it; never dirty then, as nothing commits it.
+func (sh *Shared) PageChange(rel, path string) (dirty, ignored bool, at time.Time, ok bool) {
 	ctx := context.Background()
-	us, err := sh.unversionedIn(ctx, storage.UnversionedAsk{Rel: rel})
+	us, err := sh.unversionedIn(ctx, storage.UnversionedAsk{Rel: rel, Ignored: true})
 	if err == nil && len(us) > 0 {
-		return true, time.Time{}, true
+		ignored = slices.ContainsFunc(us, func(u storage.Unversioned) bool { return u.How == storage.Ignored })
+		return !ignored, ignored, time.Time{}, true
 	}
 	ok = err == nil
 	if name, in := sh.WikiRel(path); in {
 		_, h, err := sh.HistoryOfRel(name)
 		if errors.Is(err, storage.ErrNotExist) {
-			return false, time.Time{}, ok // a file in no store: never committed
+			return false, false, time.Time{}, ok // a file in no store: never committed
 		} else if err != nil {
-			return false, time.Time{}, false
+			return false, false, time.Time{}, false
 		}
 		// The history's Log of one name, not followed through moves, which
 		// would walk the whole history (0.1 s at 200,000 commits, where the
@@ -146,7 +192,7 @@ func (sh *Shared) PageChange(rel, path string) (dirty bool, at time.Time, ok boo
 		})
 		ok = ok && err == nil
 	}
-	return false, at, ok
+	return false, false, at, ok
 }
 
 // HistoryStampAt: the stamp of the history rel is kept in

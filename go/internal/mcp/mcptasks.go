@@ -768,7 +768,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
-	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.Tasks.TaskLists(user)) + tl.tagHints(task, user), err
+	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.Tasks.TaskLists(user)) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note() + tl.tagHints(task, user), err
 }
 
 // assignedInInbox: as c t in the browser: without a list, a new task goes
@@ -953,7 +953,7 @@ func (tl *Tools) updateTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	return tl.taskUpdateText(u, task, base, user), nil
+	return tl.taskUpdateText(u, task, base, user) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note(), nil
 }
 
 // taskUpdate: what update_task with id was asked for, read and checked
@@ -1291,7 +1291,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 		for _, id := range found {
 			lines = append(lines, "- "+title[id]+" ("+shortID(id)+")")
 		}
-		return strings.Join(lines, "\n"), nil
+		return strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredOrder(user)).note(), nil
 	}
 	msg, err := commitMsg(commitwords.TasksReordered.Say(), args)
 	if err != nil {
@@ -1305,7 +1305,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 	for _, t := range moved {
 		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(moved...)).note(), nil
 }
 
 // tagBatch: b's tags added to and taken off the tasks found, in one commit;
@@ -1335,7 +1335,7 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user 
 	} else if changed < len(tasks) {
 		head += " (the others had them so already)"
 	}
-	return head + ".\n\n" + strings.Join(lines, "\n"), nil
+	return head + ".\n\n" + strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(tasks...)).note(), nil
 }
 
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the
@@ -1371,11 +1371,12 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 	if err != nil {
 		return "", err
 	}
-	out := fmt.Sprintf("Renamed the list %s to %s, in one commit: %d %s", tasksyntax.CleanList(ref), done.Ref, done.Tasks, history.Plural(done.Tasks, "task"))
+	unversioned := tl.unversionedPages(done.Pages...).and(unversionedOf(tl.wk.Tasks.GitIgnoredList(user, done.Ref)))
+	out := fmt.Sprintf("Renamed the list %s to %s%s: %d %s", tasksyntax.CleanList(ref), done.Ref, unversioned.commits(", in one commit"), done.Tasks, history.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
-	return out + ".\n" + base + tasksyntax.ListHref(done.Ref), nil
+	return out + ".\n" + base + tasksyntax.ListHref(done.Ref) + unversioned.note(), nil
 }
 
 // moveTaskList: rename_task_list with a new_name that names a space
@@ -1413,7 +1414,7 @@ func (tl *Tools) moveTaskList(ph shared.PagesHeld, args jsonobj.Obj, ref string,
 	if err != nil {
 		return "", moveHint(err)
 	}
-	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", tasksyntax.CleanList(ref), moved) + base + tasksyntax.ListHref(moved), nil
+	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", tasksyntax.CleanList(ref), moved) + base + tasksyntax.ListHref(moved) + unversionedOf(tl.wk.Tasks.GitIgnoredList(user, moved)).note(), nil
 }
 
 // createTaskListTool: a new task list in the space space names (main,
@@ -1450,7 +1451,7 @@ func (tl *Tools) createTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 		shows = " shows it on a page to the user alone; another reader of the page sees their own list " + embed + " there, not this one."
 	}
 	return "Created the list " + ref + seen + ". create_task's and update_task's list puts a task in it; " +
-		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + tasksyntax.ListHref(ref), nil
+		"[[tasks: list=" + embed + "]]" + shows + "\n" + base + tasksyntax.ListHref(ref) + unversionedOf(tl.wk.Tasks.GitIgnoredList(user, ref)).note(), nil
 }
 
 // newListSpace: whose create_task_list's list is, by its space: a space

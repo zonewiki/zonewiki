@@ -1061,6 +1061,7 @@ main {
 }
 .page-changed > span:first-child { white-space: nowrap; }
 .page-file-row > .page-changed { margin-inline-start: auto; }
+.page-ignored { flex-basis: 100%; } /* that git ignores the page: a line of its own */
 /* Commit, as one more word on the "— uncommitted" line rather than a
    button on a row of its own. */
 .commit-link {

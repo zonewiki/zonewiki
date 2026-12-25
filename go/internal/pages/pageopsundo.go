@@ -687,7 +687,7 @@ func (p *UndoPlan) Files(pg *Pages, a *UndoAsk, key storage.StoreKey) error {
 // nothing in it is uncommitted (asked first: Files' order), and then what
 // it was before that one (page, upload). A file there though the newest
 // change removed it is in no version, also one the history doesn't name as
-// uncommitted (.gitignore hides it): refused as uncommitted.
+// uncommitted (.gitignore hides it): refused as uncommitted (notCommitted).
 func (p *UndoPlan) file(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string, look undoLook, history history.FileHistory, dirty Uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
 	_, isUpload := a.Uploads[rel]
@@ -714,16 +714,29 @@ func (p *UndoPlan) file(pg *Pages, a *UndoAsk, key storage.StoreKey, rel string,
 	if heldErr != nil {
 		return heldErr
 	} else if held || ours[last[0]] == 'D' && look.there() {
-		if isUpload {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
-		}
-		return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoPageUncommitted, slug)
+		return pg.notCommitted(rel, slug, isUpload)
 	}
 	oldest := last[len(last)-1]
 	if isUpload {
 		return p.upload(pg, key, rel, path, last[0], oldest, ours[oldest] == 'A', look.upload)
 	}
 	return p.page(pg, key, rel, path, oldest, ours[oldest] == 'A', look)
+}
+
+// notCommitted: the refusal of an undo that would write over what the
+// file rel (slug, as the refusals name it) holds and no version has: to
+// be committed first, unless git ignores the file, which nothing commits.
+func (pg *Pages) notCommitted(rel, slug string, isUpload bool) error {
+	ignored, err := pg.GitIgnored(rel)
+	switch {
+	case err != nil:
+		return shared.PendingUnknown(err)
+	case len(ignored) > 0:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoIgnored, slug)
+	case isUpload:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoPageUncommitted, slug)
 }
 
 // undoUploadNow: the upload rel of the place at as it is now, as the

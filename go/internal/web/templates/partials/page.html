@@ -282,14 +282,14 @@
 {{- end}}
 {{- end}}
 
-{{- /* When the page last changed (and Commit while uncommitted), then 👁
+{{- /* When the page last changed (and Commit while uncommitted, or that git ignores it), then 👁
     while the reader watches the page (watchMark: Unwatch at a click, or the
     folder it is watched with, leading to the watched list): one group, last
     in the view's meta row; in the editor's file row the time alone. */}}
 {{define "page_changed" -}}
 {{with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
 {{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
-{{- else}}{{if $.Commit}} — uncommitted{{end}}
+{{- else}}{{if $.Commit}} — uncommitted{{end}}{{with $.Ignored}}<span class="page-ignored">{{.}}</span>{{end}}
 {{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}
 {{- with $.Watch}}{{template "watch_mark" .}}{{end}}</div>
 {{- else}}{{with .Watch}}{{template "watch_mark" .}}{{end}}{{end}}
