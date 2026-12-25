@@ -420,7 +420,8 @@ func (f spaceFiles) has(space string) bool {
 // comes but that of a space deleted for good, whose name stays taken; the
 // others are said (left). An import makes a whole wiki and
 // never adds to one, so no space it writes is there before it: a list
-// written is the archive's, never wider.
+// written is the archive's, never wider. A folder that can't be listed is
+// refused (refuseFolder); one that isn't there has none.
 func readSpaceFiles(src, config string) spaceFiles {
 	out := spaceFiles{files: map[string]string{}, private: map[string]string{}, erased: map[string]bool{}}
 	f, err := people.ParseConfig(config)
@@ -432,7 +433,10 @@ func readSpaceFiles(src, config string) spaceFiles {
 		return out
 	}
 	dir := filepath.Join(src, people.StateDirName, wikiarchive.SpacesFolder)
-	entries, _ := os.ReadDir(dir)
+	entries, err := people.ListSpaceFiles(dir)
+	if err != nil {
+		out.refuseFolder("", err)
+	}
 	for _, e := range entries {
 		if e.IsDir() {
 			if s.Users != nil {
@@ -493,6 +497,13 @@ func (f *spaceFiles) refuse(name string, why any) {
 	f.refused = append(f.refused, fmt.Sprintf("the file %s of the archive can't be read (%v)", people.SpaceFileName(name), why))
 }
 
+// refuseFolder: refuse, for the folder of the archive's spaces' files
+// ("") or a user's in it, which can't be listed: which spaces are closed or
+// deleted for good, and who is in any, isn't known.
+func (f *spaceFiles) refuseFolder(folder string, why error) {
+	f.refused = append(f.refused, fmt.Sprintf("the folder %s of the archive can't be listed (%v)", strings.TrimSuffix(people.SpaceFileName(folder), "/"), why))
+}
+
 // refusedOrCounted: whether in, read of the file name, is refused (Untold); a
 // closed space's counted.
 func (f *spaceFiles) refusedOrCounted(name string, in spaces.ImportedFile) bool {
@@ -513,7 +524,10 @@ func (f *spaceFiles) refusedOrCounted(name string, in spaces.ImportedFile) bool 
 // user that may say it is closed refused (refuse). A folder that isn't
 // one of a user's private spaces' files was not unpacked.
 func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
-	entries, _ := os.ReadDir(filepath.Join(dir, folder))
+	entries, err := os.ReadDir(filepath.Join(dir, folder))
+	if err != nil {
+		f.refuseFolder(folder, err)
+	}
 	for _, e := range entries {
 		if !e.Type().IsRegular() {
 			continue

@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -129,6 +131,47 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 	}
 	if len(f.left) != 3 {
 		t.Errorf("left out: %q, want odd, ~alice/odd and ~carol/shed", f.left)
+	}
+}
+
+// An archive's folder of spaces' files that can't be listed (a file in its
+// place, a link that leads nowhere, and where modes hold a folder without
+// permission, a user's in it too) is refused by its name: read as empty,
+// every space was no one's and the name of one deleted for good free. None
+// there refuses nothing.
+func TestReadSpaceFilesRefusesAFolderItCantList(t *testing.T) {
+	config := "[user alice]\npassword = " + people.HashPassword("p") + "\n"
+	lock := func(dir string) error {
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		return os.Chmod(dir, 0)
+	}
+	for name, tc := range map[string]struct {
+		named string // "": not refused
+		modes bool
+		plant func(dir string) error
+	}{
+		"none":          {"", false, func(string) error { return nil }},
+		"a file":        {".zone/spaces", false, func(dir string) error { return os.WriteFile(dir, nil, 0o600) }},
+		"a dead link":   {".zone/spaces", false, func(dir string) error { return os.Symlink(filepath.Join(t.TempDir(), "gone"), dir) }},
+		"no permission": {".zone/spaces", true, func(dir string) error { return errors.Join(os.MkdirAll(dir, 0o700), lock(dir)) }},
+		"a user's, the same": {".zone/spaces/~alice", true, func(dir string) error {
+			u := filepath.Join(dir, "~alice")
+			return errors.Join(os.MkdirAll(u, 0o700), lock(u))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.modes && !modetest.FolderModeHolds(t) {
+				t.Skip("this process reads a folder past its mode")
+			}
+			src := t.TempDir()
+			if err := errors.Join(os.Mkdir(filepath.Join(src, ".zone"), 0o700), tc.plant(filepath.Join(src, ".zone", "spaces"))); err != nil {
+				t.Fatal(err)
+			}
+			err := readSpaceFiles(src, config).reposKnown(nil, []string{"alice"})
+			if tc.named == "" && err != nil || tc.named != "" && (err == nil || !strings.Contains(err.Error(), "the folder "+tc.named+" of the archive can't be listed")) {
+				t.Errorf("%v; want %q named", err, tc.named)
+			}
+		})
 	}
 }
 
