@@ -1,5 +1,5 @@
 // The names of the spaces' lists, for what a commit message names only to
-// who sees that space's tasks (NamesListUnseen, access.go): read from the
+// who sees that space's tasks (NamesListUnseen, hidenames.go): read from the
 // registries of every made space, one whose file is gone too, and from the
 // files of those deleted for good (tombstones), and kept while those spaces
 // are the same and their files look the same.

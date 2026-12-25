@@ -394,3 +394,22 @@ func TestTheMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		}
 	}
 }
+
+// A file of the main space among a commit's hidden ones is taken out of
+// its message whole to who isn't in that space, the words after it kept,
+// also one from before spaces/, whose path names no space.
+func TestAMainSpacesFileIsHiddenWhole(t *testing.T) {
+	t.Parallel()
+	ac := movedNarrowedMain(t)
+	for _, c := range []struct{ msg, hidden, want string }{
+		{"Rename main/how to b to x", "main/how to b.md", "Rename a private page to x"},
+		{"Edit idea", "idea.md", "Edit a private page"},
+	} {
+		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, c.msg, []string{c.hidden}); got != c.want {
+			t.Errorf("%q to bob, not in it: %q, want %q", c.msg, got, c.want)
+		}
+		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, c.msg, []string{c.hidden}); got != c.msg {
+			t.Errorf("%q to alice, in it: %q", c.msg, got)
+		}
+	}
+}
