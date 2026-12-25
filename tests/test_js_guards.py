@@ -371,10 +371,14 @@ def test_the_surface_guard_tells_a_reach_from_its_neighbours():
 
 def _keys_not_ours(source: str) -> list[str]:
     """What source writes to localStorage or sessionStorage under a key that
-    isn't seen to start with "zone": there, or in the const that names it."""
+    isn't seen to start with "zone": there, or in the const that names it.
+    And any use but a plain getItem, setItem or removeItem (the storage under
+    another name, storage[key]): its key isn't seen. js/editcopy.js alone
+    hands the storage on."""
     ours = re.findall(r"const (\w+) = (?:\([^=]*(?:= [\w.]+)?\) => )?['\"`]zone", source)
-    return [arg for arg in re.findall(r"\b(?:local|session)Storage\.setItem\(\s*(['\"`]?[\w$-]*)", source)
-            if not re.match(r"['\"`]zone", arg) and arg not in ours]
+    unseen = re.findall(r"\b(?:local|session)Storage\b(?!\.(?:get|set|remove)Item\().{0,20}", re.sub(r"//.*", "", source))
+    return unseen + [arg for arg in re.findall(r"\b(?:local|session)Storage\.setItem\(\s*(['\"`]?[\w$-]*)", source)
+                     if not re.match(r"['\"`]zone", arg) and arg not in ours]
 
 
 def _storage_before_emptied(entry) -> list[str] | None:
@@ -405,5 +409,8 @@ def test_what_the_browser_keeps_goes_with_its_user():
     so every key does, and no module that uses the storage runs earlier."""
     assert _keys_not_ours("const A = 'zone-a';\nconst b = () => 'x' + 1;\n"
                           "localStorage.setItem(A, 1); sessionStorage.setItem(b(), 1); localStorage.setItem('seen', 1)") == ["b", "'seen"]
-    assert {p.name: keys for p in SOURCES if (keys := _keys_not_ours(p.read_text()))} == {}
+    for line in ("localStorage['seen'] = 1;", "localStorage.seen = 1;", "const s = window.localStorage;", "sessionStorage?.setItem('seen', 1);"):
+        assert _keys_not_ours(line), line
+    assert _keys_not_ours("// localStorage, one key\nlocalStorage.removeItem('zone-a'); sessionStorage.getItem(k);") == []
+    assert {p.name: keys for p in SOURCES if p.name != "editcopy.js" and (keys := _keys_not_ours(p.read_text()))} == {}
     assert _storage_before_emptied(PUBLIC / "zonewiki.js") == []
