@@ -931,6 +931,24 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{"a connection without a group", Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, true, ""},
 	}
 	check("with users", users)
+	reading := Asker{Name: "alice", ReadOnly: true}
+	for _, slug := range []string{"main/plans", "~/alice/home/diary"} {
+		if !ac.CanSee(reading, slug) || !ac.CanWrite(alice, slug) {
+			t.Errorf("%s: alice writes it, and reading she sees it", slug)
+		}
+		if ac.CanWrite(reading, slug) || !ac.ReadOnly(reading, slug) {
+			t.Errorf("%s: written by an asker that only reads", slug)
+		}
+		if why := ac.ReadOnlyWhy(reading, slug).String(); why != MsgReadOnlyConnection.With().String() {
+			t.Errorf("%s: an asker that only reads is told %q", slug, why)
+		}
+	}
+	if ac.CanSee(reading, "~/bob/home/own") {
+		t.Error("reading, alice sees bob's page")
+	}
+	if !ac.ChangesNothing(reading) || ac.ChangesNothing(alice) {
+		t.Error("ChangesNothing")
+	}
 	// A visitor, who is there only in a public wiki: of pages by how it is
 	// public, of tasks never.
 	ac.Cfg.Public = store.PublicView

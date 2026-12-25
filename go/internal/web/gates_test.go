@@ -488,7 +488,8 @@ func gateWikiPassword(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Co
 }
 
 // Before the naming the wiki's own MCP token works nowhere, on localhost
-// too: not at /mcp, not for an assistant's upload or download.
+// too: not for an assistant's upload or download, nor at /mcp
+// (TestALeftoverWikiTokenLoadsAndOpensNothing).
 func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o755); err != nil {
@@ -498,16 +499,6 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := web(wk).NewHandler()
-	bearer := http.Header{"Authorization": {"Bearer wiki-token-1"}, "Content-Type": {"application/json"},
-		"Accept": {"application/json, text/event-stream"}}
-	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
-	req.Host = "localhost:5080"
-	req.Header = bearer
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	if !gateHeld(w) {
-		t.Errorf("/mcp with the wiki's token: %d %.200s", w.Code, w.Body)
-	}
 	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/" + layouttest.Uploads(layouttest.Main, "x.png")}, {"HEAD", "/" + layouttest.Uploads(layouttest.Main, "x.png")}} {
 		if w := gatesDo(t, h, c.method, "localhost:5080", c.path, http.Header{"Authorization": {"Bearer wiki-token-1"}}, nil); !gateHeld(w) {
 			t.Errorf("%s %s with the wiki's token: %d %.200s", c.method, c.path, w.Code, w.Body)
@@ -520,7 +511,7 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 // both the same): the wiki loads its settings and starts, and the token
 // opens nothing, neither at /mcp nor as an asker.
 func TestALeftoverWikiTokenLoadsAndOpensNothing(t *testing.T) {
-	for _, text := range []string{"mcp-token = wiki-token-1\n",
+	for _, text := range []string{"mcp-token = wiki-token-1\n", "mcp-token = " + people.HashToken("wiki-token-1") + "\n",
 		"mcp-token = " + people.HashToken("wiki-token-1") + "\nmcp-read-token = " + people.HashToken("wiki-token-1") + "\n"} {
 		wk, _ := wikitest.ConfigWiki(t, text)
 		sv := web(wk)

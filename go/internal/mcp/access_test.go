@@ -25,37 +25,14 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// An asker that only reads (an assistant's read-only connection) sees what
-// its user sees and changes nothing: the permission model says so itself,
-// whichever door asks.
+// An asker that only reads (an assistant's read-only connection) changes
+// nothing: the operations refuse, not only the doors, and it is given no
+// tool that writes. What the permission model says of it:
+// TestWhoWritesAtAPlace (package access).
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"main/plans": "# Plans\n", layouttest.Own("alice", "diary"): "# Diary\n", layouttest.Own("bob", "own"): "# Own\n"})
+	wk := wikitest.New(t, map[string]string{"main/plans": "# Plans\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice, reading := access.AsUser("alice"), asker.Asker{Name: "alice", ReadOnly: true}
-	for _, slug := range []string{"main/plans", layouttest.Own("alice", "diary")} {
-		if !wk.Access.CanSee(reading, slug) || !wk.Access.CanWrite(alice, slug) {
-			t.Errorf("%s: alice writes it, and reading she sees it", slug)
-		}
-		if wk.Access.CanWrite(reading, slug) || !wk.Access.ReadOnly(reading, slug) {
-			t.Errorf("%s: written by an asker that only reads", slug)
-		}
-		if why := wk.Access.ReadOnlyWhy(reading, slug).String(); why != wiki.MsgReadOnlyConnection.With().String() {
-			t.Errorf("%s: told %q", slug, why)
-		}
-	}
-	if wk.Access.CanSee(reading, layouttest.Own("bob", "own")) {
-		t.Error("reading, alice sees bob's page")
-	}
-	if wk.Access.MayWriteTasks(alice) != nil {
-		t.Error("alice may not write tasks")
-	}
-	if rf, ok := refusal.RefusalOf(wk.Access.MayWriteTasks(reading)); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != wiki.MsgReadOnlyConnection.With().String() {
-		t.Errorf("tasks for an asker that only reads: %v", wk.Access.MayWriteTasks(reading))
-	}
-	if !wk.Access.ChangesNothing(reading) || wk.Access.ChangesNothing(alice) {
-		t.Error("ChangesNothing")
-	}
-	// The operations refuse, not only the doors.
+	reading := asker.Asker{Name: "alice", ReadOnly: true}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if err := wk.Pages.CreatePageOp(ph, reading, "main/new", "# New\n", ""); err == nil {
 			t.Error("a page made by an asker that only reads")
