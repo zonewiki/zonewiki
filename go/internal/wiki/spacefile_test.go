@@ -4,9 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/store"
 )
 
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
@@ -36,13 +34,4 @@ func writeSpace(t *testing.T, wk *Wiki, name, text string) {
 		t.Fatal(err)
 	}
 	wk.Access.TakeSpacesNow()
-}
-
-// spaceAskers: who asks, by a name for the tables.
-func spaceAskers() map[string]access.Asker {
-	return map[string]access.Asker{
-		"alice": access.AsUser("alice"), "bob": access.AsUser("bob"), "carol": access.AsUser("carol"), "dana": access.AsUser("dana"),
-		"vera": access.AsUser("vera"), "erin": access.AsUser("erin"), "frank": access.AsUser("frank"), "visitor": access.AsUser(store.Visitor),
-		"zonewiki": {}, "stranger": access.AsUser("stranger"),
-	}
 }

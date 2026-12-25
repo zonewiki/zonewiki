@@ -4,8 +4,6 @@ import (
 	"context"
 	"io"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
@@ -117,28 +115,4 @@ func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
 		t.Fatal(err)
 	}
 	return out
-}
-
-// x1LogNames: the last n versions of the main space's store (r5History)
-// as git log -n --name-only --format=%s says them: each one's subject, a
-// blank line, its files a line each.
-func x1LogNames(t *testing.T, cn *Content, n int) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return r5Git(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
-	}
-	var b strings.Builder
-	for i, c := range x1Versions(t, cn, "") {
-		if i == n {
-			break
-		}
-		subject, _, _ := strings.Cut(c.Message, "\n")
-		files := []string{}
-		for _, f := range c.Files {
-			files = append(files, f.Rel)
-		}
-		slices.Sort(files)
-		b.WriteString(subject + "\n\n" + strings.Join(files, "\n") + "\n")
-	}
-	return b.String()
 }

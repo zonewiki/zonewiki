@@ -6,13 +6,11 @@ package content
 // build with the tag sqlitestore (writersOnSQLite skips them otherwise).
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 )
 
 // On SQLite a page's change is undone, as on git.
@@ -31,22 +29,6 @@ func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
 		t.Errorf("undo: %v, %q", err, pageWritesText(t, cn, "main/notes"))
 	}
 }
-
-// guidedFoldersSkipping: a store whose listing of the pages hands out
-// every page and then says it skipped one (storage.Skipped), as a folder
-// it couldn't go into does.
-type guidedFoldersSkipping struct{ storage.Store }
-
-// Names: the store's names, then a Skipped.
-func (s guidedFoldersSkipping) Names(ctx context.Context, in storage.Scope, see func(slug string) bool) error {
-	if err := s.Store.Names(ctx, in, see); err != nil {
-		return err
-	}
-	return &storage.Skipped{Entries: []string{"locked: can't be read"}, Folders: []string{"locked"}}
-}
-
-// Close: the store's.
-func (s guidedFoldersSkipping) Close() error { return s.Store.(interface{ Close() error }).Close() }
 
 // pageWritesMovesGarden: pageWritesWiki with bob's page spaces/garden/p,
 // alice's private page home, and garden's guide pulling in its page new
@@ -82,21 +64,3 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 		t.Errorf("the page after the refused undos: %q", got)
 	}
 }
-
-// pageWritesMovesStatFails: a store whose Stat fails for the page *slug
-// alone.
-type pageWritesMovesStatFails struct {
-	storage.Store
-	slug *string
-}
-
-// Stat: errPageWritesFailing for *slug, else the store's.
-func (f pageWritesMovesStatFails) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
-	if slug == *f.slug {
-		return storage.PageInfo{}, errPageWritesFailing
-	}
-	return f.Store.Stat(ctx, slug)
-}
-
-// Close: the store's.
-func (f pageWritesMovesStatFails) Close() error { return f.Store.(interface{ Close() error }).Close() }

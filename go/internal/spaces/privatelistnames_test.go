@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
@@ -18,18 +17,6 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared/sharedtest"
 )
-
-// embedListRE: the list= of a page's first embed, as the test reads it back.
-var embedListRE = regexp.MustCompile(`\[\[tasks: list=([^\]\s]+)`)
-
-// shownList: the list the embed list=<ref> on page shows alice, "" for none.
-func shownList(wk *spacesTestWiki, ref, page string) string {
-	l, ok := wk.ListOnPage(ref, page, wk.TaskLists(access.AsUser("alice")))
-	if !ok {
-		return ""
-	}
-	return l.Owner.String() + ":" + l.Name
-}
 
 // listNamesWiki: a wiki with git, alice and bob, the pages committed.
 func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {

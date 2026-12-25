@@ -2,10 +2,7 @@ package content
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"path"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -52,70 +49,3 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 	subject, _, _ := strings.Cut(c.Message, "\n")
 	return subject + "\n\n" + strings.Join(storeHeadFiles(t, cn, v), "\n") + "\n"
 }
-
-// x5Unversioned: what the wiki holds that its newest version doesn't
-// (git: status --porcelain), one a line; "" where nothing is.
-func x5Unversioned(t testing.TB, cn *Content) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		r := r5Git(t, cn, "status", "--porcelain")
-		if r.Code != 0 {
-			t.Fatalf("git status: %s", r.Stderr)
-		}
-		return strings.TrimSpace(r.Stdout)
-	}
-	got, err := cn.r5History().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, u := range got {
-		out = append(out, fmt.Sprintf("%c %s", u.How, u.Rel))
-	}
-	return strings.Join(out, "\n")
-}
-
-// errX5Failing: what x5Failing fails with.
-var errX5Failing = errors.New("the store can't look at it (x5)")
-
-// x5Failing: a store whose Stat and Read of the page *slug fail (a look
-// that can't be told, never "not there"; its Stat alone where *slug is
-// x5LookOnly before the page's name), and whose listings of pages
-// (Names) skip the page *skip as one they couldn't read
-// (storage.Skipped), while each is set.
-type x5Failing struct {
-	storage.Store
-	slug, skip *string
-}
-
-// x5LookOnly: before the name in x5Failing's *slug, its Stat fails but
-// its Read is the store's: a guard's look fails, a read after it would
-// not hide a look taken as "there".
-const x5LookOnly = "look only:"
-
-// Stat: errX5Failing for *slug, else the store's.
-func (f x5Failing) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
-	if *f.slug != "" && path.Clean(slug) == strings.TrimPrefix(*f.slug, x5LookOnly) {
-		return storage.PageInfo{}, errX5Failing
-	}
-	return f.Store.Stat(ctx, slug)
-}
-
-// Read: errX5Failing for *slug, else the store's.
-func (f x5Failing) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
-	if *f.slug != "" && path.Clean(slug) == *f.slug {
-		return "", storage.Stamp{}, errX5Failing
-	}
-	return f.Store.Read(ctx, slug)
-}
-
-// Names: the store's, then *skip told skipped where it is set.
-func (f x5Failing) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
-	if err := f.Store.Names(ctx, in, see); err != nil || *f.skip == "" {
-		return err
-	}
-	return &storage.Skipped{Entries: []string{*f.skip + ".md: can't be read (x5)"}, Pages: []string{*f.skip}}
-}
-
-// Close: the store's.
-func (f x5Failing) Close() error { return f.Store.(io.Closer).Close() }

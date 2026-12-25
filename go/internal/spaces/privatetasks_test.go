@@ -7,8 +7,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -31,19 +29,6 @@ func TestAPrivateSpaceMadeIsAnOwnerAtOnce(t *testing.T) {
 	if slices.Contains(wk.TaskFiles.Owners(under), journalOwner) {
 		t.Error("the journal is there under the settings from before")
 	}
-}
-
-// journalList: alice's private space journal with the list name of its
-// own (written past Zonewiki: no door makes one yet), a task in it.
-func journalList(t *testing.T, wk *spacesTestWiki, name string) {
-	t.Helper()
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: journalOwner}}}
-	if _, err := storetest.PendingListsLanded(wk.TaskFiles, journalOwner, reg); err != nil {
-		t.Fatal(err)
-	}
-	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
 }
 
 // unreadable: path made unreadable for the test (back at its end); skips

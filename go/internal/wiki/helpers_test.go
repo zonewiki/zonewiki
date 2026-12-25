@@ -9,21 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
-	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/tasksyntax"
 )
 
 func withUsers(t *testing.T, wk *Wiki, names ...string) {
@@ -123,74 +117,9 @@ func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 	return &cur
 }
 
-// openByID: the open tasks user sees, by id.
-func openByID(wk *Wiki, user string) map[string]*access.Task {
-	out := map[string]*access.Task{}
-	for _, t := range wk.Access.TaskFiles.Open(access.AsUser(user)) {
-		out[t.ID] = t
-	}
-	return out
-}
-
-// mustList makes a list, unpinned (as an assistant's create_task_list does).
-func mustList(ph shared.PagesHeld, t *testing.T, wk *Wiki, user, name string, private bool) string {
-	t.Helper()
-	ref, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ref
-}
-
 func refusedWith(err error, kind Refusal) bool {
 	rf, ok := refusal.RefusalOf(err)
 	return ok && rf.Kind == kind
-}
-
-// ownList: user's private list "own", made when it isn't there.
-func ownList(ph shared.PagesHeld, t *testing.T, wk *Wiki, user string) string {
-	t.Helper()
-	if _, ok := wk.Tasks.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "own", true, false, "", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return "private/own"
-}
-
-// teamList: the shared list "team", made when it isn't there.
-func teamList(ph shared.PagesHeld, t *testing.T, wk *Wiki, user string) string {
-	t.Helper()
-	if _, ok := tasksyntax.ResolveList("team", wk.Tasks.TaskLists(access.AsUser(user))); !ok {
-		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "team", false, false, "", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return "team"
-}
-
-// newTestTask creates a task as user through the API's path; private asks
-// for it to be theirs alone: in their private list "own". With users a
-// shared task is always in a list: one that isn't private and names none
-// (more: "list") is in the shared list "team"; pass "list", "" for the
-// user's Inbox. Without users it is in no list.
-func newTestTask(ph shared.PagesHeld, t *testing.T, wk *Wiki, user, title string, private bool, more ...string) *access.Task {
-	t.Helper()
-	data := jsonobj.Obj{}
-	data.Set("title", title)
-	if private {
-		data.Set("list", ownList(ph, t, wk, user))
-	} else if !wk.Tasks.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
-		data.Set("list", teamList(ph, t, wk, user))
-	}
-	for i := 0; i+1 < len(more); i += 2 {
-		data.Set(more[i], more[i+1])
-	}
-	task, err := wk.Tasks.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return task
 }
 
 // newIn: testWiki's wiki of the folder dir (wikitest's newIn).

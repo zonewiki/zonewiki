@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/people"
-	"zonewiki/internal/settingsfile"
 )
 
 // The helpers of the test files that moved to go/internal/content
@@ -24,13 +23,6 @@ func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-// commitPage changes a page and commits it, by Zonewiki's Land.
-func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
-	t.Helper()
-	commitText(t, wk, user, rel, "# P\n\n"+msg+"\n", msg)
-	return filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 }
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -52,12 +44,4 @@ func membersWiki(t *testing.T) *Wiki {
 func freshUsage(t *testing.T, wk *Wiki) {
 	wk.Store.ForgetUsage()
 	t.Cleanup(wk.Store.ForgetUsage)
-}
-func zoneSettings(t *testing.T, text string) (*Settings, error) {
-	t.Helper()
-	f, err := settingsfile.Parse("config", text, people.SettingsKeys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return people.LoadSettings(f)
 }

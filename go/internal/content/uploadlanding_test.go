@@ -3,14 +3,10 @@ package content
 import (
 	"bytes"
 	"errors"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
-	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
@@ -49,35 +45,6 @@ func uploadLandingLocked(t *testing.T, cn *Content, dir string, mode os.FileMode
 			t.Skip("the folder can still be written (root without the cap drop)")
 		}
 	}
-}
-
-// uploadLandingNoSeek: a body whose size can't be told (a Seek to its
-// end fails; one to its start doesn't).
-type uploadLandingNoSeek struct{ *strings.Reader }
-
-func (r uploadLandingNoSeek) Seek(off int64, whence int) (int64, error) {
-	if whence == io.SeekEnd {
-		return 0, errors.New("no seek")
-	}
-	return r.Reader.Seek(off, whence)
-}
-
-// uploadLandingFS: an import's source whose file named at, once opened,
-// first calls then (a page or a file made meanwhile), or fails to open.
-type uploadLandingFS struct {
-	fstest.MapFS
-	at   string
-	then func()
-}
-
-func (f uploadLandingFS) Open(name string) (fs.File, error) {
-	if name == f.at {
-		if f.then == nil {
-			return nil, errors.New("can't be read")
-		}
-		f.then()
-	}
-	return f.MapFS.Open(name)
 }
 
 // uploadLandingUndoable: a page and an upload of alice's, made, then

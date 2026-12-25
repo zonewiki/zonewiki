@@ -12,18 +12,6 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// writeTasks writes owner's open tasks as a file edited by hand has them.
-func writeTasks(t *testing.T, wk *Wiki, owner access.Owner, tasks ...*access.Task) {
-	t.Helper()
-	if err := taskfiles.Write(wk.Access.TaskFiles.OpenPath(owner), tasks, false); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func oldTask(id, title string, tags ...string) *access.Task {
-	return &access.Task{ID: id, Title: title, Tags: tags, CreatedAt: "2026-01-01T10:00:00"}
-}
-
 // A made space's lists are named in a commit message only to who sees that
 // space's tasks, whatever the groups are called: the space dev keeps its
 // lists when the group dev is renamed. A space with no file is no one's,
