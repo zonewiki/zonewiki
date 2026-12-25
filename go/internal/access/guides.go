@@ -226,7 +226,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	reading.slugs = map[string]bool{}
 	for file := range steps {
 		rel, _ := pagefiles.RelInside(wiki, file)
-		reading.slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+		reading.slugs[slugOfRel(rel)] = true
 	}
 	return reading
 }
@@ -508,6 +508,12 @@ func Deref(text *string) string {
 // the main space and writes there may pull in any page the guide may (all
 // of the main space's folder), and a write of no file the guide reads
 // (one of its own at the top, or a page it pulls in) adds nothing.
+// While what the guide pulls in can't all be read, now or after the write,
+// a write of any page it might pull in (mayBeGuides) is refused as unread.
+// One that mends the unread page itself is asked by what it then pulls in:
+// what the page pulled in before can't be told, so a line for a page user
+// doesn't see is refused as if new, by its name: without it the write
+// passes, and who writes in the main space may write it with it.
 func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if len(over) == 0 {
 		return nil
@@ -515,30 +521,52 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if ac.writesMain(user) {
 		return nil
 	}
-	wiki, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
-	root := guideRootOf(wiki)
-	read := false
-	for file := range over {
-		rel, ok := pagefiles.RelInside(wiki, file)
-		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-		top := filepath.Dir(file) == root && GuideAtTop(filepath.Base(file))
-		read = read || ok && (top || before[slug])
-	}
-	if !read {
+	before := ac.wikiGuideReading(nil)
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(over)), func(file string) bool { return ac.mayBeGuides(before, file) }) {
 		return nil
 	}
-	reading := ac.wikiGuideReading(over)
-	if reading.unreadAny() {
+	after := ac.wikiGuideReading(over)
+	if after.unreadAny() {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
 	}
-	after := reading.slugs
-	for _, slug := range slices.Sorted(maps.Keys(after)) {
-		if p := ac.placeApart(slug); !before[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
+	if before.unreadAny() {
+		before = ac.wikiGuideReading(nil) // readable again meanwhile, or over's own to mend
+	}
+	for _, slug := range after.nearestFirst(ac.WikiRoot()) {
+		if p := ac.placeApart(slug); !before.slugs[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
 			return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, slug)
 		}
 	}
 	return nil
 }
+
+// mayBeGuides: the wiki's guide as r read it reads file (absolute,
+// resolved), one of its own at the top or a page it pulls in; or may, where
+// r may have missed what it pulls in: any page it could (guidePullable).
+func (ac *Access) mayBeGuides(r GuideReading, file string) bool {
+	if filepath.Dir(file) == guideRootOf(ac.WikiRoot()) && GuideAtTop(filepath.Base(file)) {
+		return true
+	}
+	rel, ok := pagefiles.RelInside(ac.WikiRoot(), file)
+	return ok && (r.slugs[slugOfRel(rel)] || r.unreadAny() && guidePullable(filepath.ToSlash(rel)))
+}
+
+// nearestFirst: the pages the wiki's guide pulls in (slugs), those fewest
+// steps from it first: the first one a write adds is named in a line its
+// writer wrote or reads, one further on maybe only in a page they don't see.
+func (r GuideReading) nearestFirst(wiki string) []string {
+	files := slices.SortedFunc(maps.Keys(r.steps), func(a, b string) int {
+		return cmp.Or(cmp.Compare(r.steps[a], r.steps[b]), cmp.Compare(a, b))
+	})
+	for i, file := range files {
+		rel, _ := pagefiles.RelInside(wiki, file)
+		files[i] = slugOfRel(rel)
+	}
+	return files
+}
+
+// slugOfRel: the page whose file is rel (from the wiki), as slugs has it.
+func slugOfRel(rel string) string { return strings.TrimSuffix(filepath.ToSlash(rel), ".md") }
 
 // writesMain: user is in the main space and writes there, so may have
 // the wiki's guide pull in any page it may (GuidePullsRefused).
