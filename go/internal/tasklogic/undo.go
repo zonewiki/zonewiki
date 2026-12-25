@@ -90,7 +90,8 @@ func sameValue(a, b json.RawMessage) bool {
 }
 
 // undoOf: what a write that made before into after changed of it, nil for
-// nothing. Not the list of a private task it shared: a shared task stays shared.
+// nothing. Not the list of a private task it shared, nor that its history says
+// so: a shared task stays shared.
 func undoOf(before, after *taskmodel.Task) *Undo {
 	was, is := asTold(before), asTold(after)
 	u := &Undo{Fields: map[string]UndoField{}}
@@ -104,8 +105,10 @@ func undoOf(before, after *taskmodel.Task) *Undo {
 			note(k)
 		}
 	}
+	gone := lacking(after.History, before.History)
 	if before.Owner.Personal() && !after.Owner.Personal() {
 		delete(u.Fields, "list")
+		gone = slices.DeleteFunc(gone, func(e taskmodel.HistoryEntry) bool { return e.Event == "shared" })
 	}
 	// A recurrence's day and lead are its dates': the three go together.
 	dated := slices.ContainsFunc([]string{"due_date", "start_date", "recurrence"}, func(k string) bool { _, ok := u.Fields[k]; return ok })
@@ -113,7 +116,7 @@ func undoOf(before, after *taskmodel.Task) *Undo {
 		note("due_date", "start_date", "recurrence")
 	}
 	u.AddTags, u.RemoveTags = lacking(before.Tags, after.Tags), lacking(after.Tags, before.Tags)
-	u.Gone = historyJSON(lacking(after.History, before.History))
+	u.Gone = historyJSON(gone)
 	u.Back = historyJSON(lacking(before.History, after.History))
 	if len(u.Fields)+len(u.AddTags)+len(u.RemoveTags)+len(u.Gone)+len(u.Back) == 0 {
 		return nil
@@ -143,6 +146,23 @@ func historyJSON(entries []taskmodel.HistoryEntry) json.RawMessage {
 	return asTold(&taskmodel.Task{History: entries})["history"]
 }
 
+// answered: u is as a write's answer has it (undoOf): something changed, each
+// field one Undo knows with both its values, the history's entries lists. A
+// value left out is not one that was none: that is null.
+func (u Undo) answered() bool {
+	for k, f := range u.Fields {
+		if !slices.Contains(undoKeys, k) || f.Back == nil || f.Left == nil {
+			return false
+		}
+	}
+	for _, entries := range []json.RawMessage{u.Gone, u.Back} {
+		if _, list := jsonobj.As[[]json.RawMessage](entries); entries != nil && !list {
+			return false
+		}
+	}
+	return len(u.Fields)+len(u.AddTags)+len(u.RemoveTags)+len(u.Gone)+len(u.Back) > 0
+}
+
 // TakenBack: the write data of the task t, where it is an undo (undo: what
 // another write's answer said it changed), as the plain write that puts back
 // each field that still is as that write left it; so what a write asks and
@@ -154,7 +174,7 @@ func TakenBack(t *taskmodel.Task, data jsonobj.Obj) (write jsonobj.Obj, kept []s
 		return data, nil, nil
 	}
 	u, ok := jsonobj.As[Undo](data["undo"])
-	if !ok {
+	if !ok || !u.answered() {
 		return nil, nil, refusal.Refuse(msgTaskUndoNotObject)
 	}
 	write = maps.Clone(data)
@@ -176,7 +196,9 @@ func TakenBack(t *taskmodel.Task, data jsonobj.Obj) (write jsonobj.Obj, kept []s
 	if !undoTags(write, t.Tags, u) {
 		kept = append(kept, "tags")
 	}
-	if u.Gone != nil || u.Back != nil {
+	// A second description in a row is no new entry (logDescribed), so none may
+	// be gone or back; its undo is none either.
+	if u.Gone != nil || u.Back != nil || write.Has("description") {
 		write.Set("history", json.RawMessage(undoHistory(t.History, u, kept)))
 	}
 	return write, kept, nil
@@ -248,11 +270,12 @@ func undoTags(write jsonobj.Obj, tags []string, u Undo) bool {
 }
 
 // undoHistory: the history had without the entries the undone write added,
-// with those it replaced, but for the entries of the fields kept.
+// with those it replaced (not one that is there: the undo was sent before),
+// but for the entries of the fields kept.
 func undoHistory(had []taskmodel.HistoryEntry, u Undo, kept []string) json.RawMessage {
 	stays := func(e taskmodel.HistoryEntry) bool { return slices.Contains(kept, eventField[e.Event]) }
 	out := lacking(had, slices.DeleteFunc(CleanHistory(u.Gone), stays))
-	for _, e := range slices.DeleteFunc(CleanHistory(u.Back), stays) {
+	for _, e := range lacking(slices.DeleteFunc(CleanHistory(u.Back), stays), out) {
 		out = InsertByTime(out, e)
 	}
 	if len(out) == 0 {

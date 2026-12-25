@@ -57,6 +57,18 @@ func TestTakenBack(t *testing.T) {
 			task{Description: "b", History: []taskmodel.HistoryEntry{said("2099-01-01T10:05")}},
 			task{Description: "b", History: []taskmodel.HistoryEntry{said("2099-01-01T10:05"), due}},
 			`{"description":"a","history":[{"at":"2099-01-01T10:00","event":"due","by":"alice","from":null,"to":"2099-02-02"},{"at":"2099-01-01T10:00","event":"described","by":"alice"}]}`, nil},
+		"an entry it replaced, sent twice": {task{Description: "a", History: []taskmodel.HistoryEntry{said("2099-01-01T10:00")}},
+			task{Description: "b", History: []taskmodel.HistoryEntry{said("2099-01-01T10:05")}},
+			task{Description: "a", History: []taskmodel.HistoryEntry{said("2099-01-01T10:00")}},
+			`{"history":[{"at":"2099-01-01T10:00","event":"described","by":"alice"}]}`, nil},
+		"a second description in one minute": {task{Description: "a", History: []taskmodel.HistoryEntry{said("2099-01-01T10:00")}},
+			task{Description: "b", History: []taskmodel.HistoryEntry{said("2099-01-01T10:00")}},
+			task{Description: "b", History: []taskmodel.HistoryEntry{said("2099-01-01T10:00"), due}},
+			`{"description":"a","history":[{"at":"2099-01-01T10:00","event":"described","by":"alice"},{"at":"2099-01-01T10:00","event":"due","by":"alice","from":null,"to":"2099-02-02"}]}`, nil},
+		"shared, which its history says still": {task{Title: "A", List: "mine", Owner: alice},
+			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
+			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
+			`{"history":[{"at":"2099-01-01T10:00","event":"shared","by":"alice"}],"title":"A"}`, nil},
 		"how it repeats, on a date moved since": {task{DueDate: day, Recurrence: weekly}, task{DueDate: day}, task{DueDate: "2099-02-01"},
 			`{"rec_from":"due","rec_interval":1,"rec_type":"weekly"}`, nil},
 		"how it repeats, changed since": {task{DueDate: day}, task{DueDate: day, Recurrence: weekly}, task{DueDate: day, Recurrence: daily}, `{}`, []string{"recurrence"}},
@@ -70,8 +82,11 @@ func TestTakenBack(t *testing.T) {
 			t.Errorf("%s: %s, kept %q; want %s, kept %q", name, got, kept, c.want, c.kept)
 		}
 	}
-	if _, _, err := TakenBack(&task{}, jsonobj.Obj{"undo": json.RawMessage(`[]`)}); err == nil {
-		t.Error("an undo that is no object was taken")
+	for _, undo := range []string{`[]`, `{}`, `{"other": 1}`, `{"fields": {"other": {"back": "a", "left": "b"}}}`, `{"fields": {"title": null}}`,
+		`{"fields": {"description": {"left": "words"}}}`, `{"fields": {"description": {"back": "words"}}}`, `{"gone": "x"}`, `{"add_tags": ["a"], "back": {}}`} {
+		if write, _, err := TakenBack(&task{Description: "words"}, jsonobj.Obj{"undo": json.RawMessage(undo)}); err == nil {
+			t.Errorf("%s, which no write answers, was taken: %v", undo, write)
+		}
 	}
 	Undos(nil).Note(&task{}, &task{}, nil) // nobody asks
 }

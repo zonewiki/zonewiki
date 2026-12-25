@@ -96,3 +96,21 @@ def test_an_undo_offers_no_second_one(page, wiki):
     expect(page.get_by_text("Saved to list “yard”")).to_be_visible()
     assert page.locator(".task-undo-btn").count() == 0
     assert fields(page, "Saw", "list") == ["yard"]
+
+
+def test_an_undo_that_leaves_a_field_offers_no_second_one(page, wiki):
+    """Nor where the task is out of the view by then: the notice says what stayed."""
+    for name in ("shed", "yard"):
+        assert page.request.post("/api/tasks/lists", data={"name": name}).ok
+    task = page.request.post("/api/tasks", data={"title": "Saw", "list": "shed"}).json()
+    page.goto("/tasks?list=shed&view=open&group=none")
+    card(page, "Saw").locator(".task-title").click()
+    page.keyboard.press("1")
+    expect(page.locator(".task-undo-btn")).to_be_visible()
+    elsewhere(page, task, list="yard", start_date="2099-05-05")
+    undo(page)
+    expect(page.get_by_text("Not undone, as changed since: start date")).to_be_visible()
+    assert page.locator(".task-undo-btn").count() == 0
+    page.keyboard.press("Control+z")
+    page.wait_for_load_state("networkidle")
+    assert fields(page, "Saw", "list", "start_date") == ["yard", "2099-05-05"]

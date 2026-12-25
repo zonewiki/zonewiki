@@ -528,7 +528,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
       if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
       else st.tasks.splice(idx, 1);
       // (An undo has no undo of its own, and a status its action's.)
-      if (msg && !updated.kept && ('undo' in data || 'takes_back' in data)) showNotice(msg);
+      if (msg && ('undo' in data || 'takes_back' in data)) showNotice(msg);
       else if (msg && !['completed', 'wont_do', 'skip'].some(k => k in data)) offerUndoLeave(msg, updated);
     }
     if (updated.kept) showNotice(notUndone(updated.kept));
