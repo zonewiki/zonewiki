@@ -1,0 +1,48 @@
+package tasks
+
+import (
+	"errors"
+	"os"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// ListUnread says that a space's lists can't be read only to who sees them:
+// a connection that only reads too, not one the private lists aren't given
+// to, no one outside, and once the space is ended its members neither.
+func TestListUnreadIsSaidOnlyToWhoSeesTheLists(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "journal", true)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []taskmodel.Owner{taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("alice")} {
+		if err := os.WriteFile(cn.TaskFiles.ListsPath(o), []byte("{nonsense"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alice := access.AsUser("alice")
+	expect := func(who access.Asker, ref string, said bool) {
+		t.Helper()
+		if err := cn.ListUnread(who, ref); errors.Is(err, taskfiles.ErrCorrupt) != said || !said && err != nil {
+			t.Errorf("%+v, %s: %v", who, ref, err)
+		}
+	}
+	expect(alice, "dev/devwork", true)
+	expect(alice, "private/journal", true)
+	expect(access.Asker{Name: "alice", ReadOnly: true}, "dev/devwork", true)
+	expect(access.Asker{Name: "alice", NoPrivate: true}, "private/journal", false)
+	expect(alice, "nosuch", false)
+	for _, who := range []string{"bob", store.Visitor} {
+		expect(access.AsUser(who), "dev/devwork", false)
+		expect(access.AsUser(who), "private/alice/journal", false)
+	}
+	writeSpace(t, cn, "dev", "members = alice:owns\nended = yes\n")
+	expect(alice, "dev/devwork", false)
+}
