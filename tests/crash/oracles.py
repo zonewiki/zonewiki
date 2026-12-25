@@ -864,6 +864,8 @@ class _Ask:
                 self.accepted[space] = limits.ON_LOST
             elif limits.persons_on_save(reason, space, ledger, k, before.head, lacked, line, tells, texts_hold):
                 self.accepted[space] = limits.ON_SAVE
+            elif limits.given_up_beside(reason, ledger, k, line, texts_hold):
+                self.accepted[space] = limits.GIVEN_UP
             if space in self.accepted:
                 v.met[self.accepted[space]] += 1
             else:

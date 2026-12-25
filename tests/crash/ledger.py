@@ -275,6 +275,7 @@ class Brought:
     open: dict[str, list[str] | None] = field(default_factory=dict)         # each space: its files without a commit; None where git couldn't say
     held: dict[str, set[str]] = field(default_factory=dict)                 # each space: the tokens that surely lay there
     passed: dict[str, list[str]] = field(default_factory=dict)              # as Verdict.passed, of the start judged on this very base
+    given_up: set[str] = field(default_factory=set)                         # the commits a start of an earlier epoch named as given up (given_up_in)
     names: dict[str, set[str]] | None = field(default_factory=dict)         # each space: the pages that may have lain there; None: not told
     uploads: dict[str, set[str]] | None = field(default_factory=dict)       # and the uploads and tasks' files
     lain: dict[str, dict[str, str]] | None = field(default_factory=dict)    # and those of these that did, or of which nothing says they didn't: why
@@ -283,7 +284,7 @@ class Brought:
     def said(self) -> dict:
         """For a file."""
         return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
-                "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed,
+                "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed, "given_up": sorted(self.given_up),
                 **{key: {space: names if key == "lain" else sorted(names) for space, names in its.items()} for key in NAMED if (its := getattr(self, key)) is not None}}
 
     @staticmethod
@@ -292,14 +293,21 @@ class Brought:
             return {space: dict(names) if key == "lain" else set(names) for space, names in said.get(key, {}).items()} if key in said or not said else None
 
         return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
-                       {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}),
+                       {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}), set(said.get("given_up", [])),
                        **{key: named(key) for key in NAMED})
+
+
+def given_up_in(log: str) -> set[str]:
+    """The commits the starts in a server's log name as given up."""
+    said = re.findall(r"a power cut broke the history in [^\n]*?; commits given up: [a-z ]*\d+: ([0-9a-f ]+)", log)
+    return {sha for its in said for sha in its.split()}
 
 
 class Ledger:
     def __init__(self, base: dict[Thing, list[str]], marks: list[dict], log: Log, brought: Brought | None = Brought()):
         """brought: None where it isn't known."""
         self.base, self.marks, self.log, self.brought = base, marks, log, brought
+        self.gave_up: set[str] = set()      # what the run's own starts say (given_up_in)
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
         # The pages a mark took to another space, by its number: the move, or
@@ -443,6 +451,12 @@ class Ledger:
         first = self.marks[0] if self.marks and self.brought is not None else {"open": [], "did": []}
         wrote = {name for _, name, _ in first["did"]}
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
+
+    def given_up(self, k: int) -> set[str]:
+        """The commits a start before op k named as given up, in the run or an
+        epoch before it."""
+        started = any(m["name"] == "start" and self.is_answered(i, k) for i, m in enumerate(self.marks))
+        return (self.brought.given_up if self.brought else set()) | (self.gave_up if started else set())
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
                 uploads: dict | None = None, lain: dict | None = None, texts: dict | None = None) -> Brought:

@@ -21,6 +21,7 @@ ON_LOST = "design-persons-on-lost"
 MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
 ON_SAVE = "design-persons-whole-on-save"
+GIVEN_UP = "design-given-up-beside"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
 LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound in go/internal/gitstore/lockwait.go)
@@ -39,6 +40,8 @@ SAID = {
                  "both are given up and named, and the save's texts are committed anew",
     ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last commit, and took their line from the branch's log: "
              "whether theirs is the branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
+    GIVEN_UP: "a whole commit of Zonewiki's that an earlier start gave up, and named, still lies in the repository until git prunes it (two weeks), "
+              "and holds up a way back to the last known place: the history is left to the admin, with what follows as above",
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",
     GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
@@ -49,6 +52,7 @@ _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not 
 _WHOLE = re.compile(r"the commit ([0-9a-f]{40,64}) is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be")
 _BESIDE = re.compile(r"someone else's commit ([0-9a-f]{40,64}) (stands on the last save's or beside it|is newer than the last save"
                      r"|is newer than what is lost, and isn't on the way back|stood on the branch, or beside it, and isn't on the way back)")
+_STOOD = "stood on the branch, or beside it, and isn't on the way back"
 _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
 _NOT_BY_HAND = (b"pull", b"merge", b"reset:")       # the log's words for what a repair doesn't go back past
 NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
@@ -171,6 +175,18 @@ def persons_on_lost(reason: str, standing: set[str], o1_holds: bool) -> bool:
     in other words, or that names any other, is something else's."""
     named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason)
     return o1_holds and named is not None and named[1] in standing
+
+
+def given_up_beside(reason: str, ledger: Ledger, k: int, line: list[tuple[str, int]], o1_holds: bool) -> bool:
+    """The commit the reason names, in the words for one that only lies there, is
+    no person's. A start before the cut, before op k, named it as given up; or
+    the recording has the note's line of the save that made it, and the
+    history with nothing lost (line) hasn't it. No mark of a person's alone
+    doesn't say whose it is: the marks are of this run."""
+    named = _BESIDE.fullmatch(reason)
+    if not o1_holds or not named or named[2] != _STOOD or not _zonewikis(ledger, sha := named[1]):
+        return False
+    return sha in ledger.given_up(k) or _closed(ledger, sha) and sha not in {its for its, _ in line}
 
 
 def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,

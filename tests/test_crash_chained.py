@@ -8,6 +8,7 @@ import random
 import shutil
 import subprocess
 from collections import Counter
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -270,6 +271,16 @@ def test_what_the_judged_start_passed_over_goes_along_where_the_next_does_it_aga
     passed = {"main": ["a", "b", "c"]}
     assert Brought.of(onward(passed=passed)[0]["brought"]).passed == passed
     assert Brought.of(onward(passed=passed, as_left=False)[0]["brought"]).passed == {}
+
+
+def test_the_commits_given_up_go_along(onward, monkeypatch):
+    ledger = made.spaces_ledger()
+    ledger.brought = Brought(given_up={"a"})
+    assert Brought.of(onward(ledger)[0]["brought"]).given_up == {"a"}
+    line = f"a power cut broke the history in /w/main: it went back; commits given up: 1: {'b' * 40}; the files\n"
+    start_alone = epoch.start_alone
+    monkeypatch.setattr(epoch, "start_alone", lambda *a: replace(start_alone(*a), log=line))
+    assert Brought.of(onward(ledger, as_left=False)[0]["brought"]).given_up == {"a", "b" * 40}      # a start of its own came between
 
 
 def test_one_with_something_wrong_is_no_base(onward):
