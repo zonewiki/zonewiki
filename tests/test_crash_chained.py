@@ -15,7 +15,7 @@ from tests import test_crash_asked, test_crash_judged
 from tests import test_crash_spaces as made
 from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
-from tests.crash.ledger import DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, look
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, look
 from tests.crash.oracles import REPAIRED, History
 
 asked = test_crash_asked.asked
@@ -385,6 +385,16 @@ def test_a_hand_edit_of_the_base_written_over_is_asked(how):
     left = ("start", "", 0, 1, [], {"open": [A]})
     assert ask(None, left) == [("mine", None)]                  # git couldn't say, and the start left it uncommitted
     assert ask(None, START) == [("mine", "start")]              # or in a commit
+
+
+def test_a_hand_edit_whose_commit_the_first_start_gave_up_is_asked_once_written_over():
+    """git status calls it committed in the base: its commit's text is what the cut took."""
+    start = ("start", "", 0, 1, [], {"open": [A]})
+    ask = lambda how, *marks: kept(chained_ledger(*marks, SAVE, made={("page", A): (how, "x")}, open={"main": []}))
+    for how in (SAFE, PLACE):
+        assert ask(how, start) == [("mine", None)] and ask(how, START) == []
+        assert ask(how, start, ("commit all", COMMIT, 1, 2, [])) == [("mine", "commit all")]
+    assert ask(VERSION, start) == [] and ask(VERSION, start, ("commit all", COMMIT, 1, 2, [])) == [("mine", "commit all")]
 
 
 def test_a_text_of_the_base_zonewiki_made_is_asked_once_it_is_committed():

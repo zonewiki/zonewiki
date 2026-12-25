@@ -362,6 +362,14 @@ class Ledger:
         return [name for space, names in self.brought.open.items()
                 for name in (names if names is not None else [name for _, name in self.brought.made if space_of(name) == space])]
 
+    def _left_open(self) -> list[str]:
+        """And those the first start left without one: git calls a file
+        committed whose commit's text the cut took, until the start gives that
+        commit up."""
+        first = self.marks[0] if self.marks and self.brought is not None else {"open": [], "did": []}
+        wrote = {name for _, name, _ in first["did"]}
+        return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
+
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict) -> Brought:
         """What the next epoch's base brings along where it is there, left by a
         cut at k. opened, held: as Brought has them."""
@@ -418,7 +426,7 @@ class Ledger:
         out = []
         # page: its text, how, its mark (-1: the base's)
         texts: dict[str, tuple[str | None, str, int]] = {name: (self.value(name, -1), self._made().get(("page", name), ("",))[0], -1)
-                                                         for name in self.open_first()}
+                                                         for name in self._left_open()}
         alone: dict[str, int] = {}                             # page: the mark that committed that text by itself
         later: dict[str, list[tuple[Kept, set[str | None]]]] = {}
         for i, mark in self.begun_by(k):
