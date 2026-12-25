@@ -167,6 +167,17 @@ func TestMendHistoryNamesWhatItDoesntGoForwardTo(t *testing.T) {
 			h.put("logs/HEAD", head+own+" "+h.landings[5].Made+" a <a@example.org> 1790000200 +0000\treset: moving to HEAD~1\n")
 			return []string{own}
 		}, "a reset may"},
+		{"reset from a commit on it, by HEAD's log", func(h *mendHist) []string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			next := h.typed("b")
+			h.git("reset", "-q", "--hard", was)
+			h.logCut(2)
+			h.put("ORIG_HEAD", next+"\n")
+			h.cutBehind(was, at)
+			return []string{own}
+		}, "a reset may"},
 		{"HEAD's log not read", func(h *mendHist) []string {
 			own := h.typedBehind()
 			h.unread(h.path("logs/HEAD"))
@@ -215,6 +226,32 @@ func TestMendHistoryNamesWhatItDoesntGoForwardTo(t *testing.T) {
 			h.git("read-tree", "HEAD")
 			return []string{own}
 		}, "its last line isn't whole"},
+		{"under a whole save on a lost one", func(h *mendHist) []string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.save(7)
+			lost := h.object("HEAD")
+			h.save(8)
+			h.remove(lost)
+			h.cutBehind(was, at)
+			h.git("read-tree", "HEAD")
+			return []string{own}
+		}, "is a save's"},
+		{"a cherry-pick under way", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.put("CHERRY_PICK_HEAD", own+"\n")
+			return []string{own}
+		}, "CHERRY_PICK_HEAD"},
+		{"put elsewhere by checkout -B, its line in HEAD's log alone", func(h *mendHist) []string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.git("checkout", "-q", "-B", h.git("symbolic-ref", "--short", "HEAD"), was)
+			h.logCut(1)
+			h.cutBehind(was, at)
+			return []string{own}
+		}, "a reset may"},
 		{"a git at work", func(h *mendHist) []string {
 			own := h.typedBehind()
 			h.put("index.lock", "")
@@ -264,5 +301,39 @@ func TestMendHistoryAndALogThatEndsElsewhere(t *testing.T) {
 	h.unread(h.log())
 	if state, said := h.mend(); state != HistoryWhole || !strings.Contains(said, "its log can't be read") {
 		t.Errorf("state %d: %s", state, said)
+	}
+}
+
+// Going forward holds git's own lock on the branch: one that has it may be
+// writing a newer commit, which the branch must not lose.
+func TestMendHistoryGoesForwardUnderTheBranchsLock(t *testing.T) {
+	h := mendHistRepo(t, 0, 1).copied(t)
+	own, was, lock := h.typedBehind(), h.git("rev-parse", "HEAD"), h.ref()+".lock"
+	state, done, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(at string) error {
+		if at == "index" {
+			mendIndexWrite(t, lock, nil)
+		}
+		return nil
+	})
+	if state != HistoryWhole || done || h.git("rev-parse", "HEAD") != was || !strings.Contains(said, own) || !strings.Contains(said, ".lock") {
+		t.Errorf("beside a git that writes the branch: state %d, done %v, at %s, want %s: %s", state, done, h.git("rev-parse", "HEAD"), was, said)
+	}
+	if _, err := os.Lstat(h.path("index")); err != nil {
+		t.Errorf("the index isn't back: %v", err)
+	}
+	h.remove(lock) // that git ended
+	if state, said := h.mend(); state != HistoryForward {
+		t.Errorf("the next run: state %d: %s", state, said)
+	}
+	if _, err := os.Lstat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its own lock is left: %v", err)
+	}
+}
+
+// A line of Zonewiki's log names no more than the newest of many.
+func TestMendHistoryNamesTheNewestOfMany(t *testing.T) {
+	ids := strings.Fields(strings.Repeat("a ", namedAtMost) + "b c")
+	if said, all := newest(ids), newest(ids[:namedAtMost]); !strings.HasSuffix(said, " a and 2 more") || strings.Contains(all, "more") || strings.Count(all, "a") != namedAtMost {
+		t.Errorf("%q, and all of fewer %q", said, all)
 	}
 }

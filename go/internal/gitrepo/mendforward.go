@@ -45,7 +45,7 @@ func (m *historyMend) goForward() (moved bool, said string) {
 		return false, ""
 	}
 	end := lines[len(lines)-1]
-	ahead := m.aheadOf(end.to)
+	ahead, all := m.aheadOf(lines)
 	if len(ahead) == 0 {
 		return false, ""
 	}
@@ -59,19 +59,47 @@ func (m *historyMend) goForward() (moved bool, said string) {
 		}
 		m.undone = true
 	}
-	return false, fmt.Sprintf("the log of %s in %s leads to commits that the branch, at %s, hasn't got: %s; it was left as it is (%v); "+
-		"if they weren't taken back by hand, git -C %s merge %s brings them in",
-		m.ref, m.Dir, m.id, strings.Join(ahead, " "), why, quoted(m.Dir), end.to)
+	help := fmt.Sprintf("; if they weren't taken back by hand, git -C %s merge %s brings them in", quoted(m.Dir), end.to)
+	if !all {
+		help = ", and some may stand on what is lost"
+	}
+	return false, fmt.Sprintf("the log of %s in %s leads to commits that the branch, at %s, hasn't got: %s; it was left as it is (%v)%s",
+		m.ref, m.Dir, m.id, newest(ahead), why, help)
 }
 
 // aheadOf: the commits, but for the landings', that the branch would get with
-// the commit id; where git can't tell, id alone.
-func (m *historyMend) aheadOf(id string) []string {
-	ids := []string{id}
-	if listed := m.ask("rev-list", id, "^"+m.id); listed.Code == 0 {
-		ids = strings.Fields(listed.Stdout)
+// the one that lines, of its log, end at, the newest first. Not all: git can't
+// tell, as where that stands on a lost one; then those that the lines since the
+// branch was last at its commit name and that aren't lost themselves.
+func (m *historyMend) aheadOf(lines []logLine) (ids []string, all bool) {
+	listed := m.ask("rev-list", lines[len(lines)-1].to, "^"+m.id)
+	if listed.Code == 0 {
+		return slices.DeleteFunc(strings.Fields(listed.Stdout), m.made), true
 	}
-	return slices.DeleteFunc(ids, m.made)
+	for _, l := range slices.Backward(lines) {
+		if l.to == m.id {
+			break
+		}
+		if !slices.Contains(ids, l.to) {
+			ids = append(ids, l.to)
+		}
+	}
+	if lost, err := m.lost(Result{}, ids...); err == nil { // else each is named
+		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(lost, id) })
+	}
+	return slices.DeleteFunc(ids, m.made), false
+}
+
+// namedAtMost: how many commits a line of Zonewiki's log names where there may
+// be thousands: every amend and rebase leaves some.
+const namedAtMost = 50
+
+// newest: ids, the newest first, for Zonewiki's log.
+func newest(ids []string) string {
+	if more := len(ids) - namedAtMost; more > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(ids[:namedAtMost], " "), more)
+	}
+	return strings.Join(ids, " ")
 }
 
 // mayGoForward: an error unless the branch's file is shown to be from before
@@ -81,10 +109,12 @@ func (m *historyMend) aheadOf(id string) []string {
 // and lies loose, so that its file has the time it was made; the branch's own
 // file is from an earlier second than both; and nothing speaks for a reset
 // since: no save that found the branch elsewhere, no ORIG_HEAD, and no line of
-// HEAD's log. A clock set back between the commit and a reset whose lines are
-// all lost isn't seen.
+// HEAD's log. Nor while a merge or the like is under way: the index holds it.
+// A clock set back between the commit and a reset whose lines are all lost
+// isn't seen.
 func (m *historyMend) mayGoForward(end logLine) error {
-	if err := errors.Join(m.mendable(), m.readBranch()); err != nil {
+	underWay := noneThere(func(name string) string { return m.path(name) }, "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+	if err := errors.Join(m.mendable(), m.readBranch(), underWay); err != nil {
 		return err
 	}
 	at, whole := m.looseCommit(end.to)
@@ -121,9 +151,9 @@ func (m *historyMend) looseCommit(id string) (at time.Time, whole bool) {
 }
 
 // maybeReset: whether ORIG_HEAD, where a reset leaves the commit it took the
-// branch from, is id, or HEAD's log goes on from id by anything but a switch or
-// a commit on it; also where one of them is there and can't be read, or
-// ORIG_HEAD is torn.
+// branch from, is id, or HEAD's log, from where it first names id on, has
+// anything but switches and commits, or goes to where the branch is now; also
+// where one of them is there and can't be read, or ORIG_HEAD is torn.
 func (m *historyMend) maybeReset(id string) bool {
 	b, err := os.ReadFile(m.path("ORIG_HEAD"))
 	if orig := strings.TrimSpace(string(b)); err == nil && (orig == id || !fullIDRe.MatchString(orig)) || err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -133,7 +163,12 @@ func (m *historyMend) maybeReset(id string) bool {
 	if err != nil {
 		return !errors.Is(err, fs.ErrNotExist)
 	}
-	return slices.ContainsFunc(logLines(string(b)), func(l logLine) bool {
-		return strings.HasSuffix(id, l.from) && !l.says([]string{"checkout:", "commit:"})
+	lines := logLines(string(b))
+	first := slices.IndexFunc(lines, func(l logLine) bool { return l.to == id || strings.HasSuffix(id, l.from) })
+	if first >= 0 && lines[first].to == id {
+		first++
+	}
+	return first >= 0 && slices.ContainsFunc(lines[first:], func(l logLine) bool {
+		return l.to == m.id || !l.says([]string{"checkout:", "commit:"})
 	})
 }

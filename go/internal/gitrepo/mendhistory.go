@@ -925,7 +925,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 		more += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")
 	}
 	if len(m.onNone) > 0 {
-		more += "; on no branch, as they lie, though this one may have had them before the cut: " + strings.Join(m.onNone, " ")
+		more += "; on no branch, as they lie, though this one may have had them before the cut: " + newest(m.onNone)
 	}
 	return m.moveBranch(to, went, more, "of the commits given up")
 }
@@ -979,8 +979,8 @@ func (m *historyMend) writeBranch(to string) error {
 	return err
 }
 
-// setBranch: the branch's file set to to, on disk; going forward without a line
-// in its log, which has the commit's own.
+// setBranch: the branch's file set to to, on disk; going forward under git's
+// own lock on it, but without a line in its log, which has the commit's own.
 func (m *historyMend) setBranch(to string) error {
 	if !m.torn && !m.forward {
 		m.syncRefs = true
@@ -988,6 +988,14 @@ func (m *historyMend) setBranch(to string) error {
 			return fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}
 		return nil
+	}
+	if m.forward { // a git may write this one meanwhile
+		lock := m.path(m.ref) + ".lock"
+		held, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = errors.Join(held.Close(), os.Remove(lock)) }() // one left is said and taken away as any git's
 	}
 	was := m.id
 	if err := m.readBranch(); err != nil { // git can't write over a torn one
