@@ -1,11 +1,12 @@
 // Land in the git store (storage.Lander), in the steps of the B6.1 design
 // (docs/spec/rendering.md, How a page write is made): the names checked;
 // each text staged beside its place, holding no lock; under the commit
-// lock each Expect looked at, which removals git tracks asked, each old
-// file set aside (aside.go), the writes placed in order and all of them
-// taken back on a failure, the folders the removals emptied taken away;
-// then the folders synced, git's commit (commit.go), the drafts and the
-// hook, and the aside folder taken away.
+// lock the sync that is due (syncDue) made, which removals git tracks
+// asked, each Expect looked at, each old file set aside (aside.go), the
+// writes placed in order and all of them taken back on a failure, the
+// folders the removals emptied taken away; then the folders synced, git's
+// commit (commit.go), the drafts and the hook, and the aside folder taken
+// away.
 
 package gitstore
 
@@ -49,9 +50,8 @@ type Options struct {
 	// such a landing fails where Sync is.
 	SyncWhole func() error
 	// KeptUnsynced: a commit that took in a text which lay there already (of
-	// a landing that places nothing itself, or that Keeps, or whose files
-	// were changed by hand before git read them) isn't known to be on disk,
-	// so the next Land with writes asks SyncWhole before it places any, and
+	// a landing with Also, or that Keeps, or whose files were changed by
+	// hand before git read them) isn't known to be on disk, so the next Land with writes asks SyncWhole before it places any, and
 	// is refused where that fails: one for all of the repository's landings,
 	// under the commit lock; nil: not remembered.
 	KeptUnsynced *bool
@@ -218,19 +218,19 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	defer lock.Unlock()
 	defer p.drop()
 	if err == nil {
+		err = s.opts.keptSynced(l)
+	}
+	if err == nil {
+		err = p.removalsTracked()
+	}
+	if err == nil { // after what may take long: an edit by hand made meanwhile refuses l
 		err = s.expect(l.Expect)
 	}
 	if err == nil {
 		err = p.overFolders()
 	}
 	if err == nil {
-		err = p.removalsTracked()
-	}
-	if err == nil {
 		err = p.lookBefore()
-	}
-	if err == nil {
-		err = s.opts.keptSynced(l)
 	}
 	if err != nil {
 		return storage.Landed{}, err

@@ -123,7 +123,7 @@ type Landing struct {
 	// writes over that text: Land answers only once the version is on disk
 	// with all before it, and an error says that isn't known: the caller
 	// writes nothing then. For no other landing: it costs the git store a
-	// sync of its whole repository. Without it a landing of Also alone is
+	// sync of its whole repository. Without it a landing with Also is
 	// synced so by the first landing with Writes after it, before they are
 	// placed.
 	Keep bool

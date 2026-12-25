@@ -100,14 +100,14 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 }
 
 // syncDue notes (KeptUnsynced) that l's commit is to be on disk before a
-// write is placed, where it may hold a text that isn't l's own: l places
-// nothing itself, or Keeps one, or what it placed was disturbed (an edit by
-// hand that came before git read the file). Such a text may be old, and the
-// write after l finds it committed. Asked once git is done, so no edit it
-// took in is missed; one after it costs a sync nobody needed. Not for a
-// landing whose own writes lie as it placed them.
+// write is placed, where it may hold a text that isn't l's own: l takes in
+// what lay there (Also), or Keeps one, or what it placed was disturbed (an
+// edit by hand that came before git read the file). Such a text may be old,
+// and the write after l finds it committed. Asked once git is done, so no
+// edit it took in is missed; one after it costs a sync nobody needed. Not
+// for a landing of its own writes alone that lie as it placed them.
 func (o *Options) syncDue(l storage.Landing, disturbed func() bool) {
-	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Writes) == 0 || disturbed != nil && disturbed()) {
+	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Also) > 0 || disturbed != nil && disturbed()) {
 		*o.KeptUnsynced = true
 	}
 }
