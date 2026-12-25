@@ -1428,7 +1428,8 @@ func undoMeetsAnother(u *tasklogic.TaskUndo, cur *access.Task, active, closed []
 // a private place, and never into another space: a move between spaces
 // is asked first (applyList), which an undo can't, so it is made as a
 // move. Between one user's own lists (personal and private spaces') it
-// goes back: they see it alone either way.
+// goes back: they see it alone either way, and its files go back with it
+// where they can (mayCarryTaskFiles).
 func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
 	if u.To == nil {
 		if !tk.MayDeleteTask(user, cur) {
@@ -1465,7 +1466,7 @@ func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 	case tk.undoCrossesSpaces(cur.Owner, to.Owner):
 		return refusal.Refuse(msgUndoTaskOtherSpace, u.Title())
 	}
-	return nil
+	return tk.mayCarryTaskFiles(cur, to.Owner, to.List)
 }
 
 // undoListGone: what putting the task u back into its list, which user sees

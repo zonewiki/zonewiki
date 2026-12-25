@@ -1254,7 +1254,8 @@ func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []acces
 
 // listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
 // to target (nil: none named) as user's DeleteListOp would move them, if not:
-// refused, or asked first where target is in another space
+// refused (their files can't go along: mayCarryListFiles), or asked first
+// where target is in another space
 // (ListTasksQuestion) and yes isn't the digest of that question; and
 // general, the list "general" of l's own place (GeneralFor) they go to
 // when none is named and they are shared (nil otherwise):
@@ -1276,6 +1277,9 @@ func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, targ
 		general = &g
 	}
 	if has && target != nil {
+		if err := tk.mayCarryListFiles(l, tasks, target.Owner, target.Name); err != nil {
+			return nil, err
+		}
 		ask, err := tk.ListTasksQuestion(user, l, *target, tasks)
 		if err == nil {
 			err = tk.LeavesAsked(ask, yes)
@@ -1389,6 +1393,9 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 		return
 	}
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
+		return
+	}
+	if err = tk.mayCarryListFiles(l, slices.Concat(active, closed), to, l.Name); err != nil {
 		return
 	}
 	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)
@@ -1741,6 +1748,9 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 		return
 	}
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
+		return
+	}
+	if err = tk.mayCarryListFiles(l, slices.Concat(active, closed), to, l.Name); err != nil {
 		return
 	}
 	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)

@@ -15,11 +15,12 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/tasksyntax"
 )
 
 // mayCarryTaskFiles: why the files of the task t can't go with it to the
-// list name of owner to (carryTaskFiles), nil when they can or there are
-// none to move: in the folder they go to, something that is no folder
+// list name of owner to ("": the Inbox; carryTaskFiles), nil when they can
+// or there are none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes. Both folders as
 // the store lists them (Entries), and an empty folder at a file's place as
 // the store's Taken finds it: files it can't list all of, there or here,
@@ -37,6 +38,9 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 	}
 	if from == dest {
 		return nil
+	}
+	if name == "" {
+		name = tasksyntax.InboxRef
 	}
 	ctx, files := context.Background(), tk.FileStore()
 	var carried []string
@@ -70,6 +74,26 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, f)
 			}
 			f += "/" + part
+		}
+	}
+	return nil
+}
+
+// mayCarryListFiles: why the files of the list l's tasks (of tasks) can't
+// go with them to the list name of owner to: the first such task's
+// (mayCarryTaskFiles). Asked before the list's question, unlike one task's:
+// who asks it writes there already, and a dialog that says its refusal
+// again without a yes (CheckListPlace) would only put the question again.
+func (tk *Tasks) mayCarryListFiles(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner, name string) error {
+	if to == l.Owner {
+		return nil // within a space nothing moves
+	}
+	for _, t := range tasks {
+		if t.List != l.Name || t.Owner != l.Owner {
+			continue
+		}
+		if err := tk.mayCarryTaskFiles(t, to, name); err != nil {
+			return err
 		}
 	}
 	return nil
