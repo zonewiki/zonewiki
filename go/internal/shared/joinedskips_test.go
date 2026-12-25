@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 )
 
@@ -14,7 +15,7 @@ import (
 func TestListedLogsEveryJoinedSkip(t *testing.T) {
 	sh := &Shared{}
 	err := errors.Join(&storage.Skipped{Entries: []string{"main/a.md: why"}}, fmt.Errorf("dev: %w", &storage.Skipped{Entries: []string{"dev/b.md: why"}}))
-	sharedStderrOf(t, func() {
+	plaintest.StderrOf(t, func() {
 		if got := sh.Listed(err); got != nil {
 			t.Errorf("Listed: %v; want nil", got)
 		}

@@ -134,7 +134,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, asked := wk.SetListPlaceOp(ph, alice, "dev/moving", "", "", "")
-	if _, err := wk.SetListPlaceOp(ph, alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
+	if _, err := wk.SetListPlaceOp(ph, alice, "dev/moving", "", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	into, out := storetest.HeadSHA(t, wk.Store, "main"), storetest.HeadSHA(t, wk.Store, "dev")
@@ -146,7 +146,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 
 	spacesMustList(ph, t, wk, "alice", "beds", false)
 	_, asked = wk.SetListPlaceOp(ph, alice, "beds", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(ph, alice, "beds", "dev", spacesAskDigest(t, asked), ""); err != nil {
+	if _, err := wk.SetListPlaceOp(ph, alice, "beds", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	in := storetest.HeadSHA(t, wk.Store, "dev")

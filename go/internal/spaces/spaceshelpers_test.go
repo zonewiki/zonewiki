@@ -8,8 +8,6 @@ package spaces
 // tests too (the reviewer sees to it).
 
 import (
-	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,9 +22,11 @@ import (
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -201,18 +201,6 @@ func spacesMustList(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, user,
 		t.Fatal(err)
 	}
 	return ref
-}
-
-// spacesAskDigest: the digest of the question err asks (an AskError: a
-// move to another space), as an operation is given its yes; fails where
-// err asks nothing.
-func spacesAskDigest(t *testing.T, err error) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Digest()
 }
 
 func spacesRefusedWith(err error, kind refusal.Refusal) bool {
@@ -392,7 +380,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 // The helpers of other test files of the wiki the moving tests call
 // (spacefile_test.go, contenthelpers_test.go, tasklists_test.go and
 // others), copied the same way, with those they call in turn
-// (spacesWithGroups, spacesDigestOf).
+// (spacesWithGroups, sharedtest.DigestOf).
 
 // spacesWithGroups: users as "name" or "name:group,group", and the groups
 // made of groups (group → what it includes), as the wiki's withGroups.
@@ -454,26 +442,10 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	storetest.GitOn(t, wk.Store, storage.StoreKey(key))
 }
 
-// spacesStderrOf: what f writes on standard error, Zonewiki's log among
-// it. It swaps os.Stderr, the process's: never from a test that runs in
-// parallel.
+// spacesStderrOf: plaintest.StderrOf, never from a test that runs in parallel.
 func spacesStderrOf(t *testing.T, f func()) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	f()
-	os.Stderr = was
-	w.Close()
-	return <-done
+	return plaintest.StderrOf(t, f)
 }
 
 // spacesWritePages: pages "# P" at these slugs.
@@ -532,15 +504,7 @@ func spacesMembersOf(t *testing.T, wk *spacesTestWiki, name string) string {
 // asks of user now (AskError.Digest; "" where it asks none).
 func spacesYesTo(wk *spacesTestWiki, user access.Asker, slug, newSlug string) string {
 	_, _, err := wk.Pages.CheckRename(user, slug, newSlug, "")
-	return spacesDigestOf(err)
-}
-
-func spacesDigestOf(err error) string {
-	var ask *shared.AskError
-	if errors.As(err, &ask) {
-		return ask.Digest()
-	}
-	return ""
+	return sharedtest.DigestOf(err)
 }
 
 // spacesGitIn: what git says to args in the repository of the store key
@@ -552,25 +516,6 @@ func spacesGitIn(t *testing.T, wk *spacesTestWiki, key string, args ...string) s
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
 	return strings.TrimSpace(r.Stdout)
-}
-
-// spacesHeadCommit: the newest commit of the store key's repository: its
-// subject and the files it changed, as paths inside that repository.
-func spacesHeadCommit(t *testing.T, wk *spacesTestWiki, key string) (string, []string) {
-	t.Helper()
-	r := storetest.GitIn(t, wk.Store, key, "show", "--name-only", "--format=%s", "HEAD")
-	if r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	lines := strings.Split(strings.TrimSpace(r.Stdout), "\n")
-	var files []string
-	for _, l := range lines[1:] {
-		if l != "" {
-			files = append(files, l)
-		}
-	}
-	slices.Sort(files)
-	return lines[0], files
 }
 
 // spacesTaskFilesOf: TaskFiles.Files of owners, every folder listed.
