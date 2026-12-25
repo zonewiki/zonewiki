@@ -236,9 +236,11 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
 
 def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str], ledger: Ledger, k: int, i: int, told: Told,
                  line: set[str]) -> bool:
-    """The page name lies as mark i, a save, was answered, without a commit.
+    """The page name lies as mark i, a save, was answered, without a commit; or
+    with a text from before mark i, a change that was to commit it first (noted).
     The note's last line that has the file has it as it lies (lies: its time
-    and size) and is closed by a commit in the history (line: its commits); and
+    and size) and is closed by a commit in the history (line: its commits), one
+    made while mark i ran, which has ended; and
     the page's text there (text_in: its id) is a person's edit of it made while
     the save ran. The cut before op k took that edit's file: with nothing lost
     the page has the edit's text. So it is never met after a kill, which takes
@@ -251,6 +253,9 @@ def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str],
     if closes.get("parent") != told.note[n].get("head") or closes.get("made") not in line:
         return False
     save, text = ledger.marks[i], text_in(closes["made"], file)
+    if save["ended"] is None or _made(ledger, ledger.sent[i], space_of(name), closes["made"]) \
+            or not _made(ledger, min(ledger.answered[i], k), space_of(name), closes["made"]):
+        return False
     was = state(ledger.log, whole(ledger.log, k)).get(name)
     if was is None or blob(was.data) != text:
         return False

@@ -158,11 +158,13 @@ def test_a_whole_wiki_has_no_finding(asked):
 
 def test_a_page_whose_saves_commit_holds_an_edit_is_counted_and_is_no_base_for_the_next_epoch(asked, monkeypatch):
     main, edit, saved = asked.wiki / "main", FILES["main/p.md"], "zqt-1-9.\n"
-    monkeypatch.setattr(limits, "state", lambda log, cut: {"main/p.md": SimpleNamespace(data=edit.encode())})
+    head = oracles.history(main).head
+    monkeypatch.setattr(limits, "state", lambda log, cut: {"main/p.md": SimpleNamespace(data=edit.encode()),
+                                                           **({f"main/.git/objects/{head[:2]}/{head[2:]}": None} if cut.at > 1 else {})})
 
     def lies(wiki):
         (main / "p.md").write_text(saved)
-        st, head = (main / "p.md").stat(), oracles.history(main).head
+        st = (main / "p.md").stat()
         note = {"at": 1, "head": "", "files": {"p.md": [st.st_mtime_ns, st.st_size]}}, {"made": head, "parent": ""}
         (main / ".git" / oracles.NOTE).write_text("".join(json.dumps(line) + "\n" for line in note))
 

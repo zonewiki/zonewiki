@@ -397,6 +397,14 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
     def may_lack(marks) -> bool:
         return left is not None and any(ledger.sent_at(i) > left for i, _ in marks)
 
+    def edit_took(kind: str, path: str, changes) -> bool:
+        """Whether limits.edit_in_save is met for one of the changes."""
+        if not told or killed or kind != "page" or not (folder / path).is_file():
+            return False
+        st = (folder / path).stat()
+        return any(limits.edit_in_save(path, [st.st_mtime_ns, st.st_size], lambda sha, file: _text_in(folder / space, sha, file), ledger, k, i, told, line)
+                   for i in changes)
+
     for path in uncommitted(folder, space):
         name = path.removeprefix(space + "/")
         kind = "upload" if "_assets/" in name else "page"
@@ -413,11 +421,9 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         if by and saved(by[1]) and ledger.is_answered(by[0], k):
             if may_lack([by]):
                 continue
-            if told and not killed and kind == "page" and (folder / path).is_file():
-                st = (folder / path).stat()
-                if limits.edit_in_save(path, [st.st_mtime_ns, st.st_size], lambda sha, file: _text_in(folder / space, sha, file), ledger, k, by[0], told, line):
-                    met[limits.EDIT_IN_SAVE] += 1
-                    continue
+            if edit_took(kind, path, [by[0]]):
+                met[limits.EDIT_IN_SAVE] += 1
+                continue
             out.append(Finding("O6", by[1]["name"], f"{kind} uncommitted", f"{path} lies as {by[1]['name']} was answered, and is in no version"))
         elif before:
             if left is None or began <= left:
@@ -432,6 +438,9 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
             except FileNotFoundError:
                 lies = None
             if lies in notes[name] if lies else notes[name][-1] is None:
+                if edit_took(kind, path, [i for i, m in ledger.begun_by(k) if m["how"] == VERSION]):
+                    met[limits.EDIT_IN_SAVE] += 1
+                    continue
                 out.append(Finding("O6", by[1]["name"] if by else "none", "noted file uncommitted",
                                    f"{path} lies as the saved note named it ({lies}), and is in no version"))
                 continue

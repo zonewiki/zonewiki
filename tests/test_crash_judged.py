@@ -603,14 +603,15 @@ def test_a_save_lost_on_a_persons_commit_made_beside_it_is_counted(judged):
     assert save in said and found == [] and verdict.met[limits.ON_PERSONS] == 1
 
 
-def test_design_edit_in_saves_commit():
+def test_design_edit_in_saves_commit(monkeypatch):
     """The save's file is q.md of main; its commit is SHA, on FROM."""
     opened, closed = {"at": 1, "head": FROM, "files": {"q.md": [7, 3]}}, {"made": SHA, "parent": FROM}
 
     def met(note=(opened, closed), lies=(7, 3), line=(SHA, FROM), held="the edit", edit=(3, 4), did="the edit", name="main/q.md", how=SAFE,
-            k=9, written=None):
+            k=9, written=None, made=3, answered=5):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: (space, sha) == ("main", SHA) and k > made)
         written = {4: ("q.md", held or "")} if written is None else written
-        ledger = judged_ledger((VERSION, 2, 5, [["page", "main/q.md", "saved"]]), (how, *edit, [["page", name, did]]), written=written)
+        ledger = judged_ledger((VERSION, 2, answered, [["page", "main/q.md", "saved"]]), (how, *edit, [["page", name, did]]), written=written)
         text_in = lambda sha, file: ledgers.blob(held) if held is not None and (sha, file) == (SHA, "q.md") else ""
         return limits.edit_in_save("main/q.md", list(lies), text_in, ledger, k, 0, limits.Told(list(note)), set(line))
 
@@ -627,10 +628,12 @@ def test_design_edit_in_saves_commit():
     # Just before the cut the page held the edit, or the cut didn't take it.
     save, edit = ("q.md", "the save"), ("q.md", "the edit")
     assert met(written={3: save, 4: edit}) and met(k=5) and not met(k=4)
+    assert not met(made=1) and not met(made=5) and not met(answered=None) and met(answered=8, k=5) and not met(answered=8, made=5, k=5)     # another change's commit
     assert not met(written={3: edit, 4: save}) and not met(written={4: save}) and not met(written={})
 
 
-def test_a_page_whose_saves_commit_holds_an_edit_is_counted_once_all_is_read(repo):
+def test_a_page_whose_saves_commit_holds_an_edit_is_counted_once_all_is_read(repo, monkeypatch):
+    monkeypatch.setattr(limits, "_made", lambda ledger, k, space, its: k > 1)
     under = repo.save("old")
     sha = repo.save("by hand")
     (repo.repo / "p.md").write_text("by zone")
@@ -647,6 +650,33 @@ def test_a_page_whose_saves_commit_holds_an_edit_is_counted_once_all_is_read(rep
     assert asked() == asked(told=limits.Told()) == asked(told=told, line=[under]) == (["page uncommitted"], 0)
     # The server committed another text than it wrote, and the cut took nothing; a kill never does.
     assert asked(told=told, written={1: edit, 2: save}) == asked(told=told, killed=True) == (["page uncommitted"], 0)
+
+
+def test_a_noted_file_whose_commit_holds_an_edit_is_counted(repo, monkeypatch):
+    """The text that lies came with the base: a save commits it before its own
+    write, which it then refuses; a person's edit in between is what it took."""
+    under, sha = repo.save("old"), repo.save("by hand")
+    (repo.repo / "p.md").write_text("as it came")
+    st = (repo.repo / "p.md").stat()
+    its = [st.st_mtime_ns, st.st_size]
+    told = limits.Told([{"at": 1, "head": under, "files": {"p.md": its}}, {"made": sha, "parent": under}])
+    monkeypatch.setattr(limits, "_made", lambda ledger, k, space, its: k > made)
+    made, edit, save = 2, (SAFE, 1, 2, "by hand"), (VERSION, 1, 3, [])
+
+    def asked(*marks, written={2: ("p.md", "by hand")}, **more):
+        met = Counter()
+        ledger = judged_ledger(*marks, base=("as it came",), written=written)
+        found = oracles.o6(ledger, 9, repo.wiki, "main", {"p.md": [its]}, look(repo.wiki), oracles.history(repo.repo).objects, line={sha, under},
+                           **{"met": met, "told": told, **more})
+        return [f.lost for f in found], met[limits.EDIT_IN_SAVE]
+
+    noted = ["noted file uncommitted"], 0
+    assert asked(edit, save) == ([], 1)
+    assert asked(save) == asked(edit) == asked(edit, (VERSION, 1, None, [])) == asked(edit, (DRAFT, 1, 3, [])) == noted     # no edit, no save that ended
+    assert asked(edit, save, written={}) == asked(edit, save, told=None) == noted                                          # the cut took nothing
+    assert asked(edit, save, killed=True) == ([], 0)            # as before: a noted file isn't asked for after a kill
+    made = 5
+    assert asked(edit, save) == noted                           # another change's commit
 
 
 def refused_beside(name="save", **more):
