@@ -285,7 +285,7 @@ function askForList(on) {
     if (o.value === NEW_LIST || o.dataset.off) continue;
     const why = !on ? '' : app.isPrivateList(o.value)
       ? (who || !discussing() ? 'Only you see it: a task for someone else needs a shared list' : 'Only you see it: a point on a page is for its readers')
-      : user && !app.assignableIn(o.value).has(who) ? `${who} isn’t in the space ${app.spaceTitleOf(o.value)}, whose list it is` : '';
+      : user && !app.assignableIn(o.value).has(who) ? `${TasksCore.notWriterWhy(o.value, who, app.spaceTitleOf(o.value), people)}, whose list it is` : '';
     o.disabled = !!why;
     o.title = why;
   }

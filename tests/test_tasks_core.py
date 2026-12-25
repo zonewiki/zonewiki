@@ -661,6 +661,20 @@ class TestAssignee:
         mine = run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.inMine(t, false, {{me: 'alice', people: {people}}})).map(t => t.id)")
         assert mine == ["a"]
 
+    def test_why_a_list_isnt_for_someone_says_no_more_than_is_known(self):
+        # The members or the readers named: whether bob reads the space or
+        # isn't in it. Only the writers named: that he doesn't write there.
+        def why(ref, people):
+            return run_core(f"TasksCore.notWriterWhy('{ref}', 'bob', 'The garden', {people})")
+        reads, out, either = ("bob only reads the space The garden", "bob isn’t in the space The garden",
+                              "bob doesn’t write in the space The garden")
+        writers = "writers: {dev: {names: ['alice']}, main: {names: ['alice']}}"
+        assert why("dev/x", f"{{members: {{'dev/x': ['alice', 'bob']}}, {writers}}}") == reads
+        assert why("dev/x", f"{{members: {{'dev/x': ['alice']}}, {writers}}}") == out
+        assert why("dev/x", "{members: {'dev/x': ['alice']}}") == out
+        assert why("team", "{writers: {main: {names: ['bob'], readers: true}}}") == reads
+        assert why("team", f"{{members: {{'dev/x': ['alice']}}, {writers}}}") == either
+
     def test_the_filter_reads_the_words(self):
         f = run_core(f"(f => [f.assigneeGroups, f.excludeAssignees, f.tagGroups, f.text])"
                      f"(TasksCore.parseFilter('@Anna @bob|carol -@Dan|eve #work call @', {self.PEOPLE}))")

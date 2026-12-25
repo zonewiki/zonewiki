@@ -1670,6 +1670,39 @@ def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
 
 
 @pytest.mark.task_dialog
+def test_the_dialog_says_of_a_reader_that_he_only_reads_the_space(alice, wiki):
+    """bob made to only read the space garden: the chip of his task, his
+    name typed into Assignee and the List field's choice say that he only
+    reads it, not that he isn't in it. Of the main space, where the page
+    doesn't tell a reader from one not in it, they say that he doesn't
+    write there."""
+    members(wiki, "garden", "members = alice:owns, bob:writes\n")
+    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
+    new(alice, "Sow", list="garden/seeds", assignee="bob")
+    new(alice, "Rake", assignee="bob")
+    new(alice, "Ask", list=None)
+    members(wiki, "garden", "members = alice:owns, bob:reads\n")
+    members(wiki, "main", "members = alice:owns, bob:reads\n")
+    main = "bob doesn’t write in the space Wiki"
+    for title, ref, said in (("Sow", "garden/seeds", "bob only reads the space garden"), ("Rake", "team", main)):
+        alice.goto(f"/tasks?list={ref}&view=open&group=none")
+        modal = open_edit(alice, title)
+        expect(modal.locator(".task-field-assignee .tag-chip")).to_have_attribute(
+            "title", f"{said}, whose list it is: the task counts as no one’s")
+        field = modal.locator("#task-edit-assignee")
+        field.fill("bob")
+        field.press("Enter")
+        assert field.evaluate("el => el.validationMessage").startswith(f"{said}, whose list ")
+        alice.keyboard.press("Escape")
+    alice.goto("/tasks?list=mine&view=open&group=none")
+    modal = open_edit(alice, "Ask")
+    modal.locator("#task-edit-assignee").fill("bob")
+    options = modal.locator("#task-edit-list option")
+    expect(options.filter(has_text="seeds")).to_have_attribute("title", "bob only reads the space garden, whose list it is")
+    expect(options.filter(has_text="team")).to_have_attribute("title", f"{main}, whose list it is")
+
+
+@pytest.mark.task_dialog
 def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypatch):
     """A list moved to a group: the task of someone not in it keeps the name,
     struck through, and counts as no one's (the filter's @none, By person's

@@ -84,7 +84,7 @@ const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
     const list = app.listSelect?.value || '';
     if (!TasksCore.assigneeGone({ assignee: n, list }, people)) return;
     chip.classList.add('tag-chip-former');
-    chip.title = !people.users.size || people.users.has(n) ? `${n} isn’t in the space ${app.spaceTitleOf(list)}, whose list it is: the task counts as no one’s`
+    chip.title = !people.users.size || people.users.has(n) ? `${TasksCore.notWriterWhy(list, n, app.spaceTitleOf(list), people)}, whose list it is: the task counts as no one’s`
       : `${n} can no longer be given tasks`;
   },
 });
@@ -195,8 +195,8 @@ function checkAssignee() {
 }
 function refuseAssignee() {
   const typed = cleanName(assigneeInput.value), list = app.listSelect?.value || '';
-  assigneeInput.setCustomValidity(people.users?.has(typed) && app.listMembers(list)
-    ? `${typed} isn’t in the space ${app.spaceTitleOf(list)}, whose list ${app.listLabel(list)} is`
+  assigneeInput.setCustomValidity(people.users?.has(typed)
+    ? `${TasksCore.notWriterWhy(list, typed, app.spaceTitleOf(list), people)}, whose list ${app.listLabel(list)} is`
     : `“${assigneeInput.value.trim()}” is no user a task can be assigned to`);
   assigneeInput.reportValidity();
 }

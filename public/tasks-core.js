@@ -524,6 +524,17 @@ function writesIn(ref, name, people) {
   const w = people?.writers?.[listParts(ref).space || 'main'];
   return !w || !!w.readers !== w.names.includes(name);
 }
+// Why the tasks of the list ref aren't given to the user name, who doesn't
+// write in its space (called space), as the server's refusal begins
+// (MsgTaskAssigneeReads, MsgTaskAssigneeNotInGroup). A list that is
+// everyone's names no members: unless its space's readers are named, one who
+// reads it isn't told from one not in it, and the words are true of both.
+/** @param {string} ref @param {string} name @param {string} space @param {People} people */
+function notWriterWhy(ref, name, space, people) {
+  const members = people.members?.[ref], w = people.writers?.[listParts(ref).space || 'main'];
+  if (members ? members.includes(name) : w?.readers) return `${name} only reads the space ${space}`;
+  return `${name} ${members ? 'isn’t' : 'doesn’t write'} in the space ${space}`;
+}
 
 // Whether the task's assignee is what a filter word names: a user, `me`
 // (the signed-in user) or `none`. A task whose assignee no longer has it
@@ -1142,7 +1153,7 @@ function commentTooLong(text) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
   rankTags, sanitizeTagInput,
-  parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, notWriterWhy, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, viewNamed, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
