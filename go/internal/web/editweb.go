@@ -406,7 +406,7 @@ func (sv *Server) editorTasksHTML(rq *shared.Req, slug string) template.HTML {
 	if rq.User.Name == store.Visitor {
 		return ""
 	}
-	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
+	return htmlOf(sv.buildTasksEmbed(rq, appView{kind: viewHeadless}, ""))
 }
 
 // postedContent: the editor's text, the browser's CRLF line ends as LF;

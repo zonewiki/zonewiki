@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
-	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -122,7 +121,7 @@ func TestAPagesTasksInItsArticleAndSideColumn(t *testing.T) {
 		t.Errorf("the side column: %q", got)
 	}
 	lists := wk.Tasks.TaskListsFor(rq)
-	general, made, choices := sv.embedNewList(rq, "main/notes/x", "main", tasksyntax.TasksParams{}, false, lists)
+	general, made, choices := sv.embedNewList(rq, appView{kind: viewAll, page: "main/notes/x", home: "main"}, lists)
 	if _, there := lists[general]; general == "" || made || there || choices[general].Ref != general || len(choices) != len(lists)+1 {
 		t.Errorf("a new task's list: %q, made %v, of %v; the lists there: %v", general, made, choices, lists)
 	}

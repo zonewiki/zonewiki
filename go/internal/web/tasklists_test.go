@@ -278,11 +278,11 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 	if len(c.sections) != 1 || c.sections[0].ID != "backlinks" || c.chip == "" {
 		t.Errorf("a list's backlinks: %v", c.sections)
 	}
-	if c := web(wk).listTasksCase(rq, tasksyntax.InboxRef); !c.inbox || c.list != nil || c.place != tasksyntax.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
+	if c := web(wk).listTasksCase(rq, tasksyntax.InboxRef); c.list != nil || c.place != tasksyntax.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
 		t.Errorf("the Inbox: %+v", c)
 	}
 	c = web(wk).listTasksCase(rq, "nosuch")
-	if c.missing != "nosuch" || c.list != nil || c.inbox || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
+	if c.missing != "nosuch" || c.list != nil || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
 		t.Errorf("a list that isn't there: %+v", c)
 	}
 }

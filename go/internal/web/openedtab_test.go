@@ -55,9 +55,9 @@ func TestAListOpensOnItsOpensOn(t *testing.T) {
 		if c.embed != "" {
 			on := tasksyntax.ParseTasksParams("list=team " + c.embed)
 			on.Src = &wiki.EmbedSrc{Index: 0, Raw: "list=team " + c.embed}
-			params = listEmbedParams(l, on)
+			params = onPage(l.Params, on)
 		}
-		if got := openedTabView(t, sv.buildTasksEmbed(bob, params, 0, false, "", "", "")); got != c.want {
+		if got := openedTabView(t, appViewDrawn(sv, bob, params)); got != c.want {
 			t.Errorf("view=%q, embed %q: opens on %q, want %q", c.view, c.embed, got, c.want)
 		}
 	}
@@ -75,21 +75,21 @@ func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	alice := access.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Open", "Now=by:today", "Later=by:+7")
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|" {
+	if got := openedTabView(t, appViewDrawn(sv, &shared.Req{User: alice}, wk.Tasks.MineParams(alice))); got != "|" {
 		t.Errorf("My tasks with no Opens on: %q", got)
 	}
 	if err := wk.Tasks.SetMineParams(alice, wk.Tasks.MineParams(alice).Src.Raw, map[string]string{"view": "Later"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|Later" {
+	if got := openedTabView(t, appViewDrawn(sv, &shared.Req{User: alice}, wk.Tasks.MineParams(alice))); got != "|Later" {
 		t.Errorf("My tasks opening on Later: %q", got)
 	}
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Open", "Now=by:today")
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|" {
+	if got := openedTabView(t, appViewDrawn(sv, &shared.Req{User: alice}, wk.Tasks.MineParams(alice))); got != "|" {
 		t.Errorf("My tasks whose Opens on is gone: %q", got)
 	}
 	for name, p := range map[string]wiki.TasksParams{"the Inbox": sv.wk.Tasks.InboxParams(alice), "All tasks": sv.wk.Tasks.AllParams(alice)} {
-		if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, p, 0, false, "", "", "")); got != "|" {
+		if got := openedTabView(t, appViewDrawn(sv, &shared.Req{User: alice}, p)); got != "|" {
 			t.Errorf("%s opens on %q", name, got)
 		}
 	}
@@ -102,27 +102,23 @@ func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
 func TestOpenedTabLogsOnlyWhereTheSetIsShown(t *testing.T) {
 	_, sv := listTabsViewSetup(t)
 	alice := &shared.Req{User: access.AsUser("alice")}
-	team, _ := tasksyntax.ResolveList("team", sv.wk.Tasks.TaskListsFor(alice))
-	none := wiki.ListInfo{}
 	for _, c := range []struct {
-		name       string
-		rq         *shared.Req
-		params     string
-		page       string
-		list       wiki.ListInfo
-		shown, own bool
-		want       string
+		name   string
+		rq     *shared.Req
+		params string
+		page   string
+		want   string
 	}{
-		{"a list's page", alice, "list=team", "", team, true, false, "/tasks list=team"},
-		{"a list on a page", alice, "list=team", "notes", team, true, false, "notes"},
-		{"My tasks", alice, "mine=1", "", none, false, true, "/tasks list="},
-		{"My tasks on a page", alice, "mine=1", "notes", none, false, true, ""},
-		{"the Inbox on a page", alice, "list=inbox", "notes", none, false, true, ""},
-		{"a list not seen", alice, "list=elsewhere", "notes", none, false, false, ""},
-		{"All tasks", alice, "", "", none, false, false, "/tasks list="},
-		{"All tasks to a visitor", &shared.Req{User: asker.Asker{Name: store.Visitor}}, "", "notes", none, false, false, ""},
+		{"a list's page", alice, "list=team", "", "/tasks list=team"},
+		{"a list on a page", alice, "list=team", "notes", "notes"},
+		{"My tasks", alice, "list=mine", "", "/tasks list=mine"},
+		{"My tasks on a page", alice, "list=mine", "notes", ""},
+		{"the Inbox on a page", alice, "list=inbox", "notes", ""},
+		{"a list not seen", alice, "list=elsewhere", "notes", ""},
+		{"All tasks", alice, "", "", "/tasks list="},
+		{"All tasks to a visitor", &shared.Req{User: asker.Asker{Name: store.Visitor}}, "", "notes", ""},
 	} {
-		if got := sv.openedWhere(c.rq, tasksyntax.ParseTasksParams(c.params), c.page, c.list, c.shown, c.own); got != c.want {
+		if got := sv.openedWhere(c.rq, sv.appViewOf(c.rq, tasksyntax.ParseTasksParams(c.params), c.page, ""), c.page); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

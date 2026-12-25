@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -176,7 +175,7 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 		}
 	}
 	alice := access.AsUser("alice")
-	if at := sv.embedSettingsFor(alice, wk.Tasks.InboxParams(alice), "", wiki.ListInfo{}, false); at == nil || !at.Inbox || at.Mine || at.Raw != "view=Soon group=day" {
+	if at := sv.embedSettingsFor(alice, sv.appViewOf(&shared.Req{User: alice}, wk.Tasks.InboxParams(alice), "", "")); at == nil || !at.Inbox || at.Mine || at.Raw != "view=Soon group=day" {
 		t.Errorf("the Inbox's dialog: %+v", at)
 	}
 }

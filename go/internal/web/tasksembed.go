@@ -90,14 +90,57 @@ type embedSettingsAt struct {
 	Home         bool // the list can be left out of the user's My tasks (its setting home)
 }
 
-// listEmbedParams: what an embed of the list l shows: the list's own
-// settings, and of the embed's params how the page looks at the list: the
-// tab it opens on (view), how the Open tab shows its tasks (group) and a
-// filter (tag, assignee). What the list is (keep, new, its tabs) is
-// said on the list alone.
-func listEmbedParams(l wiki.ListInfo, embed wiki.TasksParams) wiki.TasksParams {
-	return onPage(l.Params, embed)
+// viewKind: which tasks a task app shows, as a kind. The zero kind is a list
+// the user doesn't see (noListHTML), and is never All tasks.
+type viewKind int
+
+const (
+	viewUnseen viewKind = iota
+	viewAll
+	viewMine
+	viewInbox
+	viewUpdates
+	viewList
+	viewHeadless // hidden, for its edit modal alone (the editor's Make task, c t on any page): no view of any tasks
+)
+
+// appView: what a task app shows, worked out once (appViewOf) and handed to
+// whatever draws a part of it.
+type appView struct {
+	kind   viewKind
+	scope  string           // its tasks (paramsScope)
+	list   wiki.ListInfo    // viewList: the list, as the user sees it
+	params wiki.TasksParams // its settings, with an embed's own over them (onPage)
+	page   string           // the page whose text holds the embed's params (params.Src); "" none: not an embed, or in a preview or an old version
+	home   string           // the space a plain list name of its filter is read in (ListHome); "" where there is no page
 }
+
+// appViewOf: what a task app with params shows rq's user, a list's by its
+// ref as they name it; page and home: appView's.
+func (sv *Server) appViewOf(rq *shared.Req, params wiki.TasksParams, page, home string) appView {
+	lists := sv.wk.Tasks.TaskListsFor(rq)
+	v := appView{scope: paramsScope(params, lists, sv.wk.Tasks.HasMine(rq.Who())), params: params, page: page, home: home}
+	list, seen := tasksyntax.ResolveList(params.Get("list"), lists)
+	switch {
+	case v.scope == tasksyntax.UpdatesScope:
+		v.kind = viewUpdates
+	case v.scope == tasksyntax.MineScope:
+		v.kind = viewMine
+	case v.scope == "":
+		v.kind = viewAll
+	case seen:
+		v.kind, v.list = viewList, list
+	case tasksyntax.IsInbox(v.scope, lists):
+		v.kind = viewInbox
+	}
+	return v
+}
+
+// embedded: it is a [[tasks: …]] of a text, no page of its own.
+func (v appView) embedded() bool { return v.params.Src != nil && v.params.Src.Index >= 0 }
+
+// own: My tasks or the Inbox, each reader's own.
+func (v appView) own() bool { return v.kind == viewMine || v.kind == viewInbox }
 
 // onPage: what an embed on a page shows, with the settings of what it is
 // (shown: a list's, My tasks', the Inbox's or All tasks'), and the page's
@@ -139,48 +182,41 @@ func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 	return sv.team(s, me) && slices.ContainsFunc(s.AssignableUsers(), func(n string) bool { return n != me })
 }
 
-// buildTasksEmbed renders the task app for user on a page (instance numbers
-// a page's embeds); headless hides it but for its edit modal (the editor's
-// Make task, c t on any page), and tasks.js skips its shortcuts. params:
-// what it shows, a list's by its ref as the user names it (listEmbedParams
-// for an embed of one). page: the page whose text holds the embed's params
-// (params.src), "" for none; home: the space a plain list name of its
-// filter is read in (ListHome), "" where there is no page. It has the settings dialog (the ⋯ menu) where
-// something can be written: the page's embed, the list it shows, the
+// buildTasksEmbed renders the task app that shows shown for rq's user; a
+// text's embeds are numbered as they stand in it (Src.Index); data: the
+// page's block of tasks, "" none. It has the settings dialog (the ⋯ menu)
+// where something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
-func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, instance int, headless bool, page, home, data string) string {
-	user := rq.Who()
+func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) string {
+	user, params := rq.Who(), shown.params
 	lists := sv.wk.Tasks.TaskListsFor(rq)
-	list, shown := tasksyntax.ResolveList(params.Get("list"), lists)
 	var settingsAt *embedSettingsAt
-	if !headless && rq != nil && !rq.Sharing {
-		settingsAt = sv.embedSettingsFor(user, params, page, list, shown)
+	menus := shown.kind != viewHeadless && rq != nil && !rq.Sharing
+	if menus {
+		settingsAt = sv.embedSettingsFor(user, shown)
 	}
-	// view=: the tab (a view's name or one of the tabs drawn: openedTab);
-	// group=: how the Open tab shows its tasks.
-	tabs, group := sv.tabsOf(rq, params, list, shown), tasksyntax.EmbedGroup(params)
-	limit, scope := openLimit(tabs), paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
-	sfx := ""
-	if instance > 0 {
-		sfx = "-" + strconv.Itoa(instance)
+	instance := 0
+	if shown.embedded() {
+		instance = params.Src.Index
 	}
 	keep := ""
 	if tasksyntax.IsTrue(params.Get("keep")) {
 		keep = "1"
 	}
-	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
-	// view=: the embed's own and its source's Opens on apart, the tab this
-	// browser tab remembers between them (tasks.js).
-	own, source := sv.embedViews(user, params, list, shown, lists)
-	mine := scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists)
+	tabs := sv.tabsOf(rq, shown)
+	newList, made, choices := sv.embedNewList(rq, shown, lists)
+	// view=: the tab (a view's name or one of the tabs drawn: openedTab), the
+	// embed's own and its source's Opens on apart, the tab this browser tab
+	// remembers between them (tasks.js).
+	own, source := sv.embedViews(user, shown)
 	v := tasksEmbedView{
-		View: openedTab(own, tabs, sv.openedWhere(rq, params, page, list, shown, mine)), SourceView: openedTab(source, tabs, sv.openedWhere(rq, params, "", list, shown, mine)),
+		View: openedTab(own, tabs, sv.openedWhere(rq, shown, shown.page)), SourceView: openedTab(source, tabs, sv.openedWhere(rq, shown, "")),
 		NewList: newList, NewListMade: made,
-		Tag: params.Get("tag"), Group: group, Settings: settingsAt, ListHome: home,
-		Limit: limit, Tabs: tabs, InstanceID: instance, Sfx: sfx, Headless: headless,
+		Tag: params.Get("tag"), Group: tasksyntax.EmbedGroup(params), Settings: settingsAt, ListHome: shown.home,
+		Limit: openLimit(tabs), Tabs: tabs, InstanceID: instance, Sfx: embedSfx(instance), Headless: shown.kind == viewHeadless,
 		TabHints: rq != nil && !rq.Sharing,
-		Keep:     keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
+		Keep:     keep, Home: shown.own(),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
 		Team:          sv.team(sv.wk.Store.Settings(), user.Name),
@@ -193,45 +229,37 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown
 		// for themselves: on /tasks, or an embed on its page's own view, not
-		// in a preview or an old version (page "": params of a page's text).
-		Menu: settingsAt != nil || !headless && rq != nil && !rq.Sharing && (page != "" || params.Src == nil || params.Src.Index < 0),
+		// in a preview or an old version.
+		Menu: settingsAt != nil || menus && (shown.page != "" || !shown.embedded()),
 	}
 	// Import… is for who may write the tasks where they go, as apiImport
-	// asks: into the list shown (CanWriteList), else each where its own list
-	// says, which is no one place.
-	if shown {
-		v.Writes = v.Menu && sv.wk.Access.CanWriteList(user, list)
-	} else {
-		v.Writes = v.Menu && sv.wk.Access.MayWriteTasks(user) == nil
-	}
-	if scope == tasksyntax.UpdatesScope {
+	// asks: into the list shown (CanWriteList, below), else each where its
+	// own list says, which is no one place.
+	v.Writes = v.Menu && sv.wk.Access.MayWriteTasks(user) == nil
+	switch shown.kind {
+	case viewUpdates:
 		// Updates: news, in no tab; nothing to set, export or import.
 		// Writes: Mark all read, for who may write tasks (what they have read
 		// is kept with no list, in Zonewiki's own folder: no place's).
 		v.Updates, v.Menu, v.Settings = true, false, nil
-		v.Writes = !headless && rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
-	} else if scope == tasksyntax.MineScope {
+		v.Writes = rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
+	case viewMine:
 		// My tasks: the browser needs the lists left out of it
 		// (TasksCore.inMine, as mineFilter). Who has My tasks (HasMine: no
 		// viewer) is one a task can be assigned to, so assignment counts.
-		refs := []string{}
-		for _, ref := range tasksyntax.SortedKeys(lists) {
-			if lists[ref].LeftOut() {
-				refs = append(refs, ref)
-			}
-		}
+		refs := slices.DeleteFunc(tasksyntax.SortedKeys(lists), func(ref string) bool { return !lists[ref].LeftOut() })
 		v.Out, v.Mine = strings.Join(refs, "|"), "1"
-	} else if shown {
-		v.List = list.Ref
-	} else if tasksyntax.IsInbox(scope, lists) {
+	case viewList:
+		v.List, v.Writes = shown.list.Ref, v.Menu && sv.wk.Access.CanWriteList(user, shown.list)
+	case viewInbox:
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}
 	// New list…'s For: where the user may make a list,
 	// starting with the space of the embed's page, else of the list shown.
 	if sv.wk.Access.PrivateFolder(user) != "" {
-		places, view := sv.newListPlaces(user), homeFor(home)
-		if home == "" && shown {
-			view = listFor(list)
+		places, view := sv.newListPlaces(user), homeFor(shown.home)
+		if shown.home == "" && shown.kind == viewList {
+			view = listFor(shown.list)
 		}
 		v.ListPlaces, v.ListFor = jsonobj.Text(places), newListFor(places, view)
 	}
@@ -242,9 +270,18 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	return b.String()
 }
 
+// embedSfx: what the ids of a text's i-th embed end in: "-<i>" after the
+// first.
+func embedSfx(i int) string {
+	if i == 0 {
+		return ""
+	}
+	return "-" + strconv.Itoa(i)
+}
+
 // embedNewList: the list a new task made in an embed of every task (no
-// list, mine or updates; a tag filter too) on page starts in, for who looks
-// (rq): on a page of the main space or of a made space (home, its ListSpace)
+// list, mine or updates; a tag filter too) on a page starts in, for who looks
+// (rq): on a page of the main space or of a made space (v.home, its ListSpace)
 // whose tasks they write (MayPutAt), that space's general (GeneralFor), so
 // that the page's readers see what is typed there; whether it is there
 // (made), and the lists the List field offers (choices): lists, with the
@@ -254,11 +291,11 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 // write there, a view of one list, My tasks, the Inbox, an embed filtered
 // by person (assignee=, whatever it names: a personal view, as My tasks,
 // whose new task stays its typist's), c t's hidden app, and sharing mode.
-func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
-	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params, lists, sv.wk.Tasks.HasMine(rq.Who())) != "" || params.Has("assignee") || sv.wk.Access.PrivateFolder(rq.Who()) == "" {
+func (sv *Server) embedNewList(rq *shared.Req, v appView, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
+	if rq == nil || rq.Sharing || v.kind != viewAll || v.page == "" || v.params.Has("assignee") || sv.wk.Access.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
 	}
-	owner, ok := sv.wk.Tasks.ListSpaceOwner(rq.Who(), home)
+	owner, ok := sv.wk.Tasks.ListSpaceOwner(rq.Who(), v.home)
 	if !ok || owner.Personal() || sv.wk.Access.MayPutAt(rq.Who(), owner) != nil {
 		return "", false, lists
 	}
@@ -271,21 +308,21 @@ func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.Ta
 	return g.Ref, true, lists
 }
 
-// embedSettingsFor: where the settings dialog of a task app with params
+// embedSettingsFor: where the settings dialog of a task app that shows v
 // writes for user (buildTasksEmbed asks only where a dialog may be: not
 // headless, not in sharing mode): the page's embed when user may write the
 // page, else the view's own (sourceSettingsAt), and the settings of the
-// list it shows (list, when shown) when user may manage it. nil: nowhere.
-func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
+// list it shows when user may manage it. nil: nowhere.
+func (sv *Server) embedSettingsFor(user asker.Asker, v appView) *embedSettingsAt {
 	var at *embedSettingsAt
-	switch src := params.Src; {
-	case src != nil && src.Index >= 0 && page != "" && sv.wk.Access.CanWrite(user, page):
-		at = &embedSettingsAt{Page: page, Index: src.Index, Raw: src.Raw, Embed: true}
-	case src != nil && src.Index < 0 && page == "":
-		at = sv.sourceSettingsAt(user, params, shown)
+	switch src := v.params.Src; {
+	case v.embedded() && v.page != "" && sv.wk.Access.CanWrite(user, v.page):
+		at = &embedSettingsAt{Page: v.page, Index: src.Index, Raw: src.Raw, Embed: true}
+	case src != nil && !v.embedded() && v.page == "":
+		at = sv.sourceSettingsAt(user, v)
 	}
-	if shown && sv.wk.Access.CanManageList(user, list) {
-		at = withListSettings(at, list)
+	if v.kind == viewList && sv.wk.Access.CanManageList(user, v.list) {
+		at = withListSettings(at, v.list)
 	}
 	return at
 }
@@ -297,19 +334,15 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 // tasks', in the shared registry, the main space's, where user owns it
 // (setsAllTasks, SetAllParams), and a list's page alike, unmarked
 // (its list's settings are withListSettings'). nil: user may set none.
-func (sv *Server) sourceSettingsAt(user asker.Asker, params wiki.TasksParams, shown bool) *embedSettingsAt {
-	lists := sv.wk.Tasks.TaskLists(user)
-	scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
-	mine := scope == tasksyntax.MineScope
-	inbox := !shown && tasksyntax.IsInbox(scope, lists)
+func (sv *Server) sourceSettingsAt(user asker.Asker, v appView) *embedSettingsAt {
 	sets := sv.setsAllTasks(user)
-	if mine || inbox {
+	if v.own() {
 		sets = sv.wk.Tasks.OwnRegistryRefused(user) == nil
 	}
 	if !sets {
 		return nil
 	}
-	return &embedSettingsAt{Index: -1, Raw: params.Src.Raw, Mine: mine, Inbox: inbox, All: !mine && !inbox && scope == ""}
+	return &embedSettingsAt{Index: -1, Raw: v.params.Src.Raw, Mine: v.kind == viewMine, Inbox: v.kind == viewInbox, All: v.kind == viewAll}
 }
 
 // withListSettings: at (a new one where nil) with the settings of list,
@@ -404,11 +437,7 @@ func listStore(owner taskmodel.Owner) string {
 // doesn't say the name: a list whose registry can't be read is none here too,
 // and may be one that hides when sharing.
 func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) string {
-	sfx := ""
-	if instance > 0 {
-		sfx = "-" + strconv.Itoa(instance)
-	}
-	data := map[string]any{"Ref": ref, "Name": tasksyntax.ParseListAddress(ref).Name, "Sfx": sfx}
+	data := map[string]any{"Ref": ref, "Name": tasksyntax.ParseListAddress(ref).Name, "Sfx": embedSfx(instance)}
 	if rq != nil && rq.Sharing {
 		data["Ref"] = ""
 	} else if rq != nil {
@@ -456,39 +485,34 @@ type viewTabs struct {
 	List        string
 }
 
-// tabsOf: the tabs the view with params shows user. My tasks, on its page
+// tabsOf: the tabs the view v shows rq's user. My tasks, on its page
 // or in a list=mine embed on any page, and the Inbox, on its page or in a
 // list=inbox embed: the viewer's own set (MineTabs, InboxTabs), to who has
 // one, never the page writer's. All tasks, on /tasks or in an embed of no
 // list on any page: everyone's (the shared registry's) to who sees the
 // main space (SeesShared), else the default, then their own (OwnAllTabs)
-// where they have a private place, MergeTabs. The list shown (list, when
-// shown: one of rq's TaskLists), on its page or in a list= embed:
+// where they have a private place, MergeTabs. The list shown (one of rq's
+// TaskLists), on its page or in a list= embed:
 // listTabs, unless sharing mode hides it (ListHidden). Updates, the
-// headless app (no Src), a list hidden and My tasks or the Inbox of one
+// headless app, a list hidden and My tasks or the Inbox of one
 // with no own registry: the default (DefaultTabs).
-func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
+func (sv *Server) tabsOf(rq *shared.Req, v appView) viewTabs {
 	user := rq.Who()
-	lists := sv.wk.Tasks.TaskListsFor(rq)
-	switch scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user)); {
-	case scope == tasksyntax.MineScope || !shown && tasksyntax.IsInbox(scope, lists):
-		s := tasksyntax.MineTabs
-		if scope != tasksyntax.MineScope {
-			s = tasksyntax.InboxTabs
+	switch v.kind {
+	case viewMine:
+		if tabs := sv.wk.Tasks.TabsOf(user, tasksyntax.MineTabs); tabs != nil {
+			return viewTabs{Tabs: tabViews(tabs, nil), Whose: sv.tabsWhose(user, tasksyntax.MineTabs), Mine: string(tasksyntax.EncodeTabs(tabs, 4))}
 		}
-		if tabs := sv.wk.Tasks.TabsOf(user, s); tabs != nil {
-			v := viewTabs{Tabs: tabViews(tabs, nil), Whose: sv.tabsWhose(user, s)}
-			if s == tasksyntax.MineTabs {
-				v.Mine = string(tasksyntax.EncodeTabs(tabs, 4))
-			} else {
-				v.Inbox = string(tasksyntax.EncodeTabs(tabs, 4))
-			}
-			return v
+	case viewInbox:
+		if tabs := sv.wk.Tasks.TabsOf(user, tasksyntax.InboxTabs); tabs != nil {
+			return viewTabs{Tabs: tabViews(tabs, nil), Whose: sv.tabsWhose(user, tasksyntax.InboxTabs), Inbox: string(tasksyntax.EncodeTabs(tabs, 4))}
 		}
-	case scope == "" && params.Src != nil:
+	case viewAll:
 		return sv.allTasksTabs(user)
-	case shown && scope != tasksyntax.UpdatesScope && !rq.ListHidden(list):
-		return sv.listTabs(user, list)
+	case viewList:
+		if !rq.ListHidden(v.list) {
+			return sv.listTabs(user, v.list)
+		}
 	}
 	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(), nil)}
 }
@@ -514,40 +538,39 @@ func openedTab(view string, tabs viewTabs, where string) string {
 	return tasksyntax.OpenedTab(tasksyntax.EmbedView(wiki.TasksParams{M: map[string]string{"view": view}}), set, where)
 }
 
-// embedViews: the view= of params apart: the embed's own (an embed on a
+// embedViews: the view= of v apart: the embed's own (an embed on a
 // page, its view= as written there; "" elsewhere), and its source's Opens
 // on (the view setting of the list, My tasks, the Inbox or All tasks).
 // Where the page says none, params' view is the source's (onPage); where
 // it says one, the source's is read again.
-func (sv *Server) embedViews(user asker.Asker, params wiki.TasksParams, list wiki.ListInfo, shown bool, lists map[string]wiki.ListInfo) (own, source string) {
-	if params.Src == nil || params.Src.Index < 0 || !tasksyntax.ParseTasksParams(params.Src.Raw).Has("view") {
-		return "", params.Get("view")
+func (sv *Server) embedViews(user asker.Asker, v appView) (own, source string) {
+	if !v.embedded() || !tasksyntax.ParseTasksParams(v.params.Src.Raw).Has("view") {
+		return "", v.params.Get("view")
 	}
-	switch scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user)); {
-	case scope == tasksyntax.MineScope:
+	switch v.kind {
+	case viewMine:
 		source = sv.wk.Tasks.MineParams(user).Get("view")
-	case shown:
-		source = list.Params.Get("view")
-	case tasksyntax.IsInbox(scope, lists):
+	case viewList:
+		source = v.list.Params.Get("view")
+	case viewInbox:
 		source = sv.wk.Tasks.InboxParams(user).Get("view")
-	case scope == "":
+	case viewAll:
 		source = sv.wk.Tasks.AllParams(user).Get("view")
 	}
-	return params.Get("view"), source
+	return v.params.Get("view"), source
 }
 
 // openedWhere: what a view= no tab has is logged with (the page, or the
 // list on /tasks), "" where the reader isn't shown the set it was written
-// for: a box on a page of each reader's own tabs (My tasks', the Inbox's:
-// own), a list hidden or not seen, All tasks to who isn't shown everyone's.
-func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page string, list wiki.ListInfo, shown, own bool) string {
-	scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))
+// for: a box on a page of each reader's own tabs (My tasks', the Inbox's),
+// a list hidden or not seen, All tasks to who isn't shown everyone's.
+func (sv *Server) openedWhere(rq *shared.Req, v appView, page string) string {
 	switch {
-	case own && page != "", shown && rq.ListHidden(list), scope != "" && !shown && !own && scope != tasksyntax.UpdatesScope,
-		scope == "" && !sv.wk.Tasks.SeesShared(rq.Who()):
+	case v.own() && page != "", v.kind == viewList && rq.ListHidden(v.list), v.kind == viewUnseen,
+		v.kind == viewAll && !sv.wk.Tasks.SeesShared(rq.Who()):
 		return ""
 	}
-	return cmp.Or(page, "/tasks list="+params.Get("list"))
+	return cmp.Or(page, "/tasks list="+v.params.Get("list"))
 }
 
 // listTabs: the tabs of the list l for user: its shared set, then their
@@ -785,36 +808,28 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 	var embeds []tasksEmbed
 	// What the page's lists show: the tasks it brings along are those
 	// (tasksInitial), in the first list's own element.
-	type embedded struct {
-		params  wiki.TasksParams
-		missing string // list=<name> that no list has
-	}
-	var found []embedded
+	var found []appView
 	var scopes []string
 	for i, args := range written {
 		params := tasksyntax.ParseTasksParams(args)
 		params.Src = &wiki.EmbedSrc{Index: i, Raw: args}
-		name := tasksyntax.CleanList(params.Get("list"))
-		if shown, ok := sv.sourceShown(rq.Who(), name, lists); ok {
-			shown = onPage(shown, params)
-			found = append(found, embedded{params: shown})
-			scopes = append(scopes, paramsScope(shown, lists, sv.wk.Tasks.HasMine(rq.Who())))
-		} else if l, ok := sv.wk.Tasks.ListOnPage(name, page, lists); ok {
-			shown := listEmbedParams(l, params)
-			found = append(found, embedded{params: shown})
-			scopes = append(scopes, paramsScope(shown, lists, sv.wk.Tasks.HasMine(rq.Who())))
-		} else {
-			found = append(found, embedded{missing: name})
+		shown := appView{params: params} // viewUnseen: list=<name> that no list has
+		if source, ok := sv.sourceShown(rq.Who(), tasksyntax.CleanList(params.Get("list")), page, lists); ok {
+			shown = sv.appViewOf(rq, onPage(source, params), at, home)
+			scopes = append(scopes, shown.scope)
 		}
+		found = append(found, shown)
 	}
 	data := ""
 	if settings && len(scopes) > 0 {
 		data = sv.tasksInitial(rq, scopes...)
 	}
-	for i, e := range found {
-		html := sv.noListHTML(rq, e.missing, page, i)
-		if e.missing == "" {
-			html = sv.buildTasksEmbed(rq, e.params, i, false, at, home, data)
+	for i, shown := range found {
+		html := ""
+		if shown.kind == viewUnseen {
+			html = sv.noListHTML(rq, tasksyntax.CleanList(shown.params.Get("list")), page, i)
+		} else {
+			html = sv.buildTasksEmbed(rq, shown, data)
 			data = ""
 		}
 		embeds = append(embeds, tasksEmbed{tasksPlaceholderOf(i), html})
@@ -839,12 +854,13 @@ func (sv *Server) maskTasksEmbeds(rq *shared.Req, text string) (masked string, w
 	return masked, written
 }
 
-// sourceShown: what an embed whose list= is name shows where it names no
-// list (processTasksEmbeds): no list= or list=all, All tasks; list=mine,
+// sourceShown: what an embed on page ("" none) whose list= is name shows
+// (processTasksEmbeds): no list= or list=all, All tasks; list=mine,
 // My tasks, to who has them (HasMine; All tasks to who hasn't);
-// list=inbox, the Inbox (the tasks in no list). Each with its own
-// settings, as /tasks shows it. false: name is a list's.
-func (sv *Server) sourceShown(who asker.Asker, name string, lists map[string]wiki.ListInfo) (wiki.TasksParams, bool) {
+// list=inbox, the Inbox (the tasks in no list); else the list of that name
+// (ListOnPage). Each with its own settings, as /tasks shows it. false: no
+// list the user sees has the name.
+func (sv *Server) sourceShown(who asker.Asker, name, page string, lists map[string]wiki.ListInfo) (wiki.TasksParams, bool) {
 	switch {
 	case tasksyntax.IsMine(name, lists) && sv.wk.Tasks.HasMine(who):
 		return sv.wk.Tasks.MineParams(who), true
@@ -853,7 +869,8 @@ func (sv *Server) sourceShown(who asker.Asker, name string, lists map[string]wik
 	case name == "" || tasksyntax.IsMine(name, lists) || tasksyntax.IsAll(name, lists):
 		return sv.wk.Tasks.AllParams(who), true
 	}
-	return wiki.TasksParams{}, false
+	l, ok := sv.wk.Tasks.ListOnPage(name, page, lists)
+	return l.Params, ok
 }
 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for
@@ -888,7 +905,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 // runs; json.Marshal writes <, > and & as \u escapes, so no text in a task
 // ends it.
 //
-// scopes: what the page's lists show (paramsScope of each): the tasks of
+// scopes: what the page's lists show (appView.scope of each): the tasks of
 // any of them come along, and no others, so a page that shows My tasks or
 // one list doesn't carry every open task the user sees, with every
 // description rendered. A list of every task ("": All tasks, a tag's view)
@@ -981,8 +998,8 @@ func (sv *Server) taskCounts(rq *shared.Req) wiki.TaskCounts {
 	return kept
 }
 
-// updatesParams: the params of the task app on Updates (/updates): its
-// scope, and nothing to set.
+// updatesParams: the params of the task app on Updates (/updates): which
+// view it is, and nothing to set.
 var updatesParams = wiki.TasksParams{}.With("updates", "1")
 
 // mineScopeParams: params of the scope of My tasks, without its settings

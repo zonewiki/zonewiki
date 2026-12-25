@@ -85,7 +85,6 @@ type tasksCase struct {
 	list           *wiki.ListInfo
 	missing        string // the name ?list= gave when no list has it
 	linksUnread    bool   // the listing its Backlinks go by failed
-	mine, inbox    bool
 	sections       []linkSection
 	chip           template.HTML
 	crumbs         []access.Crumb
@@ -100,7 +99,7 @@ func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
 
 // mineTasksCase: ?list=mine, My tasks.
 func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
-	return tasksCase{params: sv.wk.Tasks.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
+	return tasksCase{params: sv.wk.Tasks.MineParams(rq.Who()), title: "My tasks", heading: "My tasks",
 		crumbs: []access.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
 }
 
@@ -140,7 +139,6 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 		c.title, c.heading = "List: "+name, "List: "+name
 	} else if tasksyntax.IsInbox(ref, sv.wk.Tasks.TaskListsFor(rq)) && sv.wk.Tasks.HasInboxFor(rq) {
 		c.params, name, c.place, c.title, c.heading = sv.wk.Tasks.InboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
-		c.inbox = true
 	} else {
 		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name
 	}
@@ -151,16 +149,18 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 // tasksPageViewOf: the data of /tasks for the view c: its tasks, the list
 // switcher, the ⋯ menu and its dialogs (q: a dialog back from a refusal).
 func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *tasksPageView {
+	var shown appView
 	var tasksHTML string
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
 	} else {
-		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))))
+		shown = sv.appViewOf(rq, c.params, "", "")
+		tasksHTML = sv.buildTasksEmbed(rq, shown, sv.tasksInitial(rq, shown.scope))
 	}
 	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.Access.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.Access.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.Access.PrivateFolder(rq.User) != "",
-		Mine: c.mine, Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
+		Mine: shown.kind == viewMine, Inbox: shown.kind == viewInbox, InboxPrivate: shown.kind == viewInbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	if code := q.Get("refused"); c.missing != "" && code == listGoneCode && sv.wk.Tasks.ListGoneInPart(rq.Who(), c.missing) {
@@ -169,7 +169,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
 	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
 	sv.newListDialog(rq, q, v, c.list)
-	if c.mine {
+	if v.Mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
 		v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq)), tasklogic.GivenHref
 	}

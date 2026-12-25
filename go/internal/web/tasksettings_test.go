@@ -28,33 +28,37 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 		p.Src = &wiki.EmbedSrc{Index: index, Raw: raw}
 		return p
 	}
+	settingsFor := func(who asker.Asker, params wiki.TasksParams, page string) *embedSettingsAt {
+		sv := web(wk)
+		return sv.embedSettingsFor(who, sv.appViewOf(&shared.Req{User: who}, params, page, ""))
+	}
 	onPage := embed("view=open", 0)
-	if at := web(wk).embedSettingsFor(alice, onPage, "main/notes", wiki.ListInfo{}, false); at == nil || !at.Embed || at.Page != "main/notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
+	if at := settingsFor(alice, onPage, "main/notes"); at == nil || !at.Embed || at.Page != "main/notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
 		t.Errorf("an embed on a page she may write: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(alice, onPage, layouttest.Own("bob", "notes"), wiki.ListInfo{}, false); at != nil {
+	if at := settingsFor(alice, onPage, layouttest.Own("bob", "notes")); at != nil {
 		t.Errorf("an embed on a page she may not write: %+v", at)
 	}
 	all := embed("view=open", -1)
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
-	if at := web(wk).embedSettingsFor(alice, all, "", wiki.ListInfo{}, false); at != nil {
+	if at := settingsFor(alice, all, ""); at != nil {
 		t.Errorf("All tasks for who writes in the main space and doesn't own it: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(bob, all, "", wiki.ListInfo{}, false); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
+	if at := settingsFor(bob, all, ""); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
 		t.Errorf("All tasks: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(asker.Asker{Name: "bob", ReadOnly: true}, all, "", wiki.ListInfo{}, false); at != nil {
+	if at := settingsFor(asker.Asker{Name: "bob", ReadOnly: true}, all, ""); at != nil {
 		t.Errorf("All tasks for a connection that only reads: %+v", at)
 	}
 	gifts, ok := tasksyntax.ResolveList("private/gifts", wk.Tasks.TaskLists(alice))
 	if !ok {
 		t.Fatal("no list gifts")
 	}
-	at := web(wk).embedSettingsFor(alice, embed("list=gifts", 0), layouttest.Own("bob", "notes"), gifts, true)
+	at := web(wk).embedSettingsFor(alice, appView{kind: viewList, list: gifts, params: embed("list=gifts", 0), page: layouttest.Own("bob", "notes")})
 	if at == nil || at.Embed || at.Index != -1 || at.List != gifts.Ref || !at.Home {
 		t.Errorf("her own list, on a page she may not write: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(bob, embed("list=gifts", 0), layouttest.Own("alice", "notes"), gifts, true); at != nil {
+	if at := web(wk).embedSettingsFor(bob, appView{kind: viewList, list: gifts, params: embed("list=gifts", 0), page: layouttest.Own("alice", "notes")}); at != nil {
 		t.Errorf("her list for bob: %+v", at)
 	}
 }

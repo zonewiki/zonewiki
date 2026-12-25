@@ -487,7 +487,7 @@ var complexFuncs = map[string]int{
 	"internal/web/retrievalweb.go Server.doSearch":          27,
 	"internal/web/server.go Server.checks":                  19,
 	"internal/web/spacesweb.go Server.spacesDone":           16,
-	"internal/web/tasksembed.go Server.buildTasksEmbed":     35,
+	"internal/web/tasksembed.go Server.buildTasksEmbed":     21,
 	"internal/web/tasksembed.go Server.taskMore":            19,
 	"internal/web/uploadsweb.go Server.apiUpload":           21,
 	"internal/content/changes.go UndoOffers":                18,

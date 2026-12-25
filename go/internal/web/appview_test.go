@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 )
 
 // appViewMarks: which view the task app in h is, by the marks tasks.js goes
@@ -53,6 +54,12 @@ func appViewMarks(h string) string {
 		marks = append(marks, "tabs:"+strings.ReplaceAll(whose, " ", "+"))
 	}
 	return strings.Join(marks, " ")
+}
+
+// appViewDrawn: the task app with params as rq's user's page of its own
+// (/tasks) draws it.
+func appViewDrawn(sv *Server, rq *shared.Req, params wiki.TasksParams) string {
+	return sv.buildTasksEmbed(rq, sv.appViewOf(rq, params, "", ""), "")
 }
 
 // Each kind of view as an embed on a page, in a preview of the page and in
