@@ -534,7 +534,7 @@ func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:]
 // versions user sees, its name not one a new page would get ("README",
 // "Git Remote"): asked before the slugged name, which may be another
 // page's; "" for any other, for a typed climb (place.Slug) and for the
-// old name of the page that is, or was last, under the slugged name. Only
+// old name of the page under the slugged name (becameSlugged). Only
 // a name the gate keeps for user is looked up, and only the versions they
 // see count, so the answer tells of no page they may not see. An error
 // where git couldn't give the versions: never taken for none.
@@ -554,17 +554,43 @@ func (tl *Tools) deletedSlug(raw string, user asker.Asker) (string, error) {
 	case len(entries) == 0:
 		return "", nil
 	}
-	became, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slugged))
-	if err != nil {
-		return "", historyErr(err)
-	}
-	// The page renamed, by way of other names too: its log goes on from
-	// the last version at the old name, the rename.
-	i := slices.IndexFunc(became, func(e history.GitEntry) bool { return e.Sha == entries[0].Sha })
-	if i >= 0 && i+1 < len(became) && became[i+1].Path == entries[0].Path {
-		return "", nil
+	if became, err := tl.becameSlugged(entries, slugged, user); became || err != nil {
+		return "", err
 	}
 	return slug, nil
+}
+
+// becameSlugged: whether the page whose versions at its old name are old
+// was renamed to slugged, by way of other names too, and is the page there,
+// or was the last one there: the log of slugged goes on from old's newest
+// version, the rename, and none since took the page away with another there
+// after it. An error where slugged's place can't be looked into or its log
+// not read: never taken for "not renamed".
+func (tl *Tools) becameSlugged(old []history.GitEntry, slugged string, user asker.Asker) (bool, error) {
+	switch tl.wk.Access.NameFor(user, slugged) {
+	case access.NameUnjudged:
+		return false, tl.nameUnread(slugged, user)
+	case access.NameUnkept: // a link on the way, say: the page may be behind it
+		return false, tl.unkeptName(slugged, user)
+	}
+	log, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slugged))
+	if err != nil {
+		return false, historyErr(err)
+	}
+	i := slices.IndexFunc(log, func(e history.GitEntry) bool { return e.Sha == old[0].Sha })
+	if i < 0 || i+1 == len(log) || log[i+1].Path != old[0].Path {
+		return false, nil
+	}
+	since, gone := log[:i], func(e history.GitEntry) bool { return e.Gone }
+	switch {
+	case !slices.ContainsFunc(since, gone):
+		return true, nil
+	case slices.ContainsFunc(since[1:], gone):
+		return false, nil
+	}
+	// Taken away by the newest version: a page there is one no version has yet.
+	there, err := tl.wk.Pages.PageThere(nil, slugged)
+	return !there && err == nil, err
 }
 
 // pageOrNewSlug: the page raw names as written, there or deleted

@@ -64,7 +64,7 @@ func pageVersions(ctx context.Context, h storage.History, before, rel string, ma
 // before now (%ar) and in the wiki's zone (%ad format-local, git run
 // with the wiki's TZ: Store.ZoneEnv), its
 // subject, who (author: CommitAuthor), its trailers' mark; whether it
-// made the file (added it, or moved it there) and the lines it added and
+// made the file (added it, or moved it there) or took it away, and the lines it added and
 // deleted in it. A merge made nothing and counted nothing, as git's log
 // without -m showed it, and moved nothing (CommitsRenames); its files are
 // those against each parent, each once.
@@ -80,12 +80,13 @@ func pageVersionOf(c storage.Change, rel string, now time.Time, zone *time.Locat
 		switch {
 		case f.Rel == rel:
 			v.Created = f.How == storage.Added || f.How == storage.Moved
+			v.Gone = v.Gone || f.How == storage.Removed
 			v.Added, v.Deleted = max(f.Added, 0), max(f.Deleted, 0)
 			if f.How == storage.Moved {
 				v.from = f.From
 			}
 		case f.How == storage.Moved && f.From == rel:
-			v.away = true
+			v.away, v.Gone = true, true
 		}
 		if f.How == storage.Moved {
 			if v.renames == nil {
@@ -587,7 +588,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		e := &seen[i].GitEntry
 		e.Created = e.Created && i < hidden && seen[i].from == ""
 		if i >= hidden {
-			e.Msg, e.MovedFrom = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), ""
+			e.Msg, e.MovedFrom, e.Gone = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), "", false
 			e.CommitMark = untold(e.CommitMark)
 		} else {
 			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn, unsaid)

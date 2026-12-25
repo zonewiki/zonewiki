@@ -157,12 +157,13 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 		e := history.GitEntry{Sha: storage.VersionAt{Store: layouttest.Main, ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
 			Msg: parts[11], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
-		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
+		// (A: the commit made the file, D: took it away); --numstat: "added\tdeleted\tname".
 		for i := 0; i < len(record.Fields); i++ {
 			field := record.Fields[i]
 			if strings.HasPrefix(field, ":") {
 				f := strings.Fields(field)
 				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
+				e.Gone = e.Gone || (len(f) > 0 && f[len(f)-1] == "D")
 				i++ // its name
 				continue
 			}

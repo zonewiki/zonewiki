@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -43,6 +46,18 @@ func deletedNameSeen(tl *Tools) func(string, asker.Asker) (string, error) {
 	return func(raw string, user asker.Asker) (string, error) {
 		slug, _, _, err := tl.pageLog(raw, user)
 		return slug, err
+	}
+}
+
+// deletedNameCall: a tool that writes, called as alice, its error failing t.
+func deletedNameCall(t *testing.T, tl *Tools) func(tool func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), kv ...string) string {
+	return func(tool func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), kv ...string) string {
+		t.Helper()
+		got, err := writeHeld(tl, tool, storeReadsArgs(kv...), "", access.AsUser("alice"))
+		if err != nil {
+			t.Fatalf("%q: %v", kv, err)
+		}
+		return got
 	}
 }
 
@@ -154,17 +169,109 @@ func TestADeletedPagesNameTellsAnUnseenPlaceNothing(t *testing.T) {
 	}
 }
 
-// Where git can't give the versions of the name as written, that is said:
-// never taken for none, the neighbour's name for the page's.
+// Where git can't give the versions of the name as written, or those of
+// the slugged one, that is said: never taken for none, the neighbour's
+// name for the page's or a renamed page for a deleted one.
 func TestADeletedNamesLogFailingIsNotTheNeighbour(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing")
 	_, tl := deletedNameWiki(t)
-	wikitest.FailingGit(t, "")
-	for name, read := range map[string]func(string, asker.Asker) (string, error){
-		"history": deletedNameSeen(tl), "pageOrNewSlug": tl.pageOrNewSlug} {
-		got, err := read("main/Git Remote", access.AsUser("alice"))
-		if got != "" || err == nil || !strings.Contains(err.Error(), "can't be read right now") {
-			t.Errorf("%s: %q, %v", name, got, err)
+	for _, failing := range []string{"git-remote.md", ""} { // the log of that name alone, then every one
+		wikitest.FailingGit(t, failing)
+		for name, read := range map[string]func(string, asker.Asker) (string, error){
+			"history": deletedNameSeen(tl), "pageOrNewSlug": tl.pageOrNewSlug} {
+			got, err := read("main/Git Remote", access.AsUser("alice"))
+			if got != "" || err == nil || !strings.Contains(err.Error(), "can't be read right now") {
+				t.Errorf("%s, git failing at %q: %q, %v", name, failing, got, err)
+			}
+		}
+	}
+}
+
+// Where the place of the slugged name can't be looked into (its folder
+// shut, a link there), whether the page was renamed to it isn't known:
+// that is said, and restore_page makes no second page.
+func TestAnOldNameWhoseSlugCantBeJudgedIsAnError(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder's rights, a link")
+	for what, spoil := range map[string]func(t *testing.T, folder string){
+		"shut": func(t *testing.T, folder string) { modetest.Unreadable(t, folder) },
+		"link": func(t *testing.T, folder string) {
+			if err := os.Rename(folder, folder+"-was"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(folder+"-was", folder); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			wk, tl := deletedNameWiki(t)
+			alice := access.AsUser("alice")
+			plan := "# Plan\n\nplan one\n\nthe same in both\n"
+			wikitest.LandTexts(t, wk, "alice", "Add a plan", map[string]*string{"main/My Folder/Plan.md": &plan})
+			first := wikitest.HeadSHA(t, wk, "main")
+			deletedNameCall(t, tl)((*Tools).renamePageTool, "slug", "main/My Folder/Plan", "new_slug", "main/my-folder/plan")
+			spoil(t, filepath.Join(wk.Store.Cfg.Data, "main", "my-folder"))
+			if got, err := tl.history(storeReadsArgs("slug", "main/My Folder/Plan"), "", alice); err == nil {
+				t.Errorf("history: %q", got)
+			} else if strings.HasPrefix(err.Error(), "No ") {
+				t.Errorf("history says that nothing is there: %v", err)
+			}
+			if got, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "main/My Folder/Plan", "version", first), "", alice); err == nil {
+				t.Errorf("restore_page: %q", got)
+			}
+			if there, err := wk.Pages.PageThere(nil, "main/My Folder/Plan"); there || err != nil {
+				t.Errorf("a second page was made (%v)", err)
+			}
+		})
+	}
+}
+
+// The old name of a page renamed to its slug and since moved on from
+// there, or deleted, is no name of the page made there after: history
+// gives the old name's own past, and restore_page brings the page back
+// under the old name, the other one untouched, whether that one is
+// there, deleted too, or a file no version has yet.
+func TestAnOldNameIsNotThePageMadeSinceAtItsSlug(t *testing.T) {
+	wk, tl := deletedNameWiki(t)
+	alice := access.AsUser("alice")
+	call := deletedNameCall(t, tl)
+	other := "# Fresh\n\nunrelated, in words of its own\nand some more\n"
+	type step func(slug string)
+	remove := func(slug string) { call((*Tools).deletePageTool, "slug", slug) }
+	moveOn := func(slug string) { call((*Tools).renamePageTool, "slug", slug, "new_slug", slug+"-moved-on") }
+	write := func(slug string) { call((*Tools).writePage, "slug", slug, "content", other) }
+	cases := map[string][]step{"Moved On": {moveOn, write}, "Then Deleted": {remove, write}, "Deleted Twice": {remove, write, remove}}
+	if !storetest.KeptWhole() { // a database has no file put there by hand
+		cases["By Hand"] = []step{remove, func(slug string) {
+			if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, slug+".md"), []byte(other), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}}
+	}
+	for name, steps := range cases {
+		old, slug := "main/"+name, "main/"+strings.ReplaceAll(strings.ToLower(name), " ", "-")
+		text := "# " + name + "\n\nthe old text of " + name + "\nand a line more\n"
+		wikitest.LandTexts(t, wk, "alice", "Add "+name, map[string]*string{old + ".md": &text})
+		first := wikitest.HeadSHA(t, wk, "main")
+		call((*Tools).renamePageTool, "slug", old, "new_slug", slug)
+		for _, do := range steps {
+			do(slug)
+		}
+		before, _ := wk.Pages.PageThere(nil, slug)
+		if got, err := tl.history(storeReadsArgs("slug", old), "", alice); err != nil || !strings.HasPrefix(got, "Versions of "+old+" (deleted: ") {
+			t.Errorf("history %s: %q, %v", old, got, err)
+		}
+		if got := call((*Tools).restorePage, "slug", old, "version", first); !strings.HasPrefix(got, "Brought back the deleted page "+old+" as of ") {
+			t.Errorf("restore_page %s: %q", old, got)
+		}
+		if got, err := tl.pageText(old); err != nil || !strings.Contains(got, "the old text of "+name) {
+			t.Errorf("%s restored: %q, %v", old, got, err)
+		}
+		if there, err := wk.Pages.PageThere(nil, slug); there != before || err != nil {
+			t.Errorf("%s there: %v (%v), before the restore %v", slug, there, err, before)
+		}
+		if got, err := tl.pageText(slug); before && (err != nil || got != other) {
+			t.Errorf("%s after the restore of %s: %q, %v", slug, old, got, err)
 		}
 	}
 }
@@ -177,14 +284,7 @@ func TestADeletedNamesLogFailingIsNotTheNeighbour(t *testing.T) {
 func TestARenamedPagesOldNameIsThePageItBecame(t *testing.T) {
 	wk, tl := deletedNameWiki(t)
 	alice := access.AsUser("alice")
-	call := func(tool func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), kv ...string) string {
-		t.Helper()
-		got, err := writeHeld(tl, tool, storeReadsArgs(kv...), "", alice)
-		if err != nil {
-			t.Fatalf("%q: %v", kv, err)
-		}
-		return got
-	}
+	call := deletedNameCall(t, tl)
 	plan := "# My Plan\n\nplan one\n\nthe same in both\n"
 	wikitest.LandTexts(t, wk, "alice", "Add plans", map[string]*string{"main/My Plan.md": &plan, "main/Long Way.md": &plan})
 	first := wikitest.HeadSHA(t, wk, "main")
