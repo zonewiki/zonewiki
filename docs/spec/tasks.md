@@ -2185,7 +2185,7 @@ A new task may start in any list.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.
 
-Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `CanWriteList` (`go/internal/access/access.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and its space's owners' (`CanManageList`; Who manages a list).
+Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `CanWriteList` (`go/internal/access/taskaccess.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and its space's owners' (`CanManageList`; Who manages a list).
 
 ### A group's lists
 
@@ -2302,7 +2302,7 @@ The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write 
 ### Who manages a list
 
 **A shared list has owners** (everyone's or a group's; `"owners": ["anna"]` in its entry, `List.Owners` in package `taskfiles`, `ListInfo.Owners`): who made it, with **New list…** or by making a private list shared.
-**Its owners and its space's owners manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/access/access.go`, its space's owners `OwnsTasksAt`; `listForManage` in the operations).
+**Its owners and its space's owners manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/access/taskaccess.go`, its space's owners `OwnsTasksAt`; `listForManage` in the operations).
 A space's owners are those its member list makes owners (`OwnedBy`: a user named, through a group, or `admins`), as a connection's limits let them; the main space's first list says `everyone:writes, admins:owns`, so there the admins own it.
 An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
 **Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
@@ -2924,7 +2924,7 @@ It is written as text in one way (`String`: `""`, the user's name, `@<group>`), 
 Owners compare (`==`), sort (`Compare`), key a map and are written in JSON (`MarshalText`) as their text does.
 The zero `Owner{}` (a field never set) is no one's: every question answers false for it, it is written `<no owner>`, never the shared owner's `""`, and that text is read back as it (`ParseOwner`), `Check` refuses it (`taskmodel.ErrNoOwner`), and so do the task store where an owner's files are read strictly or written, `MayWriteTaskFiles`, JSON and gob; `OwnerFolder` files it in no one's folder, so its place (`OwnerPlace`) is no one's.
 Where an owner is read from a path or an address and none is there (`FileOwner`, `ListsOwner`, `FolderOwner` with `ok` false), the answer is the zero `Owner`, not the shared one.
-Outside that file the compiler refuses an owner converted from or to a string or spelled as a constant, and nothing takes an owner's text apart or spells text into a constructor (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `OwnerPlace(owner)`'s question (`go/internal/access/access.go`).
+Outside that file the compiler refuses an owner converted from or to a string or spelled as a constant, and nothing takes an owner's text apart or spells text into a constructor (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `OwnerPlace(owner)`'s question (`go/internal/access/place.go`).
 "@" alone, which no door makes, is no group's and a user's to `User` and `Personal` (where its files would be, whose its list is) but not to `Private` (whether a task says it is private, which goes by the text's first letter), and `UserOwner("")` (no user) is the zero `Owner`, no one's, never the shared owner.
 
 ### The embed's HTML

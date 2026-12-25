@@ -235,7 +235,7 @@ What is made once for all of a page's readers asks for the least of them: search
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a space it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `SeesIn` in `go/internal/access/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `SeesIn` in `go/internal/access/seenpages.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever spaces the connection has; one of a space goes with that space.
 
@@ -391,7 +391,7 @@ A wiki kept in a repository per space greps with git all the same: the router's 
 The store the SQLite build keeps (one, the whole wiki) has no grep of its own: its pattern is a Go regexp, and the result says so.
 
 **The regex reads only what its asker sees.**
-The store is given a scope (`SeenScope`) of the folders of `SeenFolders` (`go/internal/access/access.go`), and no other: the folder of each space the asker sees (`main`, `dev`, `~/alice/home`), whole, with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
+The store is given a scope (`SeenScope`) of the folders of `SeenFolders` (`go/internal/access/seenpages.go`), and no other: the folder of each space the asker sees (`main`, `dev`, `~/alice/home`), whole, with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
 A folder of a space the asker sees that can't be listed refuses the grep; an entry that is no page is passed over (A listing of the pages in `docs/spec/security.md`).
 The git store writes it as pathspecs (`grepPathspecs` in `go/internal/gitstore/grep.go`) and keeps a hit only where the scope covers its page, and `GrepPages` again only where the asker sees it.
 A folder made since they were listed isn't searched.

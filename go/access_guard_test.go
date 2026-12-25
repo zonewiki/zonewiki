@@ -238,8 +238,9 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 func TestAWriteIsAskedUnderBothSettings(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "UnderBoth") })
-	for _, q := range []string{"Writes", "ChangesNothing", "CapRefused", "GuideRefused", "MayRestore", "AdminWrites", "OwnsTasksAt"} {
-		if both["internal/access/access.go "+q] == nil {
+	for _, q := range []string{"access.go Writes", "access.go ChangesNothing", "access.go CapRefused", "guidepages.go GuideRefused", "access.go MayRestore",
+		"access.go AdminWrites", "taskaccess.go OwnsTasksAt"} {
+		if both["internal/access/"+q] == nil {
 			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, whatever its request was let in under", q)
 		}
 	}
@@ -498,7 +499,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/tasksetup.go SetUpTasks":      1, // a start's filing; no reader
 		"internal/spaces/signup.go namedInTasks":      2, // whether a name is on any task or any list's owner, to keep it from a stranger signing up; a yes or no
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
-		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
+		"internal/access/taskaccess.go OwnersWritten":           1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)

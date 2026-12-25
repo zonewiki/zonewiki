@@ -935,7 +935,8 @@ func (cn *Content) shadowed(user access.Asker, w PagesWrite) {
 // pattern of their own: no regular expression, and no text that begins as
 // an entry's words do.
 func TestCommitsAreReadOnlyThroughTheTable(t *testing.T) {
-	for _, file := range []string{"../history/versions.go", "../content/changes.go", "../pages/pagelog.go", "../access/access.go", "../access/hidenames.go"} {
+	for _, file := range []string{"../history/versions.go", "../content/changes.go", "../pages/pagelog.go", "../access/access.go",
+		"../access/guidepages.go", "../access/seenpages.go", "../access/seenpaths.go", "../access/taskaccess.go", "../access/hidenames.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
