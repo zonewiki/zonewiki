@@ -18,6 +18,7 @@ from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, look
 from tests.crash.oracles import REPAIRED, History
+from tests.crash.putback import settings_put_back  # noqa: F401
 
 asked = test_crash_asked.asked
 repo = test_crash_judged.repo

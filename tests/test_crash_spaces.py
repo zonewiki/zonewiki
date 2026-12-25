@@ -13,6 +13,7 @@ from tests.crash import limits, ops, oracles, spaces
 from tests.crash.fsmodel import AGE, FILE, FOLDER, Inode, Log
 from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, asked_as, beyond, carried, gives, kept_at, listed, listed_private, look, places, space_of, task_file
 from tests.crash.plants import PLANTS
+from tests.crash.putback import settings_put_back  # noqa: F401
 from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, records, role
 
 OLD, NEW = "main/a.md", "dev/a.md"

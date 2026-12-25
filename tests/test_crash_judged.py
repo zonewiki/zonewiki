@@ -22,6 +22,7 @@ from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earlies
 from tests.crash.image import locks
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Ledger, look
 from tests.crash.ops import refused, uncommitted
+from tests.crash.putback import settings_put_back  # noqa: F401
 from tests.crash.trace import HarnessError
 
 P = "main/p.md"
