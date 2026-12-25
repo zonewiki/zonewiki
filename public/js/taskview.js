@@ -68,11 +68,11 @@ const sortKey = () => 'zone-tasks-sort:' + [location.pathname, app.appEl?.datase
 let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
 // The shown tab's sort, when not the manual order. A filter tab's is its
-// own ('tab:<i>'), however it is drawn, and starts as the tab says (its
-// sort): Open sorted by deadline leaves Today, which is worked top to
-// bottom, in its order.
+// own ('tab:<mark>', by its name as its grouping is: groupKey), however it
+// is drawn, and starts as the tab says (its sort): Open sorted by deadline
+// leaves Today, which is worked top to bottom, in its order.
 const sorts = () => st.activeView === 'open' || st.activeView === 'plan';
-const sortTab = () => st.tab ? `tab:${st.tab.index}` : st.activeView;
+const sortTab = () => st.tab ? `tab:${TasksCore.tabMark(st.tab.name)}` : st.activeView;
 const sortOf = () => sortModes[sortTab()] ?? st.tab?.sort;
 const activeSort = () => sorts() && SORTS[sortOf()] ? sortOf() : null;
 function applySort() {
@@ -302,5 +302,5 @@ function finishCollapse(now = false) {
   }
 }
 
-return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, groupKey, applyGroup, setGroup, cycleGroup, initCut, tabView, openView, filterTabView, collapseAll, setExpanded, toggleDetails, expandSelected };
+return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, sortKey, groupKey, applyGroup, setGroup, cycleGroup, initCut, tabView, openView, filterTabView, collapseAll, setExpanded, toggleDetails, expandSelected };
 }

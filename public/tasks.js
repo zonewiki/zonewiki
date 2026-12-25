@@ -652,7 +652,7 @@ const tabLabel = view => app.tabOf(view)?.name
 // [[tasks: keep=1]]: new tasks are keep tasks (a shopping list of staples).
 const initKeep = appEl?.dataset.initKeep === '1';
 Object.assign(app, initTaskView(app));
-const { toggleFold, unfoldFor, activeSort, applySort, groupKey, applyGroup, expandSelected } = app;
+const { toggleFold, unfoldFor, activeSort, applySort, sortKey, groupKey, applyGroup, expandSelected } = app;
 const { initCut } = app;
 
 // The list a task is in, as a ref (TaskListRef in go/internal/wiki/tasklists.go): its `list`,
@@ -755,12 +755,12 @@ const loadBackTab = () => readTab(backStorageKey);
 const loadShownTab = () => readTab(shownStorageKey);
 function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, keptTab(f)); } catch (_) {} }
 const loadActiveTab = () => readTab(tabStorageKey);
-// The settings dialog saved: the tab and the Plan switch this browser tab
-// remembered give way to the new defaults.
+// The settings or a set of tabs saved: the tab, its grouping and the sorts
+// this browser tab remembered give way to the new defaults.
 function forgetSession() {
   try {
     sessionStorage.removeItem(tabStorageKey); sessionStorage.removeItem(shownStorageKey); sessionStorage.removeItem(backStorageKey);
-    sessionStorage.removeItem(groupKey());
+    sessionStorage.removeItem(groupKey()); sessionStorage.removeItem(sortKey());
   } catch (_) {}
 }
 

@@ -8097,6 +8097,37 @@ def test_a_remembered_grouping_keeps_to_its_tab(page, wiki):
     expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
 
 
+def test_a_remembered_sort_keeps_to_its_tab(page, wiki):
+    """A filter tab's sort is remembered by its name, as its grouping is:
+    when a set saved elsewhere puts another tab where it was, that tab opens
+    in its own order, and the tab sorted keeps its sort where it went."""
+    make_list(page, "shop")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
+    page.goto("/tasks?list=shop&view=Beta")
+    sel = page.locator("select.tasks-sort")
+    sel.select_option("due")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c"), ("Beta", "#b")])
+    page.goto("/tasks?list=shop&view=Gamma")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Gamma"])
+    expect(sel).to_have_value("manual")
+    page.goto("/tasks?list=shop&view=Beta")
+    expect(sel).to_have_value("due")
+
+
+def test_a_saved_order_shows_over_the_sort_chosen_before(page, wiki):
+    """Edit… on a tab with an Order: the tab opens sorted as just saved,
+    not by the sort picked on it before in this browser tab."""
+    tabs_edit_mine(page)
+    page.goto("/tasks?list=mine&view=Work")
+    sel = page.locator("select.tasks-sort")
+    sel.select_option("created")
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
+    with page.expect_navigation():
+        tabs_edit_save(page, sort="due")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
+    expect(sel).to_have_value("due")
+
+
 def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):
     """A list= box with no view= of its own: its dialog's Opens on is
     Default, not the tab the list opens on, and choosing that tab writes it

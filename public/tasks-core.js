@@ -375,7 +375,7 @@ function tabNamed(names, word) {
 
 // tabMark: a mark of a tab's name (FNV-1a of it in lower case, base 36), '' for
 // none: what the browser tab remembers of a filter tab (the tab shown, its
-// grouping) in sessionStorage instead of its name or its place in the set.
+// grouping and sort) in sessionStorage instead of its name or its place in the set.
 function tabMark(name) {
   if (name == null) return '';
   let h = 0x811c9dc5;

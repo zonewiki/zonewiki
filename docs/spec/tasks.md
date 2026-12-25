@@ -387,8 +387,9 @@ An embed's `view=` and `group=` are the page's, over the source's (Which tab and
 The tab the user chose is kept apart (`zone-tasks-tab:<path>|<source>#<instance>`, the source the list's ref, `mine` or none, as `/tasks` shows each at one path): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
-Any save of a set of tabs forgets both (`forgetSession`), so a remembered index never outlives its set.
-A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name: a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
+Any save of the settings or of a set of tabs forgets both, the shown tab's grouping and every tab's sort (`forgetSession`), so the page opens as just set.
+A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name; its grouping and its sort are kept by that mark alone.
+So a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
 
 **Tab**/**Shift+Tab** cycle through every tab: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
 
@@ -498,8 +499,8 @@ The mark is the shown tab's, as the sort is: Open sorted leaves Today's Order an
 Each tab has a sort of its own, and a filter tab saved with one (its `sort`: `due` or `created`) opens sorted by it (Saving and editing tabs).
 A choice in the dropdown is remembered per task list for this browser tab only, as the grouping and the active tab are: it survives a reload and a visit to another page, and a new browser tab starts in each tab's own sort, else the manual order, again.
 A sort answers a passing question, and the manual order is the one you drag in, so a sort picked last week doesn't decide what you see today.
-(`sessionStorage` `zone-tasks-sort:<path>|<list>|<tag>|<instance>`, JSON `{"tab:0": "due", "open": "due", "plan": "created"}`; a `focus` kept from before is `tab:0`'s; missing means the tab's own `sort`, else manual; Manual picked on a tab that sorts by itself is kept as `manual`.)
-A filter tab's is its own (`tab:<i>`, however it is drawn; `sortTab` in `js/taskview.js`), the Open tab's one for its list (`open`) and one for its board (`plan`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
+(`sessionStorage` `zone-tasks-sort:<path>|<list>|<tag>|<instance>`, JSON `{"tab:<mark>": "due", "open": "due", "plan": "created"}`; missing means the tab's own `sort`, else manual; Manual picked on a tab that sorts by itself is kept as `manual`.)
+A filter tab's is its own (`tab:<mark>`, by the mark of its name, however it is drawn; `sortTab` in `js/taskview.js`), the Open tab's one for its list (`open`) and one for its board (`plan`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
 
 ### The Plan board
 
