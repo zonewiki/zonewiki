@@ -1288,11 +1288,11 @@ func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, targ
 // another store, a part there in neutral words: listOwnStoreSays), and
 // the pins it drops from users' own
 // registries in Zonewiki's commits right after (listFilesApart); then,
-// once the delete is placed (committed or not; not where it was taken back
-// in part and the list still stands: listStands), nobody follows the list
+// once the delete is placed (committed or not), nobody follows the list
 // any more, whatever the unpins' landings do; so too where only the list
 // is gone and a part after it isn't made (taskfiles.ErrListGone), which is
-// answered as it is. Its landing's errors as
+// answered as it is. Taken back in part, the list still standing
+// (listStands), its pins and who follows it stay. Its landing's errors as
 // listsLanded says them. Returns how many tasks moved.
 func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	if err := tk.CheckHeld(ph, "ApplyListDelete"); err != nil {
@@ -1314,7 +1314,10 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	if err != nil && !gone && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	tk.listFollowsLanded(err, l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
+	if tk.listStands(l.Owner, l.Name, err) {
+		return n, err // the registries of theirs dropped at Unlock
+	}
+	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
 	unpinned := tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil)
 	if gone {
 		if unpinned != nil {

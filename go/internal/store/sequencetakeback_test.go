@@ -167,7 +167,7 @@ func TestALossTakenBackAndClearedKeepsNoReason(t *testing.T) {
 
 // A later gain landed at the start and taken back in part there, over a
 // file that was there before: its part stays pending and no old copy is
-// taken away; the next start finishes the move.
+// taken away, the log saying why; the next start finishes the move.
 func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
 	st, main, dev, l := takenBackMove(t, "dev's own\n", true)
 	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
@@ -175,9 +175,11 @@ func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
 		t.Fatal("a move stopped before its second part answered as made")
 	}
 	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
-	if err := st.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	finishSays(t, "the start", finishStderr(t, func() {
+		if err := st.FinishSequences(t.Context()); err != nil {
+			t.Error(err)
+		}
+	}), `its part in the store "dev" didn't land`, storage.ErrTakeBack.Error(), "the disk refused")
 	takenBackOld(t, "after the start", main)
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
 		t.Fatalf("intents %v, want the move's", dirs)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
@@ -20,12 +21,14 @@ import (
 // back, or put back by a person's git, in part and its place's registry still
 // has it (a move's first part is the new place's: the old one always has);
 // where the registry was left changed, and where the change is written and
-// only not committed, they go along.
+// only not committed, they go along. So does bob's pin of a list deleted: it
+// stays where the list still stands or that can't be told.
 func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) {
 	storetest.OnDiskOnly(t, "a failed write taken back in part")
 	alice, shares, dev := access.AsUser("alice"), taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	board := shared.ListFollowKey(shares, "board")
 	takeBack := fmt.Errorf("%w: denied", storage.ErrTakeBack)
+	const there = "as it was"
 	for op, c := range map[string]struct {
 		hit access.Owner // whose registry's landing fails
 		to  []string     // what is followed once it is made
@@ -47,13 +50,14 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 	} {
 		for name, f := range map[string]struct {
 			fail   error
-			back   bool // the registry with the list put back
+			back   string // the registry's text put back, "" none
 			follow []string
 		}{
-			"taken back in part":     {takeBack, true, []string{board}},
-			"put back in part":       {fmt.Errorf("%w: %w", takeBack, storage.ErrPutBack), true, []string{board}},
-			"the registry not taken": {takeBack, false, c.to},
-			"only not committed":     {fmt.Errorf("%w: denied", storage.ErrNotCommitted), false, c.to},
+			"taken back in part":      {takeBack, there, []string{board}},
+			"put back in part":        {fmt.Errorf("%w: %w", takeBack, storage.ErrPutBack), there, []string{board}},
+			"the registry unreadable": {takeBack, "{", []string{board}},
+			"the registry not taken":  {takeBack, "", c.to},
+			"only not committed":      {fmt.Errorf("%w: denied", storage.ErrNotCommitted), "", c.to},
 		} {
 			t.Run(op+", "+name, func(t *testing.T) {
 				cn := listRenameLandingWiki(t)
@@ -71,8 +75,8 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 						return nil
 					}
 					done = true
-					if f.back && c.hit == shares {
-						storeByHandAt(t, cn, path, was)
+					if f.back != "" && c.hit == shares {
+						storeByHandAt(t, cn, path, strings.Replace(f.back, there, was, 1))
 					}
 					return f.fail
 				}
@@ -81,6 +85,16 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				}
 				if got := slices.Sorted(maps.Keys(cn.WatchesOf("alice").Lists)); !slices.Equal(got, follow) {
 					t.Errorf("alice follows %q, want %q", got, follow)
+				}
+				if op != "delete" {
+					return
+				}
+				reg, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner("bob"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if pinned := strings.Contains(reg.Encode(), "board"); pinned != (len(follow) > 0) {
+					t.Errorf("bob's pin there: %t, want %t", pinned, len(follow) > 0)
 				}
 			})
 		}
