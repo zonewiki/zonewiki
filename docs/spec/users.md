@@ -1949,6 +1949,7 @@ An older version of Zonewiki deleted a space's pages, or moved them, when it end
 Where its pages can't all be listed it says that instead, and the yes reopens it all the same: "Its pages couldn't all be listed: ask whoever runs this wiki to look at its folder."
 A task folder that can't be read refuses it, naming the file.
 The yes is a digest of that question, the member list, the people it takes in by name (the question says more than eight by their number alone) and the space's name (the form carries the Digest of the question the operation returned), so a yes to another closed space of the same title is none, checked under the file's lock.
+A closed space whose file is gone by then, or empty, isn't there to reopen.
 Then `ended` goes from its file, which is taken up at once, and nothing else changes: it is listed again as before, and whoever its list takes in now is in it as their role says, someone the list took in meanwhile (a group's new people) as well.
 The names Close took out of connections' limits stay out.
 There is no command for it on the host.

@@ -152,3 +152,40 @@ func TestANewSpacesRefusalUnderItsLockIsSaidAsItIs(t *testing.T) {
 		}
 	}
 }
+
+// A closed space whose file is gone meanwhile, or emptied, isn't reopened:
+// the answer isn't done, as nobody sees it again, and no file is made.
+func TestAReopenOfASpaceWhoseFileSaysNothingIsRefused(t *testing.T) {
+	t.Parallel()
+	for what, change := range map[string]func(path string) error{
+		"gone":    os.Remove,
+		"emptied": func(path string) error { return os.WriteFile(path, nil, 0o600) },
+	} {
+		for _, who := range []string{"alice", "dana"} {
+			wk, path := spaceGoneWiki(t, "recipes")
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:owns\nended = yes\n")
+			mustDo(t, change(path))
+			if err := restoreLocked(wk, access.AsUser(who), "recipes", ""); err != refusal.ErrNotFound {
+				t.Errorf("%s, %s: answered %v", what, who, err)
+			}
+			if b, err := os.ReadFile(path); len(b) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s, %s: the file is %q, %v", what, who, b, err)
+			}
+		}
+	}
+}
+
+// An admin who owned the space until its file was emptied is told what any
+// admin outside it is: only its owners list it.
+func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
+	t.Parallel()
+	wk, path := spaceGoneWiki(t, "recipes")
+	spacesWriteSpace(t, wk, "recipes", "members = dana:owns\n")
+	mustDo(t, os.WriteFile(path, nil, 0o600))
+	if err := wk.SpaceListedOp(access.AsUser("dana"), "recipes", true); err == nil || err.Error() != msgSpaceListedOwners.With("recipes").String() {
+		t.Errorf("answered %v", err)
+	}
+	if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
+		t.Errorf("the file is %q, %v", b, err)
+	}
+}
