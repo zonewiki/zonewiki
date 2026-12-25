@@ -46,7 +46,7 @@ func TestATagRenameSaysWhatItsUserOnlyReads(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice", "bob", "carol") // the file taken up
 	kept, only := html.EscapeString(pages.TagRenamedInPartSaid("", true, 0)), html.EscapeString("The tag can't be renamed: all it would change is in tasks, pages and tabs you can read but not change")
 	rename := func(user, tag, name string) (to, body string) {
-		w := saveChangedPost(wk, user, "/tasks/rename", url.Values{"tag": {tag}, "new_name": {name}}, underPagesLock(web(wk), web(wk).renameTagRoute))
+		w := postForm(underPagesLock(web(wk), web(wk).renameTagRoute), user, "/tasks/rename", "main/p", url.Values{"tag": {tag}, "new_name": {name}})
 		to = w.Header().Get("Location")
 		return to, team15aGet(t, wk, user, to).Body.String()
 	}
@@ -103,7 +103,7 @@ func TestATagRenameSaysTheSettingsKept(t *testing.T) {
 	if v := menu(false, false); v.SettingsKept != 0 {
 		t.Errorf("who can't rename: %d kept", v.SettingsKept)
 	}
-	w := saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}}, underPagesLock(web(wk), web(wk).renameTagRoute))
+	w := postForm(underPagesLock(web(wk), web(wk).renameTagRoute), "alice", "/tasks/rename", "main/p", url.Values{"tag": {"old"}, "new_name": {"new"}})
 	if to := w.Header().Get("Location"); to != "/tasks?tag=new&kept_tabs=2" {
 		t.Errorf("renamed, to %s", to)
 	}
@@ -112,7 +112,7 @@ func TestATagRenameSaysTheSettingsKept(t *testing.T) {
 	registry(`{"lists": [`)
 	says("alice", "/tasks?tag=old", line, false)
 	// The rename refuses then, in the words of every write that can't read a registry.
-	w = saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"new"}, "new_name": {"newer"}}, underPagesLock(web(wk), web(wk).renameTagRoute))
+	w = postForm(underPagesLock(web(wk), web(wk).renameTagRoute), "alice", "/tasks/rename", "main/p", url.Values{"tag": {"new"}, "new_name": {"newer"}})
 	if body := strings.TrimSpace(w.Body.String()); w.Code != http.StatusServiceUnavailable || body != taskfiles.ErrCorrupt.Error() {
 		t.Errorf("a broken registry: %d %s", w.Code, body)
 	}

@@ -118,7 +118,7 @@ func TestVersionDoorsUndoReadsTheTokensStore(t *testing.T) {
 	wk, _, head := versionDoorsWiki(t)
 	sv := web(wk)
 	undo := func(v string) *httptest.ResponseRecorder {
-		return saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {v}}, underPagesLock(sv, sv.undoChangesRoute))
+		return postForm(underPagesLock(sv, sv.undoChangesRoute), "alice", "/changes/undo", "main/p", url.Values{"sha": {v}})
 	}
 	unknown := undo(strings.Repeat("0", 40))
 	if unknown.Code != 404 {

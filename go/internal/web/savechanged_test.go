@@ -3,7 +3,6 @@ package web
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -28,18 +27,13 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
 	p := "# P\n\n- [ ] one\n"
 	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &p})
-	if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	if w := postForm(underPagesLock(web(wk), web(wk).apiSave), "bob", "/api/save/main/p", "main/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	wikitest.AtCommitOf(wk, "bob", func() {
 		suiteByHand(t, wk, path, "# P\n\n- [ ] one\n\nbob's line\n\nby hand\n")
 	})
 	return wk, path
-}
-
-// saveChangedPost: user's form for the page main/p posted to the handler h.
-func saveChangedPost(_ *wiki.Wiki, user, target string, form url.Values, h func(w http.ResponseWriter, r *http.Request)) *httptest.ResponseRecorder {
-	return postForm(h, user, target, "main/p", form)
 }
 
 // A save whose page is edited by hand between its read and its write
@@ -68,7 +62,7 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 			t.Parallel()
 			wk, path := saveChangedWiki(t)
 			sv := web(wk)
-			w := saveChangedPost(wk, "alice", c.target, c.form, underPagesLock(sv, c.h(sv)))
+			w := postForm(underPagesLock(sv, c.h(sv)), "alice", c.target, "main/p", c.form)
 			said := w.Header().Get("Location")
 			if c.code == 409 {
 				var answer map[string]any
@@ -102,7 +96,7 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 		return time.Now()
 	}
 	sv := web(wk)
-	w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", url.Values{"idx": {"0"}}, underPagesLock(sv, sv.apiToggleCheckbox))
+	w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", url.Values{"idx": {"0"}})
 	var answer map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
 	if !edited || w.Code != 409 || answer["error"] != "page_changed" {
@@ -127,7 +121,7 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 		if len(on) > 0 {
 			form["on"] = on
 		}
-		return saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", form, underPagesLock(sv, sv.apiToggleCheckbox)).Code
+		return postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", form).Code
 	}
 	if code := tick("true"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [x] one") {
 		t.Fatalf("ticked: %d, p holds %q", code, suiteStoreText(t, wk, path))
@@ -166,7 +160,7 @@ func TestATickOfABoxThatIsntThereIsPageChanged(t *testing.T) {
 	sv, was := web(wk), suiteStoreText(t, wk, path)
 	for _, form := range []url.Values{{"idx": {"1"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}, "on": {"false"}},
 		{"idx": {"0"}, "key": {""}}, {"idx": {"0"}, "key": {"nonsense"}, "on": {"true"}}} {
-		w := saveChangedPost(wk, "alice", "/api/toggle-checkbox/main/p", form, underPagesLock(sv, sv.apiToggleCheckbox))
+		w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", form)
 		if w.Code != 409 || !strings.Contains(w.Body.String(), `"page_changed"`) || suiteStoreText(t, wk, path) != was {
 			t.Errorf("%v: %d %s, p holds %q", form, w.Code, w.Body, suiteStoreText(t, wk, path))
 		}

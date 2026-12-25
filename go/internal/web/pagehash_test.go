@@ -48,7 +48,7 @@ func TestAnEditorAsksWhetherItsPageChanged(t *testing.T) {
 		t.Fatalf("unchanged: %d %v", code, a)
 	}
 	bobs := "# P\n\none\n\n## S\n\ntwo, bob's\n"
-	if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {bobs}, "file_hash": {held}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	if w := postForm(underPagesLock(web(wk), web(wk).apiSave), "bob", "/api/save/main/p", "main/p", url.Values{"content": {bobs}, "file_hash": {held}}); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	head := wikitest.HeadSHA(t, wk, "main")
@@ -100,7 +100,7 @@ func TestAnEditorsQuestionKeepsNoBaseTwice(t *testing.T) {
 	alices, held := carols, carols
 	for i := range 20 {
 		bobs := strings.Replace(p, "bob\n", fmt.Sprintf("bob %d\n", i), 1)
-		if w := saveChangedPost(wk, "bob", "/api/save/main/p", url.Values{"content": {bobs}, "file_hash": {held}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+		if w := postForm(underPagesLock(web(wk), web(wk).apiSave), "bob", "/api/save/main/p", "main/p", url.Values{"content": {bobs}, "file_hash": {held}, "merge": {"1"}}); w.Code != 200 {
 			t.Fatalf("bob's save %d: %d %s", i, w.Code, w.Body)
 		}
 		held = mdtext.ContentHash(bobs)
@@ -108,7 +108,7 @@ func TestAnEditorsQuestionKeepsNoBaseTwice(t *testing.T) {
 		alices = a["file_hash"].(string)
 	}
 	mine := strings.Replace(p, "carol\n", "carol's\n", 1)
-	if w := saveChangedPost(wk, "carol", "/api/save/main/p", url.Values{"content": {mine}, "file_hash": {carols}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+	if w := postForm(underPagesLock(web(wk), web(wk).apiSave), "carol", "/api/save/main/p", "main/p", url.Values{"content": {mine}, "file_hash": {carols}, "merge": {"1"}}); w.Code != 200 {
 		t.Errorf("carol's save from her /edit, lines not clashing: %d %s", w.Code, w.Body)
 	}
 	// A hand edit no save kept: kept, for the editor's next save to merge from.

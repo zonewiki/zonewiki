@@ -215,7 +215,7 @@ func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
 			if err != nil || len(entries) == 0 {
 				t.Fatal(entries, err)
 			}
-			w := saveChangedPost(wk, "bob", "/changes/undo", url.Values{"sha": {entries[0].Sha.String()}}, underPagesLock(web(wk), web(wk).undoChangesRoute))
+			w := postForm(underPagesLock(web(wk), web(wk).undoChangesRoute), "bob", "/changes/undo", "main/p", url.Values{"sha": {entries[0].Sha.String()}})
 			if w.Code != http.StatusSeeOther {
 				t.Fatalf("the undo: %d %s", w.Code, w.Body)
 			}

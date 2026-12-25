@@ -40,7 +40,7 @@ func TestVersionsPrintedOnASpacesStore(t *testing.T) {
 	}
 	sv := web(wk)
 	undo := func(v ...string) *http.Response {
-		return saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": v}, underPagesLock(sv, sv.undoChangesRoute)).Result()
+		return postForm(underPagesLock(sv, sv.undoChangesRoute), "alice", "/changes/undo", "main/p", url.Values{"sha": v}).Result()
 	}
 	refused := undo(first + "@main") // p changed again since: not undone
 	if loc := refused.Header.Get("Location"); refused.StatusCode != http.StatusSeeOther || loc != "/changes?undo_refused="+first[:12]+"%40main" {

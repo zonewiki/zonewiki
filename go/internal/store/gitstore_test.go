@@ -98,12 +98,7 @@ func gitObjects(t *testing.T, st *Store) (loose, packs int) {
 // loose. The loose objects go only while no commit runs. The history is
 // whole afterwards.
 func TestPackSoon(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
+	st := gitStoreRepo(t)
 	main := gitStoreMain(st)
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
@@ -389,18 +384,11 @@ func TestNamingRefusesAWikiThatHadUsers(t *testing.T) {
 // refuses neither.
 func TestNamingRefusesCommittedAsLeaf(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	for _, c := range []struct {
 		author string
 		lost   bool
 	}{{"carol <carol@leaf>", false}, {"carol <carol@leaf>", true}, {"dave <dave@example.org>", false}} {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
 		if r := gitStoreMain(st).RunGit("add", "q.md"); r.Code != 0 {
 			t.Fatal(r.Stderr)
@@ -429,12 +417,7 @@ func TestNamingRefusesCommittedAsLeaf(t *testing.T) {
 // since Zonewiki looked: its exit is 1, as a branch's without a commit
 // was), nor when HEAD is a branch with no commit beside one with users'.
 func TestNamingRefusesWhenGitCantSay(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
+	st := gitStoreRepo(t)
 	writePage(t, st, "main/q.md")
 	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if r := gitStoreMain(st).RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
@@ -622,15 +605,8 @@ func loseRefs(t *testing.T, st *Store) {
 // commits no branch reaches (undo's leftovers, a detached HEAD whose
 // branch was deleted) starts.
 func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	setup := func(t *testing.T, user bool) (*Store, string) {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
 		author := ""
 		if user {
@@ -687,14 +663,7 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 // objects/pack (tmp_pack_*) and a stray file there don't refuse the start
 // of a wiki without users.
 func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	st := gitStoreRepo(t)
 	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -756,15 +725,8 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 // exits 0, so the start is refused. A partial clone without users, whose
 // listing warns of its promisor remote on stderr, starts.
 func TestNamingRefusesWithABadPackIndex(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
 		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
@@ -812,9 +774,6 @@ func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 // without users; an output encoding (i18n.logOutputEncoding, or
 // i18n.commitEncoding, its default) that --author's ASCII doesn't match.
 func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	cases := map[string]func(st *Store, maria string) []string{
 		".mailmap": func(st *Store, _ string) []string {
 			return writeMailmap(t, filepath.Join(st.Cfg.Data, "main", ".mailmap"), nil)
@@ -839,11 +798,7 @@ func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 		},
 	}
 	for name, hide := range cases {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
 		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if args := hide(st, strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)); args != nil {
@@ -873,15 +828,8 @@ func writeMailmap(t *testing.T, path string, then []string) []string {
 // --author matched, so neither the branches' search nor the objects' found
 // the user. The start is refused, branches intact or lost.
 func TestNamingRefusesWhatACommitsEncodingCantHide(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	for _, enc := range []string{"UTF-16", "IBM037"} {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		st := gitStoreRepo(t)
 		gitStoreMain(st).RunGit("config", "i18n.commitEncoding", enc)
 		writePage(t, st, "main/q.md")
 		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
@@ -970,12 +918,7 @@ func (g storeGitWrites) remove(st *Store, rel string) {
 // packs, and at the start for a wiki that has none (git's own maintenance,
 // which would write it, is off): a log of one path asks its filters.
 func TestTheCommitGraphIsWritten(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
+	st := gitStoreRepo(t)
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
@@ -1109,16 +1052,11 @@ func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 // younger one (a person running git by hand) is left where it is, and so is
 // one from the future (a clock set back since).
 func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	for _, tc := range []struct {
 		age  time.Duration
 		left bool
 	}{{2 * time.Minute, false}, {0, true}, {-2 * time.Minute, true}} {
-		st := startedGitStore(t, nil)
-		st.Cfg.Caps.History = true
-		st.GitSetup()
+		st := gitStoreRepo(t)
 		lock := filepath.Join(st.Cfg.Data, "main", ".git", "index.lock")
 		if err := os.WriteFile(lock, nil, 0o666); err != nil {
 			t.Fatal(err)
@@ -1140,9 +1078,6 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 // first commit (gitStoreMain), for the tests of the git side.
 func gitStoreRepo(t *testing.T) *Store {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	st := startedGitStore(t, nil)
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
@@ -1215,11 +1150,7 @@ func TestGitRemoteIsIgnoredInTheLog(t *testing.T) {
 // The wiki's git reads "local" as the wiki's timezone where one is set
 // (ZoneEnv: TZ), as the process's where none is.
 func TestWikiGitZoneEnv(t *testing.T) {
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	st := gitStoreRepo(t)
 	if env := st.ZoneEnv(); env != nil {
 		t.Fatalf("%v, want none without a timezone", env)
 	}
@@ -1244,11 +1175,7 @@ func TestWikiGitZoneEnv(t *testing.T) {
 // the paths don't fit in one; no paths, git runs with none; a failure
 // ends it with git's code.
 func TestWikiGitPathsAndShares(t *testing.T) {
-	st := startedGitStore(t, nil)
-	st.Cfg.Caps.History = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	st := gitStoreRepo(t)
 	gitStoreWrite(t, st, "main/a.md", "a\n")
 	gitStoreWrite(t, st, "main/b.md", "b\n")
 	if r := gitStoreMain(st).RunGitPaths(nil, "add"); r != (GitResult{}) {

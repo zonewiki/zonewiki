@@ -43,7 +43,7 @@ func TestAnUndoOverAHandEditOfUnnamedTasksIsRefused(t *testing.T) {
 	}
 	sha, text := tagUndoChangedTop(t, wk), suiteStoreText(t, wk, path)
 	sv := web(wk)
-	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, underPagesLock(sv, sv.undoChangesRoute))
+	w := postForm(underPagesLock(sv, sv.undoChangesRoute), "alice", "/changes/undo", "main/p", url.Values{"sha": {sha}})
 	back, err := url.Parse(w.Header().Get("Location"))
 	if err != nil || w.Code != http.StatusSeeOther || back.Query().Get("undo_refused") == "" {
 		t.Fatalf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
