@@ -475,6 +475,14 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.logCut(1)
 			h.noNote()
 		}),
+		"torn, on a save that made none, an amend dated before it, its line lost": torn(1, func(h *mendHist) {
+			h.now += 100
+			h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.git("rev-parse", "HEAD"), Files: map[string]*[2]int64{"z": {1, 1}}})
+			h.now -= 30
+			h.typed("a", "--amend")
+			h.now += 30
+			h.logCut(1)
+		}),
 		"under a save's, a pull": func(h *mendHist) {
 			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD"))
 			h.now++
@@ -529,6 +537,22 @@ func TestMendHistoryGoesBackBesideOldOnes(t *testing.T) {
 	h.tear(h.now)
 	h.noNote()
 	h.back(own)
+
+	// Nor an old one beside where a killed save found the branch, unless its
+	// torn file was written after that save.
+	for _, since := range []int64{0, 1} {
+		h = whole.copied(t)
+		at := h.git("rev-parse", "HEAD")
+		h.aside(-99, "HEAD", "HEAD~1")
+		h.now += 9
+		h.landings = append(h.landings, SavedLanding{At: h.now, Head: at, Files: map[string]*[2]int64{"z": {1, 1}}})
+		h.tear(h.now + since)
+		if since == 0 {
+			h.back(at)
+		} else {
+			h.cantTell("isn't on the way back")
+		}
+	}
 
 	h = whole.copied(t)
 	left := h.typed("a")

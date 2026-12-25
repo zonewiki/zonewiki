@@ -130,7 +130,7 @@ func (m *historyMend) beside(to string, given []string) error {
 	if m.anyAge {
 		known = nil
 	}
-	b := &besideWay{m, kept, brought, known, m.left(to), m.stoodOn(), m.unloggedSince()}
+	b := &besideWay{m, kept, brought, known, m.left(to), m.stoodOn(to), m.unloggedSince()}
 	for _, id := range slices.Concat(given, m.stale) {
 		b.kept[id] = true // named among those given up
 	}
@@ -343,15 +343,16 @@ func (m *historyMend) notedSince(id string) bool {
 // no landing made, and where neither the note nor the log says from where the
 // branch came to one given up, the one under that: an amend may have left it.
 // And the one the way by the log leads to (walk); where the file is torn, also
-// what that stands on: a lost line may have been an amend, whatever its date.
-func (m *historyMend) stoodOn() map[string]bool {
+// what to, where the way ends, stands on: a lost line may have been an amend,
+// whatever its date. By the note's way only where the file was written since.
+func (m *historyMend) stoodOn(to string) map[string]bool {
 	on := map[string]bool{}
 	if m.landed || len(m.landings) > 0 && m.logShort() {
 		on[m.last().Head], on[m.last().Made], on[m.passed] = true, true, true
 	}
 	on[m.place] = true
-	if m.place != "" && m.torn {
-		for _, p := range m.commits[m.place].parents {
+	if m.torn && (m.place != "" || m.writtenSince()) {
+		for _, p := range m.commits[to].parents {
 			on[p] = true
 		}
 	}
@@ -367,6 +368,14 @@ func (m *historyMend) stoodOn() map[string]bool {
 	}
 	delete(on, "")
 	return on
+}
+
+// writtenSince: whether the branch's file was written in a later second than
+// both the last landing's and the log's last line: by something neither tells.
+func (m *historyMend) writtenSince() bool {
+	written := m.written.Unix()
+	return (len(m.landings) == 0 || written > m.last().At) &&
+		(len(m.lines) == 0 || written > m.lines[len(m.lines)-1].at)
 }
 
 // logShort: whether the branch's log may have lost its end: it doesn't end
