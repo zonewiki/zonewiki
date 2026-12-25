@@ -332,7 +332,7 @@ type Moved struct {
 // calls none of the reading methods that aren't named …Locked.
 func (s *Store) Lock() {
 	s.mu.Lock()
-	s.locked = true
+	s.read, s.locked = nil, true // a read before the lock is none for its write (errUnread)
 	s.keepMoves()
 }
 func (s *Store) Unlock() {

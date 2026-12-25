@@ -301,7 +301,8 @@ func TestASecondWriteFromOneReadIsRefused(t *testing.T) {
 
 // A write whose tasks weren't read for it is refused, by each door, nothing
 // changed: the tasks it leaves out may be ones its caller never saw. A read
-// under an earlier lock is none: the files may have changed since.
+// under an earlier lock, or before the lock was taken, is none: the files may
+// have changed since.
 func TestAWriteWithoutAReadIsRefused(t *testing.T) {
 	alice := asker.User("alice")
 	one := []*Task{in("board", task("o1", taskmodel.SharedOwner(), ""))}
@@ -310,17 +311,18 @@ func TestAWriteWithoutAReadIsRefused(t *testing.T) {
 		"every task": func(f *fixture) error { return f.WriteBothLocked(alice, one, nil, "Write") },
 		"planned":    func(f *fixture) error { _, err := f.PlanBothLocked(alice, one, nil); return err },
 	} {
-		for _, earlier := range []bool{false, true} {
+		for read, first := range map[string]func(f *fixture){
+			"none":                  func(*fixture) {},
+			"under an earlier lock": func(f *fixture) { f.lockRead("alice"); f.Unlock() },
+			"before the lock":       func(f *fixture) { _, _, _ = f.ReadForWriteLocked(alice) },
+		} {
 			f, before := unlistedStore(t, func(*testing.T, *fixture) {})
-			if earlier {
-				f.lockRead("alice")
-				f.Unlock()
-			}
+			first(f)
 			f.Lock()
 			err := write(f)
 			f.Unlock()
 			if changed := f.changed(t, before); !errors.Is(err, errUnread) || len(changed) > 0 {
-				t.Errorf("%s (read under an earlier lock: %v): err %v, changed %q; want errUnread and nothing", door, earlier, err, changed)
+				t.Errorf("%s (read: %s): err %v, changed %q; want errUnread and nothing", door, read, err, changed)
 			}
 		}
 	}
