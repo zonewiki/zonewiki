@@ -203,3 +203,124 @@ func TestFinishPartNotCommittedWithAFailedWriteStaysPending(t *testing.T) {
 		t.Errorf("after the next start dev/sub/two.md is %q, intents %v; want the move finished", got, sequenceIntentDirs(t, st))
 	}
 }
+
+// takenBackStates: the open intent's states, nil where none is open.
+func takenBackStates(t *testing.T, st *Store) []string {
+	t.Helper()
+	if len(sequenceIntentDirs(t, st)) == 0 {
+		return nil
+	}
+	_, f := sequenceIntentOf(t, st)
+	return sequenceIntentStates(f)
+}
+
+// takenBackMoved: the move whole, no intent left.
+func takenBackMoved(t *testing.T, st *Store, main, dev *repo) {
+	t.Helper()
+	for rel, want := range map[string]string{"dev/one.md": "one\n", "dev/two.md": "two\n"} {
+		if got := sequenceFile(dev, rel); got != want {
+			t.Errorf("%s is %q, want %q", rel, got, want)
+		}
+	}
+	for _, rel := range []string{"main/one.md", "main/two.md"} {
+		if got := sequenceFile(main, rel); got != "" {
+			t.Errorf("%s is %q, want it moved", rel, got)
+		}
+	}
+	if s := takenBackStates(t, st); s != nil {
+		t.Errorf("states %q, want no intent", s)
+	}
+}
+
+// The start's first part, half placed by a kill, is taken back in part: it
+// stays pending with every old copy, and the next start finishes the move.
+func TestFinishFirstPartTakenBackInPartStaysPending(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
+	st.Steps = func(s Step, _ Landing) error {
+		if s == StepIntent {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
+		t.Fatal("a move stopped answered as made")
+	}
+	finishFirstPut(t, dev, "dev/one.md", "one\n")
+	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	takenBackOld(t, "after the start", main)
+	if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
+		t.Errorf("states %q", s)
+	}
+	finishStart(t, st)
+	takenBackMoved(t, st, main, dev)
+}
+
+// The start's loss is taken back in part: pending, the next start ends it.
+func TestFinishLossTakenBackInPartStaysPending(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
+	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
+		t.Fatal("a move stopped answered as made")
+	}
+	st.Steps = takenBackIn(t, main, "main/two.md", "two\n")
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s := takenBackStates(t, st); !slices.Equal(s, []string{partLanded, partPending}) {
+		t.Errorf("states %q", s)
+	}
+	if got := sequenceFile(main, "main/two.md"); got != "two\n" {
+		t.Errorf("main/two.md %q", got)
+	}
+	finishStart(t, st)
+	takenBackMoved(t, st, main, dev)
+}
+
+// A person edits the file taken back, or the one left placed, before the
+// next start: the edit stays, no old copy goes.
+func TestFinishPartTakenBackInPartKeepsAnEditMadeSince(t *testing.T) {
+	for _, rel := range []string{"dev/one.md", "dev/two.md"} {
+		t.Run(rel, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "dev's own\n", true)
+			l.Expect = takenBackExpects(t, st, l.Writes)
+			st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+			if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
+				t.Fatal("a move stopped answered as made")
+			}
+			st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
+			if err := st.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			finishFirstPut(t, dev, rel, "a newer text\n")
+			finishStart(t, st)
+			finishStart(t, st)
+			takenBackOld(t, "after the starts", main)
+			if got := sequenceFile(dev, rel); got != "a newer text\n" {
+				t.Errorf("%s %q, want the edit", rel, got)
+			}
+			if s := takenBackStates(t, st); !slices.Equal(s, []string{partLanded, partLeft, partLeft}) {
+				t.Errorf("states %q", s)
+			}
+		})
+	}
+}
+
+// takenBackExpects: each write's file expected as it is now.
+func takenBackExpects(t *testing.T, st *Store, ws []storage.Write) (out []storage.Expect) {
+	t.Helper()
+	pages, err := st.openPagesNow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range ws {
+		now, err := sequenceRead(t.Context(), pages, w.Rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, storage.Expect{Rel: w.Rel, At: now.at})
+	}
+	return out
+}
