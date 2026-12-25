@@ -1034,17 +1034,20 @@ func (tk *Tasks) MayChangeTask(user access.Asker, t *access.Task) bool {
 	return tk.MayWriteTasksAt(user, tk.OwnerPlace(t.Owner)) == nil
 }
 
-// DeleteTasksLocked deletes the tasks ids for good, open or closed, in one
-// commit with message; the caller holds TaskFiles' lock. Of two owners'
-// tasks of one id only the first that user may delete goes. If one of them
-// is one user may not delete (mayDeleteTask: a task someone else made is
-// closed instead), nothing is deleted.
-func (tk *Tasks) DeleteTasksLocked(user access.Asker, ids map[string]bool, message string) error {
-	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, ids)
+// DeleteTasks deletes the tasks ids for good, open or closed, in one
+// commit with message; it takes TaskFiles' lock. Of two owners' tasks of
+// one id only the first that user may delete goes. If one of them is one
+// user may not delete (MayDeleteTask: a task someone else made is closed
+// instead), nothing is deleted.
+func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message string) error {
+	set := tasklogic.IDSet(ids)
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
 	if err != nil {
 		return err
 	}
-	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), ids, func(t *access.Task) bool {
+	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), set, func(t *access.Task) bool {
 		return tk.MayDeleteTask(user, t) && tk.MayChangeTask(user, t)
 	})
 	if err := tk.mayDeleteEach(user, gone); err != nil {

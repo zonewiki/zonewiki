@@ -507,7 +507,7 @@ var ErrNotYours = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskDeleteNotYour
 // for its undo, the oldest forgotten past it.
 const BroughtMax = 20000
 
-// IDSet: ids as a set, as DeleteTasksLocked takes them.
+// IDSet: ids as a set, as a read of several tasks takes them.
 func IDSet(ids []string) map[string]bool {
 	set := map[string]bool{}
 	for _, id := range ids {

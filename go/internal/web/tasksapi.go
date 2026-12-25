@@ -658,6 +658,8 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
+// apiBatchDelete answers POST /api/tasks/batch-delete: the tasks {ids}
+// deleted for good (DeleteTasks).
 func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -670,9 +672,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	if len(ids) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	if err := sv.wk.Tasks.DeleteTasksLocked(userOf(r), tasklogic.IDSet(ids), commitwords.TasksDeleted.Say()); err != nil {
+	if err := sv.wk.Tasks.DeleteTasks(userOf(r), ids, commitwords.TasksDeleted.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

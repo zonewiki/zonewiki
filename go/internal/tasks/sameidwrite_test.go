@@ -71,9 +71,7 @@ func sameIDWriteKeepsTheOther(t *testing.T) {
 		"delete":     {"tasks", "", "", func(cn *Tasks) error { return cn.DeleteTask(access.AsUser("alice"), sameIDWritten, "Delete task") }},
 		"delete old": {"closed", `,"closed_at":"2099-01-01T00:00:00Z"`, "", func(cn *Tasks) error { return cn.DeleteTask(access.AsUser("alice"), sameIDWritten, "Delete task") }},
 		"delete several": {"tasks", "", "", func(cn *Tasks) error {
-			cn.TaskFiles.Lock()
-			defer cn.TaskFiles.Unlock()
-			return cn.DeleteTasksLocked(access.AsUser("alice"), map[string]bool{sameIDWritten: true}, "Delete tasks")
+			return cn.DeleteTasks(access.AsUser("alice"), []string{sameIDWritten}, "Delete tasks")
 		}},
 	} {
 		for pair, owners := range map[string][2]access.Owner{"main and garden": {main, garden}, "main and Inbox": {main, inbox}, "Inbox and a private space": {inbox, journal}} {

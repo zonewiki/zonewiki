@@ -276,10 +276,9 @@ func contentMembersUnused(t *testing.T, builds ...*source) []string {
 // contentDoorsNamedToday: the doors named above the wiki today, by
 // TestNoContentDoorIsNamedAboveIt's name for them, with why; a list that
 // only gets shorter. The web's task writes (tasksapi.go) work under the
-// task files' lock they hold, through the tasks' steps for it:
-// FindForWriteLocked and DeleteTasksLocked ask user themselves.
+// task files' lock they hold, through the tasks' step for it:
+// FindForWriteLocked asks user itself.
 var contentDoorsNamedToday = map[string]string{
-	"tasks.Tasks.DeleteTasksLocked (a landing or a step under a lock the caller holds)":  "the web's task writes under the task files' lock (tasksapi.go); it asks user (mayDeleteTask)",
 	"tasks.Tasks.FindForWriteLocked (a landing or a step under a lock the caller holds)": "the web's task writes under the task files' lock (tasksapi.go); it finds only what user sees",
 }
 

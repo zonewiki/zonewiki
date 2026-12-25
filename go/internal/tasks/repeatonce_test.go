@@ -55,10 +55,7 @@ func TestAReopenedRepeatingTaskMakesNoSecondNextOccurrence(t *testing.T) {
 			seriesWrite(t, cn, next.ID, body)
 		}
 		if c.next == nil {
-			cn.TaskFiles.Lock()
-			err := cn.DeleteTasksLocked(access.AsUser("alice"), map[string]bool{next.ID: true}, "Delete")
-			cn.TaskFiles.Unlock()
-			if err != nil {
+			if err := cn.DeleteTasks(access.AsUser("alice"), []string{next.ID}, "Delete"); err != nil {
 				t.Fatal(err)
 			}
 		}

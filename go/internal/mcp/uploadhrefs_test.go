@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -168,7 +169,12 @@ func TestUploadFileWaitingForItsTasksDeleteSaysNoTask(t *testing.T) {
 		t.Error("the upload didn't wait for the delete")
 	case <-time.After(200 * time.Millisecond):
 	}
-	err := tl.wk.Tasks.DeleteTasksLocked(alice, map[string]bool{id: true}, commitwords.TaskDeleted.Say())
+	// Deleted as DeleteTask does, whose lock this test holds.
+	active, closed, err := tl.wk.Access.TaskFiles.ReadTaskForWriteLocked(alice, id)
+	if err == nil {
+		active = tasklogic.SelectTasks(active, func(t *access.Task) bool { return t.ID != id })
+		err = tl.wk.Access.TaskFiles.WriteBothLocked(alice, active, closed, commitwords.TaskDeleted.Say())
+	}
 	tl.wk.Tasks.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)

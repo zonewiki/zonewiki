@@ -30,9 +30,7 @@ func TestADeleteOfAnothersTaskDeletesNone(t *testing.T) {
 		return strings.Join(titles, ", ")
 	}
 	several := func(ids ...string) error {
-		cn.TaskFiles.Lock()
-		defer cn.TaskFiles.Unlock()
-		return cn.DeleteTasksLocked(bob, tasklogic.IDSet(ids), "Delete tasks")
+		return cn.DeleteTasks(bob, ids, "Delete tasks")
 	}
 	if err := cn.DeleteTask(bob, sameIDWritten, "Delete a task"); !errors.Is(err, tasklogic.ErrNotYours) {
 		t.Errorf("one: answered %v", err)
