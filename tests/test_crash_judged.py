@@ -520,6 +520,51 @@ def test_design_persons_whole_commit_on_the_last_save(monkeypatch):
     assert not met(reason=ON_SAVED.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save") and not met(reason=LOST)
 
 
+def test_design_persons_whole_commit_with_no_note(monkeypatch):
+    """SHA is the person's, on Zonewiki's FROM, whose line the branch's log ends
+    with (under); HEAD's log ends with the person's."""
+    under = FULL.splitlines(True)[0]
+
+    def met(reason=TORN, head="", torn=(), line=((SHA, 1), (FROM, 0)), note=(), logged=under, heads=FULL, o1=True, later=2.0, made=False, space="main", more=(), **mark):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: made)
+        ledger = judged_ledger((PERSONS, 1, 3, [], {"sha": SHA, "synced": False, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
+        return limits.persons_on_save(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged, heads), o1)
+
+    later_one = ((OTHER, 9), (SHA, 1), (FROM, 0))
+    assert met() and met(reason=NO_NOTE) and met(logged=FULL) and met(logged=FULL, heads=b"")      # the branch's own log has their line
+    assert met(torn=((OTHER, 9),), line=later_one)                      # one made after the cut
+    assert not met(torn=((OTHER, 1),), line=((OTHER, 1), *later_one[1:])) and not met(torn=((OTHER, 9),), line=later_one, made=True)     # one lost
+    assert not met(torn=((SHA, 1),)) and not met(torn=((SHA, 1), (FROM, 0))) and not met(line=())      # theirs isn't whole; no history is known
+    assert not met(line=later_one) and not met(line=((SHA, 1),))        # it isn't the newest; it stands on nothing
+    assert not met(synced=True) and not met(later=AGE + 0.1) and not met(space="dev") and not met(sha=OTHER) and not met(o1=False)
+    assert not met(head=FROM) and not met(head=SHA)                     # the branch's file isn't torn
+    assert not met(note=SAVED) and not met(note=[{"at": 1, "head": FROM}])      # a note is there
+    assert not met(heads=under) and not met(heads=b"") and not met(heads=FULL[:-1])                # no log has their whole line at its end
+    assert not met(logged=b"") and not met(logged=under[:-1]) and not met(logged=under.replace(FROM.encode(), OTHER.encode()))
+    assert not met(heads=FULL.replace(f"{FROM} {SHA} ".encode(), f"{OTHER} {SHA} ".encode()))      # their line isn't from that commit
+    assert not met(more=((PERSONS, 0, 1, [], {"sha": FROM, "synced": True}),))                     # it stands on a person's
+    assert not met(reason=LOST) and not met(reason="the branch's file is torn")
+
+
+def test_a_persons_whole_commit_with_no_note_is_counted_where_the_cut_tore_the_branch(repo, judged):
+    sha = repo.save("theirs", name="r.md", at=1_700_000_010)
+    judged.lines.update(oracles.lines_of(repo.wiki))
+    said = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", TORN)
+    mine = ((SAFE, 9, 10, [["page", "main/r.md", "theirs"]], {"open": ["main/r.md"]}), (PERSONS, 10, None, [], {"sha": sha, "synced": False}))
+    verdict, found = judged(log=said, more=mine)
+    assert found and not verdict.met[limits.ON_SAVE]                    # the branch is whole
+    log = repo.repo / ".git/logs/refs/heads/main"
+
+    def tear():
+        (repo.repo / ".git/refs/heads/main").write_text("")
+        log.write_bytes(b"".join(log.read_bytes().splitlines(True)[:-1]))
+
+    verdict, found = judged(tear, said, more=mine)
+    assert found == [] and verdict.met[limits.ON_SAVE] == 1
+    verdict, found = judged(lambda: (repo.repo / ".git/logs/HEAD").write_bytes(log.read_bytes()), said, more=mine)
+    assert found and not verdict.met[limits.ON_SAVE]                    # no log names theirs
+
+
 def test_a_persons_whole_commit_on_the_last_save_is_counted_where_the_cut_tore_the_branch(repo, judged, monkeypatch):
     save, sha = repo.git("rev-parse", "HEAD"), repo.save("theirs", name="r.md", at=1_700_000_010)
     (repo.repo / ".git/zonewiki-saved").write_text(f'{{"made":"{save}","parent":"{judged.sha}"}}\n')

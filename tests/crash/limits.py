@@ -42,7 +42,7 @@ SAID = {
     MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
     SAVE_PASSED: "a person's last commit is lost on a save's whole one, whose line in the note is open and which no log of the branch names: "
                  "both are given up and named, and the save's texts are committed anew",
-    ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last save, and lost no commit: whether theirs is the "
+    ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last commit, and lost none: whether theirs is the "
              "branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
     ON_PERSONS: "a person committed between a save's line in the note and its commit, and the cut lost that commit, its closing line and the "
                 "log's, or the branch's file: whose it is can't be told, and the history is left to the admin, with what follows as above",
@@ -70,6 +70,7 @@ class Told:
     note: list[dict] = field(default_factory=list)  # the saved note's whole lines
     log: str = ""                                   # the branch's log, from the wiki's top
     logged: bytes = b""                             # what it holds
+    heads: bytes = b""                              # what HEAD's log does
 
 
 def last_half_minute(ages: list[float], o1_o2_hold: bool) -> bool:
@@ -192,17 +193,35 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     then (line: the history with nothing lost); no commit made before the cut
     is lost. It stands on Zonewiki's last save, the note's last line, open or
     closed; the branch's log ends with its whole line; and the branch's file
-    gives no commit (head)."""
+    gives no commit (head).
+
+    Or the reason says that no note is there, as the image has none, and names
+    no commit: the newest whole one is such a person's, on one of Zonewiki's.
+    Its whole line may then end HEAD's log alone, where the branch's ends with
+    the whole line of the commit under it."""
     named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
-    if not named or "stands on the last save's" not in reason or not o1_holds or head or (sha := named[2]) not in shas or sha not in _unsynced(ledger, k, space):
+    no_note = reason in _NO_NOTE and not told.note
+    if not no_note and (not named or "stands on the last save's" not in reason) or not o1_holds or head:
+        return False
+    sha = named[2] if named else next(iter(shas[len(torn):]), "")
+    if sha not in shas or sha not in _unsynced(ledger, k, space):
         return False
     newer, under = [(its, at) for its, at in line[:shas.index(sha)]], shas[shas.index(sha) + 1:]
     # torn ends before the first commit that is whole: with just the newer ones in it, sha is.
     if torn != newer or any(at + 1 <= ledger.time(k) or _made(ledger, k, space, its) for its, at in newer) or not under or not _zonewikis(ledger, under[0]):
         return False
+    theirs = f"{under[0]} {sha} ".encode()
+    if no_note:
+        branchs = _last_line(told.logged)
+        return branchs.startswith(theirs) or branchs.split(b" ")[1:2] == [under[0].encode()] and _last_line(told.heads).startswith(theirs)
     last = told.note[-1] if told.note else {}
     is_last = last.get("made") == under[0] or "at" in last and last.get("head") == (under[1] if len(under) > 1 else "")
-    return is_last and told.logged.endswith(b"\n") and told.logged.splitlines()[-1].startswith(f"{under[0]} {sha} ".encode())
+    return is_last and _last_line(told.logged).startswith(theirs)
+
+
+def _last_line(log: bytes) -> bytes:
+    """A log's, where it is whole."""
+    return log.splitlines()[-1] if log.endswith(b"\n") else b""
 
 
 def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,

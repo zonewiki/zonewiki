@@ -264,7 +264,8 @@ def told(repo: Path, space: str) -> limits.Told:
     head = re.fullmatch(r"ref: (refs/heads/\S+)\s*", (repo / ".git/HEAD").read_text(errors="replace"))
     if not head or not (log := repo / ".git/logs" / head[1]).is_file():
         return limits.Told(_note_lines(repo))
-    return limits.Told(_note_lines(repo), f"{space}/.git/logs/{head[1]}", log.read_bytes())
+    heads = repo / ".git/logs/HEAD"
+    return limits.Told(_note_lines(repo), f"{space}/.git/logs/{head[1]}", log.read_bytes(), heads.read_bytes() if heads.is_file() else b"")
 
 
 def _note_lines(repo: Path) -> list[dict]:
