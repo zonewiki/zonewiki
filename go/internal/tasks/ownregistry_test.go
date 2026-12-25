@@ -2,10 +2,13 @@ package tasks
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -89,6 +92,98 @@ func TestOwnRegistryRefusedAlikeAtEveryDoor(t *testing.T) {
 	}
 	if after := ownListTabsSaveFiles(t, cn, paths); !slices.Equal(after, before) {
 		t.Errorf("written:\n%q\nbefore:\n%q", after, before)
+	}
+}
+
+// Who may write their own registry is asked again under the lock that
+// covers the write (changeRegistryLocked): one made a viewer, or disabled,
+// after the first look is refused as such and nothing is written.
+func TestOwnRegistryRightAskedAgainAtTheWrite(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	before := cn.Settings()
+	alice := access.Asker{Name: "alice", Since: before}
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
+	for what, now := range map[string]people.User{
+		"made a viewer": {Name: "alice", Role: people.RoleViewer},
+		"disabled":      {Name: "alice", Role: people.RoleEditor, Disabled: true},
+	} {
+		cn.Current.Store(before)
+		err := cn.ReorderMine(alice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) {
+			users := maps.Clone(before.Users)
+			users["alice"] = &now
+			cn.Current.Store(before.WithUsers(users))
+			return nil, nil
+		})
+		if err == nil {
+			t.Errorf("%s under the lock: written", what)
+		}
+		if got := storeFile(t, cn, path); got != "" {
+			t.Errorf("%s under the lock: written:\n%s", what, got)
+		}
+	}
+	cn.Current.Store(before)
+	if err := cn.ReorderMine(alice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) { return nil, nil }); err != nil || storeFile(t, cn, path) == "" {
+		t.Errorf("with her right as it was: %v", err)
+	}
+}
+
+// A change of a registry holds the task files' lock from its reading to its
+// commit: a pin made meanwhile waits, and both are kept.
+func TestOwnRegistryChangesWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "shop", false)
+	alice, pinned := access.AsUser("alice"), make(chan error, 1)
+	if err := cn.ReorderMine(alice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) {
+		go func() { pinned <- cn.PinListOp(alice, "shop", "1") }()
+		select {
+		case err := <-pinned:
+			t.Errorf("a pin written while the order was being changed: %v", err)
+			pinned <- err
+		case <-time.After(200 * time.Millisecond): // held by the lock: never answers in here
+		}
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pinned; err != nil {
+		t.Fatal(err)
+	}
+	reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice"))
+	if !reg.OrderSet || !slices.Equal(reg.Pinned, []string{"shop"}) {
+		t.Errorf("the order kept %v, the pins %q", reg.OrderSet, reg.Pinned)
+	}
+}
+
+// A task's change that also places it in My tasks is refused whole, the
+// task as it was, where the order can't be written: by a connection not
+// given the private place, in the order's own words, and over a registry
+// that can't be read, which stays as it is.
+func TestATaskIsNotChangedWhereItsPlaceInMyTasksIsRefused(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	task := newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Shared", false)
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
+	change := func(who access.Asker) error {
+		_, err := cn.ChangeTask(who, task.ID, tasklogic.TaskChange{Data: changeTaskData(`{"title": "Changed", "assignee": "alice"}`), Mine: &tasklogic.OrderPos{At: "top"}})
+		return err
+	}
+	if err := change(access.Asker{Name: "alice", NoPrivate: true}); !listsContentRefusedWith(err, refusal.RefusedInvalid) || err.Error() != string(msgListMineNoPrivate) {
+		t.Errorf("without private: %v", err)
+	}
+	const broken = "{nonsense"
+	storeByHandAt(t, cn, path, broken)
+	if err := change(access.AsUser("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
+		t.Errorf("a registry that can't be read: %v", err)
+	}
+	if got := storeFile(t, cn, path); got != broken {
+		t.Errorf("written over:\n%s", got)
+	}
+	for _, x := range cn.TaskFiles.Open(access.AsUser("alice")) {
+		if x.ID == task.ID && x.Title != "Shared" {
+			t.Errorf("the task was changed: %q", x.Title)
+		}
 	}
 }
 
