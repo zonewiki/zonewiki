@@ -672,16 +672,18 @@ func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*
 // by the records (TaskRecords), so no closed file is read for it that they
 // have. Not where it isn't certain, as a wrong yes ends the series and
 // nobody is told: a next one closed as won't do, two owners' tasks of task's
-// id, or a task file that can't be read (logged).
+// id (but for a next one in active beside task), or a task file that can't
+// be read (logged). A task that says it follows itself is no next one.
 func (tk *Tasks) nextMade(user access.Asker, task *access.Task, active []*access.Task) bool {
 	if task.ID == "" {
 		return false
 	}
-	if slices.ContainsFunc(active, func(t *access.Task) bool { return t.SpawnedFrom == task.ID && (t.IsOpen() || !t.WontDo) }) {
+	here, made := nextAmong(active, task)
+	if here {
 		return true
 	}
 	all, _, whole := tk.TaskRecords()
-	ofID, made := 0, false
+	ofID := 0
 	for _, d := range all {
 		if d.Task.ID == task.ID {
 			ofID++
@@ -696,6 +698,19 @@ func (tk *Tasks) nextMade(user access.Asker, task *access.Task, active []*access
 		oplog.Logf("tasks: %s repeats, and whether its next occurrence was made before can't be told, as a task file can't be read: one is made", task.ID)
 	}
 	return whole && made && ofID == 1
+}
+
+// nextAmong: active has a next occurrence of task, not closed as won't do:
+// here, beside it, or elsewhere, where it was moved to or is of another
+// owner's task of the id.
+func nextAmong(active []*access.Task, task *access.Task) (here, elsewhere bool) {
+	for _, t := range active {
+		if t == task || t.SpawnedFrom != task.ID || !t.IsOpen() && t.WontDo {
+			continue
+		}
+		here, elsewhere = here || t.Owner == task.Owner, elsewhere || t.Owner != task.Owner
+	}
+	return here, elsewhere
 }
 
 // wentOn: the closed task of d was done or skipped, so its series went on,
