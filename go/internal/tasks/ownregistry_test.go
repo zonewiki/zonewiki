@@ -1,0 +1,142 @@
+package tasks
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// ownRegistryOrder: the door whose words for a connection without the
+// private place are its own.
+const ownRegistryOrder = "My tasks' order"
+
+// ownRegistryWrites: every write into who's own registry, by what it
+// changes.
+func ownRegistryWrites(cn *Tasks, who access.Asker) map[string]error {
+	set := map[string]string{"view": "open"}
+	tabs := tabsStoreSet("x")
+	return map[string]error{
+		"a pin":                 cn.PinListOp(who, "shop", "1"),
+		"the pins' order":       cn.PinOrderOp(who, []string{"shop"}),
+		ownRegistryOrder:        cn.PositionMine(who, []string{"nope"}, tasklogic.OrderPos{At: "top"}, "Reorder My tasks"),
+		"My tasks' settings":    cn.SetMineParams(who, "list=mine", set),
+		"the Inbox's settings":  cn.SetInboxParams(who, "list=inbox", set),
+		"My tasks' tabs":        cn.SetTabs(who, tasksyntax.MineTabs, nil, tabs),
+		"the Inbox's tabs":      cn.SetTabs(who, tasksyntax.InboxTabs, nil, tabs),
+		"own tabs of All tasks": cn.SetTabs(who, tasksyntax.OwnAllTabs, nil, tabs[1:]),
+		"own tabs of a list":    cn.SetOwnListTabs(who, "shop", nil, tabs[1:]),
+	}
+}
+
+// Who may write a user's own registry is one answer, whatever is written
+// there: who has none (the nameless asker), a connection not given the
+// private place, a viewer, a connection that only reads and one whose home
+// is being deleted are each refused in the same words, the order of My
+// tasks alone saying its own of the private place; no registry is written.
+func TestOwnRegistryRefusedAlikeAtEveryDoor(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "shop", false)
+	s := cn.Settings()
+	cn.Current.Store(s.WithSpaceBook(s.Spaces().WithGoing(map[place.Place]string{{Kind: place.OfUser, Name: "bob"}: "1"})))
+	var paths []string
+	for _, u := range []string{"alice", "bob", "carol", "vera", store.Visitor} {
+		paths = append(paths, cn.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
+	}
+	paths = append(paths, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
+	before := ownListTabsSaveFiles(t, cn, paths)
+	for what, c := range map[string]struct {
+		who   access.Asker
+		kind  refusal.Refusal
+		says  string
+		order string // what ownRegistryOrder says, where it says its own
+	}{
+		"nameless":        {access.Asker{}, refusal.RefusedInvalid, MsgTaskNoInbox.With().String(), ""},
+		"without private": {access.Asker{Name: "alice", NoPrivate: true}, refusal.RefusedInvalid, access.MsgNoPrivate.With().String(), string(msgListMineNoPrivate)},
+		"home going":      {access.AsUser("bob"), refusal.RefusedConflict, access.MsgPrivateGoing.With().String(), string(msgListMineNoPrivate)},
+		"viewer":          {access.AsUser("vera"), refusal.RefusedReadOnly, access.MsgReadOnly.With().String(), ""},
+		"read only":       {access.Asker{Name: "alice", ReadOnly: true}, refusal.RefusedReadOnly, access.MsgReadOnlyConnection.With().String(), ""},
+	} {
+		for door, err := range ownRegistryWrites(cn, c.who) {
+			kind, says := c.kind, c.says
+			if door == ownRegistryOrder && c.order != "" {
+				kind, says = refusal.RefusedInvalid, c.order
+			}
+			if !listsContentRefusedWith(err, kind) || err.Error() != says {
+				t.Errorf("%s, %s: %v, want %q", what, door, err, says)
+			}
+		}
+	}
+	if after := ownListTabsSaveFiles(t, cn, paths); !slices.Equal(after, before) {
+		t.Errorf("written:\n%q\nbefore:\n%q", after, before)
+	}
+}
+
+// A pin asks for the list first, then for the registry, then for the word:
+// a list that isn't there is said though the registry can't be read, a
+// registry that can't be read refuses and stays as it is, and a word that
+// is none writes nothing.
+func TestPinRefusedWritesNothing(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "shop", false)
+	alice := access.AsUser("alice")
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
+	if err := cn.PinListOp(alice, "shop", "maybe"); !listsContentRefusedWith(err, refusal.RefusedInvalid) || err.Error() != string(msgListPinInvalid) {
+		t.Errorf("a word that is none: %v", err)
+	}
+	if got := storeFile(t, cn, path); got != "" {
+		t.Errorf("written:\n%s", got)
+	}
+	const broken = "{nonsense"
+	storeByHandAt(t, cn, path, broken)
+	for _, pin := range []string{"0", "1", "first", "maybe"} {
+		if err := cn.PinListOp(alice, "shop", pin); !errors.Is(err, taskfiles.ErrCorrupt) {
+			t.Errorf("pin %s in a registry that can't be read: %v", pin, err)
+		}
+	}
+	if err := cn.PinListOp(alice, "nope", "1"); err == nil || err.Error() != shared.MsgNoList.With("nope").String() {
+		t.Errorf("a list that isn't there: %v", err)
+	}
+	if got := storeFile(t, cn, path); got != broken {
+		t.Errorf("written over:\n%s", got)
+	}
+}
+
+// Each pin is a commit of the user's own that says what it did.
+func TestPinSaysWhatItDidInItsCommit(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "work", false)
+	for _, step := range []struct {
+		list, pin, says string
+		pins            []string
+	}{
+		{"shop", "1", commitwords.ListPinned.Say("shop"), []string{"shop"}},
+		{"work", "first", commitwords.ListPinnedFirst.Say("work"), []string{"work", "shop"}},
+		{"work", "0", commitwords.ListUnpinned.Say("work"), []string{"shop"}},
+	} {
+		if err := cn.PinListOp(alice, step.list, step.pin); err != nil {
+			t.Fatal(err)
+		}
+		if got := storeSubjectsOf(t, cn, "~/alice/home")[0]; got != "alice "+step.says {
+			t.Errorf("%s %s: the commit %q, want %q", step.list, step.pin, got, step.says)
+		}
+		if got := listsContentRefsOf(cn.PinnedLists(alice, cn.TaskLists(alice))); !slices.Equal(got, step.pins) {
+			t.Errorf("%s %s: pins %q", step.list, step.pin, got)
+		}
+	}
+}
