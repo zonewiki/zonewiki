@@ -12,6 +12,7 @@ package tasks
 import (
 	"slices"
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
@@ -58,8 +59,8 @@ var ErrNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskComment
 
 // othersCommentsKept: a write that sends the comments of the task t
 // whole (the undo of a comment's delete or edit) changes only the sender's
-// own: every comment of someone else's was there with that text (in old, or
-// taken out of that task before: RememberBy), and none of theirs is
+// own: every comment of someone else's was there with that text (in old, and
+// at that time, or taken out of that task before: RememberBy), and none of theirs is
 // dropped, but by its space's owners (MayChangeComment).
 func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now []Comment) error {
 	id := t.ID
@@ -84,11 +85,17 @@ func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now 
 		if c.By == "" || c.By == user.Name {
 			continue
 		}
-		if n, there := sent[c.ID]; !there && !tk.MayChangeComment(user, t, c, true) || there && (n.By != c.By || n.Text != c.Text) {
+		if n, there := sent[c.ID]; !there && !tk.MayChangeComment(user, t, c, true) || there && !sentAsItWas(n, c) {
 			return ErrNotYourComment
 		}
 	}
 	return nil
+}
+
+// sentAsItWas: n, a comment of a list sent whole, is c, the file's: by the
+// same, with the same text and time (to the minute, as a write keeps it).
+func sentAsItWas(n, c Comment) bool {
+	return n.By == c.By && n.Text == c.Text && n.At == mdtext.RunePrefix(c.At, 16)
 }
 
 func historyKey(taskID string, e HistoryEntry) string {
