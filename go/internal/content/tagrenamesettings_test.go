@@ -2,11 +2,13 @@ package content
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
@@ -14,6 +16,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // tagRenameSettingsRegs: the registries tagRenameSettingsWiki writes.
@@ -291,5 +294,46 @@ func TestTagSettingsKeptBeforeARename(t *testing.T) {
 	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[0], `{"lists": [`)
 	if n, err := cn.TagSettingsKept(alice, "old"); err == nil {
 		t.Errorf("her registry can't be read: %d kept", n)
+	}
+}
+
+// The dialog's count is a view's: it waits for no write that holds the
+// task files' lock.
+func TestTagSettingsKeptWaitsForNoWrite(t *testing.T) {
+	cn := importOpContent(t)
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	answered := make(chan error, 1)
+	go func() { _, err := cn.TagSettingsKept(access.AsUser("alice"), "old"); answered <- err }()
+	select {
+	case err := <-answered:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the count waits for a write in progress")
+	}
+}
+
+// A registry changed between the plan's read of it and its landing refuses
+// the settings, and the tasks planned with them are settled as refused.
+func TestTagSettingsRefusedSettleTheTasks(t *testing.T) {
+	cn := tagRenameSettingsWiki(t)
+	alice, own := access.AsUser("alice"), tagRenameSettingsRegs[2]
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	plan, err := cn.checkTagRenameLocked(alice, "old", "new", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
+	tagRenameKeptWrite(t, cn, own, hand)
+	var settled error
+	_, err = cn.withTagSettings(alice, plan, taskfiles.TaskLanding{Settle: func(_ storage.Landed, err error) { settled = err }})
+	if !errors.Is(err, taskfiles.ErrChanged) || !errors.Is(settled, taskfiles.ErrChanged) {
+		t.Errorf("refused with %v, settled with %v", err, settled)
+	}
+	if got := tagRenameSettingsText(t, cn, own); got != hand {
+		t.Errorf("the hand edit is now:\n%s", got)
 	}
 }

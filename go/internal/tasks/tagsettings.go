@@ -37,9 +37,9 @@ type tagRegistry struct {
 }
 
 // PlanTagSettings: what renaming the tag old (lowercase) to name changes
-// in the registries of owners, those whose tasks user sees, under the task
-// files' lock, which the caller holds; nothing is written
-// (PendTagSettings). A registry that can't be read refuses it, never read
+// in the registries of owners, those whose tasks user sees; nothing is
+// written (PendTagSettings, whose caller holds the task files' lock from
+// before this read on). A registry that can't be read refuses it, never read
 // as one without the tag.
 func (tk *Tasks) PlanTagSettings(user access.Asker, owners []access.Owner, old, name string) (*TagSettings, error) {
 	plan := &TagSettings{}

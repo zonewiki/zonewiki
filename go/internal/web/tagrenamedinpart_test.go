@@ -2,12 +2,14 @@ package web
 
 import (
 	"html"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -109,4 +111,9 @@ func TestATagRenameSaysTheSettingsKept(t *testing.T) {
 	says("alice", "/tasks?tag=new&kept_tabs=two", `id="tag-renamed-in-part"`, false)
 	registry(`{"lists": [`)
 	says("alice", "/tasks?tag=old", line, false)
+	// The rename refuses then, in the words of every write that can't read a registry.
+	w = saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"new"}, "new_name": {"newer"}}, underPagesLock(web(wk), web(wk).renameTagRoute))
+	if body := strings.TrimSpace(w.Body.String()); w.Code != http.StatusServiceUnavailable || body != taskfiles.ErrCorrupt.Error() {
+		t.Errorf("a broken registry: %d %s", w.Code, body)
+	}
 }

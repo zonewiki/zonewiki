@@ -399,7 +399,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		pe, ok := refusal.RefusalOf(err)
 		switch {
 		case !ok:
-			serverError(w, r, err)
+			writeFailed(w, r, err)
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:

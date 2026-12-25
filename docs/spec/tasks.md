@@ -2782,6 +2782,8 @@ Other people's own tabs are never read, changed or counted; nor is a tab you kee
 In a filter the tag is renamed as a word of its own (`#a`, `-#a`, `#a|b`), whatever its case; every other text of the tab, and a tab no reader takes, stays byte for byte (`tasksyntax.EditTagSettings`).
 A tag only such a setting names can be renamed too, and the new name in a setting alone is no merge.
 The lists' registries (The registry) land with the tasks and pages, last in each store's commit; one you see that can't be read, or that changed since it was read, refuses the whole rename, one you don't see is never read.
+After a stop between two stores, a registry changed before the start leaves that whole store on the old tag, its tasks too, never written over.
+Where all spaces share one store, a rename that changes a tab of your own is one commit with your registry in it: others read it as "Change tasks" (`CommitSaid`), as where it changes a private task of yours.
 Undo of the rename gives these settings their old text back as well and leaves the rest of the registry as it is; it is refused, nothing written, where one was changed since or you may no longer change it.
 The dialog says beforehand how many you see and can't change ("2 filter tabs or settings for new tasks that you can't change keep the old name.", `#tag-rename-kept`, `Content.TagSettingsKept`): for who may write tasks alone, never in sharing mode, and not where a registry can't be read (the rename then refuses).
 Afterwards the new tag's view (`kept_tabs=<how many>`, not said in sharing mode) and the MCP tool's answer say how many kept it: "2 filter tabs or settings for new tasks keep the old tag: you can't change them, or the new name doesn't fit there"; the tool also says how many it changed.
