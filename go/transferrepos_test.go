@@ -45,7 +45,7 @@ func TestTransferReposUsersFilesFromWhereTheyAre(t *testing.T) {
 		}
 	}
 	clone := t.TempDir()
-	if n, _, err := exportUserFiles(wk, clone, []string{"alice", "bob"}); err != nil || n != 2 {
+	if n, _, _, err := exportUserFiles(wk, clone, []string{"alice", "bob"}); err != nil || n != 2 {
 		t.Fatalf("%d users' files: %v", n, err)
 	}
 	for _, name := range []string{".zone/watch/alice.json", ".zone/seen/alice.json", ".zone/watch/bob.json"} {
@@ -74,7 +74,7 @@ func TestTransferSaysWhichUsersFileItCantRead(t *testing.T) {
 	}
 	was := os.Stderr
 	os.Stderr = log
-	n, _, err := exportUserFiles(wk, clone, []string{"alice", "bob"})
+	n, _, _, err := exportUserFiles(wk, clone, []string{"alice", "bob"})
 	os.Stderr = was
 	log.Close()
 	if err != nil || n != 1 {

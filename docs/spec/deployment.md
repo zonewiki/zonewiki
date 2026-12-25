@@ -1567,7 +1567,7 @@ The archive keeps them a repository, in its folder's `.zone/` (`wiki/<folder>/.z
 | `.zone/seen/<user>.json` | the tasks whose news they have read | News on your tasks in `docs/spec/tasks.md` |
 
 So after a move a user watches what they watched, old news is not new again, and the mail they ticked is still ticked (it goes out once the address is confirmed where the wiki now is, if the import was made with `--users-only`).
-The export leaves out one it can't read and says which in the log (`TestTransferSaysWhichUsersFileItCantRead`).
+The export leaves out one it can't read and says which in the log (`TestTransferSaysWhichUsersFileItCantRead`), and one over 1 MB, which it names on stderr (`TestExportNamesAUsersFileTooBig`).
 An archive without these files (an older export, a wiki nobody watches a page in) imports as before.
 The import says "What they watch, have read and want mailed came along (3 users)."
 
@@ -1656,11 +1656,12 @@ The exit code is 0 all the same: a script that deletes the wiki after an export 
 ### The list of what was left out
 
 Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts not committed, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
-A sentence saying what the file is comes first, then the lines of stderr, in the same words (`addLeftOut` in `go/transfer.go`).
+A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transfer.go`).
+stderr names the first three of a kind and counts the rest; the list is never cut (`TestExportsListNamesEveryFile`).
+A repository inside a space is named by its folder, not file by file.
 Where nothing was left out there is no such file, and where it can't be written the export fails.
 
 - It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
-- A line names the first three files of its kind and counts the rest, as on stderr.
 - A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
 - Paths are given from the wiki's folder: where that is on its computer the archive doesn't say.
 - The names in it are of the whole wiki, private spaces too, as the archive's pages are; there is no export of a part of a wiki.

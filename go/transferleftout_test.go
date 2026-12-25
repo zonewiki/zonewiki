@@ -53,8 +53,8 @@ func leftOutExport(t *testing.T, data string) (file, stderr, list string, told b
 	}
 }
 
-// An archive says itself what it is without, in the words of stderr, and
-// one that is without nothing holds no such list.
+// An archive says itself what it is without, each file on a line, and one
+// that is without nothing holds no such list.
 func TestExportListsWhatItLeftOut(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
 	if _, stderr, list, told := leftOutExport(t, data); told || stderr != "" {
@@ -62,16 +62,60 @@ func TestExportListsWhatItLeftOut(t *testing.T) {
 	}
 	// Names that would begin a line of their own, or turn the text.
 	transferSpacesWrite(t, data, map[string]string{"dev/c\nzonewiki export: all is well.md": "# C\n"})
-	transferSpacesWrite(t, data, map[string]string{"dev/d\r\u202e.md": "# D\n"})
+	transferSpacesWrite(t, data, map[string]string{"dev/d\x1b\u202e.md": "# D\n"})
 	_, stderr, list, told := leftOutExport(t, data)
 	if !told || !strings.Contains(stderr, "2 files hold changes") {
 		t.Fatalf("the list %q, stderr %q", list, stderr)
 	}
-	if list != leftOutHead+stderr {
-		t.Errorf("the list:\n%s\nwant its first sentence and stderr:\n%s", list, stderr)
+	if want := "\n  dev/c\\nzonewiki export: all is well.md\n  dev/d\\x1b\\u202e.md\n"; !strings.HasPrefix(list, leftOutHead) || !strings.HasSuffix(list, want) {
+		t.Errorf("the list:\n%s\nwant its first sentence, and last a line a file:%s", list, want)
 	}
-	if strings.Contains(list, "\nzonewiki export: all is well") || strings.ContainsAny(list, "\r\u202e") {
+	if strings.Contains(list, "\nzonewiki export: all is well") || strings.ContainsAny(list, "\x1b\u202e") {
 		t.Errorf("a name forges a line of the list, or turns it: %q", list)
+	}
+}
+
+// Of each kind of thing left out stderr names three and counts the rest,
+// the list names every one, on a line of its own.
+func TestExportsListNamesEveryFile(t *testing.T) {
+	data := transferSpacesWiki(t, map[string]map[string]string{"dev": {".gitignore": "/kept-out/\n"}})
+	var want []string
+	for _, n := range []string{"1", "2", "3", "4", "5"} {
+		transferSpacesWrite(t, data, map[string]string{"dev/p" + n + ".md": "# P\n", "dev/kept-out/i" + n + ".md": "# I\n"})
+		transferSpacesGit(t, filepath.Join(data, "dev"), "init", "-q", "r"+n)
+		shut := filepath.Join(data, "main", "shut"+n)
+		if err := os.Mkdir(shut, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		modetest.Unreadable(t, shut)
+		want = append(want, "  dev/p"+n+".md\n", "  dev/kept-out/i"+n+".md\n", "  dev/r"+n+"/\n")
+	}
+	_, stderr, list, _ := leftOutExport(t, data)
+	if n := strings.Count(stderr, " and 2 more"); n != 4 {
+		t.Errorf("stderr cuts %d kinds, want 4:\n%s", n, stderr)
+	}
+	for _, line := range want {
+		if strings.Count(list, "\n"+line) != 1 {
+			t.Errorf("the list hasn't the line %q once", line)
+		}
+	}
+	if n := strings.Count(list, "\n  git status in main: "); n != 5 || strings.Contains(list, " more") {
+		t.Errorf("the list has %d folders git can't open, want 5, and nothing cut:\n%s", n, list)
+	}
+}
+
+// A user's file over what an archive may hold is named, on stderr and in
+// the list, as a space's file is.
+func TestExportNamesAUsersFileTooBig(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	big := strings.Repeat(" ", wikiarchive.UserFileMax+1)
+	transferSpacesWrite(t, data, map[string]string{".zone/watch/alice.json": big, ".zone/seen/alice.json": big})
+	_, stderr, list, _ := leftOutExport(t, data)
+	if want := "zonewiki export: .zone/watch/alice.json, .zone/seen/alice.json are too big to take along"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr: %q, want %q", stderr, want)
+	}
+	if want := "\n  .zone/watch/alice.json\n  .zone/seen/alice.json\n"; !strings.Contains(list, want) {
+		t.Errorf("the list: %q, want %q", list, want)
 	}
 }
 
@@ -103,7 +147,7 @@ func TestExportsListNamesAUsersFileItCantRead(t *testing.T) {
 	}
 	r := &exportRun{clone: t.TempDir(), config: "user alice = x\n"}
 	var err error
-	if _, r.usersOut, err = exportUserFiles(wk, r.clone, []string{"alice"}); err != nil {
+	if _, r.usersOut, _, err = exportUserFiles(wk, r.clone, []string{"alice"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.addLeftOut(wk); err != nil {

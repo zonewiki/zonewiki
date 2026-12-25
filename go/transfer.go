@@ -155,9 +155,9 @@ type exportRun struct {
 	withFiles int              // of how many users their own files came along
 	spaces    int              // how many spaces' files came along
 	closed    int              // how many of the spaces that came along are closed
-	spacesOut []string         // the spaces' files left out for their size
-	usersOut  []string         // what the log said of the users' files left out (exportUserFiles)
-	leftOut   string           // what the archive is without, as stderr says it (addLeftOut)
+	tooBig    []string         // the spaces' and the users' files left out for their size
+	usersOut  []string         // what the log said of the users' files that can't be read (exportUserFiles)
+	leftOut   []leftOutKind    // what the archive is without (addLeftOut)
 	size      int64            // the size of the file written; 0 for stdout
 	format    int              // of the wiki's files, which the archive says (readFormat)
 	unnamed   bool             // the wiki is not named yet, which the archive says too (readFormat)
@@ -537,9 +537,11 @@ func (r *exportRun) addUserFiles(wk *wiki.Wiki) error {
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
-		if r.withFiles, r.usersOut, err = exportUserFiles(wk, r.clone, names); err != nil {
+		var tooBig []string
+		if r.withFiles, r.usersOut, tooBig, err = exportUserFiles(wk, r.clone, names); err != nil {
 			return err
 		}
+		r.tooBig = append(r.tooBig, tooBig...)
 	}
 	if err := r.checkSpaces(wk, names); err != nil {
 		return err
@@ -586,7 +588,9 @@ func (r *exportRun) writeArchive() error {
 // report: what the command says when the archive is written: what it is
 // without, on stderr (addLeftOut), and what it holds.
 func (r *exportRun) report() {
-	fmt.Fprint(r.stderr, r.leftOut)
+	for _, kind := range r.leftOut {
+		fmt.Fprintf(r.stderr, "zonewiki export: %s\n", kind.short)
+	}
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
 	if r.hasConfig {
@@ -613,75 +617,103 @@ func (r *exportRun) report() {
 // (addLeftOut).
 const leftOutHead = "What this export of the wiki left out: the texts and files named below are not in this archive, or only as it says there.\n\n"
 
-// addLeftOut: what the archive is without (sayLeftOut), for stderr once
-// it is written (report) and as a file in it, for whoever gets the archive
-// alone: a hosted wiki's owner, who may delete the wiki next. No file
-// where nothing was left out. The file names what is in the wiki's folder
-// from there: where that was the archive doesn't say (cloneWiki).
+// leftOutKind: one kind of thing the archive is without: a line for stderr
+// (short), which names the first three and counts the rest, and for the
+// archive's list, which names each, the sentence they stand under (whole)
+// and all their names.
+type leftOutKind struct {
+	short, whole string
+	names        []string
+}
+
+// leftOutNames: the kind that says is said of names, with what to do about
+// them; more is said after the short form's names alone.
+func leftOutNames(says string, names []string, more, todo string) leftOutKind {
+	return leftOutKind{says + ": " + shownNames(names) + more + ". " + todo, says + ". " + todo, names}
+}
+
+// addLeftOut: what the archive is without (leftOutKinds), for stderr once
+// it is written (report) and, every name of it, as a file in it, for
+// whoever gets the archive alone: a hosted wiki's owner, who may delete the
+// wiki next. No file where nothing was left out. The file names what is in
+// the wiki's folder from there: where that was the archive doesn't say
+// (cloneWiki). It isn't cut: git's answer, held whole already, is as long.
 func (r *exportRun) addLeftOut(wk *wiki.Wiki) error {
-	r.leftOut = r.sayLeftOut(wk)
-	list := ""
+	r.leftOut = r.leftOutKinds(wk)
+	var list strings.Builder
 	for _, left := range r.usersOut { // stderr has it already, as the log
-		list += "Zonewiki: " + left + "\n"
+		fmt.Fprintf(&list, "Zonewiki: %s\n", left)
 	}
-	list += r.leftOut
-	if list == "" {
+	for _, kind := range r.leftOut {
+		fmt.Fprintf(&list, "zonewiki export: %s\n", kind.whole)
+		for _, name := range kind.names {
+			fmt.Fprintf(&list, "  %s\n", oneLine(name))
+		}
+	}
+	if list.Len() == 0 {
 		return nil
 	}
 	inFolder := regexp.MustCompile(`(^|[\s'"(])` + regexp.QuoteMeta(wk.Store.Cfg.Data) + "/")
-	list = oplog.Printable(inFolder.ReplaceAllString(list, "$1"))
-	if err := atomicfile.WriteOwnerOnly(filepath.Join(r.clone, wikiarchive.LeftOutName), leftOutHead+list); err != nil {
+	text := oplog.Printable(inFolder.ReplaceAllString(list.String(), "$1"))
+	if err := atomicfile.WriteOwnerOnly(filepath.Join(r.clone, wikiarchive.LeftOutName), leftOutHead+text); err != nil {
 		return fmt.Errorf("the archive's list of what isn't in it couldn't be written: %w", err)
 	}
 	return nil
 }
 
-// sayLeftOut: what the archive is without, or an import of it will be, in
-// lines for a person: none where that is nothing.
-func (r *exportRun) sayLeftOut(wk *wiki.Wiki) string {
-	var to strings.Builder
-	sayNotInGit(wk, &to)
-	if len(r.spacesOut) > 0 {
-		fmt.Fprintf(&to, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
-			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
+// leftOutKinds: what the archive is without, or an import of it will be:
+// none where that is nothing.
+func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
+	kinds := notInGitKinds(wk)
+	if n := len(r.tooBig); n > 0 {
+		kinds = append(kinds, leftOutKind{
+			short: fmt.Sprintf("%s %s too big to take along, and isn't in the export: copy it by hand.",
+				strings.Join(r.tooBig, ", "), map[bool]string{true: "is", false: "are"}[n == 1]),
+			whole: history.Counted(n, "file is", "files are") + " too big to take along, and not in the export. Copy such a file by hand.",
+			names: r.tooBig})
 	}
-	if slices.Contains(r.spacesOut, people.SpaceFileName(place.MainSpaceFile)) {
-		fmt.Fprintln(&to, "zonewiki export: where this file is imported, the main space is no one's until an admin says who is in it.")
+	plain := func(says string) { kinds = append(kinds, leftOutKind{short: says, whole: says}) }
+	if slices.Contains(r.tooBig, people.SpaceFileName(place.MainSpaceFile)) {
+		plain("where this file is imported, the main space is no one's until an admin says who is in it.")
 	}
 	for _, left := range r.behind {
-		fmt.Fprintf(&to, "zonewiki export: an import of this file leaves out %s.\n", left)
+		plain(fmt.Sprintf("an import of this file leaves out %s.", left))
 	}
-	return to.String()
+	return kinds
 }
 
-// sayNotInGit: which files of the wiki the archive is without, as git
+// notInGitKinds: which files of the wiki the archive is without, as git
 // doesn't hold them (notInGit): those to commit, and those no commit
 // brings along, as git ignores them or they are another repository's.
-func sayNotInGit(wk *wiki.Wiki, to io.Writer) {
+func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 	held, err := notInGit(wk)
-	pending, ignored := held.pending, held.ignored
 	if err != nil {
-		fmt.Fprintf(to, "zonewiki export: which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told: %v\n", err)
+		says := "which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told"
+		kinds = append(kinds, leftOutKind{says + ": " + err.Error(), says + ":", held.untold})
 	}
-	if len(pending) > 0 {
-		fmt.Fprintf(to, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
-			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
-			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
+	if n := len(held.pending); n > 0 {
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "file holds changes", "files hold changes")+" that aren't committed yet, and those changes aren't in the export",
+			held.pending, "",
+			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again."))
 	}
-	if len(ignored) > 0 {
-		all := ""
-		if len(ignored) > 3 {
-			all = " (git status --ignored in a space's folder lists them)"
+	if n := len(held.ignored); n > 0 {
+		more := ""
+		if n > 3 {
+			more = " (git status --ignored in a space's folder lists them)"
 		}
-		fmt.Fprintf(to, "zonewiki export: %s in the export, and committing (Done) won't change that: %s%s. "+
-			"To take such a file along, take the line that names it out of .gitignore (git check-ignore -v FILE says which line, and where a rule is kept elsewhere), commit the file and export again, or copy it by hand.\n",
-			history.Counted(len(ignored), "file that git ignores (.gitignore) isn't", "files that git ignores (.gitignore) aren't"), shownNames(ignored), all)
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "file that git ignores (.gitignore) isn't", "files that git ignores (.gitignore) aren't")+" in the export, and committing (Done) won't change that",
+			held.ignored, more,
+			"To take such a file along, take the line that names it out of .gitignore (git check-ignore -v FILE says which line, and where a rule is kept elsewhere), commit the file and export again, or copy it by hand."))
 	}
-	if len(held.repos) > 0 {
-		fmt.Fprintf(to, "zonewiki export: %s inside a space's folder, and committing takes none of the files there, so they aren't in the export: %s. "+
-			"Copy such a folder by hand, or move its files to a folder of the space that is no repository, commit them and export again.\n",
-			history.Counted(len(held.repos), "git repository is", "git repositories are"), shownNames(held.repos))
+	if n := len(held.repos); n > 0 {
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "git repository is", "git repositories are")+" inside a space's folder, and committing takes none of the files there, so they aren't in the export",
+			held.repos, "",
+			"Copy such a folder by hand, or move its files to a folder of the space that is no repository, commit them and export again."))
 	}
+	return kinds
 }
 
 // writeArchiveFile writes the archive of dir as the new file at path, for
@@ -723,8 +755,9 @@ func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool
 // auto-save, an edit on disk, a new file); ignored, those git ignores and
 // doesn't track, of what the wiki shows (ignoredShown); repos, the git
 // repositories inside a space's folder, none of whose files a commit takes
-// (at most a gitlink, the name of a commit of theirs).
-type notHeld struct{ pending, ignored, repos []string }
+// (at most a gitlink, the name of a commit of theirs); untold, a line for
+// each reason why these aren't all.
+type notHeld struct{ pending, ignored, repos, untold []string }
 
 // notInGit: what of the wiki git doesn't hold as it is, in each of its
 // repositories. Read without taking git's locks (no git call does:
@@ -735,6 +768,7 @@ func notInGit(wk *wiki.Wiki) (notHeld, error) {
 	var held notHeld
 	repos, err := exportRepos(wk)
 	if err != nil {
+		held.untold = []string{err.Error()}
 		return held, err
 	}
 	asks := []struct {
@@ -761,7 +795,11 @@ func notInGit(wk *wiki.Wiki) (notHeld, error) {
 				why = fmt.Sprintf("exit code %d", r.Code)
 			}
 			if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
-				failed = append(failed, fmt.Errorf("git %s in %s: %s", ask.args[0], repo.dir, shownNames(strings.Split(why, "\n"))))
+				in, lines := fmt.Sprintf("git %s in %s: ", ask.args[0], repo.dir), strings.Split(why, "\n")
+				failed = append(failed, errors.New(in+shownNames(lines)))
+				for _, line := range lines {
+					held.untold = append(held.untold, in+line)
+				}
 			}
 			for _, entry := range strings.Split(r.Stdout, "\x00") {
 				ask.add(&held, folder, rules, entry)
@@ -831,8 +869,11 @@ func shownNames(names []string) string {
 	if len(names) > 3 {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
-	return strings.ReplaceAll(shown, "\n", `\n`)
+	return oneLine(shown)
 }
+
+// oneLine: s with each line break in it written as \n.
+func oneLine(s string) string { return strings.ReplaceAll(s, "\n", `\n`) }
 
 // importRun: one run of zonewiki import: what its flags asked, where it
 // says things, and what each of its steps hands on to the next. It is made

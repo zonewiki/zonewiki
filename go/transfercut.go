@@ -82,7 +82,7 @@ func (r *exportRun) copySettings(wk *wiki.Wiki) error {
 	}
 	// Who is in each space: without them every made space and the main
 	// space are no one's where the wiki moves to.
-	r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone)
+	r.spaces, r.tooBig, err = exportSpaceFiles(wk, r.clone)
 	return err
 }
 

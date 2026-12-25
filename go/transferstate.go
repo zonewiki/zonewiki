@@ -55,9 +55,10 @@ func userFileName(user string) string {
 // exportUserFiles copies the files of users (the settings file's) into the
 // clone an export writes, and says how many users have one. A file that
 // isn't there is nobody's loss, one that can't be read is said in the log
-// and left out (left: what the log said); Zonewiki writes each whole, by a rename, so
+// and left out (unread: what the log said), one over UserFileMax is left
+// out and named (tooBig); Zonewiki writes each whole, by a rename, so
 // one read while it runs is never half of it.
-func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (n int, left []string, err error) {
+func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (n int, unread, tooBig []string, err error) {
 	have := map[string]bool{}
 	for _, folder := range wikiarchive.UserFolders {
 		for _, user := range users {
@@ -67,19 +68,23 @@ func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (n int, left [
 			}
 			raw, err := os.ReadFile(filepath.Join(wk.Store.StatePath(folder), name))
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				left = append(left, fmt.Sprintf("export: %s/%s/%s can't be read, and isn't in the archive: %v", people.StateDirName, folder, name, err))
-				oplog.Logf("%s", left[len(left)-1])
+				unread = append(unread, fmt.Sprintf("export: %s/%s/%s can't be read, and isn't in the archive: %v", people.StateDirName, folder, name, err))
+				oplog.Logf("%s", unread[len(unread)-1])
 			}
-			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
+			if len(raw) > wikiarchive.UserFileMax {
+				tooBig = append(tooBig, people.StateDirName+"/"+folder+"/"+name)
+				continue
+			}
+			if err != nil || len(raw) == 0 {
 				continue
 			}
 			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, people.StateDirName, folder, name), string(raw)); err != nil {
-				return 0, nil, err
+				return 0, nil, nil, err
 			}
 			have[user] = true
 		}
 	}
-	return len(have), left, nil
+	return len(have), unread, tooBig, nil
 }
 
 // userFiles: what an import keeps of the archive's user files: folder →
