@@ -52,7 +52,8 @@ func (sps *Spaces) linksPath() string { return sps.StatePath("links") }
 func (sps *Spaces) ReadLinks() ([]WelcomeLink, error) {
 	b, err := os.ReadFile(sps.linksPath())
 	if errors.Is(err, os.ErrNotExist) {
-		if _, lerr := os.Lstat(sps.linksPath()); errors.Is(lerr, os.ErrNotExist) {
+		fi, lerr := os.Lstat(sps.linksPath())
+		if errors.Is(lerr, os.ErrNotExist) || lerr == nil && fi.Mode()&os.ModeSymlink == 0 { // a file: just made
 			return nil, nil
 		}
 	}
