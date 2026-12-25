@@ -140,6 +140,12 @@ func TestCommitSavedCommitsWhatTheNoteNames(t *testing.T) {
 			m.commitSavedLand(routedText("dev/l.md", "1\n"))
 			hand(m, ".gitignore", "l.md\n")
 		}, "M p.md", "M .gitignore"},
+		"a tracked file in a folder .gitignore names": {func(m *mendStart) {
+			m.commitSavedLand(routedText("dev/sub/a.md", "1\n"))
+			m.made["dev"][0] = m.head("dev")
+			hand(m, ".gitignore", "sub/\n")
+			m.commitSavedLand(routedText("dev/sub/a.md", "two\n"), routedText("dev/sub/n.md", "1\n"))
+		}, "M sub/a.md", "M .gitignore"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMendStart(t)

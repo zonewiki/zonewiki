@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -171,7 +172,53 @@ func TestGitstoreAnOrdinarySaveRunsNoGitMoreForIgnoredFiles(t *testing.T) {
 		{Rel: "main/a.md", Text: &text}, {Rel: "main/b.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"check-ignore --no-index", "add", "diff", "commit", "log -1"}; !slices.Equal(ran, want) {
+	if want := []string{"check-ignore -z", "add", "diff", "commit", "log -1"}; !slices.Equal(ran, want) {
 		t.Errorf("git ran %q, want %q", ran, want)
+	}
+}
+
+// A name at a space's top that git reads as pathspec magic is a
+// name: asked of the rules as itself, never refused nor taken for another.
+func TestGitstoreARuleIsAskedOfAMagicNameAsItself(t *testing.T) {
+	t.Parallel()
+	for _, rel := range []string{":(glob)x.md", ":!x.md", ":(top)x.md", ":/x.md"} { // x.md is ignored
+		st, git := trackedIgnoredWiki(t, "/x.md\n")
+		file := filepath.Join(st.root, rel)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte("new\n"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		d, err := LandPaths(&st.opts, st.root, storage.Landing{Message: "Save"}, []string{rel})
+		if err != nil || d.Version == "" {
+			t.Errorf("%s: %+v %v, want a commit", rel, d, err)
+		} else if got := trackedIgnoredLast(t, git); got != "A "+rel {
+			t.Errorf("%s: the commit has %q", rel, got)
+		}
+	}
+}
+
+// A file in a submodule is git's error, also where a rule names its folder:
+// no commit here takes it, and git status doesn't call it ignored.
+func TestGitstoreAFileInAnIgnoredSubmoduleIsAnError(t *testing.T) {
+	t.Parallel()
+	st, git := trackedIgnoredWiki(t, "sub/\n")
+	dir := filepath.Join(st.root, "main", "sub")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := gitLandGit{gitrepo.Repo{Dir: dir}}
+	for _, r := range []gitrepo.Result{
+		sub.RunGit("init", "-q"),
+		sub.RunGit("-c", "user.name=z", "-c", "user.email=z@localhost", "commit", "-q", "--allow-empty", "-m", "first"),
+		git.RunGit("add", "-f", "main/sub"),
+		git.RunGit("commit", "-q", "-m", "sub"),
+	} {
+		if r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	text := "new\n"
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/sub/x.md", Text: &text}}})
+	if err == nil || !strings.Contains(err.Error(), "in submodule") {
+		t.Errorf("%+v %v, want git's error", d, err)
 	}
 }

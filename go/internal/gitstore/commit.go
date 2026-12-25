@@ -276,29 +276,34 @@ func commitCandidates(git Git, rules storage.NameRules, root, message string, re
 	if err != nil {
 		return c, err
 	}
-	plain, byRule, err := namedByIgnore(git, message, append(there, gone...))
+	plain, byRule, err := namedByIgnore(git, message, append(there, gone...), "--no-index")
 	if err != nil {
 		return c, err
 	}
-	ruled, _, err := inIndex(git, message, byRule)
+	ruled, out, err := inIndex(git, message, byRule)
+	if err == nil { // for its error alone, which --no-index leaves out: one in a submodule isn't ignored
+		_, _, err = namedByIgnore(git, message, out)
+	}
 	return candidates{plain, ruled, lost}, err
 }
 
-// namedByIgnore: which of rels a .gitignore names, tracked or not (ruled),
-// and the rest; "." is never named: git add takes it under any rule.
-func namedByIgnore(git Git, message string, rels []string) (rest, ruled []string, err error) {
+// namedByIgnore: which of rels a .gitignore names (ruled; with --no-index in
+// how, tracked ones too), and the rest; "." is never named: git add takes it
+// under any rule.
+func namedByIgnore(git Git, message string, rels []string, how ...string) (rest, ruled []string, err error) {
 	if len(rels) == 0 {
 		return nil, nil, nil
 	}
-	// check-ignore takes names, not pathspecs, and refuses the literal kind.
-	r := git.RunGitEnv(checkIgnoreTimeout, strings.Join(rels, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
-		"check-ignore", "--no-index", "-z", "--stdin")
+	// check-ignore refuses literal pathspecs, and reads a leading ':' as
+	// magic: "./" before each name.
+	r := git.RunGitEnv(checkIgnoreTimeout, "./"+strings.Join(rels, "\x00./")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
+		append([]string{"check-ignore", "-z", "--stdin"}, how...)...)
 	if r.Code > 1 {
 		return nil, nil, commitFailed(message, "check-ignore", r)
 	}
 	names := map[string]bool{}
 	for _, f := range strings.Split(r.Stdout, "\x00") {
-		names[f] = true
+		names[strings.TrimPrefix(f, "./")] = true
 	}
 	for _, rel := range rels {
 		if rel != "." && names[rel] {
