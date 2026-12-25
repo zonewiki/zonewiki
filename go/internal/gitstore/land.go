@@ -189,11 +189,7 @@ func (o *Options) draftsBefore(root string, l storage.Landing) map[string]draftB
 func (o *Options) draftPlaced(root string, l storage.Landing, rels []string, before map[string]draftBefore) error {
 	err := o.step(storage.StepSync, l)
 	if err == nil && o.Sync {
-		paths := make([]string, len(rels))
-		for i, rel := range rels {
-			paths[i] = filepath.Join(root, filepath.FromSlash(rel))
-		}
-		err = atomicfile.SyncDirs(root, paths...)
+		err = atomicfile.SyncDirs(root, pathsOf(root, rels)...)
 	}
 	if o.Drafts != nil && o.Git != nil {
 		for _, rel := range rels {

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
@@ -69,8 +70,9 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	good := false
 	defer func() {
 		if !good {
-			if errors.Is(err, storage.ErrPutBack) { // what l placed there still is Land's to note
-				rels = l.Also
+			if errors.Is(err, storage.ErrPutBack) {
+				err = o.handSynced(root, rels, err)
+				rels = l.Also // what l placed there still is Land's to note
 			}
 			o.keepDrafts(root, l, rels, before)
 			err = errors.Join(err, note.cutBack())
@@ -110,6 +112,44 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 		return d, o.syncKept()
 	}
 	return d, nil
+}
+
+// handSynced: err, a storage.ErrPutBack of rels, once what a hand left there is
+// on disk: the files' texts, then the folders that name them, so that a power
+// cut after the answer doesn't bring the refused text back. One that comes
+// before the sync still may. A sync that fails is said in err, which
+// refuses all the same (its cause as text alone: no caller is to take
+// the refusal for it).
+func (o *Options) handSynced(root string, rels []string, err error) error {
+	if !o.Sync {
+		return err
+	}
+	failed := atomicfile.SyncDirsAndFiles(root, regularFiles(root, rels))
+	if failed = errors.Join(failed, atomicfile.SyncDirs(root, pathsOf(root, rels)...)); failed != nil {
+		return fmt.Errorf("%w; as they lie now not synced, so a power cut may bring the refused text back: %v", err, failed)
+	}
+	return err
+}
+
+// pathsOf: rels' paths under root.
+func pathsOf(root string, rels []string) []string {
+	paths := make([]string, len(rels))
+	for i, rel := range rels {
+		paths[i] = filepath.Join(root, filepath.FromSlash(rel))
+	}
+	return paths
+}
+
+// regularFiles: the paths of those of rels that are regular files: none that
+// can't be looked at, nor a pipe, whose opening would wait.
+func regularFiles(root string, rels []string) []string {
+	var files []string
+	for _, file := range pathsOf(root, rels) {
+		if st, err := os.Lstat(file); err == nil && st.Mode().IsRegular() {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 // syncDue notes (KeptUnsynced) that l's commit is to be on disk before a
@@ -180,18 +220,8 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 	if err != nil {
 		return note, fmt.Errorf("commit %q: the saved note not written: %w", l.Message, err)
 	}
-	paths := make([]string, len(rels))
-	for i, rel := range rels {
-		paths[i] = filepath.Join(root, filepath.FromSlash(rel))
-	}
-	var files []string
-	for _, rel := range l.Also {
-		file := filepath.Join(root, filepath.FromSlash(rel))
-		if st, err := os.Lstat(file); err == nil && st.Mode().IsRegular() { // commitCandidates says of one that can't be looked at
-			files = append(files, file)
-		}
-	}
-	if err := note.syncWith(root, files, paths); err != nil {
+	files := regularFiles(root, l.Also) // commitCandidates says of one that can't be looked at
+	if err := note.syncWith(root, files, pathsOf(root, rels)); err != nil {
 		return note, fmt.Errorf("commit %q: not synced: %w", l.Message, err)
 	}
 	return note, nil

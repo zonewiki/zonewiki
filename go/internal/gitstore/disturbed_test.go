@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -114,6 +117,83 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 			}
 			if due != (c.hand != nil) {
 				t.Errorf("due: %v", due)
+			}
+		})
+	}
+}
+
+// A landing refused over an edit by hand is answered once that edit is on
+// disk, its text before its name, or a power cut could bring the refused
+// text back; where the disk refuses, it stays refused and says so. One nobody
+// disturbed syncs nothing after its commit.
+func TestGitstoreAHandsEditIsSyncedBeforeTheRefusal(t *testing.T) {
+	text := []storage.Write{{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}}
+	land := func(st *Store) (storage.Landed, error) {
+		return st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: text})
+	}
+	lay := func(st *Store) (storage.Landed, error) {
+		return LandPaths(&st.opts, st.root, storage.Landing{User: "alice", Message: "Save"}, []string{"main/a.md"})
+	}
+	replaces := disturbedHand.replaces
+	removes := func(h disturbedHand, path string) { h.must(os.Remove(path)) }
+	folders := []string{".", "main"}
+	for name, c := range map[string]struct {
+		land   func(st *Store) (storage.Landed, error)
+		hand   func(h disturbedHand, path string) // nil: nobody's
+		file   bool                               // the hand's file is synced, first
+		broken bool                               // the disk refuses the folder's sync
+	}{
+		"nobody":                     {land: land},
+		"replaced":                   {land: land, hand: replaces, file: true},
+		"removed":                    {land: land, hand: removes},
+		"replaced, the disk refuses": {land: land, hand: replaces, file: true, broken: true},
+		"in place already, replaced": {land: lay, hand: replaces, file: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var st *Store
+			var mu sync.Mutex
+			var after []string // synced since the commit's step, .git's aside
+			over := false
+			st, _ = gitLandStore(t, storagetest.Rules(), storage.Hooks{Step: func(step storage.Step, _ storage.Landing) error {
+				if step == storage.StepCommit {
+					if over = true; c.hand != nil {
+						c.hand(disturbedHand{t}, filepath.Join(st.root, "main", "a.md"))
+					}
+				}
+				return nil
+			}}, map[string]string{"main/a.md": "# A\n"})
+			st.opts.Sync = true
+			was := atomicfile.SyncFile
+			t.Cleanup(func() { atomicfile.SyncFile = was })
+			atomicfile.SyncFile = func(f *os.File) error {
+				mu.Lock()
+				defer mu.Unlock()
+				rel, err := filepath.Rel(st.root, f.Name())
+				if !over || strings.HasPrefix(rel, ".git") {
+					return err
+				}
+				if after = append(after, filepath.ToSlash(rel)); c.broken && rel == "main" {
+					return errors.New("the disk refuses")
+				}
+				return err
+			}
+			d, err := c.land(st)
+			if c.hand == nil {
+				if err != nil || d.Version == "" || after != nil {
+					t.Errorf("%+v, %v, synced %q after the commit; want a save, nothing synced", d, err, after)
+				}
+				return
+			}
+			if !errors.Is(err, storage.ErrPutBack) || !errors.Is(err, storage.ErrChanged) || d.Version != "" || strings.Contains(err.Error(), "the disk refuses") != c.broken {
+				t.Errorf("%+v, %v; want it refused as changed, a failed sync said", d, err)
+			}
+			if c.file && len(after) > 0 && after[0] == "main/a.md" {
+				after = after[1:]
+			} else if c.file {
+				t.Errorf("synced %q, want the hand's file first", after)
+			}
+			if slices.Sort(after); !slices.Equal(after, folders) {
+				t.Errorf("synced %q, want the folders %q once each", after, folders)
 			}
 		})
 	}
