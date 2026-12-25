@@ -85,7 +85,7 @@ func pagesHeldRefusals(t *testing.T, run func(what string, ph PagesHeld)) {
 // lands.
 func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
-	head := headSHA(t, sh)
+	head := accesstest.HeadSHA(t, sh.Access)
 	landA := func(ph PagesHeld) ([]string, error) {
 		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: plaintest.TextPtr("# A\n")}},
 			FileWrites{Asked: true}, store.Landing{User: "alice", Message: "Add a"})
@@ -102,11 +102,11 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 			t.Errorf("%s: the refusal wasn't logged: %q", what, log)
 		}
 	})
-	if h := headSHA(t, sh); h != head {
+	if h := accesstest.HeadSHA(t, sh.Access); h != head {
 		t.Errorf("a commit made: HEAD %s, was %s", h, head)
 	}
 	sh.WithPagesLocked(func(ph PagesHeld) {
-		if _, err := landA(ph); err != nil || headSHA(t, sh) == head {
+		if _, err := landA(ph); err != nil || accesstest.HeadSHA(t, sh.Access) == head {
 			t.Errorf("under its own lock: %v", err)
 		}
 	})
@@ -116,18 +116,18 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 // uncommitted stays so, until it is committed under its own lock.
 func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
-	head := headSHA(t, sh)
+	head := accesstest.HeadSHA(t, sh.Access)
 	accesstest.ByHand(t, sh.Access, "main/b.md", plaintest.TextPtr("# B\n"))
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
 		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
 			t.Errorf("%s: CommitThere committed", what)
 		}
 	})
-	if h := headSHA(t, sh); h != head {
+	if h := accesstest.HeadSHA(t, sh.Access); h != head {
 		t.Errorf("a commit made: HEAD %s, was %s", h, head)
 	}
 	sh.WithPagesLocked(func(ph PagesHeld) {
-		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err != nil || headSHA(t, sh) == head {
+		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err != nil || accesstest.HeadSHA(t, sh.Access) == head {
 			t.Errorf("under its own lock: %v", err)
 		}
 	})

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -123,6 +124,13 @@ func LandByHandAs(t testing.TB, ac *access.Access, user, email, message string, 
 		t.Fatal(err)
 	}
 	return string(l.Version)
+}
+
+// HeadSHA: the commit the main space's repository is at
+// (storetest.HeadSHA); another space's is storetest.HeadSHA's with its key.
+func HeadSHA(t testing.TB, ac *access.Access) string {
+	t.Helper()
+	return storetest.HeadSHA(t, ac.Store, place.MainSpaceName)
 }
 
 // Mirror: the files at rels (paths from the wiki's folder) as the test

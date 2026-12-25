@@ -124,11 +124,6 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Shared)) {
 	}
 }
 
-func headSHA(t *testing.T, cn *Shared) string {
-	t.Helper()
-	return storetest.HeadSHA(t, cn.Store, "main")
-}
-
 // importOpContent: a content with git and users: alice in the group dev,
 // bob, and vera a viewer; its home page committed.
 func importOpContent(t *testing.T) *Shared {

@@ -3,6 +3,7 @@ package shared
 import (
 	"os/exec"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -19,7 +20,7 @@ func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
 	}
 	cn := testShared(t, map[string]string{"main/a": "# A\n"})
 	storetest.GitOn(t, cn.Store)
-	head := headSHA(t, cn)
+	head := accesstest.HeadSHA(t, cn.Access)
 	for _, text := range []string{head, head[:7]} {
 		token := text + "@main"
 		v, ok := cn.Version(token)
