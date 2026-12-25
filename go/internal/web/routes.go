@@ -425,7 +425,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		facts = row.Facts
 	}
 	if f.Menu != nil && f.Menu.Renamable {
-		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title, facts) // Delete…'s, and Ctrl+Delete's
+		f.DeleteDialogHTML = sv.buildDeleteDialog(rq, slug, title, facts) // Delete…'s, and Ctrl+Delete's
 	}
 	readsAlone := ""
 	if f.ReadOnly {

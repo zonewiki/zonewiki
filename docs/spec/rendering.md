@@ -618,6 +618,7 @@ Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitI
 | `POST /api/commit-file` | 400, that git ignores the file, to who could commit it; to another reader "File is not uncommitted", as of any file |
 
 The browser's Delete page asks with that in place of "It can be restored from history", and so does Restore this version of what the page holds now; where git can't say, they say that.
+Of the wiki's guide, an admin outside the main space, who doesn't see its history, is told by the Delete page and by `delete_page` that only who is in the main space can restore it.
 `history` (MCP) of such a page says why it has no versions, or no new ones; to who reads the page but not its history (the wiki's guide, outside the main space) it says that there is none, as of a page that isn't there.
 The editor's row says nothing: the page it is opened from does.
 

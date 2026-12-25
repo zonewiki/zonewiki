@@ -10,7 +10,9 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -162,5 +164,31 @@ func TestRestoreOverATextGitIgnoresPromisesNoVersionOfIt(t *testing.T) {
 	storetest.GitIn(t, wk.Store, "main", "rm", "-q", "--cached", "kept.md")
 	if got := question(); !strings.Contains(got, ignoredSaid) || strings.Contains(got, "stays in its history") {
 		t.Errorf("an ignored page: %q", got)
+	}
+}
+
+// Delete… of the wiki's guide promises its history to who sees it, not to
+// an admin outside the main space.
+func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
+	wk, sv := draftNoteWiki(t, map[string]string{"main/wiki-guide": "# Guide\n"})
+	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.WriteFile(main, []byte("members = alice:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev") // the file taken up
+	for _, name := range []string{"alice", "bob"} {
+		wk.Store.Settings().Users[name].Role = people.RoleAdmin
+	}
+	for who, want := range map[string]string{"alice": "It can be restored from history.", "bob": "It can be restored from history only by who is in the main space."} {
+		for at, view := range map[string]http.HandlerFunc{"/page/": sv.viewPage, "/edit/": sv.editPage} {
+			r := withUser(httptest.NewRequest("GET", at+"main/wiki-guide", nil), who)
+			r.SetPathValue("slug", "main/wiki-guide")
+			w := httptest.NewRecorder()
+			view(w, r)
+			_, dialog, _ := strings.Cut(html.UnescapeString(w.Body.String()), `<dialog id="page-delete-dialog"`)
+			if dialog, _, _ = strings.Cut(dialog, "</dialog>"); !strings.Contains(dialog, want) {
+				t.Errorf("%s at %s, %d: %q; want %q", who, at, w.Code, dialog, want)
+			}
+		}
 	}
 }

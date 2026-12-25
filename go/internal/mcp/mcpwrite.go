@@ -762,7 +762,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	pending := pages.PendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
 	if tl.wk.Store.Cfg.Caps.History {
-		out += unversioned.deleted()
+		out += unversioned.deleted(tl.wk.Pages.SeesPast(&shared.Req{User: user}, slug))
 	}
 	if len(linking) > 0 {
 		out += "\nThese pages still link to it: " + joinSlugs(linking)

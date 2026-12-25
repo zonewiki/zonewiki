@@ -84,13 +84,17 @@ func (u unversioned) note() string {
 		"text overwritten or deleted there can't be brought back."
 }
 
-// deleted: what delete_page says of a way back.
-func (u unversioned) deleted() string {
+// deleted: what delete_page says of a way back. seen: who deletes sees the
+// page's history (SeesPast), else (an admin outside the main space, of the
+// wiki's guide) Deleted Pages doesn't show it to them.
+func (u unversioned) deleted(seen bool) string {
 	switch {
 	case u.unknown:
 		return " Whether it can be restored isn't known: git couldn't say whether it ignores the page."
 	case len(u.files) > 0:
 		return " Its text can't be restored: git ignores the page (.gitignore), so Zonewiki kept no version of that text."
+	case !seen:
+		return " It can be restored from Deleted Pages (the wiki's history) only by who is in the main space."
 	}
 	return " It can be restored from Deleted Pages (the wiki's history)."
 }

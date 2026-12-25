@@ -7,7 +7,10 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -61,7 +64,7 @@ func TestGitFailingClaimsNoVersions(t *testing.T) {
 	wk := unversionedWiki(t, "drafts/\n")
 	wikitest.FailingGit(t, "status")
 	u := toolsFor(wk).unversionedPages("main/drafts/a")
-	if got := u.deleted(); strings.Contains(got, "can be restored from") || !strings.Contains(got, "isn't known") {
+	if got := u.deleted(true); strings.Contains(got, "can be restored from") || !strings.Contains(got, "isn't known") {
 		t.Errorf("a delete: %s", got)
 	}
 	if got := u.commits(", in one commit") + u.note(); strings.Contains(got, "in one commit") || !strings.Contains(got, "isn't known whether a version") {
@@ -301,4 +304,31 @@ func TestHistoryOfTheGuideOutsideMainTellsNothingOfIt(t *testing.T) {
 	ask(alice.WithSpaces([]string{"dev"}), none)
 	wikitest.FailingGit(t, "status")
 	ask(alice.WithSpaces([]string{"dev"}), none)
+}
+
+// An admin outside the main space deletes the wiki's guide, whose deletion
+// Deleted Pages doesn't show them: they are told who can bring it back.
+func TestDeletingTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
+	t.Parallel()
+	for who, own := range map[string]bool{"alice": true, "bob": false} {
+		wk := unversionedWiki(t, "")
+		main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+		if err := os.WriteFile(main, []byte("members = alice:owns\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev") // the file taken up
+		for _, name := range []string{"alice", "bob"} {
+			wk.Store.Settings().Users[name].Role = people.RoleAdmin
+		}
+		wikitest.LandTexts(t, wk, "alice", "Add the guide", map[string]*string{"main/wiki-guide.md": plaintest.TextPtr("# Guide\n")})
+		args := map[string]any{"slug": "main/wiki-guide"}
+		asked, _ := spacedToolsCall(t, wk, "delete_page", args, access.AsUser(who)) // the guide first, whose id the delete names
+		_, id, _ := strings.Cut(asked, `guides set to ["`)
+		id, _, _ = strings.Cut(id, `"`)
+		args["guides"] = []string{id}
+		got, failed := spacedToolsCall(t, wk, "delete_page", args, access.AsUser(who))
+		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") == own {
+			t.Errorf("%s deletes the guide: %s", who, got)
+		}
+	}
 }
