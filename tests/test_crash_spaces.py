@@ -11,7 +11,7 @@ import pytest
 
 from tests.crash import limits, ops, oracles, spaces
 from tests.crash.fsmodel import AGE, FILE, FOLDER, Inode, Log
-from tests.crash.ledger import COMMIT, PLACE, SAFE, VERSION, Ledger, address, listed, look, places
+from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, listed, look, places
 from tests.crash.plants import PLANTS
 from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, records, role
 
@@ -202,8 +202,8 @@ def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history()
         o3_reads(user, lambda path, whole=whole: (500, "") if path == "/changes" else whole(path), rights, failed, v := oracles.Verdict())
         assert v.findings == []
 
-    def asked(left=(), on_lost=(), failed=failed, there=there):
-        spaces.not_served(failed, Rights(ledger, 1, ledger.allowed(1), there), set(left), set(on_lost), v := oracles.Verdict())
+    def asked(left=(), accepted=(), failed=failed, there=there):
+        spaces.not_served(failed, Rights(ledger, 1, ledger.allowed(1), there), set(left), dict.fromkeys(accepted, limits.ON_LOST), v := oracles.Verdict())
         assert v.unasked == {f"O3: what {path} shows, as it fails": 1 for path in failed}
         return v.findings, v.met[limits.ON_LOST]
 
@@ -439,15 +439,71 @@ B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
     ({("page", NEW): [TEXT], **B_OLD}, ["folder half moved"]),
     ({("page", OLD): ["cu"], ("page", NEW): [TEXT]}, ["page in both spaces", "page in neither space"]),
     ({("page", NEW): [TEXT]}, ["page in neither space"]),
-    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, ["page in both spaces"]),   # b.md, which nobody edited
+    ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, []),      # b.md stays beside it: the part is left as a whole
+    ({("page", OLD): [TEXT], ("page", NEW): [TEXT], ("page", "main/b.md"): ["b"], **B_NEW}, ["page in both spaces"] * 2),   # nothing is cut, so why was it left?
     ({("page", OLD): ["cu"], ("page", NEW): [TEXT], ("page", "main/b.md"): ["cut"], **B_NEW}, ["page in both spaces"] * 2),     # b.md's old copy cut
     (B_NEW, ["page in neither space"])])
-def test_a_hand_edit_moved_unsynced_excuses_that_page_alone(tmp_path, there, wrong):
+def test_a_hand_edit_moved_unsynced_excuses_its_own_move_alone(tmp_path, there, wrong):
     record_in(tmp_path)
+    for space in ("main", "dev"):
+        (tmp_path / space / ".git").mkdir(parents=True)
     ledger = spaces_ledger(EDIT, moved(None, [], TWO, sent=3), base=EDITED)
     found, met, _, _ = asked(tmp_path, there, 5, LEFT, ledger)
     assert [said.split(",")[0] for said in found] == wrong
-    assert met == ({limits.MOVED_FILE: 1} if ("page", OLD) in there and ("page", "dev/b.md") in there and len(wrong) < 2 else {})
+    assert met == ({} if wrong or ("page", OLD) not in there else {limits.MOVED_FILE: 1 + (("page", "main/b.md") in there)})
+
+
+@pytest.mark.parametrize("synced, met", [(False, True), (True, False)])
+def test_a_persons_commit_not_synced_covers_no_hand_edit(synced, met):
+    commit = ("commit by hand", PERSONS, 3, 4, [], {"sha": "a", "synced": synced})
+    ledger = spaces_ledger(EDIT, commit, moved(7, sent=5), base=EDITED)
+    assert ledger.committed(1) == [OLD] and limits.moved_file(ledger, 8, NEW) == met
+
+
+# A move that waits for a history left as it is.
+
+WAITS = "isn't finished and removed: its "
+CANT_TELL = WAITS + 'part in the store "main" is in place, its commit can\'t be told (main: gitstore: git rev-parse HEAD failed (exit 1): ): nothing after it lands'
+FIRST = WAITS + 'first part in the store "main" has 3 of its 3 files placed, its commit can\'t be told: main: gitstore: git rev-parse HEAD failed (exit 1): '
+NO_INDEX = (WAITS + 'part in the store "main" didn\'t land: main: git ls-files for "Move the page main/a to another space\\n\\nZone-Move: 00ab" failed: '
+            "fatal: {folder}/main/.git/index: index file smaller than expected")
+OF_ANOTHER = NO_INDEX.replace("fatal: {folder}/main", "fatal: {folder}/dev")
+
+
+@pytest.mark.parametrize("line, accepted, met", [
+    (CANT_TELL, "main", True), (FIRST, "main", True), (NO_INDEX, "main", True),
+    (CANT_TELL, "dev", False), (FIRST, "", False), (NO_INDEX, "dev", False),            # another space's history
+    (OF_ANOTHER, "main", False), (NO_INDEX.replace("smaller than expected", "corrupt"), "main", False),      # another reason
+    (CANT_TELL.replace("gitstore: git rev-parse HEAD failed (exit 1): ", "permission denied"), "main", False),
+    (CANT_TELL + "\nA sequence 00ab isn't finished and removed: why", "main", False),    # what the log says last counts
+    ('has its part in the store "main" left (why, never tried again), kept for an admin', "main", False)])
+def test_a_record_that_waits_for_a_history_left_is_part_of_its_limit(tmp_path, line, accepted, met):
+    record_in(tmp_path)
+    for space in ("main", "dev"):
+        (tmp_path / space / ".git").mkdir(parents=True)
+    log, limit = f"A sequence 00ab {line.replace('{folder}', str(tmp_path))}\n", {accepted: limits.PERSONS_COMMIT} if accepted else {}
+    counted = oracles.Counter()
+    assert bool(oracles.o7_log(tmp_path, log, set(), limit, counted)) != met and counted == ({limits.PERSONS_COMMIT: 1} if met else {})
+
+    def of(there):
+        v = oracles.Verdict()
+        o4(spaces_ledger(moved(None, [])), 3, tmp_path, there, log, v, set(), limit)
+        return len(v.findings), dict(v.met)
+
+    assert of(BOTH) == ((0, {limits.PERSONS_COMMIT: 1}) if met else (1, {}))
+    assert of({**BOTH, ("page", OLD): ["cut"]})[0] == of({**BEFORE, ("page", NEW): [TEXT]})[0] - 1 == 1       # never a copy or an upload lost
+
+
+def test_every_record_of_a_move_must_wait_for_it(tmp_path):
+    for its in ("00ab", "00cd"):
+        record_in(tmp_path, id=its)
+    for space in ("main", "dev"):
+        (tmp_path / space / ".git").mkdir(parents=True)
+    log = f"A sequence 00ab {CANT_TELL}\nA sequence 00cd "
+    for other, found in ((CANT_TELL, 0), (WAITS + "why", 1)):
+        v = oracles.Verdict()
+        o4(spaces_ledger(moved(None, [])), 3, tmp_path, BOTH, log + other, v, set(), {"main": limits.PERSONS_COMMIT})
+        assert len(v.findings) == found
 
 
 def test_a_lost_upload_is_never_a_copy_left_whole(tmp_path):

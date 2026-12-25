@@ -234,20 +234,19 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
             out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights)
 
 
-def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str], on_lost: set[str], v: "Verdict") -> None:
+def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str], accepted: dict[str, str], v: "Verdict") -> None:
     """One finding for each view that failed, for whomever. left: the spaces
     whose history the start left broken; that such a one takes the view from
     its members is said apart, where each user it failed for is one, and one
-    finding for all the views that read every history (OF_HISTORY). on_lost:
-    those of them the limit ON_LOST was met for, which a 500 of these views is
+    finding for all the views that read every history (OF_HISTORY). accepted:
+    those of them a limit was met for, and which, that a 500 of these views is
     part of. What the view would have shown wasn't asked, whatever the reason."""
-    met, told = False, None
+    met, told = set(), None
     for path, who in failed.items():
         v.skip("O3", f"what {path} shows, as it fails")
         broken = [{space for space in left if rights.may(user, space)} for user in who]
-        if path in OF_HISTORY and set(who.values()) == {500} and all(its and its <= on_lost for its in broken):
-            v.met[limits.ON_LOST] += not met
-            met = True
+        if path in OF_HISTORY and set(who.values()) == {500} and all(its and its <= accepted.keys() for its in broken):
+            met |= {accepted[space] for its in broken for space in its}
             continue
         beside = all(broken)
         found = Finding("O7", "none", f"{OF_HISTORY[0] if beside and path in OF_HISTORY else path} fails" + (" beside a broken history" if beside else ""),
@@ -258,6 +257,7 @@ def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str]
             continue
         v.findings.append(found)
         told = found if beside and path in OF_HISTORY else told
+    v.met.update(met)
 
 
 def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
@@ -333,35 +333,37 @@ def why_open(its: str, log: str, folder: Path) -> str:
     return re.sub(r"(\d+) of its (\d+) files", much, said)[:160]
 
 
-def stands(move: dict, there: There) -> list[tuple[str, str, str]]:
+def stands(move: dict, there: There) -> list[tuple[str, str]]:
     """What is wrong with where a move's things are, no start being left to
-    finish it: what, of which thing, and the new name of a page in both. A new name that holds another text than
+    finish it: what, and of which thing. A new name that holds another text than
     the move's is O1's to judge."""
     out, new, old = [], [], []
     for was, now in move["pages"].items():
         a, b = there.get(("page", was)), there.get(("page", now))
         if a and b == [move["texts"][now]]:
-            out.append(("page in both spaces", f"{was} and {now}", now))
+            out.append(("page in both spaces", f"{was} and {now}"))
         elif not a and not b:
-            out.append(("page in neither space", f"{was} and {now}", ""))
+            out.append(("page in neither space", f"{was} and {now}"))
         elif b and not a:
             new.append(now)
         else:
             old.append(was)
     if new and old:
-        out.append(("folder half moved", f"{new} went, {old} didn't", ""))
+        out.append(("folder half moved", f"{new} went, {old} didn't"))
     if new or any(what == "page in both spaces" for what, *_ in out):
-        out += [("page without its upload", name, "") for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
+        out += [("page without its upload", name) for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
     if move["task"]:
         spaces = {task_space(v) for v in there.get(("task", move["task"][0]), []) if v[:1] == "["}
         if len(spaces) != 1:
-            out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0], ""))
+            out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0]))
     return out
 
 
-def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict", excused: set[str]) -> None:
+def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict", excused: set[str],
+       accepted: dict[str, str] | None = None) -> None:
     """The findings, the limits met and what wasn't asked go to v; to excused,
-    the records left open that a limit or a finding here speaks of."""
+    the records left open that a limit or a finding here speaks of. accepted: the
+    spaces whose history was left as it is within a limit, and which."""
     begun, left = ledger.begun_by(k), records(folder)
     for at, (i, mark) in enumerate(begun):
         if not (move := mark.get("move")):
@@ -381,11 +383,11 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
             # The text at the new name is any of theirs; both names and neither are said by those words.
             as_there = {**move, "texts": {new: (there.get(("page", new)) or [text])[0] for new, text in move["texts"].items()}}
             was = ledger.allowed(min(ledger.sent[n] for n in beside))
-            wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else stands(as_there, there) or [("no order of several writers", f"{sorted(things)}", "")]
-        for what, which, name in wrong:
+            wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else stands(as_there, there) or [("no order of several writers", f"{sorted(things)}")]
+        for what, which in wrong:
             its = [r for r in left if r.names & _files(move)]
             excused.update(r.id for r in its)
-            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, name)):
+            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, accepted or {})):
                 v.met[limit] += 1
                 continue
             broken = [f"{r.id}: {r.broken}" for r in left if r.broken]

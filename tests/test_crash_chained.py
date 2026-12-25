@@ -128,11 +128,28 @@ def test_after_a_kill_the_next_boots_start_may_make_its_entry(asked, monkeypatch
 
 
 def test_o8_isnt_asked_beside_a_change_that_waits_and_is_beside_one_left_for_good(asked, monkeypatch):
-    made.record_in(asked.wiki, "dev/zz.md", "main/zz.md")
-    said = "O8: a change across spaces waits for a later start"
-    assert asked(log="A sequence 00ab isn't finished and removed: why\n").unasked[said] == 1
+    its = made.record_in(asked.wiki, "dev/zz.md", "main/zz.md")
+    said = "O8: the spaces of a change across them that waits for a later start"
+    assert asked(log=WAITS).unasked[said] == 1
     verdict = asked(log=made.LEFT)
     assert said not in verdict.unasked and not verdict.mended
+    (its / "intent.json").write_text("")
+    assert "O8: a change across spaces waits for a later start, and which spaces it is of can't be read" in asked(log=WAITS).unasked
+
+
+WAITS = "A sequence 00ab isn't finished and removed: why\n"
+
+
+@pytest.mark.parametrize("name, found", [
+    ("dev/a.md", False), ("main/new.md", False), (".zone/sequences/00ab/part-1.json", False), (".zone/moves/00ab.json", False),     # the change's own
+    ("ops/a.md", True), (".zone/spaces/ops", True), (".zone/moves/00cd.json", True), (".zone/sequences/00cd/part-1.json", True)])
+def test_a_change_that_waits_takes_o8_from_its_own_spaces_alone(asked, monkeypatch, name, found):
+    made.record_in(asked.wiki, "dev/zz.md", "main/zz.md")
+    made.record_in(asked.wiki, "dev/yy.md", "main/yy.md", id="00cd")        # left for good
+    for folder in ("ops", ".zone/moves"):
+        (asked.wiki / folder).mkdir()
+    run, _ = spoiling(monkeypatch, asked, 2, lambda folder: (folder / name).write_text("changed"))
+    assert any(key.startswith("O8 the second start") for key in test_crash_asked.keys(run(log=WAITS + made.LEFT.replace("00ab", "00cd")))) == found
 
 
 def test_a_wiki_is_mended_only_where_nothing_is_wrong(asked):

@@ -4,6 +4,7 @@ which orders explain what lies there, what a cut in the middle may leave
 answers made by hand; no server, no strace."""
 
 import itertools
+import json
 import random
 from types import SimpleNamespace
 
@@ -111,6 +112,53 @@ def test_a_refusal_needs_another_with_a_part_in_it():
     assert "save by bob was refused (409), though nobody else" in wrongs([acts[0], text("bob", "b", "main/q.md")], {**BASE, P: ["a"]}, (200, 409))
     assert "no order" in wrongs(acts, {**BASE, P: ["b"]}, (200, 409))        # refused, and written all the same
     assert "was answered 500" in wrongs(acts, {**BASE, P: ["a"]}, (200, 500))
+
+
+def in_space(user, value, name, **more):
+    """A save as _page draws it: it rests on its space too."""
+    return Act("save", VERSION, user, None, together._set(name, value, user), {("page", name), ("space", "main")}, **more)
+
+
+def test_another_who_writes_in_the_same_space_is_no_reason_for_a_refusal():
+    save, there = in_space("bob", "b", Q[1]), {**BASE, P: ["a"]}
+    assert "save by bob was refused (403), though nobody else changed" in wrongs([in_space("tester", "a", P[1]), save], there, (200, 403))
+    # Who takes a right in that space is one, and a move into it.
+    for name, about in (("take out a member", {("space", "main")}), ("move page", {NEW, ("space", "main")})):
+        other = Act(name, VERSION, "tester", None, lambda state: ({}, {}), about, changes=about)
+        assert not wrongs([other, save], BASE, (200, 403))
+    whole = Act("commit all", COMMIT, "tester", None, lambda state: ({}, {}), {Q}, changes=set())
+    assert "was refused" in wrongs([whole, save], BASE, (200, 409)) and not wrongs([save, whole], {**BASE, Q: ["b"]}, (200, 409))
+
+
+def test_a_persons_commit_takes_the_git_of_its_space_and_nobodys_right():
+    hand = Act("commit by hand", PERSONS, "hand", None, lambda state: ({}, {}), {P}, {"file": P[1]})
+    for status, wrong in ((409, False), (403, True)):
+        assert bool(wrongs([hand, in_space("bob", "b", Q[1])], BASE, (200, status))) == wrong
+
+
+@pytest.mark.parametrize("user, what", [("tester", "move page"), ("tester", "members"), ("tester", "commit all"), ("bob", "save")])
+def test_what_the_drawn_acts_change(user, what):
+    """Only a member change and a move into it change a space."""
+    said = json.dumps([["tester:owns"], "", False])
+    e = SimpleNamespace(pages=lambda: ["dev/a"], there={("page", "dev/a.md"): ["t"], ("space", "dev"): [made.ALL], ("space", "main"): [made.MAIN]},
+                        rng=SimpleNamespace(choice=lambda of: what if what in of else of[0], random=lambda: 0.5), open=["dev/a.md"],
+                        user_of=lambda name: ops.User(None, random.Random(1), "zqt-1"), ask_yes=lambda *its: "yes",
+                        page_to_move=lambda page: ("move page", "/x", {}, {"dev/a.md": "main/a.md"}, "main"),
+                        member_change=lambda space: ("take out a member", "/x", {}, json.loads(said)))
+    act = together._page(e, user, "dev/a", None)
+    assert act.changes == {"move page": {("page", "dev/a.md"), ("page", "main/a.md"), ("space", "main")}, "members": {("space", "dev")},
+                           "commit all": set(), "save": {("page", "dev/a.md")}}[what]
+
+
+def test_an_answered_save_over_an_edit_in_place_must_hold():
+    acts = [text("hand", "h", how=PLACE), text("tester", "a"), text("bob", "b", Q[1])]
+    ask = lambda ledger, k, value: [f.lost for f in oracles.o1(ledger, k, {**BASE, P: [value]})]
+    # The edit was over as the save began, which was answered at 5; bob's isn't yet at 6.
+    ledger = ledger_with(acts, {**BASE, P: ["a"], Q: ["b"]}, [(2, 3), (4, 5), (4, 9)])
+    assert ask(ledger, 6, "torn rubbish") == ["page cut"] and ask(ledger, 6, "a") == []
+    # Begun at once with it, the edit may have been the last.
+    ledger = ledger_with(acts, {**BASE, P: ["a"], Q: ["b"]}, [(2, 5), (2, 5), (4, 9)])
+    assert ask(ledger, 6, "torn rubbish") == []
 
 
 def test_a_yes_answered_by_the_question_again_is_a_refusal():

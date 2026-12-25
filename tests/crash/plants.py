@@ -45,7 +45,9 @@ PLANTS = {
                 (("O5", "history broken: the log doesn't say"),)),
     "P5": Plant("saved texts aren't committed at the start", "go/internal/wiki/startup.go",
                 "\twk.Store.CommitSaved()\n", "",
-                (("O6", "page uncommitted"), ("O6", "upload uncommitted"), ("O6", "noted file uncommitted"))),
+                # What the note names is left where nobody read the note. A page or an
+                # upload uncommitted has other causes too: a repair that commits the rest.
+                (("O6", "noted file uncommitted"),)),
     "P6": Plant("a member list isn't synced", "go/internal/access/spacefile.go",
                 "if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil || after == nil {",
                 "if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil || after == nil {",

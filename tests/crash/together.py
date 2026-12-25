@@ -8,7 +8,9 @@ there when all are over; the marks are then written in that order, so that they
 read as if one had followed the other, and the first carries all outcomes, of
 which a cut may have left any that holds what was answered (Ledger.outcomes_at).
 
-An act may be refused where another had a part in what it is about. No server
+An act may be refused where another changes what it is about: a page or a task,
+or who may do what in a space. That another writes in the same space is no
+reason. No server
 is killed while a move runs beside others: a move cut by a kill is asked for
 alone, and beside others by the computed cuts."""
 
@@ -42,6 +44,11 @@ class Act:
     more: dict = field(default_factory=dict)
     makes: str = ""                 # a new task's value: Zonewiki names it
     task: str = ""
+    changes: set[Thing] | None = None   # of about; None: all but the spaces
+
+    def __post_init__(self) -> None:
+        if self.changes is None:
+            self.changes = {thing for thing in self.about if thing[0] != "space"}
 
 
 @dataclass
@@ -141,8 +148,8 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
             wrong[n] = (f"{act.name} by {act.user} got no answer: {type(box['lost']).__name__}: {box['lost']}"[:1500])
         elif status >= 500:
             wrong[n] = (f"{act.name} by {act.user} was answered {status}: {box['got'].get_data(as_text=True)[:500]}")
-        elif n in refused and not any(meets(act, other) for other in acts if other is not act):
-            wrong[n] = (f"{act.name} by {act.user} was refused ({status}), though nobody else had a part in what it is about: "
+        elif n in refused and not any(meets(act, other, status) for other in acts if other is not act):
+            wrong[n] = (f"{act.name} by {act.user} was refused ({status}), though nobody else changed what it is about: "
                         f"{sorted(act.about)}: {box['got'].get_data(as_text=True)[:300] if status else 'git'}")
     all_orders = orders(acts, before, [(box["begun"], box.get("ended")) for box in boxes], refused)
     answered = {n for n, box in enumerate(boxes) if box.get("ended") is not None} - refused
@@ -184,12 +191,13 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
     return marks
 
 
-def meets(one: Act, other: Act) -> bool:
-    """Whether one act's part may take away the other's. A person's commit
-    holds the space's git for its moment."""
-    if one.about & other.about:
+def meets(one: Act, other: Act, status: int) -> bool:
+    """Whether the other act may be why this one was refused (with status, 0 for
+    a git's): it changes what this one is about. A person's commit holds the
+    space's git for its moment, which takes nobody's right (403)."""
+    if one.about & other.changes:
         return True
-    return PERSONS in (one.how, other.how) and bool(_spaces(one) & _spaces(other))
+    return status != 403 and PERSONS in (one.how, other.how) and bool(_spaces(one) & _spaces(other))
 
 
 def _spaces(act: Act) -> set[str]:
@@ -255,12 +263,12 @@ def _page(e, user: str, focus: str, kill: float | None) -> Act | None:
             move = moved(state, {name: new}, to)
             return gives(move), {"move": move}
 
-        return Act(kind, VERSION, user, lambda: its.post(path, data={**form, "confirmed": yes}), step,
-                   about | {("page", new), ("space", to)} | set(gives(moved(e.there, {name: new}, to))))
+        about |= {("page", new), ("space", to)} | set(gives(moved(e.there, {name: new}, to)))
+        return Act(kind, VERSION, user, lambda: its.post(path, data={**form, "confirmed": yes}), step, about, changes=about - {("space", space)})
     if what == "members" and space != "main":
         return _members(e, space, its)
     if what == "commit all":
-        return Act(what, COMMIT, user, lambda: its.post("/api/commit-all", json={}), lambda state: ({}, {}), {("page", f) for f in e.open} | {("page", name)})
+        return Act(what, COMMIT, user, lambda: its.post("/api/commit-all", json={}), lambda state: ({}, {}), {("page", f) for f in e.open} | {("page", name)}, changes=set())
     if what == "delete" and len(e.pages()) > 5:
         return Act(what, VERSION, user, lambda: its.post(f"/delete/{page}"), _set(name, None, user), about)
     if what == "append":
@@ -285,7 +293,7 @@ def _members(e, space: str, its) -> Act | None:
     if not (yes := e.ask_yes(name, lambda: its.asked(path, form))):
         return None
     return Act(name, VERSION, ADMIN, lambda: its.post(path, data={**form, "confirmed": yes}), lambda state: ({("space", space): json.dumps(after_it)}, {}),
-               {("space", space)})
+               {("space", space)}, changes={("space", space)})
 
 
 def _task(e, user: str, focus: str, kill: float | None) -> Act | None:
@@ -315,7 +323,8 @@ def _task(e, user: str, focus: str, kill: float | None) -> Act | None:
             return gives(move), {"move": move}
 
         to = move_of(e.there)["to"]
-        return Act("move task", VERSION, user, lambda: put(confirm=yes), step, about | {("space", to)}, {"in": [space, to]})
+        return Act("move task", VERSION, user, lambda: put(confirm=yes), step, about | {("space", to)}, {"in": [space, to]},
+                   changes={thing, ("space", to)})
     if what == "delete" and len(tasks) > 3:
         return Act("delete task", VERSION, user, lambda: its.client.delete(f"/api/tasks/{task}", headers=e.host),
                    lambda state: ({thing: None}, {}) if thing in state and _may(state, user, task_space(state[thing][0])) else None, about, {"in": [space]})

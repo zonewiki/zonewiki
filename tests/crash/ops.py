@@ -16,8 +16,9 @@ space it left keeps"). The two readers (tests/crash/spaces.py) write beside the
 admin only in such moments; who sees what is asked after a cut.
 
 A thing that is wrong before any cut (that, a 500, a dropped connection without
-a kill, a refusal that changed something, a start that fails, an exit with an
-error) goes into the mark as `wrong`."""
+a kill, a refusal without another writer to give it a reason, or that changed
+something, a start that fails, an exit with an error) goes into the mark as
+`wrong`."""
 
 import hashlib
 import html
@@ -46,6 +47,7 @@ TOKEN = "crash-token-of-the-tester"
 LIST = "chores"
 LOOSE = 190         # objects of the base: a start packs from 200
 PAUSE = 42.0        # seconds: over the age limit
+ASK = "ask to "     # begins the name of a request for the question before a change
 
 WEIGHTS = {"save": 8, "autosave": 6, "new": 4, "append": 4, "delete": 3, "restore": 3,
            "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5,
@@ -362,8 +364,10 @@ class Epoch:
         if status and status >= 500:
             return f"{name} was answered {status}: {answer.get_data(as_text=True)[:500]}"
         if status and refused(answer):
-            said = beyond(did, self.there, {}, True)
-            return f"{name} was refused ({status}), and {said}" if said else ""
+            if said := beyond(did, self.there, {}, True):
+                return f"{name} was refused ({status}), and {said}"
+            # What asks first may ask by a refusal (409); ask_yes wants its question.
+            return "" if name.startswith(ASK) else f"{name} was refused ({status}), though nobody was beside it: {answer.get_data(as_text=True)[:300]}"
         said = beyond(did, self.there, want, not lost)
         how = "was killed" if lost else f"was answered {status}" if status else "was done"
         return f"{name} {how}, and {said}" if said else ""
@@ -571,7 +575,7 @@ class Epoch:
     # change.
 
     def ask_yes(self, name: str, ask) -> str:
-        r = self.do(f"ask to {name}", "", ask)
+        r = self.do(f"{ASK}{name}", "", ask)
         if not (yes := yes_of(r)):
             self._add_wrong(f"no question before the {name}: answered {r.status_code}, {r.headers.get('Location', '')} {r.get_data(as_text=True)[:300]}")
         return yes

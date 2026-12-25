@@ -18,6 +18,7 @@ from tests.crash import epoch, hands, hunt, limits, ops, oracles, plants
 from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
+from tests.crash.image import locks
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Ledger, look
 from tests.crash.ops import refused, uncommitted
 from tests.crash.trace import HarnessError
@@ -301,6 +302,37 @@ def test_what_was_wrong_before_any_cut_is_a_finding():
     assert [(f.oracle, f.op) for f in oracles.live(marks)] == [("live", "upload")]
 
 
+def test_each_kind_of_wrong_before_any_cut_is_a_key_of_its_own():
+    wrongs = {"save got no answer: TimeoutError: 120 s": "no answer TimeoutError", "save was answered 500: no 403": "answered 500",
+              "save was refused (403), though nobody was beside it: no": "refused 403",
+              "no order of save by tester (answered), save by bob (answered) leaves what is there: page main/p.md held 'a' and holds 'b'": "no order of several writers",
+              "the start left a stopped move half done: [('page in both spaces', 'main/a.md and dev/a.md')]": "a stopped move half done page in both spaces",
+              "save was answered 302, and page main/p.md held 'a' and holds 'b', not 'c'": "left something else",
+              "save was answered 302, and page main/q.md held 'a' and holds 'b', which it had no part in": "changed what it had no part in",
+              "save was answered 302, and page main/p.md doesn't hold 'c'": "answered, not done",
+              "the server exited with -11 when stopped": "exited with -11", "after save: git status in main ended with 128: x": "git can't read what it left",
+              "the server didn't start": "no start", "something new": "else",
+              "save by bob was answered 500: x; save by carol was refused (403), though nobody else": "answered 500 and refused 403"}
+    marks = [{"name": "save", "run": 1, "wrong": wrong} for wrong in wrongs]
+    assert [f.lost.removeprefix("wrong before any cut: ") for f in oracles.live(marks)] == list(wrongs.values())
+
+
+class Refusal:
+    status_code, headers = 403, {}
+
+    def get_data(self, as_text):
+        return "no"
+
+
+@pytest.mark.parametrize("name, wrong", [("save", True), ("change task", True), ("ask to move task", False)])
+def test_a_refusal_with_nobody_beside_it_is_wrong_but_for_a_question(name, wrong):
+    e = ops.Epoch.__new__(ops.Epoch)
+    e.there = {("page", P): ["old"]}
+    said = e._wrong(name, Refusal(), None, [], {("page", P): {"new"}}, False)
+    assert (f"{name} was refused (403), though nobody was beside it: no" == said) if wrong else said == ""
+    assert "which it had no part in" in e._wrong(name, Refusal(), None, [["page", P, "new"]], {}, False)
+
+
 # The limits, at the edge and beyond.
 
 def test_design_last_half_minute():
@@ -308,17 +340,61 @@ def test_design_last_half_minute():
     assert not limits.last_half_minute([1, AGE + 0.1], True) and not limits.last_half_minute([1], False)
 
 
-def test_design_persons_commit_lost():
-    sha = "ab" * 20
-    log = f"Zonewiki: … left as it is (the lost commit {sha} isn't Zonewiki's, or not known to be): …"
+SHA, OTHER = "ab" * 20, "cd" * 20
+LOST = f"the lost commit {SHA} isn't Zonewiki's, or not known to be"
+NO_NOTE = "the branch's last commit is lost, and there is no saved note"
 
-    def met(log=log, o1=True, later=AGE, k=5, answered=3, **more):
-        times = [0.0] + [later] * (STEPS - 1)
-        return limits.persons_commit(log, judged_ledger((PERSONS, 1, answered, [], {"sha": sha, "synced": False, **more}), times=times), k, o1)
+
+def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="main", torn=((SHA, 0),), more=(), **mark):
+    times = [0.0] + [later] * (STEPS - 1)
+    ledger = judged_ledger((PERSONS, 1, answered, [], {"sha": SHA, "synced": False, **mark}), *more, times=times)
+    return limits.persons_commit(reason, space, ledger, k, list(torn), o1) == SHA
+
+
+@pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it", NO_NOTE])
+def test_design_persons_commit_lost(reason):
+    def met(**how):
+        return persons_commit_met(reason, **how)
 
     assert met() and met(synced=True, answered=6)
-    assert not met(synced=True) and not met(o1=False) and not met(later=AGE + 0.1) and not met(sha="cd" * 20)
-    assert not met(log="the branch wasn't written by the last save") and not met(k=1)
+    assert not met(synced=True) and not met(o1=False) and not met(later=AGE + 0.1) and not met(sha=OTHER) and not met(k=1)
+    assert not met(torn=())                                     # it is whole: something else is wrong
+    assert not met(space="dev")
+    assert not persons_commit_met("the branch wasn't written by the last save") and not persons_commit_met("")
+    assert not persons_commit_met(f"{LOST}, and more") and not persons_commit_met(LOST.replace(SHA, OTHER))
+
+
+def test_a_commit_was_made_before_the_cut_by_the_recording():
+    log = Log()
+    at = 0
+    for name in ("main", ".git", "objects", SHA[:2]):
+        at = log.there(at, name, Inode(FOLDER, 0o755))
+    ledger = judged_ledger()
+    log.there(at, SHA[2:], Inode(FILE, 0o444))
+    assert not limits._made(ledger, 3, "main", SHA)
+    ledger.log = log
+    assert limits._made(ledger, 0, "main", SHA) and not limits._made(ledger, 0, "main", OTHER) and not limits._made(ledger, 0, "dev", SHA)
+
+
+def test_a_lost_commit_the_log_doesnt_name_is_a_persons_only_where_all_that_are_lost_are(monkeypatch):
+    mine = [(PERSONS, 2, 3, [], {"sha": OTHER, "synced": False})]
+    assert not persons_commit_met(NO_NOTE, torn=((SHA, 0), (OTHER, 0))) and not persons_commit_met(NO_NOTE, torn=((OTHER, 1), (SHA, 0)))     # one of Zonewiki's, that had a note
+    assert persons_commit_met(NO_NOTE, torn=((SHA, 0), (OTHER, 0)), more=mine)
+    assert persons_commit_met(NO_NOTE, torn=((OTHER, AGE), (SHA, 0)))           # made after the cut, in its second
+    monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha == OTHER)
+    assert not persons_commit_met(NO_NOTE, torn=((OTHER, AGE), (SHA, 0)))       # or before it
+    assert persons_commit_met(torn=((SHA, 0), (OTHER, 0)))                      # named: the other is asked for by itself
+
+
+def test_a_persons_lost_commit_excuses_its_own_repository_alone(judged):
+    """Another space's line names it, and this one was left for another reason."""
+    judged.repo.torn(judged.sha)
+    other = LEFT_LOST.replace("{repo}", "/w/dev") + LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", "a fault of the mending")
+    for log in (other, "\n".join(reversed(other.splitlines())) + "\n"):
+        verdict, found = judged(log=log)
+        assert "O5 history broken: a fault of the mending" in found and not verdict.met[limits.PERSONS_COMMIT]
+        verdict, found = judged(log=LEFT_LOST.replace("{sha}", OTHER).replace("{repo}", "/w/dev") + LEFT_LOST)
+        assert found == [] and verdict.met[limits.PERSONS_COMMIT] == 1
 
 
 def test_putoff_due_sync_forgotten(synced_at):
@@ -526,6 +602,27 @@ def test_a_commit_stands_on_a_lost_one_over_saves_without_their_texts_only(repo)
     assert asked(marks[1]) == set()                     # which page it committed isn't known
     repo.torn(f"{sha}:h.md")
     assert asked(*marks) == set()
+
+
+def test_a_persons_commit_of_a_deletion_is_whole_where_its_tree_says_so(repo):
+    (repo.repo / "deep").mkdir()
+    repo.save("q", name="deep/q.md")
+    under = repo.save("one")
+    (repo.repo / "deep/q.md").unlink()
+    (repo.repo / "deep/r.md").write_text("r")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "by hand")
+    sha = repo.git("rev-parse", "HEAD")
+
+    def asked(gone):
+        marks = (REMOVED, 1, 2, [["page", gone, None]], {"open": [gone]}), (PERSONS, 3, 4, [], {"sha": sha, "synced": True})
+        return oracles.on_lost(repo.repo, judged_ledger(*marks), 9, "main")
+
+    assert asked("main/deep/q.md") == set()             # what it stands on is whole
+    repo.torn(under)
+    assert asked("main/deep/q.md") == {under, sha} and asked("main/deep/r.md") == set()     # the one it has all the same
+    repo.torn(f"{sha}:deep")
+    assert asked("main/deep/q.md") == set()             # whether it is gone can't be read
 
 
 def test_a_task_file_an_old_version_has_is_not_uncommitted(repo):
@@ -841,6 +938,14 @@ def test_a_hunt_stopped_early_writes_its_summary_and_ends_by_what_it_found(tmp_p
     assert "7 cuts" in capsys.readouterr().out
 
 
+def test_the_locks_a_start_speaks_of_are_those_of_the_stores(tmp_path):
+    """A repository in its making goes as a whole."""
+    for name in ("main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock", ".zone/tmp/store-12/.git/HEAD.lock", ".zone/tmp/store-12/repo/.git/index.lock"):
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).touch()
+    assert {str(path.relative_to(tmp_path)) for path in locks(tmp_path)} == {"main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock"}
+
+
 def test_a_copy_of_a_killed_wiki_is_of_this_boot(tmp_path):
     (tmp_path / ".zone").mkdir()
     (tmp_path / "main/.git").mkdir(parents=True)
@@ -865,7 +970,8 @@ def test_a_plants_place_is_there_once(name, tmp_path):
 
 
 def test_a_plant_is_caught_by_its_own_finding_alone():
-    p4 = plants.PLANTS["P4"]
+    p4, p5 = plants.PLANTS["P4"], plants.PLANTS["P5"]
+    assert p5.names("O6 | autosave | noted file uncommitted") and not p5.names("O6 | save | page uncommitted")      # as an unchanged server had it once
     assert p4.names("O5 | none | history broken: the log doesn't say")
     for main in ("history broken: the branch's log ends at N, which isn't Zonewiki's", "a whole commit given up", "old commits gone"):
         assert not any(p.names(f"O5 | none | {main}") for p in plants.PLANTS.values())

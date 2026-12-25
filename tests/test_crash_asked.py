@@ -182,6 +182,25 @@ def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
     assert LEAKED[1] not in keys(asked(made.moved(None, [], move=move), shown=leak))
 
 
+def test_what_follows_from_a_persons_lost_commit_is_part_of_that_limit(asked):
+    """/changes fails for the space's reader, and a move out of it waits."""
+    dev = asked.wiki / "dev"
+    sha = subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
+    made.record_in(asked.wiki, "dev/a.md", "main/a.md")
+    log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (the lost commit {sha} isn't Zonewiki's, or not known to be): "
+           "saves there may not be committed; torn objects, if any, are in x\n"
+           f"A sequence 00ab {made.CANT_TELL.replace('main', 'dev')}\n")
+
+    def lose(wiki):
+        (dev / ".git/objects" / sha[:2] / sha[2:]).unlink()
+        (wiki / "main/a.md").write_text(FILES["dev/a.md"])
+
+    verdict = asked(("commit by hand", PERSONS, 1, 2, [], {"sha": sha, "space": "dev", "synced": False}), made.moved(None, [], move, sent=3),
+                    change=lose, log=log, k=5, shown={("carol", "/changes"): (500, ""), ("carol", "/page/_deleted"): (500, "")})
+    assert keys(verdict) == [] and verdict.met == {limits.PERSONS_COMMIT: 3} and not verdict.errors       # the history, the views, the move
+
+
 def test_changes_failing_beside_a_persons_commit_on_a_lost_one_is_part_of_that_limit(asked):
     dev = asked.wiki / "dev"
     shas = []
@@ -189,7 +208,7 @@ def test_changes_failing_beside_a_persons_commit_on_a_lost_one_is_part_of_that_l
         commit(dev)
         shas.append(subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
     under, sha = shas
-    marks = ("edit by hand", SAFE, 1, 2, [], {"open": ["dev/b.md"]}), ("commit by hand", PERSONS, 3, 4, [], {"sha": sha, "space": "dev"})
+    marks = ("edit by hand", SAFE, 1, 2, [], {"open": ["dev/b.md"]}), ("commit by hand", PERSONS, 3, 4, [], {"sha": sha, "space": "dev", "synced": True})
     log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (someone else's commit {sha} is newer than the last save): "
            "saves there may not be committed; torn objects, if any, are in x\n")
     verdict = asked(*marks, change=lambda wiki: (dev / ".git/objects" / under[:2] / under[2:]).unlink(), log=log, k=5,

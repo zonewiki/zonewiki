@@ -318,7 +318,9 @@ class Ledger:
             values, unjudged = set(), False
             for by, did in may:
                 values |= held(thing[0], did[thing]) if thing in did else was.values
-                unjudged |= was.unjudged and thing not in did or any(m["how"] == PLACE and [*thing] == d[:2] for m in by for d in m["did"])
+                # The last to touch it in this order: what Zonewiki writes over an edit in place is whole.
+                touched = next((m for m in reversed(by) if any([*thing] == d[:2] for d in m["did"])), None)
+                unjudged |= touched["how"] == PLACE if touched else was.unjudged and thing not in did
             last = next((m for m in reversed(begun) if any([*thing] == d[:2] for d in m["did"])), begun[-1])
             out[thing] = Allowed(values, unjudged, last)
 
