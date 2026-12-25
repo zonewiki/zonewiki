@@ -876,10 +876,18 @@ So where a list has both names, `@new` is taken out of it, unless `.zone/spaces.
 Zonewiki takes a name's entries out of every list before it makes the name, so the entry there now is a later one, and both stay; an edit of the settings file by hand writes no such line.
 Two renames close together so shut nobody out.
 A log that can't be read says nothing: `@new` is taken out, so nobody is let in for want of it.
-The rename is made where one of its `@new` stays; where none does, the answer says that there are both groups, and that the lists name `@old` still.
+The rename is made where one of its `@new` stays, and where other lists had theirs taken out the answer says so, naming no space (the asker may not see it); where none stays, the answer says that there are both groups, and that the lists name `@old` still.
 
 A file that is gone, can't be read as settings, or names no user where there were some, decides nothing, and neither does a lock that can't be had: no entry is touched, and the log names the entries that may be left.
-Who came into a space and who left it by the change is logged at the end of this step, as if the change were made also where the file can't be read: a line too many is better than someone let in unseen.
+
+Who came into a space and who left it by the change is logged at the end of this step, by whoever made it, a line for each space (`logPeopleMoved`), and only what the file has by then:
+
+- a change saved over, or refused and taken back, logs nobody as come in or left;
+- with another's change on top, each is logged with the people it moved itself;
+- a group ended has its entry's line alone ("removed"), not its people as left; nor are they said to have left a space whose list names a group made anew by that name;
+- the first user, made at `/setup`, comes into the main space as an admin;
+- where the file can't be read, or the lock not be had, the lines are written as if the change were made: a line too many is better than someone let in unseen.
+
 Then the settings and lists are taken up once more, so they count as the answer goes out.
 The host's commands put nothing in effect: they do all this under the one hold of the lock that wrote the file.
 What is left to do is kept in memory alone, and a start repairs nothing: what a stop leaves names no one, until the next user or group of that name has it taken out.

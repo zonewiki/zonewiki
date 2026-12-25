@@ -405,52 +405,81 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string
 	return err == nil
 }
 
-// logPeopleMoved: a line of .zone/spaces.log by by for each space whose
-// people a change of the settings from before to after changes by way of
-// a group its list names or of admins (PeopleMoved): who came into it and
-// who left it. Its members see these under Manage…, as they see an admin
-// adding themselves to its list. The lists are read as they are after the
-// change, a group renamed (renamed: old → new name) by its old name before
-// it: an entry the change took out or wrote is in a line of its own
-// (rewriteSpaceMembers). A closed space gets its line too, read once it is
-// reopened (SpaceChanges); one closed for good, never reopened, and
-// a file that can't be read get none; nor does any space when the settings before aren't known. Who of whom
-// is in which group, and who is an admin, is compared once for all the
-// lists (peopleChange), and where no one moves no file is read.
-func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, renamed map[string]string) {
-	if before == nil || after == nil || before == after {
+// logPeopleMoved: a line of .zone/spaces.log by who made the change of st
+// for each space whose people it moved by way of a group its list names or
+// of admins (PeopleMoved): who came into it and who left it. Its members see
+// these under Manage…, as they see an admin adding themselves to its list.
+// Said of those alone who came or left by what the settings file has too
+// (now): of a change saved over, or taken back, nobody, and of another's
+// made on top nothing. Where the file can't be read (now nil), as if the
+// change were made: a line too many is better than someone let in unseen.
+// The lists are read as they are after the change (listBefore). A closed
+// space gets its line too, read once it is reopened (SpaceChanges); one
+// closed for good, never reopened, and a file that can't be read get none.
+// Who of whom is in which group, and who is an admin, is compared once for
+// all the lists (peopleChange), and where no one moves no file is read.
+func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
+	change := people.NewPeopleChange(st.before, st.after)
+	if !change.MovesAny(st.renamed) {
 		return
 	}
-	change := people.NewPeopleChange(before, after)
-	if !change.MovesAny(renamed) {
-		return
+	held := change
+	if now != nil {
+		if held = people.NewPeopleChange(st.before, now); !held.MovesAny(st.renamed) {
+			return
+		}
 	}
 	names, _, err := sps.SpaceFileNames()
 	if err != nil {
+		oplog.Logf("the spaces' files can't be listed (%v): who came into a space and who left it by a change of the settings isn't logged", err)
 		return
-	}
-	oldName := map[string]string{}
-	for old, now := range renamed {
-		oldName[now] = old
 	}
 	for _, name := range names {
 		sp := sps.ReadSpace(name)
 		if sp.Broken != "" || sp.EndedPrivate {
 			continue
 		}
-		was := sp
-		was.Entries = slices.Clone(sp.Entries)
-		for i, e := range was.Entries {
-			if g, isGroup := strings.CutPrefix(e.Who, "@"); isGroup && oldName[g] != "" {
-				was.Entries[i].Who = "@" + oldName[g]
+		was := st.listBefore(sp, now)
+		cameIn, left := people.PeopleMoved(change, was, sp)
+		if now != nil {
+			come, gone := people.PeopleMoved(held, was, sp)
+			cameIn, left = inBoth(cameIn, come), inBoth(left, gone)
+		}
+		if len(cameIn)+len(left) > 0 {
+			sps.RecordSpaceChange(people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: st.by, Space: name, CameIn: cameIn, Left: left})
+		}
+	}
+}
+
+// listBefore: the space sp as its list read before the change of st, for
+// who left it by the change: a group renamed by its old name. An entry the
+// change took out or wrote is in a line of its own (rewriteSpaceMembers);
+// one of a name it ended that the settings file has (now; nil: not known)
+// took in nobody then: the change was saved over, and moved no one by it, or
+// the name was made again and the entry is of another, whose space the
+// ended one's people needn't have been in.
+func (st *settingsStep) listBefore(sp people.Space, now *people.Settings) people.Space {
+	is := map[string]bool{}
+	if now != nil {
+		is = entryNames(now)
+	}
+	sp.Entries = slices.Clone(sp.Entries)
+	for i, e := range sp.Entries {
+		if is[e.Who] && (st.twins[e.Who] != "" || slices.Contains(st.gone, e.Who)) {
+			sp.Entries[i].Role = 0
+		}
+		for old, name := range st.renamed {
+			if e.Who == "@"+name {
+				sp.Entries[i].Who = "@" + old
 			}
 		}
-		line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
-		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
-			continue
-		}
-		sps.RecordSpaceChange(line)
 	}
+	return sp
+}
+
+// inBoth: the names of a that are in b too.
+func inBoth(a, b []string) []string {
+	return slices.DeleteFunc(slices.Clone(a), func(n string) bool { return !slices.Contains(b, n) })
 }
 
 // GroupSpacesSeen: the titles of the spaces whose member list names the

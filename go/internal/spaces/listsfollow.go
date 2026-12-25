@@ -54,6 +54,7 @@ func (st *settingsStep) names() string {
 type renameFound struct {
 	end   renameEnd
 	stuck bool // the new name couldn't be taken out of every list again
+	lost  bool // a list that names the old one had the new one taken out (twinsJudged)
 }
 
 // renameEnd: how a renaming ended.
@@ -92,7 +93,7 @@ func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 		if names := st.names(); names != "" {
 			oplog.Logf("the settings' lock can't be had (%v), so the spaces' member lists are left as they are: they may still name %s", err, names)
 		}
-		sps.logPeopleMoved(st.by, st.before, st.after, st.renamed)
+		sps.logPeopleMoved(st, nil)
 		return renameFound{end: renameUnknown}
 	}
 	defer h.Unlock()
@@ -101,21 +102,26 @@ func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 
 // listsByFile: the spaces' lists brought to what the settings file says
 // now, for the names the change of st ended or renamed, under the settings
-// lock h; then the lines of who came in and left (logPeopleMoved). A name
+// lock h; then the lines of who came in and left by it (logPeopleMoved). A name
 // it ended has its entries taken out if the file hasn't got it (saved over,
 // or made again since: they stay). Of a renaming's two names in the lists,
 // the one the file hasn't got is taken out; where it has both, twinsJudged.
-// Where the file can't be read as settings no entry is touched.
+// Where the file can't be read as settings no entry is touched, and who came
+// in and left is written as if the change were made.
 func (sps *Spaces) listsByFile(h *store.SettingsLock, st *settingsStep) (found renameFound) {
-	defer sps.logPeopleMoved(st.by, st.before, st.after, st.renamed)
-	if len(st.gone) == 0 && len(st.twins) == 0 {
+	if st.nothing() {
 		return found
 	}
-	now, err := settingsNow(h, st.before)
+	inEffect := sps.Settings() // nil in a command
+	now, err := settingsNow(h, len(st.before.Users) > 0 || inEffect != nil && len(inEffect.Users) > 0)
 	if err != nil {
-		oplog.Logf("%s can't be read after a change of it (%v), so the spaces' member lists are left as they are: they may still name %s", people.ConfigName(), err, st.names())
+		if names := st.names(); names != "" {
+			oplog.Logf("%s can't be read after a change of it (%v), so the spaces' member lists are left as they are: they may still name %s", people.ConfigName(), err, names)
+		}
+		sps.logPeopleMoved(st, nil)
 		return renameFound{end: renameUnknown}
 	}
+	defer sps.logPeopleMoved(st, now)
 	is := entryNames(now)
 	sps.entriesAfter(h, st.by, slices.DeleteFunc(slices.Clone(st.gone), func(n string) bool { return is[n] }))
 	for old, name := range st.twins {
@@ -135,17 +141,19 @@ func (sps *Spaces) listsByFile(h *store.SettingsLock, st *settingsStep) (found r
 }
 
 // settingsNow: the settings the settings file makes now, read under its
-// lock h, for the names it has. An error where that can't be told: it is
-// gone, or can't be read or loaded, or names no user where the settings
-// before did (an emptied file, which the reload refuses too). Never the
-// settings in effect instead, nor empty ones, by which every name would
-// count as ended.
-func settingsNow(h *store.SettingsLock, before *people.Settings) (*people.Settings, error) {
+// lock h, for the names it has and who is in what. An error where that can't
+// be told: it can't be read or loaded, or it is gone or names no user where
+// there were users (named: before the change or in effect; an emptied file,
+// which the reload refuses too). In a wiki without users a file that is gone
+// is one with no settings, as a refused naming leaves it. Never the settings
+// in effect instead, nor empty ones where there were users, by which every
+// name would count as ended.
+func settingsNow(h *store.SettingsLock, named bool) (*people.Settings, error) {
 	text, there, err := h.Text()
 	if err != nil {
 		return nil, err
 	}
-	if !there {
+	if !there && named {
 		return nil, errors.New("it is gone")
 	}
 	f, err := people.ParseConfig(text)
@@ -153,7 +161,7 @@ func settingsNow(h *store.SettingsLock, before *people.Settings) (*people.Settin
 		return nil, err
 	}
 	s, err := people.LoadSettings(f)
-	if err == nil && len(s.Users) == 0 && len(before.Users) > 0 {
+	if err == nil && len(s.Users) == 0 && named {
 		err = errors.New("it names no user")
 	}
 	return s, err
@@ -188,6 +196,7 @@ func (sps *Spaces) twinsJudged(h *store.SettingsLock, st *settingsStep, old, nam
 		}
 		if err == nil {
 			_, err = sps.rewriteSpaceMembers(h, st.by, space, map[string]string{name: ""})
+			found.lost = found.lost || err == nil
 		}
 		if err != nil {
 			found.stuck = true
@@ -281,7 +290,8 @@ func (sps *Spaces) takenOutSince(logged int64) map[string][]string {
 }
 
 // renameSaid: what whoever renamed the group old to name is told, by what
-// was found as the lists followed; nil where it is made.
+// was found as the lists followed; nil where it is made and no list lost
+// the new name. No space is named: they may not see it.
 func (sps *Spaces) renameSaid(user, old, name string, found renameFound) error {
 	var err error
 	switch found.end {
@@ -290,8 +300,12 @@ func (sps *Spaces) renameSaid(user, old, name string, found renameFound) error {
 	case renameBoth:
 		oplog.Logf("%s's change of a group: %s has a group %s and a group %s now", user, people.ConfigName(), name, old)
 		err = fmt.Errorf("There is a group %s in the settings now, and a group %s too. See on Groups who is in them; the spaces' member lists that named @%s name it still.", name, old, old)
+	case renameMade:
+		if found.lost {
+			err = fmt.Errorf("@%s is called @%s now, but some spaces' member lists that name a group @%s too had @%s taken off, as Zonewiki couldn't tell which group it meant there. Have it put back where it is missing.", old, name, old, name)
+		}
 	default:
-		err = sps.SettingsTook(user, "change of a group", func(*people.Settings) bool { return found.end == renameMade })
+		err = sps.SettingsTook(user, "change of a group", func(*people.Settings) bool { return false })
 	}
 	if err != nil && found.stuck {
 		return fmt.Errorf("%w @%s may still be on the spaces' member lists: have it taken off.", err, name)

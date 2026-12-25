@@ -1,0 +1,288 @@
+package spaces
+
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+)
+
+// movedLines: who came in and left by the spaces' log, a line each in its
+// order: "root: barn +rob -ben". Not of the space dev, which spacesConfig
+// makes.
+func movedLines(t *testing.T, wk *spacesTestWiki) string {
+	t.Helper()
+	var out []string
+	for text := range strings.Lines(followLog(t, wk)) {
+		var line people.SpaceLogLine
+		mustDo(t, json.Unmarshal([]byte(text), &line))
+		if len(line.CameIn)+len(line.Left) == 0 || line.Space == "dev" {
+			continue
+		}
+		moved := line.By + ": " + line.Space
+		for _, u := range line.CameIn {
+			moved += " +" + u
+		}
+		for _, u := range line.Left {
+			moved += " -" + u
+		}
+		out = append(out, moved)
+	}
+	return strings.Join(out, "; ")
+}
+
+// movedWiki: twinsWiki with board, whose list names admins, and attic,
+// whose names its owner root alone.
+func movedWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	wk := twinsWiki(t)
+	spacesWriteSpace(t, wk, "board", "members = admins:writes, ben:owns\n")
+	spacesWriteSpace(t, wk, "attic", "members = root:owns\n")
+	followLook(wk)
+	return wk
+}
+
+// movedStep: followStep by the user by.
+func movedStep(t *testing.T, wk *spacesTestWiki, by string, edit func(f *settingsfile.File)) *settingsStep {
+	t.Helper()
+	st := followStep(t, wk, nil, edit)
+	st.by = by
+	return st
+}
+
+// A change is logged as someone coming in or leaving only where the
+// settings file has it once the lists follow: once for each, whether the
+// change was looked at before or not; saved over, or taken back, nobody.
+func TestAChangeSavedOverLogsNoOneMoved(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		renamed map[string]string
+		edit    func(f *settingsfile.File)
+		want    string
+	}{
+		"put in a group":     {nil, func(f *settingsfile.File) { SetGroups(f, "rob", []string{"dev"}) }, "root: barn +rob; root: shed +rob"},
+		"taken out of one":   {nil, func(f *settingsfile.File) { SetGroups(f, "ben", nil) }, "root: barn -ben; root: shed -ben"},
+		"made an admin":      {nil, func(f *settingsfile.File) { SetUserRole(f, "rob", people.RoleAdmin) }, "root: board +rob"},
+		"disabled":           {nil, func(f *settingsfile.File) { SetUserDisabled(f, "ben", true) }, "root: barn -ben; root: shed -ben"},
+		"a user removed":     {nil, func(f *settingsfile.File) { f.RemoveUser("ben") }, "root: barn -ben; root: shed -ben"},
+		"a group ended":      {nil, func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "dev") }, ""}, // its entries' lines say it
+		"a group renamed":    {map[string]string{"dev": "build"}, func(f *settingsfile.File) { RenameGroupInFile(f, SettingsOf(f.Text()), "dev", "build") }, ""},
+		"a user in no space": {nil, func(f *settingsfile.File) { SetGroups(f, "rob", []string{"other"}) }, ""},
+	} {
+		for when, over := range map[string]bool{"in effect": false, "in effect, not looked at": false, "saved over": true, "saved over, not looked at": true} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				t.Parallel()
+				wk := movedWiki(t)
+				was, err := os.ReadFile(wk.ConfigPath())
+				mustDo(t, err)
+				st := followStep(t, wk, c.renamed, c.edit)
+				want := c.want
+				if over {
+					mustDo(t, settingsfile.Write(wk.ConfigPath(), string(was)))
+					want = ""
+				}
+				if !strings.Contains(when, "not looked at") {
+					followLook(wk)
+				}
+				wk.followLists(st)
+				followLook(wk)
+				if got := movedLines(t, wk); got != want {
+					t.Errorf("logged %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+// Another's change made onto one before the lists followed it: each is
+// logged with whom it moved, by who made it, whichever's step comes first.
+func TestAChangeWithAnothersOnTopIsLoggedByEach(t *testing.T) {
+	t.Parallel()
+	for _, turned := range []bool{false, true} {
+		wk := movedWiki(t)
+		first := movedStep(t, wk, "root", func(f *settingsfile.File) { SetGroups(f, "rob", []string{"dev"}) })
+		second := movedStep(t, wk, "ann", func(f *settingsfile.File) { SetGroups(f, "ben", nil) })
+		steps := []*settingsStep{first, second}
+		want := "root: barn +rob; root: shed +rob; ann: barn -ben; ann: shed -ben"
+		if turned {
+			slices.Reverse(steps)
+			want = "ann: barn -ben; ann: shed -ben; root: barn +rob; root: shed +rob"
+		}
+		for _, st := range steps {
+			wk.followLists(st)
+		}
+		if got := movedLines(t, wk); got != want {
+			t.Errorf("turned %v: logged %q, want %q", turned, got, want)
+		}
+	}
+}
+
+// Someone else's change by hand in the same moment isn't logged as this
+// one's: of two people put in the group only the one this change put there.
+func TestAHandEditOnTopIsNotLoggedAsTheChange(t *testing.T) {
+	t.Parallel()
+	wk := movedWiki(t)
+	st := followStep(t, wk, nil, func(f *settingsfile.File) { SetGroups(f, "rob", []string{"dev"}) })
+	followHand(t, wk, func(f *settingsfile.File) {
+		SetGroups(f, "root", []string{"dev"})
+		SetGroups(f, "ben", nil)
+	})
+	wk.followLists(st)
+	if got := movedLines(t, wk); got != "root: barn +rob; root: shed +rob" {
+		t.Errorf("logged %q", got)
+	}
+}
+
+// Of a change that a host's edit took back in part, only what is left is
+// logged: who it put in a group, or who it took out of one.
+func TestAChangeSavedOverInPartLogsTheRest(t *testing.T) {
+	t.Parallel()
+	for want, c := range map[string]struct {
+		user   string
+		groups []string
+	}{
+		"root: barn -ben; root: shed -ben": {"rob", nil},
+		"root: barn +rob; root: shed +rob": {"ben", []string{"dev"}},
+	} {
+		wk := movedWiki(t)
+		st := followStep(t, wk, nil, func(f *settingsfile.File) {
+			SetGroups(f, "rob", []string{"dev"})
+			SetGroups(f, "ben", nil)
+		})
+		followHand(t, wk, func(f *settingsfile.File) { SetGroups(f, c.user, c.groups) })
+		wk.followLists(st)
+		if got := movedLines(t, wk); got != want {
+			t.Errorf("%s put back: logged %q, want %q", c.user, got, want)
+		}
+	}
+}
+
+// Where the settings file can't be read as settings once the change is
+// written, who it moved is logged as if it were made: unreadable is never
+// "nobody came in".
+func TestWhoIsLetInIsLoggedWhereTheFileCantBeRead(t *testing.T) {
+	t.Parallel()
+	for name, spoil := range map[string]func(path string) error{
+		"broken":  func(path string) error { return settingsfile.Write(path, "nonsense\n") },
+		"gone":    os.Remove,
+		"emptied": func(path string) error { return settingsfile.Write(path, "") },
+	} {
+		wk := movedWiki(t)
+		st := followStep(t, wk, nil, func(f *settingsfile.File) { SetGroups(f, "rob", []string{"dev"}) })
+		followLook(wk)
+		mustDo(t, spoil(wk.ConfigPath()))
+		wk.followLists(st)
+		if got := movedLines(t, wk); got != "root: barn +rob; root: shed +rob" {
+			t.Errorf("%s: logged %q", name, got)
+		}
+	}
+}
+
+// A group made anew by the name of one just ended, or renamed, and put on
+// the list of a space the old one was never on: nobody of the old one's
+// "left" that space, whose members would read their names.
+func TestAGroupMadeAgainLogsNoOneOfTheOldOneAsLeft(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(wk *spacesTestWiki) *settingsStep{
+		"ended": func(wk *spacesTestWiki) *settingsStep {
+			return followStep(t, wk, nil, func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "dev") })
+		},
+		"renamed": func(wk *spacesTestWiki) *settingsStep { return followRename(t, wk, "dev", "build") },
+	} {
+		wk := movedWiki(t)
+		st := change(wk)
+		followLook(wk)
+		_, err := wk.MakeGroupOp(access.AsUser("rob"), "dev", "")
+		mustDo(t, err)
+		mustDo(t, wk.SetSpaceMembers("root", "attic", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceReads}}))
+		wk.followLists(st)
+		if got := movedLines(t, wk); strings.Contains(got, "attic") {
+			t.Errorf("%s: logged %q", name, got)
+		}
+	}
+}
+
+// The naming by /setup logs that the first admin came into the main space,
+// once; refused and taken back it logs nobody, and leaves no log, whether
+// there was a settings file before or not.
+func TestTheNamingLogsTheFirstAdminOnce(t *testing.T) {
+	t.Parallel()
+	spacesOnDiskOnly(t, "a wiki named with its git repository there")
+	for _, refused := range []bool{false, true} {
+		for _, there := range []bool{false, true} {
+			wk := namingReloadWiki(t)
+			if refused {
+				namingReloadFolderAt(t, wk.GrantsPath())
+			}
+			if there {
+				mustDo(t, settingsfile.Write(wk.ConfigPath(), "# settings\n"))
+			} else if err := os.Remove(wk.ConfigPath()); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			err := namingReloadSetup(wk)
+			want := "alice: main +alice"
+			if refused {
+				want = ""
+			}
+			if got := movedLines(t, wk); (err != nil) != refused || got != want {
+				t.Errorf("refused %v, a file before %v: %v, logged %q, want %q", refused, there, err, got, want)
+			}
+		}
+	}
+}
+
+// The first admin in effect, and the settings file gone or emptied before
+// the lists followed: that they came in is logged all the same.
+func TestTheFirstAdminIsLoggedWhereTheFileIsLost(t *testing.T) {
+	t.Parallel()
+	spacesOnDiskOnly(t, "a wiki named with its git repository there")
+	for name, lose := range map[string]func(path string) error{
+		"gone":    os.Remove,
+		"emptied": func(path string) error { return settingsfile.Write(path, "") },
+	} {
+		wk := namingReloadWiki(t)
+		mustDo(t, settingsfile.Write(wk.ConfigPath(), "# settings\n"))
+		mustDo(t, wk.WriteMainSpace(""))
+		st := movedStep(t, wk, "alice", func(f *settingsfile.File) {
+			f.Set("alice", "password", people.HashPassword("alice-pw"))
+			f.Set("alice", "role", "admin")
+		})
+		followLook(wk)
+		mustDo(t, lose(wk.ConfigPath()))
+		wk.followLists(st)
+		if got := movedLines(t, wk); wk.Settings().Users["alice"] == nil || got != "alice: main +alice" {
+			t.Errorf("%s: logged %q", name, got)
+		}
+	}
+}
+
+// A renaming that holds but whose new name was taken off some lists (the
+// spaces' log cut since: twinsJudged) isn't answered as made and no more:
+// who renamed the group is told, no space named.
+func TestARenamingThatLostSomeListsIsSaid(t *testing.T) { // not beside others: it reads what goes to stderr
+	for _, cut := range []bool{false, true} {
+		wk := twinsWiki(t)
+		st := followRename(t, wk, "dev", "build")
+		followLook(wk)
+		_, err := wk.MakeGroupOp(access.AsUser("rob"), "dev", "")
+		mustDo(t, err)
+		mustDo(t, wk.SetSpaceMembers("root", "barn", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns},
+			{Who: "@build", Role: people.SpaceWrites}, {Who: "@dev", Role: people.SpaceReads}}))
+		if cut {
+			mustDo(t, os.Truncate(wk.StatePath(people.SpacesLogName), 0))
+		}
+		var found renameFound
+		spacesStderrOf(t, func() { found = wk.followLists(st) })
+		err = wk.renameSaid("ann", "dev", "build", found)
+		if !cut && err != nil {
+			t.Errorf("no list lost: said %v", err)
+		}
+		if cut && (err == nil || !strings.Contains(err.Error(), "@dev is called @build now") || strings.Contains(err.Error(), "barn")) {
+			t.Errorf("barn lost @build: said %v", err)
+		}
+	}
+}
