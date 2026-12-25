@@ -59,7 +59,7 @@ const (
 // Sharing a private list (ShareListOp).
 const (
 	msgListSharedAlready message = "#%s is shared already"
-	msgListSharedExists  message = "There is a shared list #%s already: rename yours first, or delete it and move its tasks there"
+	msgListSharedExists  message = "There is a list #%s in %s already: rename yours first, or delete it and move its tasks there"
 )
 
 // Pinning a list (PinListOp).

@@ -843,7 +843,7 @@ func (tk *Tasks) broughtNameRefused(user access.Asker, name string, to access.Ow
 	return tk.GeneralNameRefused(user, name, to, true)
 }
 
-// newListOwner: whose a new list is by CreateListOp's private and group:
+// newListOwner: whose a new list is, or one moved (listPlaceFor), by CreateListOp's private and group:
 // the main space's, a made space's (cleanGroup), user's own, or with
 // private and group, user's private space of that name, which their
 // connection was given and whose file is there (ListSpaceOwner): any
@@ -1360,50 +1360,63 @@ func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) taskfiles.Part
 	}
 }
 
-// listShareAsked: the private list user names ref, the group (cleanGroup)
-// and the place it is to be shared with, as ShareListOp asks, under the
-// task files' lock, which the caller holds, with the tasks read for the
-// write: refused where it is shared already, a list of the place it goes
-// to has its name or its name can't be brought there
-// (broughtNameRefused), and asked first (AskError, ListMoveQuestion) as
-// any list's move to another space is, where yes isn't the digest of its
-// question.
-func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, g string, to access.Owner, active, closed []*access.Task, err error) {
-	if g, err = tk.cleanGroup(user, group); err != nil {
-		return
-	}
-	to = taskmodel.SharedOwner()
-	if g != "" {
-		to = taskmodel.SpaceOwner(g)
-	}
-	if err = tk.MayPutAt(user, to); err != nil {
-		return
+// listShareAsked: the private list user names ref and the place it is to be
+// shared with (listPlaceFor), as ShareListOp asks, under the task files'
+// lock, which the caller holds: refused where it is shared already or
+// can't go there, and asked first (listMoveAsked).
+func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, to access.Owner, err error) {
+	if to, err = tk.listPlaceFor(user, group); err != nil {
+		return l, to, err
 	}
 	if l, err = tk.listForWrite(user, ref, tk.TaskLists(user)); err != nil {
-		return
+		return l, to, err
 	}
-	switch {
-	case !l.Private():
-		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgListSharedAlready, l.Name)
-	case tasksyntax.RegTaken(tk.TaskFiles.ReadLists(to), l.Name):
-		err = refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name)
-	default:
-		err = tk.broughtNameRefused(user, l.Name, to)
+	if !l.Private() {
+		return l, to, refusal.RefuseAs(refusal.RefusedUnchanged, msgListSharedAlready, l.Name)
 	}
+	return l, to, tk.listMoveAsked(user, l, to, yes)
+}
+
+// listPlaceFor: the shared place group says (newListOwner), where user may
+// put a list (MayPutAt): asked before the names there are looked at.
+func (tk *Tasks) listPlaceFor(user access.Asker, group string) (access.Owner, error) {
+	to, err := tk.newListOwner(user, false, group)
 	if err != nil {
-		return
+		return to, err
 	}
-	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
-		return
+	return to, tk.MayPutAt(user, to)
+}
+
+// listMoveAsked: why the list l, which user may move, can't go to the place
+// to, where they may put one (listPlaceFor), or what is asked first, for
+// both doors of a move (ShareListOp, SetListPlaceOp), under the task
+// files' lock, which the caller holds: refused where a list there has its
+// name, its name can't be brought there (broughtNameRefused) or its tasks'
+// files can't (mayCarryListFiles), and asked first (AskError,
+// ListMoveQuestion) where yes isn't the digest of its question.
+func (tk *Tasks) listMoveAsked(user access.Asker, l tasksyntax.ListInfo, to access.Owner, yes string) error {
+	if tasksyntax.RegTaken(tk.TaskFiles.ReadLists(to), l.Name) {
+		if l.Private() {
+			return refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name, tasksyntax.PlaceWords(to))
+		}
+		return refusal.RefuseAs(refusal.RefusedExists, MsgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
 	}
-	if err = tk.mayCarryListFiles(l, slices.Concat(active, closed), to, l.Name); err != nil {
-		return
+	if err := tk.broughtNameRefused(user, l.Name, to); err != nil {
+		return err
 	}
-	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)
-	if err == nil {
-		err = tk.LeavesAsked(ask, yes)
+	active, closed, err := tk.TaskFiles.ReadForWriteLocked(user)
+	if err != nil {
+		return err
 	}
-	return
+	tasks := slices.Concat(active, closed)
+	if err := tk.mayCarryListFiles(l, tasks, to, l.Name); err != nil {
+		return err
+	}
+	ask, err := tk.ListMoveQuestion(user, l, tasks, to)
+	if err != nil {
+		return err
+	}
+	return tk.LeavesAsked(ask, yes)
 }
 
 // CheckShareList: why ShareListOp of the same list and group would be
@@ -1413,14 +1426,14 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	_, _, _, _, _, err := tk.listShareAsked(user, ref, group, "")
+	_, _, err := tk.listShareAsked(user, ref, group, "")
 	return err
 }
 
 // ShareListOp makes user's private list ref a shared one, its tasks with
 // it: everyone who uses the wiki then sees them, or the members of group
 // (cleanGroup: one user is in; "": everyone), once asked and said yes to
-// (yes: the digest of its question, listShareAsked). Never the other way.
+// (yes: the digest of its question, listMoveAsked). Never the other way.
 // What names it follows where every reader sees it there (MoveListTo).
 func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	if err := tk.CheckHeld(ph, "ShareListOp"); err != nil {
@@ -1428,12 +1441,12 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	l, g, to, _, _, err := tk.listShareAsked(user, ref, group, yes)
+	l, to, err := tk.listShareAsked(user, ref, group, yes)
 	if err != nil {
 		return "", err
 	}
 	msg := commitwords.ListShared.Say(l.Name)
-	if g != "" {
+	if g, ok := to.Group(); ok {
 		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
@@ -1696,7 +1709,7 @@ func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, gro
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	l, to, _, _, err := tk.listPlaceAsked(user, ref, group, yes)
+	l, to, err := tk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
 		return "", err
 	}
@@ -1710,56 +1723,28 @@ func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, gro
 func (tk *Tasks) CheckListPlace(user access.Asker, ref, group string) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	_, _, _, _, err := tk.listPlaceAsked(user, ref, group, "")
+	_, _, err := tk.listPlaceAsked(user, ref, group, "")
 	return err
 }
 
-// listPlaceAsked: the list user names ref and the place group says, as
-// SetListPlaceOp asks to move it there, under the task files' lock, which
-// the caller holds; with the tasks read for the write. Refused where it
-// can't go there, asked first (AskError, ListMoveQuestion) where yes is
-// not the digest of its question.
-func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, to access.Owner, active, closed []*access.Task, err error) {
+// listPlaceAsked: the list user names ref and the place group says
+// (listPlaceFor), as SetListPlaceOp asks to move it there, under the task
+// files' lock, which the caller holds: refused where it is private, there
+// already or can't go there, and asked first (listMoveAsked).
+func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, to access.Owner, err error) {
 	if l, err = tk.listForManage(user, ref, tk.TaskLists(user)); err != nil {
-		return
+		return l, to, err
 	}
 	if l.Private() {
-		err = refusal.Refuse(msgListPlacePrivate, l.Name)
-		return
+		return l, to, refusal.Refuse(msgListPlacePrivate, l.Name)
 	}
-	g, err := tk.cleanGroup(user, group)
-	if err != nil {
-		return
-	}
-	to = taskmodel.SharedOwner()
-	if g != "" {
-		to = taskmodel.SpaceOwner(g)
-	}
-	if err = tk.MayPutAt(user, to); err != nil {
-		return
+	if to, err = tk.listPlaceFor(user, group); err != nil {
+		return l, to, err
 	}
 	if to == l.Owner {
-		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgListPlaceUnchanged, l.Name, tasksyntax.PlaceWords(to))
-		return
+		return l, to, refusal.RefuseAs(refusal.RefusedUnchanged, msgListPlaceUnchanged, l.Name, tasksyntax.PlaceWords(to))
 	}
-	if tasksyntax.RegTaken(tk.TaskFiles.ReadLists(to), l.Name) {
-		err = refusal.Refuse(MsgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
-		return
-	}
-	if err = tk.broughtNameRefused(user, l.Name, to); err != nil {
-		return
-	}
-	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
-		return
-	}
-	if err = tk.mayCarryListFiles(l, slices.Concat(active, closed), to, l.Name); err != nil {
-		return
-	}
-	ask, err := tk.ListMoveQuestion(user, l, slices.Concat(active, closed), to)
-	if err == nil {
-		err = tk.LeavesAsked(ask, yes)
-	}
-	return
+	return l, to, tk.listMoveAsked(user, l, to, yes)
 }
 
 // SetListTabs writes the shared set of tabs of the list user names ref

@@ -673,7 +673,7 @@ def test_make_shared_says_the_servers_refusal_not_the_links(client, wiki):
     resp = client.post("/tasks/share-list", data={"list": "private/team"}, headers=HOST)
     assert resp.headers["Location"] == f"/tasks?list=private/team&share_for="
     dialog = dialog_in(client, resp.headers["Location"] + f"&share_error={quote(fake)}", "list-share-dialog")
-    assert fake not in dialog and f"There is a shared list #team already" in dialog
+    assert fake not in dialog and "There is a list #team in the main space already" in dialog
 
 
 def selected_in(dialog):
@@ -741,7 +741,7 @@ def test_make_shared_and_new_list_say_the_refusal_of_the_place_chosen(client, in
     assert client.post("/tasks/new-list", data={"name": LIST, "for": "group:ops"}, headers=HOST).status_code == 302
     assert client.post("/tasks/new-list", data={"name": LIST, "private": "1"}, headers=HOST).status_code == 302
     dialog = dialog_in(client, f"/tasks?list=private/{LIST}&share_for=@OPS", "list-share-dialog")
-    assert selected_in(dialog) == ["group:ops"] and f"There is a shared list #{LIST} already" in dialog
+    assert selected_in(dialog) == ["group:ops"] and f"There is a list #{LIST} in the space ops already" in dialog
     dialog = dialog_in(client, f"/tasks?newlist_name={LIST}&newlist_for=group:OPS", "list-new-dialog")
     assert selected_in(dialog) == ["group:ops"] and "already" in dialog
     for url, name in ((f"/tasks?list=private/{LIST}&share_for=group:hiring", "list-share-dialog"),

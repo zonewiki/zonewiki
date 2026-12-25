@@ -445,3 +445,74 @@ func TestAListForASpaceReopenedMeanwhileNeverGoesToTheMainSpace(t *testing.T) {
 		t.Error("the list is in the main space")
 	}
 }
+
+// A name taken where a list goes is refused alike by Make shared… and
+// Who sees…, and by their dialogs' checks: as a name that is there
+// (RefusedExists), with the place it is taken in by its own name, a space
+// never called shared; nothing asked, nothing written.
+func TestATakenNameIsRefusedAlikeByBothDoorsOfAMove(t *testing.T) {
+	t.Parallel()
+	cn := listsContentOpsWiki(t)
+	storetest.GitOn(t, cn.Store)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	for _, group := range []string{"", "garden", "dev"} { // in each place a list to move and the name it is moved to
+		if _, err := cn.CreateListOp(ph, alice, "herbs", false, false, group, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustList(t, ph, cn, "alice", "herbs", true)
+	before := listsContentTaskFilesText(t, cn)
+	for _, c := range []struct{ from, to, where string }{{"garden/herbs", "", "the main space"}, {"herbs", "garden", "the space garden"}, {"garden/herbs", "dev", "the space dev"}} {
+		_, shared := cn.ShareListOp(ph, alice, "private/herbs", c.to, "", "")
+		_, moved := cn.SetListPlaceOp(ph, alice, c.from, c.to, "", "")
+		for door, err := range map[string]error{
+			"Make shared…": shared, "Make shared…'s check": cn.CheckShareList(alice, "private/herbs", c.to),
+			"Who sees…": moved, "Who sees…'s check": cn.CheckListPlace(alice, c.from, c.to),
+		} {
+			if !listsContentRefusedWith(err, refusal.RefusedExists) {
+				t.Errorf("%s to %s: not refused as a name that is there: %v", door, c.where, err)
+			}
+			if err == nil || !strings.HasPrefix(err.Error(), "There is a list #herbs in "+c.where+" already") {
+				t.Errorf("%s to %s says: %v", door, c.where, err)
+			}
+		}
+	}
+	if after := listsContentTaskFilesText(t, cn); after != before {
+		t.Errorf("a refused move wrote:\n%s", after)
+	}
+}
+
+// Who may not put a list where it is to go (a space they aren't in, one
+// they only read, the main space they are outside of) is told that by both
+// doors, the same for a name taken there and one that isn't, and is asked
+// nothing.
+func TestAMoveToWhereOneMayNotPutListsTellsNothingOfThem(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	writeSpace(t, cn, "garden", "title = The garden\nmembers = bob:owns\n")
+	writeSpace(t, cn, "orchard", "title = The orchard\nmembers = alice:owns, bob:reads\n")
+	ph, alice, bob := sharedtest.HoldPages(t, cn), access.AsUser("alice"), access.AsUser("bob")
+	places := map[string]access.Owner{"": taskmodel.SharedOwner(), "dev": taskmodel.SpaceOwner("dev"), "orchard": taskmodel.SpaceOwner("orchard")}
+	for group := range places {
+		if _, err := cn.CreateListOp(ph, alice, "herbs", false, false, group, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"herbs", "seeds"} {
+		mustList(t, ph, cn, "bob", name, true)
+		if _, err := cn.CreateListOp(ph, bob, name, false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+		for group, owner := range places {
+			want := cn.MayPutAt(bob, owner)
+			if want == nil {
+				t.Fatalf("bob may put lists in %q", group)
+			}
+			for door, err := range map[string]error{"share": cn.CheckShareList(bob, "private/"+name, group), "move": cn.CheckListPlace(bob, "garden/"+name, group)} {
+				if err == nil || err.Error() != want.Error() {
+					t.Errorf("%s of %s to %q: %v, want %v", door, name, group, err, want)
+				}
+			}
+		}
+	}
+}

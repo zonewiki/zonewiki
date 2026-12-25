@@ -2328,7 +2328,8 @@ Pins of it go; pages keep their embeds of it, which then say that there is no su
 #### Making a list shared
 
 **Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History, asked first as any list's move to another space (a hidden `confirm`, the place and the question's digest).
-Refused while a shared list has that name, and for a name with a lock sign (List names).
+Refused while a list of the space it goes to has that name ("There is a list #gifts in the main space already: rename yours first, or delete it and move its tasks there"), and for a name with a lock sign (List names).
+Who sees it… asks the same of where a list goes (`listMoveAsked`), and a taken name is the same refusal at both.
 There is no way back.
 
 ### The Inbox
