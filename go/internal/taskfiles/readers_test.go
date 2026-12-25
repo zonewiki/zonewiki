@@ -54,7 +54,28 @@ var readerRefused = []partCase{
 		moveTo(a, c, "o1", yard, "plots")
 		return a, c
 	}},
+	{name: "an edit in a file out of order", ids: []string{"g1"}, reads: []Owner{garden}, made: gardenOutOfOrder, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		retitle(a, c, "g1")
+		return a, c
+	}},
+	{name: "a removal from a file out of order", ids: []string{"g1"}, reads: []Owner{garden}, made: gardenOutOfOrder, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		return slices.DeleteFunc(a, func(t *Task) bool { return t.ID == "g1" }), c
+	}},
+	{name: "a move into a file out of order", ids: []string{"o1"}, reads: []Owner{garden}, made: gardenOutOfOrder, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		moveTo(a, c, "o1", garden, "beds")
+		return a, c
+	}},
+	{name: "a reorder of two made in the same second", ids: []string{"g1", "g2"}, reads: []Owner{garden},
+		made: map[string]string{"g1": "2026-05-02T10:00:00", "g2": "2026-05-02T10:00:00"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+			i, j := slices.Index(a, pick(a, c, "g1")), slices.Index(a, pick(a, c, "g2"))
+			a[i], a[j] = a[j], a[i]
+			return a, c
+		}},
 }
+
+// gardenOutOfOrder: garden's file has g1 before g2, which was made earlier, as
+// a move into the space or a reopening leaves it.
+var gardenOutOfOrder = map[string]string{"g1": "2026-05-02T10:00:00", "g2": "2026-05-01T10:00:00"}
 
 // A write that would change a task file of a space its writer only reads
 // in is refused while it is planned, before any file is written: the
@@ -90,6 +111,16 @@ func TestAWriteBesideASpaceOnlyReadGoesThrough(t *testing.T) {
 		{name: "an edit once garden's closed task waits for its month's archive", ids: []string{"o1"}, reads: []Owner{garden}, now: july,
 			change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 				retitle(a, c, "o1")
+				return a, c
+			}},
+		{name: "an edit where garden's file is out of order", ids: []string{"o1"}, reads: []Owner{garden}, made: gardenOutOfOrder,
+			change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+				retitle(a, c, "o1")
+				return a, c
+			}},
+		{name: "an edit of her own where garden's file is out of order", ids: []string{"p1"}, reads: []Owner{garden}, made: gardenOutOfOrder,
+			change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+				retitle(a, c, "p1")
 				return a, c
 			}},
 	} {
@@ -185,5 +216,29 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 		if got := slices.ContainsFunc(f.Open(alice), func(tk *Task) bool { return tk.ID == "x" }); got != openWins {
 			t.Errorf("open copy newer %v: Open has x %v", openWins, got)
 		}
+	}
+}
+
+// Asking whether garden's file, out of order, would only be refiled leaves
+// its tasks as the file has them where they are kept in memory: every
+// other reader shares them.
+func TestAskingBesideAFileOutOfOrderLeavesItsTasksInMemory(t *testing.T) {
+	var fx *fixture
+	c := partCase{ids: []string{"p1"}, reads: []Owner{garden}, made: gardenOutOfOrder,
+		change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+			fx = f
+			retitle(a, c, "p1")
+			return a, c
+		}}
+	if r := c.run(t, true, 0, partKill); r.err != nil {
+		t.Fatal(r.err)
+	}
+	var ids []string
+	held, _, ok := fx.peekFile(openIn(fx.dirOf(garden, "beds")))
+	for _, x := range held {
+		ids = append(ids, x.ID)
+	}
+	if !ok || !slices.Equal(ids, []string{"g1", "g2"}) {
+		t.Errorf("read %v, garden's tasks in memory: %v", ok, ids)
 	}
 }

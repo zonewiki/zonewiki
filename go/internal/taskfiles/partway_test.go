@@ -45,7 +45,8 @@ func partSeed() (open, closed []*Task) {
 // (ReadTasksForWriteLocked; the case runs with every task read too);
 // change: what it does to them, under the lock; openOnly: written as WriteOpenLocked writes; start: not a write
 // but a start's filing (ArchiveOldClosed), one landing as a write is; reads: the
-// spaces alice only reads in, whose files MayWrite refuses her.
+// spaces alice only reads in, whose files MayWrite refuses her; made: when
+// tasks of partSeed's were made (created_at), by id.
 type partCase struct {
 	name     string
 	ids      []string
@@ -54,6 +55,7 @@ type partCase struct {
 	openOnly bool
 	start    bool
 	reads    []Owner
+	made     map[string]string
 }
 
 // pick: the task id among active and closed.
@@ -264,6 +266,9 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 	f := newStore(t, "alice")
 	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
 	open, closed := partSeed()
+	for id, at := range c.made {
+		pick(open, closed, id).CreatedAt = at
+	}
 	f.write(t, "alice", open, closed, "Make")
 	for _, x := range slices.Concat(open, closed) {
 		f.put(t, f.relIn(filepath.Join(f.filesOf(x.Owner, x.ID), "note.txt")), "a note of "+x.ID)

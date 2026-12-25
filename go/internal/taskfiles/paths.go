@@ -501,12 +501,19 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 // a write, where a file that is there but unreadable is ErrCorrupt.
 func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
 	tasks, err := s.readEach(who, owner, strict, oneFile(openIn))
-	// In the order they were made, as one file kept them (a new task is
-	// its file's last): what shows tasks newest first goes by this order
-	// where two were made in the same second.
-	slices.SortStableFunc(tasks, func(a, b *Task) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	inOrderMade(tasks)
 	return tasks, err
 }
+
+// inOrderMade sorts open tasks in the order they were made, as one file
+// kept them (a new task is its file's last): what shows tasks newest first
+// goes by this order where two were made in the same second. A file may
+// have another (a task moved into it or reopened stands where the write put
+// it, not by when it was made), until the next write of who writes there.
+func inOrderMade(tasks []*Task) {
+	slices.SortStableFunc(tasks, func(a, b *Task) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+}
+
 func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
 	return s.readEach(who, owner, strict, oneFile(closedIn))
 }

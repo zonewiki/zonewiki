@@ -615,9 +615,10 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // any of them is written: a write that would change one of a space user
 // doesn't write in is refused whole, and one that leaves it as it is (a
 // change of their own tasks, where they also read another's) is not. The
-// files of such a space that the write would only refile or reformat
-// (refiledOnly: a closed task of a month that ended, a file edited by
-// hand) are left as they are, out of the files returned to be written; a
+// files of such a space that the write would only refile, reformat or put
+// in the order its tasks were made (refiledOnly: a closed task of a month
+// that ended, a file edited by hand, a task moved into it) are left
+// as they are, out of the files returned to be written; a
 // task put back where an open move hides its old copy (putsBack) is a
 // change, though the file has that very text;
 // the owners whose files are, those asked; writes: the paths of their
@@ -664,8 +665,10 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 }
 
 // refiledOnly: owner's files (planned) are to hold the tasks they hold
-// now, each as it is: its open files each the same tasks in the same
-// order, its closed ones together the same tasks, wherever each is filed.
+// now, each as it is: its open files each the same tasks in the order the
+// write read them (inOrderMade, whatever the file's own: no task's place in
+// a list, which is its SortOrder), its closed ones together the same tasks,
+// wherever each is filed.
 // An old copy an open move hides is none of them, as the plan was made without
 // it. False where one can't be read, the open moves can't be told or a task is
 // in two of them now.
@@ -677,8 +680,15 @@ func (s *Store) refiledOnly(owner Owner, files []planned) bool {
 		}
 		held, exists, ok := s.peekFile(f.path)
 		kept, err := s.withoutSuperseded(f.path, held)
-		if err != nil || exists && !ok || !f.closed && !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
+		if err != nil || exists && !ok {
 			return false
+		}
+		if !f.closed {
+			kept = slices.Clone(kept) // the cache's (peekFile)
+			inOrderMade(kept)
+			if !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
+				return false
+			}
 		}
 		for _, t := range kept {
 			if now[t.ID] != nil {
