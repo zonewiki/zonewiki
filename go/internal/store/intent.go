@@ -210,7 +210,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 
 // syncSavedOf: the saved note of each store of parts on disk
 // (gitstore.SyncSaved), where the wiki syncs: the line that names the head
-// just read closes the last landing there and isn't synced yet, and by it
+// just read closes the last landing there and may not be synced yet, and by it
 // alone a start tells that a power cut took that commit (cutTook). An error
 // where one can't be: nothing is written yet.
 func (st *Store) syncSavedOf(parts []intentPart) error {

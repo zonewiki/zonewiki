@@ -60,7 +60,6 @@ func startNoteSyncServer(sock string) {
 		return nil
 	}
 	go func() {
-		late := time.After(time.Minute)
 		if err := startNoteSyncSave(sock); err != nil {
 			fmt.Println("no save:", err)
 			os.Exit(1)
@@ -69,7 +68,7 @@ func startNoteSyncServer(sock string) {
 		case <-closed:
 			fmt.Println(startNoteSyncSays)
 			os.Exit(0)
-		case <-late:
+		case <-time.After(time.Minute): // from the save on, however long the start took
 			fmt.Println("no closed line was synced")
 			os.Exit(1)
 		}

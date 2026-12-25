@@ -153,7 +153,7 @@ The full rules: [Backups](../spec/deployment.md#backups).
 What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
 Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
 
-A power cut can take the history entries of about the last half minute.
+A power cut can take the history entries of the last minute or so.
 With them goes a text you had saved and then changed again or deleted in that time.
 
 The next start repairs the history by itself in nearly all cases.
