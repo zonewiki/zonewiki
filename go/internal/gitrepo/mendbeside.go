@@ -267,15 +267,21 @@ func (m *historyMend) since() int64 {
 
 // unloggedSince: since, but where the branch's log may have lost its end and
 // the note doesn't say where the branch was after that (landed): from the
-// log's last line on, or as long before what is lost as a cut reaches. No log
-// at all: from the last landing on.
+// log's last line on, or as long before what is lost as a cut reaches; from a
+// minute before a torn file's time, where that is earlier: a clock set back
+// may have dated the last commit so. No log at all: from the last landing on.
 func (m *historyMend) unloggedSince() int64 {
 	since := m.since()
 	switch {
 	case m.landed || !m.logShort():
 		return since
 	case len(m.lines) > 0:
-		return min(since, max(since-lostSpan, m.lines[len(m.lines)-1].at))
+		end := m.lines[len(m.lines)-1].at
+		since = min(since, max(since-lostSpan, end))
+		if m.torn && m.written.Unix() < end {
+			since = min(since, m.written.Unix()-landingTakes)
+		}
+		return since
 	case len(m.landings) > 0:
 		return min(since, m.last().At)
 	}

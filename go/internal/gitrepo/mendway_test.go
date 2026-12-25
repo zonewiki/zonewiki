@@ -449,7 +449,18 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		"no line, late, whole":                          func(h *mendHist) { h.typed("a"); h.headLogCut(1); lateOnSave(h) },
 		"no line, late, a reset in HEAD's log":          func(h *mendHist) { h.person("reset", "-q", "--soft", "HEAD~2"); lateOnSave(h) },
 		"no line, late, a reset under it in HEAD's log": func(h *mendHist) { h.person("reset", "-q", "--soft", "HEAD~2"); lose(h); h.logCut(1); lateOnSave(h) },
-		"no line, late, HEAD's log can't be read":       func(h *mendHist) { lose(h); lateOnSave(h); h.unread(h.path("logs/HEAD")) },
+		"no line, late, a reset in HEAD's log, its lines before that lost": func(h *mendHist) {
+			lost := h.typed("a")
+			h.person("reset", "-q", "--soft", "HEAD~2")
+			h.person("reset", "-q", "--soft", "HEAD~1")
+			h.empty(lost)
+			h.logCut(2)
+			lateOnSave(h)
+			lines := strings.SplitAfter(string(mendIndexRead(h.t, h.path("logs/HEAD"))), "\n")
+			end := len(lines) - 2
+			mendIndexWrite(h.t, h.path("logs/HEAD"), []byte(strings.Join(lines[:end-3], "")+strings.Repeat("\x00", 99)+lines[end]))
+		},
+		"no line, late, HEAD's log can't be read": func(h *mendHist) { lose(h); lateOnSave(h); h.unread(h.path("logs/HEAD")) },
 		"no line, late, zeros before the save's": func(h *mendHist) {
 			lose(h)
 			lateOnSave(h)
@@ -499,8 +510,17 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		"torn from before, a whole one on it":            torn(-1, func(h *mendHist) { lost := h.typed("a"); h.aside(-99, "HEAD", lost); h.empty("HEAD") }),
 		"torn from before, a whole one begun anew":       torn(-1, func(h *mendHist) { h.aside(1, "HEAD~1"); lose(h) }),
 		"torn from before, whole, one amended, set back": torn(-1, func(h *mendHist) { h.aside(-99, "HEAD", "HEAD"); h.typed("a") }),
-		"torn over a minute later":                       torn(landingTakes+1, lose),
-		"whole, torn over a minute later":                torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
+		"torn from before, rebased since, the clock set back": func(h *mendHist) {
+			h.typed("a")
+			log := mendIndexRead(h.t, h.log())
+			h.now -= 3600
+			h.moved("HEAD~4")
+			mendIndexWrite(h.t, h.log(), log)
+			h.headAt(h.last().At - 1)
+			h.tear(h.now + landingTakes)
+		},
+		"torn over a minute later":        torn(landingTakes+1, lose),
+		"whole, torn over a minute later": torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
 		"no note, torn over a minute late, an old one elsewhere": torn(landingTakes+1, func(h *mendHist) {
 			h.aside(-99, "HEAD", "HEAD~3")
 			h.typed("a")

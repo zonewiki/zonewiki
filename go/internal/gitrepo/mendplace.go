@@ -82,7 +82,8 @@ func (m *historyMend) leftAt(at string, cut logLine) bool {
 }
 
 // offHead: the lost commits, the newest first, that HEAD's log names since the
-// branch was at at, where the branch's own (lines) doesn't: to be named. byHand:
+// branch was at at, where the branch's own (lines) doesn't: to be named. Where
+// it has no line to at, those later than the last of lines. byHand:
 // that log can be read, and says of nothing there but commits made by hand,
 // each lost or, for beside to ask, readable.
 func (m *historyMend) offHead(at string, lines []logLine) (lost []string, byHand bool) {
@@ -92,6 +93,9 @@ func (m *historyMend) offHead(at string, lines []logLine) (lost []string, byHand
 	}
 	heads := logLines(string(b))
 	since := len(heads)
+	for len(lines) > 0 && since > 0 && heads[since-1].at > lines[len(lines)-1].at {
+		since--
+	}
 	for i, l := range slices.Backward(heads) {
 		if l.to == at {
 			since = i + 1
