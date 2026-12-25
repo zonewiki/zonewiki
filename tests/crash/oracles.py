@@ -37,7 +37,7 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, VERSION, Kept, Ledger, look, places, saved, short, space_of
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, look, places, saved, short, space_of
 from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
 from tests.goserver import REPO, GoClient, _flags, _settings, binary
 
@@ -415,7 +415,7 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         elif before:
             if left is None or began <= left:
                 out.append(Finding("O6", before, f"{kind} uncommitted", f"{path} lies as {before} was answered an epoch before, and is in no version"))
-        elif name.startswith("_tasks/"):
+        elif name.startswith("_tasks/") and kind != "upload":       # a start commits no file of a task's (tasks.md "A task's files")
             if not may_lack((i, m) for i, m in ledger.begun_by(k) if any(d[0] == "task" for d in m["did"])):
                 out.append(Finding("O6", "none", "task file uncommitted", f"{path} is in no version"))
         elif not killed and left is None and name in notes:
@@ -919,14 +919,19 @@ def _served(server: Serving, rights: access.Rights, v: Verdict) -> None:
     changed = [(m["run"], kind, name) for _, m in ledger.begun_by(k) for kind, name, _ in m["did"] if kind in ("page", "upload") and reads(space_of(name))]
     for kind, name in dict.fromkeys((kind, name) for run, kind, name in reversed(changed) if run == changed[-1][0]):
         text = (there.get((kind, name)) or [None])[0]
-        if kind == "upload":
+        if at := TASK_FILE.fullmatch(name):
+            its = access.spaces_of(there, at["task"])
+            if its <= {at["space"]}:        # else the address is of the one in another space
+                text = text if its else None
+                asks.append((access.of_task(at)[0], 404 if text is None else 200, (text,) if text else ()))
+        elif kind == "upload":
             asks.append(("/uploads/" + name.replace("/_assets/", "/"), 404 if text is None else 200, (text,) if text else ()))
         else:
             tokens = re.findall(r"zqt-[\w-]+\.", text or "")
             asks.append(("/page/" + name.removesuffix(".md"), 404 if text is None else 200, tuple({*tokens[:1], *tokens[-1:]})))
     for path, status, holds in asks:
         r = server.client.get(path, headers=HOST, follow_redirects=status == 200)
-        if path.startswith("/uploads/"):
+        if path.startswith(("/uploads/", "/_tasks/files/")):
             data = r.get_data()
             shown = f"{len(data)} {hashlib.sha256(data).hexdigest()}"
         else:

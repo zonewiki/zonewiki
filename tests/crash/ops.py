@@ -35,8 +35,8 @@ from pathlib import Path
 
 from tests import settings
 from tests.crash import together
-from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, beyond, gives, look, moved, places,
-                                shows, space_of)
+from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, beyond, carried, gives, look, moved,
+                                places, shows, space_of, task_file)
 from tests.crash.record import Session
 from tests.crash.spaces import ADMIN, READERS, stands, task_space
 from tests.crash.trace import HarnessError
@@ -50,7 +50,7 @@ PAUSE = 42.0        # seconds: over the age limit
 ASK = "ask to "     # begins the name of a request for the question before a change
 
 WEIGHTS = {"save": 8, "autosave": 6, "new": 4, "append": 4, "delete": 3, "restore": 3,
-           "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5,
+           "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5, "upload_to_task": 4,
            "edit_in_place": 3, "edit_safely": 3, "remove_by_hand": 1, "commit_by_hand": 3,
            "commit_then_save": 5, "commit_all": 1,
            "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30}
@@ -140,6 +140,9 @@ class User:
         return self.post("/api/upload", data={"file": (io.BytesIO(data), name), "page": f"{space}/index"},
                          content_type="multipart/form-data")
 
+    def upload_to_task(self, name: str, data: bytes, task: str):
+        return self.post("/api/upload", data={"file": (io.BytesIO(data), name), "task": task}, content_type="multipart/form-data")
+
     def asked(self, path: str, data: dict):
         """The answer to a request that asks first: its question's page."""
         r = self.post(path, data=data)
@@ -179,8 +182,10 @@ def make_base(wiki: Path, client, part: int) -> bool:
             _good(user.post("/spaces", data={"name": space, "title": "", "members": members}))
         for n, space in enumerate(("main", *MADE)):
             _good(user.make_list(space))
-            for _ in range(2 if n else 4):
-                _good(user.make_task(user.token(), space))
+            for at in range(2 if n else 4):
+                _good(made := user.make_task(user.token(), space))
+                if not at:
+                    _good(user.upload_to_task(f"zqt-base{n}t.bin", random.Random(9 + n).randbytes(5000), made.get_json()["id"]))
             _good(user.upload(f"base{n or ''}.bin", random.Random(n).randbytes(5000), space))
             for page in ("a", "deep/b", "deep/c") if n else ("shown",):
                 _good(user.save(f"{space}/{page}", user.text(user.token()) + f"\n![x{shows(space, f'base{n or str()}.bin')}\n"))
@@ -538,10 +543,10 @@ class Epoch:
                 {("task", None): {json.dumps([token, "", False, address(space, LIST)])}}, kill)
         return True
 
-    def _change(self, name: str, kill, **fields) -> bool:
+    def _change(self, name: str, kill, task: str = "", **fields) -> bool:
         if not (tasks := self.tasks()):
             return False
-        task = self.rng.choice(tasks)
+        task = task or self.rng.choice(tasks)
         values = set()
         for value in self.there["task", task]:      # after a kill it may be in two files
             title, description, closed, its = json.loads(value)
@@ -572,6 +577,18 @@ class Epoch:
         if kill is None and self.rng.random() < 0.6:    # a page shows it, so that it goes along when the page moves
             text = f"# Page\n\n{self.user.token()}\n\n![x{shows(space, name)}\n"
             self.do("save", VERSION, lambda: self.user.save(page, text), self._holds(page, text))
+        return True
+
+    def upload_to_task(self, kill) -> bool:
+        """A task's own file, kept in the space of the task (tasks.md "A task's files")."""
+        if not (tasks := [t for t in self.tasks() if len(self.there["task", t]) == 1]):
+            return False
+        task, name = self.rng.choice(tasks), self.user.token().strip(".") + ".bin"
+        data = self.rng.randbytes(self.rng.choice((1, 4096, 5000, 60_000)))
+        want = {("upload", task_file(task_space(self.there["task", task][0]), task, name)): {f"{len(data)} {hashlib.sha256(data).hexdigest()}"}}
+        self.do("upload to a task", VERSION, lambda: self.user.upload_to_task(name, data, task), want, kill)
+        if kill is None and self.rng.random() < 0.4:    # its text links it
+            self._change("change task", None, task, description=f"{self.user.token()} ![x](/_tasks/files/{task}/_assets/{name})")
         return True
 
     # Between spaces, and who is in them. What asks first is asked by an
@@ -628,7 +645,7 @@ class Epoch:
         put, move_of = drawn
         move = move_of(self.there)
         if yes := self.ask_yes("move task", put):
-            self.do("move task", VERSION, lambda: put(confirm=yes), {("task", task): {move["task"][1]}}, kill, move=move)
+            self.do("move task", VERSION, lambda: put(confirm=yes), {thing: {v} for thing, v in gives(move).items()}, kill, move=move)
         return True
 
     def task_to_move(self, task: str) -> tuple | None:
@@ -642,7 +659,8 @@ class Epoch:
         def move_of(there: dict) -> dict:
             value = there["task", task][0]
             after = json.dumps([*json.loads(value)[:3], its])
-            return {"from": task_space(value), "to": task_space(after), "pages": {}, "texts": {}, "uploads": {}, "task": [task, after]}
+            was, to = task_space(value), task_space(after)
+            return {"from": was, "to": to, "pages": {}, "texts": {}, "uploads": carried(there, task, was, to), "task": [task, after]}
 
         def put(**more):
             return self.user.client.put(f"/api/tasks/{task}", json={"list": its, **more}, headers=HOST)

@@ -304,6 +304,18 @@ def test_o6_task_files_and_uploads_are_never_left(repo):
         assert sorted(f.lost for f in oracles.o6(ledger, k, repo.wiki, "main", {}, there, set())) == found
 
 
+def test_o6_a_tasks_own_file_is_owed_once_its_upload_was_answered(repo):
+    """No start commits one a kill left: it is no task file (tasks.md)."""
+    repo.save("old")
+    file = repo.repo / "_tasks/files/t/_assets/x.bin"
+    file.parent.mkdir(parents=True)
+    file.write_text("abc")
+    name = "main/_tasks/files/t/_assets/x.bin"
+    did = [["upload", name, look(repo.wiki)["upload", name][0]]]
+    assert [f.lost for f in oracles.o6(judged_ledger((VERSION, 1, 2, did)), 9, repo.wiki, "main", {}, look(repo.wiki), set())] == ["upload uncommitted"]
+    assert not oracles.o6(judged_ledger((VERSION, 1, None, did)), 9, repo.wiki, "main", {}, look(repo.wiki), set(), killed=True)
+
+
 def test_o6_one_entry_a_start(repo):
     before_it = repo.save("one") and oracles.history(repo.repo)
     repo.save("two", message=oracles.REPAIRED)
@@ -888,6 +900,28 @@ def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
         assert found() == []
     said.update({"/page/main/q": (200, "text"), "/page/main/p": (200, "zqt-1-1.")})
     assert sorted(found()) == ["GET /page/main/p", "GET /page/main/q"]
+
+
+@pytest.mark.parametrize("task_in, serves, found", [
+    (["main"], "a", 0), (["main"], "b", 1), (["main"], None, 1), ([], None, 0), ([], "a", 1), (["dev"], "b", 0), (["dev", "main"], None, 0)])
+def test_a_tasks_own_file_is_served_whole_where_its_task_is(task_in, serves, found):
+    """task_in: the spaces its task lies in; elsewhere the address is of another file."""
+    name = "main/_tasks/files/t/_assets/x.bin"
+
+    class Server:
+        def get(self, path, **more):
+            text = serves if path == "/_tasks/files/t/_assets/x.bin" else ""
+            return SimpleNamespace(status_code=404 if text is None else 200, headers={}, get_json=lambda: [{"id": "t"}] if task_in else [],
+                                   get_data=lambda as_text=False: (text or "") if as_text else (text or "").encode())
+
+        client = property(lambda self: self)
+
+    value = f"1 {hashlib.sha256(b'a').hexdigest()}"
+    ledger = judged_ledger((VERSION, 1, 2, [["upload", name, value]]))
+    there = {("upload", name): [value], **({("task", "t"): [json.dumps(["T", "", False, "l" if s == "main" else f"{s}/l"]) for s in task_in]} if task_in else {})}
+    v = oracles.Verdict()
+    oracles._served(Server(), oracles.access.Rights(ledger, 9, ledger.allowed(9), there), v)
+    assert len([f for f in v.findings if "_tasks/files" in f.said]) == found
 
 
 def test_a_start_that_didnt_check_leaves_o6_unasked_and_counted(judged):

@@ -2,7 +2,8 @@
 marks alone (tests/crash/ops.py writes them).
 
 A thing is a page, an upload, a task or a space's file: ("page", "main/p.md"),
-("space", "dev"). What it holds is its values: one, none where it isn't there,
+("space", "dev"). A task's own file is an upload, in its task's folder (TASK_FILE).
+What it holds is its values: one, none where it isn't there,
 and for a task one for each file it is in. A mark's `did` says what its operation made of things: [kind, name,
 value, or None where it went]. For a cut at op k:
 
@@ -33,6 +34,7 @@ before said of that base, and nothing in it shows, comes along (Brought)."""
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -95,7 +97,7 @@ def _look(top: Path, space: str, out: dict[Thing, list[str]]) -> None:
         if any(part.startswith(".") for part in rel.parts) or not path.is_file():
             continue
         name = f"{space}/{rel}"
-        if rel.parts[0] == "_tasks":
+        if rel.parts[0] == "_tasks" and "_assets" not in rel.parts:
             if path.name in ("tasks.json", "closed.json") or path.name.startswith("closed-"):
                 for task, value in _tasks(path, space):
                     out.setdefault(("task", task), []).append(value)
@@ -128,6 +130,20 @@ def held(kind: str, value: str | None) -> set[str | None]:
 def shows(space: str, name: str) -> str:
     """How a page's text shows an upload of the space."""
     return f"](/_assets/{name})" if space == "main" else f"](/spaces/{space}/_assets/{name})"
+
+
+TASK_FILE = re.compile(r"(?P<space>.+)/_tasks/files/(?P<task>[^/]+)/_assets/(?P<file>[^/]+)")
+
+
+def task_file(space: str, task: str, name: str) -> str:
+    return f"{space}/_tasks/files/{task}/_assets/{name}"
+
+
+def carried(there: dict[Thing, list[str]], task: str, its: str, to: str) -> dict[str, str]:
+    """The files a task takes along from its space to another: their values, by
+    the new name (tasks.md "A task's files")."""
+    return {task_file(to, task, at["file"]): values[0] for (kind, name), values in there.items()
+            if kind == "upload" and (at := TASK_FILE.fullmatch(name)) and (at["space"], at["task"]) == (its, task)}
 
 
 def moved(there: dict[Thing, list[str]], pages: dict[str, str], to: str) -> dict:
@@ -174,10 +190,12 @@ def beyond(did: list, had: dict[Thing, list[str]], want: Want, answered: bool) -
 def gives(move: dict) -> dict[Thing, str | None]:
     """What each thing of a move holds once it is done. A move: the spaces from
     and to, pages (the old name: the new one), texts (by the new name), uploads
-    that come along (their value, by the new name), task ([id, value] or None)."""
+    that come along (their value, by the new name; a task's own leave the old
+    space, a page's stay there too), task ([id, value] or None)."""
     out: dict[Thing, str | None] = {("page", old): None for old in move["pages"]}
     out |= {("page", new): text for new, text in move["texts"].items()}
     out |= {("upload", name): value for name, value in move["uploads"].items()}
+    out |= {("upload", task_file(move["from"], at["task"], at["file"])): None for name in move["uploads"] if (at := TASK_FILE.fullmatch(name))}
     return out | ({("task", move["task"][0]): move["task"][1]} if move["task"] else {})
 
 

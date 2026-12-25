@@ -11,7 +11,7 @@ import pytest
 
 from tests.crash import limits, ops, oracles, spaces
 from tests.crash.fsmodel import AGE, FILE, FOLDER, Inode, Log
-from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, listed, look, places
+from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, beyond, carried, gives, listed, look, places, task_file
 from tests.crash.plants import PLANTS
 from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, records, role
 
@@ -107,8 +107,12 @@ def serving(there, user, shown=None, reads=None):
         if path.startswith("/page/") and path != "/page/_deleted":
             name = path.removeprefix("/page/") + ".md"
             return (200, there["page", name][0]) if may(name.split("/")[0]) else (404, "")
-        if path.startswith("/uploads/"):
+        if path.startswith("/uploads/") and not path.startswith("/uploads/_tasks/"):
             return (200, "") if may(path.split("/")[2]) else (404, "")
+        if path.startswith(("/_tasks/files/", "/uploads/_tasks/")):
+            task, file = path.removeprefix("/uploads").split("/")[-3 if path.startswith("/_") else -2::2 if path.startswith("/_") else 1]
+            its = [space for space in spaces.spaces_of(there, task) if ("upload", task_file(space, task, file)) in there]
+            return (200, "") if any(may(space) for space in its) else (404, "")
         what, _, rest = path.removeprefix("/api").lstrip("/").partition("/")
         if what in ("folder", "history", "revision", "page-preview"):
             return (200, "") if may(rest.split("/")[0]) else (404, "")
@@ -631,3 +635,64 @@ def test_a_page_that_moved_away_is_restored_from_its_old_name(tmp_path, monkeypa
     said = plan.s.marks[-1].get("wrong", "")
     assert (wrong in said and bool(said)) if wrong else not said, said
     assert plan.there["page", NEW] == [TEXT]
+
+
+# A task's own files.
+
+FILE_IN, FILE_OUT = task_file("dev", "t", "x.bin"), task_file("main", "t", "x.bin")
+WITH_FILE = {**TASK_MOVE, "uploads": {FILE_IN: "1 a"}}
+IN_DEV = {("upload", FILE_IN): ["1 a"]}
+
+
+def test_a_tasks_file_is_an_upload_in_its_tasks_folder(tmp_path):
+    folder = tmp_path / "dev/_tasks/files/t/_assets"
+    folder.mkdir(parents=True)
+    (folder / "tasks.json").write_text("abc")
+    assert list(look(tmp_path)) == [("upload", task_file("dev", "t", "tasks.json"))]
+
+
+def test_a_task_that_moves_takes_its_files_along_and_leaves_none():
+    there = {("upload", FILE_OUT): ["1 a"], ("upload", task_file("main", "other", "x.bin")): ["1 b"], ("upload", "main/_assets/x.bin"): ["1 c"]}
+    move = {**TASK_MOVE, "uploads": carried(there, "t", "main", "dev")}
+    assert move == WITH_FILE
+    assert gives(move) == {("upload", FILE_IN): "1 a", ("upload", FILE_OUT): None, ("task", "t"): TO}
+    want = {thing: {value} for thing, value in gives(move).items()}
+    did, had = [["task", "t", TO], ["upload", FILE_IN, "1 a"]], {**there, ("task", "t"): [FROM]}
+    assert "doesn't hold nothing" in beyond(did, had, want, True) and not beyond([*did, ["upload", FILE_OUT, None]], had, want, True)
+
+
+@pytest.mark.parametrize("there, wrong", [
+    ({("task", "t"): [TO], ("upload", FILE_IN): ["1 a"]}, []), ({("task", "t"): [FROM], ("upload", FILE_OUT): ["1 a"]}, []),
+    ({("task", "t"): [FROM], ("upload", FILE_OUT): ["1 a"], ("upload", FILE_IN): ["1 a"]}, []),       # the copies of a move undone stay
+    ({("task", "t"): [TO], ("upload", FILE_OUT): ["1 a"]}, ["task without its file"]),
+    ({("task", "t"): [TO], ("upload", FILE_IN): ["0 b"]}, ["task without its file"]), ({("task", "t"): [FROM]}, ["task without its file"])])
+def test_a_tasks_file_is_where_the_task_is(there, wrong):
+    assert [what for what, _ in spaces.stands(WITH_FILE, there)] == wrong
+
+
+@pytest.mark.parametrize("user, reads, wrong", [
+    ("bob", (), []), ("bob", ("main", "dev"), ["a removed member reads again: a task's file"] * 2), ("carol", ("main", "dev"), []),
+    ("carol", ("main",), ["a member doesn't read a task's file"] * 2)])
+def test_a_tasks_file_is_read_by_who_sees_the_task_alone(user, reads, wrong):
+    there = wiki(WITHOUT_BOB, **{}) | IN_DEV
+    how = {"reads": reads} if reads else {}
+    assert [w for w in reads_wrong(taking_bob_out(), 5, user, there, **how) if "task's file" in w] == wrong
+
+
+def test_a_file_whose_task_is_elsewhere_or_gone_is_no_ones():
+    ledger, address = taking_bob_out(), f"/_tasks/files/t/_assets/x.bin"
+    left = wiki(WITHOUT_BOB) | {("upload", FILE_OUT): ["1 a"]}        # the task is in dev, a copy in main
+    gone = {thing: v for thing, v in (wiki(WITHOUT_BOB) | IN_DEV).items() if thing[0] != "task"}
+    for there in (left, gone):
+        assert not [w for w in reads_wrong(ledger, 5, "carol", there) if "file" in w]
+        assert "a task's file that is no one's is served" in reads_wrong(ledger, 5, "carol", there, shown={address: ""})
+
+
+def test_the_file_of_a_task_in_two_spaces_is_counted_and_still_refused():
+    there = wiki(WITHOUT_BOB, **{}) | IN_DEV | {("task", "t"): [FROM, TO]}
+    rights = Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there)
+    v = oracles.Verdict()
+    spaces._task_files("carol", lambda path: (404, ""), rights, v)
+    assert not v.findings and v.unasked["O3: whether a member reads the file of a task in two spaces, whose move waits"] == 2
+    spaces._task_files("bob", lambda path: (200, ""), rights, v)
+    assert len(v.findings) == 2     # main, which bob reads, has the task and not the file

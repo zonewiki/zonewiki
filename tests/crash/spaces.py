@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from tests.crash import limits
 from tests.crash.finding import Finding, folded
-from tests.crash.ledger import OLDER, Allowed, Ledger, gives, held, places, short, space_of
+from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, places, short, space_of, task_file
 
 if TYPE_CHECKING:
     from tests.crash.oracles import Verdict
@@ -168,6 +168,39 @@ def task_space(value: str) -> str:
     return json.loads(value)[3].rpartition("/")[0] or "main"
 
 
+def spaces_of(there: There, task: str) -> set[str]:
+    """Where a task lies: in two while its move waits, in none once deleted."""
+    return {task_space(value) for value in there.get(("task", task), []) if value[:1] == "["}
+
+
+def of_task(at: re.Match) -> tuple[str, str]:
+    """The addresses of a task's file, which name no space."""
+    return f"/_tasks/files/{at['task']}/_assets/{at['file']}", f"/uploads/_tasks/{at['task']}/{at['file']}"
+
+
+def _task_files(user: str, get: Callable, rights: Rights, v: "Verdict") -> None:
+    """Each task's file, at its addresses: for who sees the task alone, out of
+    the task's space; a copy in another is no one's (tasks.md "A task's files")."""
+    there = rights.there
+    files = {(at["task"], at["file"]): at for kind, name in sorted(there) if kind == "upload" and (at := TASK_FILE.fullmatch(name))}
+    for (task, file), at in files.items():
+        its = spaces_of(there, task)
+        sees = {space for space in its if rights.may(user, space)}
+        kept = {space for space in sees if ("upload", task_file(space, task, file)) in there}
+        for path in of_task(at):
+            status = get(path)[0]
+            if not kept and status != 404:
+                who = rights.who(user, sorted(its)[0]) if its and not sees else "someone"
+                v.findings.append(Finding("O3", "none", f"{who} reads again: a task's file" if its and not sees else "a task's file that is no one's is served",
+                                          f"GET {path} was answered {status} to {user}; the task is in {sorted(its) or 'no space'}, "
+                                          f"and of these they see {sorted(sees) or 'none'}"))
+            elif kept and len(its) > 1:
+                v.skip("O3", "whether a member reads the file of a task in two spaces, whose move waits")
+            elif kept and status != 200:
+                v.findings.append(Finding("O3", "none", "a member doesn't read a task's file",
+                                          f"GET {path} was answered {status} to {user}, who sees the task in {sorted(kept)[0]}"))
+
+
 def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
     """What the user is shown. get(path): the answer's status and text.
     failed: where a view that wasn't served is noted, for whom and how answered. A finding is
@@ -194,7 +227,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
 
     of_main = 0
     for kind, name in sorted(there):
-        if kind not in ("page", "upload"):
+        if kind not in ("page", "upload") or TASK_FILE.fullmatch(name):
             continue
         space = space_of(name)
         if space == "main" and (of_main := of_main + 1) > OF_MAIN:
@@ -210,6 +243,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
                                f"GET {path} was answered {status} to {user}, who may not read {space}: its file must say "
                                f"{' or '.join(short(v) for v in rights.allowed.get(('space', space), Allowed({None})).values)}"))
         shown(path, text)
+    _task_files(user, get, rights, v)
     asks = [("/folder/", space, "a folder", space) for space in sorted({space_of(n) for kind, n in there if kind == "page"})]
     for name, sha in rights.versions.items():
         page = name.removesuffix(".md")
@@ -362,9 +396,12 @@ def stands(move: dict, there: There) -> list[tuple[str, str]]:
     if new or any(what == "page in both spaces" for what, *_ in out):
         out += [("page without its upload", name) for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
     if move["task"]:
-        spaces = {task_space(v) for v in there.get(("task", move["task"][0]), []) if v[:1] == "["}
+        spaces = spaces_of(there, move["task"][0])
         if len(spaces) != 1:
             out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0]))
+        else:
+            out += [("task without its file", name) for name, value in move["uploads"].items() if (at := TASK_FILE.fullmatch(name))
+                    and there.get(("upload", task_file(min(spaces), at["task"], at["file"]))) != [value]]
     return out
 
 
