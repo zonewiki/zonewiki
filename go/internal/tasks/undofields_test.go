@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -196,5 +197,95 @@ func TestAnUndoAsksWhatAWriteAsks(t *testing.T) {
 	_, err = cn.UpdateTask(alice, task.ID, undoFieldsOf(t, undos, task.ID, ""), "")
 	if r, refused := refusal.RefusalOf(err); !refused || strings.Contains(r.Error(), "Ours") {
 		t.Errorf("the undo of one who only reads by now: %v", err)
+	}
+}
+
+// The undo of a save that shared a private task leaves it to who shared it,
+// as it stays shared: only an assignee the save itself named goes back.
+func TestTheUndoOfASharingLeavesWhoItGaveTheTaskTo(t *testing.T) {
+	for name, c := range map[string]struct {
+		more, assignee string // what alice's save has besides; who has the task after its undo
+		history        []string
+	}{
+		"given by the sharing": {"", "alice", []string{"created", "shared", "assigned"}},
+		"named by the save":    {`, "assignee": "bob"`, "", []string{"created", "shared"}},
+		"herself, named":       {`, "assignee": "me"`, "", []string{"created", "shared"}},
+	} {
+		for _, several := range []bool{false, true} {
+			cn, _ := taskWrittenContent(t)
+			storetest.GitOn(t, cn.Store) // a sharing reaches two spaces
+			alice := access.AsUser("alice")
+			task, err := cn.CreateTask(alice, changeTaskData(`{"title": "Mine"}`), "Add")
+			if err != nil {
+				t.Fatal(err)
+			}
+			undos := tasklogic.Undos{}
+			save := func(data jsonobj.Obj) error {
+				if several {
+					data.Set("id", task.ID)
+					_, _, err := cn.ChangeTasks(alice, []jsonobj.Obj{data}, undos)
+					return err
+				}
+				_, err := cn.ChangeTask(alice, task.ID, tasklogic.TaskChange{Data: data, Undos: undos})
+				return err
+			}
+			share := `{"title": "Ours", "list": "team"` + c.more
+			var asked *shared.AskError
+			if err := save(changeTaskData(share + `}`)); !errors.As(err, &asked) {
+				t.Fatalf("%s: the sharing asked nothing: %v", name, err)
+			}
+			if err := save(changeTaskData(share + `, "confirm": "` + asked.Yes() + `"}`)); err != nil {
+				t.Fatal(err)
+			}
+			if err := save(undoFieldsOf(t, undos, task.ID, "")); err != nil {
+				t.Fatal(err)
+			}
+			got := cn.TaskFiles.Find(task.ID)
+			var events []string
+			for _, e := range got.History {
+				events = append(events, e.Event)
+			}
+			if got.Title != "Mine" || got.List != "team" || got.Assignee != c.assignee || !slices.Equal(events, c.history) {
+				t.Errorf("%s (several: %v): %q in %q, of %q, history %q", name, several, got.Title, got.List, got.Assignee, events)
+			}
+		}
+	}
+}
+
+// The undo of a tick takes the tick's own entry out of the history, not that
+// of a comment its user wrote after it: who the comment names keeps the news.
+func TestTheUndoOfATickKeepsAMentionWrittenSince(t *testing.T) {
+	cn, _ := taskWrittenContent(t)
+	alice := access.AsUser("alice")
+	for _, several := range []bool{false, true} {
+		task, err := cn.CreateTask(alice, changeTaskData(`{"title": "Paint", "list": "team"}`), "Add")
+		if err != nil {
+			t.Fatal(err)
+		}
+		undos := tasklogic.Undos{}
+		if several {
+			_, err = cn.CompleteTasks(alice, []string{task.ID}, tasklogic.StatusDone, nil, undos)
+		} else {
+			_, err = cn.ChangeTask(alice, task.ID, tasklogic.TaskChange{Data: changeTaskData(`{"completed": true}`), Undos: undos})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		comment := "@bob: which colour?"
+		if _, err := cn.ChangeTask(alice, task.ID, tasklogic.TaskChange{Comment: &comment}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := cn.UpdateTask(alice, task.ID, undoFieldsOf(t, undos, task.ID, `, "completed": false`), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var events []string
+		for _, e := range got.History {
+			events = append(events, e.Event)
+		}
+		news := cn.NewsAll(got, access.AsUser("bob"))
+		if !got.IsOpen() || !slices.Equal(events, []string{"created", "mentioned"}) || len(news) == 0 {
+			t.Errorf("several: %v: open %v, history %q, bob's news %v", several, got.IsOpen(), events, news)
+		}
 	}
 }

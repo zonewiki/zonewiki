@@ -294,6 +294,26 @@ def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeyp
     assert [e["event"] for e in task(alice, "Bob's old one")["history"]] == ["created"]
 
 
+@pytest.mark.task_dialog
+def test_the_undo_of_a_save_that_shared_a_task_leaves_it_hers(alice):
+    """The task stays shared, so who the List field gave it to stays too: else
+    it would be no one's, and gone from her My tasks."""
+    make_list(alice, "own", private=True)
+    new(alice, "Shed", list="private/own")
+    alice.goto("/tasks?list=private/own&view=open&group=none")
+    modal = open_edit(alice, "Shed")
+    modal.locator("#task-edit-title").fill("Barn")
+    modal.locator("#task-edit-list").select_option("team")
+    expect(modal.locator(".task-field-assignee .tag-chip")).to_have_text(re.compile("@alice"))
+    modal.get_by_role("button", name="Save").click()
+    say_yes(alice)
+    wait_for_assignee(alice, "Barn", "alice")
+    alice.get_by_role("button", name="Undo").click()
+    wait_for_assignee(alice, "Shed", "alice")
+    left = task(alice, "Shed")
+    assert left["list"] == "team" and [e["event"] for e in left["history"]] == ["created", "shared", "assigned"]
+
+
 def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     """[[tasks: assignee=me]]: a locked @me chip; a new task there is yours:
     in your Inbox, where it needs no name and no shared list."""

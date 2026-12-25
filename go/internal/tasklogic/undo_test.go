@@ -14,7 +14,7 @@ import (
 func undoWrite(t *testing.T, before, after, now *taskmodel.Task) (string, []string) {
 	t.Helper()
 	undos := Undos{}
-	undos.Note(before, after, nil)
+	undos.Note(before, after, nil, nil)
 	data := jsonobj.Obj{}
 	data.Set("undo", undos[after.ID].Undo)
 	sent, _ := json.Marshal(data)
@@ -33,6 +33,8 @@ func TestTakenBack(t *testing.T) {
 	alice, day := taskmodel.UserOwner("alice"), "2099-01-31"
 	weekly := &taskmodel.Recurrence{Type: "weekly", Interval: 1, From: "due"}
 	daily := &taskmodel.Recurrence{Type: "daily", Interval: 1, From: "due"}
+	monthly := &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}
+	on31 := &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31}
 	due := taskmodel.HistoryEntry{At: "2099-01-01T10:00", Event: "due", By: "alice", To: "2099-02-02"}
 	said := func(at string) taskmodel.HistoryEntry {
 		return taskmodel.HistoryEntry{At: at, Event: "described", By: "alice"}
@@ -69,6 +71,10 @@ func TestTakenBack(t *testing.T) {
 			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
 			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
 			`{"history":[{"at":"2099-01-01T10:00","event":"shared","by":"alice"}],"title":"A"}`, nil},
+		"a day of the series its dates can't bring back": {task{DueDate: "2099-02-28", Recurrence: on31}, task{DueDate: "2099-02-20", Recurrence: monthly},
+			task{DueDate: "2099-02-20", StartDate: "2099-02-01", Recurrence: monthly}, `{"due_date":"2099-02-28"}`, []string{"recurrence"}},
+		"a day of the series its date says": {task{DueDate: day, Recurrence: on31}, task{DueDate: "2099-02-20", Recurrence: monthly},
+			task{DueDate: "2099-02-20", StartDate: "2099-02-01", Recurrence: monthly}, `{"due_date":"2099-01-31"}`, nil},
 		"how it repeats, on a date moved since": {task{DueDate: day, Recurrence: weekly}, task{DueDate: day}, task{DueDate: "2099-02-01"},
 			`{"rec_from":"due","rec_interval":1,"rec_type":"weekly"}`, nil},
 		"how it repeats, changed since": {task{DueDate: day}, task{DueDate: day, Recurrence: weekly}, task{DueDate: day, Recurrence: daily}, `{}`, []string{"recurrence"}},
@@ -88,5 +94,5 @@ func TestTakenBack(t *testing.T) {
 			t.Errorf("%s, which no write answers, was taken: %v", undo, write)
 		}
 	}
-	Undos(nil).Note(&task{}, &task{}, nil) // nobody asks
+	Undos(nil).Note(&task{}, &task{}, nil, nil) // nobody asks
 }

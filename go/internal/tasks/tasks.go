@@ -773,7 +773,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		return nil, err
 	}
 	tk.sentBack(user, t, data)
-	c.Undos.Note(old, t, kept)
+	c.Undos.Note(old, t, data, kept)
 	commented := TaskWrite{By: user.Name, Task: t}
 	if c.Comment != nil {
 		commented = tk.addComment(user, t, *c.Comment)
@@ -1195,7 +1195,7 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 		}
 		old := t.Clone()
 		t.Tags = tags
-		undos.Note(old, t, nil)
+		undos.Note(old, t, nil, nil)
 		updated = append(updated, t)
 	}
 	return updated, changed, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
@@ -1248,7 +1248,7 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 			return nil, id, err
 		}
 		tk.sentBack(user, t, change)
-		undos.Note(old, t, kept)
+		undos.Note(old, t, change, kept)
 		updated, own = append(updated, t), append(own, keep...)
 		writes = append(writes, TaskWrite{By: user.Name, Task: t, Before: before, Named: who})
 	}
@@ -1319,7 +1319,7 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 	for _, t := range moving {
 		old := t.Clone()
 		active, closed = tk.moveStatus(m, t, t.Owner, st, active, closed)
-		undos.Note(old, t, nil)
+		undos.Note(old, t, nil, nil)
 	}
 	msg := commitwords.TasksCompleted.Say()
 	switch st {

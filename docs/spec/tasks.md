@@ -1713,7 +1713,9 @@ The answer names in `kept` the fields it left, never what is in them.
 
 - Tags go one by one: one spelled another way since stays, and is named as `tags`.
 - A series and its two dates go together: its `day` and `lead` go back only while both dates are as the step left them, else only how it repeats, if the step changed that.
+  Where the due date goes back alone and can't say the `day` (31, on a February 28th), `recurrence` is named as left.
 - The list of a private task that the step shared isn't in it, nor its history's `shared`: a shared task stays shared.
+  Nor is who the sharing gave it to (`sharedBy`; the dialog's Save leaves out the name its List field put there), or it would be no one's; an assignee the step itself named goes back.
 - An `undo` no write answers (empty, a field it doesn't know, a value left out) is refused (400), nothing written.
   Sent twice, it brings nothing back twice.
 

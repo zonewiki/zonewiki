@@ -306,6 +306,9 @@ function changedFields(data) {
     // Who has it goes with a share, also when it is no one: without a word
     // the server gives a task to who shares it (sharedBy in go/internal/wiki/tasks.go).
     if ('assignee' in data) out.assignee = data.assignee;
+    // (Your name as the List field put it there is the server's to give, so
+    // that the save's undo leaves it to you: the task stays shared.)
+    if (opened.sharedByEdit && data.assignee === people.me) delete out.assignee;
   }
   const was = {};
   for (const k of ['title', 'description']) if (k in out) was[k] = was0[k];

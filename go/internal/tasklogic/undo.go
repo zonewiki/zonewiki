@@ -5,6 +5,7 @@ package tasklogic
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -49,11 +50,11 @@ type Undone struct {
 	Kept []string
 }
 
-// Note: the task was before the write, and is as written now; kept:
+// Note: the task was before the write of data, and is as written now; kept:
 // TakenBack's.
-func (u Undos) Note(before, now *taskmodel.Task, kept []string) {
+func (u Undos) Note(before, now *taskmodel.Task, data jsonobj.Obj, kept []string) {
 	if u != nil {
-		u[now.ID] = Undone{undoOf(before, now), kept}
+		u[now.ID] = Undone{undoOf(before, now, data), kept}
 	}
 }
 
@@ -89,10 +90,11 @@ func sameValue(a, b json.RawMessage) bool {
 	return okX && okY && reflect.DeepEqual(x, y)
 }
 
-// undoOf: what a write that made before into after changed of it, nil for
-// nothing. Not the list of a private task it shared, nor that its history says
-// so: a shared task stays shared.
-func undoOf(before, after *taskmodel.Task) *Undo {
+// undoOf: what a write of data that made before into after changed of it, nil
+// for nothing. Not what sharing a private task did, nor that its history says
+// so, as a shared task stays shared: its list, and who the sharing gave it to
+// where data names nobody (sharedBy in internal/tasks).
+func undoOf(before, after *taskmodel.Task, data jsonobj.Obj) *Undo {
 	was, is := asTold(before), asTold(after)
 	u := &Undo{Fields: map[string]UndoField{}}
 	note := func(keys ...string) {
@@ -107,8 +109,13 @@ func undoOf(before, after *taskmodel.Task) *Undo {
 	}
 	gone := lacking(after.History, before.History)
 	if before.Owner.Personal() && !after.Owner.Personal() {
+		stays := []string{"shared"}
 		delete(u.Fields, "list")
-		gone = slices.DeleteFunc(gone, func(e taskmodel.HistoryEntry) bool { return e.Event == "shared" })
+		if !data.Has("assignee") {
+			stays = append(stays, "assigned")
+			delete(u.Fields, "assignee")
+		}
+		gone = slices.DeleteFunc(gone, func(e taskmodel.HistoryEntry) bool { return slices.Contains(stays, e.Event) })
 	}
 	// A recurrence's day and lead are its dates': the three go together.
 	dated := slices.ContainsFunc([]string{"due_date", "start_date", "recurrence"}, func(k string) bool { _, ok := u.Fields[k]; return ok })
@@ -207,7 +214,7 @@ func TakenBack(t *taskmodel.Task, data jsonobj.Obj) (write jsonobj.Obj, kept []s
 // undoRecurrence puts the recurrence of an undo's fields into write: whole
 // where it and both dates stand (now: the task's fields), as its day and lead
 // belong to them; else how it repeats alone, if the undone write changed that.
-// False where it was changed since, and stays.
+// False where it was changed since, and stays, or its day can't come back.
 func undoRecurrence(write, now jsonobj.Obj, fields map[string]UndoField) bool {
 	f, changed := fields["recurrence"]
 	if !changed {
@@ -226,6 +233,7 @@ func undoRecurrence(write, now jsonobj.Obj, fields map[string]UndoField) bool {
 		return false // a keep task by now: it never repeats
 	case stands("recurrence") && stands("due_date") && stands("start_date"):
 		write["recurrence"] = f.Back
+		return true
 	case back == repeats(f.Left) || back == is:
 	case is != repeats(f.Left):
 		return false
@@ -234,7 +242,14 @@ func undoRecurrence(write, now jsonobj.Obj, fields map[string]UndoField) bool {
 		write.Set("rec_interval", max(1, back.Interval))
 		write.Set("rec_from", back.From)
 	}
-	return true
+	return back != is || !write.Has("due_date") || saysDay(write["due_date"], f.Back)
+}
+
+// saysDay: the due date alone gives the series rec its day back: it is on it
+// (not a 28th for the 31st), or rec has none.
+func saysDay(due, rec json.RawMessage) bool {
+	r := taskmodel.CleanRecurrence(rec)
+	return r == nil || r.Day == 0 || strings.HasSuffix(string(due), fmt.Sprintf(`-%02d"`, r.Day))
 }
 
 // undoTags puts the tags of the undo u into write, as add_tags and
