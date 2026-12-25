@@ -702,13 +702,14 @@ Neither in a task list without tags.
 #### `update_task`
 
 Every change to existing tasks, in one tool (there were four: `tag_tasks` and `comment_task` are now its parameters, so the model has fewer tools to tell apart and every session loads fewer descriptions; `delete_task` is gone, as a task can't be deleted).
-`UpdateTask`, as `PUT /api/tasks/<id>`: only the given fields change; an empty `due`/`start`/`description` clears it.
+`UpdateTask`, as `PUT /api/tasks/<id>`: only the given fields change; an empty `due`/`start`/`description`/`assignee` or an empty list of `tags` clears it.
+An argument that is null counts as not given, here and in `create_task` (`givenArgs`): it clears nothing.
 It takes `create_task`'s fields, and:
 
 | Argument | Does |
 |----------|------|
-| `add_tags`, `remove_tags` | Work on the current tags (case ignored). |
-| `repeat_every`, `repeat_from` | Alone, keep the task's repeat type. |
+| `add_tags`, `remove_tags` | Work on the tags the task has when it is written (case ignored), so several calls at once lose none; not beside `tags`, which replaces them all: a tool error, nothing written. |
+| `repeat_every`, `repeat_from` | Alone, keep the task's repeat type; `repeat` alone keeps these two. |
 | `list`, `confirm` | Move the task to another list; to another space with the yes the first try's refusal gave (`create_task`, Lists). |
 | `position`, `after`, `before` | Its place in the manual order (`create_task`, A task's place in the order). |
 | `follow` | `true`, `false`: the user follows the shared task, or no longer (Following a task in `docs/spec/tasks.md`); only the user themselves, the tool names no one. |

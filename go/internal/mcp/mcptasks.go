@@ -509,8 +509,9 @@ func tagListArg(args jsonobj.Obj, name string) ([]string, error) {
 func splitComma(s string) []string { return strings.Split(s, ",") }
 
 // taskFields: the tasks API's fields from the tools' arguments (only those
-// given); task, when updating one, for add_tags/remove_tags and repeat.
-func (tl *Tools) taskFields(args jsonobj.Obj, task *access.Task) (jsonobj.Obj, error) {
+// given), none of them worked out from the task: it may have changed by
+// the time it is written.
+func (tl *Tools) taskFields(args jsonobj.Obj) (jsonobj.Obj, error) {
 	data := jsonobj.Obj{}
 	for _, f := range []string{"title", "description"} {
 		if args.Has(f) {
@@ -571,72 +572,63 @@ func (tl *Tools) taskFields(args jsonobj.Obj, task *access.Task) (jsonobj.Obj, e
 		}
 		data.Set("importance", s)
 	}
-	if args.Has("tags") {
-		data["tags"] = args["tags"]
+	if err := tagFields(args, data); err != nil {
+		return nil, err
 	}
-	if task != nil && (args.Has("add_tags") || args.Has("remove_tags")) {
-		if err := retagField(args, task, data); err != nil {
-			return nil, err
-		}
-	}
-	if args.Has("repeat") || args.Has("repeat_every") || args.Has("repeat_from") {
-		if err := repeatFields(args, task, data); err != nil {
-			return nil, err
-		}
+	if err := repeatFields(args, data); err != nil {
+		return nil, err
 	}
 	return data, nil
 }
 
-// retagField: the task's tags with add_tags added and remove_tags taken
-// off, into data; of the tags given in data if there are, else of task's.
-func retagField(args jsonobj.Obj, task *access.Task, data jsonobj.Obj) error {
-	tags := append([]string{}, task.Tags...)
-	if data.Has("tags") {
-		tags = jsonobj.TextList(data["tags"])
+// tagFields: tags, or add_tags and remove_tags, into data. The two are
+// applied to the tags the task has as the write reads it (applyText in
+// package tasks), never here to those of an earlier read; beside tags,
+// which replaces them all, they are refused.
+func tagFields(args, data jsonobj.Obj) error {
+	changes := args.Has("add_tags") || args.Has("remove_tags")
+	if args.Has("tags") {
+		if changes {
+			return ToolErr("Give tags (the whole list, which replaces the task's tags) or add_tags and remove_tags (which change the tags it has), not both; nothing was done")
+		}
+		data["tags"] = args["tags"]
 	}
-	add, err := tagListArg(args, "add_tags")
-	if err != nil {
-		return err
+	for _, f := range []string{"add_tags", "remove_tags"} {
+		if args.Has(f) {
+			tags, err := tagListArg(args, f)
+			if err != nil {
+				return err
+			}
+			data.Set(f, append([]string{}, tags...))
+		}
 	}
-	remove, err := tagListArg(args, "remove_tags")
-	if err != nil {
-		return err
-	}
-	data.Set("tags", tasksyntax.Retag(tags, add, remove))
 	return nil
 }
 
-// repeatFields: repeat, repeat_every and repeat_from as the tasks API's
-// rec_type, rec_interval and rec_from, into data; what isn't given is
-// task's (when updating one that repeats), else none, every 1, from due.
-func repeatFields(args jsonobj.Obj, task *access.Task, data jsonobj.Obj) error {
-	repeat, interval, from := "none", json.RawMessage("1"), "due"
-	if task != nil && task.Recurrence != nil {
-		repeat, from = task.Recurrence.Type, task.Recurrence.From
-		interval = json.RawMessage(strconv.Itoa(task.Recurrence.Interval))
-	}
+// repeatFields: those given of repeat, repeat_every and repeat_from as the
+// tasks API's rec_type, rec_interval and rec_from, into data; what isn't
+// given is the task's own as the write reads it (tasklogic.ApplyRecurrence).
+func repeatFields(args, data jsonobj.Obj) error {
 	if args.Has("repeat") {
-		repeat, _ = jsonobj.As[string](args["repeat"])
-	}
-	switch repeat {
-	case "daily", "weekly", "monthly", "yearly":
-		data.Set("rec_type", repeat)
-	case "none":
-		data.Set("rec_type", nil)
-	default:
-		return ToolErr("repeat must be daily, weekly, monthly, yearly or none")
+		switch repeat, _ := jsonobj.As[string](args["repeat"]); repeat {
+		case "daily", "weekly", "monthly", "yearly":
+			data.Set("rec_type", repeat)
+		case "none":
+			data.Set("rec_type", nil)
+		default:
+			return ToolErr("repeat must be daily, weekly, monthly, yearly or none")
+		}
 	}
 	if args.Has("repeat_every") {
-		interval = args["repeat_every"]
+		data["rec_interval"] = args["repeat_every"]
 	}
-	data["rec_interval"] = interval
 	if args.Has("repeat_from") {
-		from, _ = jsonobj.As[string](args["repeat_from"])
+		from, _ := jsonobj.As[string](args["repeat_from"])
+		if from != "due" && from != "completion" {
+			return ToolErr("repeat_from must be due or completion")
+		}
+		data.Set("rec_from", from)
 	}
-	if from != "due" && from != "completion" {
-		return ToolErr("repeat_from must be due or completion")
-	}
-	data.Set("rec_from", from)
 	return nil
 }
 
@@ -730,10 +722,11 @@ func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*s
 }
 
 func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+	args = givenArgs(args)
 	if _, err := strArg(args, "title", true); err != nil {
 		return "", err
 	}
-	data, err := tl.taskFields(args, nil)
+	data, err := tl.taskFields(args)
 	if err != nil {
 		return "", err
 	}
@@ -933,6 +926,7 @@ func otherArgs(args jsonobj.Obj, allowed ...string) []string {
 // manual order; ids instead of id tags and moves several tasks
 // (tasksBatchTool). A task is never deleted: wont_do closes one undone.
 func (tl *Tools) updateTaskTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+	args = givenArgs(args)
 	if args.Has("ids") {
 		if args.Has("id") {
 			return "", ToolErr("Give id or ids, not both")
@@ -985,7 +979,7 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 		}
 		u.comment = &c
 	}
-	if u.data, err = tl.taskFields(args, u.task); err != nil {
+	if u.data, err = tl.taskFields(args); err != nil {
 		return nil, err
 	}
 	if err := tl.listReached(fieldList(u.data), user); err != nil {

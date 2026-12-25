@@ -219,36 +219,57 @@ func HadAssignee(t *taskmodel.Task, name string) bool {
 	return false
 }
 
-// ApplyRecurrence: a write's recurrence (rec_type, rec_interval, rec_from,
-// or the whole recurrence an undo sends), and what a changed date does to
+// writtenRecurrence: the recurrence rec_type, rec_interval and rec_from in
+// data make of the task's own, old (its Type "" for none): each not sent
+// stays as it is there, else every 1, from due. Nil for none: a rec_type
+// that is none, or none sent for a task that doesn't repeat.
+func writtenRecurrence(data jsonobj.Obj, old *taskmodel.Recurrence) (*taskmodel.Recurrence, error) {
+	rec := &taskmodel.Recurrence{Type: old.Type, Interval: max(1, old.Interval), From: FirstNonEmpty(old.From, "due")}
+	if data.Has("rec_type") {
+		switch rec.Type, _ = jsonobj.As[string](data["rec_type"]); rec.Type {
+		case "daily", "weekly", "monthly", "yearly":
+		default:
+			return nil, nil
+		}
+	}
+	if rec.Type == "" {
+		return nil, nil
+	}
+	if data.Has("rec_interval") {
+		n, err := AsInt(data["rec_interval"], "rec_interval")
+		if err != nil {
+			return nil, err
+		}
+		if n > taskmodel.RecIntervalMax {
+			return nil, refusal.Refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
+		}
+		rec.Interval = max(1, n)
+	}
+	if data.Has("rec_from") {
+		rec.From = "due"
+		if s, _ := jsonobj.As[string](data["rec_from"]); s == "completion" {
+			rec.From = "completion"
+		}
+	}
+	return rec, nil
+}
+
+// ApplyRecurrence: a write's recurrence (rec_type, rec_interval, rec_from:
+// writtenRecurrence; or the whole recurrence an undo sends), and what a changed date does to
 // the one the task has. oldDue, oldStart, oldRec: the task's before the
 // write.
 func ApplyRecurrence(t *taskmodel.Task, data jsonobj.Obj, oldDue, oldStart string, oldRec *taskmodel.Recurrence) error {
-	if data.Has("rec_type") {
-		rtype, _ := jsonobj.As[string](data["rec_type"])
-		switch rtype {
-		case "daily", "weekly", "monthly", "yearly":
-			n := 1
-			if data.Has("rec_interval") {
-				var err error
-				if n, err = AsInt(data["rec_interval"], "rec_interval"); err != nil {
-					return err
-				}
-			}
-			n = max(1, n)
-			if n > taskmodel.RecIntervalMax {
-				return refusal.Refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
-			}
-			from := "due"
-			if s, _ := jsonobj.As[string](data["rec_from"]); s == "completion" {
-				from = "completion"
-			}
-			rec := &taskmodel.Recurrence{Type: rtype, Interval: n, From: from}
+	if data.Has("rec_type") || data.Has("rec_interval") || data.Has("rec_from") {
+		rec, err := writtenRecurrence(data, oldRec)
+		if err != nil {
+			return err
+		}
+		if rec != nil {
 			// Re-saving the modal re-sends the recurrence: keep the series'
 			// day of month unless its type or primary date changed …
 			oldPrimary := FirstNonEmpty(oldDue, oldStart)
 			newPrimary := FirstNonEmpty(t.DueDate, t.StartDate)
-			if oldRec.Day > 0 && oldRec.Type == rtype && newPrimary == oldPrimary {
+			if oldRec.Day > 0 && oldRec.Type == rec.Type && newPrimary == oldPrimary {
 				rec.Day = oldRec.Day
 			}
 			// … and a clamped start's remembered gap while neither date changed.
@@ -256,10 +277,8 @@ func ApplyRecurrence(t *taskmodel.Task, data jsonobj.Obj, oldDue, oldStart strin
 				lead := *oldRec.Lead
 				rec.Lead = &lead
 			}
-			t.Recurrence = rec
-		default:
-			t.Recurrence = nil
 		}
+		t.Recurrence = rec
 	}
 	// A date changed by hand defines the gap from now on; moving the primary
 	// date re-anchors the series' day of month.

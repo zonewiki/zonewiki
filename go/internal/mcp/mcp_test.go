@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
-	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -343,28 +342,18 @@ func TestHandleMCPWriteErrorSaysOnlySaid(t *testing.T) {
 	}
 }
 
-// update_task's repeat arguments change only what they name: on a task
-// that repeats every 2 weeks after completion, repeat_every alone keeps
-// weekly and completion. Without a task (create_task) what isn't given
-// is every 1 from the due date, and a repeat_from the tool doesn't know
-// is refused.
-func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
-	task := &access.Task{Recurrence: &tasks.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
+// The repeat arguments become only the fields they name: the rest is the
+// task's own, which the write reads (tasklogic.ApplyRecurrence). A
+// repeat_from the tool doesn't know is refused.
+func TestRepeatFieldsSendOnlyWhatIsGiven(t *testing.T) {
 	data := jsonobj.Obj{}
-	if err := repeatFields(jsonobj.Obj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
+	if err := repeatFields(jsonobj.Obj{"repeat_every": json.RawMessage(`3`)}, data); err != nil {
 		t.Fatal(err)
 	}
-	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"weekly" 3 "completion"` {
-		t.Errorf("repeat_every on a weekly task: %s", got)
+	if len(data) != 1 || string(data["rec_interval"]) != "3" {
+		t.Errorf("repeat_every alone: %v", data)
 	}
-	data = jsonobj.Obj{}
-	if err := repeatFields(jsonobj.Obj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
-		t.Fatal(err)
-	}
-	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"daily" 1 "due"` {
-		t.Errorf("repeat on a new task: %s", got)
-	}
-	err := repeatFields(jsonobj.Obj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, jsonobj.Obj{})
+	err := repeatFields(jsonobj.Obj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, jsonobj.Obj{})
 	if err == nil || err.Error() != "repeat_from must be due or completion" {
 		t.Errorf("an unknown repeat_from: %v", err)
 	}

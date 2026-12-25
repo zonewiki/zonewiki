@@ -287,7 +287,7 @@ function fillForm(task, draft) {
 }
 
 // The fields of data that differ from what the dialog opened with. The
-// repeat's three go together (the server reads them as one), and a
+// repeat's three go together (one choice in the dialog), and a
 // private task's assignee with the list that shares it. A changed title or
 // description says what it started from (was): the server refuses it when
 // the task's is another text by now.

@@ -487,6 +487,8 @@ func TestApplyRecurrence(t *testing.T) {
 		{"no rec_type, due moved", `{}`, "2026-02-27", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, false},
 		{"no rec_type, nothing moved", `{}`, "2026-01-31", "2026-01-29", *monthly(), false},
 		{"rec_type none", `{"rec_type": "none"}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{}, true},
+		{"the interval alone", `{"rec_interval": 4}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 4, From: "due", Day: 31, Lead: &lead}, false},
+		{"from alone", `{"rec_from": "completion"}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "completion", Day: 31, Lead: &lead}, false},
 		{"an undo's", `{"recurrence": {"type": "daily", "interval": 2, "day": 5, "lead": 2}}`, "2026-03-01", "", taskmodel.Recurrence{Type: "daily", Interval: 2, From: "due", Day: 5, Lead: &lead}, false},
 		{"an undo's null", `{"recurrence": null}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{}, true},
 	} {
@@ -509,6 +511,33 @@ func TestApplyRecurrence(t *testing.T) {
 		task := &taskmodel.Task{DueDate: "2026-01-31"}
 		if err := ApplyRecurrence(task, tlObj(t, body), "2026-01-31", "", &taskmodel.Recurrence{}); !tlSays(err, refusal.RefusedInvalid, want) {
 			t.Errorf("%s: %v, want refused", body, err)
+		}
+	}
+}
+
+// What a write doesn't send of a recurrence stays the task's own; on a task
+// that doesn't repeat, an interval or a from without a type is none.
+func TestApplyRecurrenceKeepsWhatIsntSent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, body string
+		old        *taskmodel.Recurrence
+		want       *taskmodel.Recurrence
+	}{
+		{"the type alone", `{"rec_type": "daily"}`, &taskmodel.Recurrence{Type: "weekly", Interval: 2, From: "completion"}, &taskmodel.Recurrence{Type: "daily", Interval: 2, From: "completion"}},
+		{"back to due", `{"rec_from": "due"}`, &taskmodel.Recurrence{Type: "weekly", Interval: 2, From: "completion"}, &taskmodel.Recurrence{Type: "weekly", Interval: 2, From: "due"}},
+		{"no series", `{"rec_interval": 3, "rec_from": "completion"}`, nil, nil},
+	} {
+		old := &taskmodel.Recurrence{}
+		if c.old != nil {
+			old = c.old
+		}
+		task := &taskmodel.Task{DueDate: "2026-01-31", Recurrence: c.old}
+		if err := ApplyRecurrence(task, tlObj(t, c.body), "2026-01-31", "", old); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if got := task.Recurrence; (got == nil) != (c.want == nil) || got != nil && !tlSameRec(*got, *c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }

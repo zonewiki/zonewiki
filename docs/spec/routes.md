@@ -410,6 +410,8 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 ### Updating a task
 
 `PUT /api/tasks/<id>` changes title, tags, due_date, start_date, completed, recurrence via `rec_type`/`rec_interval`/`rec_from`, keep, last_done, wont_do, skip.
+`add_tags` and `remove_tags` change the tags the task has as the write reads it, where `tags` replaces them;
+a `rec_…` field not sent stays the task's own.
 
 - The two dates are independent: setting one never moves the other.
 - `wont_do: true` archives the task without spawning a recurring instance; `wont_do: false` reopens it (removing any skip-spawned instance).

@@ -114,6 +114,14 @@ func underWhere(under string) string {
 	return " under " + under + "/"
 }
 
+// givenArgs: args without those that are null: a client that fills in every
+// argument sends null for one it doesn't give, never to clear a field.
+func givenArgs(args jsonobj.Obj) jsonobj.Obj {
+	given := maps.Clone(args)
+	maps.DeleteFunc(given, func(k string, _ json.RawMessage) bool { return args.Null(k) })
+	return given
+}
+
 var digitsRE = regexp.MustCompile(`^\d+$`)
 
 // mcpInt: a whole-number argument (a string of digits too), clamped to 1…top.

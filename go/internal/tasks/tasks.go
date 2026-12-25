@@ -189,7 +189,8 @@ func (tk *Tasks) logDescribed(user access.Asker, t *access.Task, old string) {
 	tk.LogEvent(t, user.Name, "described", "", "")
 }
 
-// applyText: a write's title, description, tags and comments.
+// applyText: a write's title, description, tags (the whole list, or
+// add_tags and remove_tags on those t has) and comments.
 func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if data.Has("title") {
 		s, err := tasklogic.AsStr(data["title"], "title")
@@ -221,6 +222,9 @@ func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) 
 			t.Tags = taskmodel.CleanTags(tags)
 		}
 	}
+	if err := retagged(t, data); err != nil {
+		return err
+	}
 	if data.Has("comments") { // the whole list, for undoing a comment's delete or edit
 		if _, ok := jsonobj.As[[]json.RawMessage](data["comments"]); !ok {
 			return refusal.Refuse(msgTaskCommentsNotList)
@@ -233,6 +237,26 @@ func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) 
 			t.Comments = old
 			return err
 		}
+	}
+	return nil
+}
+
+// retagged: a write's add_tags put on t and its remove_tags taken off, as
+// TagTasks does: on the tags t has as the write reads it, so that writes at
+// once each keep the other's.
+func retagged(t *access.Task, data jsonobj.Obj) error {
+	var change [2][]string
+	for i, k := range []string{"add_tags", "remove_tags"} {
+		if data.Has(k) && !data.Null(k) {
+			tags, err := tasklogic.AsStrList(data[k], k)
+			if err != nil {
+				return err
+			}
+			change[i] = taskmodel.CleanTags(tags)
+		}
+	}
+	if len(change[0])+len(change[1]) > 0 {
+		t.Tags = tasksyntax.Retag(t.Tags, change[0], change[1])
 	}
 	return nil
 }
