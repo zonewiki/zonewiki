@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// Remove of a private space refuses another wiki's page lock, even with
+// Close of a private space refuses another wiki's page lock, even with
 // the yes to its question: the space and its lists stay.
 func TestRemovingAPrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()

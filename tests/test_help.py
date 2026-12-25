@@ -149,6 +149,17 @@ def test_the_spec_names_a_function_with_the_file_it_is_in():
     assert not wrong, "\n".join(wrong)
 
 
+@pytest.mark.guard
+def test_the_spec_lists_every_event_of_a_tasks_history():
+    """The table under History in tasks.md says it has them all: its events
+    are historyEvents, the ones the server keeps."""
+    code = (REPO / "go/internal/tasklogic/tasklogic.go").read_text()
+    kept = set(re.findall(r'"(\w+)": true', re.search(r"var historyEvents = [^{]*\{([^}]*)\}", code)[1]))
+    section = (REPO / "docs/spec/tasks.md").read_text().split("\n## History\n", 1)[1].split("\n### ", 1)[0]
+    listed = [name for row in re.findall(r"^\| (`.*?) \|", section, re.M) for name in re.findall(r"`(\w+)`", row)]
+    assert kept and sorted(listed) == sorted(kept)
+
+
 def test_screenshots(client):
     for headers in ({}, {"Sec-Fetch-Dest": "image"}):   # as the manual's <img> asks, too
         resp = client.get("/help/screenshots/page.png", headers=headers)

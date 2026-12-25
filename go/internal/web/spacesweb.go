@@ -2,9 +2,10 @@
 // managing a space): a tab of
 // Settings beside Groups. A user sees the spaces they are in, each with
 // its member list as written and the people it comes to and their role,
-// makes a space, manages one they own (its list, its title, Remove) and
-// leaves one their name is in, marks one they own listed, and finds the ended spaces they were in
-// under Ended, with their history, and brings back one they own; an admin besides sees and manages every
+// makes a space, manages one they own (its list, its title, Archive,
+// Close), marks it listed, leaves one their name is in, and finds under
+// Closed the closed spaces they own, to reopen one or delete it for good;
+// an admin besides sees and manages every
 // space there is, and is told of those without an owner, the folders in
 // spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of

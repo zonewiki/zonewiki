@@ -1724,7 +1724,7 @@ folder suggestions,
 link counts (the search modal's, "unlinked" in search: `AllBacklinkCounts(rq)` counts links only from pages you may see);
 a wikilink to one renders as its words without a link.
 
-**History and commits**: a page's history, its versions and diffs leave out versions from when the page was another user's private page, before a rename (`PageLog`, `CanSeeInHistory` on the version's path).
+**History and commits**: a page's history, its versions and diffs start where it came into its space, so what a private page said before it was shared is in none of them, for its user neither (Renames in the history in `docs/spec/rendering.md`; `TestEveryMoveToAnotherSpaceStartsTheHistory`).
 The uncommitted list shows, and Commit all commits, only files you may see (`visibleUncommitted`): another user's draft stays uncommitted until they commit it.
 A commit puts a page's text in the history under a name, so it is a write: a page you may not write (a guide, for an editor), or any other file of a space you read alone (an upload, a task's file), is not yours to commit (`mayCommit`): Commit answers 403 with why, and Commit all leaves it.
 
@@ -1743,7 +1743,7 @@ So nothing in `spaces/` is anyone's there, and what was in `private/` or `groups
 A no one's page (`~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 A page's history, versions and diffs are read by who sees the page (`SeesPast`: `CanSee`, and not hidden in this response, `HiddenPage`): for a page's name `HistoryPlaceOf` names a place of the same people as `PlaceOf`, and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone.
 **Restoring a page in `private/` or `groups/`, or undoing a change there, goes through as for any main-space page**: Restore is offered to who writes there (`NoRestoreWhy` asks `PlaceOf`), and an undo is judged on what lies there now (`undoable`, `UndoChangesOp` ask `CanSeePath`).
-A moved page, one 0.8 moved into `spaces/` too, is restored where it is now to a version from before its move, as any other.
+A page moved within its space is restored where it is now to a version from before its move, as any other.
 **No name inherits the past in `spaces/`**: a sign-up's name is taken while the history holds the user's folder in `spaces/`, or one lies there (`userNameHasHistory`; a removed user's home does even if they never wrote, as it is made with the user): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`FolderLies`; a folder on the way that can't be listed holds it), or a commit names the user as its author or co-writer (`authoredBy`).
 In format 4 the folder asked is `~/<user>/` (`PrivateStoresFolder`), so a private space left there alone, a file, a link or an empty folder takes the name too, whether a store keeps it or not (`PlaceOnDisk`; `TestANameWhosePrivateSpaceIsLeftIsNoNewUsers`); the SQLite store asks its database, no disk.
 The folder of their private spaces' files, `.zone/spaces/~<user>/`, takes the name as well, in any case, readable or not, on every store (`HasPrivateSpaceFiles`): a private space never written to has no other.
@@ -1800,7 +1800,7 @@ Put in the group, you see its folder at your next request; taken out, or disable
 A viewer in it reads and changes nothing.
 A visitor of a public wiki is in no made space.
 
-**To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename into or out of it, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
+**To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideCommitNames`).
 What the history holds in `groups/<group>/` from before `spaces/` is read as any main-space path (History from before spaces/, in Private pages above).
 A rename or a new page aimed at a group you aren't in is refused with "that folder is in no space of yours", the words for every folder of a place you aren't in (another user's, a space's, one there is none of), which say nothing of whether there is such a group.
@@ -1845,7 +1845,7 @@ An owner sees and writes what a member does, and says who is in the space and wh
 An entry of `:reads` written by hand before Zonewiki kept the role takes its people in now; an older Zonewiki reads it as taking in no one.
 `everyone:owns` is no entry.
 A user who is disabled or waits for approval is in no made space, whatever names them; the account's role still caps what a member does (a viewer changes nothing).
-A space's name is lowercase letters, digits and hyphens, at most 40, and not `private`, `main`, `everyone` or `admins` (`spaceName`).
+What a space may be called: A space's name, below.
 
 **What can't be read is no one's, and opens nothing**: a folder at the wiki's top without a file is no one's;
 a file that can't be read (a key Zonewiki doesn't know, a key twice, a section, a yes or no that is neither) leaves its whole space no one's;
@@ -1901,16 +1901,16 @@ A user called `everyone` or `admins` from before those names were kept is never 
 Who doesn't has no Manage…: the number of people opens the same, with the member list as written, and the changes to it.
 On a page with two spaces of one title, in any case, each has its name beside it in its row (`sharedTitles`); a listed space you aren't in always has, as its row unfolds nothing.
 Under Closed the name of one you may delete is in Delete for good…'s question.
-**A title is anyone's to give, the name a space's own**: wherever a space is offered among others by its title (the Spaces menu and its tooltip, search's Where, a new page's, an import's and a list's For, Move to space…, Remove's targets) its name stands beside it where the two differ, "The garden (garden)" (`SpaceLabel`), so a space made to look like another is told apart.
+**A title is anyone's to give, the name a space's own**: wherever a space is offered among others by its title (the Spaces menu and its tooltip, search's Where, a new page's, an import's and a list's For, Move to space…) its name stands beside it where the two differ, "The garden (garden)" (`SpaceLabel`), so a space made to look like another is told apart.
 
 | Action | Who may | What it does |
 |--------|---------|--------------|
 | **Make the space** | whoever may write: no viewer, visitor or connection that only reads | a name, a title (its name when empty) and the other entries, each with its role chosen as under Manage…; its maker's entry owns. Writes the file and makes the space's repository, then goes to `/groups/<name>?made`, whose first visit makes the home |
 | **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list, a row per entry with its role chosen (reads, writes, owns; `everyone` is never offered owns), × to take it out, and a box to add one with its role (`js/rolepick.js`, which writes the field the form sends as before, `bob:reads, @family:writes`, so the server judges it; without JavaScript the field is text, the roles typed after a colon, `:writes` the default); each entry a user or group there is, `everyone` or `admins`; one entry always owns |
-| **Manage…**: Title | the same | what the screen calls it; the name stays |
+| **Manage…**: Title | its owners; an admin | what the screen calls it; the name stays |
 | **Manage…**: Listed | its owners alone, not an admin outside it; not of the main space; while `listed-spaces` isn't `no` | marks it listed, or not (`POST /spaces/<name>/listed`, `SpaceListedOp`; A listed space, below) |
-| **Manage…**: Archive, Unarchive | the same, not of the main space | archives it, brings it back (A space archived, below) |
-| **Manage…**: Close… | the same, not of the main space | asks first, naming who loses sight of it, then closes it (A space closed, below) |
+| **Manage…**: Archive, Unarchive | its owners; an admin; not of the main space | archives it, brings it back (A space archived, below) |
+| **Manage…**: Close… | its owners; an admin; not of the main space | asks first, naming who loses sight of it, then closes it (A space closed, below) |
 | Changes to its member list, under **Manage…** or the number of people | whoever is in it, and who manages it | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpacesChanges`, the log read once for all the spaces the page lists); and who came into it and left it by a change of the settings elsewhere, to a group it names (also by way of a group of groups) or to who is an admin where it names `admins`, with who made it (`logPeopleMoved`, from `saveConfig`); so an admin who lets themselves in, and out again, directly or through a group, is seen to. Nobody else reads them, a closed space's nobody: who came into it and left it meanwhile is read once it is reopened |
 | **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
 | **Closed**: Reopen… | a closed space's owners as its list stands; an admin | asks who will see it again, then opens it as it was (A space closed, below) |
@@ -1930,7 +1930,7 @@ A name ended by a comma or a space, or Enter, is an entry at once too; on an adm
 Anyone else's page marks nothing: a viewer, a disabled or a waiting user or a group the asker isn't in, typed by hand, is a row like any other, and the server judges the list when it is sent. The entries the list came with are never marked.
 
 Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.
-**Who manages a space is asked again as its file is written**, of the list the file has then and not only of the settings in effect (`spaceToEdit`): an owner whom another owner's change just lowered or took off changes nothing more, though that change isn't taken up yet; an admin manages it whatever its list says.
+**Who manages a space is asked again as its file is written**, of the list the file has then and not only of the settings in effect (`spaceToEdit`): an owner whom another owner's change just lowered or took off changes nothing more, though that change isn't taken up yet; an admin manages it whatever its list says (`TestWhoManagesASpaceIsAskedOfItsFile`).
 A space whose file is gone by then, or says it is closed, isn't there to be changed, by an admin or the host neither, the main space too (`thereAndOpen`): no file is made for it, which would hold the change alone.
 An empty file is there, but every change of it is refused as of a file that can't be read, since it may have been a deleted space's, whose lists' names stay hidden only while the file isn't read as whole.
 One change mends it: a list that takes someone in, set by an admin or the host where the space has its folder, one without a page too (`SpaceFolderThere`), or is the main one, so that it wasn't deleted (`mendedByList`); where the folder can't be looked at, the refusal says so.
@@ -1939,7 +1939,7 @@ A folder put back lets the list be set again. An empty one made by hand does too
 
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is a digest of the question, the space's name, the list in the space's file, the new one and the people the question is of (`membersAsked`; the form carries the Digest of the question the change returned, never a second read), checked under the file's lock the write is made under, so a yes to one list is none to another, nor to the same change of another space, nor to the same one once another owner changed the list or a group it names changed meanwhile. **A role lowered to reads, or raised from it, is asked too**, said after who gains and loses the space, by the people it comes to (through a group, `everyone` or `admins` as well): "bob will read Recipes but no longer change it", "carol will change Recipes, not only read it" (`membersAsk`, `RoleChanges`); who only reads counts among who gains and loses the space, and a viewer, who changes nothing anyway, is never said to be lowered or raised. A role changed between writes and owns asks nothing. The command line (`zonewiki space members`) asks nothing: it is the host's.
 A space keeps an owner: a list without an entry that owns is refused, and so is a leave by the last owning entry.
-To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Remove come back to Spaces naming none).
+To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Close… come back to Spaces naming none).
 #### A listed space
 
 A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage… (`listed = yes` in its file; a line of `.zone/spaces.log`, which Changes shows as "listed it", "stopped listing it").
@@ -1983,7 +1983,7 @@ A user's name and a group's are free.
 **Archive** under Manage… (`POST /spaces/<name>/archive`, `SpaceArchiveOp`) is for a space that has done its work and should be kept: it writes `archived = yes` into its file, its member list as it stands, and **Unarchive** there takes it out again, so every role comes back as it was.
 While it is archived its list takes in whom it did, each to read alone (`ListOf`, `MembershipIn`: the one place `archived` is turned into what people may do; no write asks it, `TestAnArchivedSpaceIsLoweredInOnePlace`), so every door that asks a write says no as it does to who reads a space: no page, upload, task, comment, list or list's setting is written there, nothing moves in or out (its pages, folders, tasks and lists; a move's or a new page's choices don't offer it, `SpacesWritten`), no undo or restore writes there, its guide neither, and no task of it is given or taken from elsewhere.
 The refusal, the read-only line under a page's title and an assistant's error say why, to who is in it: "The garden is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces." (`WriteRefused`, `archivedTo`); to anyone else it is a space there is none of.
-Its owners keep what an owner needs to keep it (`asArchivedOwner`, `OwnedBy`): its member list and title, Archive and Unarchive, Remove (ending it, which moves its pages out or deletes them as for any space), and they count as its owners for a space keeps an owner; they write no page, task, list, comment or upload, its guide neither, manage none of its lists, and delete no one's task or comment there (`OwnsTasksAt` asks `MayWriteTasksAt` first). Its tasks stay whose they were: who they can be given to goes by the roles its list gives, archived or not (`WritesIn`).
+Its owners keep what an owner needs to keep it (`asArchivedOwner`, `OwnedBy`): its member list and title, Archive and Unarchive, Close… (A space closed, below), and they count as its owners for a space keeps an owner; they write no page, task, list, comment or upload, its guide neither, manage none of its lists, and delete no one's task or comment there (`OwnsTasksAt` asks `MayWriteTasksAt` first). Its tasks stay whose they were: who they can be given to goes by the roles its list gives, archived or not (`WritesIn`).
 It leaves the Spaces menu (`MenuSpaces`) for **Archived** on Spaces, listed to its members with Manage… as before (Unarchive in it for who manages it), to an admin also among Other spaces; its pages are still read, searched (search's Where offers it), listed and linked to for its members.
 A file whose `archived` isn't yes or no can't be read, so the space is no one's, as any such file.
 An archived space that is closed keeps `archived`: **Reopen…** brings it back archived, and its question says so ("… will see it again, with everything in it, archived as before: nothing in it changes until its owners unarchive it.", `restoreAsk`).
@@ -2258,7 +2258,7 @@ A private list's own commits name it ("Create list #gifts", in your files): they
 
 A shared task can be assigned to one user: who does it.
 One, not several, so that "who has this?" has one answer; someone helping goes in a comment or a tag.
-It is information: it never changes who sees a task or who may change it, and anyone who may change tasks may assign any task to anyone, themselves included, or to no one.
+It is information: it never changes who sees a task or who may change it, and whoever may change a shared task may assign it to anyone who writes in its space, themselves included, or to no one (Who can be assigned, below).
 A private task is its user's: its assignee is you, and for someone else it goes to a shared list (A private task is yours, below).
 
 You assign a task in its dialog or by ending a new task's title with `@name`, see who has it on its card, and filter a list by it (`@anna`, `@me`, `@none`).
@@ -2293,7 +2293,7 @@ A task for someone else is shared work, and they have to see it: so the name alo
 | **Assign…**, **a**, a drop on someone's section By person | in the move dialog, opened next: "Give 1 task to bob: choose a shared list" |
 | An assistant, the API | `list` (with its `confirm`) in the same write as `assignee`; the name alone is refused, saying so |
 
-Only the shared lists that person sees are offered (a group's list for its members), and **New list…**.
+Only the shared lists of spaces that person writes in are offered, and **New list…**.
 Choosing one shares the task there and gives it to them in one write: everyone who sees the list sees the task from then on, and it can't be made private again, which the dialog says before the choice.
 Nothing is chosen for you, and Cancel leaves the task yours.
 
@@ -2308,7 +2308,7 @@ On a shared task it holds who has it (empty: "No one", which goes once a name is
 Type `@` (everyone, yourself first) or the start of a name; Tab or Enter completes it to a chip, and another name replaces it; the chip's × or Backspace takes it off.
 `me` is yourself.
 A name that is no user who can be assigned is not saved: the dialog stays open and the field says so.
-On a private task another name asks for a shared list (`askForList`): the List field is marked (`.task-prop-warn`) and lets only the shared lists that person sees be chosen, the line under the fields says why ("A task for bob needs a shared list: choose or make one in List."; `#task-edit-list-note`, `.task-edit-target-warn`; under the title of a new task, Where a new task goes in `docs/spec/tasks.md`), and Save without one says so on the List field.
+On a private task another name asks for a shared list (`askForList`): the List field is marked (`.task-prop-warn`) and lets only the shared lists of spaces that person writes in be chosen, the line under the fields says why ("A task for bob needs a shared list: choose or make one in List."; `#task-edit-list-note`, `.task-edit-target-warn`; under the title of a new task, Where a new task goes in `docs/spec/tasks.md`), and Save without one says so on the List field.
 With the list chosen the line says who will see the task and that it can't be made private again ("Who is in the main space will see and change this task. …", for a made space's list "The members of the space hiring will see and change this task. …"), and Save sends the list, `share` and the name together.
 The name taken off, or your own typed, the task is yours again and nothing is asked; a task taken back to a private list before Save loses your name as one it keeps.
 A new task starts with the one user the filter names (`@anna` or `@me`; `filterDefaultAssignee`), as it starts with the filter's tags.
@@ -2376,8 +2376,8 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/tasks/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
-Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"; "… isn't one of those the list #… is for"), and nothing of the write is kept.
+`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/tasks/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and who writes in the space of the task's list, the main space too (Assigning in a group's list in `docs/spec/tasks.md`, with its refusals; `TestATaskIsGivenToWhoWritesInItsSpace`).
+Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).
 No user has one: `zonewiki user add`, an invite, sign-up and the first-run page refuse it ("… can't be a user name"), and a settings file that has a `[user me]`, `[user none]` or `[user anonymous]` (written by hand) is refused like any other mistake in it: Zonewiki doesn't start with it, and a running Zonewiki keeps the settings it had.
@@ -2488,7 +2488,7 @@ Its assignee is one of its list's members, as for any write (else no one: the im
 Any other name is dropped (`checkBy`: by no one), also an undo after a restart.
 A write that sends a task's comments whole changes only the sender's own: another user's comment must come back as Zonewiki has seen it, and only its space's owners drop one (`othersCommentsKept`; else 403 "Only its author changes a comment, and only they or its space's owners remove it").
 **A history sent for a task that is there** (an undo's) keeps only the entries Zonewiki has had for that task (in its file, or noted before it was replaced; `knownHistory`), and always its `created` entry:
-so nobody writes an event that wasn't, such as a `created` in their own name (who made a task may delete it and move it to fewer people) or an `assigned` (a task goes back to whom its history says had it), and nobody makes a task no one's by dropping who made it.
+so nobody writes an event that wasn't, such as a `created` in their own name (who made a task may delete it) or an `assigned` (a task goes back to whom its history says had it), and nobody makes a task no one's by dropping who made it.
 Who made it is the task's `created_by`, which no history sent changes.
 **A comment a whole-list write brings with no name** (sent so, or its name dropped), that the task didn't have and Zonewiki never had by no one, is the sender's (`ownNewComments`): by no one it would be everyone's to change.
 An admin's import keeps the file's names (a wiki moved, a backup put back).

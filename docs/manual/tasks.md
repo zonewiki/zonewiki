@@ -382,7 +382,7 @@ When you share one of your own tasks, Zonewiki assigns it to you, so it stays in
 A private task (in your Inbox or a private list) is yours: **Assignee** shows your name, and it can't be no one's.
 To give it to someone else, name them as on any task: in **Assignee**, with **Assign…**, or by dragging the card onto their section.
 
-1. Zonewiki asks which shared list the task goes to, offering the shared lists that person sees.
+1. Zonewiki asks which shared list the task goes to, offering the shared lists where that person may change tasks.
 2. Choose one: the task is shared there and is theirs.
 
 Everyone who sees that list sees the task from then on, and it can't be made private again; **Cancel** leaves it yours.

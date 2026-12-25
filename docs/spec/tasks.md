@@ -1674,6 +1674,7 @@ Only these events; title, tag or order edits are not logged.
 | `mentioned` | a comment or the description names a user with `@name`, on a shared task: a name the text didn't have before, not oneself, only one who sees the task's list (`logMentions`; Mentions) | who wrote the text | `to`: who was named |
 | `described` | a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
 | `shared` | a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
+| `moved` | a shared task goes to another space's list (Moving a task or a list to another space) | who moved it | neither space is named |
 | `private` | never now: older tasks may show it from when tasks could move the other way | | |
 | `seen` | a user opened the task while it had news for them: one a user, the latest; kept beside the tasks, in `.zone/seen/`, not in the task's file, and answered as part of the history (What you have seen) | who looked | `to`: the last comment the look saw (a comment's id, `-` for a task without one) |
 
