@@ -236,6 +236,18 @@ def test_o5_old_commits_and_the_newest_whole_one_must_be_there():
     assert asked("cb") == ["old commits gone"] and asked("cb", old=1000 - AGE) == []
 
 
+def test_a_person_commits_what_git_can_add(repo):
+    repo.save("kept", "there.md")
+    repo.save("a", "staged.md")
+    repo.save("a", "gone.md")
+    repo.git("rm", "-q", "staged.md")       # a deletion stopped before its commit
+    (repo.repo / "gone.md").unlink()
+    (repo.repo / "new.md").write_text("n")
+    e = ops.Epoch.__new__(ops.Epoch)
+    e.wiki, e.open = repo.wiki, uncommitted(repo.wiki)
+    assert e.open == ["main/gone.md", "main/new.md", "main/staged.md"] and e._to_commit() == ["main/gone.md", "main/new.md"]
+
+
 def test_o6_an_answered_save_uncommitted_and_a_draft(repo):
     repo.save("old")
     (repo.repo / "p.md").write_text("new")

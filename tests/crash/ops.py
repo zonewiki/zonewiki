@@ -707,10 +707,18 @@ class Epoch:
         self.gone.pop(page, None)
         return True
 
+    def _to_commit(self) -> list[str]:
+        """The pages git add can take: one there, or gone and still in git's
+        index. A stopped deletion may have taken it out of both."""
+        def known(name: str) -> bool:
+            space = space_of(name)
+            return (self.wiki / name).is_file() or bool(git(self.wiki / space, "ls-files", "--", name.removeprefix(f"{space}/")).stdout)
+        return [name for name in self.open if name.endswith(".md") and known(name)]
+
     def commit_by_hand(self, kill=None) -> bool:
-        if not (texts := [name for name in self.open if name.endswith(".md")]):
+        if not (texts := self._to_commit()):
             self.edit_safely()
-            texts = [name for name in self.open if name.endswith(".md")]
+            texts = self._to_commit()
         if not texts:
             return False
         name = self.rng.choice(texts)
