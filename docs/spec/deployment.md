@@ -843,7 +843,7 @@ Next to it the build is shown: the commit it was built from plus that commit's d
 | Where | What it shows |
 |-------|---------------|
 | The shortcuts modal (`?`) | Both (`Zonewiki 0.5.0 · c28ec9e 2026-09-26 19:22 UTC`) |
-| Every page's bottom-left corner | The version and short hash (`Zonewiki 0.5.0 · c28ec9e`, `+dirty` when so) |
+| Every page's bottom right corner | The version and short hash (`Zonewiki 0.5.0 · c28ec9e`, `+dirty` when so) |
 | The `<meta name="generator">` tag | The version |
 | `/api/version` | `{ version, build }` |
 | `zonewiki version`, `--version` | Both, as the start-up line (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22 UTC)`) |

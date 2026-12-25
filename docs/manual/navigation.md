@@ -38,7 +38,7 @@ The button then opens it over the page: `Esc` or a click beside it closes it.
 With the keyboard, `Tab` reaches **Skip to the page** first, which goes past the sidebar.
 On a phone, the [tab bar](#the-tab-bar-on-a-phone) at the bottom takes its place.
 
-Zonewiki's version is at the bottom right of the page, in a window wide enough for it.
+Zonewiki's version is at the very end of the page, on the right, in a window wide enough for it.
 
 ### Pages that link here
 

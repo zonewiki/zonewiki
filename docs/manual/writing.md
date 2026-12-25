@@ -237,7 +237,7 @@ A placeholder stands in its place until the file is uploaded.
 Pasted text keeps its formatting where Markdown can hold it:
 
 - From Word, Google Docs or LibreOffice: headings, bold, italic, lists, links and tables come along; colours and fonts don't, and merged table cells are split again.
-- A PNG, JPEG, GIF or WebP image in what you paste is uploaded to the page, and an image from another website becomes a link to it.
+- An image that is itself in what you copied (PNG, JPEG, GIF or WebP) is uploaded to the page; one that is only shown there from another website becomes a link to it, and one from this wiki stays an image.
   Any other image (an SVG, a file on the sender's disk) is left out.
   A message says how many became links or were left out.
 - Plain text is read as Markdown, so `**bold**` comes out bold; `Ctrl+Shift+V` pastes it as plain text.
