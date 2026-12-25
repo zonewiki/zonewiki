@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -41,6 +42,44 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), plaintest.TextPtr("in the way"))
 		if err := cn.mayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
+		}
+	})
+}
+
+// A private task isn't shared where a file lies in the place of its files'
+// folder: refused in Zonewiki's words, and still private, as it was.
+func TestASharedTaskWhoseFilesCantGoStaysPrivateOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
+		alice, garden := access.AsUser("alice"), taskmodel.SpaceOwner("garden")
+		ph := sharedtest.HoldPages(t, cn)
+		beds, err := cn.CreateListOp(ph, alice, "beds", false, false, "garden", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := newTestTask(t, ph, cn, "alice", "Hers", true)
+		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
+		inTheWay := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
+		storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+		stored := func() string {
+			t.Helper()
+			open, err := cn.TaskFiles.ReadOpenStrict(alice)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text, err := taskmodel.Encode(open)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return text + open[0].Owner.String()
+		}
+		before := stored()
+		yes := beds + "#" + askDigest(t, moveTask(cn, "alice", task.ID, beds, ""))
+		err = moveTask(cn, "alice", task.ID, beds, yes)
+		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", inTheWay); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
+			t.Errorf("shared with a file in the way: %v, want %v", err, want)
+		}
+		if after := stored(); after != before {
+			t.Errorf("the task refused is now\n%s\nwas\n%s", after, before)
 		}
 	})
 }

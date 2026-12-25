@@ -351,6 +351,11 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 			return err
 		}
 	}
+	// Before t's owner is set, which says where its files are; after the
+	// question, so only who writes there is told what is in the way.
+	if err := tk.mayCarryTaskFiles(t, owner, name); err != nil {
+		return err
+	}
 	if !fresh && !toPrivate && fromPrivate {
 		t.Owner = owner
 		tk.sharedBy(t, user.Name, !data.Has("assignee"))
@@ -358,9 +363,6 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 		// Its history says the move, whatever else the write changes; not
 		// where from: who sees it now may not see the space it left.
 		tk.LogEvent(t, user.Name, "moved", "", "")
-	}
-	if err := tk.mayCarryTaskFiles(t, owner, name); err != nil {
-		return err
 	}
 	t.List, t.Owner = name, owner
 	return nil
