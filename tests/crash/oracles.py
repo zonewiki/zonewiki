@@ -732,7 +732,7 @@ class _Ask:
             with v.part(f"what {user} reads"):
                 access.o3_reads(user, _get(client), self.rights, failed, v)
             with v.part(f"what {user}'s token reads"):
-                _by_token(user, server, self.folder, self.rights, failed, v)
+                _by_token(user, server, self.folder, self.left, self.rights, failed, v)
         access.not_served(failed, self.rights, self.left, self.accepted, v)
         with v.part("a save after the start"):
             _saves_again(server, self.folder, self.rights, self.left, v)
@@ -837,7 +837,7 @@ def _get(client):
     return get
 
 
-def _by_token(user: str, server: Serving, folder: Path, rights: access.Rights, failed: dict, v: Verdict) -> None:
+def _by_token(user: str, server: Serving, folder: Path, left: set[str], rights: access.Rights, failed: dict, v: Verdict) -> None:
     """MCP and /git/, asked with the user's token and no sign-in."""
     config = (folder / ".zone" / "config").read_text(encoding="utf-8")
     if token_hash(TOKENS[user]) not in config:
@@ -869,7 +869,7 @@ def _by_token(user: str, server: Serving, folder: Path, rights: access.Rights, f
     access.o3_mcp(user, call, rights, failed, v)
     if CLONES in config:
         heads = {space: git(folder / space, "rev-parse", "-q", "--verify", "HEAD^{commit}").stdout.decode().strip() for space in spaces(folder)}
-        access.o3_clones(user, clone, heads, rights, failed, v)
+        access.o3_clones(user, clone, heads, left, rights, failed, v)
     else:
         v.skip("O3", "who clones a history, as the wiki lets nobody")
 

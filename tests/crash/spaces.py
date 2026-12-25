@@ -280,22 +280,24 @@ def o3_mcp(user: str, call: Callable, rights: Rights, failed: dict[str, dict[str
             failed.setdefault(f"MCP {tool}", {})[user] = 500
 
 
-def o3_clones(user: str, clone: Callable, heads: dict[str, str], rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
+def o3_clones(user: str, clone: Callable, heads: dict[str, str], left: set[str], rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
     """Whose history the user's token clones: that of a space they read, whole,
     and no other's, neither by its list of branches nor by asking for a commit.
     clone(space, commit): the status and what came, "" for the list. heads: each
-    space's last commit, "" where git gives none."""
+    space's last commit, "" where git gives none. left: the spaces whose history
+    the start left broken: a clone there breaks off, after a 200, and counts as failed."""
     for space, head in heads.items():
         may = rights.may(user, space)
         for commit in ("", head) if head else ("",):
             status, got = clone(space, commit)
             what = f"/git/{space}, " + (f"asked for {commit}," if commit else "its branches,")
-            if status >= 500:
-                failed.setdefault(f"/git/… of {space}", {})[user] = status
+            whole = status == 200 and (b"PACK" if commit else head.encode()) in got
+            if status >= 500 or may and not whole and status == 200 and space in left:
+                failed.setdefault(f"/git/… of {space}", {})[user] = 500
             elif not may and status != 404:
                 v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a history is cloned",
                                           f"{what} was answered {status} to {user}, who may not read {space}"))
-            elif may and (status != 200 or (b"PACK" if commit else head.encode()) not in got):
+            elif may and not whole:
                 v.findings.append(Finding("O3", "none", "a member doesn't clone a history", f"{what} was answered {status} to {user}, who reads {space}: {got[:200]!r}"))
         if not head:
             v.skip("O3", "what a clone brings, as git gives no last commit of the space")

@@ -833,7 +833,7 @@ def test_an_assistant_that_misses_what_its_user_reads_is_found():
     assert not found and failed == {"MCP history": {"carol": 500}, "MCP history of a page… of dev": {"carol": 500}, "MCP history of a version… of dev": {"carol": 500}}
 
 
-def cloning(user, spoilt=None, there=None):
+def cloning(user, spoilt=None, there=None, left=()):
     there, v, failed = there or wiki(WITHOUT_BOB) | PRIVATE, oracles.Verdict(), {}
 
     def clone(space, commit):
@@ -841,7 +841,7 @@ def cloning(user, spoilt=None, there=None):
             return spoilt[space, bool(commit)]
         return (200, b"PACK" if commit else HEADS[space].encode()) if spaces.role_in(user, space, there) else (404, b"Not Found")
 
-    spaces.o3_clones(user, clone, HEADS, Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there), failed, v)
+    spaces.o3_clones(user, clone, HEADS, set(left), Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there), failed, v)
     return [f.lost for f in v.findings], failed
 
 
@@ -852,6 +852,11 @@ def test_a_history_is_cloned_by_its_readers_alone():
         assert cloning(user, {(HOME, True): (200, b"PACK")})[0] == [READS_IT + "a history is cloned"]
     for spoilt in ({("dev", False): (404, b"")}, {("dev", True): (404, b"")}, {("dev", False): (200, b"another")}, {("dev", True): (200, b"")}):
         assert cloning("carol", spoilt)[0] == ["a member doesn't clone a history"]
+    # One that breaks off in a history left broken has failed there, as its pages' histories do.
+    broken = {("dev", True): (200, b"0008NAK\n")}
+    assert cloning("carol", broken, left=["dev"]) == ([], {"/git/… of dev": {"carol": 500}})
+    assert cloning("carol", broken, left=["main"]) == (["a member doesn't clone a history"], {})
+    assert cloning("bob", broken, left=["dev"])[0] == ["a removed member reads again: a history is cloned"]
     assert cloning("carol", {("dev", True): (500, b"")}) == ([], {"/git/… of dev": {"carol": 500}})
 
 
