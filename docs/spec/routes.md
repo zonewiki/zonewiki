@@ -370,7 +370,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/<id>/toggle-check` | Tick or untick the Nth checkbox in a task's description, recording when as on a page; body `{ idx, key, on }` (`key`: the box's, from `/api/render-notes`, as on a page; `on`: ticked or not, as it is to be; without it, flipped); returns the task, or 409 with nothing written when no box has the key (without one: there is no box `idx`): the description changed since it was drawn. |
 | POST   | `/api/tasks/<id>/comments` | Add a comment (markdown, a line or several) to a task, open or done; body `{ text }`; returns the task (201). See Comments. |
 | PUT    | `/api/tasks/<id>/comments/<cid>` | Change a comment's text (its time stays), body `{ text }`; one without an id with `was: { at, text }`, as it was read, and as `<cid>` the id it is to have (Who may change a comment in `docs/spec/tasks.md`); returns the task. |
-| DELETE | `/api/tasks/<id>/comments/<cid>` | Delete a comment, one without an id with the body `{ was: { at, text } }`; returns the task. |
+| DELETE | `/api/tasks/<id>/comments/<cid>` | Delete a comment, one without an id with the body `{ was: { at, text } }`; returns the task, with the delete's `undo`. |
 | POST   | `/api/tasks/batch-delete` | Delete multiple tasks; body `{ ids: [id1, id2, …] }`; returns 204. Used only to undo an import and the tasks the page editor created. 403 from another user's editor, as `POST /api/tasks`. |
 | POST   | `/api/tasks/batch-complete` | Complete/uncomplete multiple tasks; body `{ ids: [...], completed: bool }`; returns JSON array of updated tasks; see below |
 | POST   | `/api/tasks/batch-tag` | Add/remove tags from multiple tasks; body `{ ids: [...], add: [...], remove: [...] }` |
@@ -419,7 +419,7 @@ a `rec_…` field not sent stays the task's own.
 - `skip: true` archives the occurrence as won't-do **and** spawns the next instance.
 - `completed: true` on a keep task does not archive it (see Keep tasks).
 - `takes_back` makes the write the undo of a closing: `{closed_at, at, event, by, times}`; 409, nothing written, where the task has another by now (The undo of a closing takes back that closing only in `docs/spec/tasks.md`).
-- `undo` takes back what another write changed: the `undo` of that write's answer, as it came; what was changed since stays, and the answer names it in `kept` (An undo takes back its own change only in `docs/spec/tasks.md`).
+- `undo` takes back what another write changed: the `undo` of that write's answer, as it came; what was changed since stays, and the answer names it in `kept` (An undo takes back its own change only in `docs/spec/tasks.md`). The undo of a comment's delete goes in a write of its own.
   The answers of `PUT`, `batch-update`, `batch-tag` and `batch-complete` have it on each task they changed.
 - `completed`, `wont_do`, `skip` and `keep` are `true` or `false`, anything else is refused (400, "completed must be true or false").
 - `completed`, `wont_do` and `skip` ask for one status: two in one request are refused (400), and so is a closed task's change to another closed status (400, "The task is already done: reopen it first"), nothing written; the status it has already is no error (Won't do and Skip in `docs/spec/tasks.md`).

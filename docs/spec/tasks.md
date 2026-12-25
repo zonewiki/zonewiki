@@ -1719,7 +1719,12 @@ The answer names in `kept` the fields it left, never what is in them.
 - An `undo` no write answers (empty, a field it doesn't know, a value left out) is refused (400), nothing written.
   Sent twice, it brings nothing back twice.
 
-The undo of a reopening closes the task again, that of a followed task unfollows it, and a checkbox in the notes and a deleted comment have undos of their own.
+The undo of a comment's delete puts back that comment alone, at its place (after the comment it followed, by its time where that is gone too), under the files' lock; what was added, changed or deleted since stays, whoever undoes (`takenBack` in `go/internal/tasks/taskby.go`, `CommentUndo`).
+The answer to the `DELETE` has it in `undo` as `comment`, and the undo sends that as any other, but in a write of its own: with a field beside it, a move among them, it is refused (400).
+The server believes it only as the comment this user deleted from this task, to the letter (its id, time, author, text and place, noted in memory as it goes: `rememberDeleted`), so nobody writes a comment under another's name by it, nor brings back one someone else took away; after a restart it is refused, with a notice.
+Where another comment has the id by then, or it came back and was changed, that one stays, and `kept` names `comment`.
+
+The undo of a reopening closes the task again, that of a followed task unfollows it, and a checkbox in the notes has an undo of its own.
 
 ### Undo leaves no trace
 
@@ -1777,7 +1782,7 @@ A longer comment that is there already (written into the file by hand) stays who
 
 A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before the wiki was named, or written by hand) is anyone's to edit or delete: on a wiki used before it was named that is every older comment, and none is rewritten to give it an author.
 A `by` written by hand that is no text (`null`, a list) is someone's all the same, never no one's (`commentBy` in `go/internal/taskmodel/task.go`): it shows as it is there, and only the space's owners delete the comment.
-The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, one still there keeps its time, and none of them is dropped but by its space's owners).
+The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise.
 
 A comment written into the task's file by hand may have no id, until the next write of the task's comments gives it one.
 A change of it says which one is meant by its time and text as it was read (`was`), with the id it is to have (`commentKey` in `js/taskcomments.js`, `TaskComment` in `go/internal/tasklogic/tasks.go`): the server looks for it among the comments without an id, under the lock, and who may change it is asked as of any other.
@@ -1807,7 +1812,8 @@ an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
 `POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`findForWriteLocked`).
-`PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and an import's), dropping entries without a text and renumbering duplicate ids.
+No write sets the whole list: `PUT /api/tasks/<id>` with `comments` is refused (400, also from a page loaded before that rule), and the undo of a delete puts back the one (An undo takes back its own change only).
+`CleanComments` validates an import's, dropping entries without a text and renumbering duplicate ids.
 
 ## News on your tasks
 
@@ -2228,7 +2234,7 @@ Both are held where a write sets a task's list (`applyList` in `go/internal/task
 A yes to one task is none to another, one to a list none to another list, and a member list or a task added since asks again.
 The API answers a move without its yes 409 `{"error": the question, "confirm": the yes}` (`PUT /api/tasks/<id>`, `batch-update`), and the same write with `confirm` moves it; an assistant is told the question in the refusal of its first try and passes `confirm` with the second (`update_task`, `rename_task_list`); the dialogs come back with the question and send the yes (Who sees…, Make shared…, Delete…).
 
-**A move between spaces is a write of its own**: one that changes the task's comments too is refused ("A move to another space is a change of its own: move the task first, then change its comments"), so the space's history holds the task as it was there before the move; a `batch-update` names each task once for the same reason.
+**A move between spaces is a write of its own**: beside the undo of a comment's delete it is refused, so the space's history holds the task as it was there before the move; a `batch-update` names each task once for the same reason.
 Other fields may change in the same write, and **the move is said first**: the commit reads "Move task to another space" ("… and complete task" where it closes it too; "Move tasks to another space" for a batch; `MovedMessage`), and the task's History "Moved to another space" (`moved`; "Made shared" for a private task's), neither naming a space, as both spaces read them.
 **An undo doesn't move a task between spaces** ("The task … was in another space: move it back instead, which asks first."), as an undo of a page's move doesn't.
 Between your personal space's lists and Inbox and your private spaces' lists it does: all of them are yours alone, and the undo asks of both as any write does (`MayUndoTask`).

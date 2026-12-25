@@ -16,9 +16,11 @@ const (
 	msgTaskBatchTwice    message = "batch-update names each task once: put a task's changes in one entry (a move to another space is a change of its own)"
 )
 
-// Changing a task's text and order (applyText, tasklogic.ApplyOrder).
+// A task's comments, which no write sets whole (applyText), and the undo of a
+// delete that Zonewiki doesn't remember (takenBack).
 const (
-	msgTaskCommentsNotList message = "comments must be a list"
+	msgTaskCommentsNotSet message = "comments are not set on a task: add, change or delete one by itself. To undo a delete, load the page again first"
+	msgTaskCommentNotBack message = "The comment can't be put back: only who deleted it can, and only for a while"
 )
 
 // Closing a closed task another way (closedOtherwise).

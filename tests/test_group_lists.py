@@ -1698,8 +1698,8 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
 
 def test_a_batch_names_each_task_once(client, wiki):
     """A move to another space is a write of its own for a whole request:
-    a batch-update that names a task twice (its move, and beside it the
-    removal of someone else's comment, checked against the space entered)
+    a batch-update that names a task twice (its move, and beside it a
+    change that would be checked against the space entered)
     is refused whole, and nothing moves."""
     sign_in(client, "alice")
     task = client.post("/api/tasks", json={"title": "Desk", "list": "team"}, headers=HOST).get_json()["id"]
@@ -1707,7 +1707,7 @@ def test_a_batch_names_each_task_once(client, wiki):
     sign_in(client, "carol")
     yes = client.put(f"/api/tasks/{task}", json={"list": REF}, headers=HOST).get_json()["confirm"]
     resp = client.post("/api/tasks/batch-update", json={"tasks": [
-        {"id": task, "list": REF, "confirm": yes}, {"id": task, "comments": []}]}, headers=HOST)
+        {"id": task, "list": REF, "confirm": yes}, {"id": task, "title": "Desk!"}]}, headers=HOST)
     assert resp.status_code == 400 and "names each task once" in resp.get_json()["error"]
     resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task, "title": "Desk"}, {"id": task, "title": "Desk!"}]}, headers=HOST)
     assert resp.status_code == 400

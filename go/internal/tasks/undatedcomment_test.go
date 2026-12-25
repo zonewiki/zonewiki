@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -10,8 +9,7 @@ import (
 )
 
 // A comment written into the task file by hand, without a time, stays over
-// the task's next comment and over its comments sent back, as an undo sends
-// them.
+// the task's next comment and over the undo of its own delete.
 func TestACommentByHandWithoutATimeStays(t *testing.T) {
 	t.Parallel()
 	cn := seriesContent(t)
@@ -38,10 +36,6 @@ func TestACommentByHandWithoutATimeStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept("a comment", 2)
-	sent, err := json.Marshal(seriesOpen(cn)[task.ID].Comments)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seriesWrite(t, cn, task.ID, `{"comments": `+string(sent)+`}`)
-	kept("its comments sent back", 2)
+	undeleteComment(t, cn, alice, task.ID, seriesOpen(cn)[task.ID].Comments[0].ID)
+	kept("its delete undone", 2)
 }

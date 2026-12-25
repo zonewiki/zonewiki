@@ -114,3 +114,24 @@ def test_an_undo_that_leaves_a_field_offers_no_second_one(page, wiki):
     page.keyboard.press("Control+z")
     page.wait_for_load_state("networkidle")
     assert fields(page, "Saw", "list", "start_date") == ["yard", "2099-05-05"]
+
+
+@pytest.mark.task_dialog
+def test_the_undo_of_a_deleted_comment_puts_back_that_one_alone(page, wiki):
+    task = made(page, "Shed", "")
+    url = f"/api/tasks/{task['id']}/comments"
+    for text in ("First", "Second"):
+        first = page.request.post(url, data={"text": text}).json()["comments"][0]
+    page.goto("/tasks?view=open&group=none")
+    texts = open_edit(page, "Shed").locator(".task-comment-text")
+    oldest = page.locator(".task-comment-list li").last
+    oldest.hover()
+    oldest.get_by_role("button", name="Delete comment").click()
+    expect(page.locator(".task-undo-toast")).to_contain_text("Comment deleted")
+    [second] = page.request.get("/api/tasks").json()[0]["comments"]
+    page.request.put(f"{url}/{second['id']}", data={"text": "Second, more"})
+    page.request.post(url, data={"text": "Since"})
+    undo(page)
+    expect(texts).to_have_text(["Since", "Second, more", "First"])
+    [comments] = fields(page, "Shed", "comments")
+    assert comments[0] == first and [c["text"] for c in comments] == ["First", "Second, more", "Since"]

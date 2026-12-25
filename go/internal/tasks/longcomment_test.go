@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +10,7 @@ import (
 
 // A comment longer than one may be written here, put in the task file by
 // hand, stays whole over the next writes of its task: a new comment, a
-// field, and the comments sent back whole, as an undo sends them.
+// field, and the undo of its own delete.
 func TestALongCommentInTheFileStaysWhole(t *testing.T) {
 	t.Parallel()
 	cn := seriesContent(t)
@@ -39,10 +38,6 @@ func TestALongCommentInTheFileStaysWhole(t *testing.T) {
 	kept("a comment")
 	seriesWrite(t, cn, task.ID, `{"title": "Order"}`)
 	kept("a new title")
-	sent, err := json.Marshal(seriesOpen(cn)[task.ID].Comments)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seriesWrite(t, cn, task.ID, `{"comments": `+string(sent)+`}`)
-	kept("its comments sent back")
+	undeleteComment(t, cn, alice, task.ID, seriesOpen(cn)[task.ID].Comments[0].ID)
+	kept("its delete undone")
 }

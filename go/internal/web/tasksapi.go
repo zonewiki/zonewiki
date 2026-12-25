@@ -633,11 +633,12 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 			return err
 		}
 	}
-	t, err := sv.wk.Tasks.DeleteComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), was)
+	undos := tasklogic.Undos{}
+	t, err := sv.wk.Tasks.DeleteComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), was, undos)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t).Written(undos))
 	return nil
 }
 

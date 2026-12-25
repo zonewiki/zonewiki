@@ -2478,7 +2478,7 @@ A comment is its author's: only they edit or delete it, and its space's owners m
 
 #### Nobody writes under another's name
 
-`go/internal/tasks/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/import`) get them from the browser, which could say anything.
+`go/internal/tasks/taskby.go`: the routes that take a history or comments (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/import`) get them from the browser, which could say anything.
 A `by` that is the sender's own stays;
 another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`rememberBy`, in memory, the newest 20 000),
 so the undo that sends them back is believed, and nothing else: a comment of alice's sent to another task, or with other words, is not hers.
@@ -2486,10 +2486,9 @@ so the undo that sends them back is believed, and nothing else: a comment of ali
 a task deleted for good lends its id to no other task that would carry its people's names, and a history entry Zonewiki hasn't had names no one but the sender, also not whom it was given to (`assigned`, `mentioned`: who had a task may be given it again, `hadAssignee`).
 Its assignee is one of its list's members, as for any write (else no one: the import says how many), and its `spawned_from` stays only when it comes back as Zonewiki had it.
 Any other name is dropped (`checkBy`: by no one), also an undo after a restart.
-A write that sends a task's comments whole changes only the sender's own: another user's comment must come back as Zonewiki has seen it, and only its space's owners drop one (`othersCommentsKept`; else 403 "Only its author changes a comment, and only they or its space's owners remove it").
+The undo of a comment's delete brings back only the comment its sender deleted from that task, to the letter (`takenBack`; An undo takes back its own change only in `docs/spec/tasks.md`).
 **A history sent for a task that is there** (an undo's) keeps only the entries Zonewiki has had for that task (in its file, or noted before it was replaced; `knownHistory`), and always its `created` entry:
 so nobody writes an event that wasn't, such as a `created` in their own name (who made a task may delete it) or an `assigned` (a task goes back to whom its history says had it), and nobody makes a task no one's by dropping who made it.
 Who made it is the task's `created_by`, which no history sent changes.
-**A comment a whole-list write brings with no name** (sent so, or its name dropped), that the task didn't have and Zonewiki never had by no one, is the sender's (`ownNewComments`): by no one it would be everyone's to change.
 An admin's import keeps the file's names (a wiki moved, a backup put back).
 `TestAuthors` in `tests/test_users.py`.

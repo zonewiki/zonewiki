@@ -439,15 +439,11 @@ commentList.addEventListener('click', async e => {
   const cid = commentKey(comment);
   if (!comment.id) givenIds.set(cid, newCommentId());
   if (btn.dataset.commentAction === 'delete') {
-    // The undo sends the comments as the answer has them, each with an id by
-    // now, and the deleted one with its own: without, it would be a new one.
-    const at = task.comments.indexOf(comment), deleted = { ...comment, id: commentId(cid) };
     app.dismissUndo();
     commentWrite(taskId, 'DELETE', '', cid).then(ok => {
       if (ok) app.showUndo('Comment deleted', () => {
-        const mine = app.opening(), before = [...ok.comments];
-        before.splice(at, 0, deleted);
-        return app.updateTask(taskId, { comments: before }).then(t => {
+        const mine = app.opening();
+        return app.undoWrite(ok).then(t => {
           if (t && mine && app.opening() === mine && st.commentsTaskId === taskId) renderComments(t);
           return t;
         });

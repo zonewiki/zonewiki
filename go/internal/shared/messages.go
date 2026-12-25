@@ -94,9 +94,3 @@ const (
 	msgListQuoted         message = "the list “%s”"
 	msgListTasksQuoted    message = "every task of “%s”"
 )
-
-// A task moved to another space and its comments changed in one write
-// (applyList, TaskMoveAsked): the move is a change of its own.
-const (
-	msgTaskMoveAlone message = "A move to another space is a change of its own: move the task first, then change its comments"
-)

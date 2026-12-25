@@ -8,7 +8,6 @@ package tasks
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -154,7 +153,7 @@ func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj
 	// In this order: the history logs a due date's change before a start
 	// date's, and the recurrence goes by both.
 	steps := []func() error{
-		func() error { return tk.applyText(user, t, data) },
+		func() error { return applyText(t, data) },
 		func() error { return tk.applyDate(user, t, data, "due_date", "due", &t.DueDate) },
 		func() error { return tasklogic.ApplyOrder(t, data) },
 		func() error { return tk.applyList(user, t, data, fresh) },
@@ -195,8 +194,12 @@ func (tk *Tasks) logDescribed(user access.Asker, t *access.Task, old string) {
 }
 
 // applyText: a write's title, description, tags (the whole list, or
-// add_tags and remove_tags on those t has) and comments.
-func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+// add_tags and remove_tags on those t has). Its comments are no field of a
+// write: each is added, changed, deleted and put back by itself.
+func applyText(t *access.Task, data jsonobj.Obj) error {
+	if data.Has("comments") {
+		return refusal.Refuse(msgTaskCommentsNotSet)
+	}
 	if data.Has("title") {
 		s, err := tasklogic.AsStr(data["title"], "title")
 		if err != nil {
@@ -227,23 +230,7 @@ func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) 
 			t.Tags = taskmodel.CleanTags(tags)
 		}
 	}
-	if err := retagged(t, data); err != nil {
-		return err
-	}
-	if data.Has("comments") { // the whole list, for undoing a comment's delete or edit
-		if _, ok := jsonobj.As[[]json.RawMessage](data["comments"]); !ok {
-			return refusal.Refuse(msgTaskCommentsNotList)
-		}
-		old := t.Comments
-		t.Comments = tasklogic.CleanComments(data["comments"])
-		tk.checkBy(user.Name, t)
-		tk.ownNewComments(user.Name, old, t)
-		if err := tk.othersCommentsKept(user, t, old, t.Comments); err != nil {
-			t.Comments = old
-			return err
-		}
-	}
-	return nil
+	return retagged(t, data)
 }
 
 // retagged: a write's add_tags put on t and its remove_tags taken off, as
@@ -751,7 +738,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		return nil, err
 	}
 	before, space, old := AssignedBefore{t.ID: t.Assignee}, t.Owner, t.Clone()
-	data, kept, err := tasklogic.TakenBack(t, data)
+	data, kept, err := tk.takenBack(user, t, data)
 	if err != nil {
 		return nil, err
 	}
@@ -1024,18 +1011,19 @@ func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *Comment, te
 	if err != nil {
 		return nil, err
 	}
-	return tk.changeComment(user, id, cid, was, &text)
+	return tk.changeComment(user, id, cid, was, &text, nil)
 }
 
 // DeleteComment takes the comment cid (or was, as in EditComment) off the
 // task id: its author's to do, or the space's owners' (MayChangeComment).
-func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, was *Comment) (*access.Task, error) {
-	return tk.changeComment(user, id, cid, was, nil)
+// undos (nil: nobody asks) is told of it, for the undo (takenBack).
+func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, was *Comment, undos tasklogic.Undos) (*access.Task, error) {
+	return tk.changeComment(user, id, cid, was, nil, undos)
 }
 
 // changeComment: EditComment with the new text, DeleteComment where it is
 // nil. It takes TaskFiles' lock, and tells no one.
-func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, text *string) (*access.Task, error) {
+func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, text *string, undos tasklogic.Undos) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, t, err := tk.findForWriteLocked(user, id)
@@ -1049,10 +1037,13 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 	if !tk.MayChangeComment(user, t, t.Comments[i], text == nil) {
 		return nil, errNotYourComment
 	}
-	tk.rememberBy(t) // the undo sends the comment, or its old text, back
+	tk.rememberBy(t) // an import may bring the comment, or its old text, back
 	msg := commitwords.TaskCommentDeleted.Say()
 	if text == nil {
-		t.Comments = slices.Delete(t.Comments, i, i+1)
+		var off tasklogic.DeletedComment
+		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
+		tk.rememberDeleted(user, id, off)
+		undos.NoteDeleted(id, off)
 	} else {
 		t.Comments[i].Text = *text
 		msg = commitwords.TaskCommentEdited.Say()
@@ -1239,7 +1230,7 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 		}
 		space[t] = t.Owner
 		before, old := AssignedBefore{id: t.Assignee}, t.Clone()
-		change, kept, err := tasklogic.TakenBack(t, change)
+		change, kept, err := tk.takenBack(user, t, change)
 		if err != nil {
 			return nil, id, err
 		}

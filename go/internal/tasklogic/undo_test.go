@@ -3,6 +3,7 @@ package tasklogic
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/jsonobj"
@@ -95,4 +96,62 @@ func TestTakenBack(t *testing.T) {
 		}
 	}
 	Undos(nil).Note(&task{}, &task{}, nil, nil) // nobody asks
+}
+
+// A comment comes back after the one it followed; that one gone, by its time.
+func TestADeletedCommentGoesBackToItsPlace(t *testing.T) {
+	t.Parallel()
+	c := func(id, at string) taskmodel.Comment { return taskmodel.Comment{ID: id, At: at, Text: id} }
+	const early, late = "2026-01-02T10:00", "2026-01-02T11:00"
+	for name, tc := range map[string]struct {
+		cs   []taskmodel.Comment // the second or first of these is deleted
+		at   int
+		now  []taskmodel.Comment
+		want string
+	}{
+		"the first, of an older time after it": {[]taskmodel.Comment{c("a", late), c("b", early)}, 0, []taskmodel.Comment{c("b", early)}, "a b"},
+		"after its neighbour":                  {[]taskmodel.Comment{c("a", early), c("b", early), c("c", early)}, 1, []taskmodel.Comment{c("a", early), c("c", early), c("d", late)}, "a b c d"},
+		"its neighbour gone":                   {[]taskmodel.Comment{c("a", early), c("b", early), c("c", late)}, 1, []taskmodel.Comment{c("c", late)}, "b c"},
+		"all gone":                             {[]taskmodel.Comment{c("a", early), c("b", "")}, 1, nil, "b"},
+		"one of two alike by id":               {[]taskmodel.Comment{c("a", early), c("b", early)}, 1, []taskmodel.Comment{c("b", late)}, "b"},
+	} {
+		_, off := TakeOff(slices.Clone(tc.cs), tc.at)
+		now := &taskmodel.Task{Comments: tc.now}
+		back := off.PutBack(now)
+		var ids []string
+		for _, c := range now.Comments {
+			ids = append(ids, c.ID)
+		}
+		if got := strings.Join(ids, " "); got != tc.want || back != (name != "one of two alike by id") {
+			t.Errorf("%s: %s, %v; want %s", name, got, back, tc.want)
+		}
+	}
+}
+
+// The undo of a comment's delete is a write of its own.
+func TestCommentUndo(t *testing.T) {
+	t.Parallel()
+	for data, want := range map[string]string{
+		`{"title": "A"}`: "none", `{"undo": null}`: "none", `{"undo": "x"}`: "none", `{"undo": {"add_tags": ["a"]}}`: "none",
+		`{"id": "t", "undo": {"comment": {"id": "c"}}}`:             "c",
+		`{"list": "a", "undo": {"comment": {"id": "c"}}}`:           "refused",
+		`{"undo": {"comment": {"id": "c"}, "add_tags": ["a"]}}`:     "refused",
+		`{"undo": {"comment": {"id": "c"}}, "history": []}`:         "refused",
+		`{"undo": {"comment": {"id": "c"}, "gone": [{"at": "x"}]}}`: "refused",
+	} {
+		o, _ := jsonobj.As[jsonobj.Obj](json.RawMessage(data))
+		c, err := CommentUndo(o)
+		got := "none"
+		if err != nil {
+			got = "refused"
+		} else if c != nil {
+			got = c.ID
+		}
+		if got != want {
+			t.Errorf("%s: %s, want %s", data, got, want)
+		}
+		if _, _, err := TakenBack(&taskmodel.Task{}, o); want != "none" && err == nil {
+			t.Errorf("%s: taken as an undo of fields", data)
+		}
+	}
 }

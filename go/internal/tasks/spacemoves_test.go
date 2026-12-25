@@ -83,26 +83,27 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	}
 }
 
-// A move between spaces is a write of its own: one that also changes the
-// task's comments is refused, so nothing the space it leaves holds of it
-// is changed by the write that takes it out.
+// A move between spaces is a write of its own: one that also puts a deleted
+// comment back is refused, so nothing the space it leaves holds of it is
+// changed by the write that takes it out.
 func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
+	alice := access.AsUser("alice")
 	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
-	if _, err := cn.AddComment(access.AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
+	made, err := cn.AddComment(alice, task.ID, "Soak them first", "Comment")
+	if err != nil {
 		t.Fatal(err)
 	}
 	yes := sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")
-	data := jsonobj.Obj{}
+	data := deletedComment(t, cn, alice, task.ID, made.Comments[0].ID)
 	data.Set("list", "board")
 	data.Set("confirm", yes)
-	data.Set("comments", []any{})
-	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !storetest.RefusedWith(err, refusal.RefusedInvalid) {
-		t.Errorf("moved and its comments changed in one write: %v", err)
+	if _, err := cn.UpdateTask(alice, task.ID, data, ""); !storetest.RefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("moved and a comment put back in one write: %v", err)
 	}
-	if got := openByID(cn, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {
+	if got := openByID(cn, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 0 {
 		t.Errorf("after the refusal: %+v", got)
 	}
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,16 +89,18 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 	}
 }
 
-// A deleted comment without an id comes back by the undo (the comments sent
-// whole, it under the id its delete gave) as no one's or its author's, not
-// as who deleted it.
+// A deleted comment without an id comes back by the undo its delete answered,
+// under the id that gave it, as no one's or its author's, not as who deleted
+// it.
 func TestAnUndoneDeleteOfACommentWithoutAnIDKeepsItsAuthor(t *testing.T) {
 	nw := newTaskNewsWiki(t)
 	commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
-	if code, answer := commentNoIDAsk(nw, "alice", http.MethodDelete, `{"was": {"at": "", "text": "By hand"}}`); code != 200 {
-		t.Fatal(code, answer)
+	code, answer := commentNoIDAsk(nw, "alice", http.MethodDelete, `{"was": {"at": "", "text": "By hand"}}`)
+	var deleted struct{ Undo json.RawMessage }
+	if err := json.Unmarshal([]byte(answer), &deleted); err != nil || code != 200 || deleted.Undo == nil {
+		t.Fatal(code, answer, err)
 	}
-	nw.ask("alice", "PUT", "/api/tasks/"+commentNoIDTask, `{"comments": [{"id": "c1", "at": "", "text": "By hand"}]}`)
+	nw.ask("alice", "PUT", "/api/tasks/"+commentNoIDTask, `{"undo": `+string(deleted.Undo)+`}`)
 	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 1 || cs[0].By != "" || cs[0].ID != "c1" {
 		t.Errorf("%+v", cs)
 	}
@@ -123,8 +126,7 @@ func TestACommentWithoutAnIDIsNotToldToWhoCantSeeTheTask(t *testing.T) {
 }
 
 // The id a request chooses reaches no other comment past its author's rule:
-// bob's own id is bob's comment, whatever was says, and the undo's list puts
-// no words under bob's name by way of an id given so.
+// bob's own id is bob's comment, whatever was says.
 func TestTheIDGivenTakesNoOnesComment(t *testing.T) {
 	nw := newTaskNewsWiki(t)
 	const mine, bobs = `{"at": "", "text": "By hand"}`, `{"id": "c1", "at": "", "text": "Bob's", "by": "bob"}`
@@ -133,13 +135,5 @@ func TestTheIDGivenTakesNoOnesComment(t *testing.T) {
 		if code, answer := commentNoIDAsk(nw, "carol", method, `{"text": "Changed", "was": `+mine+`}`); code != 403 {
 			t.Errorf("%s: %d %s", method, code, answer)
 		}
-	}
-	commentNoIDFile(t, nw, mine)
-	if code, answer := commentNoIDAsk(nw, "carol", "PUT", `{"text": "Changed", "was": `+mine+`}`); code != 200 {
-		t.Fatal(code, answer)
-	}
-	nw.ask("carol", "PUT", "/api/tasks/"+commentNoIDTask, `{"comments": [{"id": "c1", "at": "", "text": "Changed", "by": "bob"}]}`)
-	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 1 || cs[0].By == "bob" {
-		t.Errorf("%+v", cs)
 	}
 }

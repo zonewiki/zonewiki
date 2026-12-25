@@ -46,7 +46,7 @@ type Tasks struct {
 	WriteIndexFiles bool
 	// seenBy: the comments and history entries Zonewiki took out of the
 	// tasks' files or was about to replace, as it had them, so the undo that
-	// sends them back is believed. In memory, the oldest forgotten past
+	// sends them back is believed; and who deleted which comment (deletedKey). In memory, the oldest forgotten past
 	// seenByMax: an undo after a restart, or a very late one, loses the names
 	// of others.
 	seenBy struct {

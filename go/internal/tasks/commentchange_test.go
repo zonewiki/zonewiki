@@ -38,7 +38,7 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 		return err
 	}
 	del := func(who access.Asker, cid string) error {
-		_, err := cn.DeleteComment(who, sameIDWritten, cid, nil)
+		_, err := cn.DeleteComment(who, sameIDWritten, cid, nil, nil)
 		return err
 	}
 	before := commentsHeld(t, cn, sameIDWritten)
@@ -68,7 +68,7 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 	if want := []string{"Edit task comment", "Delete task comment", "Edit task comment"}; !reflect.DeepEqual(*commits, want) || told != 0 {
 		t.Errorf("commits %q, %d told", *commits, told)
 	}
-	// What each took away is known as Zonewiki's, so an undo may send it back.
+	// What each took away is known as Zonewiki's, so an import may bring it back.
 	for _, c := range []Comment{{ID: "c2", By: "bob", Text: "His"}, {ID: "c2", By: "bob", Text: "Changed"}, {ID: "c1", By: "alice", Text: "Hers"}} {
 		if !cn.seenBy.set[commentKey(sameIDWritten, c)] {
 			t.Errorf("%s of %s is forgotten", c.Text, c.By)

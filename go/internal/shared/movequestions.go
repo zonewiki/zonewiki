@@ -95,10 +95,8 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 }
 
 // TaskMoveAsked: the task t going to the list to (of its write data), as
-// far as that takes it to another space: nil within one; else refused
-// where the same write changes its comments (a move is a write of its
-// own, so the space's history holds the task as it was there, unchanged
-// by the write that takes it out), and asked first (AskError) until data's
+// far as that takes it to another space: nil within one; else asked first
+// (AskError) until data's
 // confirm is the yes to the question of that move (confirmedMove, to the
 // list's address), which names given, whom the write gives it to, where
 // they only read there (spaceMoveQuestion). Refused first, before any
@@ -111,9 +109,6 @@ func (sh *Shared) TaskMoveAsked(user access.Asker, t *access.Task, data jsonobj.
 	ask, err := sh.spaceMoveQuestion(user, tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return err
-	}
-	if data.Has("comments") {
-		return refusal.Refuse(msgTaskMoveAlone)
 	}
 	confirm := ""
 	if data.Has("confirm") && !data.Null("confirm") {

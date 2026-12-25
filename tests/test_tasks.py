@@ -1969,18 +1969,15 @@ class TestComments:
         client.put(f"/api/tasks/{tid}", json={"title": "Renamed", "history": []})
         assert client.get("/api/tasks").get_json()[0]["comments"][0]["text"] == "status"
 
-    def test_put_replaces_the_list_for_undo(self, client):
+    def test_the_undo_of_a_delete_puts_it_back(self, client):
         tid = create_task(client).get_json()["id"]
         before = client.post(self._url(tid), json={"text": "keep me"}).get_json()["comments"]
-        client.delete(self._url(tid, before[0]["id"]))
-        restored = client.put(f"/api/tasks/{tid}", json={"comments": before}).get_json()
-        assert restored["comments"] == before
-        # Validated: junk entries go, one without a time (by hand) stays, duplicate ids get new ones.
-        dup = client.put(f"/api/tasks/{tid}", json={"comments": [
-            before[0], before[0], {"text": "no time"}, "junk", {"at": "2026-01-01T10:00", "text": " "}]}).get_json()
-        assert [c["text"] for c in dup["comments"]] == ["keep me", "keep me", "no time"]
-        assert len({c["id"] for c in dup["comments"]}) == 3
-        assert client.put(f"/api/tasks/{tid}", json={"comments": "x"}).status_code == 400
+        undo = client.delete(self._url(tid, before[0]["id"])).get_json()["undo"]
+        restored = client.put(f"/api/tasks/{tid}", json={"undo": undo}).get_json()
+        assert restored["comments"] == before and "undo" not in restored
+        # The list is never written whole.
+        assert client.put(f"/api/tasks/{tid}", json={"comments": []}).status_code == 400
+        assert client.get("/api/tasks").get_json()[0]["comments"] == before
 
     def test_comments_stay_on_their_occurrence(self, client):
         """A series' next occurrence has no comments of its own yet: those of

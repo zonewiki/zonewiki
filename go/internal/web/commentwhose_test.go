@@ -38,7 +38,7 @@ func commentWhoseKept(t *testing.T, nw taskNewsWiki, path, who string, asks [][3
 
 // A by written by hand that is no text names someone all the same: the
 // comment is not no one's, so nobody but its space's owners changes it, by
-// its id, by its time and text, or by the list sent whole.
+// its id, by its time and text, or by an undo made up.
 func TestACommentByNoReadableNameIsNotAnyones(t *testing.T) {
 	const was = `"was": {"at": "2026-01-02T10:00", "text": "Theirs"}`
 	for _, by := range []string{`5`, `true`, `["bob"]`, `[]`, `{"name": "bob"}`, `null`} {
@@ -49,8 +49,7 @@ func TestACommentByNoReadableNameIsNotAnyones(t *testing.T) {
 				commentWhoseKept(t, nw, path, "alice", [][3]string{
 					{http.MethodPut, "/comments/c1", `{"text": "Changed", ` + was + `}`},
 					{http.MethodDelete, "/comments/c1", `{` + was + `}`},
-					{http.MethodPut, "", `{"comments": []}`},
-					{http.MethodPut, "", `{"comments": [{"id": "c1", "at": "2026-01-02T10:00", "text": "Changed"}]}`},
+					{http.MethodPut, "", `{"undo": {"comment": {"id": "c1", "at": "2026-01-02T10:00", "text": "Changed", "after": ""}}}`},
 				})
 			}
 		})
@@ -104,26 +103,8 @@ func TestAReaderChangesNoCommentWithoutAnID(t *testing.T) {
 	commentWhoseKept(t, nw, path, "bob", [][3]string{
 		{http.MethodPut, "/comments/c1", `{"text": "Changed", ` + was + `}`},
 		{http.MethodDelete, "/comments/c1", `{` + was + `}`},
-		{http.MethodPut, "", `{"comments": []}`},
 	})
 	if code := commentWhoseAsk(nw, "alice", http.MethodPut, "/comments/c1", `{"text": "Changed", `+was+`}`); code != 200 {
 		t.Error("its owner:", code)
-	}
-}
-
-// The list sent whole says no other time of bob's comment than its own, cut
-// to the minute as every write cuts it; with its own, it is taken.
-func TestAWholeListKeepsTheTimeOfAnothersComment(t *testing.T) {
-	nw := newTaskNewsWiki(t)
-	path := commentNoIDFile(t, nw, `{"id": "c1", "at": "2026-01-02T10:00:30", "by": "bob", "text": "Bob's"}`)
-	list := func(at string) string {
-		return `{"comments": [{"id": "c1", "at": "` + at + `", "by": "bob", "text": "Bob's"}]}`
-	}
-	commentWhoseKept(t, nw, path, "carol", [][3]string{
-		{http.MethodPut, "", list("2020-01-01T10:00")},
-		{http.MethodPut, "", list("")},
-	})
-	if code := commentWhoseAsk(nw, "carol", http.MethodPut, "", list("2026-01-02T10:00:30")); code != 200 {
-		t.Error("its own time:", code)
 	}
 }

@@ -31,6 +31,18 @@ type Undo struct {
 	// replaced.
 	Gone json.RawMessage `json:"gone,omitempty"`
 	Back json.RawMessage `json:"back,omitempty"`
+	// Comment: the one a delete took off, alone in its undo (CommentUndo).
+	Comment *DeletedComment `json:"comment,omitempty"`
+}
+
+// DeletedComment: a comment a delete took off its task, and the id of the one
+// before it there ("" for the first).
+type DeletedComment struct {
+	ID    string `json:"id"`
+	At    string `json:"at"`
+	By    string `json:"by,omitempty"`
+	Text  string `json:"text"`
+	After string `json:"after"`
 }
 
 // UndoField: a field's value before a write (Back) and after it (Left).
@@ -56,6 +68,67 @@ func (u Undos) Note(before, now *taskmodel.Task, data jsonobj.Obj, kept []string
 	if u != nil {
 		u[now.ID] = Undone{undoOf(before, now, data), kept}
 	}
+}
+
+// NoteDeleted: a delete took c off the task id.
+func (u Undos) NoteDeleted(id string, c DeletedComment) {
+	if u != nil {
+		u[id] = Undone{Undo: &Undo{Comment: &c}}
+	}
+}
+
+// TakeOff takes the comment i of cs off: those left, and it as its undo has it.
+func TakeOff(cs []taskmodel.Comment, i int) ([]taskmodel.Comment, DeletedComment) {
+	c := cs[i]
+	off := DeletedComment{ID: c.ID, At: c.At, By: c.By, Text: c.Text}
+	if i > 0 {
+		off.After = cs[i-1].ID
+	}
+	return slices.Delete(cs, i, i+1), off
+}
+
+// CommentUndo: the comment the write data puts back, nil where it is no undo
+// of a comment's delete. That is a write of its own: with anything beside it
+// (a move to another space) it is refused. Whether a delete took the comment
+// off is the caller's to ask.
+func CommentUndo(data jsonobj.Obj) (*DeletedComment, error) {
+	u, ok := jsonobj.As[Undo](data["undo"])
+	if !ok || u.Comment == nil {
+		return nil, nil // none, or TakenBack's to refuse
+	}
+	c := u.Comment
+	u.Comment = nil
+	for k := range data {
+		if k != "undo" && k != "id" { // id: a batch's
+			return nil, refusal.Refuse(msgTaskUndoNotObject)
+		}
+	}
+	if !reflect.DeepEqual(u, Undo{}) {
+		return nil, refusal.Refuse(msgTaskUndoNotObject)
+	}
+	return c, nil
+}
+
+// PutBack puts c back among t's comments, which else stay as they are: after
+// the one it followed, or by its time where that is gone. False where another
+// comment has its id by now; there already as it was, it stays as it is.
+func (c DeletedComment) PutBack(t *taskmodel.Task) bool {
+	cs := CleanCommentList(t.Comments)
+	index := func(id string) int { return slices.IndexFunc(cs, func(o taskmodel.Comment) bool { return o.ID == id }) }
+	back := taskmodel.Comment{ID: c.ID, At: c.At, By: c.By, Text: c.Text}
+	if i := index(c.ID); i >= 0 {
+		return cs[i] == back
+	}
+	at := 0
+	if c.After != "" {
+		if at = index(c.After) + 1; at == 0 {
+			for at = len(cs); at > 0 && cs[at-1].At > c.At; {
+				at--
+			}
+		}
+	}
+	t.Comments = slices.Insert(cs, at, back)
+	return true
 }
 
 // undoKeys: the fields an undo puts back, but the tags, by their keys in the
@@ -155,8 +228,12 @@ func historyJSON(entries []taskmodel.HistoryEntry) json.RawMessage {
 
 // answered: u is as a write's answer has it (undoOf): something changed, each
 // field one Undo knows with both its values, the history's entries lists. A
-// value left out is not one that was none: that is null.
+// value left out is not one that was none: that is null. A comment is not
+// this write's to put back (CommentUndo).
 func (u Undo) answered() bool {
+	if u.Comment != nil {
+		return false
+	}
 	for k, f := range u.Fields {
 		if !slices.Contains(undoKeys, k) || f.Back == nil || f.Left == nil {
 			return false

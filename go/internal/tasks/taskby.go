@@ -1,7 +1,7 @@
 // Who a comment or a history entry is by, in what a client sends
-// (docs/spec/users.md, Who made a change): the lists come back whole for an
-// undo (a comment's delete undone) or an import, and a client could write
-// any name into them. So a name other than the
+// (docs/spec/users.md, Who made a change): a history comes back whole for an
+// undo, a deleted comment for its own (takenBack), and both with an import,
+// and a client could write any name into them. So a name other than the
 // sender's own stays only on what Zonewiki itself has seen under that name: that
 // comment, with that text, on that task; that entry of that task's history;
 // and on a task that comes back (imported) only when it comes back
@@ -12,7 +12,7 @@ package tasks
 import (
 	"slices"
 	"zonewiki/internal/access"
-	"zonewiki/internal/mdtext"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -58,45 +58,42 @@ func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, 
 // errNotYourComment: what a change to someone else's comment answers (403).
 var errNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
-// othersCommentsKept: a write that sends the comments of the task t
-// whole (the undo of a comment's delete or edit) changes only the sender's
-// own: every comment of someone else's was there with that text (in old, and
-// at that time, or taken out of that task before: rememberBy), and none of theirs is
-// dropped, but by its space's owners (MayChangeComment).
-func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now []Comment) error {
-	id := t.ID
-	was := map[string]Comment{}
-	for _, c := range old {
-		was[c.ID] = c
-	}
-	sent := map[string]Comment{}
-	for _, c := range now {
-		sent[c.ID] = c
-		if _, there := was[c.ID]; there || c.By == "" || c.By == user.Name {
-			continue
-		}
-		tk.seenBy.Lock()
-		known := tk.seenBy.set[commentKey(id, c)]
-		tk.seenBy.Unlock()
-		if !known {
-			return errNotYourComment
-		}
-	}
-	for _, c := range old {
-		if c.By == "" || c.By == user.Name {
-			continue
-		}
-		if n, there := sent[c.ID]; !there && !tk.MayChangeComment(user, t, c, true) || there && !sentAsItWas(n, c) {
-			return errNotYourComment
-		}
-	}
-	return nil
+// deletedKey: user took the comment c, whole and in its place, off the task id.
+func deletedKey(user access.Asker, id string, c tasklogic.DeletedComment) string {
+	return "d\x00" + id + "\x00" + user.Name + "\x00" + c.ID + "\x00" + c.At + "\x00" + c.By + "\x00" + c.After + "\x00" + c.Text
 }
 
-// sentAsItWas: n, a comment of a list sent whole, is c, the file's: by the
-// same, with the same text and time (to the minute, as a write keeps it).
-func sentAsItWas(n, c Comment) bool {
-	return n.By == c.By && n.Text == c.Text && n.At == mdtext.RunePrefix(c.At, 16)
+// rememberDeleted: user is about to take the comment c off the task id, which
+// they may put back (takenBack).
+func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.DeletedComment) {
+	tk.seenBy.Lock()
+	defer tk.seenBy.Unlock()
+	tk.rememberLocked(deletedKey(user, id, c))
+}
+
+// takenBack: tasklogic.TakenBack for a write of user's on the task t, and the
+// undo of a comment's delete, which puts that one back on t and writes nothing
+// else. The comment comes from the browser, so it is believed only as the one
+// user took off this task, to the letter (rememberDeleted): nobody writes under
+// another's name by it, nor brings back what someone else took away.
+func (tk *Tasks) takenBack(user access.Asker, t *access.Task, data jsonobj.Obj) (write jsonobj.Obj, kept []string, err error) {
+	c, err := tasklogic.CommentUndo(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if c == nil {
+		return tasklogic.TakenBack(t, data)
+	}
+	tk.seenBy.Lock()
+	known := tk.seenBy.set[deletedKey(user, t.ID, *c)]
+	tk.seenBy.Unlock()
+	if !known {
+		return nil, nil, refusal.Refuse(msgTaskCommentNotBack)
+	}
+	if !c.PutBack(t) {
+		kept = []string{"comment"}
+	}
+	return jsonobj.Obj{}, kept, nil
 }
 
 func historyKey(taskID string, e HistoryEntry) string {
@@ -108,24 +105,31 @@ func historyKey(taskID string, e HistoryEntry) string {
 func (tk *Tasks) rememberBy(tasks ...*access.Task) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
+	// Entries by no one too: an undo may send them back (knownHistory), and
+	// nothing else may.
+	var keys []string
+	for _, t := range tasks {
+		keys = append(keys, taskKey(t))
+		for _, c := range t.Comments {
+			keys = append(keys, commentKey(t.ID, c))
+		}
+		for _, e := range t.History {
+			keys = append(keys, historyKey(t.ID, e))
+		}
+	}
+	tk.rememberLocked(keys...)
+}
+
+// rememberLocked notes keys (seenBy locked), and forgets the oldest past
+// seenByMax.
+func (tk *Tasks) rememberLocked(keys ...string) {
 	if tk.seenBy.set == nil {
 		tk.seenBy.set = map[string]bool{}
 	}
-	add := func(key string) {
+	for _, key := range keys {
 		if !tk.seenBy.set[key] {
 			tk.seenBy.set[key] = true
 			tk.seenBy.order = append(tk.seenBy.order, key)
-		}
-	}
-	// Those by no one too: an undo may send them back (knownHistory,
-	// ownNewComments), and nothing else may.
-	for _, t := range tasks {
-		add(taskKey(t))
-		for _, c := range t.Comments {
-			add(commentKey(t.ID, c))
-		}
-		for _, e := range t.History {
-			add(historyKey(t.ID, e))
 		}
 	}
 	if over := len(tk.seenBy.order) - seenByMax; over > 0 {
@@ -169,24 +173,6 @@ func (tk *Tasks) knownHistory(user string, t *access.Task, sent []HistoryEntry) 
 		}
 	}
 	return tasklogic.CapHistory(out)
-}
-
-// ownNewComments: a comment a whole-list write brings that the
-// task didn't have (by its id: old) and Zonewiki never had by no one, but
-// with no name (sent so, or a name checkBy dropped), is the sender's: by
-// no one it would be everyone's to change (MayChangeComment).
-func (tk *Tasks) ownNewComments(user string, old []Comment, t *access.Task) {
-	had := map[string]bool{}
-	for _, c := range old {
-		had[c.ID] = true
-	}
-	tk.seenBy.Lock()
-	defer tk.seenBy.Unlock()
-	for i, c := range t.Comments {
-		if c.By == "" && !had[c.ID] && !tk.seenBy.set[commentKey(t.ID, c)] {
-			t.Comments[i].By = user
-		}
-	}
 }
 
 // checkBy: the names in a task's comments and history as

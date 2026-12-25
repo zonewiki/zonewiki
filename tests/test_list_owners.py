@@ -539,17 +539,6 @@ def test_a_member_moves_or_shares_no_general_into_a_space(client, garden):
     assert all(l["name"] != "general" for l in space_registry(garden["wiki"])["lists"])
 
 
-def test_a_move_to_another_space_changes_no_comment_in_the_same_write(client, garden):
-    """dave's move of carol's task to shed together with its comments taken
-    off is refused, the task as it was; the move alone goes through."""
-    shed(client)
-    t = garden["task"]
-    together = put_yes(client, t, {"list": "shed/box", "comments": []})
-    assert together.status_code in (400, 403), together.get_data(as_text=True)[:300]
-    assert "Soak them first" in space_tasks(garden["wiki"])
-    assert put_yes(client, t, {"list": "shed/box"}).status_code == 200
-
-
 def test_a_batch_whose_target_fails_loses_no_task(client, garden):
     """A batch moving carol's task and one of dave's to shed, where the
     file shed's list is kept in can't be written: both stay in garden."""

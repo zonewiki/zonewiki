@@ -974,10 +974,6 @@ def test_a_comment_is_its_authors(alice, new_page):
     assert bob.request.put(f"{url}/{mine}", data={"text": "changed"}).status == 403
     assert bob.request.delete(f"{url}/{mine}").status == 403
     assert alice.request.put(f"{url}/{cid}", data={"text": "changed"}).status == 403
-    # Nor by sending the comments whole, as an undo does.
-    whole = [{**c, "text": "changed"} if c["id"] == mine else c for c in task(bob, "Talk")["comments"]]
-    assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": whole}).status == 403
-    assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": [c for c in whole if c["id"] != mine]}).status == 403
     assert [c["text"] for c in task(alice, "Talk")["comments"]] == ["bob's word", "alice's word"]
     # In the dialog: bob's comment has no ✎ for alice, but × (she owns the main space); her own has both.
     alice.goto("/tasks?list=team")
@@ -988,9 +984,8 @@ def test_a_comment_is_its_authors(alice, new_page):
     expect(modal.locator(f"[data-comment='{mine}'] [data-comment-action=edit]")).to_have_count(1)
     # bob's own: he edits and deletes it, and the delete's undo puts it back.
     assert bob.request.put(f"{url}/{cid}", data={"text": "bob's second word"}).ok
-    kept = task(bob, "Talk")["comments"]
-    assert bob.request.delete(f"{url}/{cid}").ok
-    assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": kept}).ok
+    undo = bob.request.delete(f"{url}/{cid}").json()["undo"]
+    assert bob.request.put(f"/api/tasks/{t['id']}", data={"undo": undo}).ok
     assert [c["text"] for c in task(alice, "Talk")["comments"]] == ["bob's second word", "alice's word"]
 
 

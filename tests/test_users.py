@@ -701,19 +701,14 @@ class TestAuthors:
         assert [e.get("by") for e in back["history"]][:2] == ["alice", "alice"]
 
     def test_nobody_writes_under_anothers_name(self, client, users):
-        # The lists a client sends whole (an undo, an import) may
-        # say anything: a name other than the sender's stays only on what
+        # A history sent whole and an import may say anything: a name other than the sender's stays only on what
         # Zonewiki has seen under it (docs/spec/users.md, Who made a change).
         login(client, "bob", "bob-pw")
         forged_c = {"id": "c-forged", "at": "2026-01-02T10:00", "by": "alice", "text": "I approve"}
         forged_h = {"at": "2026-01-02T10:00", "event": "done", "by": "alice"}
-        own_c = {"id": "c-own", "at": "2026-01-02T10:00", "by": "bob", "text": "Mine"}
         task = client.post("/api/tasks", json={"title": "Budget"}, headers=HOST).get_json()
-        put = client.put(f"/api/tasks/{task['id']}", json={"comments": [forged_c, own_c], "history": [forged_h]},
-                         headers=HOST).get_json()
-        # The name goes: a new comment is the sender's (by no one it would be
-        # everyone's to change), an entry Zonewiki never had is no entry.
-        assert [(c["text"], c.get("by")) for c in put["comments"]] == [("I approve", "bob"), ("Mine", "bob")]
+        put = client.put(f"/api/tasks/{task['id']}", json={"history": [forged_h]}, headers=HOST).get_json()
+        # An entry Zonewiki never had is no entry.
         assert [(e["event"], e.get("by")) for e in put["history"]] == [("created", "bob")]
         [batch] = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task["id"], "history": [forged_h]}]},
                              headers=HOST).get_json()
@@ -747,19 +742,6 @@ class TestAuthors:
                           headers=HOST).get_json()
         assert back["history"] == before["history"]
 
-    def test_a_comment_sent_without_a_name_is_the_senders(self, client, users):
-        """A whole-list write's new comment by no one would be everyone's to
-        change: it is its sender's."""
-        login(client, "bob", "bob-pw")
-        task = self.shared_task(client, title="Budget")
-        new = {"id": "c-new", "at": "2026-01-02T10:00", "text": "Nobody's"}
-        put = client.put(f"/api/tasks/{task['id']}", json={"comments": [new]}, headers=HOST).get_json()
-        assert put["comments"][0]["by"] == "bob"
-        client.post("/logout", headers=HOST)
-        login(client, "alice", "alice-pw")
-        assert client.put(f"/api/tasks/{task['id']}/comments/c-new", json={"text": "Mine now"},
-                          headers=HOST).status_code == 403
-
     def test_an_undo_keeps_the_names_zone_has_seen(self, client, users, monkeypatch):
         monkeypatch.setattr(settings, "USERS", {**USERS, "carol": ("carol-pw", "")})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}})   # an owner of the main space (admins:owns) deletes anyone's comment
@@ -769,9 +751,9 @@ class TestAuthors:
         [comment] = task["comments"]
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
-        # A comment's delete, undone with the whole list.
-        client.delete(f"/api/tasks/{task['id']}/comments/{comment['id']}", headers=HOST)
-        back = client.put(f"/api/tasks/{task['id']}", json={"comments": task["comments"]}, headers=HOST).get_json()
+        # A comment's delete, undone.
+        undo = client.delete(f"/api/tasks/{task['id']}/comments/{comment['id']}", headers=HOST).get_json()["undo"]
+        back = client.put(f"/api/tasks/{task['id']}", json={"undo": undo}, headers=HOST).get_json()
         assert [(c["text"], c["by"]) for c in back["comments"]] == [("Left a message", "alice")]
         # The task's delete, undone by an import of it as it was, by one who is
         # no admin (whose import keeps any name).
@@ -781,15 +763,11 @@ class TestAuthors:
         [restored] = bring_in(client, back)
         assert restored["comments"][0]["by"] == "alice"
         assert [e["by"] for e in restored["history"]] == [e["by"] for e in back["history"]] == ["alice"]
-        # Seen as alice's is that comment, not another under its name.
-        other = {**comment, "id": "c-other"}
-        put = client.put(f"/api/tasks/{task['id']}", json={"comments": [restored["comments"][0], other]}, headers=HOST)
-        assert put.get_json()["comments"][1]["by"] == "carol"    # its sender's
 
     def test_a_comment_seen_as_someones_stays_on_its_task(self, client, users):
         """Zonewiki has seen alice's comment as hers: that comment, with its text,
-        on its task. Sent to another task, or with other words, by an import
-        or a whole-list write, it is not hers; nor is a task that
+        on its task. Brought to another task by an import, or with other
+        words, it is not hers; nor is a task that
         comes back under a deleted task's id with other words."""
         login(client, "alice", "alice-pw")
         x = self.shared_task(client, title="Pick a caterer")
@@ -802,13 +780,9 @@ class TestAuthors:
         login(client, "bob", "bob-pw")
         assert client.put(f"/api/tasks/{x['id']}", json={}, headers=HOST).status_code == 200   # Zonewiki reads X again
         forged = {**said, "text": "I approve the budget"}
-        snap = {"title": "Budget", "list": "team", "comments": [forged]}
+        snap = {"title": "Budget", "list": "team", "comments": [forged, said]}   # the second word for word
         [budget] = bring_in(client, snap)
-        assert "by" not in budget["comments"][0]
-        # Word for word, but on another task: the sender's.
-        y = self.shared_task(client, title="Sign the lease")
-        put = client.put(f"/api/tasks/{y['id']}", json={"comments": [said]}, headers=HOST).get_json()
-        assert put["comments"][0]["by"] == "bob"
+        assert all("by" not in c for c in budget["comments"]), budget
         # The deleted task's id with other words: neither its comment nor its
         # history is alice's.
         other = {**gone, "title": "Fire Sam"}
