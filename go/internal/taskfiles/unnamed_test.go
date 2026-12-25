@@ -40,6 +40,11 @@ func TestAWriteKeepsEveryUnnamedTask(t *testing.T) {
 		{name: "filed into an archive not read", ids: []string{"ga"}, change: edit("ga"), hand: hands(
 			gardenHand("beds", "closed-2026-03.json", doubledTask("ga", "beds", "2026-03-01T08:00:00"), unnamedClosed("Filed", "2026-02-01T08:00:00")),
 			gardenHand("beds", "closed-2026-02.json", unnamedClosed("There", "2026-02-02T08:00:00")))},
+		{name: "a month ended, others elsewhere", ids: []string{"o1"}, now: july, change: edit("o1"), hand: hands(both, func(t *testing.T, f *fixture) {
+			x := unnamedTask("Mine", "2026-05-01T10:00:00")
+			x.Owner, x.List = mine, ""
+			f.putTasks(t, openIn(f.dirOf(mine, "")), []*Task{x})
+		})},
 		{name: "the open one closed", ids: []string{"g1", "gc"}, hand: both, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 			x := titled(a, "Open")
 			x.ClosedAt = "2026-06-01T10:00:00"

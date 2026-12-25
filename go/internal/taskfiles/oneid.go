@@ -69,7 +69,7 @@ type arrival struct {
 	twice, instead bool
 }
 
-// cameIn: the arrivals of files.
+// cameIn: the arrivals of files; none without an id, which no other has.
 func (s *Store) cameIn(files []planned) ([]arrival, error) {
 	var came []arrival
 	for _, f := range files {
@@ -88,7 +88,7 @@ func (s *Store) cameIn(files []planned) ([]arrival, error) {
 			held[t.ID]++
 		}
 		for _, t := range f.tasks {
-			if held[t.ID]--; held[t.ID] < 0 {
+			if held[t.ID]--; held[t.ID] < 0 && t.ID != "" {
 				came = append(came, arrival{id: t.ID, owner: f.owner})
 			}
 		}
