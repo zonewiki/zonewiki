@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -365,11 +366,12 @@ type spaceFiles struct {
 	// logUnread: why the archive's log of the spaces' changes can't be read;
 	// nil where it is read, or isn't there.
 	logUnread error
-	// logMissing: the archive has no log of the changes, though it has the
-	// file of a space not deleted for good, whose making the log would hold:
-	// who is in it is as its file says, who came and went before isn't known.
-	logMissing bool
-	closed     int // how many of the spaces that come along are closed, the private ones too
+	// logged: the archive has the file of a made space not deleted for good
+	// or of the main space, one that can't be read too: the log of the changes
+	// would hold its making. logMissing: it has one, and no log or one that
+	// says nothing: who came and went before isn't known.
+	logged, logMissing bool
+	closed             int // how many of the spaces that come along are closed, the private ones too
 }
 
 // reposKnown: each of the repositories repos, at a store's place, is one
@@ -466,11 +468,10 @@ func readSpaceFiles(src, config string) spaceFiles {
 		return out
 	}
 	raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog))
-	if errors.Is(err, fs.ErrNotExist) {
-		out.logMissing = len(out.files) > len(out.erased)
-	} else if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		out.logUnread = err
 	}
+	out.logMissing = out.logged && out.logUnread == nil && len(bytes.TrimSpace(raw)) == 0
 	if err == nil {
 		var n int
 		if out.log, n = spaces.ImportedSpacesLog(raw); n > 0 {
@@ -496,6 +497,7 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 	if f.refusedOrCounted(name, in) {
 		return
 	}
+	f.logged = f.logged || spaces.IsSpaceFile(name) && !in.Erased
 	if in.Why != "" {
 		f.left = append(f.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", name, in.Why))
 		return

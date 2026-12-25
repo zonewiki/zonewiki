@@ -204,6 +204,8 @@ func TestImportSaysTheSpacesLogIsMissing(t *testing.T) {
 		"a space, no log":     {map[string]string{"spaces/dev": "members = alice:owns\n"}, true},
 		"the main space's":    {map[string]string{"spaces/main": "members = everyone:writes\n"}, true},
 		"a space and its log": {map[string]string{"spaces/dev": "members = alice:owns\n", "spaces.log": line}, false},
+		"an empty log":        {map[string]string{"spaces/dev": "members = alice:owns\n", "spaces.log": "\n"}, true},
+		"a file with a fault": {map[string]string{"spaces/dev": "open = yes\n"}, true},
 		"deleted for good":    {map[string]string{"spaces/gone": "ended = erased\n"}, false},
 		"a private space":     {map[string]string{"spaces/~alice/diary": "title = Diary\n"}, false},
 		"no space's file":     {nil, false},
