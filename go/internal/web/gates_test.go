@@ -499,7 +499,7 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := web(wk).NewHandler()
-	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/" + layouttest.Uploads(layouttest.Main, "x.png")}, {"HEAD", "/" + layouttest.Uploads(layouttest.Main, "x.png")}} {
+	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/uploads/main/x.png"}, {"HEAD", "/uploads/main/x.png"}} {
 		if w := gatesDo(t, h, c.method, "localhost:5080", c.path, http.Header{"Authorization": {"Bearer wiki-token-1"}}, nil); !gateHeld(w) {
 			t.Errorf("%s %s with the wiki's token: %d %.200s", c.method, c.path, w.Code, w.Body)
 		}
