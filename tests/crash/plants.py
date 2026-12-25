@@ -49,8 +49,8 @@ PLANTS = {
                 # upload uncommitted has other causes too: a repair that commits the rest.
                 (("O6", "noted file uncommitted"),)),
     "P6": Plant("a member list isn't synced", "go/internal/access/spacefile.go",
-                "if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil || after == nil {",
-                "if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil || after == nil {",
+                "if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil {",
+                "if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {",
                 (("O3", "a removed member reads again"),)),
     "P7": Plant("a move's intent isn't synced", "go/internal/store/intent.go",
                 "return atomicfile.WriteDurable(path, string(b)+\"\\n\", 0o600)", "return atomicfile.WriteOwnerOnly(path, string(b)+\"\\n\")",
