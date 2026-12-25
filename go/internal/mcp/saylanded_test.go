@@ -2,11 +2,14 @@ package mcp
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -67,6 +70,8 @@ func TestUpdateTaskSaysWhatLandedWhereStorageFails(t *testing.T) {
 		"the tags":                  {batch, "Tag tasks", sayLandedDisk, "The tasks were moved, but the rest failed, and it isn't known whether any of it was written", "Report", 0},
 		"the tags, uncommitted":     {batch, "Tag tasks", storage.ErrNotCommitted, "The tasks were moved, and so was the rest, but that isn't committed to the history", "Report", 0},
 		"the tags, in part":         {batch, "Tag tasks", storage.ErrTakeBack, "The tasks were moved, but the rest only in part, not committed", "Report", 0},
+		"the tags, partly refused":  {batch, "Tag tasks", errors.Join(pagefiles.StoreAway(storage.ErrStoreAway), storage.ErrNotCommitted), "The tasks were moved, but the rest only in part, not committed", "Report", 0},
+		"the order, in part":        {one, "Reorder My tasks", storage.ErrTakeBack, both + ", but the rest only in part, not committed", "Plan", 1},
 		"the batch's move":          {batch, "Reorder tasks", sayLandedDisk, "", "Report", 0},
 		"the batch's move, no hist": {batch, "Reorder tasks", storage.ErrNotCommitted, "The tasks were moved, but not committed to the history, and the rest of the call wasn't tried", "Report", 0},
 	} {
@@ -149,6 +154,31 @@ func TestUpdateTaskWritesTheCommentWithTheRest(t *testing.T) {
 	}
 }
 
+// One undo of a call's commit takes back its fields, its status and its
+// comment.
+func TestUpdateTaskIsUndoneWithItsComment(t *testing.T) {
+	wk, tl, task := underLockTask(t, `{"title": "Report", "list": "general", "due_date": "2099-01-05", "rec_type": "weekly"}`)
+	alice := access.AsUser("alice")
+	wk.Store.Cfg.Caps.History = true
+	storetest.GitOn(t, wk.Store)
+	if _, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "title": "Plan", "status": "done", "comment": "Called."}`), "", alice); err != nil {
+		t.Fatal(err)
+	}
+	if now := underLockNow(t, wk, task.ID); now.IsOpen() || len(now.Comments) != 1 {
+		t.Fatalf("written: %+v", now)
+	}
+	at := wikitest.HeadSHA(t, wk, "main")
+	if !storetest.KeptWhole() {
+		at += "@main"
+	}
+	if said, failed := spacedToolsCall(t, wk, "undo_changes", map[string]any{"versions": []string{at}}, alice); failed {
+		t.Fatal(said)
+	}
+	if now, open := underLockNow(t, wk, task.ID), wk.Access.TaskFiles.Open(alice); !now.IsOpen() || now.Title != "Report" || len(now.Comments) != 0 || len(open) != 1 {
+		t.Errorf("undone: %+v; %d open", now, len(open))
+	}
+}
+
 // Tags the user may not change on one of the tasks are refused before the
 // move, not after it.
 func TestUpdateTasksRefusesTagsBeforeItMoves(t *testing.T) {
@@ -166,5 +196,64 @@ func TestUpdateTasksRefusesTagsBeforeItMoves(t *testing.T) {
 	_, err = toolsFor(wk).updateTaskTool(underLockObj(t, `{"ids": ["`+theirs.ID+`"], "position": "top", "mine": true, "add_tags": ["new"]}`), "", alice)
 	if refused == nil || err == nil || err.Error() != refused.Error() {
 		t.Errorf("said %v, want %v", err, refused)
+	}
+}
+
+// A private task that goes to a space in the call is asked its place in My
+// tasks as it will be there: refused, it stays private, without the
+// comment; given, the comment goes with it, once, also where the move is
+// cut in half (its old copy left for the next start).
+func TestUpdateTaskAsksThePlaceInMyTasksWhereTheTaskGoes(t *testing.T) {
+	config := ""
+	for _, name := range []string{"alice", "bob"} {
+		config += "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
+	}
+	wk, _ := wikitest.ConfigWikiSpaces(t, config, map[string]string{"x": "members = bob:owns, alice:writes\n"})
+	wk.Store.Cfg.Caps.History = true // a move between spaces needs it
+	storetest.GitOn(t, wk.Store)
+	alice, bob, tl := access.AsUser("alice"), access.AsUser("bob"), toolsFor(wk)
+	if _, err := wk.Tasks.CreateTask(bob, underLockObj(t, `{"title": "Notes", "list": "x/general"}`), "Add"); err != nil {
+		t.Fatal(err) // it makes the space's list
+	}
+	const own = "~/alice/home/_tasks/tasks.json"
+	for _, c := range []struct {
+		assignee, says string
+		cut            bool
+	}{
+		{"bob", "Only an open task that is in My tasks", false},
+		{"alice", "", false},
+		{"alice", "", true},
+	} {
+		task, err := wk.Tasks.CreateTask(alice, underLockObj(t, `{"title": "Report", "list": ""}`), "Add")
+		if err != nil {
+			t.Fatal(err)
+		}
+		call := func(confirm string) error {
+			_, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "list": "x/general", "position": "top", "mine": true, "comment": "Called @bob", "assignee": "`+
+				c.assignee+`", "confirm": "`+confirm+`"}`), "", alice)
+			return err
+		}
+		asked := call("")
+		if asked == nil || !strings.HasPrefix(asked.Error(), "Not moved: ") {
+			t.Fatalf("not asked: %v", asked)
+		}
+		if c.cut {
+			wikitest.FailSequencePart(wk, own)
+		}
+		err = call(fileNoteAcrossConfirm(asked))
+		if (err != nil) != (c.says != "") || err != nil && !strings.HasPrefix(err.Error(), c.says) {
+			t.Errorf("%+v: said %v", c, err)
+		}
+		comments, sees := 1, 1
+		if c.says != "" {
+			comments, sees = 0, 0
+		}
+		now, bobs := underLockNow(t, wk, task.ID), wk.Tasks.FindTasks(bob, task.ID)
+		if now.Private() != (c.says != "") || len(bobs) != sees || len(now.Comments) != comments {
+			t.Errorf("%+v: private %v, bob sees %d, %d comments", c, now.Private(), len(bobs), len(now.Comments))
+		}
+		if c.cut && !storetest.KeptWhole() && !strings.Contains(wikitest.FileText(t, filepath.Join(wk.Store.Cfg.Data, own)), task.ID) {
+			t.Error("the move wasn't cut")
+		}
 	}
 }

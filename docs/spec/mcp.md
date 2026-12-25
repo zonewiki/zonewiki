@@ -727,6 +727,7 @@ It takes `create_task`'s fields, and:
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
 **`comment`**: a dated status line, in the commit of the fields or the position given with it (`ChangeTask`), alone in one "Comment on task"; checked before anything is written, so an empty one changes nothing.
+One undo of that commit (Changes, `undo_changes`) takes back the comment with the fields.
 
 **A call of two commits** (a position with `mine` after fields or a comment, tags after a position with `ids`) is refused before the first where that can be told.
 What fails after the first says what was written, then what is known of the rest (`notTheRest`): "The fields were changed, but not the rest: …", that it is written but not committed to the history, or that it isn't known whether any of it was written.

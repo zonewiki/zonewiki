@@ -1072,19 +1072,22 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task,
 // notTheRest: err, of a later write of a call, as a tool says it when
 // something of the call was written before (written; "" for nothing): that
 // first, else the assistant takes all of it for undone; then of the rest
-// what is known: refused or not saved, placed but not committed, or that it
-// can't be told.
+// what is known: placed but not committed (asked before a refusal, which
+// alone would say that nothing was), refused or not saved, or that it can't
+// be told.
 func notTheRest(written string, err error) error {
 	if written == "" || err == nil {
 		return err
 	}
-	if rf, ok := refusal.RefusalOf(err); ok {
+	left := pagefiles.LandingLeftBy(err)
+	rf, refused := refusal.RefusalOf(err)
+	if refused && !left.InPart && !left.NotCommitted {
 		return ToolErr(written + ", but not the rest: " + rf.Text())
 	}
 	oplog.Logf("MCP: %s, and then: %v", written, err)
 	var we *wiki.WriteError
-	switch left := pagefiles.LandingLeftBy(err); {
-	case left.InPart, left.NotCommitted && left.NotMade:
+	switch {
+	case left.InPart, left.NotCommitted && (left.NotMade || refused):
 		written += ", but the rest only in part, not committed: check it"
 	case left.NotCommitted:
 		written += ", and so was the rest, but that isn't committed to the history"
