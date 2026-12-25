@@ -69,7 +69,8 @@ func (m *historyMend) toUnlost(lines []logLine) []logLine {
 
 // offHeadsLog names what HEAD's log leads to, by the last commit in it that
 // isn't lost, and no ref has, but for a landing's and those said names: the
-// branch's own log may have lost the line. "": there is nothing. Asks git
+// branch's own log may have lost the line. The stash doesn't count: a pop or a
+// drop takes it away. "": there is nothing. Asks git
 // only where that log doesn't end at HEAD's commit; a repair's own line in it
 // is passed over.
 func (m *historyMend) offHeadsLog(said string) string {
@@ -84,29 +85,39 @@ func (m *historyMend) offHeadsLog(said string) string {
 	if len(lines) == 0 || lines[len(lines)-1].to == m.id {
 		return ""
 	}
-	off, all := m.aheadOf(lines, "--not", "--all")
+	off, all := m.aheadOf(lines, "--not", "--exclude=refs/stash", "--all")
 	off = slices.DeleteFunc(off, func(id string) bool { return strings.Contains(said, id) })
 	if len(off) == 0 {
 		return ""
 	}
-	more := ""
+	are, more := "are", ""
 	if !all {
-		more = "; git couldn't tell what they stand on, or whether a branch has them"
+		are, more = "may be", "; git couldn't tell what they stand on, or whether a branch has them"
 	}
 	if len(m.landings) > 0 && !m.last().Closed && m.last().Made == "" {
 		more += "; one may be the last save's own, whose texts are committed anew"
 	}
-	return fmt.Sprintf("HEAD's log in %s leads to commits that are on no branch or other ref: %s%s; if they weren't taken back by hand, git -C %s merge %s brings them in",
-		m.Dir, newest(off), more, quoted(m.Dir), lines[len(lines)-1].to)
+	return fmt.Sprintf("HEAD's log in %s leads to commits that %s on no branch or other ref, but maybe the stash: %s%s%s",
+		m.Dir, are, newest(off), more, m.bringsIn(lines[len(lines)-1].to))
+}
+
+// bringsIn: what helps with commits named up to end: its merge, but not where
+// it isn't whole, as that would bring the loss into a whole history.
+func (m *historyMend) bringsIn(end string) string {
+	if !m.isWhole(end) {
+		return fmt.Sprintf("; don't merge %s: it or what it stands on isn't whole, or that can't be told; if they weren't taken back by hand, "+
+			"their changes may still be in the files: commit them again", end)
+	}
+	return fmt.Sprintf("; if they weren't taken back by hand, git -C %s merge %s brings them in", quoted(m.Dir), end)
 }
 
 // notForward: the words for the commits ahead, up to end, that the branch
 // hasn't got and why it stays. Beside a lock, as a stop in setBranch leaves
 // too, the next start looks again.
 func (m *historyMend) notForward(end string, ahead []string, all bool, why error) string {
-	help := fmt.Sprintf("; if they weren't taken back by hand, git -C %s merge %s brings them in", quoted(m.Dir), end)
-	if !all {
-		help = ", and some may stand on what is lost"
+	help := ", and some may stand on what is lost"
+	if all {
+		help = m.bringsIn(end)
 	}
 	if m.undone = m.undone || m.unlocked() != nil; m.undone {
 		help += notCommitted

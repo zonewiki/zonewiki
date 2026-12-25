@@ -1876,10 +1876,11 @@ The first start after the machine was booted checks each space's history before 
   The branch is written under git's own lock on it: where a git holds that, or has written the branch meanwhile, it stays as it is.
   Beside a lock of git's (one a stop left there too, younger than a minute) it stays as well, and the next start checks the space again, in the same boot too; what was saved there without its commit waits for that.
   git's index is built anew then too, as above. The files aren't changed.
-  Else the branch stays, the space counts as whole, and Zonewiki's log names every commit but a save's own that the last one in it that isn't lost leads to and the branch hasn't got, with the `git merge` that brings them in, once a boot until the branch's log has a newer line. Where that last one stands on a lost commit, it names those the later lines of the log name and that aren't lost themselves. A log that can't be read is said too.
+  Else the branch stays, the space counts as whole, and Zonewiki's log names every commit but a save's own that the last one in it that isn't lost leads to and the branch hasn't got, with the `git merge` that brings them in (where that one isn't whole, or that can't be told, the words are not to merge it, as here below), once a boot until the branch's log has a newer line. Where that last one stands on a lost commit, it names those the later lines of the log name and that aren't lost themselves. A log that can't be read is said too.
   **Where the branch's own log is damaged or lost its last line**, `HEAD`'s log may still know such a commit (`offHeadsLog`, there too), also where the history was taken back.
-  Where that log's last commit that isn't lost isn't the one `HEAD` is at, Zonewiki's log names what it leads to and no branch, tag or other ref has, but for a save's own in the saved note and what is named already.
+  Where that log's last commit that isn't lost isn't the one `HEAD` is at, Zonewiki's log names what it leads to and no branch, tag or other ref but the stash has, but for a save's own in the saved note and what is named already.
   The branch isn't moved by it and the start goes on.
+  It says so once a boot until `HEAD`'s log has a newer line, as the next save writes.
   Where git can't tell what the refs have, the commits its later lines name are named; where the last save's end isn't noted, the words say that one may be that save's.
   Not where the history can't be told and is left to an admin, whose `git fsck` shows them.
   What isn't seen: a clock set back between the commit and a reset, all lines of the reset lost. The branch then goes forward to the commit that was reset; the log names both ids.

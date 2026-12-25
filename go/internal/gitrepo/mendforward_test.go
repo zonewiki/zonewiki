@@ -428,8 +428,18 @@ func TestMendHistoryNamesWhatOnlyHeadsLogKnows(t *testing.T) {
 			own := lineLost(h)
 			mendIndexGitScript(h.t, `case " $* " in *" rev-list "*) exit 1;; esac`)
 			return own
-		}, "git couldn't tell"},
+		}, "that may be on no branch"},
 		{"on another branch", func(h *mendHist) string { h.git("update-ref", "refs/heads/x", lineLost(h)); return "" }, ""},
+		{"only the stash has it", func(h *mendHist) string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.put("../same.md", "not committed\n")
+			h.git("stash", "-q")
+			h.logCut(1)
+			h.cutBehind(was, at)
+			return own
+		}, "but maybe the stash"},
 		{"a save's", func(h *mendHist) string { h.logCut(1); h.cutBehind(h.landings[4].Made, h.now-1); return "" }, ""},
 		{"reset by hand", func(h *mendHist) string {
 			h.typed("a")
@@ -472,5 +482,27 @@ func TestMendHistoryAsksGitOnceOfAWholeOne(t *testing.T) {
 	}
 	if calls := string(mendIndexRead(t, asked)); strings.Count(calls, "\n") != 1 || !strings.Contains(calls, " fsck ") {
 		t.Errorf("git was asked: %s", calls)
+	}
+}
+
+// A commit that stands on what is lost is named, by either log, but no merge of
+// it: that would bring the loss into a whole history.
+func TestMendHistoryAdvisesNoMergeOfABrokenOne(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, cut := range map[string]int{"the branch's log": 0, "HEAD's log": 2} {
+		h := whole.copied(t)
+		at, was := h.now, h.last().Made
+		h.now += 100
+		h.typed("a")
+		tree := h.object("HEAD^{tree}")
+		own := h.typed("b")
+		h.logCut(cut)
+		h.cutBehind(was, at)
+		h.git("read-tree", was)
+		h.remove(tree)
+		state, said := h.mend()
+		if state != HistoryWhole || !strings.Contains(said, own) || strings.Contains(said, "brings them in") || !strings.Contains(said, "don't merge "+own) {
+			t.Errorf("%s: state %d: %s", name, state, said)
+		}
 	}
 }
