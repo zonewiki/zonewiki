@@ -1675,7 +1675,7 @@ def test_the_dialog_says_of_a_reader_that_he_only_reads_the_space(alice, wiki):
     name typed into Assignee and the List field's choice say that he only
     reads it, not that he isn't in it. Of the main space, where the page
     doesn't tell a reader from one not in it, they say that he doesn't
-    write there."""
+    write there. In the Inbox, no space's list, he is named as anyone."""
     members(wiki, "garden", "members = alice:owns, bob:writes\n")
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
     new(alice, "Sow", list="garden/seeds", assignee="bob")
@@ -1700,6 +1700,16 @@ def test_the_dialog_says_of_a_reader_that_he_only_reads_the_space(alice, wiki):
     options = modal.locator("#task-edit-list option")
     expect(options.filter(has_text="seeds")).to_have_attribute("title", "bob only reads the space garden, whose list it is")
     expect(options.filter(has_text="team")).to_have_attribute("title", f"{main}, whose list it is")
+    # The Inbox is no space's list: he is taken there, for a list elsewhere.
+    modal.locator("#task-edit-assignee").press("Enter")
+    chip = modal.locator(".task-field-assignee .tag-chip:not(.tag-chip-yours)")
+    expect(chip).to_have_text(re.compile("^@bob"))
+    expect(chip).not_to_have_class(re.compile("tag-chip-former"))
+    # So does a new task's title.
+    alice.goto("/tasks?view=open")
+    alice.keyboard.press("n")
+    modal.locator("#task-edit-title").fill("Dig @bob")
+    expect(chip.locator(".tag-chip-label")).to_have_text("@bob")
 
 
 @pytest.mark.task_dialog

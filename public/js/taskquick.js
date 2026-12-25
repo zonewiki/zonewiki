@@ -54,7 +54,7 @@ function quickParse() {
 const quickPeople = () => {
   if (!app.titleAssigns()) return null;
   // (Only who writes in the list's space: anyone else's name is text.)
-  const writers = app.assignableIn(app.listSelect?.value || '');
+  const writers = app.assignableHere();
   return people.users ? { me: people.me, users: new Set([...people.users].filter(n => writers.has(n))) } : people;
 };
 function quickText(q) {

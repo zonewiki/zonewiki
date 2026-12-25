@@ -74,15 +74,16 @@ function userNamed(typed) {
   return people.users?.has(name) && assignableHere().has(name) ? name : '';
 }
 // Who the task can be given to where the List field has it: a group's
-// list's members, else whoever can be given tasks.
-const assignableHere = () => app.assignableIn(app.listSelect?.value || '');
+// list's members, else whoever can be given tasks. In the Inbox or a private
+// list anyone: naming them asks for a shared list, of whatever space.
+const assignableHere = () => app.editPrivate() ? people.users || new Set() : app.assignableIn(app.listSelect?.value || '');
 const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
   onChange: () => { app.byHand('assignee'); drawYours(); app.syncTarget(); },   // the chip taken off
   label: n => '@' + n,
   mark: (chip, n) => {
     // (Read when the chip is drawn: the List field is filled before the name.)
     const list = app.listSelect?.value || '';
-    if (!TasksCore.assigneeGone({ assignee: n, list }, people)) return;
+    if (app.editPrivate() && people.users?.has(n) || !TasksCore.assigneeGone({ assignee: n, list }, people)) return;
     chip.classList.add('tag-chip-former');
     chip.title = !people.users.size || people.users.has(n) ? `${TasksCore.notWriterWhy(list, n, app.spaceTitleOf(list), people)}, whose list it is: the task counts as no one’s`
       : `${n} can no longer be given tasks`;
