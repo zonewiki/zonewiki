@@ -3,20 +3,18 @@ package access
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/said"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
-// The tasks of verdictAccess: garden's, alice's own, and one bob uploads a
-// file for before it is saved.
-const (
-	verdictGardenTask  = "0a1b2c3d-0000-4000-8000-00000000aaaa"
-	verdictAlicesTask  = "0a1b2c3d-0000-4000-8000-00000000bbbb"
-	verdictUnsavedTask = "0a1b2c3d-0000-4000-8000-00000000cccc"
-)
+// verdictGardenTask: the task in garden's list of verdictAccess.
+const verdictGardenTask = "0a1b2c3d-0000-4000-8000-00000000aaaa"
 
 // verdictWorld: the settings a refusal is worded from, as what they say
 // other than verdictPut's own: users' lines ("removed": no account), who is
@@ -29,8 +27,7 @@ type verdictWorld struct {
 
 // verdictPut: w in effect in ac: alice, bob, frank and gus, dana an admin,
 // vera a viewer and carl disabled; garden, which alice and vera own, bob,
-// carl and ghost (no user) write in and frank reads; and bob's private
-// space journal.
+// carl and ghost (no user) write in and frank reads.
 func verdictPut(t *testing.T, ac *Access, w verdictWorld) {
 	t.Helper()
 	users := map[string]string{"alice": "", "bob": "", "frank": "", "gus": "", "dana": "role = admin\n", "vera": "role = viewer\n", "carl": "disabled = yes\n"}
@@ -66,14 +63,130 @@ func verdictAccess(t *testing.T, was, now verdictWorld) (ac *Access, before, aft
 	t.Helper()
 	ac = testAccess(t, nil)
 	verdictPut(t, ac, verdictWorld{})
-	writeSpace(t, ac, "~bob/journal", "title = Journal\n")
 	writeTasks(t, ac, taskmodel.SpaceOwner("garden"), &Task{ID: verdictGardenTask, Title: "Water"})
-	writeTasks(t, ac, taskmodel.UserOwner("alice"), &Task{ID: verdictAlicesTask, Title: "Call"})
-	if !ac.ClaimUnsaved(AsUser("bob"), verdictUnsavedTask) {
-		t.Fatal("bob can't upload a file for a task he hasn't saved")
-	}
 	verdictPut(t, ac, was)
 	before = ac.Settings()
 	verdictPut(t, ac, now)
 	return ac, before, ac.Settings()
+}
+
+// verdictRow: who asks to write where, and what WriteRefused says.
+type verdictRow struct {
+	user Asker
+	at   place.Place
+	want said.Said
+}
+
+// verdictRows: each of a refusal's ten answers and their order, in requests
+// running across no change (now alone) and across one.
+func verdictRows() map[string]struct {
+	was, now verdictWorld
+	rows     []verdictRow
+} {
+	garden, guide, task := SpacePlace("garden"), place.Place{Kind: place.OfGuide}, place.PlaceOfTask(verdictGardenTask)
+	alice, bob, frank, gus, dana, vera, visitor := AsUser("alice"), AsUser("bob"), AsUser("frank"), AsUser("gus"), AsUser("dana"), AsUser("vera"), AsUser(store.Visitor)
+	reads := func(u Asker) Asker { u.ReadOnly = true; return u }
+	const title, retitled = "The garden", "Secret plan"
+	archived, closed := "archived = yes\n", "ended = yes\n"
+	return map[string]struct {
+		was, now verdictWorld
+		rows     []verdictRow
+	}{
+		"open": {rows: []verdictRow{
+			{frank, garden, MsgSpaceReadsOnly.With(title)}, {frank, task, MsgSpaceReadsOnly.With(title)},
+			{bob, garden, MsgSpaceReadsOnly.With(title)}, // he writes there: words all the same
+			{gus, garden, MsgReadOnly.With()}, {gus, task, MsgReadOnly.With()}, {dana, garden, MsgReadOnly.With()},
+			{vera, garden, MsgReadOnly.With()}, {reads(vera), garden, MsgReadOnly.With()}, {vera, guide, MsgReadOnly.With()},
+			{reads(alice), garden, MsgReadOnlyConnection.With()}, {reads(bob), guide, MsgReadOnlyConnection.With()}, {reads(bob), place.Place{}, MsgReadOnlyConnection.With()},
+			{bob, guide, MsgGuide.With()}, {bob, place.Place{}, MsgReadOnly.With()},
+			{AsUser("carl"), garden, msgAccountGone.With()}, {reads(AsUser("ghost")), garden, msgAccountGone.With()},
+			{visitor, garden, MsgVisitor.With()}, {visitor, place.Everyone(), MsgVisitor.With()}, {visitor, place.Place{}, MsgVisitor.With()},
+		}},
+		"archived": {verdictWorld{state: archived}, verdictWorld{state: archived}, []verdictRow{
+			{alice, garden, msgSpaceArchived.With(title)}, {reads(bob), garden, msgSpaceArchived.With(title)}, {vera, garden, msgSpaceArchived.With(title)}, {gus, garden, MsgReadOnly.With()},
+		}},
+		"closed": {verdictWorld{state: closed}, verdictWorld{state: closed}, []verdictRow{
+			{alice, garden, MsgSpaceEndedClosed.With(title)}, {dana, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, MsgReadOnly.With()}, {reads(alice), garden, MsgReadOnlyConnection.With()},
+		}},
+		"closed for good": {verdictWorld{state: "ended = private\n"}, verdictWorld{state: "ended = private\n"}, []verdictRow{
+			{alice, garden, MsgSpaceEndedPrivate.With(title)}, {dana, garden, MsgSpaceEndedPrivate.With(title)}, {frank, garden, MsgReadOnly.With()},
+		}},
+		"retitled, bob off it, gus added": {now: verdictWorld{title: retitled, in: map[string]string{"bob": "", "gus": "writes"}}, rows: []verdictRow{
+			{bob, garden, MsgSpaceReadsOnly.With(title)}, {gus, garden, MsgSpaceReadsOnly.With(retitled)}, {dana, garden, MsgReadOnly.With()},
+		}},
+		"archived and retitled": {now: verdictWorld{title: retitled, state: archived}, rows: []verdictRow{
+			{bob, garden, msgSpaceArchived.With(retitled)}, {frank, garden, MsgSpaceReadsOnly.With(title)},
+		}},
+		"unarchived and retitled": {verdictWorld{state: archived}, verdictWorld{title: retitled}, []verdictRow{{bob, garden, msgSpaceArchived.With(title)}}},
+		"closed and retitled": {now: verdictWorld{title: retitled, state: closed}, rows: []verdictRow{
+			{alice, garden, MsgSpaceEndedClosed.With(retitled)}, {bob, garden, MsgSpaceReadsOnly.With(title)},
+		}},
+		"reopened and retitled": {verdictWorld{state: closed}, verdictWorld{title: retitled}, []verdictRow{
+			{alice, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, MsgSpaceReadsOnly.With(retitled)},
+		}},
+		"bob a viewer, alice disabled": {now: verdictWorld{users: map[string]string{"bob": "role = viewer\n", "alice": "disabled = yes\n"}}, rows: []verdictRow{
+			{bob, garden, MsgReadOnly.With()}, {bob, place.Place{}, MsgReadOnly.With()},
+			{alice, garden, MsgSpaceReadsOnly.With(title)}, {alice, place.Place{}, msgAccountGone.With()},
+		}},
+	}
+}
+
+// What a refused write is told, in each of its ten answers and in their
+// order: of the settings that refuse it, or, across a change, of those that
+// still take the asker in; the verdict beside it (writeAsked) is Writes'. A space's
+// title is said only to who is in it, or is told it is closed, under
+// settings that give it that title.
+func TestARefusedWriteIsToldWhy(t *testing.T) {
+	t.Parallel()
+	for name, c := range verdictRows() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ac, before, after := verdictAccess(t, c.was, c.now)
+			for _, r := range c.rows {
+				r.user.Since = before
+				if got := ac.WriteRefused(r.user, r.at); got.String() != r.want.String() {
+					t.Errorf("%s (only reads: %v) at %+v is told %q, want %q", r.user.Name, r.user.ReadOnly, r.at, got, r.want)
+				}
+				// Of the rows, bob alone writes, where nothing changed, but for the guide.
+				may, nowhere := name == "open" && r.user.Name == "bob" && !r.user.ReadOnly && r.at != place.Place{Kind: place.OfGuide}, r.at == place.Place{}
+				if _, ok := ac.writeAsked(r.user, r.at); ok != may {
+					t.Errorf("%s (only reads: %v) at %+v is asked whether they write: %v, want %v", r.user.Name, r.user.ReadOnly, r.at, ok, may)
+				}
+				if got := ac.Writes(r.at, r.user); got != (may && !nowhere) { // with no place no one does
+					t.Errorf("%s (only reads: %v) at %+v writes: %v", r.user.Name, r.user.ReadOnly, r.at, got)
+				}
+			}
+			garden := SpacePlace("garden")
+			for _, who := range []string{"alice", "bob", "frank", "gus", "dana", "vera", "carl", "ghost", store.Visitor, ""} {
+				user := AsUser(who)
+				user.Since = before
+				told, titles := ac.WriteRefused(user, garden).String(), map[string]bool{}
+				for _, s := range []*people.Settings{before, after} {
+					under := user
+					under.Under = s
+					title := spaceTitleIn(s, garden)
+					titles[title] = titles[title] || ac.Sees(garden, under) || ac.ClosedTo(garden, under)
+				}
+				for title, theirs := range titles {
+					if !theirs && strings.Contains(told, title) {
+						t.Errorf("%q, who has no part in %q, is told %q", who, title, told)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Where the wiki is public to edit a visitor writes in the main space, and
+// with no place known is still told to sign in.
+func TestAVisitorWithNoPlaceSignsInFirst(t *testing.T) {
+	t.Parallel()
+	ac, _, _ := verdictAccess(t, verdictWorld{}, verdictWorld{})
+	ac.Cfg.Public = store.PublicEdit
+	for p, want := range map[place.Place]bool{place.Everyone(): true, {}: false} {
+		told, ok := ac.writeAsked(AsUser(store.Visitor), p)
+		if why := ac.whyNotAt(p, told); ok != want || why.String() != MsgVisitor.With().String() {
+			t.Errorf("a visitor at %+v writes: %v, and is told %q", p, ok, why)
+		}
+	}
 }
