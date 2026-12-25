@@ -517,9 +517,10 @@ func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
 // broughtIn: the commits not kept that the ones given up stand on, by any of
 // their parents, those the branch came from (cameFrom), and those it was last
 // known to be at (lastLeft, lastLogged), with what they stand on and came
-// from in turn: a rebase may have left one that is broken too. A person's lost
-// one among them is given up as well, and so named (sunk), where a line of the
-// log says on what it was made (madeOn); an error where that of a lost one isn't known.
+// from in turn: a rebase may have left one that is broken too. A landing's among
+// them is given up as well, whole or not, and so named (sunk), as is a person's
+// lost one, where a line of the log says on what it was made (madeOn); an error
+// where that of a lost one isn't known.
 func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[string]bool, error) {
 	last, err := m.lastLeft()
 	if err != nil {
@@ -540,6 +541,9 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			continue
 		}
 		brought[id] = true
+		if m.made(id) {
+			m.sunk = append(m.sunk, id)
+		}
 		if c, there := m.commits[id]; there {
 			from, err := m.cameFrom(id, given)
 			if err != nil {

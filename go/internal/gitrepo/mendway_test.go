@@ -481,12 +481,12 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		"an older file, amended": func(h *mendHist) { h.placeOlder(func() { h.typed("a", "--amend") }) },
 		"an older file, no line": func(h *mendHist) {
 			_, lost := h.placeOlder(func() { h.typed("a") })
-			h.withoutLineTo(strings.Fields(lost)[2])
+			h.withoutLineTo(strings.Fields(lost)[3])
 		},
 		"an older file, zeros before its line": func(h *mendHist) {
 			_, lost := h.placeOlder(func() { h.typed("a") })
 			log(h, func(log string) string {
-				at := strings.Index(log, " "+strings.Fields(lost)[2]+" ") - 40
+				at := strings.Index(log, " "+strings.Fields(lost)[3]+" ") - 40
 				return log[:at] + strings.Repeat("\x00", 99) + log[at:]
 			})
 		},
@@ -498,6 +498,33 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			var text []byte
 			h.placeOlder(func() { h.typed("a"); own = h.object("HEAD"); text = mendIndexRead(h.t, own); h.typed("b") })
 			mendIndexWrite(h.t, own, text)
+		},
+
+		"an older file, at the person's, an old one elsewhere": func(h *mendHist) {
+			h.aside(-99, "HEAD", "HEAD~3")
+			h.placeAtOwn(2, true)
+		},
+		"an older file, at the person's, another whole one on it": func(h *mendHist) {
+			own := h.typed("a")
+			h.aside(-99, "HEAD", own)
+			h.save(7)
+			h.empty(own)
+			h.logCut(2)
+			h.oldFile(own)
+		},
+		"at the person's, a killed save and a whole one on it": func(h *mendHist) {
+			own := h.typed("a")
+			h.opened()
+			h.aside(1, "HEAD", own)
+			h.empty(own)
+		},
+		"an older file, at the person's, a pull": func(h *mendHist) {
+			own := h.aside(1, "HEAD", "HEAD")
+			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", own)
+			h.save(7)
+			h.empty(own)
+			h.logCut(1)
+			h.oldFile(own)
 		},
 
 		// The torn file's time.

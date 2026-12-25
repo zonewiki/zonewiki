@@ -64,7 +64,7 @@ func (h *mendHist) placeTwo() (back, lost string) {
 
 // placeOlder: a save, the commits of a person's that do makes and two saves on
 // them, all lost, and the branch's file still at the first of these: the commit
-// under them, and those the way names: the last, the first, and a person's.
+// under them, and them as they are named.
 func (h *mendHist) placeOlder(do func()) (back, lost string) {
 	h.t.Helper()
 	back = h.git("rev-parse", "HEAD")
@@ -73,10 +73,27 @@ func (h *mendHist) placeOlder(do func()) (back, lost string) {
 	do()
 	own := strings.Fields(h.git("rev-list", first+"..HEAD"))
 	h.save(8)
+	second := h.last().Made
 	h.save(9)
-	lost = strings.Join(append([]string{h.last().Made, first}, own...), " ")
+	lost = strings.Join(append([]string{h.last().Made, first, second}, own...), " ")
 	h.empty(append([]string{"HEAD", "HEAD~1", first}, own...)...)
 	h.oldFile(first)
+	return back, lost
+}
+
+// placeAtOwn: placeUnder, but the branch's file still at the person's commit, and
+// the log without its last n lines; whole: the save's own object is there.
+func (h *mendHist) placeAtOwn(n int, whole bool) (back, lost string) {
+	h.t.Helper()
+	back = h.git("rev-parse", "HEAD")
+	own := h.typed("a")
+	h.save(7)
+	lost = h.last().Made + " " + own
+	if h.empty(own); !whole {
+		h.empty("HEAD")
+	}
+	h.logCut(n)
+	h.oldFile(own)
 	return back, lost
 }
 
@@ -91,7 +108,8 @@ func placeThen(name string, cut func(h *mendHist) (string, string), do func(h *m
 
 // placeCuts: by the design's rows: a commit whose line in the log is lost (3),
 // a torn file without a note, later than the log (4), lost ones under a
-// save's lost one with their lines (7) or without (8), a lost one on what a
+// save's lost one with their lines (7) or without (8), the branch's file still
+// at the person's, a lost one on what a
 // save made whose line is open (9), two of a killed save (10), an amend (11),
 // a last line cut behind its ids (13) or in them (14); and two in a row.
 var placeCuts = func() []handCut {
@@ -196,6 +214,27 @@ var placeCuts = func() []handCut {
 			lost := h.typed("b", "--amend")
 			h.empty("HEAD")
 			h.tear(h.now)
+			return back, lost
+		}},
+		{"an older file, at the person's", func(h *mendHist) (string, string) { return h.placeAtOwn(2, false) }},
+		{"an older file, at the person's, the save's whole", func(h *mendHist) (string, string) { return h.placeAtOwn(2, true) }},
+		{"an older file, at the person's, its line there", func(h *mendHist) (string, string) { return h.placeAtOwn(1, false) }},
+		{"an older file, at the person's, two whole saves on it", func(h *mendHist) (string, string) {
+			back := h.git("rev-parse", "HEAD")
+			own := h.typed("a")
+			h.save(7)
+			first := h.last().Made
+			h.save(8)
+			h.empty(own)
+			h.logCut(3)
+			h.oldFile(own)
+			return back, h.last().Made + " " + own + " " + first
+		}},
+		{"a person's, a killed save on it", func(h *mendHist) (string, string) {
+			back := h.git("rev-parse", "HEAD")
+			lost := h.typed("a")
+			h.opened()
+			h.empty("HEAD")
 			return back, lost
 		}},
 		{"an older file", func(h *mendHist) (string, string) { return h.placeOlder(func() { h.typed("a") }) }},

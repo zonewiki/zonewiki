@@ -215,7 +215,7 @@ func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 			h.remove(h.log())
 			h.empty("HEAD:b")
 			return own
-		}, 5, "commits given up: 2: "},
+		}, 5, "commits given up: 3: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

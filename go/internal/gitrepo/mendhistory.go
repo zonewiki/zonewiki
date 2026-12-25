@@ -92,7 +92,7 @@ type historyMend struct {
 	broken   []string                // those broken by themselves that beside left out
 	leftBy   []string                // those the branch had gone back from, as its log says, that beside left out
 	onNone   []string                // those left on no ref where the branch's log may have lost its end (onNoRef)
-	sunk     []string                // a person's lost ones under the commits given up, by their lines in the log (broughtIn)
+	sunk     []string                // the landings' and a person's lost ones under the commits given up (broughtIn)
 	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which beside leaves out
 	passed   string                  // the last landing's own by the note alone (passOver), which beside leaves out; "": none
 	guess    string                  // the last landing's Made as the log or the branch's file shows it (ownCommit), not the note; "": none
@@ -663,7 +663,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
-	if x == m.id { // the start is byHand's, or byPlace's
+	if x == m.id && !m.noted(x) { // the start is byHand's, or byPlace's; not where a save stands on it
 		return "", 0, notKnown(x)
 	}
 	return m.beforeLost(x)
