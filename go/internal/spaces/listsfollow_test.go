@@ -268,6 +268,7 @@ func TestATwinGoesWhereTheLogCantBeRead(t *testing.T) { // not beside others: it
 	for name, spoil := range map[string]func(t *testing.T, log string){
 		"unreadable": func(t *testing.T, log string) { mustDo(t, os.Chmod(log, 0o200)) },
 		"gone":       func(t *testing.T, log string) { mustDo(t, os.Remove(log)) },
+		"cut":        func(t *testing.T, log string) { mustDo(t, os.Truncate(log, 0)) }, // shorter than at the change: what was in it is gone
 		"a folder":   func(t *testing.T, log string) { mustDo(t, os.Remove(log)); mustDo(t, os.Mkdir(log, 0o700)) },
 	} {
 		wk := twinsWiki(t)

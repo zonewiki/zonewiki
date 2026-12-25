@@ -242,7 +242,8 @@ func (sps *Spaces) spacesLogEnd() int64 {
 // its list since the spaces' log was logged long (spacesLogEnd): by Zonewiki
 // for a name made or ended, or by who manages the space. Under the settings
 // lock, so no change of a list is under way. Nothing where the log can't be
-// read to its end, which is logged; a line that can't be read is passed over.
+// read to its end, or was cut or begun anew since, which is logged; a line
+// that can't be read is passed over.
 func (sps *Spaces) takenOutSince(logged int64) map[string][]string {
 	out := map[string][]string{}
 	err := func() error {
@@ -254,6 +255,11 @@ func (sps *Spaces) takenOutSince(logged int64) map[string][]string {
 			return err
 		}
 		defer f.Close()
+		if end, err := f.Seek(0, io.SeekEnd); err != nil {
+			return err
+		} else if end < logged {
+			return errors.New("it is shorter than when the change was made")
+		}
 		if _, err := f.Seek(logged, io.SeekStart); err != nil {
 			return err
 		}
