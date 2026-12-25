@@ -50,7 +50,7 @@ Every change you make in Zonewiki becomes a git commit in its space's folder, in
 Text you type and checkboxes you tick are saved at once and committed a little later ([Uncommitted changes](history.md#uncommitted-changes)).
 From these commits come every page's versions, **Changes** and the way back for deleted pages: see [History and undo](history.md).
 
-A page that a `.gitignore` file in the space's folder names is the exception: it has no history, and what you delete there is gone.
+The exception is a page or file that git ignores, because a `.gitignore` file in the space's folder names it: Zonewiki keeps no versions of it, and [what you overwrite or delete there is gone](history.md#every-change-is-a-commit).
 
 ## Editing the files with another editor
 
@@ -82,6 +82,7 @@ Back up the whole wiki folder, including each space's `.git/` and `.zone/`: noth
 | `git push` of each space to a remote | Its pages, uploads and tasks with their history, but not `.zone/` |
 
 Don't copy the folder file by file while Zonewiki runs: the copy can catch a change halfway.
+Don't use a backup tool that follows `.gitignore`: it skips all of `.zone/` without saying so.
 You may leave out `.zone/index/`; building the search indexes again takes a while on a big wiki.
 
 Treat every backup as you treat the wiki: it holds every user's private pages, and a copy of the folder holds the password hashes too.
@@ -97,14 +98,14 @@ git remote add origin git@github.com:anna/wiki.git
 git push origin HEAD
 ```
 
-The push copies only what is committed.
+The push copies only what is committed, so no page or file that git ignores.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
 If a push is refused after a power cut, fetch and merge, then push again.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
 > A clone won't start without `.zone/config`, and without `.zone/spaces/` no one sees the main space or any space people share.
-> So keep a copy of `.zone/` beside the remote, and make it with a tool that doesn't follow `.gitignore`: one that does skips `.zone/` without saying so.
+> So keep a copy of `.zone/` beside the remote.
 
 ### Restoring
 
@@ -154,6 +155,8 @@ Notes from another app, such as an Obsidian vault, come in as pages instead: see
    ./run.sh export > my-wiki.tar.gz
    ```
 
+   If the command stops with an error, `my-wiki.tar.gz` is not a whole export: do what the error says and export again.
+
    On the hosted Zonewiki: **Download** under **Export** on your account page.
 
 2. Where the wiki goes, with an empty wiki folder and Zonewiki stopped, read it in and start:
@@ -175,15 +178,15 @@ Afterwards:
 - The **Usage** page counts from nothing.
 
 > [!WARNING]
-> Only what is in the history moves.
-> If the export says that files hold changes not committed yet, [commit them](history.md#uncommitted-changes) and export again.
-> It doesn't name pages that a `.gitignore` file leaves out of the history: copy those by hand.
+> Of the pages, uploads and tasks, only what is in the history moves.
+> [Commit what isn't committed yet](history.md#uncommitted-changes) before you export; if the export command still names files with such changes, commit them and export again.
+> Pages and files that git ignores are not in the export: copy those by hand.
+> `git status --ignored` in a space's folder lists them.
 
 The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
 With the binary the commands are `zonewiki export` and `zonewiki import FILE`.
+To move only a task list, [export its tasks](tasks.md#export-and-import).
 The full rules: [Moving a wiki](../spec/deployment.md#moving-a-wiki).
-
-To move only a task list, see [Export and import](tasks.md#export-and-import) of tasks.
 
 ## Size limits
 
@@ -213,6 +216,7 @@ There is nothing to export: stop Zonewiki, and the folder is still there.
 - Read the history with `git log` or any git tool.
 - The tasks are JSON, which a script turns into whatever the next tool imports.
 
-From the hosted Zonewiki, **Download** under **Export** on your account page gives you that folder as a file to unpack.
+From the hosted Zonewiki, **Download** under **Export** on your account page gives you the folder as a file to unpack, without [what an export leaves out](#moving-to-another-zonewiki).
 
 To come back, point Zonewiki at the folder again.
+A folder unpacked from an export doesn't start: keep the file, and [import it](#moving-to-another-zonewiki).
