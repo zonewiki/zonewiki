@@ -693,8 +693,12 @@ type WritersOf struct {
 // where some of its people read alone, who writes there
 // (WritersOf): who its tasks can be given to (WritesIn), for the browser's
 // menus and its rule of whose a task is (TasksCore.assigneeGone). A space
-// where all who see it write is left out. The spaces and their people are
-// of one set of settings, that user is asked under (SettingsUnder).
+// where all who see it write is left out. The main space's lists name no
+// members, so while someone who can be given tasks is outside it, its
+// writers are said, never its readers: the page couldn't tell who is
+// outside. Of the writers only who can be given tasks: the page is told no
+// other user's name. The spaces and their people are of one set of
+// settings, that user is asked under (SettingsUnder).
 func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	s := ac.SettingsUnder(user)
 	user.Under = s
@@ -702,10 +706,11 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	if ac.Sees(place.Everyone(), user) {
 		places = append(places, place.Everyone())
 	}
-	out := map[string]WritersOf{}
+	out, assignable := map[string]WritersOf{}, s.AssignableUsers()
 	for _, p := range places {
 		them := ac.PlacePeople(s, p)
-		if len(them.Writers()) == len(them.In()) {
+		outside := p == place.Everyone() && len(ac.SeersAmong(s, p, assignable)) < len(assignable)
+		if !outside && len(them.Writers()) == len(them.In()) {
 			continue
 		}
 		var readers []string
@@ -714,8 +719,13 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 				readers = append(readers, name)
 			}
 		}
-		w := WritersOf{Names: append([]string{}, them.Writers()...)} // [], never null
-		if len(readers) < len(them.Writers()) {
+		w := WritersOf{Names: []string{}} // never null
+		for _, name := range them.Writers() {
+			if s.Assignable(name) {
+				w.Names = append(w.Names, name)
+			}
+		}
+		if !outside && len(readers) < len(them.Writers()) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
 		out[cmp.Or(p.Name, tasksyntax.AddressMain)] = w
