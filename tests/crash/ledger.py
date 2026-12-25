@@ -122,6 +122,11 @@ def address(space: str, name: str) -> str:
     return name if space == "main" else f"{space}/{name}"
 
 
+def task_space(value: str) -> str:
+    """The space a task's value says it is in: its list's address."""
+    return json.loads(value)[3].rpartition("/")[0] or "main"
+
+
 def asked_as(address: str) -> str:
     """A list's address as the API names it, to a private space's user."""
     if not address.startswith("~/"):

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import HAND, PERSONS, VERSION, Kept, Ledger, blob, gives, held, space_of
+from tests.crash.ledger import HAND, PERSONS, VERSION, Kept, Ledger, blob, gives, held, saved, space_of, task_space
 from tests.crash.trace import HeldOut
 
 LAST_HALF_MINUTE = "design-last-half-minute"
@@ -92,13 +92,15 @@ def last_half_minute(ages: list[float], o1_o2_hold: bool) -> bool:
     return o1_o2_hold and all(age <= AGE for age in ages)
 
 
-def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[str, int]], o1_holds: bool) -> str:
+def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[str, int]], line: list[tuple[str, int]],
+                   o1_holds: bool) -> str:
     """The commit this is met for, "" where it isn't. reason: why the start
     left this space's history, in the log's words; torn: the space's commits
     the image doesn't hold whole (oracles.rest), newest first. The reason names
     the commit; or it says that the branch's file is torn and no line of a note
-    can be read, and then all that are lost are a person's: Zonewiki's own would
-    have a note.
+    can be read, and then all that are lost are a person's, and the recording
+    says why the newest of Zonewiki's under them has no note (_needs_no_note;
+    line: the history with nothing lost).
     The image doesn't hold it whole, a person made it in this space, it wasn't
     synced (git's own way, or the cut came before the sync ended), it was at
     most AGE old at the cut before op k, and every last text is there. It speaks
@@ -108,7 +110,12 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
         its = named[named.lastindex]
     elif reason == _NO_NOTE:
         lost = [sha for sha, at in torn if sha in persons or at + 1 <= ledger.time(k) or _made(ledger, k, space, sha)]
-        its = lost[0] if lost and set(lost) <= persons else ""
+        shas = [sha for sha, _ in line]
+        under = shas[shas.index(lost[-1]) + 1:] if lost and lost[-1] in shas else []
+        save = next((n for n, sha in enumerate(under) if _zonewikis(ledger, sha)), None)
+        if save is None or not set(lost) <= persons or not _needs_no_note(ledger, k, space, under[save], next(iter(under[save + 1:]), "")):
+            return ""
+        its = lost[0]
     else:
         return ""
     return its if o1_holds and its in persons and its in {sha for sha, _ in torn} else ""
@@ -129,12 +136,16 @@ def log_cut(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[st
     """The log's last line is cut in the image, maybe right behind its second
     id, and was whole before op k; the commit it was to name isn't whole in the
     image, and is Zonewiki's or a person's that wasn't synced, at most AGE old;
-    and no whole line of the note has it, which would tell whose it is."""
+    and no whole line of the note has it, which would tell whose it is. For
+    Zonewiki's the note's last line is its save's, open, and the recording has
+    the one that closes it (_closed)."""
     if not (named := _LOG_CUT.fullmatch(reason)) or not o1_holds:
         return False
     sha, last = named[2], told.logged.rpartition(b"\n")[2]
     lost = any(its == sha and ledger.time(k) - at <= AGE + 1 for its, at in torn)
     if not lost or not (_zonewikis(ledger, sha) or sha in _unsynced(ledger, k, space)) or any(sha in (line.get("made"), line.get("head")) for line in told.note):
+        return False
+    if _zonewikis(ledger, sha) and not (_ends_with(told.note, sha, named[1]) and _closed(ledger, sha)):
         return False
     was = state(ledger.log, whole(ledger.log, k)).get(told.log)
     return (last + b" ").startswith(f"{named[1]} {sha} ".encode()) and was is not None and was.data.startswith(told.logged) and b"\n" in was.data[len(told.logged):]
@@ -145,13 +156,14 @@ def killed_save(reason: str, space: str, ledger: Ledger, k: int, torn: list[tupl
     """The lost commit is Zonewiki's, by the recording made in a run that was
     killed at most LANDING before op k; and the image's note has its save open:
     the line that begins it stands on the commit's parent (line: the history
-    with nothing lost), the next one is a later save's, on the commit."""
+    with nothing lost), the next one is a later save's, on the commit. The
+    recording has no line that closes it: else the image lost that one."""
     named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
     if not named or not (sha := named[1]) or not o1_holds or sha not in {its for its, _ in torn} or not _zonewikis(ledger, sha):
         return False
     parent = next(iter(shas[shas.index(sha) + 1:]), None)
     is_open = any(a.get("head") == parent and "at" in a and b.get("head") == sha and "at" in b for a, b in zip(told.note, told.note[1:]))
-    if not is_open or any(its.get("made") == sha for its in told.note):
+    if not is_open or any(its.get("made") == sha for its in told.note) or _closed(ledger, sha):
         return False
     first = 0
     for n, mark in enumerate(ledger.marks[1:], 1):
@@ -171,14 +183,15 @@ def save_passed(went: tuple[str, str, set[str]], space: str, ledger: Ledger, k: 
     branch names a person's commit (head) that wasn't synced and isn't whole;
     given_up is Zonewiki's and stands right under it (line: the history with
     nothing lost); the note's last line is open on given_up's parent, where the
-    branch went; no line of the branch's log has either; both are named."""
+    branch went, and the recording has the one that closes it (_closed); no
+    line of the branch's log has either; both are named."""
     under = [sha for sha, _ in line]
     under = under[under.index(head):][:3] if head in under else []
     if not o1_holds or len(under) < 3 or under[1] != given_up or head not in _unsynced(ledger, k, space) or head not in {sha for sha, _ in torn}:
         return False
     last = told.note[-1] if told.note else {}
-    return (_zonewikis(ledger, given_up) and "at" in last and last.get("head") == under[2] and went[:2] == (head, under[2]) and {head, given_up} <= went[2]
-            and not any(sha.encode() in told.logged for sha in under[:2]))
+    return (_zonewikis(ledger, given_up) and _closed(ledger, given_up) and "at" in last and last.get("head") == under[2]
+            and went[:2] == (head, under[2]) and {head, given_up} <= went[2] and not any(sha.encode() in told.logged for sha in under[:2]))
 
 
 def _killed(ledger: Ledger, last: int) -> bool:
@@ -241,24 +254,41 @@ def _ends_with(note: list[dict], sha: str, parent: str) -> bool:
     return last.get("made") == sha or "at" in last and last.get("head") == parent
 
 
+def _closed(ledger: Ledger, sha: str) -> bool:
+    """Whether the recording has the note's line that closes the save that made
+    sha, before the cut or after it: one never written wasn't lost in the cut."""
+    return any(op.kind == "write" and f'"made":"{sha}"'.encode() in op.data for op in ledger.log.ops)
+
+
+def _changes(mark: dict, space: str) -> bool:
+    """Whether the mark's operation changed a file of the space's repository. A
+    task deleted may have been in any."""
+    def its(kind: str, name: str, value: str | None) -> str:
+        if kind != "task":
+            return space_of(name)
+        return task_space(value) if (value or "")[:1] == "[" else space
+
+    return any(kind != "space" and its(kind, name, value) == space for kind, name, value in mark["did"])
+
+
 def _needs_no_note(ledger: Ledger, k: int, space: str, sha: str, parent: str) -> bool:
     """Whether the recording has no note in the space before op k, and says why
-    sha, a save's commit on parent, has none: it came with the base, or the
-    note that ended with its save was removed after it was made. Else the note
-    was never written, went too early or was lost in the cut; or it can't be
-    told, as where a pack has the commit."""
+    sha, the newest save's commit, on parent, has none: the last note removed
+    ended with its save, after it was made; or none was, and it came with the
+    base. No save sent after it was made was answered: that one would have a
+    commit or a note. Else the note was never written, went too early or was
+    lost in the cut; or it can't be told, as where a pack has the commit."""
     git, now = f"{space}/.git", state(ledger.log, whole(ledger.log, k))
     if git not in now or any(f"{git}/{name}" in now for name in NOTES):
         return False
-    if _made(ledger, 0, space, sha):
-        return True
-    for i, op in enumerate(ledger.log.ops[:k]):
-        if any(op.slots == ((now[git].inode, name, None),) for name in NOTES) and _made(ledger, i, space, sha):     # a rename has two slots
-            was = state(ledger.log, whole(ledger.log, i))
-            note = [line for name in NOTES if (node := was.get(f"{git}/{name}")) for line in note_lines(node.data.decode(errors="replace"))]
-            if _ends_with(note, sha, parent):
-                return True
-    return False
+    if any(saved(mark) and ledger.is_answered(i, k) and _changes(mark, space) and _made(ledger, ledger.sent[i], space, sha) for i, mark in ledger.begun_by(k)):
+        return False
+    slots = [((now[git].inode, name, None),) for name in NOTES]     # a rename has two
+    gone = max((i for i, op in enumerate(ledger.log.ops[:k]) if op.slots in slots), default=None)
+    if gone is None or not _made(ledger, gone, space, sha):
+        return gone is None and _made(ledger, 0, space, sha)
+    was = state(ledger.log, whole(ledger.log, gone))
+    return _ends_with([line for name in NOTES if (node := was.get(f"{git}/{name}")) for line in note_lines(node.data.decode(errors="replace"))], sha, parent)
 
 
 def _last_line(log: bytes) -> bytes:
@@ -286,7 +316,7 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
         return False
     if not (at + 1 <= now or _made(ledger, k, space, sha)) or now - at > AGE + 1:
         return False
-    if not any(op.kind == "write" and f'"made":"{sha}"'.encode() in op.data for op in ledger.log.ops):
+    if not _closed(ledger, sha):
         return False
     persons = {mark["sha"] for _, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("space", "main") == space}
     last, ends = told.note[-1] if told.note else {}, [f"{under[1]} {under[0]} ".encode()] + ([] if named[1] else [f"{under[0]} {sha} ".encode()])

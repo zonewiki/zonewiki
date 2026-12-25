@@ -32,7 +32,7 @@ from urllib.parse import unquote
 
 from tests.crash import limits
 from tests.crash.finding import Finding, folded
-from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, kept_at, places, short, space_of, task_file
+from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, kept_at, places, short, space_of, task_file, task_space
 
 if TYPE_CHECKING:
     from tests.crash.oracles import Verdict
@@ -172,11 +172,6 @@ class Rights:
             if kind == of:
                 out.setdefault(space_of(name), set()).add(name.removesuffix(".md") if of == "page" else name)
         return out
-
-
-def task_space(value: str) -> str:
-    """The space a task's value says it is in: its list's address."""
-    return json.loads(value)[3].rpartition("/")[0] or "main"
 
 
 def spaces_of(there: There, task: str) -> set[str]:

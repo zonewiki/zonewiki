@@ -809,7 +809,7 @@ class _Ask:
             objects, torn = rest(repo, line)
             objects |= set() if after.broken else after.objects
             reason, tells, lacked = _reason(said, repo), self.tells.get(space, limits.Told()), self.torn.get(space, [])
-            lost = limits.persons_commit(reason, space, ledger, k, lacked, texts_hold)
+            lost = limits.persons_commit(reason, space, ledger, k, lacked, line, texts_hold)
             gone = [(sha, self.now - at - 1) for sha, at in torn if sha != lost and at + 1 <= self.now]
             if lost:
                 self.accepted[space] = limits.PERSONS_COMMIT
