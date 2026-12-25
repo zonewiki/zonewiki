@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -73,5 +74,16 @@ func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", pages[0].Slug+".md")); err == nil {
 		t.Errorf("%s written under another wiki's lock", pages[0].Slug)
+	}
+}
+
+// Every exported method of Wiki that takes a PagesHeld refuses another
+// wiki's value by its own first check, with no file changed
+// (sharedtest.EveryTakerRefuses).
+func TestEveryWikiTakerRefusesAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	wk, other := testWiki(t, nil), testWiki(t, nil)
+	if n := sharedtest.EveryTakerRefuses(t, wk, wk.Store.Cfg.Data, sharedtest.HoldPages(t, other.Shared)); n < 1 {
+		t.Error("no taker of a PagesHeld called, under the 1 of today (ExamplePagesOp): the reflection misses it")
 	}
 }

@@ -25,12 +25,12 @@ func TestCommitDraftsRefusesAnotherWikisLock(t *testing.T) {
 
 // Every exported method of Content (its Pages', Tasks' and Shared's
 // too) that takes a PagesHeld refuses another wiki's value by its own
-// first check, before it reads or writes anything
+// first check, with no file changed
 // (sharedtest.EveryTakerRefuses).
 func TestEveryContentTakerRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	cn, other := testContent(t, nil), testContent(t, nil)
-	if n := sharedtest.EveryTakerRefuses(t, cn, sharedtest.HoldPages(t, other)); n < 55 {
-		t.Errorf("%d takers of a PagesHeld called, under the 55 of today (Content's own 5, Pages' 35, Tasks' 10 and Shared's 5): the reflection misses some", n)
+	if n := sharedtest.EveryTakerRefuses(t, cn, cn.Cfg.Data, sharedtest.HoldPages(t, other)); n < 56 {
+		t.Errorf("%d takers of a PagesHeld called, under the 56 of today: the reflection misses some", n)
 	}
 }

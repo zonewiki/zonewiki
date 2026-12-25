@@ -3,6 +3,8 @@ package sharedtest
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -102,8 +104,9 @@ func TestHoldPagesFailsOnALockAlreadyHeld(t *testing.T) {
 	l.mu.Unlock()
 }
 
-// sharedtestLayer: a layer whose takers of a PagesHeld refuse it, or not.
-type sharedtestLayer struct{}
+// sharedtestLayer: a layer whose takers of a PagesHeld refuse it, or not;
+// file is one of its wiki's.
+type sharedtestLayer struct{ file string }
 
 func (sharedtestLayer) CheckFirst(ph shared.PagesHeld, s string) (int, error) {
 	return 0, sharedtestNotHeld("CheckFirst")
@@ -119,6 +122,9 @@ func (sharedtestLayer) EarlyOther(ph shared.PagesHeld) error {
 }
 func (sharedtestLayer) NotAnError(ph shared.PagesHeld) {
 	panic(sharedtestNotHeld("NotAnError").Error())
+}
+func (l sharedtestLayer) WroteFirst(ph shared.PagesHeld) error {
+	return errors.Join(os.WriteFile(l.file, []byte("theirs"), 0o600), sharedtestNotHeld("WroteFirst"))
 }
 func (sharedtestLayer) NoLock(s string) error                            { return nil }
 func (sharedtestLayer) CheckHeld(ph shared.PagesHeld, what string) error { return nil }
@@ -143,18 +149,24 @@ func (e *sharedtestErrors) Errorf(format string, args ...any) {
 // EveryTakerRefuses calls each taker of a PagesHeld but CheckHeld, and
 // fails those whose error or panic isn't CheckHeld's refusal under their
 // own name: one that returns nil, one refused by another's check, one that
-// fails for another reason before checking, one panicking with no error;
+// fails for another reason before checking, one panicking with no error,
+// one that refuses after it wrote a file;
 // it passes a refusal returned, panicked and of a variadic one.
 func TestEveryTakerRefusesFailsATakerThatGoesOn(t *testing.T) {
 	e := &sharedtestErrors{TB: t}
-	if n := EveryTakerRefuses(e, sharedtestLayer{}, shared.PagesHeld{}); n != 7 {
-		t.Errorf("called %d takers, want 7", n)
+	folder := t.TempDir()
+	layer := sharedtestLayer{filepath.Join(folder, "page.md")}
+	if err := os.WriteFile(layer.file, []byte("ours"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := EveryTakerRefuses(e, layer, folder, shared.PagesHeld{}); n != 8 {
+		t.Errorf("called %d takers, want 8", n)
 	}
 	var failed []string
 	for _, s := range e.said {
 		failed = append(failed, strings.Fields(s)[0])
 	}
-	if want := []string{"EarlyOther", "Late", "Misnamed", "NotAnError"}; !slices.Equal(failed, want) {
+	if want := []string{"EarlyOther", "Late", "Misnamed", "NotAnError", "WroteFirst"}; !slices.Equal(failed, want) {
 		t.Errorf("failed %v, want %v:\n%s", failed, want, strings.Join(e.said, "\n"))
 	}
 }

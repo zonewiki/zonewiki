@@ -4,6 +4,10 @@
 package sharedtest
 
 import (
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -66,11 +70,15 @@ func HoldPages(t testing.TB, sh pagesLocker) shared.PagesHeld {
 // its error, or the error it panics with where it returns none, must start
 // with CheckHeld's refusal under its own name ("<its name>: called
 // without this wiki's page lock"), not another check's or another error
-// with its name, so nothing before it read or wrote anything (the guard
-// TestEveryPagesHeldTakerChecksFirst holds that it comes first). Returns
-// how many it called, for the test to ask that it found its layer's.
-func EveryTakerRefuses(t testing.TB, layer any, theirs shared.PagesHeld) int {
+// with its name. It fails too for each that changed a file under folder,
+// the layer's wiki (its pages, its history, Zonewiki's own folder in it).
+// What this can't see, a check after a read or after a write that empty
+// arguments don't reach, the guard TestEveryPagesHeldTakerChecksFirst
+// holds: that the check comes first. Returns how many it called, for the
+// test to ask that it found its layer's.
+func EveryTakerRefuses(t testing.TB, layer any, folder string, theirs shared.PagesHeld) int {
 	t.Helper()
+	before := sharedtestFiles(t, folder)
 	v, held := reflect.ValueOf(layer), reflect.TypeFor[shared.PagesHeld]()
 	called := 0
 	for i := range v.NumMethod() {
@@ -89,8 +97,31 @@ func EveryTakerRefuses(t testing.TB, layer any, theirs shared.PagesHeld) int {
 		if err := sharedtestRefusal(m, args); err == nil || !strings.HasPrefix(err.Error(), name+": called without this wiki's page lock") {
 			t.Errorf("%s under another wiki's page lock: not refused by its own first check: %v", name, err)
 		}
+		if after := sharedtestFiles(t, folder); !maps.Equal(after, before) {
+			t.Errorf("%s under another wiki's page lock: changed the wiki's files or history before it refused: check the lock first", name)
+			before = after
+		}
 	}
 	return called
+}
+
+// sharedtestFiles: what every file under folder holds, by path; a folder
+// with none fails the test, which would compare nothing.
+func sharedtestFiles(t testing.TB, folder string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		files[p] = string(b)
+		return err
+	})
+	if err != nil || len(files) == 0 {
+		t.Fatalf("the wiki's files under %q can't be compared: %d read, %v", folder, len(files), err)
+	}
+	return files
 }
 
 // sharedtestRefusal: the error m called with args returns last, or panics

@@ -232,8 +232,9 @@ const pagesHeldTakersToday = 61
 //
 // x is the method's own receiver (or a field of it, wk.Shared), and
 // x.CheckHeld resolves (go/types) to package shared's (*Shared).CheckHeld;
-// a bare CheckHeld only to a plain func CheckHeld of package shared
-// (none today); panic is the builtin. So a value of another wiki, or the
+// panic is the builtin. A plain function has no receiver to check with, so
+// it fails always: sharedtest.EveryTakerRefuses, which calls the layers'
+// methods, wouldn't reach it. So a value of another wiki, or the
 // zero value, is refused before anything is read or written, on every
 // path, not only at a bottom some path skips. By type, an exported var,
 // an exported struct field, and an exported function's result whose
@@ -256,7 +257,7 @@ func TestEveryPagesHeldTakerChecksFirst(t *testing.T) {
 		for _, what := range unchecked {
 			t.Errorf("%s %s: takes a PagesHeld without checking it first: start it with "+
 				`if err := <its receiver>.CheckHeld(ph, "<its name>"); err != nil { return …, err } for each PagesHeld `+
-				"(panic(err) where it returns no error); a func value: make it a method, or list it in pagesHeldFuncValues with its reason", p, what)
+				"(panic(err) where it returns no error); a plain function: make it a method; a func value: that too, or list it in pagesHeldFuncValues with its reason", p, what)
 		}
 	}
 	for _, key := range pagesHeldStale(pagesHeldFuncValues, seen) {
@@ -315,13 +316,12 @@ func pagesHeldNames(p string, f *ast.File) map[string]bool {
 }
 
 // pagesHeldTypes: what the D1 guard resolves names against: the types of
-// the files (info), package shared's PagesHeld (held), its check
-// (*Shared).CheckHeld (check), and a plain func CheckHeld of package
-// shared (bare, nil where there is none).
+// the files (info), package shared's PagesHeld (held) and its check
+// (*Shared).CheckHeld (check).
 type pagesHeldTypes struct {
-	info        *types.Info
-	held        types.Type
-	check, bare types.Object
+	info  *types.Info
+	held  types.Type
+	check types.Object
 }
 
 // pagesHeldTypesOf: the pagesHeldTypes of info with package shared;
@@ -339,12 +339,7 @@ func pagesHeldTypesOf(info *types.Info, shared *types.Package) (pagesHeldTypes, 
 	if _, ok := check.(*types.Func); !ok {
 		return pagesHeldTypes{}, false
 	}
-	bare, _ := shared.Scope().Lookup("CheckHeld").(*types.Func)
-	ht := pagesHeldTypes{info: info, held: held.Type(), check: check}
-	if bare != nil {
-		ht.bare = bare
-	}
-	return ht, true
+	return pagesHeldTypes{info: info, held: held.Type(), check: check}, true
 }
 
 // pagesHeldUnchecked: in file f at path p, how many exported functions
@@ -384,7 +379,7 @@ func pagesHeldUnchecked(ht pagesHeldTypes, p string, f *ast.File, listed map[str
 				value("result of "+name, res)
 			}
 			phs := ht.params(decl.Type)
-			if len(phs) == 0 || fn == ht.check || fn == ht.bare {
+			if len(phs) == 0 || fn == ht.check {
 				continue
 			}
 			takers++
@@ -525,9 +520,8 @@ func (ht pagesHeldTypes) checksFirst(fn *ast.FuncDecl, phs []string) bool {
 // isCheck: st is if err := x.CheckHeld(ph, "name"); err != nil
 // { return …err } (where returnsError) or { panic(err) } (where not, the
 // builtin panic), x.CheckHeld shared's (*Shared).CheckHeld with x rooted
-// at recv (recv itself, or a field of it), or, where recv is "" (a plain
-// function, an unnamed receiver), a bare CheckHeld that is shared's plain
-// func.
+// at recv (recv itself, or a field of it); never where recv is "" (a
+// plain function, an unnamed receiver).
 func (ht pagesHeldTypes) isCheck(st ast.Stmt, ph, name, recv string, returnsError bool) bool {
 	ifs, ok := st.(*ast.IfStmt)
 	if !ok || ifs.Else != nil || len(ifs.Body.List) != 1 {
@@ -563,13 +557,8 @@ func (ht pagesHeldTypes) isCheck(st ast.Stmt, ph, name, recv string, returnsErro
 }
 
 // checkOf: fun is shared's (*Shared).CheckHeld selected on recv
-// (recv.CheckHeld, recv.Field.CheckHeld …), or, where recv is "", the
-// bare CheckHeld resolving to shared's plain func.
+// (recv.CheckHeld, recv.Field.CheckHeld …).
 func (ht pagesHeldTypes) checkOf(fun ast.Expr, recv string) bool {
-	if recv == "" {
-		id, _ := fun.(*ast.Ident)
-		return id != nil && id.Name == "CheckHeld" && ht.bare != nil && ht.info.Uses[id] == ht.bare
-	}
 	sel, ok := fun.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != "CheckHeld" {
 		return false
@@ -593,300 +582,49 @@ func pagesHeldIdent(e ast.Expr, name string) bool {
 	return ok && id.Name == name
 }
 
-// pagesHeldUnchecked fails an exported taker with no check, one with a
-// statement before it, one checking another value, one dropping the
-// error, one naming itself otherwise, one under another import name, one
-// in package shared, one checking through another receiver, a local
-// CheckHeld (plain or a method not Shared's) or a shadowed panic, and one
-// in a folder under sharedtest; an exported func value of any form (a
-// func literal, parenthesised or not, a method value, a func by name, a
-// method expression; a field of a func, named func, pointer, map or
-// slice type; a result holding one) unless listed; it passes the check
-// with a return, DropDraft's panic, a check through a field, shared's
-// bare CheckHeld, an unexported taker, a func with no PagesHeld, a
-// callback, CheckHeld itself, a door's file and wikitest.
+// TestThePagesHeldCheckGuardCatchesALateCheck: the guard reports the
+// shapes sharedtest.EveryTakerRefuses can't, and which no function of
+// today has, so that nothing else would tell when the guard stops seeing
+// them: a check after a read, two PagesHelds with one checked, a plain
+// function checking through a parameter, and func values that take one.
+// Each code is checked against the real package shared.
 func TestThePagesHeldCheckGuardCatchesALateCheck(t *testing.T) {
+	src := readTypedSource(t)
+	const check = `if err := pg.CheckHeld(ph, "SaveOp"); err != nil { return err }; `
 	for _, c := range []struct {
-		name, path, src string
-		want            []string
+		name, code string
+		want       []string
 	}{
-		{"unchecked", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld, slug string) error { return pg.save(ph, slug) }`, []string{"(*Pages).SaveOp"}},
-		{"late", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld, slug string) error {
-	pg.write(slug)
-	if err := pg.CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"(*Pages).SaveOp"}},
-		{"another value", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph, mine shared.PagesHeld) error {
-	if err := pg.CheckHeld(mine, "SaveOp"); err != nil {
-		return err
-	}
-	return pg.save(ph)
-}`, []string{"(*Pages).SaveOp"}},
-		{"error dropped", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld) error {
-	if err := pg.CheckHeld(ph, "SaveOp"); err != nil {
-	}
-	return pg.save(ph)
-}`, []string{"(*Pages).SaveOp"}},
-		{"another name", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld) error {
-	if err := pg.CheckHeld(ph, "save"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"(*Pages).SaveOp"}},
-		{"import name", "internal/spaces/zz.go", `package spaces
-import sharedpkg "zonewiki/internal/shared"
-func Make(sps *Spaces, ph sharedpkg.PagesHeld) error { return sps.make(ph) }`, []string{"Make"}},
-		{"in shared", "internal/shared/zz.go", `package shared
-func (sh *Shared) LandAll(ph PagesHeld) error { return sh.land(ph) }`, []string{"(*Shared).LandAll"}},
-		{"func var", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-var SaveOp = func(ph shared.PagesHeld) error { return nil }
-var DropOp func(shared.PagesHeld)
-var saveOp = func(ph shared.PagesHeld) error { return nil }`, []string{"var SaveOp", "var DropOp"}},
-		{"func field", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-type op struct {
-	Run   func(ph shared.PagesHeld) error
-	Name  string
-	write func(ph shared.PagesHeld) error
-}`, []string{"field op.Run"}},
-		{"listed field", "internal/mcp/zz.go", `package mcp
-import "zonewiki/internal/shared"
-type mcpTool struct{ Write func(tl *Tools, ph shared.PagesHeld) (string, error) }`, nil},
-		{"another receiver", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld, o *Pages) error {
-	if err := o.CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return nil
-}
-func Save(o *Pages, ph shared.PagesHeld) error {
-	if err := o.CheckHeld(ph, "Save"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"(*Pages).SaveOp", "Save"}},
-		{"second unchecked", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph, mine shared.PagesHeld) error {
-	if err := pg.CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return pg.save(mine)
-}
-func (pg *Pages) BothOp(ph shared.PagesHeld, s string, mine shared.PagesHeld) error {
-	if err := pg.CheckHeld(ph, "BothOp"); err != nil {
-		return err
-	}
-	if err := pg.CheckHeld(mine, "BothOp"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"(*Pages).SaveOp"}},
-		{"panic with an error to return", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld) error {
-	if err := pg.CheckHeld(ph, "SaveOp"); err != nil {
-		panic(err)
-	}
-	return nil
-}`, []string{"(*Pages).SaveOp"}},
-		{"through a field", "internal/wiki/zz.go", `package wiki
-import "zonewiki/internal/shared"
-func (wk *Wiki) SaveOp(ph shared.PagesHeld) error {
-	if err := wk.Shared.CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return nil
-}`, nil},
-		{"bare check in shared", "internal/shared/zz.go", `package shared
-func CheckHeld(ph PagesHeld, what string) error { return nil }
-func LandAll(ph PagesHeld) error {
-	if err := CheckHeld(ph, "LandAll"); err != nil {
-		return err
-	}
-	return nil
-}`, nil},
-		{"checked", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) SaveOp(ph shared.PagesHeld, slug string) (string, error) {
-	if err := pg.CheckHeld(ph, "SaveOp"); err != nil {
-		return "", err
-	}
-	return pg.save(ph, slug)
-}
-func (pg *Pages) DropDraft(ph shared.PagesHeld, slug string) {
-	if err := pg.CheckHeld(ph, "DropDraft"); err != nil {
-		panic(err)
-	}
-	pg.drop(slug)
-}
-func (pg *Pages) save(ph shared.PagesHeld, slug string) (string, error) { return "", nil }
-func (pg *Pages) Run(do func(ph shared.PagesHeld)) {}`, nil},
-		{"func value forms", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-var P = &Pages{}
-func (pg *Pages) save(ph shared.PagesHeld) error { return nil }
-func saveFn(ph shared.PagesHeld) error { return nil }
-var SaveOp = P.save
-var SaveFn = saveFn
-var SaveExpr = (*Pages).save
-var SaveLit = (func(ph shared.PagesHeld) error { return nil })`, []string{"var SaveOp", "var SaveFn", "var SaveExpr", "var SaveLit"}},
-		{"func field forms", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-type Op func(shared.PagesHeld) error
-type ops struct {
-	Run  Op
-	Ptr  *func(shared.PagesHeld) error
-	ByID map[string]func(shared.PagesHeld) error
-	All  []Op
-}`, []string{"field ops.Run", "field ops.Ptr", "field ops.ByID", "field ops.All"}},
-		{"closure result", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func (pg *Pages) Saver() func(shared.PagesHeld) error { return nil }
-func Savers() []func(shared.PagesHeld) error { return nil }`, []string{"result of (*Pages).Saver", "result of Savers"}},
-		{"fake CheckHeld", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func CheckHeld(ph any, what string) error { return nil }
-func SaveOp(ph shared.PagesHeld) error {
-	if err := CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return nil
-}
-func (*Pages) KeepOp(ph shared.PagesHeld) error {
-	if err := CheckHeld(ph, "KeepOp"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"SaveOp", "(*Pages).KeepOp"}},
-		{"fake CheckHeld method", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-type fake struct{}
-func (fake) CheckHeld(ph shared.PagesHeld, what string) error { return nil }
-type Other struct{ fake }
-func (o *Other) SaveOp(ph shared.PagesHeld) error {
-	if err := o.CheckHeld(ph, "SaveOp"); err != nil {
-		return err
-	}
-	return nil
-}`, []string{"(fake).CheckHeld", "(*Other).SaveOp"}},
-		{"shadowed panic", "internal/pages/zz.go", `package pages
-import "zonewiki/internal/shared"
-func panic(err error) {}
-func (pg *Pages) DropDraft(ph shared.PagesHeld) {
-	if err := pg.CheckHeld(ph, "DropDraft"); err != nil {
-		panic(err)
-	}
-}`, []string{"(*Pages).DropDraft"}},
-		{"under sharedtest", "internal/shared/sharedtest/sub/zz.go", `package sub
-import "zonewiki/internal/shared"
-func Save(wk *Wiki, ph shared.PagesHeld) { wk.save(ph) }`, []string{"Save"}},
-		{"CheckHeld", "internal/shared/pagesheld.go", `package shared
-func (sh *Shared) CheckHeld(ph PagesHeld, what string) error { return nil }`, nil},
-		{"door", "internal/web/zz.go", `package web
-import "zonewiki/internal/shared"
-func Save(sv *Server, ph shared.PagesHeld) { sv.save(ph) }`, nil},
-		{"wikitest", "internal/wiki/wikitest/zz.go", `package wikitest
-import "zonewiki/internal/shared"
-func Save(wk *Wiki, ph shared.PagesHeld) { wk.save(ph) }`, nil},
+		{"after a read", `func (pg *Pages) SaveOp(ph shared.PagesHeld) error { _ = pg.Settings(); ` + check + `return nil }`, []string{"(*Pages).SaveOp"}},
+		{"the first of two", `func (pg *Pages) SaveOp(ph, mine shared.PagesHeld) error { ` + check + `return pg.save(mine) }`, []string{"(*Pages).SaveOp"}},
+		{"one of two, twice", `func (pg *Pages) SaveOp(ph, mine shared.PagesHeld) error { ` + check + check + `return pg.save(mine) }`, []string{"(*Pages).SaveOp"}},
+		{"a plain function", `func SaveOp(pg *Pages, ph shared.PagesHeld) error { ` + check + `return nil }`, []string{"SaveOp"}},
+		{"a var", `var SaveOp = (*Pages).save`, []string{"var SaveOp"}},
+		{"a field", `type Op func(shared.PagesHeld) error; type ops struct { All map[string][]*Op }`, []string{"field ops.All"}},
+		{"a result", `func (pg *Pages) Saver() func(shared.PagesHeld) error { return pg.save }`, []string{"result of (*Pages).Saver"}},
 	} {
-		ht, f := pagesHeldCheckSnippet(t, c.path, c.src)
-		if _, got := pagesHeldUnchecked(ht, c.path, f, pagesHeldFuncValues, map[string]bool{}); !slices.Equal(got, c.want) {
+		f, err := parser.ParseFile(src.fset, "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+type Pages struct{ *shared.Shared }
+func (pg *Pages) save(ph shared.PagesHeld) error { return nil }
+`+c.code, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
+			Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}
+		if _, err := (&types.Config{Importer: typedSource.im}).Check("pages", src.fset, []*ast.File{f}, info); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		ht, ok := pagesHeldTypesOf(info, src.shared)
+		if !ok {
+			t.Fatal("package shared's PagesHeld or (*Shared).CheckHeld wasn't found")
+		}
+		if _, got := pagesHeldUnchecked(ht, "internal/pages/zz.go", f, nil, nil); !slices.Equal(got, c.want) {
 			t.Errorf("%s: reported %v; want %v", c.name, got, c.want)
 		}
 	}
-}
-
-// pagesHeldStale reports a listed func value the walk didn't meet, and
-// not one it met.
-func TestThePagesHeldCheckGuardDropsAStaleFuncValue(t *testing.T) {
-	listed := map[string]string{"internal/mcp field mcpTool.Write": "why", "internal/pages field ops.Run": "why"}
-	got := pagesHeldStale(listed, map[string]bool{"internal/mcp field mcpTool.Write": true})
-	if !slices.Equal(got, []string{"internal/pages field ops.Run"}) {
-		t.Errorf("reported %v; want [internal/pages field ops.Run]", got)
+	if got := pagesHeldStale(map[string]string{"var SaveOp": "met", "var Gone": "not met"}, map[string]bool{"var SaveOp": true}); !slices.Equal(got, []string{"var Gone"}) {
+		t.Errorf("listed and not met: %v; want var Gone alone", got)
 	}
-}
-
-// pagesHeldStubShared: package shared as the D1 self-test sees it: the
-// type, and (pagesHeldStubCheck) its check, left out where a snippet in
-// package shared declares its own.
-const pagesHeldStubShared = `package shared
-type PagesHeld struct{ of *Shared }
-type Shared struct{}`
-
-const pagesHeldStubCheck = `package shared
-func (sh *Shared) CheckHeld(ph PagesHeld, what string) error { return nil }`
-
-// pagesHeldPrelude: the types the snippets of another package take as
-// receivers, embedding shared's Shared as the layers do.
-const pagesHeldPrelude = `
-import "zonewiki/internal/shared"
-type Pages struct{ *shared.Shared }
-type Wiki struct{ *shared.Shared }
-type Spaces struct{ *shared.Shared }
-type Tools struct{}
-type Server struct{}`
-
-// pagesHeldImporter: the packages a snippet imports, by path.
-type pagesHeldImporter map[string]*types.Package
-
-func (im pagesHeldImporter) Import(p string) (*types.Package, error) {
-	if pkg := im[p]; pkg != nil {
-		return pkg, nil
-	}
-	return nil, fmt.Errorf("no package %s", p)
-}
-
-// pagesHeldCheckSnippet: src parsed at path p and type-checked as its
-// package, beside pagesHeldStubShared (and pagesHeldPrelude outside
-// shared), with the pagesHeldTypes of it. Type errors (the snippets'
-// helpers, left undeclared) are let pass: a name they leave unresolved
-// fails the check, as it would in the source, which the real walk
-// type-checks strictly.
-func pagesHeldCheckSnippet(t *testing.T, p, src string) (pagesHeldTypes, *ast.File) {
-	t.Helper()
-	fset := token.NewFileSet()
-	parse := func(name, text string) *ast.File {
-		f, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return f
-	}
-	f := parse(p, src)
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
-		Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}
-	stub := []*ast.File{parse("internal/shared/stub.go", pagesHeldStubShared)}
-	if f.Name.Name != "shared" || !strings.Contains(src, ") CheckHeld(") {
-		stub = append(stub, parse("internal/shared/stubcheck.go", pagesHeldStubCheck))
-	}
-	conf := types.Config{Error: func(error) {}}
-	var shared *types.Package
-	if f.Name.Name == "shared" {
-		shared, _ = conf.Check("zonewiki/internal/shared", fset, append(stub, f), info)
-	} else {
-		shared, _ = conf.Check("zonewiki/internal/shared", fset, stub, info)
-		conf.Importer = pagesHeldImporter{"zonewiki/internal/shared": shared}
-		prelude := parse(path.Dir(p)+"/prelude.go", "package "+f.Name.Name+pagesHeldPrelude)
-		conf.Check("zonewiki/"+path.Dir(p), fset, []*ast.File{prelude, f}, info)
-	}
-	ht, ok := pagesHeldTypesOf(info, shared)
-	if !ok {
-		t.Fatalf("%s: the stub of package shared lacks PagesHeld or its check", p)
-	}
-	return ht, f
 }
