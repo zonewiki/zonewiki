@@ -111,7 +111,8 @@ func (sps *Spaces) asksToday(s *people.Settings, asker string) int {
 // each owner under the settings in effect is told once (on Updates, and by
 // mail where they have the mail of mentions), unless an ask of theirs
 // stands (askStands), user asked askDayMost spaces today, or the owner's
-// watch file can't be read, which ChangeWatches never writes over. To anyone else
+// watch file can't be read or written: the ask isn't kept then, and a mail
+// would go out again with each. To anyone else
 // ErrNotFound, as for a space that isn't there.
 func (sps *Spaces) AskToJoin(user access.Asker, name string) error {
 	if !sps.listedToBoth(user, name) {
@@ -128,7 +129,7 @@ func (sps *Spaces) AskToJoin(user access.Asker, name string) error {
 	ask, key := shared.SpaceAsk{At: sps.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
 	for _, owner := range sps.PlacePeople(s, p).Owners() {
 		told := false
-		sps.ChangeWatches(owner, func(w *shared.Watched) bool {
+		kept := sps.ChangeWatches(owner, func(w *shared.Watched) bool {
 			if a, ok := w.Asks[key]; ok && sps.askStands(a, sp) {
 				return false
 			}
@@ -138,7 +139,7 @@ func (sps *Spaces) AskToJoin(user access.Asker, name string) error {
 			w.Asks[key], told = ask, true
 			return true
 		})
-		if told && sps.news.Mails(s, owner, "mentioned") {
+		if kept && told && sps.news.Mails(s, owner, "mentioned") {
 			sps.askMail(s, owner, user.Name, sp.Title)
 		}
 	}

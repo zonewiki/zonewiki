@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -160,7 +161,7 @@ func (sh *Shared) loadWatches() {
 		return
 	}
 	sh.WatchStore.dir, sh.WatchStore.By, sh.WatchStore.follows = dir, map[string]*Watched{}, nil
-	sh.WatchStore.unread, sh.WatchStore.unwritten = map[string]time.Time{}, map[string]bool{}
+	sh.WatchStore.unread = map[string]time.Time{}
 	if unlisted {
 		sh.watchUnread("", err)
 	}
@@ -223,6 +224,8 @@ func (w Watched) Empty() bool {
 		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == ""
 }
 
+// clone: a copy that shares no map with w, Watch and Seen made where w has
+// none. Every field: ChangeWatches writes it.
 func (w Watched) clone() Watched {
 	out := Watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]SeenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
 		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed),
@@ -273,9 +276,9 @@ func (sh *Shared) Watchers() []string {
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
 // is left as it is, and nothing is changed (logged once, watchUnread):
-// ok false; so where the change couldn't be written (logged): it counts
-// until Zonewiki stops, and the next change, one asked again that changes
-// nothing too, writes it (WatchStore.unwritten).
+// ok false; so where the change couldn't be written (logged once while it
+// stays so). change is given a copy, which counts only once it is written:
+// what is in memory is what the file says.
 func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
 	path := sh.WatchPath(user)
 	if path == "" {
@@ -292,13 +295,9 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 			return false
 		}
 	}
-	if w.Watch == nil { // a file with a mail turned on or a mention alone
-		w.Watch = map[string]int64{}
-	}
-	if w.Seen == nil {
-		w.Seen = map[string]SeenAt{}
-	}
-	if !change(w) && !sh.WatchStore.unwritten[user] {
+	to := w.clone()
+	w = &to
+	if !change(w) {
 		return true
 	}
 	// What was marked read long ago, or is all put back, is kept no longer.
@@ -311,33 +310,40 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 			delete(w.Seen, slug)
 		}
 	}
-	sh.WatchStore.follows = nil
 	return sh.writeWatches(user, path, w)
 }
 
-// writeWatches keeps w as user's watches, in memory and in their file at
-// path (none for an empty one); ok false, logged, where that can't be
-// written (watchStore locked).
+// writeWatches writes w as user's watches to their file at path (none for
+// an empty one), and then takes it into memory; ok false where it can't be
+// written, logged once a cause until a write of theirs goes through: a page they
+// look at tries again each time (watchStore locked).
 func (sh *Shared) writeWatches(user, path string, w *Watched) (ok bool) {
 	var err error
 	if w.Empty() {
-		delete(sh.WatchStore.By, user)
 		if err = os.Remove(path); os.IsNotExist(err) {
 			err = nil
 		}
 	} else {
-		sh.WatchStore.By[user] = w
 		var text []byte
 		if text, err = json.MarshalIndent(w, "", "  "); err == nil {
 			err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 		}
 	}
 	if err != nil {
-		oplog.Logf("watching: what %s watches could not be written: %v", user, err)
-		sh.WatchStore.unwritten[user] = true
+		// The cause alone: err names a temporary file, another each time.
+		for u := errors.Unwrap(err); u != nil; u = errors.Unwrap(err) {
+			err = u
+		}
+		sh.WatchStore.said.Failed(user, "write", fmt.Sprintf("watching: a change of what %s watches could not be written to %s, and isn't kept: %v", user, path, err))
 		return false
 	}
-	delete(sh.WatchStore.unwritten, user)
+	sh.WatchStore.said.Answered(user, "write")
+	sh.WatchStore.follows = nil
+	if w.Empty() {
+		delete(sh.WatchStore.By, user)
+	} else {
+		sh.WatchStore.By[user] = w
+	}
 	return true
 }
 

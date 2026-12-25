@@ -11,7 +11,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -43,7 +42,6 @@ func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
 	done := []string{sh.WatchDir()} // a file left empty is deleted
 	for _, user := range slices.Compact(users) {
 		if !sh.ChangeWatches(user, dropSpaceKeys(key)) {
-			sh.forgetWatched(user)
 			failed = append(failed, user)
 			continue
 		}
@@ -98,15 +96,4 @@ func dropSpaceKeys(key storage.StoreKey) func(w *Watched) bool {
 		maps.DeleteFunc(w.Asks, func(ask string, _ SpaceAsk) bool { return strings.HasPrefix(ask, below) })
 		return gone(w) || len(w.Lists)+len(w.Asks) != had
 	}
-}
-
-// forgetWatched: what is kept of user's file forgotten, to be read again
-// when it is next asked for: a change of it that couldn't be written is in
-// memory alone, and a second run would find nothing left to change.
-func (sh *Shared) forgetWatched(user string) {
-	sh.WatchStore.Lock()
-	defer sh.WatchStore.Unlock()
-	delete(sh.WatchStore.By, user)
-	sh.WatchStore.unread[user] = time.Time{}
-	sh.WatchStore.follows = nil
 }

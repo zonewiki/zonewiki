@@ -195,6 +195,7 @@ It is a message, not a request that waits: an owner who wants the person adds th
 Whoever the space is listed to may ask, a viewer too; an admin, who sees no Listed spaces, can't; every refusal answers 404, in the words of a space that isn't there.
 Who is told: every user its owning entries take in, the people of an owning group and the admins where `admins` owns too, as a row on their **Updates** ("**carol** asks to join") and, for who turned on mail for mentions, by mail.
 A person asks a space once until a day has passed or its member list changes, and at most 10 spaces a day; a second ask meanwhile tells no one and is answered as the first.
+An owner whose watch file can't be read or written is told by neither: the ask isn't kept there, so each further one would mail them again.
 The asker learns no more than that: the answer is the same whether one owner was told, several or none, or a mail failed.
 On a later visit the row says **Asked** while an owner's file holds their ask of the day under the member list the space has now, so a row that offers Ask to join again within the day says that no owner holds it.
 An owner whose watch file can't be read is told nothing, and the file is never written over.
