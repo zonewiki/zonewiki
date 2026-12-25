@@ -2,8 +2,11 @@ package web
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -11,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -188,6 +192,34 @@ func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
 			if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
 				t.Errorf("%s, %s, sharing %v: %d %s, want %q", c.who, c.path, sharing, w.Code, w.Body, want)
 			}
+		}
+	}
+}
+
+// An undo sent from Changes left open, of a page whose space was archived
+// since, is refused without the space's name in sharing mode.
+func TestARefusedUndoNamesNoSpaceInSharingMode(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	wikitest.FileSettings(t, wk)
+	bob := access.AsUser("bob")
+	if _, err := wk.Spaces.MakeSpaceOp(bob, "secretlab", "Fruit club", nil); err != nil {
+		t.Fatal(err)
+	}
+	storetest.GitOn(t, wk.Store, "secretlab")
+	text := "# Plan\n"
+	wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{"secretlab/plan.md": &text})
+	sha := regexp.MustCompile(`name="sha" value="([^"]+)"`).FindStringSubmatch(do("bob", "GET", "/changes?under=secretlab", nil).Body.String())
+	if sha == nil {
+		t.Fatal("Changes offers no undo")
+	}
+	if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", true); err != nil {
+		t.Fatal(err)
+	}
+	for who, space := range map[string]string{"bob": "Fruit club", "bob, sharing": "(hidden)"} {
+		w := do(who, "POST", "/changes/undo", url.Values{"sha": {html.UnescapeString(sha[1])}})
+		want := space + " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+		if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusForbidden || got != want {
+			t.Errorf("%s: %d %.300s, want %q", who, w.Code, got, want)
 		}
 	}
 }
