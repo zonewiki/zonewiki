@@ -2657,7 +2657,7 @@ Text not yet in git is committed first (`KeepPendingPages`).
 
 A tag on anything shared that you see (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches the tasks and pages of every space you write in; the tasks and pages of a space you aren't in, another user's personal one too, keep the old tag, as nothing is written there in your name.
 A tag only you see stays yours: another user's private tag of that name is another tag and isn't touched.
-What you see but can't change (the tasks and pages of a space you only read) keeps the old tag too, and you are told so: the new tag's view (`kept=1`) and the MCP tool's answer say "Tasks or pages you can read but not change keep the old tag", beside what they say of a rename made in part (`pages.TagRenamedInPartSaid`).
+What you see but can't change (the tasks and pages of a space you only read, or of an archived one, its owner's too) keeps the old tag too, and you are told so: the new tag's view (`kept=1`) and the MCP tool's answer say "Tasks or pages you can read but not change keep the old tag", beside what they say of a rename made in part (`pages.TagRenamedInPartSaid`).
 Where only such would change, the rename is refused, before a merge is offered: "The tag can't be renamed: all it would change is in tasks and pages you can read but not change" (in the browser's dialog, and by the tool).
 Neither gives a number or names a space, and a space you don't see brings neither: you are answered as if its tasks and pages weren't there (`go/internal/content/tagrenamekept_test.go`).
 A tag only someone else has is refused as if it didn't exist, a new name only they use is no merge for you, and the answer counts only the tasks and pages you see.
