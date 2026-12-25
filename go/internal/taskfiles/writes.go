@@ -451,14 +451,13 @@ func (tl *taskLanding) endBarrier(gains int) {
 }
 
 // leaving: of old, what a file held, the tasks that go to another file
-// (kept: in goes, not in tasks, what it is to hold), and the rest.
+// (kept: in goes, not in tasks, what it is to hold), and the rest. One
+// without an id is told by all it says.
 func leaving(old, tasks []*Task, goes map[string]bool) (kept, rest []*Task) {
-	here := map[string]bool{}
-	for _, t := range tasks {
-		here[t.ID] = true
-	}
+	ids := plannedIDs(tasks)
 	for _, t := range old {
-		if !here[t.ID] && goes[t.ID] {
+		here := ids[t.ID] && (t.ID != "" || slices.ContainsFunc(tasks, t.Same))
+		if !here && goes[t.ID] {
 			kept = append(kept, t)
 		} else {
 			rest = append(rest, t)
