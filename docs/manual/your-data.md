@@ -157,6 +157,8 @@ Notes from another app, such as an Obsidian vault, come in as pages instead: see
    ```
 
    If the command stops with an error, `my-wiki.tar.gz` is not a whole export: do what the error says and export again.
+   If it says that the file is written without something, it ends with exit code 3, not 0: the file is good, but look at what is missing before you delete the old wiki.
+   So a script may delete the old wiki after exit code 0 only.
 
    On the hosted Zonewiki: **Download** under **Export** on your account page.
 
@@ -181,7 +183,7 @@ Afterwards:
 > [!WARNING]
 > Of the pages, uploads and tasks, only what is in the history moves.
 > [Commit what isn't committed yet](history.md#uncommitted-changes) before you export; if the export command still names files with such changes, commit them and export again.
-> Pages and files that git ignores are not in the export, nor is a git repository inside a space's folder.
+> Pages, other markdown files and uploads that git ignores are not in the export, nor is a git repository inside a space's folder.
 > Nor is a text someone left in the editor when [changes clashed](writing.md#when-changes-clash): they open the page's editor, choose what becomes of it, and you export again.
 > The export names them: read what it says before you delete the old wiki, and copy them by hand.
 > It also names what somebody changed while it was being made: export again to take that along.

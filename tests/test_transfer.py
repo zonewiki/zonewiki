@@ -234,7 +234,7 @@ class TestExport:
         write_page(source, "main/draft", "# Draft\n")
         (source / "main/garden" / "roses.md").write_text("# Roses\n\nChanged on disk.\n")
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
-        assert r.returncode == 0, r.stderr
+        assert r.returncode == 3, r.stderr
         assert "2 files hold changes that aren't committed yet" in r.stderr
         assert "draft.md" in r.stderr and "garden/roses.md" in r.stderr
         with tarfile.open(out / "wiki.tar.gz") as t:
@@ -243,13 +243,14 @@ class TestExport:
 
     def test_a_page_git_ignores_is_named_and_stays_out(self, source, out):
         """Committing can't bring it along, so it is told apart from what
-        isn't committed yet; an editor's backup beside it isn't told."""
+        isn't committed yet; an editor's backup beside it isn't told.
+        The exit code keeps `export && rm` from losing it."""
         with (source / "main/.gitignore").open("a") as f:
             f.write("/unkept/\n")
         write_page(source, "main/unkept/diary", "# Diary\n")
         (source / "main/unkept/diary.md~").write_text("# Old\n")
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
-        assert r.returncode == 0, r.stderr
+        assert r.returncode == 3, r.stderr
         assert "1 file that git ignores (.gitignore) isn't in the export" in r.stderr
         assert "main/unkept/diary.md." in r.stderr and "diary.md~" not in r.stderr
         with tarfile.open(out / "wiki.tar.gz") as t:
@@ -266,7 +267,7 @@ class TestExport:
         git(source, *who, "commit", "-qm", "Inside", space="main/vendored")
         commit(source, space="main")
         r = zonewiki("export", "--output", out / "linked.tar.gz", data=source)
-        assert r.returncode == 0 and "1 git repository is inside a space's folder" in r.stderr
+        assert r.returncode == 3 and "1 git repository is inside a space's folder" in r.stderr
         assert "main/vendored/." in r.stderr
         (source / "main/taken").mkdir()
         (inside / "notes.md").rename(source / "main/taken/notes.md")

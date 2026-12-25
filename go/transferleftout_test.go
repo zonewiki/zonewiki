@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,17 +21,16 @@ import (
 
 // leftOutExport: the wiki in data exported by the command: the archive's
 // file, what the command said on stderr, and the archive's list of what it
-// is without (told: it holds one).
+// is without (told: it holds one). The command ends with 0 exactly where
+// there is none.
 func leftOutExport(t *testing.T, data string) (file, stderr, list string, told bool) {
 	t.Helper()
 	file = filepath.Join(t.TempDir(), "w.tar.gz")
 	var out, errs bytes.Buffer
-	if code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), &out, &errs); code != 0 {
-		t.Fatalf("export: %d %s", code, errs.String())
-	}
+	code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), &out, &errs)
 	f, err := os.Open(file)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("export: %d %s: %v", code, errs.String(), err)
 	}
 	defer f.Close()
 	zr, err := gzip.NewReader(f)
@@ -40,6 +40,9 @@ func leftOutExport(t *testing.T, data string) (file, stderr, list string, told b
 	for tr := tar.NewReader(zr); ; {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
+			if told == (code == 0) {
+				t.Errorf("exit code %d, a list in the archive: %t; stderr: %s", code, told, errs.String())
+			}
 			return file, errs.String(), list, told
 		}
 		if err != nil {
@@ -74,6 +77,57 @@ func TestExportListsWhatItLeftOut(t *testing.T) {
 	}
 	if strings.Contains(list, "\nzonewiki export: all is well") || strings.ContainsAny(list, "\x1b\u202e") {
 		t.Errorf("a name forges a line of the list, or turns it: %q", list)
+	}
+}
+
+// The exit code tells a script whether the wiki may go: 0 only where the
+// archive has all of it, 3 where it is written and names what it is without,
+// 1 where that can't all be told, or a file couldn't be read. The archive
+// is there each time, and stderr's last line says the code.
+func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
+	draft := `{"content":"mine","base":"","at":"` + time.Now().Format(time.RFC3339) + `"}`
+	ignore := map[string]map[string]string{"dev": {".gitignore": "/kept-out/\n*~\n"}}
+	for name, c := range map[string]struct {
+		files map[string]string
+		shut  string // a folder made that can't be read, or in place of a file
+		code  int
+	}{
+		"nothing":                 {code: 0},
+		"an editor's backup":      {files: map[string]string{"dev/b.md~": "old"}, code: 0},
+		"not committed":           {files: map[string]string{"dev/c.md": "# C\n"}, code: 3},
+		"ignored":                 {files: map[string]string{"dev/kept-out/c.md": "# C\n"}, code: 3},
+		"ignored, no page's name": {files: map[string]string{"dev/kept-out/_old/c.md": "# C\n"}, code: 3},
+		"a draft":                 {files: map[string]string{".zone/drafts/alice/dev/b.json": draft}, code: 3},
+		"a user's file too big":   {files: map[string]string{".zone/watch/alice.json": strings.Repeat(" ", wikiarchive.UserFileMax+1)}, code: 3},
+		"a folder git can't open": {files: map[string]string{"dev/c.md": "# C\n"}, shut: "dev/shut", code: 1},
+		"a draft unread":          {files: map[string]string{".zone/drafts/alice/dev/b.json": "cut o"}, code: 1},
+		"a folder of drafts shut": {shut: ".zone/drafts/alice", code: 1},
+		"a user's file unread":    {shut: ".zone/watch/alice.json", code: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, ignore)
+			transferSpacesWrite(t, data, c.files)
+			if c.shut != "" {
+				shut := filepath.Join(data, filepath.FromSlash(c.shut))
+				if err := os.MkdirAll(shut, 0o777); err != nil {
+					t.Fatal(err)
+				}
+				modetest.Unreadable(t, shut)
+			}
+			file := filepath.Join(t.TempDir(), "w.tar.gz")
+			var out, errs bytes.Buffer
+			code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), &out, &errs)
+			if code != c.code {
+				t.Errorf("exit code %d, want %d; stderr: %s", code, c.code, errs.String())
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Error(err)
+			}
+			lines := strings.Split(strings.TrimSpace(errs.String()), "\n")
+			if last := lines[len(lines)-1]; c.code == 0 && last != "" || c.code != 0 && !strings.HasSuffix(last, fmt.Sprintf("(exit code %d).", c.code)) {
+				t.Errorf("stderr ends with %q", last)
+			}
+		})
 	}
 }
 
@@ -292,7 +346,7 @@ func TestExportsListOfWhatAnImportLeavesOut(t *testing.T) {
 	if !slices.ContainsFunc(r.leftOut, func(k leftOutKind) bool {
 		return strings.HasPrefix(k.short, "1, 2, 3 and 2 more are too big to take along")
 	}) {
-		t.Errorf("stderr: %q", r.leftOut)
+		t.Errorf("stderr: %+v", r.leftOut)
 	}
 }
 

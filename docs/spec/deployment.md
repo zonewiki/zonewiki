@@ -1536,6 +1536,16 @@ The hosted Zonewiki writes the same file (its account page's export) and takes o
 
 An import's options come before the file.
 
+The export's exit code says whether the archive has all of the wiki, so `zonewiki export --output FILE && …` goes on only where nothing was left out (`leftOutCode` in `go/transfer.go`; `./run.sh export` passes it on):
+
+| Exit | The archive | What to do |
+|------|-------------|------------|
+| 0 | written, nothing left out: it holds no list of what was left out | |
+| 1 | none, or not whole: the export failed | what the message says |
+| 1, and stderr ends with "The file is written, but what isn't in it couldn't all be read or told" | written, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read | make it readable and export again |
+| 2 | none: the options are wrong | |
+| 3 | written, without what stderr and the list name (The list of what was left out, below) | commit or copy that, or let it go; then delete the old wiki |
+
 ### What an export holds
 
 The file is a gzipped tar with one folder, `wiki/`:
@@ -1651,9 +1661,10 @@ Open and save what should come along, then export again.
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
 The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore` (`git check-ignore -v` says which it is, also in `.git/info/exclude` or git's own excludes file), commit the file and export again, or copy it by hand.
 **A git repository inside a space's folder** is told apart too, by its folder, ignored or not, and one committed as a gitlink: a commit takes none of its files, also not once its `.git` is taken away, so they are copied by hand or moved to a folder that is no repository.
-Ignored files the wiki shows nowhere, such as an editor's backup, aren't told.
+So is an ignored markdown file whose name the wiki refuses as a page's (in a folder `_old`, `README.MD`): the wiki shows it nowhere, but it is a text (`ignoredTold` in `go/transfer.go`).
+Other ignored files the wiki shows nowhere, such as an editor's backup, and an ignored repository in a folder no page can lie in (`.tool/`), aren't told.
 Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
-The exit code is 0 all the same: a script that deletes the wiki after an export reads stderr first, or looks for the list in the archive.
+The exit code is 3 where any such file is named, 1 where they can't all be told (the table above), so a script that deletes the wiki after an export needs only that.
 
 ### The list of what was left out
 
@@ -1661,7 +1672,8 @@ Whatever the export says on stderr about what it left out or couldn't take whole
 A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transfer.go`).
 stderr names the first three of a kind and counts the rest; the list is never cut (`TestExportsListNamesEveryFile`).
 A repository inside a space is named by its folder, not file by file.
-Where nothing was left out there is no such file, and where it can't be written the export fails.
+Where nothing was left out there is no such file, and the exit code is 0 exactly then (`TestExportsExitCodeSaysWhatWasLeftOut`); where it can't be written the export fails.
+Every kind on it counts for the exit code, also what is in the archive but an import leaves out.
 
 - It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
 - A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
@@ -1674,7 +1686,7 @@ Where nothing was left out there is no such file, and where it can't be written 
   In a wiki that is running, what was committed after that, until git was asked what isn't committed, is named as a kind of its own (`3 files changed while the export was made, and those changes aren't in it: …`; `committedSince` in `go/transfercut.go`): a text typed before the copy may be among it (`TestExportsListNamesWhatWasCommittedMeanwhile`).
   Export again to take it along.
   What is saved later still isn't in the archive and may not be on the list.
-- The other things that never move (What stays behind, above) aren't on it, nor is what lies in the wiki's folder in no space's place, which Zonewiki shows nowhere.
+- The other things that never move (What stays behind, above) aren't on it and don't count for the exit code, nor does what lies in the wiki's folder in no space's place, which Zonewiki shows nowhere.
 - The names in it are of the whole wiki, private spaces too, as the archive's pages are; there is no export of a part of a wiki.
 
 An import passes the file by, says so in a line, and never writes it into the wiki; Zonewiki 0.9 passes it by without a word.

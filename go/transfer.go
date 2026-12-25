@@ -50,7 +50,19 @@ const exportUsage = `Usage: zonewiki export [--output FILE] [--work FOLDER]
   its pages, uploads, tasks and history, its settings file with the users, and what each of them
   watches, has read and wants mailed.
   It works while Zonewiki runs. The file is as private as the wiki: it holds every user's
-  private pages and the hashes of their passwords.`
+  private pages and the hashes of their passwords.
+  Exit code: 0 the file holds all of the wiki; 3 the file is written, but texts or files named
+  on stderr aren't in it (every one of them: NOT-IN-THIS-EXPORT.txt in the file); 1 the export
+  failed, or what isn't in the file couldn't all be told; 2 wrong options.
+  Delete the wiki only after 0.`
+
+// The exit codes of a zonewiki export that wrote its file, where the file
+// is without something: exportLeftOut where all of that is named,
+// exportUntold, a failure's, where it can't all be told or read.
+const (
+	exportUntold  = 1
+	exportLeftOut = 3
+)
 
 const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--work FOLDER] FILE
   make the wiki in ZONE_DATA from a file zonewiki export wrote (-: read it from stdin).
@@ -175,7 +187,7 @@ func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout
 		fmt.Fprintf(stderr, "zonewiki export: %v\n", err)
 		return 1
 	}
-	return 0
+	return r.leftOutCode()
 }
 
 // exportOptions: the run its flags ask for, or nil and the exit code when
@@ -591,6 +603,12 @@ func (r *exportRun) report() {
 	for _, kind := range r.leftOut {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s\n", kind.short)
 	}
+	switch code := r.leftOutCode(); code {
+	case exportLeftOut:
+		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, without what is named above; %s in it names all of that (exit code %d).\n", wikiarchive.LeftOutName, code)
+	case exportUntold:
+		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, but what isn't in it couldn't all be read or told, as said above and in its %s (exit code %d).\n", wikiarchive.LeftOutName, code)
+	}
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
 	if r.hasConfig {
@@ -613,6 +631,18 @@ func (r *exportRun) report() {
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
 }
 
+// leftOutCode: the exit code of an export that wrote its file: 0 only
+// where the file has no list of what it is without (addLeftOut).
+func (r *exportRun) leftOutCode() int {
+	switch {
+	case len(r.usersOut) > 0 || slices.ContainsFunc(r.leftOut, func(k leftOutKind) bool { return k.untold }):
+		return exportUntold
+	case len(r.leftOut) > 0:
+		return exportLeftOut
+	}
+	return 0
+}
+
 // leftOutHead: how the archive's list of what it is without begins
 // (addLeftOut).
 const leftOutHead = "What this export of the wiki left out, or an import of this archive will leave out: the texts and files named below, each as it says there.\n\n"
@@ -620,16 +650,21 @@ const leftOutHead = "What this export of the wiki left out, or an import of this
 // leftOutKind: one kind of thing the archive is without: a line for stderr
 // (short), which names the first three and counts the rest, and for the
 // archive's list, which names each, the sentence they stand under (whole)
-// and all their names.
+// and all their names; untold where something couldn't be read or looked
+// into, so that these may not be all.
 type leftOutKind struct {
 	short, whole string
 	names        []string
+	untold       bool
 }
+
+// asUntold: k, of what couldn't be read or looked into.
+func (k leftOutKind) asUntold() leftOutKind { k.untold = true; return k }
 
 // leftOutNames: the kind that says is said of names, with what to do about
 // them; more is said after the short form's names alone.
 func leftOutNames(says string, names []string, more, todo string) leftOutKind {
-	return leftOutKind{says + ": " + shownNames(names) + more + ". " + todo, says + ". " + todo, names}
+	return leftOutKind{short: says + ": " + shownNames(names) + more + ". " + todo, whole: says + ". " + todo, names: names}
 }
 
 // addLeftOut: what the archive is without (leftOutKinds), for stderr once
@@ -704,6 +739,7 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
 func draftKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 	drafts, unread := wk.WaitingDrafts()
 	var names []string
+	damaged := false
 	for _, d := range drafts {
 		says := "of the page " + d.Page
 		if d.User != "" {
@@ -711,17 +747,20 @@ func draftKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 		}
 		if d.Unread != "" {
 			says += "; it can't be read: " + d.Unread
+			damaged = true
 		}
 		names = append(names, d.File+" ("+says+")")
 	}
 	if n := len(names); n > 0 {
-		kinds = append(kinds, leftOutNames(
+		kind := leftOutNames(
 			history.Counted(n, "text left unsaved in the editor isn't", "texts left unsaved in the editor aren't")+" in the export", names, "",
-			"Whose text it is opens the page's editor, which offers it: Keep mine or Merge by hand puts it into the page, Reload theirs into the page's history. Then export again, or copy the file by hand."))
+			"Whose text it is opens the page's editor, which offers it: Keep mine or Merge by hand puts it into the page, Reload theirs into the page's history. Then export again, or copy the file by hand.")
+		kind.untold = damaged
+		kinds = append(kinds, kind)
 	}
 	if len(unread) > 0 {
 		kinds = append(kinds, leftOutNames("whether more texts were left unsaved in the editor can't be told, and none of these folders is in the export", unread, "",
-			"Make them readable (a link: put what it leads to in its place) and export again, or copy them by hand."))
+			"Make them readable (a link: put what it leads to in its place) and export again, or copy them by hand.").asUntold())
 	}
 	return kinds
 }
@@ -733,7 +772,7 @@ func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 	held, err := notInGit(wk)
 	if err != nil {
 		says := "which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told"
-		kinds = append(kinds, leftOutKind{says + ": " + err.Error(), says + ":", held.untold})
+		kinds = append(kinds, leftOutKind{says + ": " + err.Error(), says + ":", held.untold, true})
 	}
 	if n := len(held.pending); n > 0 {
 		kinds = append(kinds, leftOutNames(
@@ -765,7 +804,7 @@ func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 	files, untold := r.committedSince(wk.Store.Cfg.Data)
 	if len(untold) > 0 {
-		kinds = append(kinds, leftOutNames("which files changed while the export was made can't all be told", untold, "", "Export again."))
+		kinds = append(kinds, leftOutNames("which files changed while the export was made can't all be told", untold, "", "Export again.").asUntold())
 	}
 	if n := len(files); n > 0 {
 		kinds = append(kinds, leftOutNames(
@@ -812,7 +851,7 @@ func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool
 // notHeld: the wiki's files a clone, and so an export, is without, each
 // named from the wiki's folder: pending, with changes not committed yet (an
 // auto-save, an edit on disk, a new file); ignored, those git ignores and
-// doesn't track, of what the wiki shows (ignoredShown); repos, the git
+// doesn't track, of what may be content (ignoredTold); repos, the git
 // repositories inside a space's folder, none of whose files a commit takes
 // (at most a gitlink, the name of a commit of theirs); untold, a line for
 // each reason why these aren't all, without this computer's paths.
@@ -875,7 +914,7 @@ func (h *notHeld) addStatus(folder string, rules storage.NameRules, entry string
 	}
 	name, isIgnored := entry[3:], entry[0] == '!'
 	switch {
-	case isIgnored && !ignoredShown(rules, name):
+	case isIgnored && !ignoredTold(rules, name):
 	case strings.HasSuffix(name, "/"): // a repository, which git doesn't look into
 		h.repos = append(h.repos, folder+name)
 	case isIgnored:
@@ -893,17 +932,26 @@ func (h *notHeld) addGitlink(folder string, _ storage.NameRules, entry string) {
 	}
 }
 
-// ignoredShown: the ignored file name of a store held to rules is one the
-// wiki shows: a page, an upload or a task file, as the store tells them; no
-// editor's backup, temp file or other file put there by hand. A name that
+// ignoredTold: the ignored file name of a store held to rules is one an
+// export names: a page, an upload or a task file, as the store tells them,
+// or a markdown file whose name the wiki refuses as a page's
+// (refusedPage), a text all the same; no editor's backup, temp file or
+// other file put there by hand. A name that
 // ends in "/" is a repository inside the store, which git doesn't look
 // into: told where a page, an upload or a task file may lie in it.
-func ignoredShown(rules storage.NameRules, name string) bool {
+func ignoredTold(rules storage.NameRules, name string) bool {
 	if strings.HasSuffix(name, "/") {
 		return storage.KindOf(rules, name+"page.md") != storage.KindOther
 	}
 	kind := storage.KindOf(rules, name)
-	return kind == storage.KindPage || kind != storage.KindOther && rules.FileOK(name)
+	return kind == storage.KindPage || kind != storage.KindOther && rules.FileOK(name) || refusedPage(rules, name)
+}
+
+// refusedPage: name is a markdown file's, whatever the page rule says of
+// it (a folder "_old", a "\" in it, ".MD"), and not in what the store or
+// git keeps for itself (CleanRel, which refuses a "\" anywhere too).
+func refusedPage(rules storage.NameRules, name string) bool {
+	return strings.EqualFold(filepath.Ext(name), ".md") && rules.CleanRel(strings.ReplaceAll(name, `\`, "_"))
 }
 
 // printableWriter: what the host's commands say (export, import),

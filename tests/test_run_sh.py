@@ -29,7 +29,8 @@ case "$1" in
     [ -z "$FAKE_BUILD_FAILS" ] || exit 1
     while [ "$1" != --iidfile ]; do shift; done
     echo fake-image > "$2" ;;
-  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD ZONE_INIT=$ZONE_INIT" >> "$FAKE_LOG" ;;
+  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD ZONE_INIT=$ZONE_INIT" >> "$FAKE_LOG"
+    case " $* " in *" run "*) exit "${FAKE_EXIT:-0}" ;; esac ;;
   create) echo fake-container ;;
   ps) [ -z "$FAKE_PS" ] || echo "$FAKE_PS" ;;
   logs) echo "${FAKE_LOGS-Zonewiki 0.5 (fake) listening on [::]:5080}" ;;
@@ -1652,6 +1653,10 @@ def test_export_and_import_pass_the_archive_through_stdout_and_stdin(sandbox, tm
         call = [l for l in _engine_calls(log, "compose") if " run " in l][-1]
         assert call.endswith("run --rm --no-deps -T zonewiki /app/zonewiki " + sent)
         assert r.stdout == ""   # nothing of run.sh's own in the archive
+    # The export's own exit code (3: written, but without something) comes through.
+    r = subprocess.run(["./run.sh", "export"], cwd=repo, env={**env, "FAKE_EXIT": "3"}, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
+    assert r.returncode == 3, r.stderr
 
 
 def test_the_default_wiki_is_zonewiki_in_the_home_folder(sandbox, tmp_path):

@@ -198,17 +198,20 @@ func TestTransferR6ShownNamesIsOneLine(t *testing.T) {
 
 // What git ignores is told apart from what isn't committed, where the wiki
 // shows it: pages, uploads and task files, each by its name in an ignored
-// folder too, and a repository inside the space; no editor's backup or temp
-// file, and no file git tracks though a rule names it.
+// folder too, a markdown file whose name the wiki refuses as a page's, and a
+// repository inside the space; no editor's backup or temp file, nothing in a
+// .git or .zone, and no file git tracks though a rule names it.
 func TestTransferR6NotInGitTellsWhatGitIgnores(t *testing.T) {
 	wk := transferR6Wiki(t)
 	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
 	for rel, text := range map[string]string{
-		".gitignore": "/b.md\n/secret/\n/vendored/\n*~\n.*.swp\n*.png\n/_tasks/\n", // b.md: tracked
+		".gitignore": "/b.md\n/secret/\n/vendored/\n*~\n.*.swp\n*.png\n/_tasks/\n/_assets/.note.md\n", // b.md: tracked
 		"b.md":       "# B, changed\n", "new.md": "# New\n",
 		"secret/diary.md": "# D\n", "secret/deep/ä.md": "# E\n", "secret/x.o": "x",
 		"b.md~": "old", ".b.md.swp": "swp", "_assets/shot.png": "png", "_assets/.tmp.png": "png",
 		"_tasks/tasks.json": "[]", "vendored/.git/HEAD": "ref: refs/heads/main\n", "vendored/.git/config": "",
+		"secret/_draft.md": "# F\n", "secret/.hidden.md": "# G\n", `secret/a\b.md`: "# H\n", "secret/README.MD": "# I\n", "secret/_old/p.md": "# K\n",
+		"secret/.zone/state.md": "x", "_assets/.note.md": "# J\n",
 		"vendored/.git/objects/x": "", "vendored/.git/refs/x": "", "vendored/p.md": "# P\n",
 	} {
 		p := filepath.Join(dev, filepath.FromSlash(rel))
@@ -226,7 +229,8 @@ func TestTransferR6NotInGitTellsWhatGitIgnores(t *testing.T) {
 	if want := []string{"dev/.gitignore", "dev/b.md", "dev/new.md"}; err != nil || !slices.Equal(pending, want) {
 		t.Errorf("not committed: %q, %v, want %q", pending, err, want)
 	}
-	if want := []string{"dev/_assets/shot.png", "dev/_tasks/tasks.json", "dev/secret/deep/ä.md", "dev/secret/diary.md"}; !slices.Equal(ignored, want) {
+	if want := []string{"dev/_assets/.note.md", "dev/_assets/shot.png", "dev/_tasks/tasks.json", "dev/secret/.hidden.md", "dev/secret/README.MD",
+		"dev/secret/_draft.md", "dev/secret/_old/p.md", `dev/secret/a\b.md`, "dev/secret/deep/ä.md", "dev/secret/diary.md"}; !slices.Equal(ignored, want) {
 		t.Errorf("ignored: %q, want %q", ignored, want)
 	}
 	if want := []string{"dev/vendored/"}; !slices.Equal(held.repos, want) {
