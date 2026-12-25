@@ -288,7 +288,13 @@ func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) e
 // no such user). A file that couldn't be read then is ChangeSettings' own
 // error: whether the change is in it isn't known.
 func (sps *Spaces) TookEffect(name, what string, holds func(u *people.User) bool) error {
-	if holds(sps.Settings().Users[name]) {
+	return sps.settingsTook(name, what, func(now *people.Settings) bool { return holds(now.Users[name]) })
+}
+
+// settingsTook: TookEffect of a change that isn't of one user (groups),
+// holds asked of all the settings in effect; name made it.
+func (sps *Spaces) settingsTook(name, what string, holds func(now *people.Settings) bool) error {
+	if holds(sps.Settings()) {
 		return nil
 	}
 	oplog.Logf("%s's %s: another change of %s was in effect instead of its own", name, what, people.ConfigName())
@@ -302,12 +308,17 @@ func (sps *Spaces) TookEffect(name, what string, holds func(u *people.User) bool
 // written only while it is still that file (saveConfig, under the settings
 // lock), so no change in between is passed over.
 func (sps *Spaces) ChangeAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
-	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return sps.ChangeSettings(user.Name, sps.asAdmin(user, edit))
+}
+
+// asAdmin: edit, made only while user is an admin still (ChangeAsAdmin).
+func (sps *Spaces) asAdmin(user access.Asker, edit func(f *settingsfile.File) error) func(f *settingsfile.File) error {
+	return func(f *settingsfile.File) error {
 		if err := sps.stillAdmin(user, f.Read); err != nil {
 			return err
 		}
 		return edit(f)
-	})
+	}
 }
 
 // WhileAdmin does what an admin does beside the settings file (an invite or

@@ -375,10 +375,10 @@ func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, err)
 		return
 	}
-	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
+	if !sv.adminMade(w, r, sv.refuseChange, sv.wk.Spaces.ChangeGroupsAsAdmin(userOf(r), func(f *settingsfile.File) error {
 		spaces.SetGroups(f, u.Name, groups)
 		return nil
-	}) {
+	})) {
 		return
 	}
 	sv.afterChange(w, r, "groups", u.Name)

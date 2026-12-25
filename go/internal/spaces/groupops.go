@@ -2,12 +2,15 @@
 // (groupsweb.go) asks: a group made, its people and owners set, left,
 // renamed, ended, and an owner dropped with a removed user. Who may do
 // each, and which names are taken, is asked of groups.go first; each
-// change is written to the settings file (ChangeSettings, settingsedit.go).
+// change is written to the settings file and looked at again there
+// (changeGroups).
 
 package spaces
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -33,6 +36,74 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 		}
 		SetGroups(f, name, groups)
 	}
+}
+
+// ChangeGroupsAsAdmin: ChangeAsAdmin of who is in which group, or of what
+// a group includes, said done only where it is in effect (changeGroups).
+func (sps *Spaces) ChangeGroupsAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
+	return sps.changeGroups(user.Name, nil, sps.asAdmin(user, edit))
+}
+
+// changeGroups: changeSettings by an edit of the groups, and then the look
+// whether what it set is in effect (settingsTook, groupsHold): every change
+// of a group made in the browser comes through here. The spaces' lists have
+// followed the change by then (entriesAfter), and stay so where it was saved
+// over: the error says what they may name.
+func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
+	var was, made *people.Settings
+	err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
+		was, _ = sps.settingsBefore(f.Text())
+		if err := edit(f); err != nil {
+			return err
+		}
+		made = SettingsOf(f.Text())
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err = sps.settingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) }); err == nil {
+		return nil
+	}
+	for old, name := range renamed {
+		return fmt.Errorf("%w The spaces' member lists may name @%s already, which is no group: put @%s back on them first, or its people stay out of those spaces.", err, name, old)
+	}
+	left := access.KnownGroups(made)
+	if ended := slices.DeleteFunc(access.KnownGroups(was), func(g string) bool { return slices.Contains(left, g) }); len(ended) > 0 {
+		return fmt.Errorf("%w @%s may be off the spaces' member lists already.", err, strings.Join(ended, ", @"))
+	}
+	return err
+}
+
+// groupsHold: what a change of the groups set, from was to made, is so in
+// the settings now: who came into a group and who left, and the same of
+// its owners and of the groups it includes. Nothing else is compared, as
+// another's change may have come since; nor who is no user any more, who is
+// in nothing.
+func groupsHold(was, made, now *people.Settings) bool {
+	for name, u := range now.Users {
+		if a, b := was.Users[name], made.Users[name]; a != nil && b != nil && !changeHolds(a.Groups, b.Groups, u.Groups) {
+			return false
+		}
+	}
+	for _, g := range slices.Concat(access.KnownGroups(was), access.KnownGroups(made)) {
+		owners := slices.DeleteFunc(slices.Clone(made.Owners[g]), func(o string) bool { return now.Users[o] == nil })
+		if !changeHolds(was.Owners[g], owners, now.Owners[g]) || !changeHolds(was.Includes[g], made.Includes[g], now.Includes[g]) {
+			return false
+		}
+	}
+	return true
+}
+
+// changeHolds: each name made has and was hasn't is in now, and none that
+// was has and made hasn't.
+func changeHolds(was, made, now []string) bool {
+	for _, n := range made {
+		if !slices.Contains(was, n) && !slices.Contains(now, n) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(was, func(n string) bool { return !slices.Contains(made, n) && slices.Contains(now, n) })
 }
 
 // mayMakeGroup, managesGroup, mayLeave: the access layer's MayMakeGroup,
@@ -73,7 +144,7 @@ func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (stri
 	if !slices.Contains(members, user.Name) {
 		members = append(members, user.Name)
 	}
-	return name, sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return name, sps.changeGroups(user.Name, nil, func(f *settingsfile.File) error {
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
@@ -116,7 +187,7 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 	if len(own) == 0 && !sps.AdminWrites(user) {
 		return nil, refusal.Refuse(msgGroupKeepsOwner)
 	}
-	err = sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	err = sps.changeGroups(user.Name, nil, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
@@ -141,7 +212,7 @@ func (sps *Spaces) LeaveGroupOp(user access.Asker, group string) error {
 	if !place.GroupNameRE.MatchString(group) || !sps.mayLeave(user, group) {
 		return refusal.ErrNotFound
 	}
-	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return sps.changeGroups(user.Name, nil, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !sps.MayLeave(now, user, group) {
 			return refusal.ErrNotFound
@@ -203,7 +274,7 @@ func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (strin
 	if name == old {
 		return "", refusal.RefuseAs(refusal.RefusedUnchanged, msgGroupAlreadyCalled, old)
 	}
-	return name, sps.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
+	return name, sps.changeGroups(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, old) {
 			return refusal.ErrNotFound
@@ -253,7 +324,7 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
 	if err := sps.GroupKept(s, user, group); err != nil {
 		return err
 	}
-	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return sps.changeGroups(user.Name, nil, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound

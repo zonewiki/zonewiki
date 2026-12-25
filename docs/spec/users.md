@@ -961,14 +961,18 @@ So these look at the settings in effect once more after their write, and say don
 | Confirming a mail address | it is the user's, and waits no more (another may) |
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
+| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
 
 Where it isn't, the page says "not changed: the settings were changed at the same time. Try again." (409; `/setup` and a link say it in words of their own), and sending it again makes the change.
-Only what the change itself set is looked for, so another's change right after it doesn't make it "not changed": a token taken away is gone though a new one came since.
+Only what the change itself set is looked for, so another's change right after it doesn't make it "not changed": a token taken away is gone though a new one came since, and someone is out of a group though others came into it.
 A removal has by then ended the user's connections and open link, which the answer says, and may have taken them off the spaces' member lists, which it says too.
+The spaces' member lists have followed a change of a group by then as well.
+A group that the change ended (removed, or left with nobody) may be off them, which the answer says.
+After a renaming they may name the new name, which is no group then: the answer says to put the old name back on them first, as renaming again would only take the new name off.
 A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
-The other changes of the settings (a user's groups and address set by an admin, one's own address before it is confirmed, the Groups page, the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
+The other changes of the settings (a user's address set by an admin, one's own address before it is confirmed, the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
 
 ## The wiki's timezone
 
