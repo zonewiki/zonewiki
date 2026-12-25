@@ -57,8 +57,8 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// writeFailed answers a rename, a move or a list's operation that failed,
-// no refusal: 500, in words where nothing was changed
+// writeFailed answers a rename, a move, an undo or a list's operation that
+// failed, no refusal: 500, in words where nothing was changed
 // (pagefiles.NothingChanged), which name neither a page nor a space; 503,
 // as the task API says it (tasksRoute), where a list's files can't be read
 // (taskfiles.ErrCorrupt: a closed space's); anything else as serverError.

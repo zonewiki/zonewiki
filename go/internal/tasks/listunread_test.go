@@ -5,9 +5,11 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -45,4 +47,42 @@ func TestListUnreadIsSaidOnlyToWhoSeesTheLists(t *testing.T) {
 	}
 	writeSpace(t, cn, "dev", "members = alice:owns\nended = yes\n")
 	expect(alice, "dev/devwork", false)
+}
+
+// An undo that puts a task back into a list whose space's lists can't be
+// read says so, not that the list is gone; one that is gone is said gone,
+// and so is one of a space whose lists the user doesn't see.
+func TestAnUndoIntoAListThatCantBeReadIsntToldItsGone(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	devwork, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := newTestTask(t, ph, cn, "alice", "Water the beds", false, "list", devwork)
+	undo := func(list string) error {
+		to := left.Clone()
+		to.Title, to.List = "Before", list
+		cn.TaskFiles.Lock()
+		defer cn.TaskFiles.Unlock()
+		_, err := cn.TaskUndoLocked(access.AsUser("alice"), []*tasklogic.TaskUndo{{ID: left.ID, To: to, Left: left}})
+		return err
+	}
+	if err := undo("devwork"); err != nil {
+		t.Fatalf("with its lists there: %v", err)
+	}
+	if err := undo("nosuch"); !foldersRefused(err, refusal.RefusedConflict) {
+		t.Errorf("into a list that is gone: %v, want refused as gone", err)
+	}
+	if err := os.WriteFile(cn.TaskFiles.ListsPath(left.Owner), []byte("{nonsense"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := undo("devwork"); !errors.Is(err, taskfiles.ErrCorrupt) {
+		t.Errorf("with its lists unreadable: %v, want ErrCorrupt", err)
+	}
+	bob := access.AsUser("bob")
+	if err := cn.MayUndoTask(bob, &tasklogic.TaskUndo{ID: left.ID, To: left, Left: left}, left, cn.TaskLists(bob)); !foldersRefused(err, refusal.RefusedConflict) {
+		t.Errorf("bob, who doesn't see its lists: %v, want refused as gone", err)
+	}
 }

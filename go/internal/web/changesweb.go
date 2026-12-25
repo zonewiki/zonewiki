@@ -327,7 +327,7 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 			back.Set("refused", code)
 		}
 	} else if err != nil {
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	} else {
 		back.Set("undone", done.Sha.String())

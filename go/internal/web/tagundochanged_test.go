@@ -12,6 +12,8 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -118,6 +120,24 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 		if !slices.Contains(task.Tags, "new") {
 			t.Errorf("undone though refused: %q %v", task.Title, task.Tags)
 		}
+	}
+}
+
+// A browser's undo of a task's change while its lists can't be read answers
+// 503, as any write to them does, never that its list is gone nor a bare 500.
+func TestAnUndoWhileTheListsCantBeReadIsUnavailable(t *testing.T) {
+	t.Parallel()
+	wk := tagUndoChangedWiki(t)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Content.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	sha := tagUndoChangedTop(t, wk)
+	suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()), "{nonsense")
+	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, underPagesLock(web(wk), web(wk).undoChangesRoute))
+	if w.Code != http.StatusServiceUnavailable || strings.TrimSpace(w.Body.String()) != taskfiles.ErrCorrupt.Error() {
+		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 }
 

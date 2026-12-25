@@ -1443,7 +1443,7 @@ func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 	if to.List != "" {
 		l, ok := lists[tasksyntax.TaskListRef(to, lists)]
 		if !ok {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskListGone, u.Title(), to.List)
+			return tk.undoListGone(user, u)
 		}
 		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err
@@ -1466,6 +1466,16 @@ func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 		return refusal.Refuse(msgUndoTaskOtherSpace, u.Title())
 	}
 	return nil
+}
+
+// undoListGone: what putting the task u back into its list, which user sees
+// none of, is refused with: that the list is gone, or ErrCorrupt where that
+// can't be told (ListUnread).
+func (tk *Tasks) undoListGone(user access.Asker, u *tasklogic.TaskUndo) error {
+	if err := tk.ListUnread(user, tasksyntax.ListRef(u.To.Owner, u.To.List)); err != nil {
+		return err
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskListGone, u.Title(), u.To.List)
 }
 
 // undoCrossesSpaces: an undo would take a task from the owner from to the
