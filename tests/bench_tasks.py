@@ -485,7 +485,7 @@ BUDGETS.update({
     f"a search, {SEARCHERS} people in turn (ms)": 150,          # 41
     f"{SEARCHERS} people searching at once, p95 (ms)": 250,     # 42
     # A page's view asks whether its reader may change it, which walks the
-    # wiki's guides at most once a second (guideImports): it doesn't show.
+    # wiki's guides at most once a second (SpaceGuidesReading): it doesn't show.
     "a page beside them, p95 (ms)": 80,                         # 37
     "a page beside them, slowest (ms)": 250,                    # 39
     "the server's memory with pages (MB)": 500,                 # 306
