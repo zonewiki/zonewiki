@@ -511,6 +511,38 @@ def test_a_persons_whole_commit_on_the_last_save_is_counted_where_the_cut_tore_t
     assert found == [] and verdict.met[limits.ON_SAVE] == 1
 
 
+BETWEEN = f"{'0' * 40} {FROM} Zonewiki <z> 1 +0000\tcommit: a\n{FROM} {OTHER} hand <h> 2 +0000\tcommit: by hand\n".encode()
+
+
+def test_design_save_on_a_persons_commit_in_between():
+    """FROM is the note's, OTHER a person's on it, SHA the save's on that."""
+    def met(reason=LOST, head=SHA, torn=((SHA, 1),), line=((SHA, 1), (OTHER, 1), (FROM, 0)), note=({"at": 1, "head": FROM},), logged=BETWEEN, o1=True, later=2.0, space="main", **mark):
+        ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+        return limits.save_on_persons(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged), o1)
+
+    third = ("12" * 20, 9)
+    assert met() and met(torn=(third, (SHA, 1)), line=(third, (SHA, 1), (OTHER, 1), (FROM, 0)))     # one made after the cut
+    assert not met(torn=((third[0], 1), (SHA, 1)), line=((third[0], 1), (SHA, 1), (OTHER, 1), (FROM, 0)))      # one lost with it
+    assert not met(torn=((SHA, 1), (OTHER, 1))) and not met(torn=()) and not met(o1=False)     # the person's is lost too; none is
+    assert not met(sha=SHA) and not met(sha=FROM) and not met(space="dev")                     # the lost one is a person's; what is under it isn't
+    assert not met(later=AGE + 2.1) and not met(later=1.5)                                     # too old; not made yet
+    assert not met(head="") and not met(head=OTHER)
+    assert not met(note=()) and not met(note=({"at": 1, "head": OTHER},)) and not met(note=({"at": 1, "head": FROM}, {"made": SHA, "parent": OTHER}))      # the note tells whose it is
+    assert not met(logged=BETWEEN[:-5]) and not met(logged=b"") and not met(logged=BETWEEN + f"{OTHER} {SHA} Zonewiki <z> 2 +0000\tcommit: b\n".encode())
+    assert not met(reason=LOST.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save")
+
+
+def test_a_save_lost_on_a_persons_commit_made_beside_it_is_counted(judged):
+    repo = judged.repo
+    save, under = repo.torn("HEAD"), repo.git("rev-parse", f"{judged.sha}~1")
+    log, said = repo.repo / ".git/logs/refs/heads/main", LEFT_LOST.replace("{sha}", repo.git("rev-parse", "HEAD"))
+    (repo.repo / ".git/zonewiki-saved").write_text(f'{{"at":1700000009,"head":"{under}","files":{{}}}}\n')
+    verdict, found = judged(log=said)
+    assert [key.partition(":")[0] for key in found] == ["O5 history broken"]        # the branch's log names it
+    verdict, found = judged(lambda: log.write_bytes(b"".join(log.read_bytes().splitlines(True)[:-1])), said)
+    assert save in said and found == [] and verdict.met[limits.ON_PERSONS] == 1
+
+
 def test_a_history_left_for_a_cut_log_line_is_counted_and_a_reason_the_image_belies_isnt(judged, monkeypatch):
     repo = judged.repo
     sha, under = repo.git("rev-parse", "HEAD"), repo.git("rev-parse", "HEAD~1")
