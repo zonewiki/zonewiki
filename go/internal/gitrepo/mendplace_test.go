@@ -19,6 +19,20 @@ func (h *mendHist) lineCut(n int) {
 	mendIndexWrite(h.t, h.log(), []byte(before+line[:n]))
 }
 
+// headLogCut: HEAD's log without its last n lines.
+func (h *mendHist) headLogCut(n int) {
+	h.t.Helper()
+	lines := strings.SplitAfter(string(mendIndexRead(h.t, h.path("logs/HEAD"))), "\n")
+	mendIndexWrite(h.t, h.path("logs/HEAD"), []byte(strings.Join(lines[:len(lines)-1-n], "")))
+}
+
+// lateOnSave: a commit's line in the log lost, and the branch's file torn, written
+// over a minute after the last save.
+func lateOnSave(h *mendHist) {
+	h.logCut(1)
+	h.tear(h.now + landingTakes + 1)
+}
+
 // madeWritable: the object file f, so that it can be written.
 func (h *mendHist) madeWritable(f string) string {
 	h.t.Helper()
@@ -72,8 +86,9 @@ var placeCuts = func() []handCut {
 	late := func(h *mendHist) { h.noNote(); h.tear(h.now + landingTakes + 1) }
 	torn := func(h *mendHist) { h.tear(h.now) }
 	id := func(h *mendHist) int { return len(h.landings[0].Made) }
-	// cut in a line whose commit nothing names but what is left of it
-	unnamed := func(h *mendHist) (string, string) { back, _ := h.handLost("a"); h.tear(h.now); return back, "" }
+	// cut in a line whose commit HEAD's log names, or nothing but what is left of it
+	inLine := func(h *mendHist) (string, string) { back, lost := h.handLost("a"); h.tear(h.now); return back, lost }
+	unnamed := func(h *mendHist) (string, string) { back, _ := inLine(h); return back, "" }
 	return []handCut{
 		placeThen("a line, no note", lose, (*mendHist).noNote),
 		placeThen("3", lose, func(h *mendHist) { h.logCut(1) }),
@@ -98,6 +113,22 @@ var placeCuts = func() []handCut {
 		}, func(h *mendHist) { h.logCut(1) }),
 		placeThen("4", saved, late),
 		placeThen("4, a person's", whole, late),
+		placeThen("4, with a note", lose, lateOnSave),
+		placeThen("4, with a note, a day later", func(h *mendHist) (string, string) { h.now += 86400; return h.handLost("a") }, lateOnSave),
+		placeThen("4, with a note, two", two, func(h *mendHist) { h.logCut(1); lateOnSave(h) }),
+		placeThen("4, with a note, amended", func(h *mendHist) (string, string) {
+			back := h.git("rev-parse", "HEAD")
+			lost := h.typed("a", "--amend")
+			h.empty("HEAD")
+			return back, lost
+		}, lateOnSave),
+		placeThen("4, with a note, HEAD's log lost its line too", unnamed, func(h *mendHist) { h.headLogCut(1); lateOnSave(h) }),
+		placeThen("4, with a note, the save's lost too", func(h *mendHist) (string, string) {
+			back, save := h.git("rev-parse", "HEAD~1"), h.git("rev-parse", "HEAD")
+			_, lost := h.handLost("a")
+			h.empty(save)
+			return back, lost + " " + save
+		}, lateOnSave),
 		{"7", under},
 		placeThen("7, torn", under, torn),
 		placeThen("7, the save's line open", under, (*mendHist).open),
@@ -154,10 +185,10 @@ var placeCuts = func() []handCut {
 		placeThen("13, in its words", lose, func(h *mendHist) { h.lineCut(-6) }),
 		placeThen("13, behind its ids, torn", lose, func(h *mendHist) { h.lineCut(2*id(h) + 1); h.tear(h.now) }),
 		placeThen("14", lose, func(h *mendHist) { h.lineCut(id(h) + 9) }),
-		placeThen("14, torn", unnamed, func(h *mendHist) { h.lineCut(id(h) + 9) }),
-		placeThen("14, nothing left of the id, torn", unnamed, func(h *mendHist) { h.lineCut(id(h) + 1) }),
-		placeThen("14, in the first id, torn", unnamed, func(h *mendHist) { h.lineCut(9) }),
-		placeThen("14, torn, no note", func(h *mendHist) (string, string) { back, lost := unnamed(h); h.noNote(); return back, lost },
+		placeThen("14, torn", inLine, func(h *mendHist) { h.lineCut(id(h) + 9) }),
+		placeThen("14, nothing left of the id, torn", inLine, func(h *mendHist) { h.lineCut(id(h) + 1) }),
+		placeThen("14, in the first id, torn", unnamed, func(h *mendHist) { h.lineCut(9); h.headLogCut(1) }),
+		placeThen("14, torn, no note", func(h *mendHist) (string, string) { back, lost := inLine(h); h.noNote(); return back, lost },
 			func(h *mendHist) { h.lineCut(49) }),
 		{"two in a row", two},
 		placeThen("two in a row, torn", two, torn),
@@ -185,7 +216,7 @@ func TestMendHistoryGoesBackToTheLastKnownPlace(t *testing.T) { handMendAll(t, p
 // a line is missing, and doesn't where a whole line shows all.
 func TestMendHistorySaysWhereMoreMayBeLost(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
-	want := map[string]bool{"1": false, "2": true, "5": true, "6": false, "6, torn": true, "3": true, "4": true, "7": false, "8": true,
+	want := map[string]bool{"1": false, "2": true, "5": true, "6": false, "6, torn": true, "3": true, "4": true, "4, with a note": true, "7": false, "8": true,
 		"9": true, "10": false, "11": false, "14, torn": true, "two in a row": false}
 	for _, c := range slices.Concat(handCuts, placeCuts) {
 		if unknown, asked := want[c.name]; asked {
@@ -231,6 +262,24 @@ func TestMendHistorySaysMoreMayBeLostByTheNote(t *testing.T) {
 			}
 			h.handSays(said, "what else was lost there isn't known", true)
 		})
+	}
+}
+
+// A person's commit that lacks a text, or its tree, is named where its line in
+// the log and the branch's file are lost.
+func TestMendHistoryNamesABrokenCommitWithoutItsLine(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, what := range []string{":a", "^{tree}"} {
+		h := whole.copied(t)
+		back := h.git("rev-parse", "HEAD")
+		own := h.typed("a")
+		h.empty(own + what)
+		lateOnSave(h)
+		_, said := h.mend()
+		if _, id := HeadID(h.path("")); id != back {
+			t.Errorf("without %s: at %s, not %s: %s", what, id, back, said)
+		}
+		h.handSays(said, "broken themselves, and left out: "+own, true)
 	}
 }
 

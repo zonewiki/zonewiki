@@ -19,8 +19,9 @@ import (
 
 // byPlace: the way back from where the branch was last known to be, where the
 // branch names a lost commit without a whole line in its log, or its file is
-// torn and there is no note, or a cut last line shows that somebody went on
-// from there. Not where that line has enough left of the id it went to for a
+// torn and there is no note, or was written after a last save at whose commit
+// the log ends, or a cut last line shows that somebody went on from there. Not
+// where that line has enough left of the id it went to for a
 // whole commit, where the commits made by hand since the last save end at one
 // that isn't whole, nor where that save made none, or none that is known, and the
 // log doesn't go on from there.
@@ -39,6 +40,10 @@ func (m *historyMend) byPlace() (to string, given []string, ok bool) {
 			return "", nil, false
 		}
 		given = append(given, x)
+	} else if given, ok = m.offHead(at, lines); !ok && len(m.landings) > 0 && cut.from == "" {
+		return "", nil, false // the log's whole end alone doesn't outweigh it
+	}
+	for _, x := range given {
 		m.steps = append(m.steps, backStep{x, at, 0})
 	}
 	m.byLog, m.anyAge, m.unknown, m.loss, m.landed = true, true, true, true, len(m.landings) > 0
@@ -55,21 +60,66 @@ func (m *historyMend) wroteAfter(lines []logLine) bool {
 }
 
 // leftAt: whether at, by the last landing, may be what a commit that is lost was
-// made on (byPlace): its commit, or a whole one made by hand after it. A torn
-// file alone says of no such commit, and without a commit of the landing's own
-// the lost one may be that. Any, without a landing.
+// made on (byPlace): its commit, or a whole one made by hand after it. Without a
+// commit of the landing's own the lost one may be that. A torn file alone says
+// of no such commit, but where the landing is closed, HEAD wasn't written
+// since (switched), and a whole line to its commit ends the log. Any, without a landing.
 func (m *historyMend) leftAt(at string, cut logLine) bool {
 	if len(m.landings) == 0 {
 		return true
 	}
 	made := m.last().Made
 	switch {
-	case m.torn && (cut.from == "" || made == ""):
+	case m.torn && made == "":
 		return false
+	case m.torn && cut.from == "":
+		end := len(m.lines) - 1
+		return at == made && m.last().Closed && !m.switched() && end >= 0 && m.lines[end].to == at && m.logEndsIn(m.lines[end])
 	case at == made:
 		return true
 	}
 	return at != m.last().Head && m.isWhole(at)
+}
+
+// offHead: the lost commits, the newest first, that HEAD's log names since the
+// branch was at at, where the branch's own (lines) doesn't: to be named. byHand:
+// that log can be read, and says of nothing there but commits made by hand,
+// each lost or, for beside to ask, readable.
+func (m *historyMend) offHead(at string, lines []logLine) (lost []string, byHand bool) {
+	b, err := os.ReadFile(m.path("logs", "HEAD"))
+	if err != nil {
+		return nil, errors.Is(err, fs.ErrNotExist)
+	}
+	heads := logLines(string(b))
+	since := len(heads)
+	for i, l := range slices.Backward(heads) {
+		if l.to == at {
+			since = i + 1
+			break
+		} else if strings.HasSuffix(at, l.from) {
+			since = i
+			break
+		}
+	}
+	byHand = true
+	for _, l := range heads[since:] {
+		if strings.HasPrefix(l.words, "checkout:") { // the rest is another branch's
+			break
+		}
+		if slices.Contains(lines, l) {
+			continue
+		}
+		byHand = byHand && l.says(stepWords)
+		if _, read := m.commits[l.to]; read || slices.Contains(lost, l.to) {
+			continue
+		}
+		if m.goneUnnamed(l.to, "", lines) {
+			lost = append([]string{l.to}, lost...)
+		} else {
+			byHand = false
+		}
+	}
+	return lost, byHand
 }
 
 // fitsWhole: whether left, what is left of an id, may be a commit's that can be

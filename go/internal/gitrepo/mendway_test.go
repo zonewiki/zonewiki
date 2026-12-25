@@ -399,6 +399,37 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			})
 		},
 
+		// Torn over a minute after the save, the log's end at that or before.
+		"no line, late, the save's line open": func(h *mendHist) { h.open(); lose(h); lateOnSave(h) },
+		"no line, late, the save made none": func(h *mendHist) {
+			h.opened()
+			h.last().Closed = true
+			h.now++
+			lose(h)
+			lateOnSave(h)
+		},
+		"no line, late, the save's line lost too":       func(h *mendHist) { lose(h); h.logCut(1); lateOnSave(h) },
+		"no line, late, on a person's":                  func(h *mendHist) { h.typed("b"); lose(h); lateOnSave(h) },
+		"no line, late, an old one elsewhere":           func(h *mendHist) { h.aside(-99, "HEAD", "HEAD~3"); lose(h); lateOnSave(h) },
+		"no line, late, a whole one on it":              func(h *mendHist) { h.aside(-99, "HEAD", h.typed("a")); h.empty("HEAD"); lateOnSave(h) },
+		"no line, late, HEAD written since":             func(h *mendHist) { lose(h); lateOnSave(h); h.headAt(h.now) },
+		"no line, late, whole":                          func(h *mendHist) { h.typed("a"); h.headLogCut(1); lateOnSave(h) },
+		"no line, late, a reset in HEAD's log":          func(h *mendHist) { h.person("reset", "-q", "--soft", "HEAD~2"); lateOnSave(h) },
+		"no line, late, a reset under it in HEAD's log": func(h *mendHist) { h.person("reset", "-q", "--soft", "HEAD~2"); lose(h); h.logCut(1); lateOnSave(h) },
+		"no line, late, HEAD's log can't be read":       func(h *mendHist) { lose(h); lateOnSave(h); h.unread(h.path("logs/HEAD")) },
+		"no line, late, zeros before the save's": func(h *mendHist) {
+			lose(h)
+			lateOnSave(h)
+			before, line := h.logLast()
+			mendIndexWrite(h.t, h.log(), []byte(before+strings.Repeat("\x00", 99)+line+"\n"))
+		},
+		"no line, late, zeros in its first part": func(h *mendHist) {
+			lose(h)
+			before, line := h.logLast()
+			h.tear(h.now + landingTakes + 1)
+			mendIndexWrite(h.t, h.log(), []byte(before+strings.Repeat("\x00", 30)+line[30:]+"\n"))
+		},
+
 		// The torn file's time.
 		"torn from before":                torn(-1, lose),
 		"torn over a minute later":        torn(landingTakes+1, lose),

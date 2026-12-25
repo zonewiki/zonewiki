@@ -621,26 +621,27 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 
 // What a branch's file held is told only by its time: from the line's
 // second to a minute after what the landing made, if it made any; before
-// it, where it is torn, what the landing found. Both sides of each limit.
+// it, where it is torn, what the landing found; after that minute, where it is
+// torn and the landing made one, by the log's end (byPlace). Both sides of each limit.
 func TestMendHistoryAsksWhenTheBranchWasWritten(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	open := func(h *mendHist) { h.open(); h.emptySince(1); h.logCut(1) }
 	for _, c := range []struct {
-		name          string
-		do            func(h *mendHist)
-		before, after int // the save gone back to by a file from before the line, and from after; 0: can't be told
+		name                string
+		do                  func(h *mendHist)
+		before, after, late int // the save gone back to by a file from before the line, from after, and from over a minute after; 0: can't be told
 	}{
-		{"torn, made", func(h *mendHist) { h.tear(0) }, 6, 6},
-		{"torn, made and lost", func(h *mendHist) { h.emptySince(1); h.tear(0) }, 5, 5},
+		{"torn, made", func(h *mendHist) { h.tear(0) }, 6, 6, 6},
+		{"torn, made and lost", func(h *mendHist) { h.emptySince(1); h.tear(0) }, 5, 5, 5},
 		{"torn, none made", func(h *mendHist) {
 			h.now += 100
 			h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.last().Made, Closed: true})
 			h.tear(0)
-		}, 6, 0},
-		{"torn, not closed", func(h *mendHist) { open(h); h.tear(0) }, 5, 5},
-		{"whole, not closed", open, 0, 5},
+		}, 6, 0, 0},
+		{"torn, not closed", func(h *mendHist) { open(h); h.tear(0) }, 5, 5, 0},
+		{"whole, not closed", open, 0, 5, 0},
 	} {
-		for since, at := range map[int64]int{-3600: c.before, -1: c.before, 0: c.after, 60: c.after, 61: 0} {
+		for since, at := range map[int64]int{-3600: c.before, -1: c.before, 0: c.after, 60: c.after, 61: c.late} {
 			t.Run(fmt.Sprintf("%s, %d s", c.name, since), func(t *testing.T) {
 				h := whole.copied(t)
 				c.do(h)
@@ -1756,7 +1757,11 @@ func TestMendHistorySyncsTheBranch(t *testing.T) {
 			t.Error("git update-ref syncs nothing")
 		}
 		mendIndexWrite(t, h.ref(), nil) // a disk that lied
-		h.cantTell("wasn't written by the last save")
+		if torn {                       // the log ends at the last save's still
+			h.back(h.landings[4].Made)
+		} else {
+			h.cantTell("wasn't written by the last save")
+		}
 	}
 }
 
