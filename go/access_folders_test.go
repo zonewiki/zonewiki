@@ -122,6 +122,36 @@ func TestR7hUserRemoveNamesHerStoresFolders(t *testing.T) {
 	}
 }
 
+// user remove says so where a private space's folder of theirs, made by
+// hand, is left out of the folders the store lists.
+func TestUserRemoveSaysAFolderMadeByHandIsntListed(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+
+		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	wikitest.OnStores(t, wk, "main", "~/alice/home", "~/bob/home")
+	data := wk.Store.Cfg.Data
+	for _, key := range []string{"main", "~/alice/home", "~/bob/home"} {
+		if out, err := exec.Command("git", "init", "-q", filepath.Join(data, filepath.FromSlash(key))).CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v %s", key, err, out)
+		}
+		transferReposListed(t, data, key)
+	}
+	for rel, text := range map[string]string{store.FormatFileName: "4\n", people.SpaceFileName("~alice/journal"): "title = Journal\n",
+		"~/alice/journal/day.md": "# Day\n"} {
+		p := filepath.Join(data, filepath.FromSlash(rel))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o777), os.WriteFile(p, []byte(text), 0o666)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": data}[k] }
+	var out, errs bytes.Buffer
+	if code := userMain(wk, []string{"remove", "alice"}, getenv, strings.NewReader(""), &out, &errs); code != 0 {
+		t.Fatalf("remove alice: %d, %q", code, errs.String())
+	}
+	if want := "alice's private spaces' folders couldn't be listed: one of them can't be read; the log says which\n"; errs.String() != want {
+		t.Errorf("remove alice said %q, and on stderr %q, want %q", out.String(), errs.String(), want)
+	}
+}
+
 // user remove before the wiki's first start, its folder holding the
 // settings alone: the user is removed, and nothing is said of folders.
 func TestUserRemoveBeforeTheFirstStart(t *testing.T) {

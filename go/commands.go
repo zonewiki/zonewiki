@@ -719,6 +719,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if err := people.KeepsAdmin(spaces.SettingsOf(c.f.Read), spaces.SettingsOf(c.f.Text())); err != nil {
 		return c.fail("not changed: %v", err)
 	}
+	_, unread, unheld := wk.Pages.UserFoldersHeld(context.Background()) // asked while they are a user
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
 	// noted isn't removed (noted and still a user is the same as before),
@@ -749,6 +750,12 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	beside, err := userSpacesBeside(func(under string) ([]string, error) {
 		return wk.Access.PageStore().Folders(context.Background(), under)
 	}, c.name)
+	if err == nil && unread[c.name] { // one made by hand: Folders leaves it out
+		err = fmt.Errorf("one of them can't be read; the log says which")
+	}
+	if err == nil {
+		err = unheld
+	}
 	if err != nil {
 		fmt.Fprintf(c.stderr, "%s's private spaces' folders couldn't be listed: %v\n", c.name, err)
 	}
