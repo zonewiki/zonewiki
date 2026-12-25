@@ -1,4 +1,4 @@
-{{- /* Links to Zonewiki's modules (views.go moduleLinks): the sidebar's lines
+{{- /* Links to Zonewiki's modules (sidebar.go moduleLinks): the sidebar's lines
     (sidebar.html) and the action bar's tabs (phones). The current
     module's link is aria-current from the first paint; the Tasks's carries
     the due and Focus counts, and how many tasks someone gave the user that
@@ -7,7 +7,7 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The menus of Spaces and Private (views.go spacesLink, privateLink):
+{{- /* The menus of Spaces and Private (sidebar.go spacesLink, privateLink):
     one menu, opened by its line and, for Private, by the tab bar's tab
     (js/chrome.js); Spaces ends with the list of them all. Beside the
     sidebar's nav, not in it (a fixed box in a size container is placed by

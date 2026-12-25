@@ -2,7 +2,7 @@
     logo, with 🌐 beside it where remote access is on, the button that
     collapses and opens it (js/sidebar.js shows it), Search, Updates with
     how many things are new, Notes and, with one private space, Private; then
-    the sections (navSections in views.go), each with a heading that folds it:
+    the sections (navSections in sidebar.go), each with a heading that folds it:
     Private spaces with several, Spaces (the wiki, the made spaces), Tasks with
     My tasks and the view last shown (nav_tasks), on /tasks its lists
     (nav_lists, which tasks_page.html defines); at its foot the
@@ -61,7 +61,7 @@
 {{- template "module_menus" $shell.ModuleLinks}}
 {{- end}}
 
-{{- /* The lines under Tasks on every view but /tasks: Shell's Tasks link's (views.go
+{{- /* The lines under Tasks on every view but /tasks: Shell's Tasks link's (sidebar.go
     tasksLines), as lists_rail draws its own. js/chrome.js keeps the first's counts. */}}
 {{define "nav_tasks" -}}
 <div class="lists-rail">

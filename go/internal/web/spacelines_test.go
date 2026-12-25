@@ -379,7 +379,7 @@ func TestSharingModeHasNoSpacesLine(t *testing.T) {
 // other spaces anew for each line, and for each private space in its menu.
 // The test reads the source, function by function.
 func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
-	text, err := os.ReadFile("views.go")
+	text, err := os.ReadFile("sidebar.go")
 	if err != nil {
 		t.Fatal(err)
 	}
