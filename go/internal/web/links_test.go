@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -125,12 +126,10 @@ func TestARevokedInviteMakesNoUser(t *testing.T) {
 	}
 }
 
-// A sign-up whose form comes after sign-up was turned off makes no user:
-// it is judged at its write (UseSignup).
-func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
-	wk := raceWiki(t)
-	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
-	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
+// mailedSignupToken: the token of the sign-up link mailed to
+// eve@example.org.
+func mailedSignupToken(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
 	if err := wk.Spaces.MailSignup(wk.Store.Settings(), "eve@example.org"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +143,47 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	if token == nil {
 		t.Fatalf("no link in %s", b)
 	}
+	return token[1]
+}
+
+// A sign-up the host's older text was saved over shows its form again,
+// saying so, and signs no one in; sent again, it makes the account.
+func TestASignupSavedOverShowsItsFormAgain(t *testing.T) {
+	wk := raceWiki(t)
+	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
+	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
+	token, h := mailedSignupToken(t, wk), web(wk).NewHandler()
+	post := func(swap func()) *httptest.ResponseRecorder {
+		form := url.Values{"username": {"eve"}, "password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
+		req := httptest.NewRequest("POST", "/welcome/"+token, nil)
+		req.Body = &swapBody{r: strings.NewReader(form), swap: swap}
+		req.ContentLength = int64(len(form))
+		req.Host = "localhost:5000"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	var saved func()
+	w := post(func() { saved = wikitest.SaveOverNext(t, wk) })
+	saved()
+	if body := w.Body.String(); w.Code != 200 || len(w.Result().Cookies()) != 0 || !strings.Contains(body, "your account wasn&#39;t made") || !strings.Contains(body, `value="eve"`) {
+		t.Errorf("saved over: %d, cookies %v, %s", w.Code, w.Result().Cookies(), body)
+	}
+	if w = post(func() {}); w.Code != http.StatusSeeOther || len(w.Result().Cookies()) == 0 || wk.Store.Settings().Users["eve"] == nil {
+		t.Errorf("again: %d, %s", w.Code, w.Body)
+	}
+}
+
+// A sign-up whose form comes after sign-up was turned off makes no user:
+// it is judged at its write (UseSignup).
+func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
+	wk := raceWiki(t)
+	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
+	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
+	token := mailedSignupToken(t, wk)
 	form := url.Values{"username": {"eve"}, "password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
-	req := httptest.NewRequest("POST", "/welcome/"+token[1], nil)
+	req := httptest.NewRequest("POST", "/welcome/"+token, nil)
 	req.Body = &swapBody{r: strings.NewReader(form), swap: change(t, wk, func(f *settingsfile.File) { f.Unset("", "base-url") })}
 	req.ContentLength = int64(len(form))
 	req.Host = "localhost:5000"

@@ -489,16 +489,18 @@ func TestAResetRefusedByAMovedFileSaysToTryAgain(t *testing.T) {
 // has the link needn't be an admin.
 func TestALinkRefusedSaysWhetherThePasswordMayBeSet(t *testing.T) {
 	for name, c := range map[string]struct {
+		kind string
 		err  error
 		says string
 	}{
-		"taken back":       {&SettingsRefused{errors.New("naming")}, "couldn't be saved"},
-		"take-back failed": {fmt.Errorf("refused (naming), %w", takeBackFailed{errors.New("changed since")}), "may have been set"},
-		"settings moved":   {fmt.Errorf("not changed: %w. Try again.", errSettingsMoved), "wasn't set"},
+		"taken back":       {"reset", &SettingsRefused{errors.New("naming")}, "couldn't be saved"},
+		"take-back failed": {"reset", fmt.Errorf("refused (naming), %w", takeBackFailed{errors.New("changed since")}), "may have been set"},
+		"settings moved":   {"reset", fmt.Errorf("not changed: %w. Try again.", errSettingsMoved), "the password wasn't set"},
+		"sign-up, moved":   {"signup", fmt.Errorf("not changed: %w. Try again.", errSettingsMoved), "your account wasn't made"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var err error
-			got := spacesStderrOf(t, func() { err = linkRefused("bob", c.err) })
+			got := spacesStderrOf(t, func() { err = linkRefused(&WelcomeLink{Kind: c.kind, User: "bob"}, c.err) })
 			if !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "naming") || !strings.Contains(got, c.err.Error()) {
 				t.Errorf("says %q, log %q", err, got)
 			}

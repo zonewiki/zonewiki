@@ -41,7 +41,7 @@ func TestASignupSavedOverIsRefusedAndTriedAgainWithItsLink(t *testing.T) {
 	log := spacesStderrOf(t, func() {
 		_, err = resetGrantsInWindow(t, wk, &link, func(old, _ string) { resetGrantsWrite(t, wk, old+"# a note\n") })
 	})
-	linkRefusedPlainly(t, err, log, "wasn't set", "carol's signup link")
+	linkRefusedPlainly(t, err, log, "your account wasn't made", "carol's signup link")
 	if !strings.Contains(err.Error(), "Try again") || strings.Contains(err.Error(), link.Email) {
 		t.Errorf("says %v", err)
 	}

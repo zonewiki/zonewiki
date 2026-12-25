@@ -333,7 +333,7 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 	links, lerr := sps.ReadLinks()
 	switch {
 	case lerr != nil:
-		return "", false, linkRefused(link.Email, lerr) // which names invites hold isn't known
+		return "", false, linkRefused(link, lerr) // which names invites hold isn't known
 	case !place.UserNameRE.MatchString(name):
 		return "", false, refusal.Refuse(msgSignupNameInvalid)
 	case people.NewUserNameRefused(name):
@@ -364,7 +364,7 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 		return nil
 	})
 	if err != nil {
-		return "", false, linkRefused(link.Email, err)
+		return "", false, linkRefused(link, err)
 	}
 	if err := sps.linkTookEffect(link, name, hash); err != nil {
 		return "", false, err

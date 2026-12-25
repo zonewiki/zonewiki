@@ -10,6 +10,7 @@
 package spaces
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -394,7 +395,7 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", linkRefused(link.User, err)
+		return "", linkRefused(link, err)
 	}
 	if reset {
 		// Whatever the links say: this one may have been revoked meanwhile.
@@ -422,6 +423,16 @@ func (sps *Spaces) linkTookEffect(link *WelcomeLink, name, hash string) error {
 		return nil
 	}
 	oplog.Logf("%s's %s link: another change of %s was in effect instead of its own", name, link.Kind, people.ConfigName())
+	return linkOvertaken(link)
+}
+
+// linkOvertaken: what link's holder is told where another change of the
+// settings came in between and theirs isn't in them: a sign-up made no
+// account, a reset or an invite set no password.
+func linkOvertaken(link *WelcomeLink) error {
+	if link.Kind == "signup" {
+		return errors.New("your account wasn't made: the settings were changed at the same time. Try again.")
+	}
 	return errors.New("the password wasn't set: the settings were changed at the same time. Try again, or ask for a new link.")
 }
 
@@ -454,22 +465,22 @@ type linkSays struct{ error }
 // Unwrap: the refusal, for its kind (refusal.RefusalOf).
 func (e linkSays) Unwrap() error { return e.error }
 
-// linkRefused: what the use of who's link says when it was refused (err): a
+// linkRefused: what the use of link says when it was refused (err): a
 // refusal meant for its holder (linkSays) as it is; of any other only that
 // it was, and why in the log, as an error of the settings names users and
 // their addresses, and a disk's the server's files. Where the reload
 // refused the change and taking it back failed too (takeBackFailed), it may
 // be in the file, so it doesn't say it wasn't saved.
-func linkRefused(who string, err error) error {
+func linkRefused(link *WelcomeLink, err error) error {
 	if errors.As(err, new(linkSays)) {
 		return err
 	}
-	oplog.Logf("%s's link, its change refused: %v", who, err)
+	oplog.Logf("%s's link, its change refused: %v", cmp.Or(link.User, link.Email), err)
 	switch {
 	case errors.As(err, new(takeBackFailed)):
 		return errors.New("the password may have been set: sign in with it, or try again in a moment. If this link doesn't work any more, ask for a new one.")
 	case errors.Is(err, errSettingsMoved):
-		return errors.New("the password wasn't set: the settings were changed at the same time. Try again.")
+		return linkOvertaken(link)
 	}
 	return errors.New("the password couldn't be saved just now. Whoever runs this wiki finds the reason in its log; this link still works, so try again later.")
 }
