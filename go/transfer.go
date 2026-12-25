@@ -163,6 +163,7 @@ type exportRun struct {
 	stop     *transferStop // for its git calls: ended when the command is stopped (onInterrupt)
 
 	tmp       string // the folder the export is put together in, removed at the end
+	halfFile  string // the archive while it is written, beside output; set with stop.running held (writeArchiveFile)
 	clone     string // the folder in tmp the wiki's repositories are cloned in: what the archive holds
 	repos     []exportRepo
 	config    string           // the settings file's text, as copied (copySettings)
@@ -224,6 +225,18 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 	return r.archiveWiki(wk)
 }
 
+// removeWhenStopped: a stop of the command from here on removes what the
+// export made so far, the archive half written too (onInterrupt).
+func (r *exportRun) removeWhenStopped() (end func()) {
+	r.stop, end = onInterrupt(func() {
+		os.RemoveAll(r.tmp)
+		if r.halfFile != "" {
+			os.Remove(r.halfFile)
+		}
+	})
+	return end
+}
+
 // archiveWiki: exportWiki's steps once the wiki is opened (openWiki).
 func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 	if err := r.destination(wk); err != nil {
@@ -233,9 +246,7 @@ func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 		return err
 	}
 	defer os.RemoveAll(r.tmp)
-	var end func()
-	r.stop, end = onInterrupt(func() { os.RemoveAll(r.tmp) })
-	defer end()
+	defer r.removeWhenStopped()()
 	if err := r.cloneWiki(wk); err != nil {
 		return err
 	}
@@ -601,7 +612,7 @@ func (r *exportRun) writeArchive() error {
 	if r.toStdout {
 		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos(), r.format, r.unnamed)
 	}
-	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos(), r.format, r.unnamed)
+	size, err := r.writeArchiveFile()
 	r.size = size
 	return err
 }
@@ -834,16 +845,23 @@ func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind, err
 	return kinds, nil
 }
 
-// writeArchiveFile writes the archive of dir as the new file at path, for
-// its owner alone, and returns its size. The file is there whole or not at
+// writeArchiveFile writes the archive of the clone as the new file output,
+// for its owner alone, and returns its size. The file is there whole or not at
 // all, and one that appeared meanwhile isn't written over.
-func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool) (int64, error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*") // mode 0600
+func (r *exportRun) writeArchiveFile() (int64, error) {
+	path := r.output
+	var tmp *os.File
+	var err error
+	r.stop.unlessStopped(func() {
+		if tmp, err = os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*"); err == nil { // mode 0600
+			r.halfFile = tmp.Name()
+		}
+	})
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(tmp.Name())
-	if err = wikiarchive.Write(tmp, dir, repos, format, unnamed); err == nil {
+	if err = wikiarchive.Write(tmp, r.clone, r.archivedRepos(), r.format, r.unnamed); err == nil {
 		err = tmp.Sync()
 	}
 	st, serr := tmp.Stat()

@@ -74,3 +74,44 @@ func TestTransferStopsItsGitWhenStopped(t *testing.T) {
 		t.Error("git's sleep runs on after the command was stopped")
 	}
 }
+
+// An export stopped while it writes its archive leaves nothing beside the
+// target: the half-written file holds everyone's private pages. The file
+// archived is a sparse one that takes far longer than the stop.
+func TestExportStoppedInItsArchiveLeavesNoHalfOfIt(t *testing.T) {
+	if dir := os.Getenv("ZONE_EXPORT_STOP_TEST"); dir != "" {
+		tmp := filepath.Join(dir, "tmp")
+		r := &exportRun{output: filepath.Join(dir, "w.tar.gz"), tmp: tmp, clone: filepath.Join(tmp, "clone"), repos: []exportRepo{{}}}
+		defer r.removeWhenStopped()()
+		if err := r.writeArchive(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	dir := t.TempDir()
+	transferSpacesWrite(t, dir, map[string]string{"tmp/clone/big.bin": ""})
+	if err := os.Truncate(filepath.Join(dir, "tmp", "clone", "big.bin"), 1<<38); err != nil {
+		t.Skipf("no sparse files: %v", err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestExportStoppedInItsArchiveLeavesNoHalfOfIt$")
+	cmd.Env = append(os.Environ(), "ZONE_EXPORT_STOP_TEST="+dir)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	var half []string
+	for deadline := time.Now().Add(30 * time.Second); len(half) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		half, _ = filepath.Glob(filepath.Join(dir, ".w.tar.gz.*"))
+	}
+	if len(half) == 0 {
+		t.Fatal("the export wrote no archive")
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	err := cmd.Wait()
+	if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != 130 {
+		t.Errorf("the command ended %v, want exit 130", err)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("left after the stop: %v %v", left, err)
+	}
+}
