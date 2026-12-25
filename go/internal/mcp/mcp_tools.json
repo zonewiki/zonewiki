@@ -222,7 +222,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "A page, also a deleted one."
+     "description": "A page, or a deleted one by its old name."
     },
     "version": {
      "type": "string",
@@ -774,7 +774,7 @@
    "properties": {
     "slug": {
      "type": "string",
-     "description": "The page, also a deleted one; one page at a time, not a folder."
+     "description": "The page, or a deleted one by its old name; one page at a time, not a folder."
     },
     "version": {
      "type": "string",

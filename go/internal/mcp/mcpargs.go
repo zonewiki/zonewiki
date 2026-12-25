@@ -368,6 +368,12 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return tl.writableSlug(slug, user)
+}
+
+// writableSlug: slug, a name the gate keeps for user, refused where they
+// may not write.
+func (tl *Tools) writableSlug(slug string, user asker.Asker) (string, error) {
 	if tl.wk.Access.ReadOnly(user, slug) {
 		return "", ToolErr(tl.wk.Access.ReadOnlyWhy(user, slug).String())
 	}
@@ -524,9 +530,41 @@ func normTitle(text string) string {
 
 func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:] }
 
-// pageOrNewSlug: the existing page raw names, else the slug a new page of
-// that name would get (a deleted page's, say), for a tool that writes it.
+// deletedSlug: the page raw names as written where it is gone and has
+// versions user sees, its name not one a new page would get ("README",
+// "Git Remote"): asked before the slugged name, which may be another
+// page's; "" for any other. Only a name the gate keeps for user is looked
+// up, and only the versions they see count, so the answer tells of no page
+// they may not see. An error where git couldn't give the versions: never
+// taken for none.
+func (tl *Tools) deletedSlug(raw string, user asker.Asker) (string, error) {
+	typed := typedSlug(raw)
+	slug := path.Clean(typed)
+	if typed == "" || slug == place.Slug(typed) || !tl.wk.Store.Cfg.Caps.History || tl.wk.Access.NameFor(user, typed) != access.NameKept {
+		return "", nil
+	}
+	if there, err := tl.wk.Pages.PageThere(nil, slug); there || err != nil {
+		return "", err
+	}
+	entries, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slug))
+	switch {
+	case err != nil:
+		return "", historyErr(err)
+	case len(entries) == 0:
+		return "", nil
+	}
+	return slug, nil
+}
+
+// pageOrNewSlug: the page raw names as written, there or deleted
+// (deletedSlug), else the page there under its slugged name, else the slug
+// a new page of that name would get, for a tool that writes it.
 func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
+	if slug, err := tl.deletedSlug(raw, user); err != nil {
+		return "", err
+	} else if slug != "" {
+		return tl.writableSlug(slug, user)
+	}
 	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
 		return slug, err
 	}
@@ -539,6 +577,9 @@ func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
 // asks too. One they may not see is refused as newSlug refuses it, saying
 // nothing of whether it is there.
 func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
+	if slug, err := tl.deletedSlug(raw, user); slug != "" || err != nil {
+		return slug, err
+	}
 	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
 		return slug, err
 	}
