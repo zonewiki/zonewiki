@@ -1135,7 +1135,7 @@
     },
     "keep": {
      "type": "boolean",
-     "description": "A keep task: done, it goes back to the list instead of being archived (shopping list staples)."
+     "description": "As create_task's."
     },
     "assignee": {
      "type": "string",
