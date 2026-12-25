@@ -3,12 +3,15 @@ package web
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // What a check answers comes back as what it is: a question with its yes
@@ -69,6 +72,29 @@ func TestListAskSaysTheLandingsRefusalFirst(t *testing.T) {
 	} {
 		if said, confirm := listAsk(c.err, "Ops", c.code); said != c.said || confirm != c.confirm {
 			t.Errorf("%s: %q %q, want %q %q", c.name, said, confirm, c.said, c.confirm)
+		}
+	}
+}
+
+// A dialog back with a question alone, no refusal beside it, opens by
+// itself, puts the question with its yes and holds what the question is of:
+// closed, the person would learn neither that nothing moved nor why.
+func TestADialogBackWithAQuestionAloneOpensOnWhatItAsks(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"dev/f/c": "# C\n", "ops/x": "# X\n", "~alice/2026-01-02_10-00-00_idea": "# Idea\n"})
+	storetest.GitOn(t, d.wk.Store)
+	note := "/page/" + d.rel("~alice", "2026-01-02_10-00-00_idea")
+	for _, c := range []struct{ id, at, holds string }{
+		{"page-rename-dialog", "/page/dev/f/c?rename_name=ops/My+Plan", `value="ops/my-plan"`},
+		{"page-promote-dialog", note + "?promote_to=ops/plan", `value="plan"`},
+		{"page-append-dialog", note + "?append_page=ops/x&append_heading=Typed", `value="Typed"`},
+		{"folder-move-dialog", "/folder/dev/f?move_to=ops/g", `value="g"`},
+	} {
+		body := d.do("alice", "GET", c.at, nil).Body.String()
+		dialog := regexp.MustCompile(`(?s)<dialog id="` + c.id + `".*?</dialog>`).FindString(body)
+		tag, form, _ := strings.Cut(dialog, ">")
+		if !strings.HasSuffix(tag, " data-open") || !strings.Contains(form, c.holds) || !strings.Contains(form, `name="confirmed" value="ops`) ||
+			!strings.Contains(form, `rename-ask" role="alert">`) || strings.Contains(form, `class="rename-error"`) {
+			t.Errorf("%s at %s, want it open, holding %s, with its question alone: %.1500s", c.id, c.at, c.holds, dialog)
 		}
 	}
 }
