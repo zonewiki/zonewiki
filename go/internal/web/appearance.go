@@ -76,6 +76,9 @@ func (sv *Server) appearancePage(w http.ResponseWriter, r *http.Request) {
 // chooseTheme: POST /appearance, theme= light or dark; anything else is
 // Automatic, which clears the cookie.
 func (sv *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
 	setPrefCookie(w, isHTTPS(r), themeCookie, knownTheme(r.PostFormValue("theme")))
 	http.Redirect(w, r, "/appearance", http.StatusSeeOther)
 }

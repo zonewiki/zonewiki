@@ -282,6 +282,9 @@ func (sv *Server) editorChoiceRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !formRead(w, r) {
+		return
+	}
 	editor := people.EditorChoice(r.PostFormValue("editor"))
 	if editor == "" {
 		http.Error(w, "editor is visual or markdown.", http.StatusBadRequest)

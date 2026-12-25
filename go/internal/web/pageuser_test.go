@@ -94,6 +94,9 @@ func pageUserWrites(t *testing.T) (patterns []string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if plain := regexp.MustCompile(`\.Body = (io\.|struct|&).*`).Find(src); plain != nil {
+			t.Errorf("%s: %s: a form is read to 10 MB of it, not to bodyMax (bodyAgain)", f, plain)
+		}
 		for _, m := range route.FindAllStringSubmatch(string(src), -1) {
 			method, target := pageUserAsks(m[1])
 			if method != "GET" && !authExempt(httptest.NewRequest(method, target, nil)) {

@@ -327,7 +327,7 @@ func (sv *Server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if sv.refusedShared(w, r, s, name) {
+	if sv.refusedShared(w, r, s, name) || !formRead(w, r) {
 		return
 	}
 	if err := sv.setToken(r, name, "", "", readKind(r)); err != nil {

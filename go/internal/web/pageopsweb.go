@@ -7,7 +7,6 @@
 package web
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -35,7 +34,7 @@ func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter,
 				badRequestPage(w)
 				return
 			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.Body = bodyAgain(body, http.NoBody)
 		}
 		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { h(ph, w, r) })
 	}

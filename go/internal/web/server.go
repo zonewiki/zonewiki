@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -912,6 +914,38 @@ func tooLarge(err error) bool {
 // tooLargeError answers a body over limit with 413.
 func tooLargeError(w http.ResponseWriter, limit int64) {
 	http.Error(w, "Too large: at most "+store.FormatSize(limit), http.StatusRequestEntityTooLarge)
+}
+
+// bodyAgain: what was read of a request's body, and then its rest, as its
+// body once more. Always an http.MaxBytesReader: of a form in any other body
+// Go reads 10 MB at most, and fails past them as if it were too large. It sets
+// no limit of its own, rest keeps the one it has (checks).
+func bodyAgain(read []byte, rest io.ReadCloser) io.ReadCloser {
+	return http.MaxBytesReader(nil, struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(read), rest), rest}, math.MaxInt64)
+}
+
+// formRead: r's form read, urlencoded or multipart, or answered why not: over
+// the body's limit 413, any other that can't be read whole 400. For a route
+// under no writesPages where a field left out means something (none, off, the
+// default): PostFormValue alone drops the error, and each field reads as left
+// out.
+func formRead(w http.ResponseWriter, r *http.Request) bool {
+	err := r.ParseForm()
+	if err == nil {
+		if err = r.ParseMultipartForm(32 << 20); errors.Is(err, http.ErrNotMultipart) {
+			err = nil
+		}
+	}
+	switch {
+	case tooLarge(err):
+		tooLargeError(w, bodyMax)
+	case err != nil:
+		badRequestPage(w)
+	}
+	return err == nil
 }
 
 // dotSegments: a path with a "." or ".." segment.

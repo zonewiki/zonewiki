@@ -7,7 +7,6 @@ package web
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"io"
 	"mime"
@@ -92,10 +91,7 @@ func pageNamed(r *http.Request) (named string, ok bool, err error) {
 		return "", false, start.err // its time isn't lifted: nothing more is read
 	}
 	readAsItComes(r)
-	r.Body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(bytes.NewReader(start.read), r.Body), r.Body}
+	r.Body = bodyAgain(start.read, r.Body)
 	return named, ok, nil
 }
 

@@ -60,11 +60,15 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 // (AdminWrites: one demoted meanwhile is refused);
 // anyone else gets a 404, as for a page that isn't there. What the route
 // changes is asked again as it is made (adminChange, adminMade): the
-// request's body is read after this.
+// request's body is read after this. A form that can't be read whole changes
+// nothing (formRead).
 func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !sv.wk.Access.AdminWrites(userOf(r)) {
 			http.NotFound(w, r)
+			return
+		}
+		if r.Method == http.MethodPost && !formRead(w, r) {
 			return
 		}
 		h(w, r)

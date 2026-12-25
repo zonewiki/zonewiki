@@ -412,7 +412,7 @@ func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r 
 // asker's private space of that name (PrivateSpaceTitleOp); 404 for a
 // name they have none of, another user's too, and in sharing mode.
 func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
@@ -432,7 +432,7 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 // was about, from the list it had then: the Digest of the question the
 // op returned, so the yes is to the words shown.
 func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name, text := r.PathValue("space"), r.PostFormValue("members")
@@ -457,7 +457,7 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 // spaceTitleRoute: POST /spaces/{space}/title: the space's title
 // (SpaceTitleOp).
 func (sv *Server) spaceTitleRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name := r.PathValue("space")
@@ -471,7 +471,7 @@ func (sv *Server) spaceTitleRoute(w http.ResponseWriter, r *http.Request) {
 // spaceListedRoute: POST /spaces/{space}/listed: the space listed, or
 // not (listed=yes, no; SpaceListedOp).
 func (sv *Server) spaceListedRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name := r.PathValue("space")
@@ -485,7 +485,7 @@ func (sv *Server) spaceListedRoute(w http.ResponseWriter, r *http.Request) {
 // spaceArchiveRoute: POST /spaces/{space}/archive: archived=yes archives
 // the space, no brings it back (SpaceArchiveOp).
 func (sv *Server) spaceArchiveRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name, archived := r.PathValue("space"), r.PostFormValue("archived") != "no"
