@@ -1,6 +1,6 @@
 // Which lists a commit's message or source names: the one place that
 // finds a list's name in a text (NamesList), for every check of whether
-// its reader may be told it (access.go, spacelists.go).
+// its reader may be told it (hidenames.go, spacelists.go).
 
 package access
 

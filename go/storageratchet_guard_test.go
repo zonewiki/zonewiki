@@ -285,7 +285,7 @@ var storageReadsIn = map[string]string{
 	"main.go":                     "the licenses built into the binary",
 	"sqlitestore.go sqliteOpener": storeOpened,
 
-	"internal/access/access.go storeOrSpace":             spacesNoStoreLists,
+	"internal/access/hidenames.go storeOrSpace":          spacesNoStoreLists,
 	"internal/access/accessstruct.go commitTasks":        landsThroughStore,
 	"internal/access/clone.go":                           "a clone's advertisement and pack: git reads the space's repository, once the judge said Clones",
 	"internal/access/closedspaces.go madeTaskSpacesLeft": spacesNoStoreLists,

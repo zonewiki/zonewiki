@@ -114,7 +114,8 @@ web. Each imports of Zonewiki only what is below it
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for
   an asker; member lists are internal/people), access.go (who may see and
-  change what), placewords.go (how a place is shown), pagepaths.go,
+  change what), hidenames.go (what a commit's message tells its reader),
+  placewords.go (how a place is shown), pagepaths.go,
   guides.go, spacefile.go (a space's file written), groups.go,
   placefolders.go, private.go, users.go (viewers), grants.go (assistants'
   connections); go/access_guard_test.go says what each alone may say.
