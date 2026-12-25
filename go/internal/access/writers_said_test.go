@@ -32,6 +32,8 @@ func TestThePageOffersForTheMainSpaceWhomTheServerTakes(t *testing.T) {
 		{"one is outside", "alice:writes, frank:writes, vera:writes, admins:owns", WritersOf{Names: []string{"alice", "dana", "frank"}}, true},
 		{"one reads, one is outside", "alice:writes, frank:reads, vera:writes, admins:owns", WritersOf{Names: []string{"alice", "dana"}}, true},
 		{"one reads", "alice:writes, bob:writes, frank:reads, admins:owns", WritersOf{Names: []string{"frank"}, Readers: true}, true},
+		{"one reads, a viewer too", "alice:writes, bob:writes, frank:reads, vera:reads, admins:owns", WritersOf{Names: []string{"frank"}, Readers: true}, true},
+		{"a viewer alone reads", "everyone:writes, vera:reads, admins:owns", WritersOf{}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ac := spacesWiki(t)

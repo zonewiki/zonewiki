@@ -887,7 +887,7 @@ func (sv *Server) sourceShown(who asker.Asker, name, page string, lists map[stri
 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for
 // the browser's completion, its cards and its @me; and by space, who writes
-// there where some only read (WritersSaid). No names in sharing mode.
+// there where not everyone does (WritersSaid). No names in sharing mode.
 func (sv *Server) assignablePeople(r *http.Request) map[string]any {
 	return sv.peopleToAssign(sharingOn(r), userOf(r))
 }
@@ -900,11 +900,13 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 	if sharing {
 		return out
 	}
-	if names := sv.wk.News.MentionableOn(user, "", true); names != nil {
-		out["users"] = names
+	names := sv.wk.News.MentionableOn(user, "", true)
+	if names == nil {
+		return out
 	}
+	out["users"] = names
 	if writers := sv.wk.Access.WritersSaid(user); len(writers) > 0 {
-		out["writers"] = writers // only where some read alone
+		out["writers"] = writers
 	}
 	return out
 }

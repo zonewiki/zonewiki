@@ -5,7 +5,9 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -57,14 +59,20 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 	}
 }
 
-// Who can't sign in any more gets no names a task can be given to.
+// Who can't sign in (any more) gets no names a task can be given to, nor
+// who writes in a main space that everyone reads.
 func TestAGoneUserIsGivenNoNamesToAssign(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithGroups(t, wk, nil, "alice", "bob")
+	gitDoorSpaceFile(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:owns\n")
+	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
 	sv := web(wk)
-	for who, want := range map[string][]string{"alice": {"alice", "bob"}, "gone": {}} {
-		if got := sv.peopleToAssign(false, access.AsUser(who))["users"]; !slices.Equal(got.([]string), want) {
+	for who, want := range map[string][]string{"alice": {"alice", "bob"}, "gone": {}, store.Visitor: {}} {
+		told := sv.peopleToAssign(false, access.AsUser(who))
+		if got := told["users"]; !slices.Equal(got.([]string), want) {
 			t.Errorf("%s is given %q, want %q", who, got, want)
+		}
+		if writers := told["writers"]; (writers != nil) != (who == "alice") {
+			t.Errorf("%s is told who writes: %v", who, writers)
 		}
 	}
 }

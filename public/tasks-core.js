@@ -486,7 +486,7 @@ function assigneeGone(t, people) {
   if (!a || !people?.users) return false;
   const members = people.members?.[t.list || ''];
   if (members && !members.includes(a)) return true;
-  return !!people.users.size && (!people.users.has(a) || !writesIn(t.list || '', a, people));
+  return !!people.users.size && !writesIn(t.list || '', a, people);
 }
 
 // A name a private space can have (privateSpaceName in
@@ -518,9 +518,13 @@ function listParts(ref) {
 }
 
 // The user name writes in the space of the list ref (people.writers, which
-// names only the spaces where some read alone): who its tasks are given to.
+// names only the spaces where some read alone, or, the main space, where
+// some aren't in it): who its tasks are given to. Never one who can be given
+// none (not among people.users, where the page is told names): a list's
+// members may be viewers.
 /** @param {string} ref @param {string} name @param {People|null} [people] */
 function writesIn(ref, name, people) {
+  if (people?.users?.size && !people.users.has(name)) return false;
   const w = people?.writers?.[listParts(ref).space || 'main'];
   return !w || !!w.readers !== w.names.includes(name);
 }

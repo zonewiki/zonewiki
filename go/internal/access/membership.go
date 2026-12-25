@@ -692,13 +692,13 @@ type WritersOf struct {
 // one by its name; not a closed one, whose tasks nobody sees)
 // where some of its people read alone, who writes there
 // (WritersOf): who its tasks can be given to (WritesIn), for the browser's
-// menus and its rule of whose a task is (TasksCore.assigneeGone). A space
-// where all who see it write is left out. The main space's lists name no
-// members, so while someone who can be given tasks is outside it, its
-// writers are said, never its readers: the page couldn't tell who is
-// outside. Of the writers only who can be given tasks: the page is told no
-// other user's name. The spaces and their people are of one set of
-// settings, that user is asked under (SettingsUnder).
+// menus and its rule of whose a task is (TasksCore.assigneeGone). Of its
+// people only those who can be given tasks at all count: the page is told
+// no other user's name. A space where all of them write is left out. The
+// main space's lists name no members, so while someone who can be given
+// tasks is outside it, its writers are said, never its readers: the page
+// couldn't tell who is outside. The spaces and their people are of one set
+// of settings, that user is asked under (SettingsUnder).
 func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	s := ac.SettingsUnder(user)
 	user.Under = s
@@ -709,23 +709,21 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	out, assignable := map[string]WritersOf{}, s.AssignableUsers()
 	for _, p := range places {
 		them := ac.PlacePeople(s, p)
-		outside := p == place.Everyone() && len(ac.SeersAmong(s, p, assignable)) < len(assignable)
-		if !outside && len(them.Writers()) == len(them.In()) {
-			continue
-		}
-		var readers []string
-		for _, name := range them.In() {
-			if _, writes := slices.BinarySearch(them.Writers(), name); !writes {
+		seers := ac.SeersAmong(s, p, assignable)
+		outside := p == place.Everyone() && len(seers) < len(assignable)
+		readers, writers := []string{}, []string{} // never null
+		for _, name := range seers {
+			if _, writes := slices.BinarySearch(them.Writers(), name); writes {
+				writers = append(writers, name)
+			} else {
 				readers = append(readers, name)
 			}
 		}
-		w := WritersOf{Names: []string{}} // never null
-		for _, name := range them.Writers() {
-			if s.Assignable(name) {
-				w.Names = append(w.Names, name)
-			}
+		if !outside && len(readers) == 0 {
+			continue
 		}
-		if !outside && len(readers) < len(them.Writers()) {
+		w := WritersOf{Names: writers}
+		if !outside && len(readers) < len(writers) {
 			w = WritersOf{Names: readers, Readers: true}
 		}
 		out[cmp.Or(p.Name, tasksyntax.AddressMain)] = w

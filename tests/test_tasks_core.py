@@ -999,6 +999,9 @@ class TestPrivateSpaceAddresses:
         people = "{writers: {'private/journal': {names: ['alice']}, private: {names: ['bob']}}}"
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/journal/todo', n, {people}))") == [True, False]
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/todo', n, {people}))") == [False, True]
+        # Who can't be given tasks (a viewer, whatever a member list says) is
+        # offered none; told no names (sharing mode), the page can't know.
+        assert run_core("[['alice'], []].map(u => TasksCore.writesIn('dev/x', 'vera', {users: new Set(u)}))") == [False, True]
 
 
 class TestTabNamed:
