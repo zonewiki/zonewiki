@@ -278,6 +278,46 @@ func TestAdoptStoppedBeforeTheListChangesNothing(t *testing.T) {
 	}
 }
 
+// TestAdoptMeetsAFileLaidAtTheLastMoment: a file laid by hand at the
+// space's file's name once the repository is in place stays as it is; the
+// answer says to move it away first, and then the same command finishes.
+func TestAdoptMeetsAFileLaidAtTheLastMoment(t *testing.T) {
+	for key, args := range map[string][]string{"dev": {"SRC", "dev", "+alice:owns"}, "~/alice/journal": {"SRC", "~/alice/journal"}} {
+		for form, text := range map[string]string{"whole": "title = Theirs\n", "empty": "", "broken": "[nonsense\n"} {
+			t.Run(key+" "+form, func(t *testing.T) {
+				dir, getenv, head := adoptPlaceWiki(t)
+				rel := strings.TrimPrefix(key, "~/")
+				if rel != key {
+					rel = "~" + rel
+				}
+				path := filepath.Join(dir, ".zone/spaces", rel)
+				code, errs := adoptPlaceRunOn(t, getenv, func(step string) error {
+					if step == "file" {
+						adoptFrameWrite(t, dir, ".zone/spaces/"+rel, text)
+					}
+					return nil
+				}, args...)
+				if code != adoptExitPlacing || !strings.Contains(errs, "move .zone/spaces/"+rel+" out of the wiki's folder first") || strings.Contains(errs, "Choose another") {
+					t.Errorf("adopt: %d %s", code, errs)
+				}
+				if b, err := os.ReadFile(path); err != nil || string(b) != text {
+					t.Errorf("the file laid there: %q %v", b, err)
+				}
+				if code, _, errs := adoptFrameRun(getenv, args...); code != adoptExitRefused || strings.Join(adoptFrameRefused(errs), " ") != "taken" {
+					t.Errorf("run again with it there: %d %s", code, errs)
+				}
+				if err := os.Rename(path, filepath.Join(t.TempDir(), "away")); err != nil {
+					t.Fatal(err)
+				}
+				if code, _, errs := adoptFrameRun(getenv, args...); code != 0 {
+					t.Errorf("run again with it moved away: %d %s", code, errs)
+				}
+				adoptPlaceDone(t, dir, key, head, rel, map[bool]string{true: "members = alice:owns", false: "title"}[key == "dev"])
+			})
+		}
+	}
+}
+
 // TestAdoptSecondRunOnlyOfItsSource: a second run finishes only what this
 // source's adopt left: another source, or the same one a commit further,
 // is refused as taken, both commits named, and so is one where the

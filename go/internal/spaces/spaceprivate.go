@@ -150,7 +150,7 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, may func(f *setti
 		if err := may(f, was); err != nil {
 			return err
 		}
-		if was.Broken != "" { // an emptied one, the one broken file that gets here, is there too
+		if was.Broken != "" { // an emptied file is there too
 			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 		}
 		if claimed != nil && keyed && strings.TrimSpace(f.Text()) == "" {

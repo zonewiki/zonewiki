@@ -15,7 +15,10 @@ import (
 	"fmt"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -85,14 +88,18 @@ func (r *adoptRun) placeMain(wk *wiki.Wiki, rep *AdoptReport) int {
 			if _, listed, lerr := wk.Store.RepoListed(r.key); lerr == nil && !listed {
 				return r.stageStopped(adoptStopped{err})
 			}
-			return r.placeStopped(err)
+			return r.placeStopped(err, "")
 		}
 	}
 	if err = r.point("file"); err == nil {
 		err = wk.Spaces.AdoptSpaceFileOnHost(h, r.key, r.title, r.entries)
 	}
+	if _, laid := refusal.RefusalOf(err); laid { // since recheck: the next run refuses it too
+		file := people.SpaceFileName(spaces.SpaceFileOf(r.key))
+		return r.placeStopped(fmt.Errorf("something lies at %s, put there meanwhile", file), "move "+file+" out of the wiki's folder first, then ")
+	}
 	if err != nil {
-		return r.placeStopped(fmt.Errorf("the space's file: %w", err))
+		return r.placeStopped(fmt.Errorf("the space's file: %w", err), "")
 	}
 	if said, removed := r.dropTemp(); !removed {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", said)
@@ -165,14 +172,14 @@ func (r *adoptRun) stageStopped(err error) int {
 
 // placeStopped: a stop once the key was listed: exit 5. The key is held,
 // and nobody reads a made or private space, until the same command is run
-// again, which finishes it. The temp folder stays where the repository is
-// still in it.
-func (r *adoptRun) placeStopped(err error) int {
+// again, which finishes it, once what first says is done ("": nothing). The
+// temp folder stays where the repository is still in it.
+func (r *adoptRun) placeStopped(err error, first string) int {
 	if r.cut.Key != "" {
 		_, _ = r.dropTemp() // this run's, which put nothing in place
 	}
-	fmt.Fprintf(r.stderr, "stopped: %v\nzonewiki space adopt: %s was being put in place at %s: run the same command again, which finishes it\n",
-		err, r.key, place.StoreFolder(r.key))
-	r.summary(adoptSummary{Result: "stopped", Key: r.key, Source: r.source}, "stopped as %s was put in place: run the same command again", r.key)
+	fmt.Fprintf(r.stderr, "stopped: %v\nzonewiki space adopt: %s was being put in place at %s: %srun the same command again, which finishes it\n",
+		err, r.key, place.StoreFolder(r.key), first)
+	r.summary(adoptSummary{Result: "stopped", Key: r.key, Source: r.source}, "stopped as %s was put in place: %srun the same command again", r.key, first)
 	return adoptExitPlacing
 }

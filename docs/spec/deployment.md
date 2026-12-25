@@ -1248,7 +1248,7 @@ The exit code says where it stopped, and the way on is always the same command a
 | 2 | nothing changed: the arguments are wrong | |
 | 3 | nothing adopted: refused | what each line says |
 | 4 | nothing changed: stopped before the line on the list | run it again |
-| 5 | the name is held, and nobody reads a made or private space yet | run the same command again, which finishes it |
+| 5 | the name is held, and nobody reads a made or private space yet | run the same command again, which finishes it, once a file laid by hand at the space's file's name meanwhile is moved away (the message says so) |
 
 A run that was killed is one of the last two: the next start, or the next run, takes its temp folder away, or puts the repository in place where its line was written (A repository per space, above).
 Killed once the space's file was written, it was done: the next run is refused, as the space is there.
