@@ -486,8 +486,8 @@ func TestATakenNameIsRefusedAlikeByBothDoorsOfAMove(t *testing.T) {
 
 // Who may not put a list where it is to go (a space they aren't in, one
 // they only read, the main space they are outside of) is told that by both
-// doors, the same for a name taken there and one that isn't, and is asked
-// nothing.
+// doors, the same for a name taken there, one that isn't and lists that
+// can't be read, and is asked nothing.
 func TestAMoveToWhereOneMayNotPutListsTellsNothingOfThem(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
@@ -500,12 +500,15 @@ func TestAMoveToWhereOneMayNotPutListsTellsNothingOfThem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"herbs", "seeds"} {
+	for _, name := range []string{"herbs", "seeds", "unread"} {
 		mustList(t, ph, cn, "bob", name, true)
 		if _, err := cn.CreateListOp(ph, bob, name, false, false, "garden", ""); err != nil {
 			t.Fatal(err)
 		}
 		for group, owner := range places {
+			if name == "unread" {
+				writeRegistry(t, cn, owner, "[[[")
+			}
 			want := cn.MayPutAt(bob, owner)
 			if want == nil {
 				t.Fatalf("bob may put lists in %q", group)
