@@ -67,7 +67,9 @@ func (tk *Tasks) SeenPath(user string) string {
 }
 
 // loadSeen reads every user's file, once for a wiki's folder (seenStore
-// locked). A file that can't be read is no looks.
+// locked). A file that can't be read is no looks until the user's next one,
+// which reads it again (setLook); a folder that can't be listed is said in
+// the log.
 func (tk *Tasks) loadSeen() {
 	dir := tk.SeenDir()
 	if tk.seenStore.by != nil && tk.seenStore.dir == dir {
@@ -75,24 +77,36 @@ func (tk *Tasks) loadSeen() {
 	}
 	tk.seenStore.dir, tk.seenStore.by, tk.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
 	tk.seenStore.byTask = map[string]map[string]Look{}
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		oplog.Logf("tasks: what the users have seen can't be listed; each one's is read again when they next look at a task: %v", err)
+	}
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
 		if e.IsDir() || !isJSON {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		seen := map[string]Look{}
-		if json.Unmarshal(raw, &seen) == nil {
-			tk.seenStore.by[user] = seen
-			for id, at := range seen {
-				tk.noteSeen(id, user, at)
-			}
-		}
+		_ = tk.readSeen(user, filepath.Join(dir, e.Name())) // setLook's to say
 	}
+}
+
+// readSeen takes user's file at path into seenStore (locked): none where it
+// isn't there or holds no looks (a write a crash cut off). An error where it
+// can't be read: what is in it isn't known, and nothing is taken.
+func (tk *Tasks) readSeen(user, path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var seen map[string]Look
+	if json.Unmarshal(raw, &seen) != nil || seen == nil {
+		return nil
+	}
+	tk.seenStore.by[user] = seen
+	for id, at := range seen {
+		tk.noteSeen(id, user, at)
+	}
+	return nil
 }
 
 // noteSeen: user looked at the task id at that time, in byTask (seenStore
@@ -154,7 +168,9 @@ func (tk *Tasks) unseeTask(user, id string) {
 
 // setLook changes user's look at the task id: change is given the look
 // they have (ok: they have one) and answers the one they have from now on
-// (keep false: none). Their file is written.
+// (keep false: none). Their file is written. Where none of theirs were
+// loaded it is read first, and one that can't be read is left as it is, the
+// look not kept (logged).
 func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) {
 	path := tk.SeenPath(user)
 	if path == "" {
@@ -164,6 +180,13 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 	defer tk.seenWrite.Unlock()
 	tk.seenStore.Lock()
 	tk.loadSeen()
+	if tk.seenStore.by[user] == nil {
+		if err := tk.readSeen(user, path); err != nil {
+			tk.seenStore.Unlock()
+			oplog.Logf("tasks: what %s has seen can't be read, and isn't written over: %v", user, err)
+			return
+		}
+	}
 	if tk.seenStore.by[user] == nil {
 		tk.seenStore.by[user] = map[string]Look{}
 	}

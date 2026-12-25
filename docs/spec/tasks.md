@@ -1945,6 +1945,7 @@ A mail that fails is in Zonewiki's log, and not sent again.
 ### What you have seen
 
 What you have seen is yours, not the task's (`go/internal/tasks/taskseen.go`): a look is kept in Zonewiki's folder, `.zone/seen/<user>.json` (`{"<task id>": {"at": "2026-11-15T09:30", "after": "…", "comment": "…"}}`: when, which entry of the task's history was its last then, since a history's times are to the minute and what happens after a look within its minute is news, and the last comment it saw), out of git, one look a user and task.
+A file that can't be read is no looks and is never written over: it is read again at your next look, and no look is kept until it reads. One that isn't JSON (a write a crash cut off) is written anew.
 A look keeps the one it took the place of (`before`; an empty one where there was none), which is what taking it back restores (`unseeTask`, the `seen` that is false: Mark unread and Undo on Updates); a look taken back can't be taken back again.
 It writes no task file, makes no commit and changes no list's word: nobody's list loads again because someone looked, and no reader is a commit's author.
 The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so a task's History has them; a history a client sends back (an undo) is kept without them (`sentHistory`).
