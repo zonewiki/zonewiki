@@ -69,6 +69,9 @@ type Shared struct {
 		// which no write goes over (ChangeWatches), with when it was last
 		// tried; "": the folder, which couldn't be listed (loadWatches).
 		unread map[string]time.Time
+		// unwritten: the users whose last change couldn't be written, so
+		// that By says more than their file (ChangeWatches).
+		unwritten map[string]bool
 		// follows: who follows which list, built from by when asked
 		// (ListFollowsLocked) and dropped when by changes.
 		follows *listFollowIndex

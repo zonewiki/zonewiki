@@ -136,7 +136,9 @@ func (tk *Tasks) seenVersion(user string) int64 {
 }
 
 // MarkSeen: user looked at the task t now. Their file is written; no task
-// is. The look they had before is kept in the new one (Look.Before).
+// is. The look they had before is kept in the new one (Look.Before). One
+// that can't be kept is only logged: it is noted in passing, as they open
+// the task or follow it, and the news they saw stays news.
 func (tk *Tasks) MarkSeen(user string, t *access.Task) {
 	at := Look{At: tk.Now().Format("2006-01-02T15:04")}
 	if n := len(t.History); n > 0 {
@@ -156,25 +158,29 @@ func (tk *Tasks) MarkSeen(user string, t *access.Task) {
 // unseeTask: user's last look at the task id is taken back (Mark unread
 // and Undo on Updates): the look they had before it is theirs again, or
 // none, so the task has the news it had. Nothing for a look that took no
-// other's place (one put back already).
-func (tk *Tasks) unseeTask(user, id string) {
-	tk.setLook(user, id, func(had Look, ok bool) (Look, bool) {
+// other's place (one put back already). errUnreadNotKept where it couldn't
+// be kept: it was asked for.
+func (tk *Tasks) unseeTask(user, id string) error {
+	if !tk.setLook(user, id, func(had Look, ok bool) (Look, bool) {
 		if !ok || had.Before == nil {
 			return had, ok
 		}
 		return *had.Before, had.Before.At != ""
-	})
+	}) {
+		return errUnreadNotKept
+	}
+	return nil
 }
 
 // setLook changes user's look at the task id: change is given the look
 // they have (ok: they have one) and answers the one they have from now on
 // (keep false: none). Their file is written. Where none of theirs were
 // loaded it is read first, and one that can't be read is left as it is, the
-// look not kept (logged).
-func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) {
+// look not kept: kept false, as where it can't be written (both logged).
+func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) (kept bool) {
 	path := tk.SeenPath(user)
 	if path == "" {
-		return
+		return false
 	}
 	tk.seenWrite.Lock()
 	defer tk.seenWrite.Unlock()
@@ -184,7 +190,7 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 		if err := tk.readSeen(user, path); err != nil {
 			tk.seenStore.Unlock()
 			oplog.Logf("tasks: what %s has seen can't be read, and isn't written over: %v", user, err)
-			return
+			return false
 		}
 	}
 	if tk.seenStore.by[user] == nil {
@@ -221,6 +227,7 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 	if err != nil {
 		oplog.Logf("tasks: what %s has seen could not be written: %v", user, err)
 	}
+	return err == nil
 }
 
 // DropSeenFile: user's file of tasks seen deleted, and their looks in memory

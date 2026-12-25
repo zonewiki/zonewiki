@@ -748,6 +748,7 @@ News known from before stay meanwhile, but not of a page that is no longer there
 `FreshFor` marks a row: it changed a page that has news, after the commit seen.
 
 **The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 for a visitor).
+A watch that can't be kept, as your watch file can't be read or written, is a 500 (an error of the tool's) that nothing was changed, never said as done.
 A page must be one the asker sees, and there; a folder is any path pages can be in, and its watch tells nothing of what is in it.
 An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`WatchesFolder`, which asks `CanSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).

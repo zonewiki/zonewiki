@@ -14,6 +14,7 @@ import (
 
 // watchRoute: POST /watch: the page (page) or folder (folder) is watched
 // by who asks, or with on=0 no longer; back to where it was asked (back).
+// 500 where it couldn't be kept.
 func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
@@ -29,7 +30,10 @@ func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.News.SetWatch(user, key, on)
+	if err := sv.wk.News.SetWatch(user, key, on); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
 	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
 }
 

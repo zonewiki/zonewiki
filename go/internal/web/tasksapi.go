@@ -114,7 +114,12 @@ const (
 // beside one placed and not committed is "in part", and "in part" wins
 // over "not committed". Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
+// What was saved but for what it says of its user alone says itself which
+// (tasks.OwnNotKept).
 func landingSaid(err error) (said string, ok bool) {
+	if said, ok = tasks.OwnNotKept(err); ok {
+		return said, ok
+	}
 	return worstSaid(pagefiles.LandingLeftBy(err))
 }
 
@@ -954,6 +959,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		byID[t.ID] = t
 	}
 	updated := []*access.Task{}
+	var own tasks.Own // kept in the user's own files once all are written
 	mentioned := map[*access.Task][]string{}
 	before := tasks.AssignedBefore{}
 	space := map[*access.Task]access.Owner{} // where each was: one that came into another goes on top there
@@ -963,13 +969,11 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		if t == nil {
 			continue
 		}
-		if _, seen := before[id]; !seen {
-			before[id], space[t] = t.Assignee, t.Owner
-		}
+		before[id], space[t] = t.Assignee, t.Owner
 		// As one task's update changes its fields (ChangeTaskFields): a text
 		// that changed meanwhile is a conflict, and who a description names
 		// now is logged and told.
-		who, err := sv.wk.Tasks.ChangeTaskFields(userOf(r), t, change)
+		who, keep, err := sv.wk.Tasks.ChangeTaskFields(userOf(r), t, change)
 		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 			// A move to another space asks first, task by task: the question
 			// of the first that asks, which task it is, and its yes, nothing
@@ -981,20 +985,22 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		sv.wk.Tasks.SentBack(userOf(r), t, change)
-		if _, twice := mentioned[t]; !twice {
-			updated = append(updated, t)
-		}
-		mentioned[t] = append(mentioned[t], who...)
+		updated, own, mentioned[t] = append(updated, t), append(own, keep...), who
 	}
 	msg := sv.arrivedOnTop(active, updated, space)
+	var notKept error // the tasks are written, and told, all the same
 	if len(updated) > 0 {
 		if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
-			return err
+			return own.KeepAfter(err)
 		}
+		notKept = own.Keep()
 		sv.wk.News.TellAssigned(userOf(r).Name, before, updated...)
 		for _, t := range updated {
 			sv.wk.News.TellMentioned(userOf(r).Name, t, mentioned[t])
 		}
+	}
+	if notKept != nil {
+		return notKept
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
 	return nil

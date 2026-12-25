@@ -10,10 +10,10 @@ package main
 // (wk.Tasks.X), as it reached them as wk.X before.
 var tasksForDoors = []string{
 	// Types a door is handed by the wiki's tasks, or reads.
-	"APITask", "AssignedBefore", "Imported", "Look", "Recurrence",
+	"APITask", "AssignedBefore", "Imported", "Look", "Own", "Recurrence",
 	// The errors a door tells apart (ErrListsChanged, ErrListMoveInPart: the
 	// dialog says it from a code, landingRefusals).
-	"ErrListMoveInPart", "ErrListsChanged", "ErrNotYourComment",
+	"ErrListMoveInPart", "ErrListsChanged", "ErrNotYourComment", "OwnNotKept",
 }
 
 // tasksNotForDoors: the rest of package tasks' exported top-level names,

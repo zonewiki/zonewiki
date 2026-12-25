@@ -82,7 +82,8 @@ func (tk *Tasks) FollowsList(user access.Asker, lists map[string]tasksyntax.List
 // FollowListOp: user follows the list ref, or with on false no longer.
 // Only a shared or group's list: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
-// list's tasks they had unfollowed.
+// list's tasks they had unfollowed. An error where it couldn't be kept
+// (KeepWatches).
 func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
 	if user.Name == "" || user.Name == store.Visitor {
 		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNameless)
@@ -113,7 +114,14 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 			}
 		}
 	}
-	tk.ChangeWatches(user.Name, func(w *shared.Watched) bool {
+	return l, tk.KeepWatches(user.Name, tk.listFollowed(key, on, drop))
+}
+
+// listFollowed: the change of a user's watches that follows the list key
+// from now on, or no longer (on false), and forgets that they unfollowed
+// the tasks drop; none where it is so already.
+func (tk *Tasks) listFollowed(key string, on bool, drop []string) func(w *shared.Watched) bool {
+	return func(w *shared.Watched) bool {
 		_, has := w.Lists[key]
 		switch {
 		case on && !has:
@@ -131,15 +139,14 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 			w.Unfollowed = nil
 		}
 		return true
-	})
-	return l, nil
+	}
 }
 
 // setTaskUnfollowed: user, who follows t's list, no longer follows t
 // (unfollow true), or does again. Nothing for a task whose list they don't
-// follow.
-func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
-	tk.ChangeWatches(user, func(w *shared.Watched) bool {
+// follow. errFollowNotKept where it couldn't be kept.
+func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) error {
+	if !tk.ChangeWatches(user, func(w *shared.Watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
 		case unfollow && !has && w.Lists[shared.ListFollowKey(t.Owner, t.List)] != "":
@@ -153,7 +160,10 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 			return false
 		}
 		return true
-	})
+	}) {
+		return errFollowNotKept
+	}
+	return nil
 }
 
 // listFollowsMoved: the list owner's name is now newOwner's newName (a

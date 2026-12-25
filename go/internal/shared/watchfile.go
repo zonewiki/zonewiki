@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -159,7 +160,7 @@ func (sh *Shared) loadWatches() {
 		return
 	}
 	sh.WatchStore.dir, sh.WatchStore.By, sh.WatchStore.follows = dir, map[string]*Watched{}, nil
-	sh.WatchStore.unread = map[string]time.Time{}
+	sh.WatchStore.unread, sh.WatchStore.unwritten = map[string]time.Time{}, map[string]bool{}
 	if unlisted {
 		sh.watchUnread("", err)
 	}
@@ -272,7 +273,9 @@ func (sh *Shared) Watchers() []string {
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
 // is left as it is, and nothing is changed (logged once, watchUnread):
-// ok false; so where the change couldn't be written (logged).
+// ok false; so where the change couldn't be written (logged): it counts
+// until Zonewiki stops, and the next change, one asked again that changes
+// nothing too, writes it (WatchStore.unwritten).
 func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
 	path := sh.WatchPath(user)
 	if path == "" {
@@ -295,7 +298,7 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 	if w.Seen == nil {
 		w.Seen = map[string]SeenAt{}
 	}
-	if !change(w) {
+	if !change(w) && !sh.WatchStore.unwritten[user] {
 		return true
 	}
 	// What was marked read long ago, or is all put back, is kept no longer.
@@ -309,6 +312,13 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 		}
 	}
 	sh.WatchStore.follows = nil
+	return sh.writeWatches(user, path, w)
+}
+
+// writeWatches keeps w as user's watches, in memory and in their file at
+// path (none for an empty one); ok false, logged, where that can't be
+// written (watchStore locked).
+func (sh *Shared) writeWatches(user, path string, w *Watched) (ok bool) {
 	var err error
 	if w.Empty() {
 		delete(sh.WatchStore.By, user)
@@ -324,9 +334,21 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 	}
 	if err != nil {
 		oplog.Logf("watching: what %s watches could not be written: %v", user, err)
+		sh.WatchStore.unwritten[user] = true
 		return false
 	}
+	delete(sh.WatchStore.unwritten, user)
 	return true
+}
+
+// KeepWatches: ChangeWatches for an operation that is that change alone:
+// where it couldn't be kept, the error says that nothing was changed (why
+// is in the log).
+func (sh *Shared) KeepWatches(user string, change func(w *Watched) bool) error {
+	if sh.ChangeWatches(user, change) {
+		return nil
+	}
+	return pagefiles.NothingWritten("the file of what you watch and follow couldn't be read, or couldn't be saved", errors.New("see Zonewiki's log"))
 }
 
 // FolderKey: a folder as a watch names it.

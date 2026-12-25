@@ -1816,6 +1816,8 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 | Only a shared task, by a user | A private one has nobody else: 400 ("A private task is yours alone: there is no one else's news to follow …"); an asker with no name: 400 ("Only a signed-in user follows a task"); a viewer: 403 |
 | Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`MarkSeen`) |
 | Nothing in the history | That someone follows is news to no one |
+| Kept after the task | The look, and a followed list's task unfollowed (Following a list), are kept in your own files once the task is written (`Own` in `go/internal/tasks/ownkept.go`): a write refused, a batch's too, leaves them as they were |
+| Not kept is said | Where such an unfollow, or a look you took back (Mark unread), couldn't be kept, the answer is an error (500, or the tool's) that says so and that the rest of the change is saved; a look noted in passing is only logged |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
 | Only who writes in its space is told | A follower who is none of its list's members anymore (a list narrowed, a group left), or who only reads its space now (where they couldn't let the task go: that writes its file), stays in the file, is not among the names the API answers nor found by `is:following` (`followersTold`), and has no news, count or mail of it; writing there again, they follow as before. Following a list stays a reader's own (their watch file), and a mention reaches them |
 
@@ -1840,6 +1842,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 | By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
 | Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
 | The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`), moved to another space only who sees it there: anyone else lets go of it, as of a page moved where they don't see it; deleted, nobody follows it |
+| Not kept is said | Where your watch file can't be read or written, Follow list and Unfollow list answer an error (500, or the tool's) that nothing was changed (`KeepWatches`) |
 | Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it (those found gone too); one whose task can't be found because a task file can't be read stays unfollowed (`Store.FindEachStrict`: the task files read once for all of them) |
 
 ### Updates

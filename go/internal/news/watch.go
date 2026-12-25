@@ -336,15 +336,16 @@ func watchLacks(nw *News, user access.Asker, key, unread string) bool {
 }
 
 // SetWatch: user watches the page or folder key from now on, or no longer
-// (on false). A page is seen as it is when its watch begins.
-func (nw *News) SetWatch(user access.Asker, key string, on bool) {
+// (on false). A page is seen as it is when its watch begins. An error
+// where it couldn't be kept (KeepWatches).
+func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
 	var last history.LastCommit
 	if on && nw.Cfg.Caps.History && !strings.HasSuffix(key, "/") && nw.LastCommitsNow(nil) {
 		nw.LastCommits.RLock()
 		last = nw.LastCommits.Pages[key+".md"]
 		nw.LastCommits.RUnlock()
 	}
-	nw.ChangeWatches(user.Name, func(w *shared.Watched) bool {
+	return nw.KeepWatches(user.Name, func(w *shared.Watched) bool {
 		_, has := w.Watch[key]
 		switch {
 		case on && !has:

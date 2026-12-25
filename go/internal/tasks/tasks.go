@@ -58,7 +58,8 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 			return nil, err
 		}
 	}
-	if err := tk.applyTaskFields(user, t, data, true); err != nil {
+	own, err := tk.applyTaskFields(user, t, data, true)
+	if err != nil {
 		return nil, err
 	}
 	t.History = []HistoryEntry{} // its first dates are not changes
@@ -81,10 +82,11 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 		}
 	}
 	if err := tk.writeNewTaskLocked(user, t, active, message); err != nil {
-		return t, err
+		return t, own.KeepAfter(err)
 	}
+	notKept := own.Keep()
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
-	return t, nil
+	return t, notKept
 }
 
 // dialogIDLocked: the id a new task of user's gets that was sent with the
@@ -142,7 +144,8 @@ func (tk *Tasks) writeNewTaskLocked(user access.Asker, t *access.Task, active []
 
 // applyTaskFields applies the field changes in data (not completion); fresh:
 // t is a task being created, the only time it may go into a private list.
-func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
+// own: what is kept in user's own files once t is written.
+func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) (own Own, err error) {
 	oldDue, oldStart, oldRec, oldDesc := t.DueDate, t.StartDate, t.Recurrence, t.Description
 	if oldRec == nil {
 		oldRec = &Recurrence{}
@@ -154,15 +157,15 @@ func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj
 		func() error { return tk.applyDate(user, t, data, "due_date", "due", &t.DueDate) },
 		func() error { return tasklogic.ApplyOrder(t, data) },
 		func() error { return tk.applyList(user, t, data, fresh) },
-		func() error { return tk.ApplyAssignee(user, t, data) }, // after its list: a private task has none
-		func() error { return tk.applyFollow(user, t, data) },   // after its list too: only a shared task is followed
+		func() error { return tk.ApplyAssignee(user, t, data) },               // after its list: a private task has none
+		func() error { own, err = tk.applyFollow(user, t, data); return err }, // after its list too: only a shared task is followed
 		func() error { return tk.applyDate(user, t, data, "last_done", "", &t.LastDone) },
 		func() error { return tk.applyDate(user, t, data, "start_date", "start", &t.StartDate) },
 		func() error { return tasklogic.ApplyRecurrence(t, data, oldDue, oldStart, oldRec) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// Keep and Repeat answer the same question: a keep task never repeats.
@@ -170,7 +173,7 @@ func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj
 		t.Recurrence = nil
 	}
 	tk.logDescribed(user, t, oldDesc)
-	return nil
+	return own, nil
 }
 
 // logDescribed logs "described" when a write changed a shared task's
@@ -478,22 +481,25 @@ func (tk *Tasks) givenRefused(user access.Asker, t *access.Task, name string) (e
 // Following is a look at the task: what was said before is no news to who
 // starts to follow now, so their look is noted (MarkSeen), which writes no
 // task. Nothing in the history: that someone follows is news to no one.
-func (tk *Tasks) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+// Both are kept once the task is written (own), not here.
+func (tk *Tasks) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj) (own Own, err error) {
 	if !data.Has("follow") {
-		return nil
+		return nil, nil
 	}
 	follow, err := tasklogic.AsBool(data["follow"], "follow")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	has := slices.Contains(t.Followers, user.Name)
 	// A task in a list the user follows is followed with it: Unfollow is of
 	// the task alone (setTaskUnfollowed, in their watch file), and Follow
-	// takes that back; the task's followers don't change for it.
-	if tk.followsListOf(t, user.Name) {
-		tk.setTaskUnfollowed(user.Name, t, !follow)
+	// takes that back; the task's followers don't change for it. An Unfollow
+	// asks that file only as it writes it: one that can't be read now may
+	// say that they follow the list.
+	if byList := tk.followsListOf(t, user.Name); byList || !follow && t.List != "" && !t.Private() && user.Name != "" {
+		own = Own{func() error { return tk.setTaskUnfollowed(user.Name, t, !follow) }}
 		if follow {
-			return nil
+			return own, nil
 		}
 	}
 	switch {
@@ -504,14 +510,14 @@ func (tk *Tasks) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj
 			t.Followers = nil
 		}
 	case user.Name == "":
-		return refusal.Refuse(msgTaskNamelessFollows)
+		return nil, refusal.Refuse(msgTaskNamelessFollows)
 	case t.Owner.Personal():
-		return refusal.Refuse(msgTaskPrivateNotFollowed)
+		return nil, refusal.Refuse(msgTaskPrivateNotFollowed)
 	default:
 		t.Followers = append(slices.Clone(t.Followers), user.Name)
-		tk.MarkSeen(user.Name, t)
+		own = Own{func() error { tk.MarkSeen(user.Name, t); return nil }}
 	}
-	return nil
+	return own, nil
 }
 
 // followersTold: of the task's followers those who write in its space and
@@ -641,17 +647,18 @@ func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange
 // several's (the batch update): the text is the one the change started
 // from (tasklogic.TextUnchanged: or it is a conflict), the fields are applied, and
 // who the description names now is logged. Returns them, to be told once
-// the task is written (TellMentioned).
-func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, err error) {
+// the task is written (TellMentioned), and what is kept then in user's own
+// files (Own).
+func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, own Own, err error) {
 	tk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	described := t.Description
-	if err := tk.applyTaskFields(user, t, data, false); err != nil {
-		return nil, err
+	if own, err = tk.applyTaskFields(user, t, data, false); err != nil {
+		return nil, nil, err
 	}
-	return tk.logMentions(t, user, described, t.Description), nil
+	return tk.logMentions(t, user, described, t.Description), own, nil
 }
 
 // SentBack: an undo sends the old history back with the old fields: of
@@ -701,13 +708,14 @@ func (tk *Tasks) tellTaskWritten(w TaskWrite) {
 // updateTaskLocked: ChangeTask under the task files' lock, which the caller
 // holds, c's comment as CommentText gives it: what is asked is read (the
 // status, the position), the task found, a status it can't take refused
-// (closedOtherwise), a look at it noted or taken back (applySeen), its
+// (closedOtherwise), whether a look at it is noted or taken back (applySeen), its
 // fields changed, its status moved (MoveStatus) and its place in the order,
 // the comment added (after the next copy of a repeating task is made: it
 // isn't that one's), its place in My tasks asked
 // (minePlaceRefused); then it is written in a commit that says what changed
-// (tasklogic.StatusMessage), and who it was given to and who it names are
-// told.
+// (tasklogic.StatusMessage), the look and the follow are kept in user's own
+// files (Own), and who it was given to and who it names are told. An error
+// with the task: it may be written (OwnNotKept: it is).
 func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.TaskChange) (*access.Task, error) {
 	data := c.Data
 	st, err := tasklogic.StatusAsked(data)
@@ -726,10 +734,11 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		return nil, err
 	}
 	before, space := AssignedBefore{t.ID: t.Assignee}, t.Owner
-	if err := tk.applySeen(user, t, data); err != nil {
+	look, err := tk.applySeen(user, t, data)
+	if err != nil {
 		return nil, err
 	}
-	named, err := tk.ChangeTaskFields(user, t, data)
+	named, own, err := tk.ChangeTaskFields(user, t, data)
 	if err != nil {
 		return nil, err
 	}
@@ -758,14 +767,16 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	} else if tk.OtherSpace(space, t.Owner) {
 		msg = tasklogic.MovedMessage(msg, false)
 	}
+	own = append(look, own...)
 	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix); err != nil {
-		return t, err
+		return t, own.KeepAfter(err)
 	}
+	notKept := own.Keep()
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	if commented.Commented {
 		tk.tellTaskWritten(commented)
 	}
-	return t, nil
+	return t, notKept
 }
 
 // placeChanged puts the task t, changed by a write, in the manual order of
@@ -805,23 +816,24 @@ func placeItself(active []*access.Task, t *access.Task, pos tasklogic.OrderPos) 
 // browser says so: markSeen in js/taskdata.js). Noted once, so it is no
 // longer new to them, and whoever gave it reads in its History that it
 // arrived. For any other task it says nothing. Refused where seen is no
-// yes or no.
-func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+// yes or no. Kept once the task is written (own), so that a look never
+// covers a change that isn't in the file.
+func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) (own Own, err error) {
 	seen, err := tasklogic.BoolField(data, "seen")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if seen && tk.NewsFor(t, user).Kind != "" {
 		// Their look is theirs: kept beside the tasks (taskseen.go), so this
 		// writes no task and commits nothing.
-		tk.MarkSeen(user.Name, t)
+		own = append(own, func() error { tk.MarkSeen(user.Name, t); return nil })
 	}
 	// seen false: that look taken back (Mark unread and Undo on Updates):
 	// the task has the news again that it had before it.
 	if !seen && data.Has("seen") && user.Name != "" {
-		tk.unseeTask(user.Name, t.ID)
+		own = append(own, func() error { return tk.unseeTask(user.Name, t.ID) })
 	}
-	return nil
+	return own, nil
 }
 
 // closedOtherwise: refused where st would close the closed task t another

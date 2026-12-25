@@ -68,7 +68,9 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 	if key == "" {
 		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it.")
 	}
-	tl.wk.News.SetWatch(user, key, on)
+	if err := tl.wk.News.SetWatch(user, key, on); err != nil {
+		return "", err
+	}
 	what := "the page " + key
 	if strings.HasSuffix(key, "/") {
 		what = "the folder " + key + " (every page in it, those made later too)"

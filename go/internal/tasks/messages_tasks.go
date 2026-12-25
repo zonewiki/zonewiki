@@ -43,7 +43,12 @@ const (
 
 // Following a task (applyFollow).
 const (
-	msgTaskNamelessFollows    message = "Only a signed-in user follows a task"
+	msgTaskNamelessFollows message = "Only a signed-in user follows a task"
+	// msgTaskFollowNotKept, msgTaskUnreadNotKept: a write whose task is
+	// saved, but not what it says of the user alone (Own); said too where
+	// the write said nothing else.
+	msgTaskFollowNotKept      message = "Whether you follow the task wasn't kept: the file this wiki keeps it in couldn't be read, or couldn't be saved. Anything else you changed is saved. Tell whoever runs this wiki: its log says why."
+	msgTaskUnreadNotKept      message = "That the task is unread wasn't kept: the file this wiki keeps it in couldn't be read, or couldn't be saved. Anything else you changed is saved. Tell whoever runs this wiki: its log says why."
 	msgTaskPrivateNotFollowed message = "A private task is yours alone: there is no one else's news to follow. Put it in a shared list first (list)"
 )
 
