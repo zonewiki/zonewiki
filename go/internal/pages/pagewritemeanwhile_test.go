@@ -115,7 +115,7 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 
 // Setting an edit aside writes twice: the second (theirs put back) rests
 // on the page as the first left it, so a hand edit between the two (made
-// while the first commits) is not overwritten, and the refusal says the
+// once the first is committed) is not overwritten, and the refusal says the
 // text is set aside (its commit made), the page not reloaded.
 func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	t.Parallel()
@@ -133,14 +133,15 @@ func aSetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	cn, _ := meanwhileContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	aside := "Set aside an edit of main/notes"
-	if storetest.KeptWhole() { // its landing is whole: the hand edit once its version is made
+	if storetest.KeptWhole() {
 		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, "main/notes.md"), meanwhileHand)
 	} else {
-		cn.Steps = func(step store.Step, l store.Landing) error {
-			if step == store.StepCommit && strings.HasPrefix(l.Message, aside) {
+		was := cn.Committed
+		cn.Committed = func(c store.Commit) {
+			was(c)
+			if strings.HasPrefix(storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s").Stdout, aside) { // not what is committed before it
 				landFilesWrite(t, cn, "main/notes.md", meanwhileHand)
 			}
-			return nil
 		}
 	}
 	err := cn.SetAsideOp(ph, access.AsUser("alice"), draftSaveRead(cn, "main/notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
@@ -277,4 +278,20 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	if _, ok := moveDataFile(t, cn, "main/notes.md"); !ok {
 		t.Error("notes.md not back")
 	}
+}
+
+// A hand edit that comes before Set aside's first write is committed took its
+// text away: the refusal never says that the text is set aside.
+func TestASetAsideChangedBeforeItsCommitIsntSaidSetAside(t *testing.T) {
+	storeOnDiskOnly(t, "a page changed between its write and its commit")
+	cn, _ := meanwhileContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	cn.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepCommit {
+			landFilesWrite(t, cn, "main/notes.md", meanwhileHand)
+		}
+		return nil
+	}
+	err := cn.SetAsideOp(ph, access.AsUser("alice"), draftSaveRead(cn, "main/notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
+	meanwhileRefused(t, cn, err, meanwhileHand, MsgPageChangedMeanwhile)
 }

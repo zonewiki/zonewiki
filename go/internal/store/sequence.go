@@ -365,7 +365,7 @@ func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, sto
 // all of it is in place: partLanded, or partWritten without a version
 // (storage.ErrNotCommitted); "" where it isn't: refused, failed, or taken
 // back in part (storage.ErrTakeBack, which is an ErrNotCommitted too) or put
-// back by another's git while it waited (storage.ErrPutBack), when
+// back by another's git before its commit (storage.ErrPutBack), when
 // no part that loses may land after it. The one answer to that, for the
 // running sequence (partState) and the start (replayPart).
 func partInPlace(err error) string {

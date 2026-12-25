@@ -89,7 +89,7 @@ type LandingLeft struct {
 	InPart       bool // taken back in part (storage.ErrTakeBack)
 	NotCommitted bool // placed, its commit failed
 	NotMade      bool // a change not made (a WriteError not written)
-	PutBack      bool // some of its files changed while its commit waited (storage.ErrPutBack), beside InPart
+	PutBack      bool // some of its files changed before its commit (storage.ErrPutBack), beside InPart
 }
 
 // LandingLeftBy: the LandingLeft of err. What a change not made wraps is

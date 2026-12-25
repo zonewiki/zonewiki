@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -461,7 +462,7 @@ func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 		return
 	}
 	target, err := sv.wk.Pages.LinkNewOp(ph, userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
-	if err != nil && !pagefiles.WrittenAnyway(err) {
+	if err != nil && (!pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrPutBack)) { // put back: the link may not lead there
 		pageFailed(w, r, err)
 		return
 	}
@@ -516,7 +517,7 @@ func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Req
 		return
 	}
 	target := r.PostFormValue("target")
-	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
+	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && (!pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrPutBack)) {
 		pageFailed(w, r, err)
 		return
 	}

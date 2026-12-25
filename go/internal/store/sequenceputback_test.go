@@ -175,3 +175,31 @@ func TestLandWritesPutBackIsChangedNotWritten(t *testing.T) {
 		t.Errorf("%+v, %v; want ErrPutBack, nothing written", d, err)
 	}
 }
+
+// The same with no lock met: the new files are gone before the new space's
+// commit first looks. The pages, or tasks, are still at their old place.
+func TestSequencePutBackBeforeTheFirstTryTakesNothingAway(t *testing.T) {
+	for _, kind := range []string{SequenceMove, SequenceTasks} {
+		t.Run(kind, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "", false)
+			st.Steps = func(step Step, l Landing) error {
+				if step == StepCommit && l.Writes[0].Rel == "dev/one.md" {
+					finishRestRemove(t, dev, "one.md")
+					finishRestRemove(t, dev, "two.md")
+				}
+				return nil
+			}
+			_, err := st.LandSequence(t.Context(), l, sequenceSays(kind))
+			if !errors.Is(err, storage.ErrPutBack) || !errors.Is(err, storage.ErrChanged) || pagefiles.WrittenAnyway(err) {
+				t.Errorf("%v; want ErrPutBack, nothing written", err)
+			}
+			takenBackOld(t, "after the move", main)
+			finishStart(t, st)
+			takenBackOld(t, "after the start", main)
+			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err != nil {
+				t.Errorf("the move again: %v", err)
+			}
+			takenBackMoved(t, st, main, dev)
+		})
+	}
+}

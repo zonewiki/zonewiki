@@ -92,8 +92,8 @@ func TestSavedNoteHasEachLandingAsItLies(t *testing.T) {
 			if err := os.Symlink("p.md", filepath.Join(st.root, "main/link.md")); err != nil {
 				t.Fatal(err)
 			}
-			// Left out: a folder, a link, a name JSON would change.
-			return LandPaths(&st.opts, st.root, storage.Landing{Message: "p"}, []string{"main/p.md", "main", "main/link.md", "main/\xff.md"})
+			// Left out: a link, a name JSON would change.
+			return LandPaths(&st.opts, st.root, storage.Landing{Message: "p"}, []string{"main/p.md", "main/link.md", "main/\xff.md"})
 		}, []string{"main/p.md"}, nil},
 	} {
 		d, err := c.land()

@@ -46,9 +46,9 @@ func (h disturbedHand) loops(path string) {
 	h.must(os.Symlink(filepath.Base(dir), dir))
 }
 
-// An edit by hand of a file a landing placed or took away, made before git
-// read it, goes into the landing's commit, which isn't synced: it is due
-// then, also where git calls it failed or the file can't be looked at. A
+// An edit by hand of a file a landing placed or took away, made before its
+// commit, refuses it (storage.ErrPutBack), and may still be in git's index or
+// in a commit git calls failed: a sync is due, also where the file can't be looked at. A
 // landing nobody disturbed owes nothing, or every save would cost a sync.
 func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 	text := storagetest.Text("# Saved\n")
@@ -108,7 +108,7 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 			due := false
 			st.opts.Git, st.opts.Sync, st.opts.KeptUnsynced = &keptGit{Git: st.opts.Git, fails: c.fails}, true, &due
 			_, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: c.writes})
-			if refused := c.fails || name == "a delete that can't be looked at"; (err != nil) != refused {
+			if refused := c.fails || c.hand != nil; (err != nil) != refused {
 				t.Fatal(err)
 			}
 			if due != (c.hand != nil) {
@@ -118,18 +118,29 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 	}
 }
 
-// The write after a disturbed delete syncs the commit that took the edit in
-// before it writes over it.
+// disturbedAtCommit: a git before whose commit edit is made, after the
+// landing's last look at its files (stillLies).
+type disturbedAtCommit struct {
+	Git
+	edit func()
+}
+
+func (g disturbedAtCommit) RunGitPaths(paths []string, args ...string) gitrepo.Result {
+	if slices.Contains(args, "commit") {
+		g.edit()
+	}
+	return g.Git.RunGitPaths(paths, args...)
+}
+
+// The write after a delete disturbed as git commits it syncs the commit that
+// took the edit in before it writes over it.
 func TestGitstoreAnEditWithinADeleteIsSyncedBeforeAWriteOverIt(t *testing.T) {
-	var st *Store
-	hooks := storage.Hooks{Step: func(step storage.Step, l storage.Landing) error {
-		if step == storage.StepCommit && l.Message == "Delete a" {
-			disturbedHand{t}.replaces(filepath.Join(st.root, "main", "a.md"))
-		}
-		return nil
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n", "main/b.md": "# B\n"})
+	due, git := false, st.opts.Git
+	st.opts.Git = disturbedAtCommit{git, func() {
+		st.opts.Git = git
+		disturbedHand{t}.replaces(filepath.Join(st.root, "main", "a.md"))
 	}}
-	st, _ = gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"main/a.md": "# A\n", "main/b.md": "# B\n"})
-	due := false
 	st.opts.Sync, st.opts.KeptUnsynced = true, &due
 	st.opts.SyncWhole = gitrepo.Repo{Dir: st.root, Sync: true}.SyncWhole
 	branch := syncNamesGit(t, st, "symbolic-ref", "HEAD")

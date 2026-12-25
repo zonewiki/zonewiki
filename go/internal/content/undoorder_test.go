@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -78,7 +79,9 @@ func undoOrderWiki(t *testing.T, c undoOrderCase) (*Content, string, []string) {
 
 // undoOrderAsked: the undo of c's change, edit made in it by whoever set
 // it up (at check, where given): true where it was refused, and the edit
-// must stand in any case; a refused undo wrote none of the pages.
+// must stand in any case; a refused undo wrote none of the pages, but for one
+// whose files were placed when the edit came (storage.ErrPutBack): it says so,
+// and what it left is taken back here.
 func undoOrderAsked(t *testing.T, ph shared.PagesHeld, cn *Content, c undoOrderCase, sha string, rels []string, when string, edited func() bool, check func([]string) error) (refused bool) {
 	t.Helper()
 	var done *history.Undone
@@ -89,7 +92,9 @@ func undoOrderAsked(t *testing.T, ph shared.PagesHeld, cn *Content, c undoOrderC
 	if got, _ := storeRead(cn, c.rel); got != undoOrderEdit {
 		t.Errorf("edited %s: the edit is lost, %s holds %q (undone %+v, %v)", when, c.rel, got, done, err)
 	}
-	if err != nil {
+	if errors.Is(err, storage.ErrPutBack) && pagefiles.WrittenAnyway(err) {
+		r5GitOut(t, cn, "reset", "-q", "--hard")
+	} else if err != nil {
 		undoLandHolds(t, cn, "# N\n\nChanged.\n", rels...)
 	}
 	return err != nil

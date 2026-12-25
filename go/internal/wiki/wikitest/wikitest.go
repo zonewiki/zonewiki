@@ -387,11 +387,23 @@ func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
 // (text left uncommitted, committed as it is: a draft committed before
 // another's write) reaches its commit step: a hand edit between a write's
 // read and its write, for the tests of what the write then does.
-// do runs under the commit lock before git add, so that Land's commit
-// takes do's change in user's name too: check the file, not the author.
+// do runs under the commit lock before git add: a file of that Land's it
+// changes refuses the Land (storage.ErrPutBack).
 func AtCommitOf(wk *wiki.Wiki, user string, do func()) {
 	wk.Store.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && len(l.Writes) == 0 && l.User == user {
+			do()
+		}
+		return nil
+	}
+}
+
+// AtNextCommit: do, once, as the next Land, whatever it writes, reaches its
+// commit step, its files placed: a hand on them before the commit.
+func AtNextCommit(wk *wiki.Wiki, do func()) {
+	wk.Store.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepCommit {
+			wk.Store.Steps = nil
 			do()
 		}
 		return nil

@@ -482,3 +482,24 @@ func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 		}
 	}
 }
+
+// A link pointed elsewhere on a page whose file was changed before its commit,
+// and may not hold the new link, is answered so, never as pointed: the editor
+// of the new page, or the page linked to, isn't opened.
+func TestLinksDoorsPointedLinkPutBackIsntSaidPointed(t *testing.T) {
+	for _, action := range []string{"/link-new", "/relink"} {
+		d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
+		storetest.GitOn(t, d.wk.Store)
+		on := d.rel("dev", "b")
+		file := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(on)+".md")
+		wikitest.AtNextCommit(d.wk, func() { // its stamp another, whether its text is can't be told by it
+			if err := os.Chmod(file, 0o600); err != nil {
+				t.Error(err)
+			}
+		})
+		w := d.do("alice", "POST", action, url.Values{"on": {on}, "slug": {d.rel("dev", "nope")}, "target": {d.rel("ops", "nope")}})
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), putBackInPart) {
+			t.Errorf("%s: %d to %q, %.300s", action, w.Code, w.Header().Get("Location"), w.Body)
+		}
+	}
+}

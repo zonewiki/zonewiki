@@ -177,7 +177,7 @@ func moveLandingCommit(t *testing.T, cn *Content, user, message, path string) er
 	if storetest.KeptWhole() {
 		return nil
 	}
-	return storeCommit(t, cn, user, message, path)
+	return storeCommit(t, cn, user, message, storetest.FilesIn(t, path)...)
 }
 
 // moveLandingDevList: the text of dev's task files (its lists' open

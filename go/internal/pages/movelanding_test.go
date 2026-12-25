@@ -247,5 +247,5 @@ func movesCommitAll(t *testing.T, cn *Pages, user, message string) {
 			}
 		}
 	}
-	storeCommitByStore(t, cn, user, message, paths...)
+	storeCommitByStore(t, cn, user, message, storetest.FilesIn(t, paths...)...)
 }

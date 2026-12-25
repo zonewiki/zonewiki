@@ -266,3 +266,44 @@ func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsLeft(t *testing.T) {
 	}
 	w.notSaved(d, err, "main/n.md")
 }
+
+// Files that don't lie as the landing left them when its first try looks, no
+// lock met, are committed no more than after a wait: nothing says written.
+func TestGitstoreTheFirstTryCommitsOnlyWhatStillLies(t *testing.T) {
+	t.Parallel()
+	text := "# A\n\nSaved.\n"
+	for name, c := range map[string]struct {
+		rel, back string // back "": taken away
+		also      bool   // a draft that lay there, changed during the sync
+	}{
+		"a new file taken away":  {"main/n.md", "", false},
+		"the old text put back":  {"main/a.md", "# A\n", false},
+		"an edit by hand":        {"main/n.md", "by hand", false},
+		"a draft lost meanwhile": {"main/a.md", "# A\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newLockWaitWiki(t)
+			file, at := filepath.Join(w.st.root, filepath.FromSlash(c.rel)), storage.StepCommit
+			l := storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &text}}}
+			if c.also {
+				w.write(file, text, 0o644)
+				l.Writes, l.Also, at = nil, []string{c.rel}, storage.StepSync
+			}
+			w.st.opts.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
+				if s != at {
+					return nil
+				}
+				if c.back == "" {
+					return os.Remove(file)
+				}
+				w.write(file, c.back, 0o644)
+				return nil
+			}
+			w.notSaved(w.st.Land(context.Background(), l))
+			if got, _ := os.ReadFile(file); string(got) != c.back || len(w.pauses) != 0 {
+				t.Errorf("%s: %q after %v; want it as it was left, no wait", c.rel, got, w.pauses)
+			}
+		})
+	}
+}

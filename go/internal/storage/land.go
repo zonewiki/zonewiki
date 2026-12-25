@@ -54,9 +54,9 @@ var (
 	// place in part. The caller does as for
 	// ErrNotCommitted and tells its user the change is in part written.
 	ErrTakeBack = errors.New("a failed write could not be taken back")
-	// ErrPutBack: the writes were placed, but once their commit had waited
-	// for another git the files no longer lay as placed (a reset, an edit
-	// by hand), or that can't be told: nothing is committed, and the text
+	// ErrPutBack: the writes were placed, but as their commit came to them
+	// the files no longer lay as placed (another git's reset, an edit by
+	// hand), or that can't be told: nothing is committed, and the text
 	// may be in no file. It is also an ErrChanged where none of the writes
 	// lies there still (nothing of it is written: read again, decide
 	// again), else an ErrTakeBack, Landed.Written naming those that do or

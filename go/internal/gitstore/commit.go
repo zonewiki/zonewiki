@@ -38,7 +38,7 @@ const checkIgnoreTimeout = 60 * time.Second
 // under the commit lock, as landPlaced lands a Land's. An error (a step's
 // stop, a sync, git): the files stay as written, uncommitted, l.User's
 // drafts (since a draft's own time where one is noted); one of files that
-// changed while it waited is a storage.ErrPutBack, and an ErrChanged.
+// changed before the commit is a storage.ErrPutBack, and an ErrChanged.
 func LandPaths(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	if err := o.landable(context.Background()); err != nil {
 		return storage.Landed{}, err

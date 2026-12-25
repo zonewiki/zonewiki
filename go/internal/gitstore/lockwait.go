@@ -36,14 +36,14 @@ func metLock(r gitrepo.Result) bool {
 // commitWaiting: commitRels, run again as a whole while it meets a young
 // index.lock (the commit that held it may have taken rels in: nothing is
 // left to commit then), for lockBound in all; one that waited is a line in
-// the log: the space and how long, no page's name. A try after the first
+// the log: the space and how long, no page's name. Each try, the first too,
 // commits only what still lies as l left it (still: stillLies). A lock
 // gone when looked at gets one more try at once; one of lockBound's age, one
 // from the future (a wrong clock), one that can't be looked at and any
 // other error fail at once. One given up on is still's error too where the
 // files no longer lie as l left them (storage.ErrPutBack).
 func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
-	d, err := commitRels(o, rules, root, l, rels, func() error { return nil })
+	d, err := commitRels(o, rules, root, l, rels, still)
 	if _, met := err.(lockMetError); !met {
 		return d, err
 	}
@@ -85,12 +85,14 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 	return d, err
 }
 
-// stillLies: a look, for after a wait, whether l's files lie as they did
-// before it: what l placed or took away (disturbed; nil: l placed nothing)
-// and what lay there already (l.Also, looked at now). The git waited for may
+// stillLies: a look, for each try of the commit, whether l's files lie as it
+// left them: what l placed or took away (disturbed; nil: l placed nothing)
+// and what lay there already (l.Also, looked at now). Another git may
 // have put old files back (reset --hard, stash), or a hand have edited one:
 // neither is l's change. A storage.ErrPutBack where one differs or can't be told, as a
 // folder can't; a file made anew with the same text differs too.
+// It looks once git add has read the files, so a change between the two, or
+// after the look, isn't seen. A stat a file each time, none read.
 func stillLies(root string, l storage.Landing, disturbed func() bool) func() error {
 	look := func(rel string) (at storage.Stamp, told bool) {
 		st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -112,7 +114,7 @@ func stillLies(root string, l storage.Landing, disturbed func() bool) func() err
 			differs = differs || !told || at != was
 		}
 		if differs {
-			return fmt.Errorf("commit %q: %w since it waited for another git, or that can't be told", l.Message, storage.ErrPutBack)
+			return fmt.Errorf("commit %q: %w, or that can't be told", l.Message, storage.ErrPutBack)
 		}
 		return nil
 	}
