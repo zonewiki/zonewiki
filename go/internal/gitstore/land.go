@@ -315,6 +315,8 @@ type landPlan struct {
 	failed map[int]error          // the MayFail writes failed with nothing of them placed (their Body, a folder at their place, their placing), and why
 	unmade map[string]bool        // the folders made for a failed MayFail Body: dropped even where the writes stand
 	kept   bool                   // the writes stand: the folders made stay
+
+	expect map[string]storage.Expect // each Expect, by its path: held to again as its write comes (look)
 }
 
 // plan: l's writes judged by the name rules (ErrBadName for any they
@@ -323,7 +325,7 @@ type landPlan struct {
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, put: map[string]fs.FileInfo{}, aside: &asides{root: s.root, top: s.opts.Aside, at: map[string]string{}},
-		failed: map[int]error{}, unmade: map[string]bool{}}
+		expect: map[string]storage.Expect{}, failed: map[int]error{}, unmade: map[string]bool{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
 	}
@@ -350,6 +352,7 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 		removed[w.Rel] = w.Removes()
 	}
 	for _, e := range l.Expect {
+		p.expect[filepath.Join(s.root, filepath.FromSlash(e.Rel))] = e
 		if removed[e.Rel] { // judged as its removal's
 			continue
 		}
@@ -539,20 +542,29 @@ func (p *landPlan) drop() {
 // "not there").
 func (s *Store) expect(es []storage.Expect) error {
 	for _, e := range es {
-		st, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(e.Rel)))
-		switch {
-		case err != nil && !notThere(err):
-			return fmt.Errorf("%q: its stamp can't be told: %w", e.Rel, err)
-		case err != nil && e.At.IsZero():
-		case err != nil:
-			return fmt.Errorf("%q is gone: %w", e.Rel, storage.ErrChanged)
-		case e.At.IsZero():
-			return fmt.Errorf("%q is there: %w", e.Rel, storage.ErrChanged)
-		case storage.FileStamp(st) != e.At:
-			return fmt.Errorf("%q: %w", e.Rel, storage.ErrChanged)
+		if _, err := s.expectOne(e); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// expectOne: expect of e alone, and what is at its path now (nil: nothing).
+func (s *Store) expectOne(e storage.Expect) (now fs.FileInfo, err error) {
+	now, err = os.Lstat(filepath.Join(s.root, filepath.FromSlash(e.Rel)))
+	switch {
+	case err != nil && !notThere(err):
+		return nil, fmt.Errorf("%q: its stamp can't be told: %w", e.Rel, err)
+	case err != nil && e.At.IsZero():
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("%q is gone: %w", e.Rel, storage.ErrChanged)
+	case e.At.IsZero():
+		return now, fmt.Errorf("%q is there: %w", e.Rel, storage.ErrChanged)
+	case storage.FileStamp(now) != e.At:
+		return now, fmt.Errorf("%q: %w", e.Rel, storage.ErrChanged)
+	}
+	return now, nil
 }
 
 // notThere: err says nothing is at a path (nothing, or a file on the way).
@@ -696,12 +708,17 @@ func (p *landPlan) place() (storage.Landed, error) {
 	return d, nil
 }
 
-// placeWrite: write i placed (placeOne); a MayFail one that fails
-// reported in d and failed, nil; another's failure, said.
+// placeWrite: write i placed (placeOne), its files looked at first (look,
+// whose error refuses the Landing, a MayFail write's too, as any Expect's);
+// a MayFail one that fails reported in d and failed, nil; another's
+// failure, said.
 func (p *landPlan) placeWrite(i int, d *storage.Landed, failed map[int]bool) error {
 	w := p.l.Writes[i]
 	err, placed := p.failed[i], len(p.back)
 	if err == nil {
+		if err := p.look(i); err != nil {
+			return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
+		}
 		err = p.placeOne(i)
 	}
 	if err != nil && w.MayFail && len(p.back) == placed {
@@ -716,6 +733,57 @@ func (p *landPlan) placeWrite(i int, d *storage.Landed, failed map[int]bool) err
 		return nil
 	}
 	return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
+}
+
+// look: write i's place and source looked at again just before it is placed,
+// so an edit by hand made while the writes before it were isn't written
+// over: a path the landing itself wrote or took away is as it left it
+// (asPut), another as its Expect says (nothing where it has none).
+// ErrChanged where not; one that can't be looked at is its own error.
+func (p *landPlan) look(i int) error {
+	for _, path := range []string{p.from[i], p.to[i]} {
+		if _, ours := p.put[path]; ours {
+			switch _, same, err := p.asPut(path); {
+			case err != nil:
+				return fmt.Errorf("%q: what the landing put there can't be looked at: %w", p.rel(path), err)
+			case !same:
+				return fmt.Errorf("%q was changed since the landing wrote it: %w", p.rel(path), storage.ErrChanged)
+			}
+			continue
+		}
+		e, ok := p.expect[path]
+		if !ok {
+			continue
+		}
+		if now, err := p.s.expectOne(e); err != nil && !p.ownCtime(path, now, e.At) {
+			return err
+		}
+	}
+	return nil
+}
+
+// ownCtime: now, the file at path, differs from the stamp at only by a
+// change time the landing itself gave it: lookBefore found it as at says,
+// it is a file the landing set aside or moved (a hard link of it, or this
+// very path by a MayFail write that then failed), its mtime and size as
+// they were.
+func (p *landPlan) ownCtime(path string, now fs.FileInfo, at storage.Stamp) bool {
+	was := p.was[path]
+	if now == nil || was == nil || storage.FileStamp(was) != at ||
+		!os.SameFile(was, now) || !was.ModTime().Equal(now.ModTime()) || was.Size() != now.Size() {
+		return false
+	}
+	for touched := range p.aside.at {
+		if os.SameFile(was, p.was[touched]) {
+			return true
+		}
+	}
+	for touched := range p.put {
+		if os.SameFile(was, p.was[touched]) {
+			return true
+		}
+	}
+	return false
 }
 
 // takenBack: what place answers for err, a failure that takes back all
@@ -820,7 +888,8 @@ func (p *landPlan) disturbed(at map[string]storage.Stamp) bool {
 
 // takeBack: each write placed taken back, the last first, then the
 // folders made; the rels a take-back that failed left changed (none
-// where each holds what it held: a write of its own bytes), and why. A
+// where each holds what it held: a write of its own bytes; not one the
+// landing never came to, which another changed), and why. A
 // Landing with a barrier stops at its first put-back that fails (what is
 // left stays: a task in two files at worst, never in none), and makes
 // the put-backs durable before it crosses a barrier backwards
@@ -833,7 +902,7 @@ func (p *landPlan) takeBack() (left []string, err error) {
 	seen := map[string]bool{}
 	for i := range p.l.Writes {
 		for _, path := range []string{p.to[i], p.from[i]} {
-			if path != "" && !seen[path] && p.differs(path) {
+			if _, ours := p.put[path]; ours && !seen[path] && p.differs(path) {
 				seen[path] = true
 				left = append(left, p.rel(path))
 			}
