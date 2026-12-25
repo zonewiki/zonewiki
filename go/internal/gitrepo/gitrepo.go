@@ -571,7 +571,7 @@ func (r Repo) gcRuns() error {
 	return fmt.Errorf("a git gc runs, or was stopped less than %s ago (%s)", gcExpires, path)
 }
 
-// Drop removes packs that another pack stands for (Join's), each with the
+// Drop removes packs that another stands for (Join's, repackCruft's), each with the
 // files that belong to it; its index first, as git does, so that no git
 // finds a pack that is half gone. A git that is reading one of them looks
 // for its objects again and finds them in the pack that stands for it (as
@@ -590,12 +590,12 @@ func (r Repo) gcRuns() error {
 // lock.
 func (r Repo) Drop(j Joined) Result {
 	if err := r.gcRuns(); err != nil {
-		return Result{1, "", "the packs a join stands for aren't removed: " + err.Error()}
+		return Result{1, "", "the packs the new ones stand for aren't removed: " + err.Error()}
 	}
 	for _, p := range j.Made {
 		for _, f := range []string{p, strings.TrimSuffix(p, ".pack") + ".idx"} {
 			if _, err := os.Lstat(f); err != nil {
-				return Result{1, "", fmt.Sprintf("the joined pack isn't there whole, or that can't be told, so nothing is removed: %v", err)}
+				return Result{1, "", fmt.Sprintf("the new pack isn't there whole, or that can't be told, so nothing is removed: %v", err)}
 			}
 		}
 	}
@@ -605,7 +605,7 @@ func (r Repo) Drop(j Joined) Result {
 			continue
 		}
 		_ = os.Remove(filepath.Join(r.packDir(), "multi-pack-index"))
-		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".pack"} {
+		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".promisor", ".pack"} {
 			_ = os.Remove(stem + ext)
 		}
 	}
@@ -670,7 +670,7 @@ type Pruned struct {
 // checks (pruneChecks), then every pack made one by git repack --cruft
 // (the reachable objects in one pack, the unreachable ones not yet
 // expired in a cruft pack, each with its age; the old packs removed only
-// once the new ones are whole, and on disk where r syncs: repackCruft), then git prune of the expired loose ones,
+// once the new ones are whole, and on disk where r syncs, and no gc runs: repackCruft), then git prune of the expired loose ones,
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
@@ -715,61 +715,99 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 }
 
 // repackCruft: PruneUnreachable's git repack --cruft, what is older than
-// expiry left out. Where r syncs, first without -d, which removes nothing,
-// and the new packs' names synced (SyncPacks: a power cut could keep the
-// removal and lose them); then the same with -d and --keep-pack for each of
-// them: git leaves them as they are, finds nothing else to pack, and
-// removes what they stand for. One that fails before that removes nothing, and what
-// a stop between them leaves twice the next prune, or a Join, makes one.
-// No repack with -d while another git's gc runs (gcRuns), as Drop; and none
-// begun beside one, whose gc.pid left behind had each start write it all again.
+// expiry left out. Never with -d, which removes the old packs at the end of
+// minutes of reading: a gc begun meanwhile that keeps the largest pack kept an
+// old one and removed the new one, and the history was gone with both. So
+// git writes the new packs, their names are synced (SyncPacks: a power cut
+// could keep the removal and lose them), and git reads once more with the
+// new ones kept (--keep-pack), which writes a pack only of what is wanted
+// again since (a branch made at an old commit, a blob of an old pack added
+// again): then, as where an old pack isn't what it was before the first
+// reading (git add touches the one that has its blob), nothing is removed.
+// Drop does the removing, right after its look for a gc. What fails or is
+// stopped before that leaves packs twice, which the next prune, or a Join,
+// makes one. None is begun beside a gc (gcRuns), whose gc.pid left behind had
+// each start write it all again.
 func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result {
 	if err := r.gcRuns(); err != nil {
 		return Result{1, "", err.Error()}
 	}
+	// The user's own config may ask for a bitmap: where the repository has
+	// alternates git says that it writes none, which quiet takes for a failure.
 	args := []string{"-c", "pack.threads=" + strconv.Itoa(max(1, runtime.NumCPU()/2)),
-		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry}
-	if !r.Sync {
+		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry, "--no-write-bitmap-index"}
+	if _, err := os.Lstat(r.packDir()); errors.Is(err, syscall.ENOTDIR) { // a .git file: the packs are elsewhere, git's to remove
 		return quiet(r.Run(ctx, call, append(args, "-d")...))
 	}
-	before := map[string]os.FileInfo{}
-	packs, err := r.packs()
+	before, err := r.packInfos()
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
-	for _, p := range packs {
-		if info, err := os.Stat(p); err == nil {
-			before[p] = info
-		}
-	}
-	// The user's own config may ask for a bitmap or for kept packs packed
-	// again: either would have the second repack write the kept ones' objects
-	// once more, and where the repository has alternates git says that it
-	// writes no bitmap, which quiet takes for a failure.
-	args = append(args, "--no-write-bitmap-index")
 	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
 		return res
+	}
+	written, err := r.packInfos() // before the sync: a gc that is through by then may have taken one
+	if err != nil {
+		return Result{1, "", err.Error()}
+	}
+	args = append(args, "--no-pack-kept-objects") // else, where the user's config says so, the kept are written once more
+	var made []string
+	for p, info := range written {
+		if was := before[p]; was == nil || !os.SameFile(was, info) { // new, or made again under its old name (another file by git's rename)
+			made = append(made, p)
+			args = append(args, "--keep-pack="+filepath.Base(p))
+		}
+	}
+	if len(made) == 0 {
+		return Result{1, "", "git wrote no pack, so nothing is removed"}
 	}
 	if res := r.SyncPacks(); res.Code != 0 {
 		return res
 	}
-	args = append(args, "-d", "--no-pack-kept-objects")
-	if packs, err = r.packs(); err != nil { // unlisted, the new ones would go
+	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
+		return res
+	}
+	old, err := r.unchangedPacks(before, made)
+	if err != nil {
 		return Result{1, "", err.Error()}
 	}
+	return r.Drop(Joined{old, made})
+}
+
+// unchangedPacks: the repository's packs but those made, each as it was
+// before; an error where one came or changed since: another git wrote it, or
+// touched it for a blob it holds, and may need what the old packs hold.
+func (r Repo) unchangedPacks(before map[string]os.FileInfo, made []string) (old []string, err error) {
+	now, err := r.packInfos()
+	if err != nil {
+		return nil, err
+	}
+	for p, info := range now {
+		if slices.Contains(made, p) {
+			continue
+		}
+		if was := before[p]; was == nil || !os.SameFile(was, info) || was.Size() != info.Size() || !was.ModTime().Equal(info.ModTime()) {
+			return nil, fmt.Errorf("a pack came or changed meanwhile (%s), so nothing is removed: another git may need what the old packs hold", p)
+		}
+		old = append(old, p)
+	}
+	return old, nil
+}
+
+// packInfos: the repository's packs, each as it lies there. One that can't be
+// looked at is an error: what is dropped goes by it.
+func (r Repo) packInfos() (map[string]os.FileInfo, error) {
+	packs, err := r.packs()
+	if err != nil {
+		return nil, err
+	}
+	infos := map[string]os.FileInfo{}
 	for _, p := range packs {
-		info, err := os.Stat(p)
-		if err != nil {
-			return Result{1, "", fmt.Sprintf("a pack can't be looked at, so nothing is removed: %v", err)}
-		}
-		if was := before[p]; was == nil || !os.SameFile(was, info) { // new, or made again under its old name (another file by git's rename)
-			args = append(args, "--keep-pack="+filepath.Base(p))
+		if infos[p], err = os.Stat(p); err != nil {
+			return nil, fmt.Errorf("a pack can't be looked at, so nothing is removed: %w", err)
 		}
 	}
-	if err := r.gcRuns(); err != nil { // one that came meanwhile
-		return Result{1, "", err.Error()}
-	}
-	return quiet(r.Run(ctx, call, args...))
+	return infos, nil
 }
 
 // removeGraph removes the repository's commit-graph, the one file and the

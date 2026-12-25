@@ -143,7 +143,7 @@ exit $c
 	commitFiles(t, st, "", "During", filepath.Join(st.Cfg.Data, "main", "during.md"))
 	<-done
 	log, _ := os.ReadFile(filepath.Join(dir, "log"))
-	if got := strings.Fields(string(log)); strings.Join(got, " ") != "prune prune repack prune commit-graph commit" {
+	if got := strings.Fields(string(log)); strings.Join(got, " ") != "prune prune repack repack prune commit-graph commit" {
 		t.Errorf("the gits in their order: %v, want the landing's commit after the prune's", got)
 	}
 }

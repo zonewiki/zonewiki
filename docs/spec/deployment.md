@@ -1991,11 +1991,11 @@ The joined pack itself is never dropped: a join after one that was stopped befor
 A `git gc --keep-largest-pack` by hand (or one with `gc.bigPackThreshold` set) that lists the packs once the joined one is there may keep the largest old pack and remove the joined one: the old one dropped too, the history was gone.
 So right before the drop, under the commit lock, Zonewiki looks that every pack the join wrote is there with its `.idx` (else such a gc is through), and that no gc runs: no `.git/gc.pid`, or one older than 12 hours, git's own time (`Repo.gcRuns`).
 Where either fails or can't be told, nothing is removed and the log says why; the packs left twice are made one by a later join.
-Neither a join nor the start's prune's repack is begun while a gc runs, and the prune looks again before its repack with `-d`.
+Neither a join nor the start's prune's repack is begun while a gc runs, and the prune removes its old packs by the same drop, with the same look right before.
 A `gc.pid` that a killed gc left holds joins and the prune up for 12 hours from its time; the log names the file.
 So does one dated in the future, however far (git goes by it too: a gc under a wrong clock may be running); the log says the date and to remove the file if no gc runs.
 
-Not covered by the look: a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed: either may still remove the joined pack;
+Not covered by the look: a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed, the milliseconds it takes to remove some files, the same for a join and the prune: either may still remove the joined pack;
 and a `.keep` set by hand on a pack once the join has listed it and taken away before the drop: git leaves out what nothing reaches in that pack, and it goes with the pack (what a commit names is joined).
 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
@@ -2019,7 +2019,7 @@ Its steps, each only when the one before it went through without a word on stder
 |------|------|
 | leftovers | packs a stopped git was writing, a day old (`removeStaleTemps`) |
 | checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts; where nothing unreachable is old enough to go (every unreachable object loose, and none older: the objects `git prune -n` names, not its temp files or loose copies of packed objects), as on a new wiki or beside a git that is writing, it stops here, removes nothing and writes its mark |
-| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); where `ZONE_SYNC` is on first without `-d`, which removes nothing, then the packs' folder synced, then the same with `-d` and `--keep-pack` for each pack just written, so git removes what they stand for and writes nothing (`repackCruft`; for that moment the repository is there twice); none begun, and no `-d`, while another git's gc runs (its `gc.pid`, as for a join's drop): the prune fails there; one that fails takes the temp files it wrote along (not beside a gc, whose they may be); git older than 2.37 has no `--cruft` and is said so |
+| repack | `git repack -a -l --cruft --cruft-expiration=<two weeks ago>`, without `-d`, so it removes nothing: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); where `ZONE_SYNC` is on the packs' folder is synced; then the same with `--keep-pack` for each pack just written, which writes a pack only of what another git wants again since; then the old packs are removed as after a join (`Repo.Drop`: right after a look for a gc, and only where the new ones are there), but not where a pack came or an old one changed meanwhile (`repackCruft`; for that time the repository is there twice). None is begun while another git's gc runs: the prune fails there; a repack that fails takes the temp files it wrote along (not beside a gc, whose they may be); git older than 2.37 has no `--cruft` and is said so |
 | prune | `git prune --expire=<the same time>`: the loose objects nothing reaches that are older |
 | graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit; failed, the commit-graph's files are removed (git reads the history without them, and the next pack writes it whole), no mark, and the next start prunes again |
 | mark | `.zone/pruned`: when, in unix seconds |
@@ -2042,7 +2042,7 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 | before the mark | no mark | the next start prunes again |
 
 Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing unreachable is old enough removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
-A `.git` that is a file naming the repository elsewhere, and a partial clone's promisor packs, are pruned like any other.
+A `.git` that is a file naming the repository elsewhere, and a partial clone's promisor packs, are pruned like any other; but where `.git` is a file, git removes the old packs itself (`git repack -d`), and Zonewiki looks for a gc only before that repack.
 
 ### Uploads
 
