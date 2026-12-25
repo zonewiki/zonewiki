@@ -156,3 +156,21 @@ def test_one_by_no_readable_name_has_no_edit_button(page, wiki):
     expect(items.nth(0).get_by_role("button", name="Edit comment")).to_have_count(1)
     expect(items.nth(1)).to_contain_text('["bob"]')
     expect(items.nth(1).get_by_role("button", name="Edit comment")).to_have_count(0)
+
+
+@pytest.mark.task_dialog
+def test_an_edit_is_kept_when_the_comment_got_an_id_while_its_file_uploads(page, wiki):
+    """Another comment added meanwhile gives each an id: the text typed is in
+    no field any more, so it goes to the comment, which reads as it did."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, HAND)
+    form = opened(page, beside=False)
+    press(form, 0, "Edit comment")
+    held = start_upload(page, form, "comment")
+    form.locator("#task-edit-comments").get_by_role("button", name="Save", exact=True).click()
+    form.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    task = task_by_title(page, "Shop")
+    page.request.post(f"/api/tasks/{task['id']}/comments", data={"text": "Theirs"})
+    upload_ends(page, held)
+    wait_until(page, lambda: texts(page)[0] != HAND["text"])
+    assert len(texts(page)) == 2 and texts(page)[1] == "Theirs"

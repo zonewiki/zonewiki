@@ -343,7 +343,11 @@ async function writeClosed(taskId, { linked, bare }, { cid, known }) {
       if (app.lastOpening().commenting) await commentWait?.done;
       ({ task, why } = await app.loadFor(taskId));
     } while (app.lastOpening().commenting);
-    now = findComment(task, cid)?.text.trim();
+    // Given an id by another write meanwhile, it is told as it was read once
+    // more: refused, the text would be nowhere.
+    const comment = findComment(task, cid) ?? commentSince(task, cid);
+    if (comment) cid = commentKey(comment);
+    now = comment?.text.trim();
     if (now === text) sayUnlinked();
     if (now === text || why === 'signed out') return false;
     if (!task || now !== undefined && !known.includes(now)) {
