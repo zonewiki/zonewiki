@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -18,41 +20,48 @@ var droppedReadsStd = []string{
 	"io/fs.ReadDir", "io/fs.ReadFile", "io/fs.Stat", "io/fs.Glob", "path/filepath.Glob", "path/filepath.EvalSymlinks",
 }
 
-// droppedReadsHarmless: the functions that may drop a read's error, how
-// often, and why nothing wrong is shown, kept or written for it. A new entry
-// says what the code does when the read fails, not that it won't.
+// droppedReadsHarmless: the functions that may drop a read's error, of which
+// read (droppedReadsName), how often, and why nothing is deleted, overwritten,
+// made or allowed for it. A new entry says what the code does when the read
+// fails, not that it won't. Where the function answers with what it read
+// (packedID, groupIndexDirs), the entry covers whoever calls it, now and
+// later: look at each caller before adding one, and at the entry before
+// adding a caller that removes or grants something by the answer; better that
+// it hands the error on.
 var droppedReadsHarmless = map[string]struct {
 	n   int
 	why string
 }{
-	"commands.go userCommand.remove":                      {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
-	"internal/web/admin.go Server.userRemoveRoute":        {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
-	"internal/spaces/links.go UseLink":                    {1, "logged by RevokeGrantsOf; the connections from before the reset ended before it (resetEnds)"},
-	"internal/spaces/spaceops.go SpaceNameTaken":          {1, "SpaceFileThere answers there with its error: the name is taken"},
-	"internal/web/changesweb.go Server.changesVias":       {1, "logged by grantsOf; a filter's choices are fewer"},
-	"internal/atomicfile/atomicfile.go DropTemps":         {1, "leftovers stay until the next start"},
-	"internal/pages/cuttemps.go SweepAtStart":             {1, "leftovers stay until the next start"},
-	"internal/pages/moveuploads.go DropStagedCopies":      {2, "leftovers stay until the next start"},
-	"internal/wiki/imports.go SweepImports":               {1, "nothing is swept until the next import route"},
-	"internal/wiki/imports.go DropImportsOf":              {2, "the import stays its user's until its hour is over"},
-	"internal/wiki/imports.go UserImport":                 {1, "refused as one that isn't there"},
-	"internal/gitstore/drafts.go DraftMap.NoteDraft":      {1, "draftHash answers draftUnread, which no file read bears out"},
-	"internal/gitstore/drafts.go DraftMap.KeepDraft":      {1, "draftHash answers draftUnread, which no file read bears out"},
-	"internal/search/searchindex.go groupIndexDirs":       {1, "an index is built anew instead of read; one no longer used stays until the next start"},
-	"internal/store/configfile.go Store.StartSettings":    {1, "no state kept: the next look reads the file again"},
-	"internal/store/mendhistories.go Store.mendHistories": {1, "a mark not read names no store: each is checked"},
-	"internal/store/startfolder.go Store.unlistedTemp":    {1, "words for the log alone, the general ones then"},
-	"internal/gitrepo/gitrepo.go Repo.packs":              {1, "nothing is joined"},
-	"internal/gitrepo/gitrepo.go Repo.removeTemps":        {1, "leftovers stay until the next time"},
-	"internal/gitrepo/headid.go packedID":                 {1, "HeadID's \"\": the id isn't told, which its callers take for that"},
-	"internal/gitrepo/mendlogs.go historyMend.logs":       {1, "not harmless, open: logs unread are taken for logs with nothing to mend, and no commit is lost by it"},
-	"internal/mcp/mcptools.go Tools.zoneHelp":             {1, "Zonewiki's own docs: a title is its name"},
-	"internal/shared/manual.go ManualPages":               {2, "Zonewiki's own docs: a page is missing in Help"},
-	"internal/shared/manual.go ManualTopics":              {1, "Zonewiki's own docs: a topic is missing in Help"},
-	"internal/web/help.go Server.ManualMain":              {1, "Zonewiki's own docs: a picture is missing in Help"},
-	"internal/web/help.go Server.manualNeighbours":        {1, "Zonewiki's own docs: a link's title is its name"},
-	"internal/web/help.go specDocs":                       {1, "Zonewiki's own docs: a doc is missing in Help"},
-	"main.go licenseFiles":                                {1, "files built into the binary"},
+	"commands.go userCommand.remove: (*access.Access).RevokeGrantsOf":                {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
+	"internal/web/admin.go Server.userRemoveRoute: (*access.Access).RevokeGrantsOf":  {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
+	"internal/gitrepo/gitrepo.go Repo.packs: path/filepath.Glob":                     {1, "nothing is joined"},
+	"internal/spaces/links.go UseLink: (*access.Access).RevokeGrantsOf":              {1, "logged by RevokeGrantsOf; those from before the reset ended or refused it (resetEnds), one allowed as it ran lives on, as UseLink says"},
+	"internal/spaces/spaceops.go SpaceNameTaken: (*access.Access).SpaceFileThere":    {1, "SpaceFileThere answers there with its error: the name is taken"},
+	"internal/web/changesweb.go Server.changesVias: (*web.Server).grantsOf":          {1, "logged by grantsOf; a filter's choices are fewer"},
+	"internal/atomicfile/atomicfile.go DropTemps: atomicfile.tempsIn":                {1, "leftovers stay until the next start"},
+	"internal/pages/cuttemps.go SweepAtStart: path/filepath.Glob":                    {1, "leftovers stay until the next start"},
+	"internal/pages/moveuploads.go DropStagedCopies: path/filepath.Glob":             {2, "leftovers stay until the next start"},
+	"internal/wiki/imports.go SweepImports: os.ReadDir":                              {1, "nothing is swept until the next import route"},
+	"internal/wiki/imports.go DropImportsOf: os.ReadDir":                             {1, "the import stays its user's until its hour is over"},
+	"internal/wiki/imports.go DropImportsOf: (*wiki.Wiki).readWaiting":               {1, "the import stays its user's until its hour is over"},
+	"internal/wiki/imports.go UserImport: (*wiki.Wiki).readWaiting":                  {1, "refused as one that isn't there"},
+	"internal/gitstore/drafts.go DraftMap.NoteDraft: gitstore.draftHash":             {1, "draftHash answers draftUnread, which no file read bears out: the draft's commit names no other writer, as after a hand edit"},
+	"internal/gitstore/drafts.go DraftMap.KeepDraft: gitstore.draftHash":             {1, "draftHash answers draftUnread, which no file read bears out: the draft's commit names no other writer, as after a hand edit"},
+	"internal/search/searchindex.go groupIndexDirs: os.ReadDir":                      {1, "an index is built anew instead of read; one no longer used stays until the next start"},
+	"internal/store/configfile.go Store.StartSettings: os.Stat":                      {1, "no state kept: the next look reads the file again"},
+	"internal/store/mendhistories.go Store.mendHistories: (*store.Store).readBooted": {1, "a mark not read names no store: each is checked"},
+	"internal/store/startfolder.go Store.unlistedTemp: os.ReadFile":                  {1, "words for the log alone, the general ones then"},
+	"internal/gitrepo/gitrepo.go Repo.removeTemps: os.ReadDir":                       {1, "leftovers stay until the next time"},
+	"internal/gitrepo/headid.go packedID: os.ReadFile":                               {1, "HeadID's \"\": its callers ask git, or packed-refs itself, before they do anything by it"},
+	"internal/gitrepo/mendlogs.go historyMend.logs: os.ReadFile":                     {1, "not harmless, open: logs unread are taken for logs with nothing to mend, and no commit is lost by it"},
+	"internal/mcp/mcptools.go Tools.zoneHelp: shared.ReadDoc":                        {1, "Zonewiki's own docs: a title is its name"},
+	"internal/shared/manual.go ManualPages: shared.ReadDoc":                          {1, "Zonewiki's own docs: the pages are in another order"},
+	"internal/shared/manual.go ManualPages: io/fs.Glob":                              {1, "Zonewiki's own docs: a page is missing in Help"},
+	"internal/shared/manual.go ManualTopics: io/fs.Glob":                             {1, "Zonewiki's own docs: a topic is missing in Help"},
+	"internal/web/help.go Server.ManualMain: io/fs.Glob":                             {1, "Zonewiki's own docs: a picture is missing in Help"},
+	"internal/web/help.go Server.manualNeighbours: shared.ReadDoc":                   {1, "Zonewiki's own docs: a link's title is its name"},
+	"internal/web/help.go specDocs: io/fs.Glob":                                      {1, "Zonewiki's own docs: a doc is missing in Help"},
+	"main.go licenseFiles: io/fs.Glob":                                               {1, "files built into the binary"},
 }
 
 // TestNoReadsErrorIsDropped: no code takes what a read of a file or a folder
@@ -72,7 +81,7 @@ func TestNoReadsErrorIsDropped(t *testing.T) {
 	found := map[string][]string{}
 	for _, s := range []*source{readTypedSource(t), readTaggedSource(t)} {
 		reads := droppedReadsCalls(s)
-		for where, at := range s.outside(nil, func(n ast.Node) bool { return droppedReadsDrops(s, reads, n) }) {
+		for where, at := range droppedReadsFound(s, reads) {
 			if len(at) > len(found[where]) {
 				found[where] = at
 			}
@@ -137,7 +146,7 @@ func plant() { `+body+` }
 		}
 		s.files["x.go"] = f
 		reads := droppedReadsCalls(s)
-		if found := s.outside(nil, func(n ast.Node) bool { return droppedReadsDrops(s, reads, n) }); (len(found["x.go plant"]) == 1) != refused {
+		if found := droppedReadsFound(s, reads); len(found) > 1 || (len(found) == 1) != refused {
 			t.Errorf("%s: found %v, want refused %v", body, found, refused)
 		}
 	}
@@ -203,8 +212,34 @@ func droppedReadsCallee(s *source, call *ast.CallExpr) string {
 	return ""
 }
 
-// droppedReadsDrops: n takes what one of reads gives, its error as _.
-func droppedReadsDrops(s *source, reads map[string]bool, n ast.Node) bool {
+// droppedReadsFound: where the source drops the error of one of reads, as
+// "file.go function: read" (droppedReadsName), to each position there.
+func droppedReadsFound(s *source, reads map[string]bool) map[string][]string {
+	names := map[string]string{} // position -> the read
+	found := map[string][]string{}
+	for where, at := range s.outside(nil, func(n ast.Node) bool {
+		name := droppedReadsDrops(s, reads, n)
+		if name != "" {
+			p := s.fset.Position(n.Pos())
+			names[fmt.Sprintf("%s:%d", p.Filename, p.Line)] = name
+		}
+		return name != ""
+	}) {
+		for _, p := range at {
+			key := where + ": " + droppedReadsName(names[p])
+			found[key] = append(found[key], p)
+		}
+	}
+	return found
+}
+
+// droppedReadsName: a read's full name without the folder of Zonewiki's
+// packages: (*access.Access).RevokeGrantsOf.
+func droppedReadsName(read string) string { return strings.ReplaceAll(read, "zonewiki/internal/", "") }
+
+// droppedReadsDrops: the one of reads whose value n takes, its error as _;
+// "" where n does no such thing.
+func droppedReadsDrops(s *source, reads map[string]bool, n ast.Node) string {
 	var names, values []ast.Expr
 	switch x := n.(type) {
 	case *ast.AssignStmt:
@@ -216,9 +251,12 @@ func droppedReadsDrops(s *source, reads map[string]bool, n ast.Node) bool {
 		values = x.Values
 	}
 	if len(values) != 1 || len(names) < 2 {
-		return false
+		return ""
 	}
 	last, _ := names[len(names)-1].(*ast.Ident)
 	call, _ := ast.Unparen(values[0]).(*ast.CallExpr)
-	return last != nil && last.Name == "_" && call != nil && reads[droppedReadsCallee(s, call)]
+	if last == nil || last.Name != "_" || call == nil || !reads[droppedReadsCallee(s, call)] {
+		return ""
+	}
+	return droppedReadsCallee(s, call)
 }
