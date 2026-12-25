@@ -666,16 +666,17 @@ const { initCut } = app;
 function taskList(t) {
   return t.list && listSet.has(t.list) ? t.list : null;
 }
-// list=inbox (no list is called so): the Inbox, the view of the tasks in
-// no list, as the filter word list:inbox finds them (isInbox in
-// go/internal/wiki/tasklists.go).
+// list=inbox (no list is called so): the Inbox, the view of the user's own
+// tasks in no list, as the server scopes it (InScope in
+// go/internal/tasksyntax/tasklists.go): a page with another list beside it
+// brings the tasks of both, a shared one in no list among them.
 const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);
   if (initMine) {
     return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, people });
   }
-  if (inboxView) return !t.list;
+  if (inboxView) return !t.list && !!t.private === inboxPrivate;
   return !initList || taskList(t) === initList;
 }
 // The scope of the server's closed counts, matching inScope.

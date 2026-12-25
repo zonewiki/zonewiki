@@ -9,6 +9,7 @@ test_c_t_makes_a_private_task_in_the_users_inbox,
 test_a_name_on_a_new_inbox_task_moves_it_to_a_shared_list); what My tasks
 holds with users in test_task_assignee.py."""
 
+import json
 import re
 from datetime import date, timedelta
 
@@ -1307,3 +1308,20 @@ def test_a_save_answered_by_a_page_not_the_task_is_not_saved(alice, which):
     expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
     expect(modal).to_be_visible()
     notes.expect_text("Typed")
+
+
+def test_the_inbox_beside_all_tasks_shows_no_shared_task(alice, wiki):
+    """A page with the Inbox and All tasks gets the tasks of both at once:
+    a shared task in no list (a file changed by hand) shows in All tasks
+    alone from the first draw, the user's own in both."""
+    new(alice, "Capture")
+    path = wiki.root / layout.tasks_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([{"id": "loose", "title": "Loose", "created_at": "2026-01-01T10:00:00"}]))
+    wiki.write("main/desk", "# Desk\n\n[[tasks: list=inbox view=open group=none]]\n\n[[tasks: view=open group=none]]\n")
+    # No refetch: the tasks are those the page came with.
+    alice.route(re.compile(r"/api/tasks(\?|$)"), lambda route: route.abort())
+    alice.goto("/page/main/desk")
+    inbox, everything = (alice.locator(".tasks-app:not([data-headless])").nth(i).locator(".task-title") for i in (0, 1))
+    expect(everything).to_have_text(["Loose", "Capture"])
+    expect(inbox).to_have_text(["Capture"])
