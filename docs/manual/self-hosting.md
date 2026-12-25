@@ -164,13 +164,20 @@ For a backup, write the whole wiki to a file over SSH, and keep the file somewhe
 
 ```bash
 sudo docker exec zonewiki /app/zonewiki export --output - > my-wiki.tar.gz
+echo $?
 ```
+
+The second line shows how it went: with anything but `0`, keep your last backup.
+After an error there is a file too, but it is not a whole export; with `3` or `4` something is missing in it.
+What to do then, and what an export leaves out: [Moving to another Zonewiki](your-data.md#moving-to-another-zonewiki).
 
 > [!WARNING]
 > Deleting the volume `zonewiki-data` deletes the wiki, and so does `docker compose down -v`.
 
 To move to a folder later, export the wiki like this, delete the project but not the volume, and do the steps below up to the `.env`.
 Then, in the project folder, read the file in with `sudo docker compose run --rm -T zonewiki /app/zonewiki import - < my-wiki.tar.gz`, and start the project.
+Set `hosts`, `base-url` and the server's other settings again: the import names those it left out.
+Delete the volume only when the wiki in the folder has everything.
 
 #### In a folder of yours
 
@@ -479,12 +486,12 @@ Write your imprint and privacy policy (a page of the wiki will do) and name them
 
 ## Updating Zonewiki
 
-Your wiki is never touched by an update: it lives in its own folder.
+Your wiki is never touched by an update: it lives in its own folder, or its own Docker volume.
 
 | Installed with | To update |
 |----------------|-----------|
 | Docker, or the repository and `./run.sh` | `./run.sh update`: the newest image, or the newest code built |
-| A NAS's container app | Over SSH in the project folder: `sudo docker compose pull`, then `sudo docker compose up -d` |
+| A NAS's container app | Over SSH in the project's folder (the one with its Compose file; the app made it if you pasted the text in): `sudo docker compose pull`, then `sudo docker compose up -d` |
 | The downloaded binary | Download the new one, put it in place of the old file (`mv` and `chmod +x` as before), and start it again |
 | A binary you built | `git pull`, build again and restart |
 

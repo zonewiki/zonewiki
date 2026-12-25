@@ -974,9 +974,8 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
 
 
-@pytest.mark.parametrize("changed,packages", [
-    ("docs/manual/a.md", ""), ("docs/spec/a.md", ""), ("README.md", ""), ("docs/spec/users.md", "./internal/web")])
-def test_quick_runs_the_tests_that_read_the_docs(sandbox, changed, packages):
+@pytest.mark.parametrize("changed", ["docs/manual/a.md", "docs/spec/a.md", "README.md"])
+def test_quick_runs_the_tests_that_read_the_docs(sandbox, changed):
     # A change of documentation alone lands after quick (Tests in AGENTS.md).
     repo, env, log = sandbox
     _git(repo, "branch", "-M", "main")
@@ -987,8 +986,13 @@ def test_quick_runs_the_tests_that_read_the_docs(sandbox, changed, packages):
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert f"-e QUICK_PKGS={packages} -e " in run and "-e QUICK_GUARDS=1 -e " in run
-    assert run.rstrip().endswith("-- tests/test_help.py tests/test_mcp.py::TestZoneHelp")
+    assert "-e QUICK_PKGS=./internal/web -e " in run and "-e QUICK_GUARDS=1 -e " in run
+    picked = run.rstrip().split(" -- ")[-1].split()
+    assert len(picked) == 5
+    for test in picked:   # each is there: pytest fails on a name that is gone
+        file, _, name = test.partition("::")
+        text = (REPO / file).read_text(encoding="utf-8")
+        assert not name or re.search(rf"^(def|class) {name}\b", text, re.M), test
 
 
 @pytest.mark.parametrize("changed,packages", [
@@ -998,7 +1002,7 @@ def test_quick_runs_the_tests_that_read_the_docs(sandbox, changed, packages):
     ("go/a_guard_test.go", ""), ("go/main_test.go", "."), ("go/internal/wiki/a_guard_test.go", "./internal/wiki"),
     # Any other file brings the guards: they read more than go/, docs/ and
     # public/, and no list says what.
-    ("docs/spec/a.md", ""), ("public/a.css", ""), ("AGENTS.md", ""), ("run.sh", ""), ("Containerfile", ""),
+    ("docs/spec/a.md", "./internal/web"), ("public/a.css", ""), ("AGENTS.md", ""), ("run.sh", ""), ("Containerfile", ""),
     ("compose.yaml", ""), (".github/workflows/ci.yml", ""), ("tests/e2e/test_a.py", ""), ("a file", "")])
 def test_quick_runs_the_root_package_whole_only_for_its_own_files(sandbox, changed, packages):
     repo, env, log = sandbox

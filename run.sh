@@ -704,10 +704,13 @@ case "${1:-up}" in
           public/*.js) pyargs+=(tests/test_js_guards.py) ;;
           # The tests that read the docs: a change of these alone lands after
           # quick (Tests in AGENTS.md), so a new such test goes here too.
-          README.md|docs/*) pyargs+=(tests/test_help.py tests/test_mcp.py::TestZoneHelp) ;;
+          README.md|docs/*)
+            pkgs+=(./internal/web)
+            pyargs+=(tests/test_help.py tests/test_mcp.py::TestZoneHelp
+              tests/test_image.py::test_the_ordinary_build_has_no_fault_point
+              tests/test_import.py::test_the_form_says_what_to_zip_and_asks_for_the_space
+              tests/test_public.py::test_the_spec_lists_the_visitors_routes) ;;
         esac
-        # TestTheSpecListsWhatAViewerMaySend reads this one.
-        [[ $f != docs/spec/users.md ]] || pkgs+=(./internal/web)
       done < <(printf '%s\n' "$changed" "$untracked" | sort -u)
     fi
     # Each package and test file once, in a stable order (no mapfile: bash 3.2).

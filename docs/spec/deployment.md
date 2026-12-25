@@ -114,6 +114,7 @@ The wiki is in the named volume `zonewiki-data`, and Zonewiki runs as 1000:1000.
 That works because the image has `/wiki-data` owned by 1000:1000 (`Containerfile`), and Docker and Podman give a new, empty volume the owner and mode of the image's folder it is mounted on.
 The two numbers belong together: an existing volume keeps its owner.
 An image from before `/wiki-data` was in it leaves the volume root's, and Zonewiki can't write it.
+The image's folder is no place for a wiki by itself: a container run as 1000 with `ZONE_DATA=/wiki-data` and nothing mounted there starts, and its wiki is deleted with the container.
 
 It is made for the network, unlike `compose.yaml`: the port is published on every interface, with `ZONE_ALLOW_REMOTE=1` and `ZONE_BIND=0.0.0.0`, so the first-run page asks for a login before anything is shown.
 `ZONE_HOST_DATA` is unset: the pages have no path on the host an assistant could open.
