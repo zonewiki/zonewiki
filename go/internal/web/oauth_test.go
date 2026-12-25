@@ -237,6 +237,11 @@ func TestAConnectionsReach(t *testing.T) {
 			t.Errorf("%v: taken", see)
 		}
 	}
+	// One ticked that is gone by then is refused too, and the form asked again
+	// doesn't offer it: it wasn't left out, so all ticked there is every space.
+	if f, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, sent(append([]string{"space:qa"}, hers...), append([]string{"space:qa"}, hers...)...)); ok || !slices.Equal(f.Offered, hers) {
+		t.Errorf("one ticked is gone since: taken %v, offered again %q, want %q", ok, f.Offered, hers)
+	}
 	// The form offers the main space first, by its title, then hers A–Z.
 	f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, access.Less{Spaces: spaces("dev")}, nil)
 	var offered []string
@@ -261,14 +266,16 @@ func TestAConnectionsReach(t *testing.T) {
 		t.Error("the main space given by who isn't in it")
 	}
 	// In no space now, dave is offered none: none ticked is none, not every
-	// space he joins later. A form without the choice leaves it as it is.
+	// space he joins later, whatever the form says it offered. A form without
+	// the choice leaves it as it is.
 	for _, c := range []struct {
 		name string
 		form url.Values
 		want access.Less
 	}{
-		{"nothing ticked", form("write"), access.Less{NoPrivate: true, Spaces: spaces()}},
-		{"his private pages alone", form("write", "private"), access.Less{Spaces: spaces()}},
+		{"his private pages alone", sent(nil), access.Less{Spaces: spaces()}},
+		{"no space among what it says it offered", sent([]string{"private"}), access.Less{Spaces: spaces()}},
+		{"nothing ticked, spaces offered since left", form("write"), access.Less{NoPrivate: true, Spaces: spaces()}},
 		{"not asked what it sees", url.Values{"may": {"write"}}, everything},
 	} {
 		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), access.AsUser("dave"), everything, c.form)

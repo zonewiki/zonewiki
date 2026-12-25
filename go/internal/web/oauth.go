@@ -367,13 +367,13 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 	return f, givenReach(f, had, spaces, gained, every), ok
 }
 
-// allTicked: the form offered a space, each of names among what it offered,
-// and everything it offered is ticked: also a space that is none of theirs
-// by now, which is left out all the same if it is theirs again. A form that
-// doesn't say what it offered hasn't.
+// allTicked: names (the user's spaces now) are some, each among what the
+// form offered, and everything it offered is ticked: also a space that is
+// none of theirs by now, which is left out all the same if it is theirs
+// again. A form that doesn't say what it offered offered none of names.
 func allTicked(names []string, form url.Values) bool {
 	offered, ticked := form["offered"], asSet(form["see"])
-	return len(offered) > 0 &&
+	return len(names) > 0 &&
 		allOf(offered, func(choice string) bool { return ticked[choice] }) &&
 		allOf(names, func(name string) bool { return slices.Contains(offered, "space:"+name) })
 }
