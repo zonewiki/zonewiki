@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -91,5 +92,40 @@ func TestAllTasksSettingsOverAnUnreadRegistryRefused(t *testing.T) {
 	}
 	if got := storeFile(t, cn, path); got != broken {
 		t.Errorf("written over:\n%s", got)
+	}
+}
+
+// A save of a view's settings is one version by its user that says whose
+// they are, All tasks', My tasks' or the Inbox's; one that changes nothing
+// is none.
+func TestAViewsSettingsAreOneVersionEach(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	alice := access.AsUser("alice")
+	for _, c := range []struct {
+		view, says string
+		owner      access.Owner
+		shown      func(access.Asker) tasksyntax.TasksParams
+		save       func(access.Asker, string, map[string]string) error
+	}{
+		{"all", "Change the settings of All tasks", taskmodel.SharedOwner(), cn.AllParams, cn.SetAllParams},
+		{"mine", "Change the settings of My tasks", taskmodel.UserOwner("alice"), cn.MineParams, cn.SetMineParams},
+		{"inbox", "Change the settings of the Inbox", taskmodel.UserOwner("alice"), cn.InboxParams, cn.SetInboxParams},
+	} {
+		rel := storeRel(cn, cn.TaskFiles.ListsPath(c.owner))
+		for range 2 { // the second changes nothing
+			if err := c.save(alice, c.shown(alice).Src.Raw, map[string]string{"group": "none"}); err != nil {
+				t.Fatalf("%s: %v", c.view, err)
+			}
+		}
+		if got := x1SubjectsOf(t, cn, rel); got[0] != c.says || len(got) > 1 && got[1] == c.says {
+			t.Errorf("%s: %q", c.view, got)
+		}
+		if c.owner.Shared() {
+			if got := x1HeadCommit(t, cn); got != "alice\n"+c.says {
+				t.Errorf("%s: %q", c.view, got)
+			}
+		}
 	}
 }
