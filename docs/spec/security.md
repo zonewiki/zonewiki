@@ -340,7 +340,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   An admin is asked for twice: as the request comes in (`adminOnly`), and again as its change is made (`ChangeAsAdmin`, and `WhileAdmin` for invite and reset links), after the request's body, which may come slowly, is read.
   The second time the settings file itself is asked too, which may hold a change not yet in effect; who was disabled, removed or demoted meanwhile changes nothing and gets the same 404 (`TestAnAdminNoMoreChangesNothing`), also for a form that is refused or changes nothing, whose answer could tell what there is (`TestAnAdminNoMoreIsToldNothing`), and in place of the admin pages, which ask again as they are shown.
   Who was removed or disabled meanwhile reads nothing more in it, the main space and their own place neither (`accountLost`).
-  What was already being sent, a download or a clone, runs to its end; a clone is judged again once its request's body has come (`Clone` in `go/internal/access/clone.go`), its token asked again with it, before anything is sent.
+  What was already being sent, a download or a clone, runs to its end (when a clone is judged: Judged before anything is sent, below).
   What a route that needs no login writes (`authExempt`: the login, setup, sign-up, a welcome link, OAuth's open calls) is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the settings in effect), so a change made while its form was on the way lets no one in.
   It gives the error, which never repeats a password or token, only to someone signed in on a named wiki, since it may name users; otherwise, and to everyone before the naming, it points to the log.
 
@@ -726,8 +726,12 @@ Once named, a request without a token gets 401, which says where to sign in wher
 Nothing is reached without a token someone signed in made or allowed.
 Don't make it open again (Auth in `docs/spec/mcp.md`).
 
-**Files**: the same token, sent as a bearer token, also uploads and downloads files, as its user and throttled like `/mcp`: `POST /api/upload`, and `GET` of the `_assets/` paths (Zonewiki's own folders are not served, above).
-It does nothing else: every other route still wants a session (Files in `docs/spec/mcp.md`).
+**Files**: the same token, sent as a bearer token, also uploads and downloads files, as its user and throttled like `/mcp`: `POST /api/upload`, and `GET` of an upload at any of its addresses (Zonewiki's own folders are not served, above; Files in `docs/spec/mcp.md`).
+
+**Clones**: where the wiki sets `clone = yes` (off by default), the same token also clones under `/git/`, throttled like `/mcp`: the whole history of each space its user, or its connection, is in (A space's clone, below).
+So a leaked token, one that only reads too, then gives away all of that at once, what was deleted since included.
+
+It opens nothing else: every other route still wants a session.
 
 **Upload tickets**: an assistant that has a file on disk and no token to send (one connected over OAuth) asks `upload_file` for a ticket, a bearer token for `POST /api/upload` alone:
 one upload, within five minutes, of the file and to the place the tool call named, as the asker that call came from and with what they may do when it is used.
@@ -778,14 +782,41 @@ It goes only to stderr, where Zonewiki's other output goes, and no route serves 
 
 ## A space's clone
 
+### How to clone a space
+
+Where the wiki allows it (Off by default, below), whoever is in a space gets a copy of it with its whole history, its pages, uploads and tasks, with git:
+
+```
+git clone https://wiki.example.org/git/dev
+```
+
+| git asks for | Give it |
+|--------------|---------|
+| The address | `/git/` and the space's folder, spelled exactly so: `main` (the main space), `dev` (a made space), `~/alice/home` (your personal space), `~/alice/journal` (a private space of yours) |
+| A user name | Anything: it isn't read |
+| A password | Your MCP token, not your password; the one that only reads is enough (The MCP token, above) |
+
+Let git ask for the token: one written into the address stays in the clone's `.git/config`.
+`git pull` in the clone fetches what is new; nothing can be pushed.
+
+At most two packs are sent at once in the whole wiki, and one to a user (`gitSlots` in `go/internal/web/gitweb.go`); one more is refused with 429, to be tried again after 30 seconds (`Retry-After`).
+
 ### Off by default
 
-The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki that doesn't set it lets no one clone a space's history, and nothing under `/git/` answers.
+The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki that doesn't set it lets no one clone a space's history, and with a right token every address under `/git/` is answered as a space that isn't there.
 
 ### Not there for who doesn't see it
 
+`/git/` takes a token alone, never a session: an MCP token, one that only reads, or a connection's access token, as Basic auth's password or as a bearer token (`gitAsker`), and what a connection was given less holds here too.
+Without a right token every address is the same 401, before anything is looked up; a wrong one counts as at `/mcp`.
+
 The judge of a clone (`clonesStore` in `go/internal/access/clone.go`) asks the store's table of repositories only once the settings say the asker finds the space, so the store isn't asked for a space they don't see. Whether that space is made, merely listed, or not there at all, the clone is not there alike (`TestACloneOfAnUnseenPlaceIsNotThere` pins these answers; the order is by the code, which no test observes).
-It is judged once, as the request begins: a pack already asked for when the space is closed, or its reader taken out, is sent to its end (at most ten minutes, `clonePackTimeout`), and the next request finds nothing.
+
+### Judged before anything is sent
+
+A clone is two requests, the list of what there is and the pack, and each is judged as it begins.
+The pack's is judged again once its body has come, which may take a while, its token asked again with it, before anything is sent (`Clone` in `go/internal/access/clone.go`, `TestCloneIsJudgedAgainOnceItsBodyCame`): a space closed, a reader taken out or a token replaced meanwhile gets nothing.
+A pack already being sent then is sent to its end (at most ten minutes, `clonePackTimeout`), and the next request finds nothing.
 
 ## Host and Origin
 
