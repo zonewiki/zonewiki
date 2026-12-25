@@ -545,9 +545,11 @@ func TestAMembersFormFromBeforeAnotherGroupGotTheNameIsRefused(t *testing.T) {
 			if c.twin != nil {
 				mustDo(t, wk.SetSpaceMembers("root", "barn", c.twin))
 			}
-			err = wk.SpaceMembersOp(root, "barn", opened, old, spacesSpaceMembersYes(wk, "barn", old))
-			if !spacesRefusedWith(err, refusal.RefusedConflict) || err.Error() != msgSpaceListChanged.With("barn").String() {
-				t.Errorf("the old form: %v", err)
+			for _, was := range []string{opened, ""} {
+				err = wk.SpaceMembersOp(root, "barn", was, old, spacesSpaceMembersYes(wk, "barn", old))
+				if !spacesRefusedWith(err, refusal.RefusedConflict) || err.Error() != msgSpaceListChanged.With("barn").String() {
+					t.Errorf("the old form, opened with %q: %v", was, err)
+				}
 			}
 			twinsLists(t, wk, "refused", c.list, "@build:owns")
 			now := entries(t, wk, c.list+", ann:reads")

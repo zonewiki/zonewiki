@@ -268,6 +268,7 @@ def test_a_members_form_opened_before_another_change_is_refused(client, wiki):
     too for the yes to a question asked before that change."""
     garden(client, wiki)
     asked = body(send_members(client, "garden", "alice:owns"))
+    assert asked.count('name="was" value="bob:writes, alice:owns"') == 2     # the form's and the question's
     assert set_members(client, "garden", "bob:writes, alice:owns, carol:reads").status_code == 303
     before = space_file(wiki, "garden")
     for more in ({}, {"confirmed": confirmed_of(asked)}):

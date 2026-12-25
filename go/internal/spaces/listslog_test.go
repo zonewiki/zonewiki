@@ -425,7 +425,8 @@ func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not besid
 		"gone": {os.Remove, "root: barn +rob; root: shed +rob"},
 		"a line garbled": {func(log string) error { return logEdited(log, func(text string) string { return text + garbled }) },
 			"root: barn +rob; root: shed +rob"},
-		"not there yet": {nil, "root: barn +rob -ben; root: shed +rob -ben"},
+		"the lock not had": {func(string) error { return nil }, "root: barn +rob; root: shed +rob"},
+		"not there yet":    {nil, "root: barn +rob -ben; root: shed +rob -ben"},
 	} {
 		wk := movedWiki(t)
 		path := wk.StatePath(people.SpacesLogName)
@@ -440,7 +441,11 @@ func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not besid
 		if c.spoil != nil {
 			mustDo(t, c.spoil(path))
 		}
+		if name == "the lock not had" {
+			wk.FormatRefusal = func(string) error { return errors.New("no lock") }
+		}
 		log := spacesStderrOf(t, func() { wk.followLists(st) })
+		wk.FormatRefusal = nil
 		mustDo(t, logEdited(path, func(text string) string { return strings.Replace(text, garbled, "", 1) })) // movedLines reads every line
 		if got := movedLines(t, wk); got != c.want {
 			t.Errorf("%s: logged %q, want %q", name, got, c.want)
