@@ -216,8 +216,11 @@ func openMovesBackStore(t *testing.T, pending bool, fail string) (f *fixture, ca
 			return errors.New("the intent can't be written")
 		}
 		for i := range moves {
-			if moves[i].ID == id && given {
+			switch {
+			case moves[i].ID == id && given:
 				moves[i].Moved = slices.DeleteFunc(slices.Clone(moves[i].Moved), func(m string) bool { return slices.Contains(ids, m) })
+			case moves[i].ID == id:
+				moves[i].Moved = slices.Concat(moves[i].Moved, ids)
 			}
 		}
 		return nil
@@ -321,6 +324,34 @@ func TestOpenMovesAMoveBackRefusedIsTakenBack(t *testing.T) {
 	landings = landingCaught(f)
 	if err := openMovesBackWrite(f); err == nil || len(*landings) > 0 {
 		t.Errorf("no one to note it: %v, %d landings; want refused", err, len(*landings))
+	}
+}
+
+// A move back taken back in part (storage.ErrTakeBack) leaves given back
+// only a task whose file holds it: one whose file is as it was is noted no
+// longer given back, its older copy there hidden again, and its move stays open.
+func TestOpenMovesAMoveBackTakenBackInPartIsGivenBackOnlyWherePlaced(t *testing.T) {
+	takeBack := fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack)
+	if TasksFilesTakenBack != nil {
+		takeBack = TasksFilesTakenBack(t)
+	}
+	for left, want := range map[string][]string{
+		"main/_tasks/files/x/a.png": {"s1 x true", "s1 x false"},
+		"main/_tasks/tasks.json":    {"s1 x true"},
+	} {
+		f, calls, closed := openMovesBackStore(t, false, "")
+		f.Land = func(string, string, PartWords, Touches, storage.Landing) (storage.Landed, error) {
+			return storage.Landed{Written: []string{left}}, takeBack
+		}
+		if err := openMovesBackWrite(f); !errors.Is(err, storage.ErrTakeBack) {
+			t.Errorf("%s left: %v, want the ErrTakeBack", left, err)
+		}
+		if !slices.Equal(*calls, want) {
+			t.Errorf("%s left: given back %v, want %v", left, *calls, want)
+		}
+		if len(want) == 2 && len(*closed) > 0 {
+			t.Errorf("%s left: closed %v, want the move open", left, *closed)
+		}
 	}
 }
 

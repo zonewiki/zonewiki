@@ -113,7 +113,7 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		Placing: s.placing(tl),
 		Settle: func(d storage.Landed, err error) {
 			s.settle(tl, d, err)
-			s.backRefused(tl, "a planned task write", err)
+			s.backRefused(tl, "a planned task write", d, err)
 			if placedSome(err) {
 				s.closeGivenBack(storage.Landing{Writes: writes, Expect: expect})
 			}

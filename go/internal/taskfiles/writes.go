@@ -854,7 +854,7 @@ func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches,
 		return storage.Landed{}, err
 	}
 	d, err := s.Land(user, message, tl.in, touched, l)
-	s.backRefused(tl, message, err)
+	s.backRefused(tl, message, d, err)
 	if placedSome(err) {
 		s.closeGivenBack(l)
 	}
@@ -864,14 +864,36 @@ func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches,
 // backRefused: where tl's landing (its message) was refused whole
 // (err, nothing placed), the tasks it was to put back (giveBack) noted
 // no longer given back: they are where they were, the old copies hidden
-// again; logged where that fails.
-func (s *Store) backRefused(tl *taskLanding, message string, err error) {
-	if placedSome(err) {
+// again; logged where that fails. Of one taken back in part
+// (storage.ErrTakeBack) those whose files aren't left changed (d's Written).
+func (s *Store) backRefused(tl *taskLanding, message string, d storage.Landed, err error) {
+	back := tl.back
+	switch {
+	case errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0:
+		back = tl.backNotIn(d.Written)
+	case placedSome(err):
 		return
 	}
-	if err := s.giveBack(tl.back, false); err != nil {
+	if err := s.giveBack(back, false); err != nil {
 		oplog.Logf("%s: refused, %v", message, err)
 	}
+}
+
+// backNotIn: of the tasks tl puts back (back), those it puts in none of rels.
+func (tl *taskLanding) backNotIn(rels []string) map[string][]string {
+	in := map[string]bool{}
+	for _, rel := range rels {
+		for _, t := range tl.last[rel] {
+			in[t.ID] = true
+		}
+	}
+	back := map[string][]string{}
+	for move, ids := range tl.back {
+		if out := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return in[id] }); len(out) > 0 {
+			back[move] = out
+		}
+	}
+	return back
 }
 
 // madeInPartAnswer: landTasks' answer to a landing across stores made
