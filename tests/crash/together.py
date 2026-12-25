@@ -273,7 +273,7 @@ def _set(page: str, text: str | None, user: str) -> Callable:
 
 
 def _page(e, user: str, focus: str, kill: float | None) -> Act | None:
-    pages = [p for p in e.pages() if _may(e.there, user, space_of(p))]
+    pages = [p for p in e.pages(user) if _may(e.there, user, space_of(p))]
     if not pages:
         return None
     page = focus if focus in pages and e.rng.random() < 0.75 else e.rng.choice(pages)
@@ -294,7 +294,7 @@ def _page(e, user: str, focus: str, kill: float | None) -> Act | None:
 
         about |= {("page", new), ("space", to)} | set(gives(moved(e.there, {name: new}, to)))
         return Act(kind, VERSION, user, lambda: its.post(path, data={**form, "confirmed": yes}), step, about, changes=about - {("space", space)})
-    if what == "members" and space != "main":
+    if what == "members" and space != "main" and space[0] != "~":
         return _members(e, space, its)
     if what == "commit all":
         return Act(what, COMMIT, user, lambda: its.post("/api/commit-all", json={}), lambda state: ({}, {}), {("page", f) for f in e.open} | {("page", name)}, changes=set())

@@ -2,7 +2,7 @@
 marks alone (tests/crash/ops.py writes them).
 
 A thing is a page, an upload, a task or a space's file: ("page", "main/p.md"),
-("space", "dev"). A task's own file is an upload, in its task's folder (TASK_FILE).
+("space", "dev"), a private one's ("space", "~/tester/journal"). A task's own file is an upload, in its task's folder (TASK_FILE).
 What it holds is its values: one, none where it isn't there,
 and for a task one for each file it is in. A mark's `did` says what its operation made of things: [kind, name,
 value, or None where it went]. For a cut at op k:
@@ -79,6 +79,8 @@ def look(folder: Path) -> dict[Thing, list[str]]:
     for path in sorted(lists.iterdir()) if lists.is_dir() else ():
         if path.is_file() and path.name[0] != ".":
             out["space", path.name] = [listed(path.read_text(encoding="utf-8", errors="replace"))]
+    for path in sorted(lists.glob("~*/[!.]*")):
+        out["space", f"~/{path.parent.name[1:]}/{path.name}"] = [listed_private(path.read_text(encoding="utf-8", errors="replace"), path.parent.name[1:])]
     return out
 
 
@@ -89,6 +91,13 @@ def listed(text: str) -> str:
         return f"no member list: {text[:80]!r}"
     entries = [e.strip() for e in said["members"].split(",") if e.strip()]
     return json.dumps([sorted(e if ":" in e else f"{e}:writes" for e in entries), said.get("title", ""), "ended" in said])
+
+
+def listed_private(text: str, user: str) -> str:
+    """A private space's file, in listed's words. It lets nobody in: its folder's
+    user alone is in the space (spaces.md "A private space's file")."""
+    said = {key.strip(): value.strip() for key, eq, value in (line.partition("=") for line in text.splitlines()) if eq}
+    return f"no private space's file: {text[:80]!r}" if "members" in said or not said else json.dumps([[f"{user}:owns"], said.get("title", ""), "ended" in said])
 
 
 def _look(top: Path, space: str, out: dict[Thing, list[str]]) -> None:
@@ -109,8 +118,16 @@ def _look(top: Path, space: str, out: dict[Thing, list[str]]) -> None:
 
 
 def address(space: str, name: str) -> str:
-    """A list's, as the API and a task's value name it."""
+    """A list's, as a task's value names it, and but for a private space's the API."""
     return name if space == "main" else f"{space}/{name}"
+
+
+def asked_as(address: str) -> str:
+    """A list's address as the API names it, to a private space's user."""
+    if not address.startswith("~/"):
+        return address
+    _, _, space, name = address.split("/")
+    return f"private/{name}" if space == "home" else f"private/{space}/{name}"
 
 
 def _tasks(path: Path, space: str) -> list[tuple[str, str]]:
@@ -129,7 +146,14 @@ def held(kind: str, value: str | None) -> set[str | None]:
 
 def shows(space: str, name: str) -> str:
     """How a page's text shows an upload of the space."""
-    return f"](/_assets/{name})" if space == "main" else f"](/spaces/{space}/_assets/{name})"
+    return f"]({kept_at(space, name)})"
+
+
+def kept_at(space: str, name: str) -> str:
+    """An upload's address: a personal space is ~<user> there, another private one ~<user>/<name>."""
+    if space.startswith("~/"):
+        space = "~" + space[2:].removesuffix("/home")
+    return f"/_assets/{name}" if space == "main" else f"/spaces/{space}/_assets/{name}"
 
 
 TASK_FILE = re.compile(r"(?P<space>.+)/_tasks/files/(?P<task>[^/]+)/_assets/(?P<file>[^/]+)")

@@ -35,10 +35,10 @@ from pathlib import Path
 
 from tests import settings
 from tests.crash import together
-from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, beyond, carried, gives, look, moved,
+from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, asked_as, beyond, carried, gives, look, moved,
                                 places, shows, space_of, task_file)
 from tests.crash.record import Session
-from tests.crash.spaces import ADMIN, READERS, stands, task_space
+from tests.crash.spaces import ADMIN, READERS, role_in, stands, task_space
 from tests.crash.trace import HarnessError
 from tests.goserver import GoClient
 
@@ -53,8 +53,11 @@ WEIGHTS = {"save": 8, "autosave": 6, "new": 4, "append": 4, "delete": 3, "restor
            "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5, "upload_to_task": 4,
            "edit_in_place": 3, "edit_safely": 3, "remove_by_hand": 1, "commit_by_hand": 3,
            "commit_then_save": 5, "commit_all": 1,
-           "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30}
+           "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30,
+           "make_private": 1, "another": 9}
+ANOTHERS = ("save", "save", "autosave", "new", "delete", "upload", "move_page", "move_page")     # what a reader does alone
 BY_HAND = ("edit_in_place", "edit_safely", "remove_by_hand", "commit_by_hand", "commit_then_save")
+HOME, JOURNAL = f"~/{ADMIN}/home", f"~/{ADMIN}/journal"     # the admin's private spaces in the base
 MADE = {"dev": f"bob, carol:reads, {ADMIN}:owns", "ops": f"carol, {ADMIN}:owns"}   # the base's spaces but main
 
 
@@ -131,9 +134,14 @@ class User:
         return offered and self.post(offered[1])
 
     def make_task(self, title: str, space: str = "main"):
-        return self.post("/api/tasks", json={"title": title, "list": address(space, LIST)})
+        return self.post("/api/tasks", json={"title": title, "list": asked_as(address(space, LIST))})
+
+    def make_private(self, name: str):
+        return self.post("/spaces", data={"name": name, "title": "", "for": "me"})
 
     def make_list(self, space: str):
+        if space == HOME:
+            return self.post("/tasks/new-list", data={"name": LIST, "private": "1"})
         return self.post("/tasks/new-list", data={"name": LIST, **({} if space == "main" else {"for": f"group:{space}"})})
 
     def upload(self, name: str, data: bytes, space: str = "main"):
@@ -180,7 +188,14 @@ def make_base(wiki: Path, client, part: int) -> bool:
     if not part:
         for space, members in MADE.items():
             _good(user.post("/spaces", data={"name": space, "title": "", "members": members}))
-        for n, space in enumerate(("main", *MADE)):
+        _good(user.make_private(JOURNAL.rpartition("/")[2]))
+        for reader, password in READERS.items():
+            its = User(GoClient.beside(getattr(client, "client", client)), user.rng, f"zqt-base{reader[0]}")
+            its.post("/login", data={"username": reader, "password": password})
+            for page in ("a", "deep/b"):
+                _good(its.save(f"~/{reader}/home/{page}", its.text(its.token())))
+        _good(user.save(f"{JOURNAL}/a", user.text(user.token())))
+        for n, space in enumerate(("main", *MADE, HOME)):
             _good(user.make_list(space))
             for at in range(2 if n else 4):
                 _good(made := user.make_task(user.token(), space))
@@ -238,6 +253,7 @@ class Epoch:
         self.run = 0
         self.ends = ""
         self.s: Session | None = None
+        self.who = ADMIN                        # at work: whose requests are drawn
 
     def __call__(self, s: Session) -> None:
         self.s, self.wiki = s, Path(settings.ZONE_DATA)
@@ -298,7 +314,7 @@ class Epoch:
         there, (opened, fault) = look(self.wiki), self.opened(name)
         did = [[*thing, "\n".join(there[thing]) if thing in there else None]
                for thing in sorted(there.keys() | self.there.keys()) if there.get(thing) != self.there.get(thing)]
-        mark = {"name": name, "how": how, "user": ADMIN, "run": self.run, "begun": began, "ended": ended, "did": did, "open": opened, **more}
+        mark = {"name": name, "how": how, "user": self.who, "run": self.run, "begun": began, "ended": ended, "did": did, "open": opened, **more}
         if hasattr(answer, "status_code"):
             mark["status"] = answer.status_code
         if wrong := self._wrong(name, answer, box.get("lost"), did, want or {}, slept or kill is not None) or fault:
@@ -342,7 +358,7 @@ class Epoch:
         return isinstance(answer, NotCommitted) or hasattr(answer, "status_code") and (refused(answer) or asks_again(answer))
 
     def user_of(self, name: str) -> User:
-        return self.user if name == ADMIN else self.users[name]
+        return self.user if name == self.who else self.users[name]
 
     def sign_in(self, name: str) -> None:
         """Once on each run's server."""
@@ -437,16 +453,23 @@ class Epoch:
         return list(self.there.get(thing, [None]))
 
     def spaces(self, ended: bool = False) -> list[str]:
-        """The spaces that are open, or those that are closed."""
-        return [name for kind, name in sorted(self.there) if kind == "space" and self.there[kind, name][0][:1] == "["
-                and json.loads(self.there[kind, name][0])[2] == ended]
+        """The shared spaces that are open and the one at work writes in, or
+        those that are closed."""
+        return [name for kind, name in sorted(self.there) if kind == "space" and name[0] != "~" and self.there[kind, name][0][:1] == "["
+                and json.loads(self.there[kind, name][0])[2] == ended and (ended or role_in(self.who, name, self.there) in ("writes", "owns"))]
 
-    def pages(self) -> list[str]:
-        its = {"main", *self.spaces()}
+    def private(self, user: str = "") -> list[str]:
+        """The user's own, or those of the one at work."""
+        its = f"~/{user or self.who}/"
+        return [f"{its}home", *(name for kind, name in sorted(self.there) if kind == "space" and name.startswith(its))]
+
+    def pages(self, user: str = "") -> list[str]:
+        """user: with the private ones of that user, not of the one at work."""
+        its = {"main", *self.spaces(), *self.private(user)}
         return [name.removesuffix(".md") for kind, name in self.there if kind == "page" and name != "main/index.md" and space_of(name) in its]
 
     def tasks(self) -> list[str]:
-        its = {"main", *self.spaces()}
+        its = {"main", *self.spaces(), *self.private()}
         return [task for (kind, task), values in self.there.items() if kind == "task" and all(v[:1] == "[" and task_space(v) in its for v in values)]
 
     def with_list(self) -> list[str]:
@@ -456,7 +479,7 @@ class Epoch:
                 return f'"{LIST}"' in (self.wiki / space / "_tasks/lists.json").read_text(encoding="utf-8")
             except FileNotFoundError:
                 return False
-        return [space for space in self.spaces() if has(space)]
+        return [space for space in (*self.spaces(), *self.private()) if has(space)]
 
     def one(self, kill: float | None = None) -> None:
         """One operation drawn; with kill one that is a request."""
@@ -492,7 +515,7 @@ class Epoch:
 
     def new(self, kill) -> bool:
         token = self.user.token()
-        name, space = self._name(token), self.rng.choice(self.spaces())
+        name, space = self._name(token), self.rng.choice([*self.spaces(), *self.private()])
         folder = self.rng.choice(("", "", "deep/", f"{name}/er/"))
         if self.rng.random() < 0.3:     # the dialog's: a heading alone, its name the token
             page = f"{space}/{folder}{name}"
@@ -526,7 +549,7 @@ class Epoch:
         """Of a page deleted, or moved to another space: the old name offers it
         too (navigation.md, Deleted Pages), and the page is then in both."""
         its = {**self.went, **self.gone}
-        gone = sorted(page for page in its.keys() - set(self.pages()) if space_of(page) in self.spaces())
+        gone = sorted(page for page in its.keys() - set(self.pages()) if space_of(page) in (*self.spaces(), *self.private()))
         if not gone:
             return False
         page = self.rng.choice(gone)
@@ -613,7 +636,9 @@ class Epoch:
         return True
 
     def _elsewhere(self, space: str) -> str:
-        return self.rng.choice([s for s in self.spaces() if s != space] or [""])
+        """Not from one private space to another: that asks nobody (spaces.md
+        "Moving all of a private space's pages" says who is asked)."""
+        return self.rng.choice([s for s in (*self.spaces(), *(() if space[0] == "~" else self.private())) if s != space] or [""])
 
     def move_page(self, kill) -> bool:
         if not self.pages() or not (drawn := self.page_to_move(self._page())):
@@ -631,7 +656,7 @@ class Epoch:
         return "move page", f"/rename/{page}", {"new_name": new}, {f"{page}.md": f"{new}.md"}, to
 
     def move_folder(self, kill) -> bool:
-        folders = sorted({"/".join(page.split("/")[:2]) for page in self.pages() if page.count("/") > 1})
+        folders = sorted({f"{space_of(page)}/{rest[0]}" for page in self.pages() if len(rest := page.removeprefix(space_of(page) + "/").split("/")) > 1})
         if not folders or not (to := self._elsewhere(space_of(folder := self.rng.choice(folders)))):
             return False
         path = self._name(self.user.token())
@@ -651,7 +676,8 @@ class Epoch:
     def task_to_move(self, task: str) -> tuple | None:
         """The task's move to a space drawn: the request, and the move as it is
         of what lies there."""
-        spaces = [s for s in self.with_list() if s != task_space(self.there["task", task][0])]
+        # A shared task stays shared, and one in a private list may be shared (tasks.md).
+        spaces = [s for s in self.with_list() if s != task_space(self.there["task", task][0]) and s[0] != "~"]
         if not spaces:
             return None
         its = address(self.rng.choice(spaces), LIST)
@@ -663,7 +689,7 @@ class Epoch:
             return {"from": was, "to": to, "pages": {}, "texts": {}, "uploads": carried(there, task, was, to), "task": [task, after]}
 
         def put(**more):
-            return self.user.client.put(f"/api/tasks/{task}", json={"list": its, **more}, headers=HOST)
+            return self.user.client.put(f"/api/tasks/{task}", json={"list": asked_as(its), **more}, headers=HOST)
 
         return put, move_of
 
@@ -697,6 +723,22 @@ class Epoch:
         if kill is None and self.rng.random() < 0.7:
             self.do("make list", VERSION, lambda: self.user.make_list(space))
         return True
+
+    def make_private(self, kill) -> bool:
+        name = "s" + self._name(self.user.token())[1:]
+        self.do("make private space", VERSION, lambda: self.user.make_private(name),
+                {("space", f"~/{ADMIN}/{name}"): {json.dumps([[f"{ADMIN}:owns"], name, False])}}, kill)      # its title, where none is given
+        return True
+
+    def another(self, kill) -> bool:
+        """What a reader does alone: in their own space, and where they may write."""
+        name = self.rng.choice(sorted(READERS))
+        self.sign_in(name)
+        admin, self.user, self.who = self.user, self.users[name], name
+        try:
+            return getattr(self, self.rng.choice(ANOTHERS))(kill)
+        finally:
+            self.user, self.who = admin, ADMIN
 
     def close_space(self, kill) -> bool:
         if len(spaces := [s for s in self.spaces() if s != "main"]) < 2:

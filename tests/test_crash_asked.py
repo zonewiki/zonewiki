@@ -47,7 +47,7 @@ class AskedWiki:
         if path == "/api/tasks":
             return Answer(200, json.dumps([{"id": t} for (kind, t), (value, *_) in there.items() if kind == "task" and self.role(spaces.task_space(value))]))
         what, _, rest = path.removeprefix("/api").lstrip("/").partition("/")
-        if what not in ("page", "uploads", "folder", "history", "revision", "page-preview") or rest in ("_deleted", "main/index"):
+        if what not in ("page", "spaces", "folder", "history", "revision", "page-preview") or rest in ("_deleted", "main/index"):
             return Answer(200, "[]")
         if not self.role(space_of(rest)):
             return Answer(404)

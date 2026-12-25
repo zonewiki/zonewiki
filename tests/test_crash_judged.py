@@ -892,8 +892,8 @@ def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
         oracles._served(Server(), oracles.access.Rights(ledger, 9, ledger.allowed(9), there), v)
         return [f.said.split(" was")[0] for f in v.findings]
 
-    assert found() == ["GET /uploads/main/a.bin"]
-    said["/uploads/main/a.bin"] = 200, "a"
+    assert found() == ["GET /_assets/a.bin"]
+    said["/_assets/a.bin"] = 200, "a"
     assert found() == []
     for gone in ((200, '<form action="/restore-deleted/main/q/1">'), (302, "/edit/main/q")):
         said["/page/main/q"] = gone

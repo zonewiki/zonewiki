@@ -37,7 +37,7 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, look, places, saved, short, space_of
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, kept_at, look, places, saved, short, space_of
 from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
 from tests.goserver import REPO, GoClient, _flags, _settings, binary
 
@@ -750,7 +750,8 @@ class _Ask:
         return out
 
     def writes(self, users: dict) -> None:
-        for space in sorted({name for kind, name in self.there if kind == "space"} - {"main"}):
+        own = {space for space in spaces(self.folder) if access.PERSONAL.fullmatch(space)}
+        for space in sorted({name for kind, name in self.there if kind == "space"} - {"main"} | own):
             if space in self.left:
                 self.v.skip("O3", "who writes in a space, as its history was left broken")
                 continue
@@ -925,13 +926,13 @@ def _served(server: Serving, rights: access.Rights, v: Verdict) -> None:
                 text = text if its else None
                 asks.append((access.of_task(at)[0], 404 if text is None else 200, (text,) if text else ()))
         elif kind == "upload":
-            asks.append(("/uploads/" + name.replace("/_assets/", "/"), 404 if text is None else 200, (text,) if text else ()))
+            asks.append((kept_at(space_of(name), name.rpartition("/")[2]), 404 if text is None else 200, (text,) if text else ()))
         else:
             tokens = re.findall(r"zqt-[\w-]+\.", text or "")
             asks.append(("/page/" + name.removesuffix(".md"), 404 if text is None else 200, tuple({*tokens[:1], *tokens[-1:]})))
     for path, status, holds in asks:
         r = server.client.get(path, headers=HOST, follow_redirects=status == 200)
-        if path.startswith(("/uploads/", "/_tasks/files/")):
+        if "/_assets/" in path:
             data = r.get_data()
             shown = f"{len(data)} {hashlib.sha256(data).hexdigest()}"
         else:
@@ -962,7 +963,7 @@ def _saves_again(server: Serving, folder: Path, rights: access.Rights, left: set
         if space_of(name) in left:
             v.skip("O5", "pages saved again, as the history was left broken")
         elif space_of(name) != "main" and not rights.may(access.ADMIN, space_of(name)):
-            v.skip("O5", "pages saved again, as their space is closed")
+            v.skip("O5", "pages saved again, as their space is " + ("another user's own" if name.startswith("~/") else "closed"))
         else:
             return True
         return False

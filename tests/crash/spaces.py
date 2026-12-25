@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from tests.crash import limits
 from tests.crash.finding import Finding, folded
-from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, places, short, space_of, task_file
+from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, kept_at, places, short, space_of, task_file
 
 if TYPE_CHECKING:
     from tests.crash.oracles import Verdict
@@ -43,6 +43,7 @@ NEVER_ASKED = "MCP and /git/… as a reader (each needs a token made for them), 
 OF_HISTORY = ("/changes", "/page/_deleted")     # they fail with any history their reader has
 OF_ONE = ("/history/…", "/revision/…")          # and these with their page's space's
 SEARCH_MAX = 50         # results on /search (go/internal/search/retrieval.go, SearchPageLimit)
+PERSONAL = re.compile(r"~/[^/]+/home")
 OF_MAIN = 2             # pages of main each reader asks for: everyone's
 
 There = dict[tuple[str, str], list[str]]
@@ -61,9 +62,12 @@ def role(user: str, said: str | None) -> str:
 
 
 def role_in(user: str, space: str, there: There) -> str:
-    """By what lies there; a space ~/<user>/… is that user's alone."""
-    if space.startswith("~/"):
-        return "owns" if space.split("/")[1] == user else ""
+    """By what lies there. A space ~/<user>/… is that user's alone, whatever
+    any file says: the personal one has none, and another is no one's without its."""
+    if space.startswith("~/") and space.split("/")[1] != user:
+        return ""
+    if PERSONAL.fullmatch(space):
+        return "owns"
     return role(user, (there.get(("space", space)) or [None])[0])
 
 
@@ -99,7 +103,7 @@ class Rights:
         and never where none does."""
         lies = role_in(user, space, self.there) in roles
         a = self.allowed.get(("space", space))
-        if space.startswith("~/") or a is None:
+        if a is None or space.startswith("~/") and space.split("/")[1] != user:
             return lies
         said = {role(user, value) in roles for value in a.values}
         return said.pop() if len(said) == 1 else lies
@@ -107,9 +111,13 @@ class Rights:
     def ever(self, user: str, space: str) -> bool:
         """Whether any file the ledger allows lets the user read the space."""
         a = self.allowed.get(("space", space))
-        return role_in(user, space, self.there) != "" if space.startswith("~/") or a is None else any(role(user, v) for v in a.values)
+        if a is None or space.startswith("~/") and space.split("/")[1] != user:
+            return role_in(user, space, self.there) != ""
+        return any(role(user, v) for v in a.values)
 
     def who(self, user: str, space: str) -> str:
+        if space.startswith("~/"):
+            return "one whose private space it isn't" if space.split("/")[1] != user else "its own user"
         said = [v for m in self.ledger.marks for kind, name, v in m["did"] if (kind, name) == ("space", space)]
         was = any(role(user, v) for v in (*said, *self.ledger.base.get(("space", space), [])))
         return "a removed member" if was else "one who was never a member"
@@ -232,7 +240,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
         space = space_of(name)
         if space == "main" and (of_main := of_main + 1) > OF_MAIN:
             continue
-        path = "/page/" + name.removesuffix(".md") if kind == "page" else "/uploads/" + name.replace("/_assets/", "/")
+        path = "/page/" + name.removesuffix(".md") if kind == "page" else kept_at(space, name.rpartition("/")[2])
         status, text = get(path)
         may, shows = rights.may(user, space), set(TOKEN.findall(there[kind, name][0])) if kind == "page" else set()
         if may and (status != 200 or not shows <= set(TOKEN.findall(text))):

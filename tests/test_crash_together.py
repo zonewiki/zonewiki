@@ -188,7 +188,7 @@ def test_what_was_only_written_must_hold():
 def test_what_the_drawn_acts_change(user, what):
     """Only a member change and a move into it change a space."""
     said = json.dumps([["tester:owns"], "", False])
-    e = SimpleNamespace(pages=lambda: ["dev/a"], there={("page", "dev/a.md"): ["t"], ("space", "dev"): [made.ALL], ("space", "main"): [made.MAIN]},
+    e = SimpleNamespace(pages=lambda user="": ["dev/a"], there={("page", "dev/a.md"): ["t"], ("space", "dev"): [made.ALL], ("space", "main"): [made.MAIN]},
                         rng=SimpleNamespace(choice=lambda of: what if what in of else of[0], random=lambda: 0.5), open=["dev/a.md"],
                         user_of=lambda name: ops.User(None, random.Random(1), "zqt-1"), ask_yes=lambda *its: "yes",
                         page_to_move=lambda page: ("move page", "/x", {}, {"dev/a.md": "main/a.md"}, "main"),

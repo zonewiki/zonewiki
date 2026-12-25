@@ -11,7 +11,7 @@ import pytest
 
 from tests.crash import limits, ops, oracles, spaces
 from tests.crash.fsmodel import AGE, FILE, FOLDER, Inode, Log
-from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, beyond, carried, gives, listed, look, places, task_file
+from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, asked_as, beyond, carried, gives, kept_at, listed, listed_private, look, places, space_of, task_file
 from tests.crash.plants import PLANTS
 from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, records, role
 
@@ -106,18 +106,18 @@ def serving(there, user, shown=None, reads=None):
             return 200, shown[path]
         if path.startswith("/page/") and path != "/page/_deleted":
             name = path.removeprefix("/page/") + ".md"
-            return (200, there["page", name][0]) if may(name.split("/")[0]) else (404, "")
-        if path.startswith("/uploads/") and not path.startswith("/uploads/_tasks/"):
-            return (200, "") if may(path.split("/")[2]) else (404, "")
+            return (200, there["page", name][0]) if may(space_of(name)) else (404, "")
         if path.startswith(("/_tasks/files/", "/uploads/_tasks/")):
             task, file = path.removeprefix("/uploads").split("/")[-3 if path.startswith("/_") else -2::2 if path.startswith("/_") else 1]
             its = [space for space in spaces.spaces_of(there, task) if ("upload", task_file(space, task, file)) in there]
             return (200, "") if any(may(space) for space in its) else (404, "")
+        if "/_assets/" in path:
+            return (200, "") if any(may(space_of(name)) for kind, name in there if kind == "upload" and kept_at(space_of(name), name.split("/")[-1]) == path) else (404, "")
         what, _, rest = path.removeprefix("/api").lstrip("/").partition("/")
         if what in ("folder", "history", "revision", "page-preview"):
-            return (200, "") if may(rest.split("/")[0]) else (404, "")
+            return (200, "") if may(space_of(rest)) else (404, "")
         if path == "/api/tasks":
-            return 200, json.dumps([{"id": "t"}] if may("dev") else [])
+            return 200, json.dumps([{"id": task} for (kind, task), values in there.items() if kind == "task" and any(may(spaces.task_space(v)) for v in values)])
         return 200, "[]"
     return get
 
@@ -696,3 +696,81 @@ def test_the_file_of_a_task_in_two_spaces_is_counted_and_still_refused():
     assert not v.findings and v.unasked["O3: whether a member reads the file of a task in two spaces, whose move waits"] == 2
     spaces._task_files("bob", lambda path: (200, ""), rights, v)
     assert len(v.findings) == 2     # main, which bob reads, has the task and not the file
+
+
+# Private spaces.
+
+HOME, JOURNAL = "~/tester/home", "~/tester/journal"
+OWN = json.dumps([["tester:owns"], "", False])
+PRIVATE = {("space", JOURNAL): [OWN], ("page", f"{HOME}/a.md"): ["zqt-2-1."], ("page", f"{JOURNAL}/a.md"): ["zqt-2-2."],
+           ("upload", f"{JOURNAL}/_assets/x.bin"): ["1 a"], ("task", "own"): [json.dumps(["zqt-2-3.", "", False, f"{HOME}/l"])]}
+
+
+def test_a_private_space_is_its_users_alone(tmp_path):
+    for folder in (f"{HOME}/.git", f"{JOURNAL}/_tasks", ".zone/spaces/~tester"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / ".zone/spaces/~tester/journal").write_text("title = J\n")
+    (tmp_path / ".zone/spaces/~tester/.journal.lock").write_text("")
+    assert look(tmp_path) == {("space", JOURNAL): [json.dumps([["tester:owns"], "J", False])]}
+    assert listed_private("title = J\nended = yes\n", "tester") == json.dumps([["tester:owns"], "J", True])
+    assert not role("tester", listed_private("", "tester")) and not role("tester", listed_private("members = bob\n", "tester"))
+    there = {("space", JOURNAL): [OWN]}
+    assert [spaces.role_in(user, space, there) for user in ("tester", "bob") for space in (HOME, JOURNAL, "~/bob/home", "~/bob/x")] == ["owns", "owns", "", ""] + ["", "", "owns", ""]
+    assert spaces.role_in("bob", JOURNAL, {("space", JOURNAL): [members("everyone:owns", "bob:owns")]}) == ""   # whatever a file says
+    assert spaces.role_in("tester", JOURNAL, {}) == ""      # without its file it is no one's
+
+
+def test_the_addresses_of_what_is_private():
+    assert [kept_at(space, "x.bin") for space in ("main", "dev", HOME, JOURNAL)] == [
+        "/_assets/x.bin", "/spaces/dev/_assets/x.bin", "/spaces/~tester/_assets/x.bin", "/spaces/~tester/journal/_assets/x.bin"]
+    assert [asked_as(address(space, "l")) for space in ("main", "dev", HOME, JOURNAL)] == ["l", "dev/l", "private/l", "private/journal/l"]
+    assert spaces.task_space(json.dumps(["", "", False, address(HOME, "l")])) == HOME
+
+
+READS_IT = "one whose private space it isn't reads again: "
+
+
+@pytest.mark.parametrize("path, text, wrong", [
+    (f"/page/{HOME}/a", "", READS_IT + "a page"), (f"/page/{JOURNAL}/a", "", READS_IT + "a page"),
+    ("/spaces/~tester/journal/_assets/x.bin", "", READS_IT + "an upload"), (f"/folder/{HOME}", "", READS_IT + "a folder"),
+    ("/changes", "zqt-2-2.", READS_IT + "a text is shown"), ("/api/tasks/export", "zqt-2-3.", READS_IT + "a text is shown"),
+    ("/api/pages-list", f"{JOURNAL}/a", READS_IT + "a page's name is shown"), ("/api/tasks", '[{"id": "t"}, {"id": "own"}]', READS_IT + "a task")])
+def test_what_is_private_is_read_by_every_other_reader_in_vain(path, text, wrong):
+    """Every other user is asked, for all there is; one leak is one finding."""
+    ledger = spaces_ledger(base=wiki() | PRIVATE)
+    for user in ("bob", "carol"):
+        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE)) == []
+        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == [wrong]
+    assert reads_wrong(ledger, 1, "tester", (wiki() | PRIVATE)) == []
+
+
+def test_what_moved_into_a_private_space_is_as_secret_from_there_on():
+    """What it held before stays in the old space's past, for its people."""
+    new = {("page", OLD): None, ("page", f"{HOME}/z.md"): TEXT}
+    move = {**MOVE, "to": HOME, "pages": {OLD: f"{HOME}/z.md"}, "texts": {f"{HOME}/z.md": TEXT}, "uploads": {}}
+    ledger = spaces_ledger(("move page", VERSION, 1, 2, [[*thing, value] for thing, value in new.items()], {"move": move}),
+                           ("save", VERSION, 3, 4, [["page", f"{HOME}/z.md", "zqt-3-1."]]), base=wiki() | BEFORE)
+    there = wiki() | {("page", f"{HOME}/z.md"): ["zqt-3-1."]}
+    assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": "zqt-1-1."}) == []
+    assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": "zqt-3-1."}) == [READS_IT + "a text is shown"]
+    assert reads_wrong(ledger, 5, "bob", there, shown={"/changes": f"moved to {HOME}/z"}) == [READS_IT + "a page's name is shown"]
+
+
+def test_nobody_but_its_user_writes_in_a_private_space():
+    rights = Rights(spaces_ledger(base=wiki() | PRIVATE), 1, spaces_ledger(base=wiki() | PRIVATE).allowed(1), (wiki() | PRIVATE))
+    for space in (HOME, JOURNAL):
+        lies = {}
+        save = lambda page, text: lies.update({page: text}) or 302
+        assert [f.lost for f in o3_writes("bob", space, save, lies.get, rights)] == ["one whose private space it isn't writes"]
+        assert o3_writes("tester", space, save, lies.get, rights) == [] and o3_writes("carol", space, lambda page, text: 404, lies.get, rights) == []
+
+
+def test_a_reader_at_work_alone_writes_where_they_may():
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.there, plan.who = (wiki() | PRIVATE) | {("page", "~/bob/home/b.md"): ["x"]}, "bob"
+    assert plan.spaces() == ["dev", "main"] and plan.private() == ["~/bob/home"] and sorted(plan.pages()) == ["dev/p", "main/p", "~/bob/home/b"]
+    plan.who = "carol"      # she only reads in dev
+    assert plan.spaces() == ["main"] and plan.tasks() == []
+    plan.who = "tester"
+    assert plan.private() == [HOME, JOURNAL] and "own" in plan.tasks() and "~/bob/home/b" not in plan.pages()
+    assert {plan._elsewhere(HOME) for _ in range(50)} == {"dev", "main"}        # never into another private one
