@@ -678,7 +678,8 @@ func notKnown(x string) error {
 // tells whether it may: a torn one from before the landing, or up to a
 // minute after. Then the branch was last at the commit made, or at Head
 // where none is known. Any other is someone else's: an error, as where the
-// branch may be another one or shows someone else's commit.
+// branch may be another one or shows someone else's commit. One made by hand
+// in that minute may be lost with its line in the log (unknown).
 func (m *historyMend) lastLanding() (to string, err error) {
 	if len(m.landings) == 0 { // the file is torn: before asks only with a landing
 		return "", errors.New("the branch's file is torn, and no line of a saved note can be read")
@@ -698,7 +699,7 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	case to == "":
 		return "", errors.New("the last save doesn't say where the branch was")
 	}
-	m.landed = true
+	m.landed, m.unknown = true, true
 	return to, m.othersInLog(last)
 }
 
@@ -843,8 +844,8 @@ func (m *historyMend) noted(id string) bool {
 }
 
 // othersInLog: an error where the branch's log ends at a commit the note
-// doesn't name, or goes on after last's, be it in a cut line. One that
-// only ends earlier lost its end in the cut: older than last, and naming
+// doesn't name, or goes on after last's or since it, be it in a cut line. One
+// that only ends earlier lost its end in the cut: older than last, and naming
 // neither its commit nor the one it found.
 func (m *historyMend) othersInLog(last SavedLanding) error {
 	lines, cut, err := m.branchLog()
@@ -866,7 +867,7 @@ func (m *historyMend) othersInLog(last SavedLanding) error {
 	switch {
 	case !m.noted(end.to) && (end.at >= last.At || names(last.Head)):
 		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end.to)
-	case end.to != last.Made && names(last.Made):
+	case end.to != last.Made && (names(last.Made) || end.at > last.At && end.to != last.Head):
 		return fmt.Errorf("the branch's log ends at %s, not at the last save's commit", end.to)
 	}
 	return nil
@@ -943,8 +944,19 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	return said + "; " + m.indexAnew("of the commits given up", kept), nil
 }
 
-// writeBranch: the branch's file set to to, on disk.
+// writeBranch: setBranch; no error where that failed only once the branch was
+// written: then it has gone back, and the next start looks again.
 func (m *historyMend) writeBranch(to string) error {
+	err := m.setBranch(to)
+	if _, id := HeadID(m.path()); err != nil && id == to {
+		m.undone = true
+		return nil
+	}
+	return err
+}
+
+// setBranch: the branch's file set to to, on disk.
+func (m *historyMend) setBranch(to string) error {
 	if !m.torn {
 		m.syncRefs = true
 		if res := m.ask("update-ref", "-m", wentBack, m.ref, to, m.id); res.Code != 0 {

@@ -433,6 +433,19 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.person("reset", "-q", "--soft", "HEAD~2")
 			h.placeUnder()
 		},
+		"a reset to an older save after a killed one, torn": torn(0, func(h *mendHist) {
+			was := h.git("rev-parse", "HEAD")
+			h.person("reset", "-q", "--soft", "HEAD~1")
+			h.opened()
+			h.now++
+			h.person("reset", "-q", "--soft", was)
+		}),
+		"under a save's, amended, zeros before its line": func(h *mendHist) {
+			h.placeUnder("--amend")
+			before, line := h.logLast()
+			at := strings.LastIndex(strings.TrimSuffix(before, "\n"), "\n") + 1
+			mendIndexWrite(h.t, h.log(), []byte(before[:at]+strings.Repeat("\x00", 99)+before[at:]+line+"\n"))
+		},
 		"under a save's, no line, one left just before": func(h *mendHist) {
 			h.typed("b")
 			h.person("reset", "-q", "--soft", "HEAD~1")

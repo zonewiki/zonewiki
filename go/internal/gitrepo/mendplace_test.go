@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // lineCut: the last line of the branch's log cut to its first n bytes, or by
@@ -202,6 +203,37 @@ func TestMendHistorySaysWhereMoreMayBeLost(t *testing.T) {
 	}
 }
 
+// So it does where the last save's note alone shows the way: a person's commit
+// after it may be lost with its line in the log.
+func TestMendHistorySaysMoreMayBeLostByTheNote(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, cut := range map[string]func(h *mendHist){
+		"torn":               func(h *mendHist) { h.tear(h.now) },
+		"torn, open":         func(h *mendHist) { h.open(); h.tear(h.now) },
+		"two on an open one": func(h *mendHist) { h.open(); h.logCut(1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := whole.copied(t)
+			h.save(7)
+			back := h.last().Made
+			first := h.typed("a")
+			h.typed("b")
+			h.empty("HEAD", first)
+			h.logCut(2)
+			if name != "torn" {
+				back = h.last().Head
+				h.empty(h.last().Made)
+			}
+			cut(h)
+			_, said := h.mend()
+			if _, id := HeadID(h.path("")); id != back {
+				t.Errorf("at %s, not %s: %s", id, back, said)
+			}
+			h.handSays(said, "what else was lost there isn't known", true)
+		})
+	}
+}
+
 // One that the branch had left long before, as its log says, is named where the
 // line of the lost commit is lost; it holds up nothing.
 func TestMendHistoryNamesOneLeftLongBeforeALostLine(t *testing.T) {
@@ -246,7 +278,18 @@ func TestMendHistoryPutsTheIndexBack(t *testing.T) {
 		h.setMode(heads, 0o700)
 		h.back(back)
 	}
+	// Where git wrote the branch and then failed, it went back all the same.
 	h := whole.copied(t)
+	back, lost := h.handLost("a")
+	mendIndexGitScript(t, `case " $* " in *" update-ref "*) PATH='`+path+`' git "$@"; exit 1;; esac`)
+	if state, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); state != HistoryBack || done || !strings.Contains(said, "commits given up: 1: "+lost) {
+		t.Errorf("written, then failed: state %d, done %v: %s", state, done, said)
+	}
+	if _, id := HeadID(h.path("")); id != back || h.git("diff", "--cached", "--name-only", "HEAD") != "" {
+		t.Errorf("at %s, not %s, or the index isn't the branch's", id, back)
+	}
+	t.Setenv("PATH", path)
+	h = whole.copied(t)
 	h.handLost("a")
 	mendIndexGitScript(t, `case " $* " in *" update-ref "*) echo other > .git/index; exit 1;; esac`)
 	if _, said := h.mend(); !strings.Contains(said, "stays at "+h.path("index.damaged")) || string(mendIndexRead(t, h.path("index"))) != "other\n" {

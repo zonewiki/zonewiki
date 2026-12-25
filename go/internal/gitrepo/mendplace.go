@@ -78,8 +78,11 @@ func (m *historyMend) fitsWhole(left string) bool {
 	return left != "" && slices.ContainsFunc(slices.Collect(maps.Keys(m.commits)), func(id string) bool { return strings.HasPrefix(id, left) })
 }
 
-// isWhole: whether the commit id is whole (looked).
+// isWhole: whether the commit id is whole (looked); "" is none.
 func (m *historyMend) isWhole(id string) bool {
+	if id == "" {
+		return false
+	}
 	whole, _ := m.looked(id)
 	return whole
 }
