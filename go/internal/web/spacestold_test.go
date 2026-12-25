@@ -25,16 +25,16 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 	}
 	for _, c := range []struct {
 		listed []string
-		want   moduleLink
+		want   spacesLine
 	}{
-		{[]string{"dev"}, moduleLink{Label: "Spaces", Href: "/spaces", Tip: "Your spaces"}},
-		{[]string{"zeta"}, moduleLink{Label: "Spaces", Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
-		{[]string{"dev", "zeta"}, moduleLink{Label: "Spaces", Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
+		{[]string{"dev"}, spacesLine{Href: "/spaces", Tip: "Your spaces"}},
+		{[]string{"zeta"}, spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
+		{[]string{"dev", "zeta"}, spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
 	} {
-		link := moduleLink{Label: "Spaces", Href: "/spaces"}
-		sv.spacesLink(rq, &link, c.listed, wiki.Place{})
-		if link.Href != c.want.Href || link.Name != c.want.Name || link.Tip != c.want.Tip || len(link.Items)+len(link.Lines) != 0 {
-			t.Errorf("listed %v: %+v", c.listed, link)
+		line := spacesLine{Href: "/spaces", Tip: "Your spaces"}
+		sv.nameSpaces(rq, &line, c.listed, wiki.Place{})
+		if line.Href != c.want.Href || line.Name != c.want.Name || line.Tip != c.want.Tip || len(line.Menu.Items)+len(line.Lines) != 0 {
+			t.Errorf("listed %v: %+v", c.listed, line)
 		}
 	}
 	sh := &pageShell{}

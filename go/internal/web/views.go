@@ -251,21 +251,19 @@ func (sv *Server) builtInBreadcrumb(rq *shared.Req, key, title, href string, rig
 // partials it calls with it: shortcuts, top_actions, action_bar), the same
 // for every view. Templates reach it as .Shell.
 type pageShell struct {
-	Title              string       // the window's title, and a view's heading
-	Editing, Wide      bool         // the editor's page (body.editing), in its page's frame; a page view's side columns
-	ShowActions        bool         // new note, new task, search (not on the login page)
-	BadgeInForm        bool         // the remote badge in the view's form (the login page), not the corner
-	Module             string       // the module the page is in (currentPlace)
-	ModuleLinks        []moduleLink // the sidebar's and the action bar's links (moduleLinks); none before a login
+	Title              string   // the window's title, and a view's heading
+	Editing, Wide      bool     // the editor's page (body.editing), in its page's frame; a page view's side columns
+	ShowActions        bool     // new note, new task, search (not on the login page)
+	BadgeInForm        bool     // the remote badge in the view's form (the login page), not the corner
+	Module             string   // the module the page is in (currentPlace)
+	Sidebar            *sidebar // the sidebar's and the action bar's lines (sidebarOf); nil before a login
 	Sharing, Users     bool
-	SharingCookie      string       // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
-	NavFirst           []moduleLink // the sidebar's lines before its sections, and
-	NavSections        []navSection // those (navSections)
-	NavCookie          string       // navCookie's, likewise; "" where there is no sidebar
-	FoldCookie         string       // foldCookie's, likewise
-	NavCollapsed       bool         // the sidebar is a strip of icons at every width (navCookie)
-	Theme              string       // light or dark, chosen for this browser (themeCookie); "": as the device
-	LightMedia         string       // the media the light stylesheets are linked for, and the dark ones (themeMedia)
+	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
+	NavCookie          string // navCookie's, likewise; "" where there is no sidebar
+	FoldCookie         string // foldCookie's, likewise
+	NavCollapsed       bool   // the sidebar is a strip of icons at every width (navCookie)
+	Theme              string // light or dark, chosen for this browser (themeCookie); "": as the device
+	LightMedia         string // the media the light stylesheets are linked for, and the dark ones (themeMedia)
 	DarkMedia          string
 	Semantic           string // SemanticStatus
 	AppName, Version   string
@@ -391,8 +389,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	module, at := sv.currentPlace(rq, o.settings)
 	sh.Module = module
 	if sh.ShowActions {
-		sh.ModuleLinks = sv.moduleLinks(rq, module, at)
-		sh.NavFirst, sh.NavSections = navSections(sh.ModuleLinks, navFolded(rq), rq.Who().Name == store.Visitor)
+		sh.Sidebar = sv.sidebarOf(rq, module, at)
 		sh.NavCookie, sh.NavCollapsed = prefCookieName(rq, navCookie), navCollapsed(rq)
 		sh.FoldCookie = prefCookieName(rq, foldCookie)
 		sh.Changes = sv.wk.Store.Cfg.Caps.History

@@ -5,13 +5,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,7 +26,7 @@ var (
 )
 
 // The sidebar has a line for each module its reader has and for no other
-// (moduleLinks): no space, count or place someone doesn't see is in it, none
+// (sidebarOf): no space, count or place someone doesn't see is in it, none
 // but the wiki for a public wiki's visitor, no space's name while sharing.
 func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	wk, do := brokenPastWeb(t)
@@ -98,34 +103,40 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 	const app = "Zonewiki"
 	for _, c := range []struct {
-		link moduleLink
+		line string
+		data any
 		want []string
+		not  string // |: between two
 	}{
-		{moduleLink{Key: "wiki", Label: "Wiki"}, []string{`title="Wiki"`, `aria-label="Wiki (Zonewiki home)"`}},
-		{moduleLink{Key: "wiki", Label: "Wiki", Name: "<Shed>", Tip: "<Shed>", Current: true}, []string{`title="&lt;Shed&gt;"`, `aria-current="page"`, `<span class="module-label">&lt;Shed&gt;</span>`}},
-		{moduleLink{Key: "spaces", Label: "Spaces", Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}},
-		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, NotHere: true, Name: "dev"}, []string{`>dev</span>`}},
-		{moduleLink{Key: "spaces", Label: "Spaces", Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}},
-		{moduleLink{Key: "spaces", Label: "Spaces"}, []string{`>All your spaces</span>`}},
-		{moduleLink{Key: "notes", Label: "Notes"}, []string{`title="Notes"`}},
-		{moduleLink{Key: "notes", Label: "Notes", Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}},
+		{"wiki_line", M{"line": wikiLine{}, "app": app}, []string{`title="Wiki"`, `aria-label="Wiki (Zonewiki home)"`}, "module-lock|aria-current"},
+		{"wiki_line", M{"line": wikiLine{Title: "<Shed>", Current: true}, "app": app}, []string{`title="&lt;Shed&gt;"`, `aria-current="page"`, `<span class="module-label">&lt;Shed&gt;</span>`}, "module-lock"},
+		{"spaces_line", spacesLine{Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}, "module-lock|aria-current"},
+		{"spaces_line", spacesLine{Current: true, Elsewhere: true, Name: "dev"}, []string{`title="Spaces"`, `>dev</span>`}, "module-lock|aria-current"},
+		{"spaces_line", spacesLine{Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}, "module-lock"},
+		{"spaces_line", spacesLine{}, []string{`>All your spaces</span>`}, "module-lock|aria-current"},
+		{"private_line", privateLine{Current: true, Lines: []placeLine{{}}}, []string{`title="Private: only you see it"`, `aria-current="page"`, `<span class="module-lock">`}, ""},
+		{"notes_line", notesLine{}, []string{`title="Notes"`}, "module-lock|aria-current"},
+		{"notes_line", notesLine{Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}, "aria-current"},
+		{"tasks_line", tasksLine{Current: true, First: TaskPlace{Href: "/a", Counts: wiki.TaskCounts{Title: "Tasks: 5"}}, Last: &TaskPlace{Href: "/b"}}, []string{`href="/b"`, `title="Tasks: 5"`, `aria-current="page"`}, "module-lock"},
 	} {
-		got := signsDrawn(t, "nav_item", M{"link": c.link, "app": app})
+		got := signsDrawn(t, c.line, c.data)
 		for _, want := range c.want {
 			if !strings.Contains(got, want) {
-				t.Errorf("no %s in\n%s", want, got)
+				t.Errorf("%s: no %s in\n%s", c.line, want, got)
 			}
 		}
-		if !c.link.Own && strings.Contains(got, "module-lock") || (!c.link.Current || c.link.NotHere) && strings.Contains(got, "aria-current") {
-			t.Errorf("a lock, or current:\n%s", got)
+		for _, not := range strings.Split(c.not, "|") {
+			if not != "" && strings.Contains(got, not) {
+				t.Errorf("%s: %s in\n%s", c.line, not, got)
+			}
 		}
 	}
 }
 
-// Each view asks for the module links once, in page: a reading of every
+// Each view asks for the sidebar once, in page: a reading of every
 // space's members and the tasks' counts. The test reads the source, where
 // one call is written; it would not see a view that runs page twice.
-func TestAViewAsksForItsModuleLinksOnce(t *testing.T) {
+func TestAViewAsksForItsSidebarOnce(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -139,10 +150,10 @@ func TestAViewAsksForItsModuleLinksOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		calls = append(calls, slices.Repeat([]string{f}, strings.Count(string(text), ".moduleLinks("))...)
+		calls = append(calls, slices.Repeat([]string{f}, strings.Count(string(text), ".sidebarOf("))...)
 	}
 	if !slices.Equal(calls, []string{"views.go"}) {
-		t.Errorf("moduleLinks is called in %v", calls)
+		t.Errorf("sidebarOf is called in %v", calls)
 	}
 }
 
@@ -219,33 +230,30 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 // once there are several, whoever isn't in the main space has none of its
 // line, and a section without a line is none. A visitor has lines alone.
 func TestTheSidebarsSections(t *testing.T) {
-	several := []placeLine{{}}
-	wiki, spaces, private, tasks, notes, menu := moduleLink{Key: "wiki"}, moduleLink{Key: "spaces"}, moduleLink{Key: "private"}, moduleLink{Key: "tasks"}, moduleLink{Key: "notes"}, moduleLink{Key: "menu", Menu: true}
+	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
+	first := &tasksLine{First: TaskPlace{Href: "/tasks"}}
+	drawn := regexp.MustCompile(`class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
 	for _, c := range []struct {
-		links   []moduleLink
-		folded  string
-		visitor bool
-		want    string
+		sb   sidebar
+		want string
 	}{
-		{links: []moduleLink{wiki, private, tasks, notes, menu}, want: "notes private | spaces: wiki | tasks: tasks"},
-		{links: []moduleLink{wiki, spaces, {Key: "private", Lines: several}, tasks, notes, menu}, folded: "tasks.nope.private", want: "notes | private- : private | spaces: wiki spaces | tasks- : tasks"},
-		{links: []moduleLink{{Key: "wiki", LogoOnly: true}, private, tasks, notes, menu}, folded: "spaces", want: "notes private | tasks: tasks"},
-		{links: []moduleLink{wiki, tasks, menu}, want: " | spaces: wiki | tasks: tasks"},
-		{links: []moduleLink{wiki}, visitor: true, want: "wiki"},
+		{sidebar{Wiki: &wikiLine{}, Private: one, Tasks: first, Notes: &notesLine{}, Account: true}, "notes private | spaces: wiki | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}, Spaces: &spacesLine{}, Private: several, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Private: true, Tasks: true}},
+			"notes | private-: private | spaces: wiki spaces | tasks-: tasks"},
+		{sidebar{Private: one, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Spaces: true}}, "notes private | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}, Tasks: first, Account: true}, "| spaces: wiki | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}}, "wiki"},
 	} {
-		first, sections := navSections(c.links, strings.Split(c.folded, "."), c.visitor)
-		keys := func(links []moduleLink) string {
-			var out []string
-			for _, l := range links {
-				out = append(out, l.Key)
+		var got []string
+		for _, m := range drawn.FindAllStringSubmatch(signsDrawn(t, "sidebar", view{&pageShell{Sidebar: &c.sb}}), -1) {
+			switch {
+			case m[1] != "":
+				got = append(got, m[1])
+			case m[3] != "":
+				got = append(got, "|", m[3]+map[bool]string{true: "-"}[m[2] != ""]+":")
 			}
-			return strings.Join(out, " ")
 		}
-		got := keys(first)
-		for _, s := range sections {
-			got += " | " + s.Key + map[bool]string{true: "- "}[s.Folded] + ": " + keys(s.Links)
-		}
-		if got != c.want {
+		if got := strings.Join(got, " "); got != c.want {
 			t.Errorf("%s\nwant %s", got, c.want)
 		}
 	}
@@ -272,6 +280,91 @@ func TestAFoldedSectionIsDrawnFromItsCookie(t *testing.T) {
 		}
 		if strings.Join(got, " ") != c.want || strings.Contains(w.Body.String(), "planted") {
 			t.Errorf("%q: %v, want %s", c.cookies, got, c.want)
+		}
+	}
+}
+
+// aroundThePage: the sidebar, the menus it opens and the phone's bar of a page.
+func aroundThePage(body string) string {
+	_, side, _ := strings.Cut(body, `id="the.sidebar"`)
+	side, rest, _ := strings.Cut(side, "<main")
+	_, bar, _ := strings.Cut(rest, `<nav class="action-buttons"`)
+	return side + bar
+}
+
+// Sharing mode names no private space, no made one and no list of theirs, and
+// not the main space's title, in any line, tab or menu: each kind of line has a
+// row here, drawn with its names first, then while sharing, where it is the
+// plain line and no row's name is around the page.
+func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
+	wk, get := spaceLines(t)
+	gitDoorSpaceFile(t, wk, "main", "title = Shed\nmembers = everyone:writes, alice:owns\n")
+	gitDoorSpaceFile(t, wk, "fir", "title = Walnut\nmembers = alice:owns, carol:owns\n")
+	get("alice", "/page/main/index", "") // the files taken up
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, l := range []struct {
+			name, space string
+			private     bool
+		}{{"herbs", "", false}, {"hushed", "", false}, {"diary", "", true}, {"plum", "fir", false}} {
+			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), l.name, l.private, false, l.space, ""); err != nil {
+				t.Fatal(l.name, err)
+			}
+		}
+	})
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "hushed", "", map[string]string{"noshare": "1"})
+	const tasks, own = "/tasks?list=mine · Tasks · Tasks", "/page/main/index"
+	rows := []struct {
+		kind               string // the field of sidebar
+		who, path, cookies string
+		names              string // what it says out of sharing mode (|: between two)
+		plain              string // while sharing: where it goes, its tooltip and its label
+	}{
+		{"Wiki", "alice", own, "", ">Shed<", "/ · Wiki · Wiki"},
+		{"Spaces", "carol", own, "", ">Walnut<|/groups/fir", "/spaces · Your spaces · All your spaces"},
+		{"Spaces", "alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|All your spaces</a>", "/spaces · Your spaces · All your spaces"},
+		{"Private", "alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All private spaces", "/private · Private: only you see it · Private"},
+		{"Tasks", "alice", own, "zone-tasks-place=list%3Aprivate%2Fdiary", "diary", tasks},
+		{"Tasks", "alice", own, "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir|Walnut / ", tasks},
+		{"Tasks", "alice", own, "zone-tasks-place=list%3Ahushed", "hushed", tasks},
+		{"Tasks", "alice", own, "zone-tasks-place=list%3Aherbs", "", "/tasks?list=herbs · Tasks · Tasks"},
+		{"Notes", "alice", "/notes", "", "", "/notes · Notes: only you see it · Notes"},
+	}
+	kinds, names := map[string]bool{}, []string{}
+	for _, c := range rows {
+		kinds[c.kind] = true
+		if c.names != "" {
+			names = append(names, strings.Split(c.names, "|")...)
+		}
+	}
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[sidebar]()) {
+		if f.Type.Kind() == reflect.Pointer && !kinds[f.Name] {
+			t.Errorf("the line %s has no row: what does it say while sharing?", f.Name)
+		}
+	}
+	line := regexp.MustCompile(`(?s)<a href="([^"]*)" class="module-link" data-module="(\w+)" title="([^"]*)".*?<span class="module-label">([^<]*)</span>`)
+	for _, c := range rows {
+		body, _ := get(c.who, c.path, c.cookies)
+		if c.names != "" {
+			for _, name := range strings.Split(c.names, "|") {
+				if !strings.Contains(aroundThePage(body), name) {
+					t.Errorf("%s, %s at %s: %q isn't said out of sharing mode, so the row tells nothing", c.kind, c.who, c.path, name)
+				}
+			}
+		}
+		body, _ = get(c.who, c.path, c.cookies+"; zone-sharing=1")
+		around, got := aroundThePage(body), ""
+		for _, name := range names {
+			if strings.Contains(around, name) {
+				t.Errorf("%s, %s at %s, %q: %q is around the page while sharing", c.kind, c.who, c.path, c.cookies, name)
+			}
+		}
+		for _, m := range line.FindAllStringSubmatch(around, -1) {
+			if m[2] == strings.ToLower(c.kind) {
+				got += m[1] + " · " + m[3] + " · " + m[4]
+			}
+		}
+		if got != c.plain {
+			t.Errorf("%s, %s at %s, %q: the line is %q while sharing, want %q", c.kind, c.who, c.path, c.cookies, got, c.plain)
 		}
 	}
 }

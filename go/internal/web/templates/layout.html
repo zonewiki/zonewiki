@@ -141,7 +141,7 @@
     </div>
   </dialog>
   {{- /* The navigation, for a view that has any: none before a login. */}}
-  {{- if .Shell.ModuleLinks}}
+  {{- if .Shell.Sidebar}}
   {{template "sidebar" .}}
   {{- end}}
   <main{{if .Shell.Wide}} class="wide"{{end}}>
@@ -154,7 +154,7 @@
   <div class="top-bar" id="the.page">
   {{- /* 🌐 is in the sidebar; a page before a login has none, and the login
       page shows it in its form instead (badge_in_form). */}}
-  {{- if and .Shell.AllowRemote (not .Shell.ModuleLinks) (not .Shell.BadgeInForm)}}
+  {{- if and .Shell.AllowRemote (not .Shell.Sidebar) (not .Shell.BadgeInForm)}}
   {{template "remote_badge"}}
   {{- end}}
   <div class="top-badges">

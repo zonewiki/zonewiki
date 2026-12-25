@@ -384,9 +384,9 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"spacesLink":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip spaceLabels",
+		"nameSpaces":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip spaceLabels",
 		"spaceLabels": "Access.PlaceAt Access.SpaceLabelTo",
-		"privateLink": "Access.HomeURL Access.MarkLabel",
+		"namePrivate": "Access.HomeURL Access.MarkLabel",
 		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
 	} {
 		_, body, ok := strings.Cut(string(text), "func (sv *Server) "+name+"(")

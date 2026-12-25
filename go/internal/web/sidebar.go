@@ -21,14 +21,106 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// Zonewiki's modules: the wiki, the tasks, your Private home, and the
-// notes. Every view names the one it belongs to (<body data-module>:
-// "private" for a page in your private folder); the matching links are
-// aria-current, and js/actions.js makes "New" create that module's kind.
-// The phone's bar has two groups by kind, the pages (Wiki, Private)
-// and your tools (Tasks, Notes); the sidebar has an order of its own
-// (navSections). Private and Notes carry a lock, as only you see them. Who has no private folder (a visitor) has one group.
-var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
+// sidebar: a view's lines of Zonewiki's modules: the wiki, the made spaces,
+// your private spaces, the tasks and the notes, a field for each kind, nil
+// where its reader has none. The sidebar (sidebar.html) and the phone's bar
+// (modules.html action_bar) are both drawn from it, each in its own order.
+// Every view names the module it belongs to (<body data-module>, currentPlace);
+// the matching links are aria-current, and js/actions.js makes "New" create
+// that module's kind.
+type sidebar struct {
+	Wiki    *wikiLine // nil for who isn't in the main space too: the logo alone, still leading to /, which takes them to their personal space's home (Server.home)
+	Spaces  *spacesLine
+	Private *privateLine
+	Tasks   *tasksLine
+	Notes   *notesLine
+	Account bool // the user menu, everyone's but a public wiki's visitor's, whose line stands in no section
+	Apart   bool // they have private spaces: the bar sets their tools (Tasks, Notes) apart from the pages
+	Folded  foldedSections
+}
+
+// foldedSections: the sections of the sidebar of which this browser shows only
+// the line of the view (foldCookie).
+type foldedSections struct{ Private, Spaces, Tasks bool }
+
+// wikiLine: the main space's. Title: the space's (Wiki where its file sets
+// none), "" in sharing mode; the bar keeps the word Wiki.
+type wikiLine struct {
+	Current bool
+	Title   string
+}
+
+// Called: what the line is called, and its tooltip, for where it cuts a long
+// title.
+func (l wikiLine) Called() string { return tasklogic.FirstNonEmpty(l.Title, "Wiki") }
+
+// spacesLine: the made spaces'. With one space it leads to its home and is
+// called by its title (Name); with several it opens Menu, some of them with a
+// line of their own (Lines). The bar's tab goes to /spaces then.
+type spacesLine struct {
+	Current   bool
+	Elsewhere bool // the view is of a space the sidebar doesn't name (an archived one): the line called by another isn't current, the tab is
+	Href      string
+	Name      string
+	Tip       string // the tooltip: the one space and who sees it, or "Your spaces"
+	Menu      spaceMenu
+	Lines     []placeLine
+}
+
+// LineCurrent: the aria-current of the line in the sidebar (lineCurrent).
+func (l spacesLine) LineCurrent() string { return lineCurrent(l.Current && !l.Elsewhere, l.Lines) }
+
+// privateLine: the private spaces', to /private. With one besides the
+// personal space it opens Menu, and they have lines of their own (Lines) in a
+// section; More: not all of them, and a last line opens the menu.
+type privateLine struct {
+	Current bool
+	Menu    spaceMenu
+	Lines   []placeLine
+	More    bool
+}
+
+// LineCurrent: the aria-current of the line in the sidebar (lineCurrent).
+func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Lines) }
+
+// tasksLine: the tasks'. First: My tasks (All tasks for who has none, and in a
+// wiki without lists) with the counts, which are the line's too; Last: the
+// view it goes back to where that is another (lastTasksPlace), without a
+// number. Both stand under the line on every view but /tasks, which has the
+// lists there.
+type tasksLine struct {
+	Current bool
+	First   TaskPlace
+	Last    *TaskPlace
+}
+
+// Href: where the Tasks links go: back to the view last shown, else to First.
+func (l tasksLine) Href() string {
+	if l.Last != nil {
+		return l.Last.Href
+	}
+	return l.First.Href
+}
+
+// Places: the lines under Tasks.
+func (l tasksLine) Places() []TaskPlace {
+	if l.Last != nil {
+		return []TaskPlace{l.First, *l.Last}
+	}
+	return []TaskPlace{l.First}
+}
+
+// notesLine: the quick notes'. Own: only the user sees them, so it has a lock.
+type notesLine struct{ Current, Own bool }
+
+// spaceMenu: the menu a line of several spaces opens (js/chrome.js); none
+// without Items. Find, more than menuFindFrom of them: it has a field that
+// narrows them.
+type spaceMenu struct {
+	Label string
+	Items []access.Choice
+	Find  bool
+}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
 // overdue · 1 due today", in the page and in what refreshes it (apiDueCount).
@@ -60,80 +152,50 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 	return *rq.Counts
 }
 
-// tasksLinkHref: where the Tasks links go: back to the view of the list
-// switcher /tasks showed last in this browser (tasksPlaceCookie), while
-// the user still sees it there and the page may link to it (linksPlace);
-// else My tasks (/tasks?list=mine), or All tasks (/tasks) to who has none
-// (a viewer: HasMine). With no list in the wiki /tasks, which is the same
-// tasks.
-func (sv *Server) tasksLinkHref(rq *shared.Req) string {
-	_, href := sv.tasksLinkPlace(rq)
-	return href
-}
-
-// tasksLinkPlace: the key of the view the Tasks links go to (tasksLinkHref),
-// and where it is.
-func (sv *Server) tasksLinkPlace(rq *shared.Req) (place, href string) {
-	if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 {
-		return "all", "/tasks"
-	}
-	place = rq.TasksPlace // on /tasks the view it shows, else the cookie's
-	if place == "" && rq.Asked != nil {
-		if value, ok := rq.Asked.Cookie(tasksPlaceCookie); ok {
-			place, _ = url.QueryUnescape(value)
-		}
-	}
-	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" && sv.linksPlace(rq, place) {
-		return place, href
-	}
-	if !sv.wk.Tasks.HasMine(rq.Who()) {
-		return "all", "/tasks"
-	}
-	return "mine", tasklogic.MineHref
-}
-
-// linksPlace: the page around may link to the view place. In sharing mode,
-// which names no space there, a list only if it is known to be the main
-// space's: its address has its space's name.
-func (sv *Server) linksPlace(rq *shared.Req, place string) bool {
-	ref, isList := strings.CutPrefix(place, "list:")
-	if !rq.Sharing || !isList {
-		return true
-	}
-	l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq))
-	return ok && l.Owner.Shared()
-}
-
-// tasksLines: the lines of the sidebar's section Tasks where the lists
-// themselves don't stand (every view but /tasks): My tasks (All tasks for who
-// has none, and in a wiki without lists) with the Tasks link's counts, which
-// are its, and the view the link goes back to (tasksLinkPlace) where that is
-// another, without a number: in sharing mode no space's list but the main's.
-func (sv *Server) tasksLines(rq *shared.Req, counts wiki.TaskCounts) []TaskPlace {
-	all := TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
-	mine := TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
-	place, _ := sv.tasksLinkPlace(rq)
-	first := all
+// newTasksLine: the Tasks line, naming no space.
+func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
+	first := allTasksPlace()
 	if len(sv.wk.Tasks.TaskListsFor(rq)) > 0 && sv.wk.Tasks.HasMine(rq.Who()) {
-		first = mine
+		first = TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
 	}
-	first.Counts = counts
-	out := []TaskPlace{first}
-	switch ref, isList := strings.CutPrefix(place, "list:"); {
-	case place == first.Key:
-	case isList:
-		if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
-			out = append(out, sv.listPlace(rq.Who(), l))
+	first.Counts = sv.taskCountsOnce(rq)
+	first.Counts.New = 0 // the news is Updates', on the bell
+	first.Current = rq.TasksPlace == first.Key
+	return &tasksLine{Current: current, First: first}
+}
+
+// allTasksPlace: All tasks as a line under Tasks.
+func allTasksPlace() TaskPlace {
+	return TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
+}
+
+// lastTasksPlace: the view of the list switcher /tasks showed last in this
+// browser (tasksPlaceCookie), while the user still sees it there; nil without
+// one, in a wiki without lists, and where it is first, the line's own. named:
+// it says a space's name, its address too: every list's but the main space's.
+func (sv *Server) lastTasksPlace(rq *shared.Req, first string) (last *TaskPlace, named bool) {
+	lists := sv.wk.Tasks.TaskListsFor(rq)
+	key := rq.TasksPlace // on /tasks the view it shows, else the cookie's
+	if key == "" && rq.Asked != nil {
+		if value, ok := rq.Asked.Cookie(tasksPlaceCookie); ok {
+			key, _ = url.QueryUnescape(value)
 		}
-	case place == tasksyntax.InboxRef:
-		out = append(out, sv.inboxPlace(rq.Who()))
-	default:
-		out = append(out, all)
 	}
-	for i := range out {
-		out[i].Current = rq.TasksPlace == out[i].Key
+	if len(lists) == 0 || key == first || sv.wk.Tasks.PlaceHrefFor(rq, key) == "" {
+		return nil, false
 	}
-	return out
+	at := allTasksPlace()
+	if ref, isList := strings.CutPrefix(key, "list:"); isList {
+		l, ok := tasksyntax.ResolveList(ref, lists)
+		if !ok {
+			return nil, false
+		}
+		at, named = sv.listPlace(rq.Who(), l), !l.Owner.Shared()
+	} else if key == tasksyntax.InboxRef {
+		at = sv.inboxPlace(rq.Who())
+	}
+	at.Current = rq.TasksPlace == at.Key
+	return &at, named
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
@@ -234,47 +296,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 	}
 }
 
-// moduleLink: a module's line in the sidebar and tab in the phone's
-// bar. Counts: the Tasks link's (nil for the others); Own: only the user sees what is
-// behind it (Private, Notes); Menu: not a link but the entry
-// that stands for the menu (the user menu).
-type moduleLink struct {
-	Key, Label, Href string
-	Current          bool
-	Counts           *wiki.TaskCounts
-	Group            int
-	Own              bool
-	Menu             bool
-	Tip              string // the Spaces link's tooltip: the one space and who sees it, or "Your spaces"
-	// Name: the title of the one space the user is in, which the Spaces
-	// line is called by. Items: what the line opens as a menu
-	// (js/chrome.js), MenuLabel the menu's name: the several made spaces
-	// the user is in (spacesLink), their private spaces (privateLink);
-	// Find, more than menuFindFrom of them: the menu has a field that
-	// narrows them. The tab bar's Spaces goes to /spaces, its Private opens
-	// the menu as the line does.
-	// The Wiki line's Name is the main space's title; LogoOnly: the user
-	// isn't in the main space, and there is no Wiki line and no tab, the logo
-	// alone (wikiLink).
-	Name      string
-	LogoOnly  bool
-	Items     []access.Choice
-	MenuLabel string
-	Find      bool
-	// Lines: those of Items the sidebar shows beside this link where its
-	// names stand, at most linesMost, in the order of their names. More:
-	// there are others, and a last line opens the menu (Private; the Spaces
-	// line does it itself).
-	Lines []placeLine
-	More  bool
-	// Tasks: the Tasks link's lines in the sidebar (tasksLines).
-	Tasks []TaskPlace
-	// NotHere: the view is of a space the sidebar doesn't name (an archived
-	// one), so the line called by another isn't current; the tab is.
-	NotHere bool
-}
-
-// placeLine: a space's own line in the sidebar, one of its link's Items;
+// placeLine: a space's own line in the sidebar, one of its Menu's Items;
 // Current: the view is of that space.
 type placeLine struct {
 	access.Choice
@@ -295,92 +317,17 @@ func shownOf(names, recent []string, current string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !slices.Contains(first, name) })
 }
 
-// LineCurrent: the aria-current of its line in the sidebar: "page", "true"
-// where one of its Lines is the view's (the strip, which hides those, shades
-// this one), "" where it isn't the view's.
-func (l moduleLink) LineCurrent() string {
+// lineCurrent: the aria-current of a line in the sidebar over lines of single
+// spaces: "page", "true" where one of those is the view's (the strip, which
+// hides them, shades this one), "" where it isn't the view's.
+func lineCurrent(current bool, lines []placeLine) string {
 	switch {
-	case !l.Current || l.NotHere:
+	case !current:
 		return ""
-	case slices.ContainsFunc(l.Lines, func(line placeLine) bool { return line.Current }):
+	case slices.ContainsFunc(lines, func(line placeLine) bool { return line.Current }):
 		return "true"
 	}
 	return "page"
-}
-
-// LineLabel: what its line in the sidebar is called.
-func (l moduleLink) LineLabel() string {
-	switch {
-	case l.Name != "":
-		return l.Name
-	case l.Key == "spaces":
-		return "All your spaces"
-	}
-	return l.Label
-}
-
-// TaskLines: the Tasks link's lines (tasksLines), for the sidebar.
-func (sh *pageShell) TaskLines() []TaskPlace {
-	for _, l := range sh.ModuleLinks {
-		if l.Key == "tasks" {
-			return l.Tasks
-		}
-	}
-	return nil
-}
-
-// navSection: a section of the sidebar (Key, its name in foldCookie), its
-// heading and the lines under it. Folded: this browser shows of them only the
-// one of the view.
-type navSection struct {
-	Key, Title string
-	Links      []moduleLink
-	Folded     bool
-}
-
-// navSections: links (moduleLinks) as the sidebar has them: first the lines
-// before its sections, Notes and with one private space Private; then the
-// sections: Private spaces with several, Spaces (the main space's line and the
-// made spaces'), and Tasks. visitor: a public wiki's, who has the wiki's line
-// alone and no section to fold.
-func navSections(links []moduleLink, folded []string, visitor bool) (first []moduleLink, sections []navSection) {
-	private, spaces, tasks := navSection{Key: "private", Title: "Private spaces"}, navSection{Key: "spaces", Title: "Spaces"}, navSection{Key: "tasks", Title: "Tasks"}
-	for _, l := range links {
-		switch {
-		case l.Menu || l.LogoOnly:
-		case l.Key == "notes" || visitor:
-			first = append([]moduleLink{l}, first...)
-		case l.Key == "private" && len(l.Lines) == 0:
-			first = append(first, l)
-		case l.Key == "private":
-			private.Links = append(private.Links, l)
-		case l.Key == "tasks":
-			tasks.Links = append(tasks.Links, l)
-		default:
-			spaces.Links = append(spaces.Links, l)
-		}
-	}
-	for _, s := range []navSection{private, spaces, tasks} {
-		if len(s.Links) > 0 {
-			s.Folded = slices.Contains(folded, s.Key)
-			sections = append(sections, s)
-		}
-	}
-	return first, sections
-}
-
-// LineTitle: the tooltip of its line in the sidebar, which names it where
-// the strip shows the icon alone.
-func (l moduleLink) LineTitle() string {
-	switch {
-	case l.Tip != "":
-		return l.Tip
-	case l.Counts != nil:
-		return l.Counts.Title
-	case l.Own:
-		return l.Label + ": only you see it"
-	}
-	return l.Label
 }
 
 // menuFindFrom: the most spaces the sidebar's menu lists without a field
@@ -408,80 +355,134 @@ func labelled(names []string, labels map[string]string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return labels[name] == "" })
 }
 
-// spacesLink: the Spaces link of the sidebar, for the made spaces the
-// user is in (MenuSpaces). One space: its home, under its title. Several: a
-// menu of them, and lines for some (shownOf), at's among them. In sharing
-// mode, which names no space around the page, neither: All your spaces,
-// leading to their list, as several do without the menu. at: the place of
-// the view, one the user sees (currentPlace), or none. One of spaces the
-// user was taken off since is left out (spaceLabels).
-func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string, at wiki.Place) {
+// sidebarOf: the sidebar of who asks, current the view's module and at its
+// place (currentPlace). Each line is made naming no space, as sharing mode
+// shows it around the page; the names are put in last (nameLines), in the one
+// place that asks for the mode, so a line that forgets it names none.
+func (sv *Server) sidebarOf(rq *shared.Req, current string, at wiki.Place) *sidebar {
+	who := rq.Who()
+	sb := &sidebar{Account: who.Name != store.Visitor, Folded: navFolded(rq)}
+	names := sidebarNames{at: at, main: sv.wk.Access.SpaceTitleTo(place.Everyone(), who)}
+	if names.main != "" { // else they don't see the main space
+		sb.Wiki = &wikiLine{Current: current == "wiki"}
+	}
+	if sb.Account { // a visitor has the wiki's pages alone
+		names.made = sv.wk.Access.MenuSpaces(who) // the made spaces the user is in, but the archived ones
+		names.private = sv.wk.Access.PrivatePlaces(who)
+		names.last = sv.addOwnLines(rq, sb, current, names)
+	}
+	if !rq.Sharing {
+		sv.nameLines(rq, sb, names)
+	}
+	return sb
+}
+
+// sidebarNames: what the lines may name, but in sharing mode: the main space's
+// title, the made spaces by name, the private ones, the personal one first,
+// and the view the Tasks line goes back to. at: the place of the view, one the
+// user sees (currentPlace), or none.
+type sidebarNames struct {
+	main    string
+	made    []string
+	private []wiki.Place
+	last    *TaskPlace
+	at      wiki.Place
+}
+
+// addOwnLines: the lines beside the wiki's of who isn't a visitor, in sb,
+// naming no space. last: the view the Tasks line goes back to, there already
+// where it names none.
+func (sv *Server) addOwnLines(rq *shared.Req, sb *sidebar, current string, names sidebarNames) (last *TaskPlace) {
+	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
+	sb.Apart = len(names.private) > 0
+	if len(names.made) > 0 {
+		sb.Spaces = &spacesLine{Current: current == "spaces", Href: "/spaces", Tip: "Your spaces"}
+	}
+	if !viewer { // who makes nothing: no private pages, no notes
+		if sb.Apart {
+			sb.Private = &privateLine{Current: current == "private"}
+		}
+		sb.Notes = &notesLine{Current: current == "notes", Own: sb.Apart}
+	}
+	sb.Tasks = sv.newTasksLine(rq, current == "tasks")
+	last, named := sv.lastTasksPlace(rq, sb.Tasks.First.Key)
+	if !named {
+		sb.Tasks.Last = last
+	}
+	return last
+}
+
+// nameLines: names in the lines of sb, for who isn't in sharing mode
+// (sidebarOf).
+func (sv *Server) nameLines(rq *shared.Req, sb *sidebar, names sidebarNames) {
+	if sb.Wiki != nil {
+		sb.Wiki.Title = names.main
+	}
+	if sb.Spaces != nil {
+		sv.nameSpaces(rq, sb.Spaces, names.made, names.at)
+	}
+	if sb.Private != nil {
+		sv.namePrivate(rq, sb.Private, names.private, names.at)
+	}
+	if sb.Tasks != nil {
+		sb.Tasks.Last = names.last
+	}
+}
+
+// nameSpaces: the Spaces line names the made spaces the user is in
+// (MenuSpaces). One space: its home, under its title. Several: a menu of them,
+// and lines for some (shownOf), at's among them. One of spaces the user was
+// taken off since is left out (spaceLabels), and with none left the line names
+// none.
+func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, spaces []string, at wiki.Place) {
 	labels := sv.spaceLabels(rq.Who(), spaces)
 	spaces = labelled(spaces, labels)
 	here := access.SpaceKey(at)
-	switch {
-	case rq.Sharing || len(spaces) == 0:
-		link.Tip = "Your spaces"
-	case len(spaces) == 1:
-		link.Href = access.GroupHomeURL(spaces[0])
+	switch len(spaces) {
+	case 0:
+		return
+	case 1:
+		line.Href, line.Tip = access.GroupHomeURL(spaces[0]), ""
 		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(spaces[0])); ok {
-			link.Tip = sv.wk.Access.SpaceTip(p, rq.Who())
+			line.Tip = sv.wk.Access.SpaceTip(p, rq.Who())
 			crumb, _ := sv.wk.Access.PlaceCrumb(p, rq.Who())
-			link.Name = crumb.Label // the name too where titles meet, as on the lines below
+			line.Name = crumb.Label // the name too where titles meet, as on the lines below
 		}
-		link.NotHere = here != "" && here != spaces[0]
-	default:
-		var recent []string
-		if rq.Asked != nil {
-			if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
-				recent = recentSpaces(value)
-			}
-		}
-		choice := func(name string) access.Choice {
-			return access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]}
-		}
-		for _, name := range byRecent(spaces, recent) { // the ones opened last first
-			link.Items = append(link.Items, choice(name))
-		}
-		for _, name := range shownOf(spaces, recent, here) {
-			line := choice(name)
-			if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
-				if crumb, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok {
-					line.Label = crumb.Label // the name too only where titles meet
-				}
-			}
-			link.Lines = append(link.Lines, placeLine{line, name == here})
-		}
-		link.Tip, link.MenuLabel, link.Find = "Your spaces", "Your spaces", len(spaces) > menuFindFrom
-	}
-}
-
-// wikiLink: the Wiki link of the sidebar, the main space's. Who sees the
-// main space finds it called by the space's title (Wiki where its file sets
-// none), as the Spaces line is by its one space's; the tab bar keeps the
-// word Wiki. Who doesn't (its list narrowed, or off for all but its owners)
-// keeps the logo alone, still leading to /, which takes them to their
-// personal space's home (Server.home), with no line and no tab. In sharing
-// mode, which names no space around the page, the line says Wiki.
-func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
-	title := sv.wk.Access.SpaceTitleTo(place.Everyone(), rq.Who())
-	link.LogoOnly = title == "" // they don't see it
-	if link.LogoOnly || rq.Sharing {
+		line.Elsewhere = here != "" && here != spaces[0]
 		return
 	}
-	link.Name = title
-	link.Tip = link.Name // the whole title, where the line cuts a long one
+	var recent []string
+	if rq.Asked != nil {
+		if value, ok := rq.Asked.Cookie(recentSpacesCookie); ok {
+			recent = recentSpaces(value)
+		}
+	}
+	line.Menu = spaceMenu{Label: "Your spaces", Find: len(spaces) > menuFindFrom}
+	choice := func(name string) access.Choice {
+		return access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]}
+	}
+	for _, name := range byRecent(spaces, recent) { // the ones opened last first
+		line.Menu.Items = append(line.Menu.Items, choice(name))
+	}
+	for _, name := range shownOf(spaces, recent, here) {
+		one := choice(name)
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
+			if crumb, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok {
+				one.Label = crumb.Label // the name too only where titles meet
+			}
+		}
+		line.Lines = append(line.Lines, placeLine{one, name == here})
+	}
 }
 
-// privateLink: the Private link of the sidebar, for the private spaces
-// of the user, the personal one first (PrivatePlaces). With one besides
-// the personal space a menu of them, each leading to its home and called
-// by 🔒 (modules.html) and its label (MarkLabel), as the Spaces line's; without, or in
-// sharing mode, which names no space around the page, the link to
-// /private alone. The others have lines too, the first by title and at's,
-// the place of the view (shownOf).
-func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place, at wiki.Place) {
-	if rq.Sharing || len(places) < 2 {
+// namePrivate: the Private line names the user's private spaces, the personal
+// one first (PrivatePlaces). With one besides the personal space a menu of
+// them, each leading to its home and called by 🔒 (modules.html) and its label
+// (MarkLabel), as the Spaces line's; without, the link to /private alone. The
+// others have lines too, the first by title and at's, the place of the view
+// (shownOf).
+func (sv *Server) namePrivate(rq *shared.Req, line *privateLine, places []wiki.Place, at wiki.Place) {
+	if len(places) < 2 {
 		return
 	}
 	var names []string
@@ -492,70 +493,16 @@ func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Pl
 	if slices.Contains(places, at) {
 		here = at.Space
 	}
+	line.Menu = spaceMenu{Label: "Your private spaces", Find: len(places) > menuFindFrom}
 	shown := shownOf(names, nil, here)
 	for _, p := range places {
 		choice := access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())}
-		link.Items = append(link.Items, choice)
+		line.Menu.Items = append(line.Menu.Items, choice)
 		if slices.Contains(shown, p.Space) {
-			link.Lines = append(link.Lines, placeLine{choice, p == at})
+			line.Lines = append(line.Lines, placeLine{choice, p == at})
 		}
 	}
-	link.More = len(names) > linesMost
-	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
-}
-
-// moduleLinks: the module links (where each goes, whether it is the current
-// view's, the Tasks's counts, the group it is shown in, whether only you see
-// it). Private follows Wiki, Tasks and Notes are a group of their
-// own. The list ends with the menu ("menu": the desktop's button at the top
-// right; who is signed in and Sign out too), for everyone but a public
-// wiki's visitor. current is the view's module and at its place (currentPlace).
-func (sv *Server) moduleLinks(rq *shared.Req, current string, at wiki.Place) []moduleLink {
-	private := sv.wk.Access.PrivatePlaces(rq.Who())
-	users := len(private) > 0 // a user with Private: the pages and their tools apart
-	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
-	var out []moduleLink
-	spaces := sv.wk.Access.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
-	for _, m := range modules {
-		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
-			continue // a viewer makes nothing: no private pages, no notes
-		}
-		if m[0] == "spaces" && len(spaces) == 0 {
-			continue
-		}
-		if rq.Who().Name == store.Visitor && m[0] != "wiki" {
-			continue // a visitor has the wiki's pages alone
-		}
-		group := 0
-		if users && (m[0] == "tasks" || m[0] == "notes") {
-			group = 1
-		}
-		href := m[2]
-		if m[0] == "tasks" {
-			href = sv.tasksLinkHref(rq)
-		}
-		own := users && (m[0] == "private" || m[0] == "notes")
-		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
-		if m[0] == "wiki" {
-			sv.wikiLink(rq, &link)
-		}
-		if m[0] == "spaces" {
-			sv.spacesLink(rq, &link, spaces, at)
-		}
-		if m[0] == "private" {
-			sv.privateLink(rq, &link, private, at)
-		}
-		if m[0] == "tasks" {
-			counts := sv.taskCountsOnce(rq)
-			counts.New = 0 // the news is Updates', on the bell
-			link.Counts, link.Tasks = &counts, sv.tasksLines(rq, counts)
-		}
-		out = append(out, link)
-	}
-	if rq.Who().Name != store.Visitor {
-		out = append(out, moduleLink{Key: "menu", Label: "Account", Menu: true})
-	}
-	return out
+	line.More = len(names) > linesMost
 }
 
 var moduleViewRE = regexp.MustCompile(`^/(page|history|folder)/(.+)$`)
@@ -637,16 +584,17 @@ func navCollapsed(rq *shared.Req) bool {
 }
 
 // foldCookie: the keys of the sidebar's sections this browser has folded
-// (navSection), joined by dots, cleared when none is (js/sidebar.js), named as
+// (foldedSections), joined by dots, cleared when none is (js/sidebar.js), named as
 // sharingCookie is (pageShell.FoldCookie). Only whether a section's key is
 // among them is read; it names no space, so signing out leaves it.
 const foldCookie = "zone-nav-folded"
 
-// navFolded: what the request's foldCookie holds.
-func navFolded(rq *shared.Req) []string {
+// navFolded: the sections the request's foldCookie holds.
+func navFolded(rq *shared.Req) foldedSections {
 	if rq.Asked == nil {
-		return nil
+		return foldedSections{}
 	}
 	v, _ := rq.Asked.Cookie(foldCookie)
-	return strings.Split(v, ".")
+	keys := strings.Split(v, ".")
+	return foldedSections{Private: slices.Contains(keys, "private"), Spaces: slices.Contains(keys, "spaces"), Tasks: slices.Contains(keys, "tasks")}
 }

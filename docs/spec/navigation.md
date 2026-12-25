@@ -185,7 +185,7 @@ It keeps each name's latest delete and the renames since (git finds the renames 
 ## Modules
 
 Zonewiki's modules are lines of the sidebar, on a phone tabs of the bar at the bottom.
-They are (`modules` in `go/internal/web/sidebar.go`; each of the two has its own order, The order):
+They are (a field each of `sidebar` in `go/internal/web/sidebar.go`, from which the sidebar and the phone's bar are both drawn, each in its own order: The order):
 
 | Module | Home | Who has it |
 |--------|------|------------|
@@ -195,11 +195,11 @@ They are (`modules` in `go/internal/web/sidebar.go`; each of the two has its own
 | **Tasks** | My tasks (`/tasks?list=mine`), else `/tasks` (a viewer's, a wiki without lists); once you switched lists, the one you were on | signed in, not a visitor |
 | **Notes** | quick notes, `/notes` | signed in, not a viewer |
 
-A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`moduleLinks`).
+A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`sidebarOf`).
 
 ### The order
 
-The sidebar has, from the top (`navSections` in `go/internal/web/sidebar.go`):
+The sidebar has, from the top (`sidebar` in `templates/partials/sidebar.html`):
 
 1. **Notes**, and under it **Private** while your personal space is your only private one;
 2. the section **Private spaces**, once you have several: Private and the others' lines (The Private line);
@@ -207,8 +207,8 @@ The sidebar has, from the top (`navSections` in `go/internal/web/sidebar.go`):
 4. the section **Tasks**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Tasks section).
 
 A public wiki's visitor has the wiki's line alone, in no section.
-The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`group` in `moduleLinks`).
-Private and Notes each carry a lock (`.module-lock` in the line, tooltip "Private: only you see it", "Notes: only you see it"; `own` in `moduleLinks`): Private's icon is it, Notes has a small one beside its own.
+The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`module_tabs` in `templates/partials/modules.html`; `Apart`).
+Private and Notes each carry a lock (`.module-lock` in the line, tooltip "Private: only you see it", "Notes: only you see it"; `notesLine`): Private's icon is it, Notes has a small one beside its own.
 Tasks is in neither a shared nor a private group: it shows the shared tasks and your own private ones, and its home may be in your folder.
 
 ### The Spaces line
@@ -220,19 +220,19 @@ the space on screen always, then the ones this browser opened last, the rest by 
 The strip has one icon for them, Spaces, which opens the menu.
 The menu lists exactly the spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a line is always one of the menu's.
 An archived space is named by the breadcrumb of its pages alone, on those too.
-**The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `moduleLinks`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
+**The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `nameSpaces`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
 How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberSpace` in `go/internal/web/sidebar.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders, and chooses for a line, spaces `MenuSpaces` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu or the lines and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**In sharing mode no line names a space**: one says **All your spaces**, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
+**In sharing mode no line names a space**: one says **All your spaces**, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `sidebarOf` makes every line without a name and asks for the mode once, before the names are put in), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
 **With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
 ### The Private line
 
-**Private goes to `/private`, and once you have private spaces besides the personal one, it heads the section Private spaces, where up to five have a line each under it** (`privateLink` beside `spacesLink` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): the first by title, and always the one on screen.
+**Private goes to `/private`, and once you have private spaces besides the personal one, it heads the section Private spaces, where up to five have a line each under it** (`namePrivate` beside `nameSpaces` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): the first by title, and always the one on screen.
 With more than five a last line, **All private spaces**, opens the menu of all (`/spaces`, which lists them too, without JavaScript).
 On the strip, which has no such lines, Private itself opens it: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
 The phone's Private tab opens the same menu; without JavaScript both go to `/private`.
@@ -241,7 +241,7 @@ The phone's Private tab opens the same menu; without JavaScript both go to `/pri
 ### The Tasks link
 
 The Tasks link goes to **My tasks** (`/tasks?list=mine`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
-In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (once they switched lists, it comes back to the one they were on, as below) (`tasksLinkHref`, `moduleLinks`).
+In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (once they switched lists, it comes back to the one they were on, as below) (`tasksLine`).
 A link or bookmark to `/tasks?mine=1`, the address of before, is redirected to `/tasks?list=mine`.
 Its counts are of My tasks (Counts, below).
 
@@ -249,7 +249,7 @@ Its counts are of My tasks (Counts, below).
 Open a list from the list switcher, go to the wiki, click Tasks (the strip's icon, the phone's tab; where the sidebar shows its names, the list's line under My tasks): you are on that list again.
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
 It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
-In sharing mode it goes there too instead of to a made space's list or a private one, whose address names it (`linksPlace`); a list of the main space it still goes back to, and out of sharing mode to the one you were on.
+In sharing mode it goes there too instead of to a made space's list or a private one, whose address names it (`lastTasksPlace`); a list of the main space it still goes back to, and out of sharing mode to the one you were on.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/sidebar.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
@@ -262,7 +262,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 ### The Tasks section
 
-**On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLines` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
+**On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLine` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
 In sharing mode a made space's list or a private one has no line there, only the main space's, as the Tasks link doesn't go back to it either.
 On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`).
@@ -284,7 +284,7 @@ On a phone the button is at the right end of the breadcrumb's row and opens the 
 
 Past the first-run page everyone has a name, so the menu always has its user button; the pages a wiki not named yet shows (setup, the old wiki password's login) have no menu.
 A public wiki's visitor has no menu, only **Sign in**.
-The menu is one template (`module_menu` in `templates/partials/modules.html`) and one entry of `moduleLinks` for everyone but a visitor.
+The menu is one template (`module_menu` in `templates/partials/modules.html`) and there for everyone but a visitor (`Account` in `sidebar`).
 
 ### Reporting a problem
 
@@ -389,7 +389,7 @@ The server decides who may do what anyway; the flag only hides doors.
 
 `currentPlace()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page or folder in one of your private spaces, the private home included → private; one in a made space, and the settings tab Spaces → spaces; every other settings tab (`shell.settings`, so a new one too), the admin pages, `/search`, `/updates`, `/login` and `/oauth/authorize` → none; everything else, a place you don't see too → wiki.
 `layout.html` puts it on `<body data-module>` (not in the editor).
-The server marks the matching `.module-link`s `aria-current="page"` (`moduleLinks`), so the highlight is there at first paint.
+The server marks the matching `.module-link`s `aria-current="page"` (`sidebarOf`), so the highlight is there at first paint.
 Among the lines of spaces it is the line of the space on screen (`currentPlace`), and **All your spaces** or **Private** above or below it is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
 **All your spaces** is current itself on `/spaces` and on a page of an archived space; the line called by your one space is current on its pages and on `/spaces`, and no line is on a page of an archived one.
 The phone's tab, which only says Spaces, is current for all of these.
@@ -402,7 +402,7 @@ The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.mo
 From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); then the modules (The order), a line each (`nav_item`), the current one shaded, in sections.
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
-Its modules and places are what `moduleLinks` gives and nothing else: once per view, in `page`.
+Its modules and places are what `sidebarOf` gives and nothing else: once per view, in `page`.
 On `/tasks`, and nowhere else, all the task lists stand under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
 
 | Window | Navigation |
@@ -784,7 +784,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-No space is named around the page either (`shellSpaces`, `shareOffer` in `go/internal/web/views.go`, `spacesLink` in `sidebar.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+No space is named around the page either (`shellSpaces`, `shareOffer` in `go/internal/web/views.go`, `sidebarOf` in `sidebar.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the row above its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 A task list set to Hide when sharing isn't named there either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).

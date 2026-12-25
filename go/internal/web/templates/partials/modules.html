@@ -1,4 +1,4 @@
-{{- /* Links to Zonewiki's modules (sidebar.go moduleLinks): the sidebar's lines
+{{- /* Links to Zonewiki's modules (sidebar.go sidebar): the sidebar's lines
     (sidebar.html) and the action bar's tabs (phones). The current
     module's link is aria-current from the first paint; the Tasks's carries
     the due and Focus counts, and how many tasks someone gave the user that
@@ -7,19 +7,29 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The menus of Spaces and Private (sidebar.go spacesLink, privateLink):
+{{- /* The menus of Spaces and Private (sidebar.go spaceMenu), of the sidebar:
     one menu, opened by its line and, for Private, by the tab bar's tab
     (js/chrome.js); Spaces ends with the list of them all. Beside the
     sidebar's nav, not in it (a fixed box in a size container is placed by
     it), and right after it: Tab from an open menu goes on to the page. */}}
 {{define "module_menus" -}}
-{{- range .}}{{if .Items}}
-<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.Key}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.Key}}" role="menu" aria-label="{{.MenuLabel}}" hidden>
-{{- if .Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
-{{- $private := eq .Key "private"}}{{range .Items}}<a href="{{.Value}}" role="menuitem">{{if $private}}{{template "sign_private"}}{{else}}{{template "sign_people"}}{{end}} {{.Label}}</a>{{end -}}
-{{- if eq .Key "spaces"}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end}}
+{{- with .Spaces}}{{if .Menu.Items}}
+{{template "space_menu_head" (dict "of" "spaces" "menu" .Menu)}}
+{{- range .Menu.Items}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{end -}}
+<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>
+</div>
+{{- end}}{{end}}
+{{- with .Private}}{{if .Menu.Items}}
+{{template "space_menu_head" (dict "of" "private" "menu" .Menu)}}
+{{- range .Menu.Items}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{end}}
 </div>
 {{- end}}{{end -}}
+{{- end}}
+
+{{- /* The start of such a menu, its box left open for the items. */}}
+{{define "space_menu_head" -}}
+<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="{{.menu.Label}}" hidden>
+{{- if .menu.Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
 {{- end}}
 
 {{- /* The user menu, in every wiki. In groups, as a task's ⋯
@@ -55,40 +65,68 @@
 </div>
 {{- end}}
 
-{{- /* A module's line, link: one of moduleLinks. app, the wiki's name, for one of
-    the sidebar's (.module-label, called by the space's title, its tooltip
-    naming it for the strip of icons); without, a tab of the phone's bar. The
-    lock says only you see it: Private's icon is it, Notes has one beside its own. */}}
-{{define "nav_item" -}}
-{{- $l := .link -}}
-{{- if .app -}}
-<a href="{{$l.Href}}" class="module-link" data-module="{{$l.Key}}" title="{{$l.LineTitle}}"{{with $l.LineCurrent}} aria-current="{{.}}"{{end}}{{if eq $l.Key "wiki"}} aria-label="{{or $l.Name $l.Label}} ({{.app}} home)"{{end}}>
-{{- if eq $l.Key "private"}}<span class="module-lock">{{template "icon_module" $l.Key}}</span>
-{{- else if and (eq $l.Key "spaces") $l.Name}}{{template "sign_people" "Shared"}}
-{{- else}}{{template "icon_module" $l.Key}}{{end -}}
-<span class="module-label">{{$l.LineLabel}}</span>
-{{- if and $l.Own (ne $l.Key "private")}}<span class="module-lock">{{template "sign_private" "Private"}}</span>{{end}}
-{{- with $l.Counts}}{{template "module_counts" .}}{{end}}</a>
-{{- else -}}
-<a href="{{$l.Href}}" class="action-module module-link" data-module="{{$l.Key}}"{{with $l.Counts}} title="{{.Title}}"{{end}}{{with $l.Tip}} title="{{.}}"{{end}}{{if $l.Current}} aria-current="page"{{end}}>{{template "icon_module" $l.Key}}{{if and (eq $l.Key "notes") $l.Own}}<span class="action-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}<span class="action-label">{{$l.Label}}</span>{{with $l.Counts}}{{template "module_counts" .}}{{end}}</a>
-{{- end -}}
+{{- /* The sidebar's lines, one template for each kind (sidebar.go): called by
+    the space's title, the tooltip naming it for the strip of icons
+    (.module-label). The lock says only you see it: Private's icon is it,
+    Notes has one beside its own. */}}
+{{define "wiki_line" -}}
+<a href="/" class="module-link" data-module="wiki" title="{{.line.Called}}"{{if .line.Current}} aria-current="page"{{end}} aria-label="{{.line.Called}} ({{.app}} home)">{{template "icon_module" "wiki"}}<span class="module-label">{{.line.Called}}</span></a>
+{{- end}}
+{{define "spaces_line" -}}
+<a href="{{.Href}}" class="module-link" data-module="spaces" title="{{or .Tip "Spaces"}}"{{with .LineCurrent}} aria-current="{{.}}"{{end}}>
+{{- if .Name}}{{template "sign_people" "Shared"}}{{else}}{{template "icon_module" "spaces"}}{{end -}}
+<span class="module-label">{{or .Name "All your spaces"}}</span></a>
+{{- end}}
+{{define "private_line" -}}
+<a href="/private" class="module-link" data-module="private" title="Private: only you see it"{{with .LineCurrent}} aria-current="{{.}}"{{end}}><span class="module-lock">{{template "icon_module" "private"}}</span><span class="module-label">Private</span></a>
+{{- end}}
+{{define "tasks_line" -}}
+<a href="{{.Href}}" class="module-link" data-module="tasks" title="{{.First.Counts.Title}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "tasks"}}<span class="module-label">Tasks</span>{{template "module_counts" .First.Counts}}</a>
+{{- end}}
+{{define "notes_line" -}}
+<a href="/notes" class="module-link" data-module="notes" title="Notes{{if .Own}}: only you see it{{end}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "notes"}}<span class="module-label">Notes</span>
+{{- if .Own}}<span class="module-lock">{{template "sign_private" "Private"}}</span>{{end}}</a>
 {{- end}}
 
-{{- /* The lines of single spaces (moduleLink.Lines) of the link given, Spaces
-    or Private: plain links, without the data-module by which the scripts
+{{- /* The lines of single spaces (placeLine), lines, of the made ones or the
+    private ones (of): plain links, without the data-module by which the scripts
     find the link itself (js/chrome.js, js/shortcuts.js). Only where the
     sidebar shows its names (style.css). The last, where there are more, opens
-    Private's menu. */}}
+    Private's menu, called all. */}}
 {{define "nav_spaces" -}}
-{{- $private := eq .Key "private" -}}
-<div class="nav-spaces" data-of="{{.Key}}">
-{{- range .Lines}}
+{{- $private := eq .of "private" -}}
+<div class="nav-spaces" data-of="{{.of}}">
+{{- range .lines}}
 <a href="{{.Value}}" class="nav-space" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{if $private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people" "Shared"}}{{end}}<span class="module-label">{{.Label}}</span></a>
 {{- end}}
-{{- if .More}}
-<a href="/spaces" class="nav-space nav-spaces-all" title="{{.MenuLabel}}">{{template "icon_module" "private"}}<span class="module-label">All private spaces</span></a>
+{{- with .all}}
+<a href="/spaces" class="nav-space nav-spaces-all" title="{{.}}">{{template "icon_module" "private"}}<span class="module-label">All private spaces</span></a>
 {{- end}}
 </div>
+{{- end}}
+
+{{- /* The tabs of the phone's bar, one of each kind of line it has, each under
+    its module's own name. */}}
+{{define "module_tabs" -}}
+{{- with .Wiki}}
+{{- template "module_tab" (dict "module" "wiki" "href" "/" "label" "Wiki" "tip" .Title "current" .Current)}}
+{{- end}}
+{{- with .Spaces}}
+{{- template "module_tab" (dict "module" "spaces" "href" .Href "label" "Spaces" "tip" .Tip "current" .Current)}}
+{{- end}}
+{{- with .Private}}
+{{- template "module_tab" (dict "module" "private" "href" "/private" "label" "Private" "current" .Current)}}
+{{- end}}
+{{- if and .Apart .Tasks}}<span class="action-sep" aria-hidden="true"></span>{{end}}
+{{- with .Tasks}}
+{{- template "module_tab" (dict "module" "tasks" "href" .Href "label" "Tasks" "tip" .First.Counts.Title "current" .Current "counts" .First.Counts)}}
+{{- end}}
+{{- with .Notes}}
+{{- template "module_tab" (dict "module" "notes" "href" "/notes" "label" "Notes" "current" .Current "lock" .Own)}}
+{{- end}}
+{{- end}}
+{{define "module_tab" -}}
+<a href="{{.href}}" class="action-module module-link" data-module="{{.module}}"{{with .tip}} title="{{.}}"{{end}}{{if .current}} aria-current="page"{{end}}>{{template "icon_module" .module}}{{if .lock}}<span class="action-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}<span class="action-label">{{.label}}</span>{{with .counts}}{{template "module_counts" .}}{{end}}</a>
 {{- end}}
 
 {{- /* The phone's bottom tab bar in three groups, each set apart by a
@@ -96,20 +134,12 @@
     Hidden on desktop, which has the sidebar. */}}
 {{define "action_bar" -}}
 <nav class="action-buttons" aria-label="Modules">
-{{- $group := 0 -}}
-{{- range .ModuleLinks -}}
-{{- if or .Menu .LogoOnly -}}
-{{- /* the menu's button is the user button (sidebar); who isn't in the main space has no tab for it */ -}}
-{{- else -}}
-{{- if ne .Group $group}}<span class="action-sep" aria-hidden="true"></span>{{$group = .Group}}{{end -}}
-{{template "nav_item" (dict "link" .)}}
-{{- end -}}
-{{- end -}}
+{{- with .Sidebar}}{{template "module_tabs" .}}{{end -}}
 <span class="action-sep" aria-hidden="true"></span>
 <button type="button" class="action-new-note" aria-label="New note" title="New note (c n)">{{template "icon_new_note"}}<span class="action-label" aria-hidden="true">Note</span></button>
 <button type="button" class="action-task" aria-label="New task" title="New task (c t)">{{template "icon_new_task"}}<span class="action-label" aria-hidden="true">Task</span></button>
 <span class="action-sep" aria-hidden="true"></span>
 <button type="button" class="action-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="action-label">Search</span></button>
 </nav>
-{{- range .ModuleLinks}}{{if .Menu}}{{template "module_menu" (dict "link" . "user" $.User "sign_out" $.SignOut "settings" $.Settings "admin" $.Admin "watches" $.Watches "changes" $.Changes "report" $.Report)}}{{end}}{{end}}
+{{- with .Sidebar}}{{if .Account}}{{template "module_menu" (dict "user" $.User "sign_out" $.SignOut "settings" $.Settings "admin" $.Admin "watches" $.Watches "changes" $.Changes "report" $.Report)}}{{end}}{{end}}
 {{- end}}

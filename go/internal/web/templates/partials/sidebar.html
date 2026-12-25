@@ -2,7 +2,7 @@
     logo, with 🌐 beside it where remote access is on, the button that
     collapses and opens it (js/sidebar.js shows it), Search, Updates with
     how many things are new, Notes and, with one private space, Private; then
-    the sections (navSections in sidebar.go), each with a heading that folds it:
+    the sections, each with a heading that folds it:
     Private spaces with several, Spaces (the wiki, the made spaces), Tasks with
     My tasks and the view last shown (nav_tasks), on /tasks its lists
     (nav_lists, which tasks_page.html defines); at its foot the
@@ -17,6 +17,7 @@
     the menus Spaces and Private open. */ -}}
 {{define "sidebar" -}}
 {{- $shell := .Shell -}}
+{{- $sidebar := $shell.Sidebar -}}
 {{- $app := $shell.AppName -}}
 <a class="skip-link" href="#the.page">Skip to the page</a>
 <nav class="sidebar module-switch" aria-label="{{$app}}" id="the.sidebar">
@@ -26,46 +27,72 @@
 {{- if $shell.Updates}}
 <a class="top-updates" href="/updates" aria-label="Updates" title="Updates: what is new for you"{{if $shell.UpdatesOpen}} aria-current="page"{{end}}>{{template "icon_bell"}}<span class="sidebar-label" aria-hidden="true">Updates</span><span class="top-updates-count menu-count"{{if not $shell.UpdatesNew}} hidden{{end}}>{{with $shell.UpdatesNew}}{{.}}{{end}}</span></a>
 {{- end}}
-{{- range $shell.NavFirst}}
-{{template "nav_item" (dict "link" . "app" $app)}}
+{{- if $sidebar.Account}}
+{{- with $sidebar.Notes}}
+{{template "notes_line" .}}
 {{- end}}
-{{- range $shell.NavSections}}
-<div class="nav-section{{if .Folded}} folded{{end}}" data-section="{{.Key}}" role="group" aria-label="{{.Title}}">
-{{- /* The heading folds it (js/sidebar.js). Folded, Tasks' says what its lines count. */}}
-<button type="button" class="sidebar-heading" aria-expanded="{{not .Folded}}"{{if eq .Key "tasks"}} title="{{(index .Links 0).Counts.Title}}"{{end}}><span>{{.Title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>
-{{- if eq .Key "tasks"}}{{template "module_counts" (index .Links 0).Counts}}{{end}}</button>
-{{- range .Links}}
+{{- with $sidebar.Private}}
+{{- if .Lines}}
+<div class="nav-section{{if $sidebar.Folded.Private}} folded{{end}}" data-section="private" role="group" aria-label="Private spaces">
+{{template "nav_heading" (dict "title" "Private spaces" "folded" $sidebar.Folded.Private)}}
+{{template "private_line" .}}
+{{template "nav_spaces" (dict "of" "private" "lines" .Lines "all" (and .More .Menu.Label))}}
+</div>
+{{- else}}
+{{template "private_line" .}}
+{{- end}}
+{{- end}}
+{{- if or $sidebar.Wiki $sidebar.Spaces}}
+<div class="nav-section{{if $sidebar.Folded.Spaces}} folded{{end}}" data-section="spaces" role="group" aria-label="Spaces">
+{{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
+{{- with $sidebar.Wiki}}
+{{template "wiki_line" (dict "line" . "app" $app)}}
+{{- end}}
+{{- with $sidebar.Spaces}}
 {{- /* The made spaces' lines stand before the link to them all, the private ones' after Private. */}}
-{{- if and .Lines (eq .Key "spaces")}}
-{{template "nav_spaces" .}}
+{{- if .Lines}}
+{{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
-{{template "nav_item" (dict "link" . "app" $app)}}
-{{- if and .Lines (eq .Key "private")}}
-{{template "nav_spaces" .}}
-{{- end}}
-{{- if eq .Key "tasks"}}
-<div class="nav-lists">{{block "nav_lists" $}}{{template "nav_tasks" .}}{{end}}</div>
-{{- end}}
+{{template "spaces_line" .}}
 {{- end}}
 </div>
+{{- end}}
+{{- with $sidebar.Tasks}}
+<div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Tasks">
+{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .First.Counts)}}
+{{template "tasks_line" .}}
+<div class="nav-lists">{{block "nav_lists" $}}{{template "nav_tasks" .}}{{end}}</div>
+</div>
+{{- end}}
+{{- else}}
+{{- with $sidebar.Wiki}}
+{{template "wiki_line" (dict "line" . "app" $app)}}
+{{- end}}
 {{- end}}
 {{- with $shell.SignIn}}
 <a class="btn top-signin" href="{{.}}" title="Sign in">{{template "icon_sign_in"}}<span class="sidebar-label">Sign in</span></a>
 {{- end}}
 {{- /* Its line says the name by the title (style.css). */}}
-{{- range $shell.ModuleLinks}}{{if and .Menu $shell.User}}
+{{- if and $sidebar.Account $shell.User}}
 <button type="button" class="top-user module-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="{{$shell.User}}: account menu" title="{{$shell.User}}"><span aria-hidden="true">{{initial $shell.User}}</span></button>
-{{- end}}{{end}}
+{{- end}}
 </nav>
 <div class="sidebar-backdrop" hidden></div>
-{{- template "module_menus" $shell.ModuleLinks}}
+{{- template "module_menus" $sidebar}}
 {{- end}}
 
-{{- /* The lines under Tasks on every view but /tasks: Shell's Tasks link's (sidebar.go
-    tasksLines), as lists_rail draws its own. js/chrome.js keeps the first's counts. */}}
+{{- /* A section's heading, which folds it (js/sidebar.js). Folded, Tasks' says
+    what its lines count. */}}
+{{define "nav_heading" -}}
+<button type="button" class="sidebar-heading" aria-expanded="{{not .folded}}"{{with .counts}} title="{{.Title}}"{{end}}><span>{{.title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>
+{{- with .counts}}{{template "module_counts" .}}{{end}}</button>
+{{- end}}
+
+{{- /* The lines under Tasks on every view but /tasks (sidebar.go tasksLine),
+    as lists_rail draws its own. js/chrome.js keeps the first's counts. */}}
 {{define "nav_tasks" -}}
 <div class="lists-rail">
-{{- range .Shell.TaskLines}}<a href="{{.Href}}" class="lists-rail-item{{if eq .Key "all"}} lists-rail-all{{end}}" data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
+{{- range .Shell.Sidebar.Tasks.Places}}<a href="{{.Href}}" class="lists-rail-item{{if eq .Key "all"}} lists-rail-all{{end}}" data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
 {{- if .Counts.Title}}{{template "module_counts" .Counts}}{{end}}</a>{{end -}}
 </div>
 {{- end}}
