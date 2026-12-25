@@ -165,3 +165,23 @@ func TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt(t *testing.T) {
 		t.Errorf("tab 2's words gone at tab A's save: %v %+v", ok, d)
 	}
 }
+
+// The time a draft was left is offered in the wiki's zone, not the
+// process's: of two zones, one differs from the process's.
+func TestALeftDraftsTimeIsInTheWikisZone(t *testing.T) {
+	wk, sv := editDraftLeftByB(t)
+	d, ok := wk.Pages.DraftLeft("alice", "main/notes")
+	if !ok {
+		t.Fatal("no draft left")
+	}
+	for _, hours := range []int{13, -11} {
+		s := *wk.Store.Settings()
+		s.Zone = time.FixedZone("", hours*3600)
+		wk.Store.Current.Store(&s)
+		want := `data-at="` + d.At.In(s.Zone).Format("2006-01-02 15:04") + `"`
+		body := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes").Body.String()
+		if _, at, _ := strings.Cut(body, `id="left-draft" hidden `); !strings.HasPrefix(at, want) {
+			t.Errorf("in the zone %+d: %.40s, want %s", hours, at, want)
+		}
+	}
+}

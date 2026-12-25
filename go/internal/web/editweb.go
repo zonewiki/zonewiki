@@ -95,7 +95,7 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 		// Its base's hash, sent back by the editor's saves (left_base): a
 		// save from this editor drops this draft, not one left since. None
 		// for a draft of no base, which no hash tells apart (DropDraft).
-		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04")}
+		left = &leftDraftView{Content: d.Content, At: d.At.In(sv.wk.Store.Zone()).Format("2006-01-02 15:04")}
 		if d.Base != "" {
 			left.Base = sv.wk.Pages.KeepGivenBase(d.Base)
 		}

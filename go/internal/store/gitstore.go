@@ -1130,11 +1130,11 @@ func (st *Store) RelativeTime(t time.Time) string {
 
 // UncommittedFileOf: the uncommitted file rel (relative to the wiki) as
 // the History page lists it: its name as its title, its last change's
-// day and how long ago where it can be stat'ed.
+// day (in the wiki's zone) and how long ago where it can be stat'ed.
 func (st *Store) UncommittedFileOf(rel string) UncommittedFile {
 	f := UncommittedFile{Filepath: rel, Title: rel}
 	if fi, err := os.Stat(filepath.Join(st.Cfg.Data, rel)); err == nil {
-		f.Mtime, f.Rel = fi.ModTime().Format("2006-01-02"), st.RelativeTime(fi.ModTime())
+		f.Mtime, f.Rel = fi.ModTime().In(st.Zone()).Format("2006-01-02"), st.RelativeTime(fi.ModTime())
 	}
 	return f
 }

@@ -9,9 +9,19 @@ import (
 
 // The wiki's zone is asked in one place (zone, ServerZone in
 // internal/store/clock.go): code that reads time.Local or calls .Local()
-// shows the process's time where the wiki's is meant.
+// shows the process's time where the wiki's is meant, and so does a file's
+// ModTime() formatted as it comes.
+var processZoneRE = regexp.MustCompile(`\btime\.Local\b|\.Local\(\)|\bModTime\(\)\.Format\(`)
+
+// asksProcessZone: the line of code (its comment aside) shows a time in the
+// process's zone.
+func asksProcessZone(line string) bool {
+	code, _, _ := strings.Cut(line, "//")
+	return processZoneRE.MatchString(code)
+}
+
+// No line outside clock.go shows a time in the process's zone.
 func TestTheZoneIsAskedInOnePlace(t *testing.T) {
-	local := regexp.MustCompile(`\btime\.Local\b|\.Local\(\)`)
 	files := packagePaths(t)
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") || name == "internal/store/clock.go" {
@@ -22,9 +32,28 @@ func TestTheZoneIsAskedInOnePlace(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(src), "\n") {
-			if code, _, _ := strings.Cut(line, "//"); local.MatchString(code) {
+			if asksProcessZone(line) {
 				t.Errorf("%s:%d asks for the process's timezone: use Zone() (the wiki's), or ServerZone()\n\t%s", name, i+1, strings.TrimSpace(line))
 			}
+		}
+	}
+}
+
+// Each plant the guard is to refuse is refused, and the wiki's zone passes.
+func TestTheZoneGuardRefusesItsPlants(t *testing.T) {
+	for _, c := range []struct {
+		line    string
+		refused bool
+	}{
+		{`at := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)`, true},
+		{`day := at.Local().Format("2006-01-02")`, true},
+		{`day := fi.ModTime().Format("2006-01-02")`, true},
+		{`day := fi.ModTime().In(st.Zone()).Format("2006-01-02")`, false},
+		{`stamp := fi.ModTime().UTC().Format(time.RFC3339)`, false},
+		{`return at // never time.Local`, false},
+	} {
+		if got := asksProcessZone(c.line); got != c.refused {
+			t.Errorf("%s: refused %v, want %v", c.line, got, c.refused)
 		}
 	}
 }

@@ -1328,3 +1328,25 @@ func TestWikiGitUncommittedFileOf(t *testing.T) {
 		t.Errorf("%+v, want its path alone", f)
 	}
 }
+
+// An uncommitted file's day is the wiki's, not the process's: of two zones
+// a day apart, one differs from the process's, whichever that is.
+func TestWikiGitUncommittedFileOfInTheWikisZone(t *testing.T) {
+	st := startedStore(t, nil)
+	gitStoreWrite(t, st, "main/notes/a.txt", "a\n")
+	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", "notes", "a.txt"), at, at); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		hours int
+		day   string
+	}{{13, "2026-05-02"}, {-11, "2026-05-01"}} {
+		s := *st.Settings()
+		s.Zone = time.FixedZone("", c.hours*3600)
+		st.Current.Store(&s)
+		if f := st.UncommittedFileOf("main/notes/a.txt"); f.Mtime != c.day {
+			t.Errorf("in the zone %+d: %s, want %s", c.hours, f.Mtime, c.day)
+		}
+	}
+}
