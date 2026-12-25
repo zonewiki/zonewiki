@@ -146,7 +146,7 @@ function showUndo(msg, undoFn) {
 // An action that is one write: `write` answers what it came to, and only
 // what went through (true, a task) is said as done, with its undo, which is
 // given that answer.
-/** @template T @param {string} msg @param {() => Promise<T>} write @param {(done: T) => unknown} undoFn */
+/** @template T @param {string} msg @param {() => Promise<T|null>} write @param {(done: T) => unknown} undoFn */
 async function withUndo(msg, write, undoFn) {
   dismissUndo();
   const done = await write();

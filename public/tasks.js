@@ -768,7 +768,7 @@ function forgetSession() {
 }
 
 Object.assign(app, initTaskData(app));
-const { dismissUndo, showUndo, fetchTasks, refresh, fetchClosed, setClosedYear, updateTask } = app;
+const { fetchTasks, refresh, fetchClosed, setClosedYear, updateTask } = app;
 
 Object.assign(app, initTaskMenu(app));
 const { headerTasksMenu, confirmDeadlineMove } = app;
