@@ -18,7 +18,7 @@ from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, d
 from tests.crash.image import age_locks, image
 from tests.crash.ledger import Brought, Ledger, look
 from tests.crash.ops import Epoch, GitFault, set_up, uncommitted
-from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, where
+from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, uploads_in, where
 from tests.crash.record import Recording, load, record
 from tests.crash.spaces import Rights, records
 from tests.crash.trace import HarnessError
@@ -31,7 +31,7 @@ def run(spec: dict) -> None:
     another epoch left (Onward) also begins, given, brought, same_boot. result's next
     says the same of the one this epoch leaves, None where it leaves none."""
     out = Path(spec["out"])
-    result = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "kept_errors": [],
+    result = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "examples": {}, "findings": [], "cut_errors": [], "kept_errors": [],
               "harness": None, "seconds": {}, "next": None}
     (out / RESERVE).write_bytes(bytes(1 << 20))
     try:
@@ -81,6 +81,7 @@ class Found:
         for name, counts in (("limits", verdict.met), ("unasked", verdict.unasked)):
             for said, n in counts.items():
                 result[name][said] = result[name].get(said, 0) + n
+        result["examples"] = {**verdict.examples, **result["examples"]}
         if verdict.errors:
             self.error(what, "; ".join(verdict.errors))
         new = [{**asdict(f), "key": f.key(), "folder": ""} for f in verdict.findings]
@@ -270,8 +271,10 @@ class Onward:
                 opened[space] = uncommitted(self.folder, space)
             except GitFault:
                 opened[space] = None
-        rights = Rights(ledger, k, ledger.allowed(k, killed), there, lambda space: tokens_in(self.folder / space))
-        return ledger.hand_on(k, there, killed, opened, rights.tokens()[0], rights.names(), rights.names("upload"))
+        rights = Rights(ledger, k, ledger.allowed(k, killed), there, lambda space: tokens_in(self.folder / space),
+                        files=lambda space: uploads_in(self.folder, space))
+        lain, uploads = rights.uploads()
+        return ledger.hand_on(k, there, killed, opened, rights.tokens()[0], rights.names(), uploads, lain)
 
 
 BROUGHT = "brought.json"    # in a recording's folder: what its base brought along
@@ -397,7 +400,7 @@ def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict)
            f"{len(cut.data)} files with contents lost", ""]
     for f in verdict.findings:
         out += [f"FINDING {f.key()}", f"  {f.said}", f"  promised: {SPEC[f.oracle]}", ""]
-    out += [f"limits met beside it: {dict(verdict.met) or 'none'}", f"not asked: {dict(verdict.unasked) or 'nothing'}",
+    out += [f"limits met beside it: {dict(verdict.met) or 'none'}", f"not asked: {dict(verdict.unasked) or 'nothing'}", *(f"  one of {why}: {one}" for why, one in verdict.examples.items()),
             f"errors of the harness beside it: {verdict.errors or 'none'}"]
     out += ["", "operations (a: answered before the cut, s: sent, -: later), their run, and seconds before the cut:"]
     now = ledger.time(cut.at)

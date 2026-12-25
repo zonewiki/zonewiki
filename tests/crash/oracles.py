@@ -72,15 +72,18 @@ class Verdict:
     log: str = ""                                      # what the judged servers logged
     took: float = 0.0                                  # seconds until the first start listened
     unasked: Counter = field(default_factory=Counter)  # "O6: why it wasn't asked"
+    examples: dict[str, str] = field(default_factory=dict)      # the first case of these that says what it was
     errors: list[str] = field(default_factory=list)    # the harness's own
     gone: list[float] = field(default_factory=list)    # the ages of commits lost, of any space
     dead: bool = False                                 # the server answers no more
     passed: dict[str, list[str]] = field(default_factory=dict)  # a space limits.SAVE_PASSED was met for: the person's commit, the save's, where the branch went
     mended: bool = False                               # nothing was wrong, or is left to anybody: another epoch may begin here
 
-    def skip(self, oracles: str, why: str) -> None:
+    def skip(self, oracles: str, why: str, example: str = "") -> None:
         for oracle in oracles.split():
             self.unasked[f"{oracle}: {why}"] += 1
+            if example:
+                self.examples.setdefault(f"{oracle}: {why}", example)
 
     @contextmanager
     def part(self, what: str):
@@ -149,6 +152,16 @@ def tokens_in(repo: Path) -> set[str]:
     if not (repo / ".git").is_dir():
         return set()
     return set(access.TOKEN.findall(git(repo, "log", "-p", "-m", "--root", "--text", "--format=%B", "HEAD").stdout.decode(errors="replace")))
+
+
+def uploads_in(folder: Path, space: str) -> set[str] | None:
+    """The uploads and tasks' files of every version in the space's history;
+    None where git can't read it to its end."""
+    if not (folder / space / ".git").is_dir():
+        return set()
+    said = git(folder / space, "log", "-z", "-m", "--root", "--format=", "--name-only", "--no-renames", "HEAD")
+    names = (name.strip("\n") for name in said.stdout.decode(errors="replace").split("\0"))
+    return {f"{space}/{name}" for name in names if "_assets/" in name} if not said.returncode else None
 
 
 def reachable(repo: Path, *revs: str) -> tuple[set[str], str]:
@@ -726,7 +739,8 @@ class _Ask:
         v = self.v
         self.there = look(self.folder)
         allowed = self.ledger.allowed(self.k, self.killed)
-        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions(), self.gone())
+        self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions(), self.gone(),
+                                    files=lambda space: uploads_in(self.folder, space))
         texts = o1(self.ledger, self.k, self.there, self.killed)
         v.findings += texts + access.o3_lists(self.ledger, allowed, self.there)
         if not server:      # the texts are asked all the same: they lie on the disk

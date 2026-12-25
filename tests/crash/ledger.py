@@ -263,6 +263,9 @@ SEVERAL = "a text written over by one of several writers at once, in no version"
 OLDER = "what the base brought along, as this older folder doesn't say"
 
 
+NAMED = ("names", "uploads", "lain")    # what of Brought an older folder may not tell
+
+
 @dataclass(frozen=True)
 class Brought:
     """What the base of an epoch brought along of the ones before it. Of a
@@ -274,12 +277,13 @@ class Brought:
     passed: dict[str, list[str]] = field(default_factory=dict)              # as Verdict.passed, of the start judged on this very base
     names: dict[str, set[str]] | None = field(default_factory=dict)         # each space: the pages that may have lain there; None: not told
     uploads: dict[str, set[str]] | None = field(default_factory=dict)       # and the uploads and tasks' files
+    lain: dict[str, set[str]] | None = field(default_factory=dict)          # and those of these that did, or of which nothing says they didn't
 
     def said(self) -> dict:
         """For a file."""
         return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
                 "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed,
-                **{key: {space: sorted(names) for space, names in its.items()} for key, its in (("names", self.names), ("uploads", self.uploads)) if its is not None}}
+                **{key: {space: sorted(names) for space, names in its.items()} for key in NAMED if (its := getattr(self, key)) is not None}}
 
     @staticmethod
     def of(said: dict) -> "Brought":
@@ -288,7 +292,7 @@ class Brought:
 
         return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
                        {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}),
-                       named("names"), named("uploads"))
+                       **{key: named(key) for key in NAMED})
 
 
 class Ledger:
@@ -440,9 +444,10 @@ class Ledger:
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
-                uploads: dict | None = None) -> Brought:
+                uploads: dict | None = None, lain: dict | None = None) -> Brought:
         """What the next epoch's base brings along where it is there, left by a
-        cut at k. opened, held, names, uploads: as Brought has them."""
+        cut at k. opened, held, names, uploads, lain: as Brought has them. What
+        this one's base wasn't told of these, the next isn't either."""
         allowed, made = self.allowed(k, killed), {}
         for thing in allowed.keys() | there.keys() | self._made().keys():
             kind, name = thing
@@ -459,7 +464,9 @@ class Ledger:
                 how = (PLACE if a.unjudged else "", a.last["name"] if a.last else "")
             if how[0] and not (value is None and self.persons_newer(thing, first, k)):
                 made[thing] = how
-        return Brought(made, opened, held, names=names or {}, uploads=uploads or {})
+        named = {"names": names, "uploads": uploads, "lain": lain}
+        return Brought(made, opened, held, **{key: {space: set(its) for space, its in (named[key] or {}).items()}
+                                              if self.brought and getattr(self.brought, key) is not None else None for key in NAMED})
 
     def persons_newer(self, thing: Thing, since: int, k: int) -> bool:
         """Whether git may have a person's version of a thing that is gone since

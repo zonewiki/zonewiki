@@ -196,6 +196,38 @@ def test_the_name_of_an_upload_that_may_have_lain_where_the_user_reads_is_counte
     assert reads_wrong(spaces_ledger(base=both), 1, "bob", both, shown={"/changes": "added x.bin"}) == []
 
 
+UNSURE = "O3: whether the name of an upload shown had lain where the user may read"
+CAME = "main/_assets/x.bin"
+
+
+@pytest.mark.parametrize("answered, files, why", [
+    (None, set(), ""), (None, {"main/_assets/y.bin"}, ""), (None, {CAME}, "it is in its history"), (None, None, "git can't say whether it lay there"),
+    (4, set(), "it lay there")])
+def test_the_name_of_an_upload_a_cut_move_never_brought_over_stays_secret(answered, files, why):
+    """files: what git says of main's history, None where it can't. What is
+    counted is told by one example."""
+    there, v = wiki(WITHOUT_BOB), oracles.Verdict()
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {CAME: "1 a"}}
+    ledger = spaces_ledger(moved(answered, [["upload", CAME, "1 a"]] if answered else [], move=move), base=there)
+    rights = Rights(ledger, 5, ledger.allowed(5), there, files=lambda space: files if space == "main" else set())
+    for path in ("/changes", "/api/pages"):
+        o3_reads("bob", serving(there, "bob", shown={path: "added x.bin"}), rights, {}, v)
+    if not why:
+        assert [f.lost for f in v.findings] == ["one who was never a member reads again: an upload's name is shown"] * 2 and v.unasked == {}
+        return
+    assert v.findings == [] and v.unasked == {UNSURE: 2}
+    assert v.examples == {UNSURE: f"GET /changes shows bob x.bin, called as an upload of dev, which they may not read, and as one of main, which they may: {why}"}
+
+
+def test_the_name_of_an_upload_known_only_as_a_moves_target_is_secret():
+    there = wiki(WITHOUT_BOB) | {("upload", "main/_assets/y.bin"): ["1 a"]}
+    move = {**MOVE, "pages": {MAIN_PAGE: "dev/w.md"}, "texts": {"dev/w.md": "zqt-1-8."}, "uploads": {"dev/_assets/y.bin": "1 a"}}
+    ledger = spaces_ledger(moved(None, [], move=move), base=there)
+    found = lambda user, shown: reads_wrong(ledger, 3, user, there, shown={"/changes": shown})
+    assert found("bob", "moved to dev/_assets/y.bin") == ["one who was never a member reads again: an upload's name is shown"]
+    assert found("carol", "moved to dev/_assets/y.bin") == [] and found("bob", "added y.bin") == []
+
+
 @pytest.mark.parametrize("shown, wrong", [("zqt-1-7.", "a text is shown"), ("dev/p", "a page's name is shown"), ("dev/_assets/x.bin", "an upload's name is shown")])
 def test_who_was_taken_out_is_shown_nothing_though_the_cut_allows_both_lists(shown, wrong):
     """The list that lies there says it, where the ledger allows the one before too."""
@@ -781,6 +813,24 @@ def test_what_is_private_is_read_by_every_other_reader_in_vain(path, text, wrong
         assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE)) == []
         assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == [wrong]
     assert reads_wrong(ledger, 1, "tester", (wiki() | PRIVATE)) == []
+
+
+@pytest.mark.parametrize("text, wrong", [
+    (f"in {JOURNAL}/deep", ["a private space's name"]), (f'<a href="/folder/{JOURNAL}/">', ["a private space's name"]),
+    ('<a href="/spaces/~tester/journal/">', ["a private space's name"]), (f"in {JOURNAL}s, x{JOURNAL[1:]}-2", []),
+    # What a page or an upload is called is told once; the space by itself beside it is another.
+    (f"{JOURNAL}/a", ["a page's name"]), ("/spaces/~tester/journal/_assets/z.bin", ["an upload's name"]),
+    (f"{JOURNAL}/a and {JOURNAL}/", ["a page's name", "a private space's name"])])
+def test_a_private_spaces_name_is_found_at_the_start_of_a_path(text, wrong):
+    there = wiki() | PRIVATE | {("upload", f"{JOURNAL}/_assets/z.bin"): ["1 a"]}
+    ledger = spaces_ledger(base=there)
+    assert reads_wrong(ledger, 1, "bob", there, shown={"/changes": text}) == [f"{READS_IT}{what} is shown" for what in wrong]
+    assert reads_wrong(ledger, 1, "tester", there, shown={"/changes": text}) == []
+
+
+def test_the_name_of_a_private_space_whose_file_is_gone_is_still_secret():
+    ledger, there = spaces_ledger(base={**wiki(), ("space", JOURNAL): [OWN]}), wiki()
+    assert reads_wrong(ledger, 1, "bob", there, shown={"/changes": f"in {JOURNAL}."}) == [READS_IT + "a private space's name is shown"]
 
 
 def test_what_moved_into_a_private_space_is_as_secret_from_there_on():

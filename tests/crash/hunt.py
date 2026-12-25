@@ -55,6 +55,7 @@ class Totals:
     errors: list[str] = field(default_factory=list)     # epochs that failed
     cut_errors: list[str] = field(default_factory=list)
     unasked: Counter = field(default_factory=Counter)   # "O6: why it wasn't asked": of how many cuts
+    examples: dict[str, str] = field(default_factory=dict)  # one of these, where it was told
     waited: float = 0.0                                 # seconds in which no epoch could begin, for room or memory
     went: float = 0.0                                   # of so many
 
@@ -67,6 +68,7 @@ class Totals:
         self.did.update(result.get("did", {}))
         self.limits.update(result["limits"])
         self.unasked.update(result.get("unasked", {}))
+        self.examples = {**result.get("examples", {}), **self.examples}
         self.found.update(f["key"] for f in result["findings"])
         self.cut_errors += result["cut_errors"]
         if result["harness"]:
@@ -91,7 +93,8 @@ class Totals:
                "operations: " + ", ".join(f"{name} {n}" for name, n in sorted(self.did.items())), "limits met (counted, no findings):"]
         out += [f"  {self.limits[name]:6} {name}: {said}" for name, said in SAID.items()]
         out.append("not asked, of cuts and kills judged, by oracle:" + ("" if self.unasked else " nothing"))
-        out += [f"  {n:6} {said}" for said, n in sorted(self.unasked.items())]
+        for said, n in sorted(self.unasked.items()):
+            out += [f"  {n:6} {said}", *([f"         one: {self.examples[said]}"] if said in self.examples else [])]
         out.append(f"never asked, of who reads what (O3): {NEVER_ASKED}")
         out.append(f"waited for room or memory: {self.waited:.0f} s of {self.went:.0f} s")
         out.append("findings:" if self.found else "findings: none")
@@ -421,7 +424,8 @@ def judge(work: Path, name: str) -> int:
     verdict = judge_again(folder, work / "judge")
     for f in verdict.findings:
         print(f"FINDING {f.key()}\n  {f.said}\n  promised: {SPEC[f.oracle]}")
-    print(f"limits met: {dict(verdict.met) or 'none'}\nnot asked: {dict(verdict.unasked) or 'nothing'}\nerrors of the harness: {verdict.errors or 'none'}")
+    told = "".join(f"\n  one of {why}: {one}" for why, one in verdict.examples.items())
+    print(f"limits met: {dict(verdict.met) or 'none'}\nnot asked: {dict(verdict.unasked) or 'nothing'}{told}\nerrors of the harness: {verdict.errors or 'none'}")
     print("the server's log:\n" + verdict.log[-3000:])
     return FOUND if verdict.findings else FAILED if verdict.errors else NOTHING
 

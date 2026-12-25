@@ -847,7 +847,7 @@ What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names a
 A loss the spec accepts is counted under a name, not reported.
 `tests/crash/limits.py` alone defines them: `SAID` says each in a sentence, and a function for each asks whether a case is within it; what goes beyond is a finding.
 One met before any cut (a write refused beside a person's git) is told by the recording's trace.
-No limit is added or widened to silence a finding. The summary counts every limit met, and what an oracle couldn't be asked ("not asked").
+No limit is added or widened to silence a finding. The summary counts every limit met, and what an oracle couldn't be asked ("not asked"); beside the name of an upload that may be known rightly it gives one case, to judge it by.
 
 #### Plants
 

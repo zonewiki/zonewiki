@@ -310,7 +310,7 @@ def test_an_epoch_goes_on_with_what_it_brings_along(onward):
     for as_left in (True, False):
         got = Brought.of(onward(ledger, as_left=as_left)[0]["brought"])
         assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/_assets/x.bin", "main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}},
-                              names={"main": {"main/a", "main/b"}}, uploads={"main": {"main/_assets/x.bin"}})
+                              names={"main": {"main/a", "main/b"}}, uploads={"main": {"main/_assets/x.bin"}}, lain={"main": {"main/_assets/x.bin"}})
     (left / "main/.git/index").write_bytes(b"no index")
     assert onward(ledger)[0]["brought"]["open"] == {"main": None}
 
@@ -519,7 +519,88 @@ def test_the_name_of_an_upload_gone_an_epoch_earlier_is_still_secret():
         made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": "deleted gone.bin"}), rights, {}, v)
         assert [f.lost for f in v.findings] == found and sum(n for why, n in v.unasked.items() if "an upload gone before" in why) == counted
         if uploads is not None:
-            assert ledger.hand_on(1, there, False, {}, {}, {}, rights.names("upload")).uploads == {**uploads, "dev": {"dev/_assets/x.bin"}}
+            assert ledger.hand_on(1, there, False, {}, {}, {}, rights.uploads()[1]).uploads == {**uploads, "dev": {"dev/_assets/x.bin"}}
+
+
+def test_what_an_older_folder_doesnt_tell_is_told_by_no_later_epoch_either():
+    """Else what went before that folder is neither secret nor counted."""
+    there, some = made.wiki(), {"main": {"main/gone"}}
+    for brought, told in ((None, set()), (Brought(names=None, uploads=None, lain=None), set()), (Brought(uploads=None, lain=None), {"names"}),
+                          (Brought(lain=None), {"names", "uploads"}), (Brought(), {"names", "uploads", "lain"}), (Brought.of({}), {"names", "uploads", "lain"})):
+        ledger = made.spaces_ledger(base=there)
+        ledger.brought = brought
+        for _ in range(2):      # the next epoch's, and the one's after it
+            ledger.brought = Brought.of(json.loads(json.dumps(ledger.hand_on(1, there, False, {}, {}, some, some, some).said())))
+            assert {key for key in ("names", "uploads", "lain") if getattr(ledger.brought, key) is not None} == told
+
+
+def test_an_upload_that_may_have_come_an_epoch_earlier_is_told_from_one_that_did():
+    came, found = "main/_assets/x.bin", ["one who was never a member reads again: an upload's name is shown"]
+    for lain, files, wrong, why in (({"main": {came}}, set(), [], "it lay there"), ({}, set(), found, ""), ({}, {came}, [], "it is in its history"),
+                                    (None, set(), [], "an older folder doesn't say whether it lay there")):
+        ledger, there, v = made.spaces_ledger(base=made.wiki(made.WITHOUT_BOB)), made.wiki(made.WITHOUT_BOB), oracles.Verdict()
+        ledger.brought = Brought(uploads={"main": {came}}, lain=lain)
+        rights = made.Rights(ledger, 1, ledger.allowed(1), there, files=lambda space: files)
+        made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": "added x.bin"}), rights, {}, v)
+        assert [f.lost for f in v.findings] == wrong and v.unasked[made.UNSURE] == (not wrong)
+        assert v.examples.get(made.UNSURE, "").endswith(why) and bool(v.examples) == bool(why)
+
+
+MOVED_IN = {**made.MOVE, "from": "dev", "to": "main", "pages": {}, "texts": {}, "uploads": {"main/_assets/x.bin": "1 a"}}
+
+
+def test_an_upload_a_move_undone_had_committed_goes_along_as_one_that_lay_there(onward):
+    """Of the uploads of a move cut, the history of the space it was to says it."""
+    main = onward.next.parent / "image-0/main"
+    (main / "_assets").mkdir(parents=True)
+    (main / "_assets/x.bin").write_text("x")
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    ledger = made.spaces_ledger(made.moved(None, [], move=MOVED_IN), ("start", "", 6, 7, []))
+    for commit in (False, True):
+        if commit:
+            test_crash_asked.commit(main)
+        (main / "_assets/x.bin").unlink(missing_ok=True)
+        test_crash_asked.commit(main)
+        got = Brought.of(onward(ledger, k=8)[0]["brought"])
+        assert got.uploads["main"] == {"main/_assets/x.bin"} and got.lain == ({"main": {"main/_assets/x.bin"}} if commit else {})
+        (main / "_assets/x.bin").write_text("x")
+
+
+def test_the_judging_asks_git_for_such_an_upload(asked):
+    main = asked.wiki / "main"
+    (asked.wiki / "dev/_assets/x.bin").write_text("x")
+    judged = lambda: asked(made.moved(None, [], move=MOVED_IN), shown={("bob", "/changes"): (200, "added x.bin")})
+    leak = "O3 one who was never a member reads again: an upload's name is shown"
+    assert leak in test_crash_asked.keys(judged())
+    (main / "_assets").mkdir()
+    (main / "_assets/x.bin").write_text("x")
+    test_crash_asked.commit(main)
+    (main / "_assets/x.bin").unlink()
+    test_crash_asked.commit(main)
+    verdict = judged()
+    assert leak not in test_crash_asked.keys(verdict) and verdict.unasked[made.UNSURE] == 1
+
+
+def test_the_uploads_of_a_history_are_of_every_version_or_not_told(repo):
+    assert oracles.uploads_in(repo.wiki, "dev") == set()        # without a history nothing of one is shown
+    assert oracles.uploads_in(repo.wiki, "main") is None        # HEAD names no commit
+    (repo.repo / "_assets").mkdir()
+    (repo.repo / "_tasks/files/t/_assets").mkdir(parents=True)
+    repo.save("x", "_assets/\u00e4 b.bin")
+    first = repo.save("x", "_tasks/files/t/_assets/y.bin")
+    (repo.repo / "_assets/\u00e4 b.bin").unlink()
+    repo.save("new")
+    assert oracles.uploads_in(repo.wiki, "main") == {"main/_assets/\u00e4 b.bin", "main/_tasks/files/t/_assets/y.bin"}
+    repo.git("checkout", "-q", "-b", "other", first)
+    repo.git("rm", "-q", "-r", "_tasks")
+    repo.save("other", "q.md")
+    repo.git("checkout", "-q", "main")
+    repo.git("merge", "-q", "--no-commit", "other")
+    (repo.repo / "_assets").mkdir(exist_ok=True)
+    repo.save("x", "_assets/of-the-merge.bin")
+    assert "main/_assets/of-the-merge.bin" in oracles.uploads_in(repo.wiki, "main")
+    repo.torn(first)
+    assert oracles.uploads_in(repo.wiki, "main") is None
 
 
 def test_a_text_that_moved_away_an_epoch_earlier_is_no_leak(asked, monkeypatch):

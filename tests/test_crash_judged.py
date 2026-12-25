@@ -1435,8 +1435,22 @@ def test_the_cuts_drawn_are_possible(seed):
 
 
 def found_in(tmp_path):
-    result = {"limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "kept_errors": [], "harness": None}
+    result = {"limits": {}, "unasked": {}, "examples": {}, "findings": [], "cut_errors": [], "kept_errors": [], "harness": None}
     return epoch.Found({"known": ["O5 | none | known"]}, tmp_path, result), result
+
+
+def test_what_wasnt_asked_is_told_with_its_first_example(tmp_path):
+    found, result = found_in(tmp_path)
+    for cut, examples in ((3, ("", "of cut 3", "its second")), (4, ("of cut 4",))):
+        verdict = oracles.Verdict()
+        for example in examples:
+            verdict.skip("O3", "why", example)
+        found.add(verdict, f"cut {cut}", lambda: None)
+    assert json.loads((tmp_path / "result.json").read_text())["unasked"] == {"O3: why": 4} and result["examples"] == {"O3: why": "of cut 3"}
+    totals = hunt.Totals()
+    for said in (result, {**result, "examples": {"O3: why": "of a later epoch"}}, {**result, "unasked": {"O3: other": 1}, "examples": {}}):
+        totals.add({"cuts": 1, "kills": 0, **said})
+    assert "       8 O3: why\n         one: of cut 3\n" in totals.summary(60) and "later epoch" not in totals.summary(60)
 
 
 def test_a_finding_stays_though_its_folder_cant_be_made(tmp_path):
@@ -1493,7 +1507,7 @@ def test_what_wasnt_asked_and_the_time_waited_are_in_the_summary():
         totals.add({**result(), "unasked": {"O6: the start didn't check": 3}})
     totals.waited, totals.went = 29.0, 60.0
     said = totals.summary(60)
-    assert "never asked, of who reads what (O3): /diff" in said
+    assert "never asked, of who reads what (O3): /diff" in said and "whether the name of a group's space" in said
     assert "     6 O6: the start didn't check" in said and "waited for room or memory: 29 s of 60 s" in said and totals.code() == 0
     totals.waited = 31.0
     assert totals.code() == 2
