@@ -795,7 +795,7 @@ On cards, headings By list and a page's box of tasks a list of a private or made
 Its tasks show all the same, and its name is in the page's source.
 A task list set to Hide when sharing isn't named in what you open either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).
 Nor is a page not for sharing named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
-Where Changes was left open and you may no longer write in the space of a change (it was archived since, say), its Undo is refused with "(hidden)" for the name of the space (`undoChangesRoute` in `go/internal/web/changesweb.go`).
+Where Changes or Deleted Pages was left open and you may no longer write in the space of a page listed (it was archived since, say), its Undo or Restore is refused with "(hidden)" for the name of the space (`pageFailedUnlisted` in `go/internal/web/pageopsweb.go`).
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.
 

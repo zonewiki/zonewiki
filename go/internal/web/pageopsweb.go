@@ -53,6 +53,16 @@ func (sv *Server) writesPagesJSON(h func(ph shared.PagesHeld, w http.ResponseWri
 	}
 }
 
+// pageFailedUnlisted: pageFailed for a list of pages of many spaces (Changes,
+// Deleted Pages): in sharing mode a refusal names no space (Said.Unlisted),
+// as the list is no page of it.
+func pageFailedUnlisted(w http.ResponseWriter, r *http.Request, err error) {
+	if rf, refused := refusal.RefusalOf(err); refused && sharingOn(r) {
+		err = refusal.RefuseSaid(rf.Kind, rf.Unlisted())
+	}
+	pageFailed(w, r, err)
+}
+
 // pageFailed answers a route whose operation failed: a refusal as its
 // status, anything else as a 500 (writeFailed: in words where nothing was
 // changed).

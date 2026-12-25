@@ -406,14 +406,15 @@ func (sv *Server) restoreRevision(ph shared.PagesHeld, w http.ResponseWriter, r 
 
 // restoreDeleted: Deleted Pages' Restore (and a deleted page's prompt), by
 // the commit that took the page out of its place: the page as it was last
-// comes back (RestoreDeletedOp), for a page that is gone.
+// comes back (RestoreDeletedOp), for a page that is gone. A refusal names
+// no space in sharing mode (pageFailedUnlisted).
 func (sv *Server) restoreDeleted(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, sha, ok := sv.restoreArg(w, r)
 	if !ok {
 		return
 	}
 	if _, err := sv.wk.Pages.RestoreDeletedOp(ph, userOf(r), slug, sha, ""); err != nil {
-		pageFailed(w, r, err)
+		pageFailedUnlisted(w, r, err)
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)

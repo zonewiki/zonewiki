@@ -307,8 +307,7 @@ type changeRow struct {
 // which says what was done or why not again from the commits alone: the
 // undo's (undone), or the changes not undone (undo_refused, with the code of a
 // refusal its landing alone knows, refused). One not the reader's to make is
-// refused at once, in sharing mode without the space's name (Said.Unlisted):
-// Changes is no page of that space.
+// refused at once (pageFailedUnlisted).
 func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
@@ -322,10 +321,7 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 	}
 	if rf, refused := refusal.RefusalOf(err); refused {
 		if rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly {
-			if sharingOn(r) {
-				err = refusal.RefuseSaid(rf.Kind, rf.Unlisted())
-			}
-			pageFailed(w, r, err)
+			pageFailedUnlisted(w, r, err)
 			return
 		}
 		for _, named := range pages.UndoRefusedNames(r.Form["sha"]) {

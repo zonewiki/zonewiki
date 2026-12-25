@@ -196,9 +196,10 @@ func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
 	}
 }
 
-// An undo sent from Changes left open, of a page whose space was archived
-// since, is refused without the space's name in sharing mode.
-func TestARefusedUndoNamesNoSpaceInSharingMode(t *testing.T) {
+// An undo sent from Changes, or a restore from Deleted Pages, left open while
+// the page's space was archived, is refused without the space's name in
+// sharing mode.
+func TestARefusedUndoOrRestoreNamesNoSpaceInSharingMode(t *testing.T) {
 	wk, do := brokenPastWeb(t)
 	wikitest.FileSettings(t, wk)
 	bob := access.AsUser("bob")
@@ -212,14 +213,21 @@ func TestARefusedUndoNamesNoSpaceInSharingMode(t *testing.T) {
 	if sha == nil {
 		t.Fatal("Changes offers no undo")
 	}
+	wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{"secretlab/plan.md": nil})
+	restore := regexp.MustCompile(`action="(/restore-deleted/secretlab/[^"]+)"`).FindStringSubmatch(do("bob", "GET", "/page/_deleted", nil).Body.String())
+	if restore == nil {
+		t.Fatal("Deleted Pages offers no restore")
+	}
 	if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", true); err != nil {
 		t.Fatal(err)
 	}
 	for who, space := range map[string]string{"bob": "Fruit club", "bob, sharing": "(hidden)"} {
-		w := do(who, "POST", "/changes/undo", url.Values{"sha": {html.UnescapeString(sha[1])}})
 		want := space + " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
-		if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusForbidden || got != want {
-			t.Errorf("%s: %d %.300s, want %q", who, w.Code, got, want)
+		for door, form := range map[string]url.Values{"/changes/undo": {"sha": {html.UnescapeString(sha[1])}}, html.UnescapeString(restore[1]): {}} {
+			w := do(who, "POST", door, form)
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusForbidden || got != want {
+				t.Errorf("%s, %s: %d %.300s, want %q", who, door, w.Code, got, want)
+			}
 		}
 	}
 }
