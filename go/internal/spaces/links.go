@@ -454,11 +454,10 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 // that hash. The host may have saved the file over the change before it was
 // read. The link is left as it is, to be tried again.
 func (sps *Spaces) linkTookEffect(link *WelcomeLink, name, hash string) error {
-	if hasPassword(sps.Settings(), name, hash) {
-		return nil
+	if sps.TookEffect(name, link.Kind+" link", func(u *people.User) bool { return hasPassword(u, hash) }) != nil {
+		return linkOvertaken(link)
 	}
-	oplog.Logf("%s's %s link: another change of %s was in effect instead of its own", name, link.Kind, people.ConfigName())
-	return linkOvertaken(link)
+	return nil
 }
 
 // linkOvertaken: what link's holder is told where another change of the
@@ -471,11 +470,8 @@ func linkOvertaken(link *WelcomeLink) error {
 	return errors.New("the password wasn't set: the settings were changed at the same time. Try again, or ask for a new link.")
 }
 
-// hasPassword: s has the user name, with the password of that hash.
-func hasPassword(s *people.Settings, name, hash string) bool {
-	u := s.Users[name]
-	return u != nil && u.PasswordHash == hash
-}
+// hasPassword: the user u is there, with the password of that hash.
+func hasPassword(u *people.User, hash string) bool { return u != nil && u.PasswordHash == hash }
 
 // linkFits: an error where the link's change no longer fits the settings
 // file f: an invite's user is there already, a reset's is gone, or the

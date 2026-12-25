@@ -154,9 +154,10 @@ func setupFormError(r *http.Request, name, password string) string {
 // between its read and its write (another form at once, a host's edit) is
 // read once more: then its first user, if it has one now, sends this one
 // to sign in; an error the second time is said on the form
-// (setupErrorSaid). The user must be in effect after: a reload that took
-// the file first and refused it (the naming) leaves none, and the form
-// says why (setupNotInEffect), with no session.
+// (setupErrorSaid). The user must be in effect after, with this password
+// (TookEffect): a reload that took the file first and refused it (the
+// naming), or a host's save over it, leaves none, and the form says why
+// (setupNotInEffect), with no session.
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
 	hash := people.HashPassword(password)
 	sess, signed := sv.readSession(r)
@@ -192,7 +193,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		v.Error = setupErrorSaid(err)
 		return false
 	}
-	if sv.wk.Store.Settings().Users[name] == nil {
+	if sv.wk.Spaces.TookEffect(name, "naming", func(now *people.User) bool { return now != nil && now.PasswordHash == hash }) != nil {
 		v.Error = setupNotInEffect(before, sv.wk.Store.SettingsError())
 		return false
 	}
@@ -259,7 +260,7 @@ func setupErrorSaid(err error) string {
 	if strings.HasPrefix(err.Error(), "not changed: ") && !errors.As(err, &path) && !errors.As(err, &link) && !errors.As(err, &sys) {
 		return settingsErrorSaid()
 	}
-	return "The settings file couldn't be read or written, so the wiki isn't named; the server's log says why."
+	return "The settings file couldn't be read or written, so the wiki may not be named; the server's log says why."
 }
 
 // setupNotInEffect: what the form says when the naming was written but

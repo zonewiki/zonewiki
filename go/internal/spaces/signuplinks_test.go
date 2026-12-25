@@ -49,7 +49,7 @@ func TestASignupSavedOverIsRefusedAndTriedAgainWithItsLink(t *testing.T) {
 		t.Fatal("carol is there, or her link is gone")
 	}
 	hash, _, err := wk.UseSignup(&link, "carol", "new-password")
-	if err != nil || !hasPassword(wk.Settings(), "carol", hash) || signupLinksOpen(t, wk, link) {
+	if err != nil || !hasPassword(wk.Settings().Users["carol"], hash) || signupLinksOpen(t, wk, link) {
 		t.Errorf("again: %v", err)
 	}
 }

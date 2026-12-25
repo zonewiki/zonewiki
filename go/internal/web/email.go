@@ -369,6 +369,11 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		f.Unset(u.Name, "email-pending")
 		return nil
 	})
+	if err == nil {
+		err = sv.wk.Spaces.TookEffect(u.Name, "mail address", func(now *wiki.User) bool {
+			return now != nil && now.Email == email && now.EmailPending == ""
+		})
+	}
 	if err != nil {
 		v.Error = sv.withoutDataPath(err)
 		show(refusedStatus(err))

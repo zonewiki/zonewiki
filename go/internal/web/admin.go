@@ -353,7 +353,9 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		spaces.SetUserRole(f, u.Name, role)
 		return nil
-	}) {
+	}) || !sv.adminMade(w, r, sv.refuseChange, sv.wk.Spaces.TookEffect(u.Name, "role", func(now *wiki.User) bool {
+		return now != nil && now.Role == role
+	})) {
 		return
 	}
 	sv.afterChange(w, r, "role", u.Name)
@@ -393,13 +395,15 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoDisablingSelf))
 		return
 	}
+	done := filepath.Base(r.URL.Path)
 	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		spaces.SetUserDisabled(f, u.Name, disable)
 		return nil
-	}) {
+	}) || !sv.adminMade(w, r, sv.refuseChange, sv.wk.Spaces.TookEffect(u.Name, done, func(now *wiki.User) bool {
+		return now != nil && now.Disabled == disable // waiting for approval is disabled too
+	})) {
 		return
 	}
-	done := filepath.Base(r.URL.Path)
 	if !disable && u.Pending {
 		done = "approve"
 	}
@@ -443,6 +447,11 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		f.RemoveUser(u.Name)
 		return nil
 	}) {
+		return
+	}
+	if err := sv.wk.Spaces.TookEffect(u.Name, "removal", func(now *wiki.User) bool { return now == nil }); err != nil {
+		// The change's write took them off the lists (entriesAfter).
+		sv.adminMade(w, r, refuse, fmt.Errorf("%w They may be off the spaces' member lists already.", err))
 		return
 	}
 	sv.afterChange(w, r, done, u.Name)

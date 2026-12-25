@@ -281,6 +281,20 @@ func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) e
 	return sps.changeSettings(user, nil, edit)
 }
 
+// TookEffect: an error, for whoever changed the user name, where their
+// change (what, for the log), which ChangeSettings just made, isn't in
+// effect: the host may have saved the file over it before it was read.
+// holds: the change is in name as the settings in effect have them (nil:
+// no such user). A file that couldn't be read then is ChangeSettings' own
+// error: whether the change is in it isn't known.
+func (sps *Spaces) TookEffect(name, what string, holds func(u *people.User) bool) error {
+	if holds(sps.Settings().Users[name]) {
+		return nil
+	}
+	oplog.Logf("%s's %s: another change of %s was in effect instead of its own", name, what, people.ConfigName())
+	return errors.New("not changed: the settings were changed at the same time. Try again.")
+}
+
 // ChangeAsAdmin: ChangeSettings by an admin, asked once more as the change
 // is made whether user still is one (stillAdmin): a request's body may come
 // slowly, and who was disabled, removed or demoted meanwhile changes

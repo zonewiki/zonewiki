@@ -58,7 +58,7 @@ func TestALinksHolderIsntToldWhatIsWrongInTheSettings(t *testing.T) {
 				t.Errorf("says %v", err)
 			}
 			resetGrantsWrite(t, wk, good+"# mended\n")
-			if hash, err := use(link); err != nil || !hasPassword(wk.Settings(), link.User, hash) && kind != "signup" {
+			if hash, err := use(link); err != nil || !hasPassword(wk.Settings().Users[link.User], hash) && kind != "signup" {
 				t.Errorf("mended: %v", err)
 			}
 		})

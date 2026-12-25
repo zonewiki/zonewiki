@@ -947,6 +947,26 @@ A change is taken at once and logged with the admin: after the write Zonewiki re
 the change is in effect before the page answers (How reloading works, above), and the page lists the users as that change has them.
 Its line in the log names the admin (`Change settings: bob's role (by alice)`, `SettingsWrote`); the file isn't in git.
 
+### A change saved over
+
+Somebody on the host may save the settings file by hand just as a change made in the browser is written, and their older text goes over it.
+So these look at the settings in effect once more after their write, and say done only where the change is in them (`TookEffect` in `go/internal/spaces/settingsedit.go`):
+
+| Change | In effect when |
+|--------|----------------|
+| An admin's **Disable**, **Enable**, **Approve** | the user is there, and disabled or not as asked |
+| An admin's **Role** | the user is there with that role |
+| An admin's **Remove…** | the user is gone |
+| One's own password | the user has the new password |
+| Confirming a mail address | it is the user's, and none waits |
+| Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
+| A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
+
+Where it isn't, the page says "not changed: the settings were changed at the same time. Try again." (409; `/setup` and a link say it in words of their own), and sending it again makes the change.
+A removal has by then ended the user's connections and open link, which the answer says, and may have taken them off the spaces' member lists, which it says too.
+A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
+The other changes of the settings (a user's groups and address set by an admin, one's own address before it is confirmed, tokens, the Groups page) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
+
 ## The wiki's timezone
 
 A wiki has one timezone, for everyone who uses it: its day begins at midnight there.
@@ -1236,7 +1256,7 @@ Removing a user keeps their private pages, tasks and lists, and their comments a
 The private spaces and the home go only when an admin deletes them for good, under **Closed** on **Spaces** (A space deleted for good in `docs/spec/spaces.md`), as `zonewiki user remove` says too.
 Then the account is made in the settings file, as theirs in the log: their password's hash, `role` (`signup-role`; nothing for an editor, the default), `email` and, with `signup-approval`, `pending = yes`.
 Without approval they are signed in and go to the home page; with it, the page says their account waits for an admin.
-Where the host saved the settings file over the new account at that moment, the page says that the account wasn't made and to try again, or, where the file has an error then, that the password may have been set (`linkTookEffect`, `linkRefused`, as for a reset);
+Where the host saved the settings file over the new account at that moment, the page says that the account wasn't made and to try again, or, where the file has an error then, that the password may have been set (`linkTookEffect`, `linkRefused`, as for a reset; A change saved over, above);
 the link still opens, with the same name too (unless Zonewiki had taken the account up for a moment and made its home, which takes the name), and makes no second account where the first is there after all, as its address is taken then.
 
 The address is kept as the user's `email` in the settings file (out of git, as all account data), shown to admins on the Users tab and by `user list`, and used to tell a second sign-up with it apart.
@@ -1376,6 +1396,7 @@ So a mistyped address, or one typed for someone, gets one mail with a text nobod
 The link is `/email/confirm/<token>`, on `base-url`, or where that isn't set on the address the request came in on (which the Host check let in).
 The token is when the link ends and a MAC over the user, the address and that time, made with the session key (`confirmToken`, `sign`): Zonewiki keeps nothing for it, and it stops working with the address it names.
 `POST /email/confirm/<token>` writes `email` and takes `email-pending` out, as the user's own change in the log (`emailConfirmRoute`), only while they aren't disabled and have the password their request was let in with (403 otherwise).
+Where it was saved over the page says so, and the link still works (A change saved over, above).
 The links sent are counted in `.zone/confirms` (who for, when and, for a mailed reset link (Forgot your password), its kind; a day back; owner-only, not committed), not in memory: a Zonewiki that sleeps when idle would start the count anew with each start (`countMail`).
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
 Without mail in the deployment, `/notifications`, `/email` and what is under it are 404.
@@ -1433,6 +1454,7 @@ One no longer theirs as the change is written (a new password was set, or they w
 A user removed meanwhile, or a wiki that got users meanwhile, is a 409 ("there is no user … any more.", "this wiki has users now: sign in again.").
 
 The new password's hash goes into the settings file the way the admin page writes it (`ChangeSettings`; logged with who changed it).
+Where it was saved over the page says so and this session stays as it was (A change saved over, above).
 Every other session of the old password ends (the stamp above);
 the session it was changed in goes on, as the same session with the new stamp (its id kept, so Sign out still ends it everywhere), and the page says "Your password is changed" (`303` to `/password?done`).
 The MCP token and the connections are left as they are: an assistant stays connected (revoke the token, end a connection, on Connect an assistant).

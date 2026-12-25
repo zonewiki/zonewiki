@@ -181,6 +181,9 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		f.Set(name, "password", hash)
 		return nil
 	})
+	if err == nil {
+		err = sv.wk.Spaces.TookEffect(name, "password", func(now *people.User) bool { return now != nil && now.PasswordHash == hash })
+	}
 	if err != nil {
 		v.Error = sv.withoutDataPath(err)
 		sv.showPassword(w, r, refusedStatus(err), v)
