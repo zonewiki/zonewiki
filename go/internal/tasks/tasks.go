@@ -867,9 +867,13 @@ func closedOtherwise(t *access.Task, st tasklogic.Status) error {
 }
 
 // lastClosing: the event of t's history that closed it last (done, wontdo,
-// skipped), "" where it says none.
+// skipped), "" where it says none: what stands before its "repeat" closed
+// the occurrences before it.
 func lastClosing(t *access.Task) string {
 	for _, e := range slices.Backward(t.History) {
+		if e.Event == "repeat" {
+			break
+		}
 		if e.Event == "done" || e.Event == "wontdo" || e.Event == "skipped" {
 			return e.Event
 		}

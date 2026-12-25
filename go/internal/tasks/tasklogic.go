@@ -590,7 +590,7 @@ func (tk *Tasks) newTask() *access.Task {
 // ---- recurrence ----
 
 // spawnRecurring: the next instance of a recurring task, or nil (none, or
-// the one spawned before is still open in active: reopening kept it).
+// it was made when the task was closed before: nextMade).
 //
 // The series runs on the task's due date, else its start date;
 // recurrence.from "completion" steps from today instead. With both dates
@@ -600,13 +600,8 @@ func (tk *Tasks) newTask() *access.Task {
 // into the next one after today.
 func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*access.Task, skip bool) *access.Task {
 	rec := task.Recurrence
-	if rec == nil {
+	if rec == nil || tk.nextMade(user, task, active) {
 		return nil
-	}
-	for _, t := range active {
-		if t.SpawnedFrom != "" && t.SpawnedFrom == task.ID && t.IsOpen() {
-			return nil
-		}
 	}
 	day0 := tk.Today()
 	due, hasDue := tk.parseTaskDate(task.DueDate)
@@ -668,6 +663,50 @@ func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*
 	}
 	tk.LogEvent(spawned, user.Name, "repeat", "", when)
 	return spawned
+}
+
+// nextMade: task's next occurrence, told by its spawned_from, was made when
+// task was closed before, and user sees it: open in active, or done or
+// skipped, here (a batch closes both) or in any closed file. Asked of every
+// repeating task, since an undo's reopening leaves no trace in its history;
+// by the records (TaskRecords), so no closed file is read for it that they
+// have. Not where it isn't certain, as a wrong yes ends the series and
+// nobody is told: a next one closed as won't do, two owners' tasks of task's
+// id, or a task file that can't be read (logged).
+func (tk *Tasks) nextMade(user access.Asker, task *access.Task, active []*access.Task) bool {
+	if task.ID == "" {
+		return false
+	}
+	if slices.ContainsFunc(active, func(t *access.Task) bool { return t.SpawnedFrom == task.ID && (t.IsOpen() || !t.WontDo) }) {
+		return true
+	}
+	all, _, whole := tk.TaskRecords()
+	ofID, made := 0, false
+	for _, d := range all {
+		if d.Task.ID == task.ID {
+			ofID++
+		}
+		if d.Task.SpawnedFrom != task.ID || d.Task.IsOpen() || !tk.CanSeeTask(user, d.Task) {
+			continue
+		}
+		yes, told := wentOn(d)
+		made, whole = made || yes, whole && told
+	}
+	if !whole {
+		oplog.Logf("tasks: %s repeats, and whether its next occurrence was made before can't be told, as a task file can't be read: one is made", task.ID)
+	}
+	return whole && made && ofID == 1
+}
+
+// wentOn: the closed task of d was done or skipped, so its series went on,
+// not closed as won't do; told: not where its file can't be read now, which
+// alone says how a task closed undone was closed.
+func wentOn(d *TaskRecord) (yes, told bool) {
+	if !d.Task.WontDo {
+		return true, true
+	}
+	t := d.FullTask()
+	return t != nil && lastClosing(t) == "skipped", t != nil
 }
 
 // parseTaskDate reads a YYYY-MM-DD field.

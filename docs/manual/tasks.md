@@ -41,6 +41,7 @@ Tick **From done** to count from the day you finish it instead of from the date.
 When you complete a repeating task, the next one appears with its dates moved on, keeping the gap between start and deadline.
 **Skip this occurrence** in the ⋯ menu drops one occurrence and brings the next one after today, so a missed daily task doesn't pile up.
 Reopening the task you just completed removes the next one again, as long as you haven't changed it.
+If the next one is still there, open or done, completing the task again doesn't make another.
 A keep task can't repeat: both say what happens after done.
 
 ## Making tasks
