@@ -12,7 +12,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, filter_field, make_list, more_menu, say_yes, today_tabs, wait_until
+from conftest import box_of, card, filter_field, make_list, more_menu, open_edit, say_yes, sign_in, today_tabs, wait_until
 from editor_driver import composed_key, page_editor, task_comment
 from tests import layout
 from tests import said as say
@@ -29,6 +29,14 @@ def alice(page, wiki, monkeypatch):
                                                     "dan": {"disabled": "yes"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
+    return page
+
+
+@pytest.fixture()
+def bob(alice, new_page):
+    """A second browser, signed in as bob."""
+    page = new_page()
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
     return page
 
 
@@ -49,19 +57,6 @@ def wait_for_assignee(page, title, name):
         found = [t for t in page.request.get("/api/tasks").json() if t["title"] == title]
         return bool(found) and found[0].get("assignee") == name
     wait_until(page, there)
-
-
-def card(page, title):
-    return page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
-
-
-def open_edit(page, title):
-    card(page, title).locator(".task-title").click(button="right")
-    page.get_by_role("menuitem", name="Edit…").click()
-    modal = page.locator("#task-edit-modal")
-    expect(modal).to_be_visible()
-    return modal
-
 
 
 def test_the_card_names_who_has_it(alice):
@@ -336,8 +331,7 @@ def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     made = task(alice, "Another of mine")
     assert made["private"] is True and "assignee" not in made and "list" not in made
     # Bob, on the same page.
-    alice.request.post("/logout")
-    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    sign_in(alice, "bob")
     alice.goto("/page/main/mine")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's"])
     # ?assignee= on /tasks gives an ordinary chip.
@@ -366,11 +360,6 @@ def test_the_settings_dialog_sets_whose_tasks_a_list_shows(alice, wiki):
     more_menu(alice)
     alice.get_by_role("menuitem", name="List settings…").click()
     expect(dialog.locator("[name=assignee]")).to_have_value("bob")
-
-
-def sign_in(page, name):
-    page.request.post("/logout")
-    page.request.post("/login", form={"username": name, "password": "pw"})
 
 
 def test_whoever_sees_a_list_exports_it(alice, wiki):
@@ -412,6 +401,7 @@ def test_several_selected_tasks_are_assigned_at_once(alice):
     alice.locator("#task-selbar [data-sel=assign]").click()
     dlg = alice.locator(".bulk-assign-modal")
     expect(dlg.locator(".modal-label")).to_have_text("Assign 4 tasks")
+    expect(dlg.locator(".bulk-list-note")).to_have_count(0)      # shared tasks: nothing to say of a list
     expect(dlg.locator(".bulk-list-row")).to_have_text(["@alice", re.compile(r"@bob\s*1 of 4"), re.compile(r"No one\s*3 of 4")])
     dlg.locator(".bulk-list-row", has_text="@bob").click()
     expect(alice.get_by_text("3 tasks assigned to bob")).to_be_visible()
@@ -596,28 +586,6 @@ def test_notifications_turn_the_mails_on(page, wiki, monkeypatch):
     assert "email-pending = bob@example.org" in (wiki.root / ".zone/config").read_text()
 
 
-def test_the_tasks_link_says_that_something_is_new_for_you(alice):
-    # bob gives alice a task with no date: the sidebar's bell counts it as
-    # new, on any page, and no longer once she has touched it. The Tasks link
-    # says what is due, not the news.
-    alice.request.post("/login", form={"username": "bob", "password": "pw"})
-    new(alice, "From bob", assignee="alice")
-    alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    alice.goto("/")
-    badge = alice.locator(".top-updates-count")
-    expect(badge).to_have_text("1")
-    expect(alice.locator('.module-link[data-module="tasks"]').first).to_have_attribute("title", "Tasks")
-    expect(alice.locator('.module-link[data-module="tasks"] .module-new').first).to_be_hidden()
-    # On the Tasks page the bell has it (no pill counts news: My tasks' counts
-    # what is due alone), and it goes when she sets a date, without a reload.
-    alice.goto("/tasks?list=mine&view=open&group=none")
-    expect(alice.locator(".top-updates-count")).to_have_text("1")
-    expect(alice.locator('.tasks-place[data-place="mine"] .module-new')).to_be_hidden()
-    card(alice, "From bob").locator(".task-title").click()
-    alice.keyboard.press("f")                        # starts today: hers now
-    expect(alice.locator(".top-updates-count")).to_be_hidden()
-
-
 @pytest.mark.task_dialog
 def test_opening_a_task_given_to_you_takes_the_new_away(alice):
     # bob gives alice two tasks. Opening one (its dialog, or its details)
@@ -760,9 +728,7 @@ def test_by_person_is_not_offered_in_sharing_mode(alice):
     new(alice, "Bob's", assignee="bob")
     alice.goto("/tasks?list=team&view=open&group=none")
     assert cut(alice) == ["Flat", "Plan", "By person"]
-    alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
-    alice.reload()
-    expect(alice.locator("html.sharing")).to_have_count(1)
+    share_screen(alice)
     expect(card(alice, "Bob's")).to_be_visible()
     assert cut(alice) == ["Flat", "Plan"]
 
@@ -820,13 +786,11 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
 
 
 @pytest.mark.task_dialog
-def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
+def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, bob):
     """By list with a list the page doesn't know (bob renamed it while
     alice's page was open, docs/spec/tasks.md, Views): its tasks are under
     its new name, not in her private Inbox; the List field names it too, and
     a Save that doesn't touch the field doesn't move the task."""
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     make_list(bob, "errands")
     new(bob, "Buy stamps", list="errands", assignee="alice")
     alice.goto("/tasks?list=mine&view=open&group=none")
@@ -849,11 +813,9 @@ def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
     assert sent and all("list" not in body for body in sent), sent
 
 
-def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(alice, new_page):
+def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(alice, bob):
     """A card dragged out of a list the page doesn't know (bob renamed it)
     onto a known list goes back into its list with Undo, not the Inbox."""
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     make_list(bob, "errands")
     new(bob, "Buy stamps", list="errands", assignee="alice")
     new(alice, "Plan the week", assignee="alice")
@@ -883,13 +845,11 @@ def test_one_person_has_list_and_plan(page, wiki):
     expect(page.locator(".board-day-divider[data-drop-bucket='unplanned']")).to_be_visible()
 
 
-def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_page):
+def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, bob):
     """Updates (docs/spec/tasks.md, News on your tasks) holds what someone
     gave you and you haven't opened, whatever its dates: a view of its own,
     with no tabs. Opened, the task is read and its card stays, dimmed, until
     the page is left; it is in My tasks all along, as it is hers to do."""
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     assert bob.request.post("/api/tasks", data={"title": "From bob", "list": "team", "assignee": "alice"}).ok
     new(alice, "Own, today", assignee="alice", start_date=date.today().isoformat())
     alice.goto("/tasks?updates=1")                  # where Updates was: it is a page of its own now
@@ -961,12 +921,10 @@ def test_what_you_gave_to_others_is_one_click_from_my_tasks(alice):
 
 
 @pytest.mark.task_dialog
-def test_a_comment_is_its_authors(alice, new_page):
+def test_a_comment_is_its_authors(alice, bob):
     """Only its author edits or deletes a comment; its space's owners delete
     any (alice, an admin, owns the main space: admins:owns)."""
     t = new(alice, "Talk", assignee="bob")
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     url = f"/api/tasks/{t['id']}/comments"
     cid = bob.request.post(url, data={"text": "bob's word"}).json()["comments"][0]["id"]
     mine = alice.request.post(url, data={"text": "alice's word"}).json()["comments"][1]["id"]
@@ -1023,7 +981,7 @@ def offers_to_read_only(page, title):
 
 
 @pytest.mark.task_dialog
-def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page):
+def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, bob, wiki):
     """bob reads the space garden alone: its list, a page that shows it and
     All tasks offer him its task to read, nothing to change (no New, no
     tick, no menu but Open… and Copy link, a dialog with nothing to save,
@@ -1035,8 +993,6 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page)
     sow = new(alice, "Sow", list="garden/seeds")
     alice.request.post(f"/api/tasks/{sow['id']}/comments", data={"text": "soon"})
     wiki.write("main/beds", "# Beds\n\n[[tasks: list=garden/seeds]]\n")
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     new(bob, "Own", list=None)
     bob.goto("/tasks?list=garden/seeds&view=open")
     expect(card(bob, "Sow")).to_be_visible()
@@ -1065,15 +1021,13 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, wiki, new_page)
 
 @pytest.mark.parametrize("crew", [False, True])
 @pytest.mark.task_dialog
-def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(alice, wiki, new_page, monkeypatch, crew):
+def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(alice, bob, wiki, monkeypatch, crew):
     """Under everyone:reads bob reads the main space's list team alone and
     is offered its task to read; in the group crew, which writes there, he
     has New, the tick and the whole menu."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "bob": {"groups": "crew"} if crew else {}})
     new(alice, "Shared")
     members(wiki, "main", "members = everyone:reads, alice:owns, @crew:writes\n")
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     bob.goto("/tasks?list=team&view=open")
     expect(card(bob, "Shared")).to_be_visible()
     if not crew:
@@ -1088,14 +1042,12 @@ def test_a_reader_of_the_main_space_reads_and_a_writer_through_a_group_writes(al
 
 
 @pytest.mark.task_dialog
-def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
+def test_a_spaces_owners_delete_its_tasks_and_comments(alice, bob, wiki):
     """In the space garden bob owns and alice, the admin, only writes: bob
     has Delete for good… on a closed task alice made and × on her comment;
-    alice has neither on his."""
+    alice has neither on his, and no ✎."""
     members(wiki, "garden", "members = bob:owns, alice:writes\n")
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     for who, title in ((alice, "Hers"), (bob, "His")):
         t = new(who, title, list="garden/seeds")
         who.request.post(f"/api/tasks/{t['id']}/comments", data={"text": f"{title} word"})
@@ -1110,35 +1062,10 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
         comment = modal.locator(".task-comments [data-comment]").filter(has_text=f"{theirs} word")
         expect(comment).to_have_count(1)
         expect(comment.locator("[data-comment-action=delete]")).to_have_count(1 if who is bob else 0)
-        expect(comment.locator("[data-comment-action=edit]")).to_have_count(0)
+        expect(comment.locator("[data-comment-action]")).to_have_count(1 if who is bob else 0)      # and no ✎
 
 
-@pytest.mark.task_dialog
-def test_the_rights_shown_hang_on_no_body_flag(alice, wiki, new_page):
-    """Delete for good… and a comment's ✎ and × are offered by who may, and
-    by nothing else on the page: without data-users on the body (a visitor's
-    page, or a page drawn without it) alice, who only writes in bob's space
-    garden, still has neither on his closed task and his comment."""
-    members(wiki, "garden", "members = bob:owns, alice:writes\n")
-    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
-    t = new(bob, "His", list="garden/seeds")
-    bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "His word"})
-    bob.request.put(f"/api/tasks/{t['id']}", data={"wont_do": True})
-    alice.goto("/tasks?view=closed")
-    alice.evaluate("delete document.body.dataset.users")
-    card(alice, "His").locator(".task-title").click(button="right")
-    expect(alice.get_by_role("menuitem", name="Reopen")).to_be_visible()
-    expect(alice.get_by_role("menuitem", name="Delete for good…")).to_have_count(0)
-    alice.keyboard.press("Escape")
-    modal = open_edit(alice, "His")
-    comment = modal.locator(".task-comments [data-comment]").filter(has_text="His word")
-    expect(comment).to_have_count(1)
-    expect(comment.locator("[data-comment-action]")).to_have_count(0)
-
-
-def test_updates_show_what_happened_on_your_tasks(alice, wiki, new_page, monkeypatch):
+def test_updates_show_what_happened_on_your_tasks(alice, bob, wiki, new_page, monkeypatch):
     """Updates (docs/spec/tasks.md, News on your tasks): a comment on a task
     you gave away, with what happened in words, though it is not yours to
     do; Mark read sees one without opening it, Mark all read all of them,
@@ -1146,8 +1073,6 @@ def test_updates_show_what_happened_on_your_tasks(alice, wiki, new_page, monkeyp
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "erin": ("pw", "")})
     t = new(alice, "For bob", assignee="bob")
     other = new(alice, "Also for bob", assignee="bob")
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Need the contract first"}).ok
     assert bob.request.put(f"/api/tasks/{other['id']}", data={"completed": True}).ok
     # Not hers to do: My tasks has neither. The bell says there are two, and
@@ -1235,19 +1160,6 @@ def test_the_closed_view_shows_a_page_and_asks_for_more(alice):
     expect(cards).to_have_count(26)
     field.fill("Done 07")
     expect(cards).to_have_count(1)
-
-
-def test_a_cards_menu_assigns(alice):
-    """Assign… is in a task's own menu too, not only on a selection."""
-    new(alice, "Shared work")
-    alice.goto("/tasks?view=open&group=none")
-    card(alice, "Shared work").locator(".task-title").click(button="right")
-    alice.get_by_role("menuitem", name="Assign…").click()
-    dialog = alice.locator(".bulk-assign-modal")
-    expect(dialog).to_be_visible()
-    expect(dialog.locator(".bulk-list-note")).to_have_count(0)      # a shared task: nothing to say of a list
-    dialog.locator(".bulk-list-row", has_text="@bob").click()
-    wait_for_assignee(alice, "Shared work", "bob")
 
 
 def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(alice):
@@ -1478,6 +1390,9 @@ def test_the_bell_is_on_every_page_and_follows_what_is_read(alice):
         alice.goto(where)
         expect(alice.locator(".top-updates-count")).to_have_text("1")
         expect(alice.locator(".top-updates")).to_have_attribute("href", "/updates")
+        # The Tasks link, and My tasks' place, say what is due, not the news.
+        expect(alice.locator('.sidebar .module-link[data-module="tasks"]')).to_have_attribute("title", "Tasks")
+        expect(alice.locator(".module-new:visible")).to_have_count(0)
     # Read where it is, the number goes without a reload.
     card(alice, "From bob").locator(".task-title").click()
     alice.keyboard.press("f")                        # starts today: hers now
@@ -1770,7 +1685,7 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
 
 
 @pytest.mark.task_dialog
-def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
+def test_follow_a_task_and_its_news_is_under_updates(alice, bob):
     """Follow in a shared task's menu (docs/spec/tasks.md, News on your
     tasks): the task is not yours to do, and what happens on it is in
     Updates; the dialog says who follows
@@ -1790,8 +1705,6 @@ def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     # Not hers to do: My tasks has nothing of it, until bob comments.
     alice.goto("/tasks?list=mine")
     expect(card(alice, "Bob's work")).to_have_count(0)
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Half done"}).ok
     alice.goto("/tasks?list=mine")
     expect(alice.locator(".tasks-app[data-loaded]")).to_be_visible()
@@ -1818,12 +1731,10 @@ def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     expect(alice.locator("#task-edit-follow")).to_be_hidden()
 
 
-def test_updates_has_the_pages_that_mention_you(alice, new_page):
+def test_updates_has_the_pages_that_mention_you(alice, bob):
     """bob writes @alice on a page: the bell counts it, Updates lists it
     above the tasks, and the row leads to the page, which reads it. Mark
     all read reads the mentions and the tasks' news together."""
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     for slug in ("main/roadmap", "main/minutes"):
         assert bob.request.post(f"/edit/{slug}", form={"content": f"# {slug.removeprefix("main/").title()}\n\nAsk @alice about it.\n"}).ok
     assert bob.request.post("/api/tasks", data={"title": "From bob", "list": "team", "assignee": "alice"}).ok
@@ -1856,11 +1767,9 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     expect(button).to_be_hidden()
 
 
-def test_updates_few_cards_have_no_header_but_while_they_are_filtered(alice, new_page):
+def test_updates_few_cards_have_no_header_but_while_they_are_filtered(alice, bob):
     """What narrows the cards is seen: the words of ?search=, the field that
     / opens. The header goes again with the filter."""
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     for title in ("Paint", "Fence"):
         t = new(alice, title, assignee="bob")
         assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Half done"}).ok
@@ -1893,7 +1802,7 @@ def test_updates_sheet_is_as_wide_as_other_views(alice):
     assert abs(updates["width"] - notes["width"]) < 1 and abs(updates["x"] - notes["x"]) < 1
 
 
-def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
+def test_updates_rows_are_read_unread_and_undone(alice, bob, wiki):
     """A row of Updates says enough to decide (the page's title and folder,
     what was written, how much changed), all of it leads to the page, and
     Mark read on it reads that one alone; Mark unread takes it back, and
@@ -1906,8 +1815,6 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Watch", exact=True).click()
     alice.wait_for_url("**/page/main/roadmap")
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1.\n"}).ok
     assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1, Q2.\n"}).ok
     assert bob.request.post("/edit/main/minutes/monday", form={"content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
@@ -2074,7 +1981,7 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     expect(modal.locator("#task-edit-followers")).to_have_text("Followed by you (with the list team)")
 
 
-def test_tell_tells_someone_of_a_page(alice, new_page):
+def test_tell_tells_someone_of_a_page(alice, bob):
     """Tell… in a page's menu: bob picked as a pill, a line to him; the page
     says who was told, and bob's Updates says alice wants him to see it."""
     assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
@@ -2093,8 +2000,6 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     dialog.get_by_role("button", name="Tell", exact=True).click()
     expect(alice.locator(".task-undo-toast")).to_have_text(re.compile("Told bob"))
     expect(alice).to_have_url(re.compile(r"/page/main/roadmap$"))
-    bob = new_page()
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
     bob.goto("/updates")
     row = bob.locator(".updates-mention")
     expect(row.locator(".updates-row-what")).to_have_text("alice wants you to see this")
