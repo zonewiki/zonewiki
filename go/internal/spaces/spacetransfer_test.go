@@ -38,6 +38,27 @@ func TestImportedSpaceFile(t *testing.T) {
 	}
 }
 
+// With settings that name no user, an import keeps of a list what names
+// no person, everyone and admins, and says when that is no one (NoOnes); a
+// group is one of the settings' or left out.
+func TestImportedSpaceFileWithoutUsers(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in, out, left string
+		noOnes        bool
+	}{
+		{"members = bob:writes, @dev:writes, admins:owns\n", "members = admins:owns\n", "bob:writes @dev:writes", false},
+		{"members = everyone:reads\n", "members = everyone:reads\n", "", false},
+		{"members = bob:owns\n", "members = \n", "bob:owns", true},
+		{"members =\n", "members = \n", "", true},
+	} {
+		in := ImportedSpaceFile("main", c.in, &people.Settings{})
+		if in.Text != c.out || strings.Join(in.Left, " ") != c.left || in.NoOnes != c.noOnes || in.Why != "" {
+			t.Errorf("%q: %+v", c.in, in)
+		}
+	}
+}
+
 // An import keeps the lines of a spaces.log that Zonewiki reads as its
 // own, written anew, and counts the rest.
 func TestImportedSpacesLog(t *testing.T) {

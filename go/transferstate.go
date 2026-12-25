@@ -250,6 +250,9 @@ func importedSeen(raw []byte) string {
 // private spaces' files come along too (exportPrivateSpaceFiles), not
 // counted among the spaces. A folder that can't be listed
 // (people.ListSpaceFiles) stops the export; one that isn't there has none.
+// Of the main space's file too big for the archive an empty list comes
+// along (noOnesList): without one, an import would leave that space to a
+// naming's first list, everyone's.
 // So does a space's file, main's too, that can't be read or is a link or a
 // folder: the archive would be without its member list. So does one too big
 // for the archive that says its space was deleted for good, or may: left
@@ -277,8 +280,11 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 			if spaces.MayBeTombstone(e.Name(), string(raw)) {
 				return 0, nil, spaceFileAway(e.Name(), "it is over 1 MB, and says that the space was deleted for good, or may")
 			}
-			left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name())
-			continue
+			left = append(left, people.SpaceFileName(e.Name()))
+			if e.Name() != place.MainSpaceFile {
+				continue
+			}
+			raw = []byte(noOnesList)
 		}
 		if err := atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name()), string(raw)); err != nil {
 			return 0, nil, err
@@ -353,6 +359,11 @@ func spaceFileAway(name string, why any) error {
 		"make it readable (a link: put what it leads to in its place), then export again", people.StateDirName, spaces.SpaceFilesFolder, name, why)
 }
 
+// noOnesList: a space's file whose list takes in no one, written for the
+// main space's where what it said can't come along: the naming of a wiki
+// leaves it as it is, and an admin fills it.
+const noOnesList = "members =\n"
+
 // spaceFiles: what an import keeps of the archive's spaces' files, each
 // as ImportedSpaceFile wrote it anew (by the space's name), and of their
 // log (ImportedSpacesLog); and what it left out, in its words.
@@ -364,8 +375,9 @@ type spaceFiles struct {
 	refused []string        // files that may say a space is closed or deleted, which can't be told: no wiki is made without them
 	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
 	// shut: the main space's file, by its name, where the archive's can't be
-	// read: an empty list, no one's, as with none there the naming of a wiki
-	// not named yet would write its first list, everyone's. Else none.
+	// read or its list names no one here: an empty list, no one's, as with
+	// none there the naming of a wiki not named yet would write its first
+	// list, everyone's. Else none.
 	shut map[string]string
 	// logUnread: why the archive's log of the spaces' changes can't be read;
 	// nil where it is read, or isn't there.
@@ -435,8 +447,9 @@ func (f spaceFiles) has(space string) bool {
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no
 // group of those settings left out. Without users in the settings none
-// comes but that of a space deleted for good, whose name stays taken; the
-// others are said (left). An import makes a whole wiki and
+// comes but that of a space deleted for good, whose name stays taken, and
+// the main space's, which the wiki's naming would else write anew for
+// everyone; the others are said (left). An import makes a whole wiki and
 // never adds to one, so no space it writes is there before it: a list
 // written is the archive's, never wider. A folder that can't be listed is
 // refused (refuseFolder); one that isn't there has none.
@@ -494,8 +507,8 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 		return
 	}
 	in := spaces.ImportedSpaceFile(name, string(raw), s)
-	shut := name == place.MainSpaceFile && in.Why != ""
-	if s.Users == nil && !in.Erased && !in.Untold && !shut {
+	main := name == place.MainSpaceFile
+	if s.Users == nil && !in.Erased && !in.Untold && !main {
 		f.left = append(f.left, fmt.Sprintf("the file of the space %s (who is in it), as the settings list no users", name))
 		return
 	}
@@ -504,14 +517,20 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 	}
 	f.logged = f.logged || spaces.IsSpaceFile(name) && !in.Erased
 	if in.Why != "" {
-		if shut {
-			f.shut = map[string]string{name: "members =\n"}
+		if main {
+			f.shut = map[string]string{name: noOnesList}
 		}
 		f.left = append(f.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", name, in.Why))
 		return
 	}
 	if len(in.Left) > 0 {
 		f.left = append(f.left, fmt.Sprintf("of the space %s's list, %s, which name no user or group here or can't be read", name, strings.Join(in.Left, ", ")))
+	}
+	if main && in.NoOnes {
+		f.shut = map[string]string{name: in.Text}
+		f.left = append(f.left, "who is in the main space, as its list in the archive is empty (an export leaves one over 1 MB so) or names no one here: "+
+			"the space is no one's until an admin says who is in it")
+		return
 	}
 	f.files[name] = in.Text
 	if in.Erased {

@@ -586,6 +586,9 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
 			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
 	}
+	if slices.Contains(r.spacesOut, people.SpaceFileName(place.MainSpaceFile)) {
+		fmt.Fprintln(r.stderr, "zonewiki export: where this file is imported, the main space is no one's until an admin says who is in it.")
+	}
 	for _, left := range r.behind {
 		fmt.Fprintf(r.stderr, "zonewiki export: an import of this file leaves out %s.\n", left)
 	}

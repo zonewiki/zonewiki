@@ -41,12 +41,13 @@ const (
 // people.EndedSaid), or keep the names of lists that no one may read: an
 // import refuses it, since passed over it would leave the space open, or
 // its name free, or show those names. Closed, Erased: the
-// file written says so.
+// file written says so. NoOnes: its list takes in no one.
 type ImportedFile struct {
 	Text                   string
 	Left                   []string
 	Why                    string
 	Untold, Closed, Erased bool
+	NoOnes                 bool
 }
 
 // MayBeTombstone: the text of the space name's file says that the space was
@@ -116,7 +117,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	if sp.EndedPrivate {
 		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
-	return written(ImportedFile{Left: left, Closed: sp.Ended})
+	return written(ImportedFile{Left: left, Closed: sp.Ended, NoOnes: len(keep) == 0})
 }
 
 // ImportedSpacesLog: the lines of a spaces.log from an archive that

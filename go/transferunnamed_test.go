@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,5 +102,101 @@ func TestTransferUnnamedKeepsMainsBrokenFileClosed(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The main space's list never comes out of an export and an import wider
+// than it was, in a wiki not named yet, with users in its settings and
+// without, taken with --users-only too: a list that can be read comes with
+// its entries that name someone here, so a later user is in nothing by a
+// name alone; one that names no one here, or was over 1 MB, arrives
+// empty, which the import says. Naming the wiki leaves each as it is.
+// Without a file the naming writes the first list, everyone's.
+func TestTransferUnnamedMainsListNeverWider(t *testing.T) {
+	userAddLostSkip(t)
+	hash := people.HashPassword("p")
+	config := "[user alice]\npassword = " + hash + "\nrole = admin\n[user bob]\npassword = " + hash + "\n"
+	main := people.SpaceFileName(place.MainSpaceFile)
+	const closed = "the space is no one's until an admin says who is in it"
+	type arrives struct{ file, alice, bob string } // what each may do in the main space: "", reads, writes
+	for name, tc := range map[string]struct {
+		text              string
+		users, without    arrives
+		shut, shutWithout bool
+	}{
+		"narrowed":         {"members = admins:owns\n", arrives{"members = admins:owns", "writes", ""}, arrives{"members = admins:owns", "writes", ""}, false, false},
+		"all read":         {"members = everyone:reads\n", arrives{"members = everyone:reads", "reads", "reads"}, arrives{"members = everyone:reads", "reads", "reads"}, false, false},
+		"bob and admins":   {"members = bob:writes, admins:reads\n", arrives{"members = bob:writes, admins:reads", "reads", "writes"}, arrives{"members = admins:reads", "reads", ""}, false, false},
+		"bob alone":        {"members = bob:writes\n", arrives{"members = bob:writes", "", "writes"}, arrives{"members =", "", ""}, false, true},
+		"no one":           {"members =\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, true, true},
+		"over 1 MB":        {"members = admins:owns\n#" + strings.Repeat("x", 1<<20) + "\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, true, true},
+		"no file, as ever": {"", arrives{"", "writes", "writes"}, arrives{"", "writes", "writes"}, false, false},
+	} {
+		for _, flags := range [][]string{nil, {"--users-only"}} {
+			for users, want := range map[string]arrives{config: tc.users, "": tc.without} {
+				at := fmt.Sprintf("%s, users %v, %v", name, users != "", flags)
+				dir, to := t.TempDir(), filepath.Join(t.TempDir(), "w")
+				userAddLostStarted(t, dir, "").Settle()
+				files := map[string]string{people.ConfigName(): users}
+				if tc.text != "" {
+					files[main] = tc.text
+				}
+				transferSpacesWrite(t, dir, files)
+				file := transferSpacesExport(t, dir)
+				var out, errs bytes.Buffer
+				if code := importMain(wiki.NewWiki(), append(flags, file), transferSpacesEnv(to), strings.NewReader(""), &out, &errs); code != 0 {
+					t.Fatalf("%s: the import: %d %s", at, code, errs.String())
+				}
+				shut := tc.shut || users == "" && tc.shutWithout
+				if said := strings.Contains(out.String(), closed); said != shut {
+					t.Errorf("%s: said closed: %v, want %v: %s", at, said, shut, out.String())
+				}
+				got, err := os.ReadFile(filepath.Join(to, filepath.FromSlash(main)))
+				if strings.TrimSpace(string(got)) != want.file || (err != nil) != (want.file == "") {
+					t.Errorf("%s: arrives as %q (%v), want %q", at, got, err, want.file)
+				}
+				wk := userAddLostStarted(t, to, config) // its first users, and a start that names it
+				if got := userAddLostText(t, to, store.FormatFileName); got != "4\n" {
+					t.Errorf("%s: not named: %q", at, got)
+				}
+				for user, may := range map[string]string{"alice": want.alice, "bob": want.bob} {
+					u := access.AsUser(user)
+					sees, writes := wk.Access.Sees(place.Everyone(), u), wk.Access.Writes(place.Everyone(), u)
+					if sees != (may != "") || writes != (may == "writes") {
+						t.Errorf("%s: %s reads the main space: %v, writes: %v, want %q", at, user, sees, writes, may)
+					}
+				}
+				wk.Settle()
+				before, _ := os.ReadFile(filepath.Join(to, filepath.FromSlash(main)))
+				if err := transferSpacesImport(t, file, to, flags...); err == nil || !strings.Contains(err.Error(), "never adds to one") {
+					t.Errorf("%s: imported again over it: %v", at, err)
+				}
+				if after, _ := os.ReadFile(filepath.Join(to, filepath.FromSlash(main))); !bytes.Equal(before, after) {
+					t.Errorf("%s: a second import made %q of %q", at, after, before)
+				}
+			}
+		}
+	}
+}
+
+// An export that leaves the main space's list out for its size says that
+// the space is no one's where the file is imported; a made space's, whose
+// pages would come without it, refuses the export.
+func TestExportSaysMainsListTooBigClosesIt(t *testing.T) {
+	big := "members = alice:owns\n#" + strings.Repeat("x", 1<<20) + "\n"
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName(place.MainSpaceFile): big})
+	var warned bytes.Buffer
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, &warned)
+	if err := exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data)); err != nil {
+		t.Fatal(err)
+	}
+	if got := warned.String(); !strings.Contains(got, ".zone/spaces/main is too big") || !strings.Contains(got, "the main space is no one's until an admin says who is in it") {
+		t.Errorf("the export said %q", got)
+	}
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("dev"): big})
+	r, _ = exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+	if err := exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data)); err == nil || !strings.Contains(err.Error(), "dev is of the space dev, whose file (who is in it) doesn't come along") {
+		t.Errorf("dev's file over 1 MB: %v, want refused", err)
 	}
 }
