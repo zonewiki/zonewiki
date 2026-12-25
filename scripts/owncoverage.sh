@@ -16,11 +16,17 @@
 # merge-base), when git finds main. --write rewrites the baseline from the
 # profile, a line only upward, unless --lower: a lowered line needs its
 # reason in the commit message. It names each package whose percent went
-# down, however little, from what to what, and still ends with 0. A missing,
-# empty or unreadable profile or baseline fails: never "nothing to compare".
+# down, however little, from what to what, and still ends with 0. The lines
+# of the UNSTEADY packages stay as they are, up or down (--lower lowers one
+# only on a drop past TOLERANCE): raise one by hand, to what every run
+# reaches. A missing, empty or unreadable profile or baseline fails: never
+# "nothing to compare".
 set -e
 
 TOLERANCE=0.1
+# Packages whose tests reach a few statements more in some runs than in
+# others: a line raised from a lucky run asks too much of the next.
+UNSTEADY="internal/news internal/semantic"
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 baseline=$repo/go/owncoverage.txt
 write= lower=
@@ -89,11 +95,12 @@ fi
 
 # One line a package: name, then was and now (covered total each; - when
 # absent), then its verdict: same, up, within (down within the tolerance),
-# drop, new, gone.
-compared=$(printf '%s\n' "$was" | awk -v tol="$TOLERANCE" -v nowlist="$now" '
+# drop, new, gone; when writing, an UNSTEADY package's up or within is held.
+compared=$(printf '%s\n' "$was" | awk -v tol="$TOLERANCE" -v nowlist="$now" -v unsteady="${write:+$UNSTEADY}" '
   function pct(c, t) { return t == 0 ? 100 : 100 * c / t }
   NF == 3 { wc[$1] = $2; wt[$1] = $3; pk[$1] = 1 }
   END {
+    k = split(unsteady, u, " "); for (i = 1; i <= k; i++) hold[u[i]] = 1
     m = split(nowlist, lines, "\n")
     for (i = 1; i <= m; i++) { if (split(lines[i], f, " ") != 3) continue; nc[f[1]] = f[2]; nt[f[1]] = f[3]; pk[f[1]] = 1 }
     for (p in pk) {
@@ -102,6 +109,7 @@ compared=$(printf '%s\n' "$was" | awk -v tol="$TOLERANCE" -v nowlist="$now" '
       else {
         d = pct(nc[p], nt[p]) - pct(wc[p], wt[p])
         v = d >= 0 ? (nc[p] == wc[p] && nt[p] == wt[p] ? "same" : "up") : d >= -tol - 1e-9 ? "within" : "drop"
+        if ((p in hold) && (v == "up" || v == "within")) v = "held"
       }
       print p, (p in wc ? wc[p] " " wt[p] : "- -"), (p in nc ? nc[p] " " nt[p] : "- -"), v
     }
@@ -124,6 +132,9 @@ if [ -n "$write" ]; then
       echo "Own coverage: $p went down, $(fromto "$wcov" "$wtot" "$ncov" "$ntot"); $kept." >&2
     done
   fi
+  printf '%s\n' "$compared" | awk '$6 == "held"' | while read -r p wcov wtot ncov ntot v; do
+    echo "Own coverage: $p varies from run to run, $(fromto "$wcov" "$wtot" "$ncov" "$ntot"); its line stays (a gain is raised by hand)." >&2
+  done
   gone=$(printf '%s\n' "$compared" | awk '$6 == "gone" { print $1 }')
   if [ -n "$gone" ] && [ -z "$lower" ]; then
     printf '%s\n' "$gone" | while read -r p; do
@@ -136,6 +147,7 @@ if [ -n "$write" ]; then
     echo "# (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it."
     printf '%s\n' "$compared" | while read -r p wcov wtot ncov ntot v; do
       case "$v" in
+        held) echo "$p $(line "$wcov" "$wtot")" ;;
         gone) [ -n "$lower" ] || echo "$p $(line "$wcov" "$wtot")" ;;
         drop|within) if [ -n "$lower" ]; then echo "$p $(line "$ncov" "$ntot")"; else echo "$p $(line "$wcov" "$wtot")"; fi ;;
         *) echo "$p $(line "$ncov" "$ntot")" ;;

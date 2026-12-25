@@ -5,6 +5,8 @@ run.sh, tested here as the other scripts are (test_tag_message.py)."""
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "owncoverage.sh"
 
@@ -154,3 +156,29 @@ def test_write_starts_a_missing_baseline(tmp_path):
     assert result.returncode == 0, result.stderr
     assert [line for line in baseline.read_text().splitlines() if not line.startswith("#")] == \
         [". 3/4 75.0%", "internal/wiki 750/1000 75.0%"]
+
+
+@pytest.mark.parametrize("package", ["internal/news", "internal/semantic"])
+def test_write_leaves_the_line_of_an_unsteady_package(tmp_path, package):
+    # Each reaches a statement more or less from run to run: neither moves
+    # its line, with --lower either; a real drop is lowered as any other's.
+    was = f"{package} 6120/7770 78.8%"
+    for covered, flags, line, said in [
+            (6130, [], was, "varies from run to run"), (6130, ["--lower"], was, "varies from run to run"),
+            (6119, ["--lower"], was, "varies from run to run"), (6000, [], was, "its line stays (--lower lowers it)"),
+            (6000, ["--lower"], f"{package} 6000/7770 77.2%", "its line is lowered")]:
+        blocks = [(f"{package}/a.go", covered, 1), (f"{package}/a.go", 7770 - covered, 0), ("main.go", 4, 1)]
+        profile = owncoverage_profile(tmp_path / "c.out", blocks)
+        result, baseline = owncoverage_run(tmp_path, profile, f". 3/4 75.0%\n{was}\n", "--write", *flags)
+        assert result.returncode == 0, result.stderr
+        lines = [text for text in baseline.read_text().splitlines() if not text.startswith("#")]
+        assert lines == [". 4/4 100.0%", line], (covered, flags)
+        assert f"{package} " in result.stderr and said in result.stderr, (covered, flags)
+
+
+def test_the_check_holds_an_unsteady_package_as_any_other(tmp_path):
+    blocks = [("internal/news/a.go", 6000, 1), ("internal/news/a.go", 1770, 0)]
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", blocks),
+                                "internal/news 6120/7770 78.8%\n")
+    assert result.returncode == 1
+    assert "internal/news: own coverage 78.8% -> 77.2%" in result.stderr
