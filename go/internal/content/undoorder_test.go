@@ -253,3 +253,33 @@ func TestOnSQLiteUndoNeverWritesOverAnEditMadeMeanwhile(t *testing.T) {
 		})
 	}
 }
+
+// An upload the store can't look at as the undo begins refuses it, nothing
+// written: it is never taken for one that isn't there, which an undo of
+// its adding would pass over as already gone.
+func TestOnSQLiteUndoOfAnUploadItCantLookAtIsRefused(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestUndoNeverWritesOverAnEditMadeMeanwhile")
+	for _, c := range undoOrderCases() {
+		if c.change == nil || filepath.Ext(c.rel) == ".md" {
+			continue
+		}
+		t.Run(fmt.Sprintf("%s of %d", c.name, c.n), func(t *testing.T) {
+			*fault = nil
+			cn, sha, rels := undoOrderWiki(t, c)
+			ph := sharedtest.HoldPages(t, cn)
+			failed := false
+			*fault = storetest.Fault(func(op, arg string) error {
+				if op != "Files.Stat" || arg != c.rel || failed {
+					return nil
+				}
+				failed = true // the first look alone: a later one finds it
+				return errors.New("the disk fails")
+			})
+			err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, append(rels, c.rel)...)
+			*fault = nil
+			if want := c.rel + " can't be put back now (see Zonewiki's log)."; !failed || err != nil && err.Error() != want {
+				t.Errorf("looked at: %v; refused with %v, want %q", failed, err, want)
+			}
+		})
+	}
+}
