@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -333,6 +334,17 @@ func (st *Store) WikiFolderError() error {
 	if !st.Cfg.Caps.History {
 		return nil
 	}
+	return st.firstRepoError((*repo).folderError)
+}
+
+// ReposOwnerError: OwnerError of the repositories WikiFolderError asks,
+// each by the check it makes, once the wiki's stores are read: for a
+// command that runs git in them (zonewiki export).
+func (st *Store) ReposOwnerError() error { return st.firstRepoError((*repo).ownerError) }
+
+// firstRepoError: ask's first error of the wiki's repositories (allRepos),
+// past the stores that can't be opened (unopenableErr).
+func (st *Store) firstRepoError(ask func(*repo) error) error {
 	rs, err := st.allRepos()
 	if err != nil {
 		return err
@@ -341,7 +353,7 @@ func (st *Store) WikiFolderError() error {
 		if st.unopenableErr(r.key) != nil {
 			continue // P7 a: that store fails, the start goes on; GitSetup leaves it so
 		}
-		if err := r.folderError(); err != nil {
+		if err := ask(r); err != nil {
 			return err
 		}
 	}
@@ -411,13 +423,12 @@ func (r *repo) folderError() error {
 // another user than the one Zonewiki runs as; nil too where none is there
 // yet. git refuses such a repository (safe.directory: its config could run
 // another user's commands), but every git of the wiki names its repository
-// (gitrepo.Repo), which skips that check; so the start (WikiFolderError)
-// and every command that runs git on the wiki's folder (export, import)
-// make it first, before any git runs. Under sudo Zonewiki runs as root,
-// and git's allowance for it (SUDO_UID) isn't made: files root wrote there
-// would lock the owner out. A file that can't be read is left to the
-// checks after it. The repository ""'s folder; the start asks each
-// repository's (folderError).
+// (gitrepo.Repo), which skips that check; so the start (WikiFolderError),
+// an export (ReposOwnerError) and an import make it first, before any git
+// runs. Under sudo Zonewiki runs as root, and git's allowance for it
+// (SUDO_UID) isn't made: files root wrote there would lock the owner out.
+// One whose owner can't be asked is refused too. This one asks the wiki's
+// folder itself, for a folder that is no wiki yet.
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
@@ -428,7 +439,11 @@ func (r *repo) ownerError() error { return folderOwnerError(r.dir()) }
 func folderOwnerError(data string) error {
 	git := filepath.Join(data, ".git")
 	paths := []string{data, git}
-	if b, err := os.ReadFile(git); err == nil { // a .git file, not a folder
+	if fi, err := os.Stat(git); err == nil && fi.Mode().IsRegular() {
+		b, err := os.ReadFile(git)
+		if err != nil {
+			return fmt.Errorf("whose the repository %s names is can't be told: %w", git, err)
+		}
 		if dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:"); ok {
 			if dir = strings.TrimSpace(dir); !filepath.IsAbs(dir) {
 				dir = filepath.Join(data, dir)
@@ -437,7 +452,14 @@ func folderOwnerError(data string) error {
 		}
 	}
 	for _, path := range paths {
-		if uid, ok := fileOwner(path); ok && uid != os.Geteuid() {
+		uid, err := fileOwner(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("whose %s is can't be told, and git keeps no history in a folder of another user's: %w", path, err)
+		}
+		if uid != os.Geteuid() {
 			return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
 				"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
 				"or give the folder to this one (chown -R), then start Zonewiki again "+

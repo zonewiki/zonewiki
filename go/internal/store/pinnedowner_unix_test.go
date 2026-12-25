@@ -75,7 +75,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 // The start asks it of each space's repository, not of the wiki's folder
 // alone: in a started wiki, main/, its .git, or the repository its .git
 // file names given to another user stops the next start's check, which
-// names what is another's.
+// names what is another's, and an export's (ReposOwnerError) alike.
 func TestASpacesFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 	for _, owned := range []string{"main", "main/.git", "main.git"} {
 		t.Run(owned, func(t *testing.T) {
@@ -98,6 +98,51 @@ func TestASpacesFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 			if err := st.WikiFolderError(); err == nil || !strings.Contains(err.Error(), path+" belongs to another user") {
 				t.Errorf("the start goes on: %v", err)
 			}
+			if err := st.ReposOwnerError(); err == nil || !strings.Contains(err.Error(), path+" belongs to another user") {
+				t.Errorf("an export goes on: %v", err)
+			}
 		})
+	}
+}
+
+// Neither the start nor an export asks who owns the folder of a wiki
+// that is one: its spaces' folders hold the repositories. One without a
+// .git yet is the runner's all the same.
+func TestAWikisTopAnotherUserOwnsStopsNothing(t *testing.T) {
+	st := gitStoreRepo(t)
+	if err := os.Rename(filepath.Join(gitStoreMain(st).dir(), ".git"), filepath.Join(t.TempDir(), "away")); err != nil {
+		t.Fatal(err)
+	}
+	pinnedOwnerChown(t, st.Cfg.Data)
+	for name, ask := range map[string]func() error{"start": st.WikiFolderError, "export": st.ReposOwnerError} {
+		if err := ask(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A repository whose owner can't be asked is refused, never taken for
+// the runner's: a .git that can't be looked at (a link in a circle), and
+// one naming a folder that can't be.
+func TestARepositoryWhoseOwnerCantBeAskedIsRefused(t *testing.T) {
+	st := gitStoreRepo(t)
+	git := filepath.Join(gitStoreMain(st).dir(), ".git")
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	for name, put := range map[string]func() error{
+		"link": func() error { return os.Symlink(loop, git) },
+		"file": func() error { return os.WriteFile(git, []byte("gitdir: "+loop+"\n"), 0o666) },
+	} {
+		if err := os.RemoveAll(git); err != nil {
+			t.Fatal(err)
+		}
+		if err := put(); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.ReposOwnerError(); err == nil || !strings.Contains(err.Error(), "can't be told") {
+			t.Errorf("%s: %v, want refused", name, err)
+		}
 	}
 }

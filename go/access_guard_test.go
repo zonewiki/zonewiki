@@ -2573,7 +2573,7 @@ var layerMembersToday = map[string][]string{
 		"Store.InitFolder", "Store.StartFolder", "Store.StartStores", "Store.TakeFolder",
 		// Whether a command may go on: a yes, a no or a refusal, no page.
 		"Store.FormatRefusal", "Store.Importing", "Store.KeptWhole", "Store.ListedRepos", "Store.NoRepository", "Store.OpenSequences",
-		"Store.OtherStoreError", "Store.OwnerError", "Store.RootRepoError", "Store.SpaceUnderway", "Store.UnfinishedImport",
+		"Store.OtherStoreError", "Store.OwnerError", "Store.ReposOwnerError", "Store.RootRepoError", "Store.SpaceUnderway", "Store.UnfinishedImport",
 		// The settings lock, and the repositories' folders, which export clones.
 		"Store.LockSettings", "Store.Repositories", "Store.ShareSettings",
 		// An adopt's temp folder, what one a stop cut off left, the list it
