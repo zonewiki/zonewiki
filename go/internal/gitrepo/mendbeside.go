@@ -127,8 +127,8 @@ func (m *historyMend) beside(to string, given []string) error {
 	}
 	gone := m.goneBackFrom(kept)
 	known := m.known()
-	if m.anyAge {
-		known = nil
+	if m.anyAge { // broughtIn may have said so only now
+		known, m.place, m.placeAt = nil, to, 0
 	}
 	b := &besideWay{m, kept, brought, known, m.left(to), m.stoodOn(to), m.unloggedSince()}
 	for _, id := range slices.Concat(given, m.stale) {
@@ -522,7 +522,7 @@ func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
 // known to be at (lastLeft, lastLogged), with what they stand on and came
 // from in turn: a rebase may have left one that is broken too. A landing's among
 // them is given up as well, whole or not, and so named (sunk), as is a person's
-// lost one, where a line of the log says on what it was made (madeOn); an error
+// lost one, where it is known on what it was made (madeOn); an error
 // where that of a lost one isn't known.
 func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[string]bool, error) {
 	last, err := m.lastLeft()
@@ -573,14 +573,21 @@ func (m *historyMend) sinkSave(id string) {
 }
 
 // madeOn: what the lost commit id was made on by hand, by the last line of the
-// branch's log to it, where that is whole; "": it doesn't say, or id isn't
-// known to be lost.
+// branch's log to it, where that is whole; without such a line, where the branch
+// was last known to be before (placeBefore). "": not known, or id isn't known
+// to be lost.
 func (m *historyMend) madeOn(id string) string {
-	line, there := m.lineTo(id)
-	if lost, err := m.lost(Result{}, id); !there || !line.says([]string{"commit:"}) || err != nil || len(lost) == 0 {
+	if lost, err := m.lost(Result{}, id); err != nil || len(lost) == 0 {
 		return ""
 	}
-	return m.wholeFrom(line)
+	line, there := m.lineTo(id)
+	switch {
+	case there && line.says([]string{"commit:"}):
+		return m.wholeFrom(line)
+	case !there:
+		return m.placeBefore(id, m.prior(id))
+	}
+	return ""
 }
 
 // asSaved: an error where a commit that was only taken for the last landing's,

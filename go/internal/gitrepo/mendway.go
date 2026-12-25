@@ -213,14 +213,10 @@ func (m *historyMend) beforeLost(x string) (to string, at int64, err error) {
 		i--
 	}
 	if i < 0 {
-		lines := m.lines
-		if on := slices.IndexFunc(lines, func(l logLine) bool { return strings.HasSuffix(x, l.from) }); on >= 0 {
-			lines = lines[:on]
-		}
-		if to = m.lastPlace(lines, prior); to == "" {
+		if to = m.placeBefore(x, prior); to == "" {
 			return "", 0, notKnown(x)
 		}
-		m.byLog, m.anyAge, m.unknown = true, true, true
+		m.byLog = true
 		return to, 0, nil
 	}
 	l, words := m.lines[i], stepWords

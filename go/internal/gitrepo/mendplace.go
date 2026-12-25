@@ -179,6 +179,21 @@ func (m *historyMend) lastPlace(lines []logLine, landings []SavedLanding) string
 	return ""
 }
 
+// placeBefore: where the branch was last known to be (lastPlace) before the lost
+// commit x, of which its log has no line, by the landings before x. Every whole
+// commit beside counts then (anyAge). "": not known.
+func (m *historyMend) placeBefore(x string, prior []SavedLanding) string {
+	lines := m.lines
+	if on := slices.IndexFunc(lines, func(l logLine) bool { return strings.HasSuffix(x, l.from) }); on >= 0 {
+		lines = lines[:on]
+	}
+	to := m.lastPlace(lines, prior)
+	if to != "" {
+		m.anyAge, m.unknown = true, true
+	}
+	return to
+}
+
 // cutLineRe: what a cut leaves of a log's last line: a part of its first id, or
 // that and a part of the rest.
 var cutLineRe = regexp.MustCompile(`^([0-9a-f]+)(?:( )([0-9a-f]*)(?:( )[^\x00\t]*(?:\t([^\x00]*))?)?)?$`)

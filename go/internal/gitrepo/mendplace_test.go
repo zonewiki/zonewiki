@@ -81,6 +81,24 @@ func (h *mendHist) placeOlder(do func()) (back, lost string) {
 	return back, lost
 }
 
+// placeOlderNoLine: placeOlder with one commit of a person's, whose line the
+// branch's log hasn't got.
+func (h *mendHist) placeOlderNoLine() (back, lost string) {
+	h.t.Helper()
+	back, lost = h.placeOlder(func() { h.typed("a") })
+	h.withoutLineTo(strings.Fields(lost)[3])
+	return back, lost
+}
+
+// placeOlderCut: placeOlder with one commit of a person's, the branch's log
+// without its last n lines.
+func (h *mendHist) placeOlderCut(n int) (back, lost string) {
+	h.t.Helper()
+	back, lost = h.placeOlder(func() { h.typed("a") })
+	h.logCut(n)
+	return back, lost
+}
+
 // placeAtOwn: placeUnder, but the branch's file still at the person's commit, and
 // the log without its last n lines; whole: the save's own object is there.
 func (h *mendHist) placeAtOwn(n int, whole bool) (back, lost string) {
@@ -239,6 +257,9 @@ var placeCuts = func() []handCut {
 		}},
 		{"an older file", func(h *mendHist) (string, string) { return h.placeOlder(func() { h.typed("a") }) }},
 		{"an older file, two", func(h *mendHist) (string, string) { return h.placeOlder(func() { h.typed("a"); h.typed("b") }) }},
+		{"an older file, no line", func(h *mendHist) (string, string) { return h.placeOlderNoLine() }},
+		{"an older file, the log's end lost", func(h *mendHist) (string, string) { return h.placeOlderCut(3) }},
+		{"an older file, the log's end lost before it", func(h *mendHist) (string, string) { return h.placeOlderCut(4) }},
 		placeThen("13, but for the line's end", lose, func(h *mendHist) { h.lineCut(-1) }),
 		placeThen("13, torn, no note", lose, func(h *mendHist) { h.lineCut(-1); h.noNote(); h.tear(h.now) }),
 		placeThen("13, in its words", lose, func(h *mendHist) { h.lineCut(-6) }),

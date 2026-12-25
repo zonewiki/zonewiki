@@ -519,9 +519,28 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.placeOlder(func() { h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD")) })
 		},
 		"an older file, amended": func(h *mendHist) { h.placeOlder(func() { h.typed("a", "--amend") }) },
-		"an older file, no line": func(h *mendHist) {
-			_, lost := h.placeOlder(func() { h.typed("a") })
-			h.withoutLineTo(strings.Fields(lost)[3])
+		"an older file, no line, an old one elsewhere": func(h *mendHist) {
+			h.aside(-99, "HEAD", "HEAD~3")
+			h.placeOlderNoLine()
+		},
+		"an older file, the log's end lost, an old one elsewhere": func(h *mendHist) {
+			h.aside(-99, "HEAD", "HEAD~3")
+			h.placeOlderCut(3)
+		},
+		"an older file, the log's end lost, a whole one under it": func(h *mendHist) {
+			var own string
+			var text []byte
+			h.placeOlder(func() { h.typed("a"); own = h.object("HEAD"); text = mendIndexRead(h.t, own); h.typed("b") })
+			mendIndexWrite(h.t, own, text)
+			h.logCut(4)
+		},
+		"an older file, the log's end lost before it, HEAD written since": func(h *mendHist) {
+			h.placeOlderCut(4)
+			h.headAt(h.now)
+		},
+		"an older file, two, the first one's line lost": func(h *mendHist) {
+			_, lost := h.placeOlder(func() { h.typed("a"); h.typed("b") })
+			h.withoutLineTo(strings.Fields(lost)[4])
 		},
 		"an older file, zeros before its line": func(h *mendHist) {
 			_, lost := h.placeOlder(func() { h.typed("a") })
