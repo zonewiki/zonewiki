@@ -6,7 +6,9 @@ package mcp
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -19,6 +21,8 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -1021,56 +1025,94 @@ func commentArg(args jsonobj.Obj) (*string, error) {
 	return &c, err
 }
 
-// applyTaskUpdate: u written, each write in its commit; the task as it is
-// after them. One refused after another was written says so (notTheRest).
+// applyTaskUpdate: u written; the task as it is after. The fields, the
+// comment and a position in the manual order are one commit (a position
+// alone is a move, as a drop in a list's view is); a position in My tasks'
+// order is the user's own, kept apart from the tasks: a commit after it.
 func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task, error) {
-	task, data, pos := u.task, u.data, u.pos
-	var err error
-	written := "" // what of the call is
-	// A position goes with the fields, in their commit; alone it is a move
-	// in the manual order, as a drop in a list's view is. One in My tasks'
-	// order is the user's own, kept apart from the tasks: its own commit.
-	switch {
-	case len(data) > 0:
-		if pos != nil && !u.mine {
-			data.Set("position", pos.Field())
-		}
-		if task, err = tl.wk.Tasks.UpdateTask(user, task.ID, data, u.suffix); err != nil {
-			return nil, moveHint(err)
-		}
-		written = "The fields were changed"
-	case pos != nil && !u.mine:
-		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{task.ID}, *pos, commitwords.TasksReordered.Say()+u.suffix)
+	if len(u.data) == 0 && u.comment == nil && !u.mine {
+		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{u.task.ID}, *u.pos, commitwords.TasksReordered.Say()+u.suffix)
 		if err != nil {
 			return nil, err
 		}
-		task = moved[0]
-		written = "The task was moved"
+		return moved[0], nil
+	}
+	task, written := u.task, ""
+	if len(u.data) > 0 || u.comment != nil {
+		c := tasklogic.TaskChange{Data: maps.Clone(u.data), Comment: u.comment, Suffix: u.suffix}
+		if u.mine {
+			c.Mine = u.pos
+		} else if u.pos != nil {
+			c.Data.Set("position", u.pos.Field())
+		}
+		switch {
+		case u.comment == nil:
+			written = "The fields were changed"
+		case len(u.data) == 0:
+			written = "The comment was added"
+		default:
+			written = "The fields were changed and the comment added"
+		}
+		var err error
+		if task, err = tl.wk.Tasks.ChangeTask(user, task.ID, c); err != nil {
+			if u.mine {
+				err = restNotTried(written, err)
+			}
+			return nil, moveHint(err)
+		}
 	}
 	if u.mine {
-		if err := tl.wk.Tasks.PositionMine(user, []string{task.ID}, *pos, commitwords.MyTasksReordered.Say()+u.suffix); err != nil {
-			return nil, notTheRest(written, err)
-		}
-		if written = "The task was moved"; len(data) > 0 {
-			written = "The fields were changed and the task moved"
-		}
-	}
-	if u.comment != nil {
-		if task, err = tl.wk.Tasks.AddComment(user, task.ID, *u.comment, commitwords.TaskCommented.Say()+u.suffix); err != nil {
+		if err := tl.wk.Tasks.PositionMine(user, []string{task.ID}, *u.pos, commitwords.MyTasksReordered.Say()+u.suffix); err != nil {
 			return nil, notTheRest(written, err)
 		}
 	}
 	return task, nil
 }
 
-// notTheRest: err, a write's refusal, as a tool says it when something of
-// the call was written before (written; "" for nothing): else the
-// assistant takes all of it for undone.
+// notTheRest: err, of a later write of a call, as a tool says it when
+// something of the call was written before (written; "" for nothing): that
+// first, else the assistant takes all of it for undone; then of the rest
+// what is known: refused or not saved, placed but not committed, or that it
+// can't be told.
 func notTheRest(written string, err error) error {
-	if rf, ok := refusal.RefusalOf(err); ok && written != "" {
+	if written == "" || err == nil {
+		return err
+	}
+	if rf, ok := refusal.RefusalOf(err); ok {
 		return ToolErr(written + ", but not the rest: " + rf.Text())
 	}
-	return err
+	oplog.Logf("MCP: %s, and then: %v", written, err)
+	var we *wiki.WriteError
+	switch left := pagefiles.LandingLeftBy(err); {
+	case left.InPart, left.NotCommitted && left.NotMade:
+		written += ", but the rest only in part, not committed: check it"
+	case left.NotCommitted:
+		written += ", and so was the rest, but that isn't committed to the history"
+	case left.NotMade && errors.As(err, &we):
+		written += ", but not the rest: " + we.Said()
+	default:
+		written += ", but the rest failed, and it isn't known whether any of it was written: check before you try again"
+	}
+	return ToolErr(written + " (Zonewiki's log says why).")
+}
+
+// restNotTried: err, of the first of a call's writes, where it was placed
+// all the same (written: what it wrote): the call stopped there, so that
+// what came after isn't taken for saved too. Any other err is itself.
+func restNotTried(written string, err error) error {
+	switch left := pagefiles.LandingLeftBy(err); {
+	case left.InPart, left.NotCommitted && left.NotMade:
+		written = "Saved in part, not committed: check it"
+	case left.NotCommitted:
+		written += ", but not committed to the history, and"
+	default:
+		return err
+	}
+	oplog.Logf("MCP: %s: %v", written, err)
+	if !strings.HasSuffix(written, " and") {
+		written += ";"
+	}
+	return ToolErr(written + " the rest of the call wasn't tried (Zonewiki's log says why).")
 }
 
 // taskUpdateText: update_task's answer for one task: what was done, where
@@ -1116,7 +1158,9 @@ const tagTasksMax = 200
 // tasksBatchTool: update_task with ids: tags added and taken off, and a
 // position in the manual order for them all, in their order (ReorderTasks:
 // the first at the position, each next one after it), each in its commit,
-// the move first; every id and the position are checked before.
+// the move first; every id, the position and the right to change the tags
+// are checked before, and what fails after the move says it was made
+// (notTheRest).
 func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, error) {
 	b, err := tl.tasksBatchAsked(args, user)
 	if err != nil {
@@ -1126,12 +1170,18 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	if err != nil {
 		return "", err
 	}
+	const written = "The tasks were moved"
 	var out []string
+	landed := "" // what of the call is written
 	if b.pos != nil {
 		moved, err := tl.moveBatch(args, b, found, user)
 		if err != nil {
+			if len(b.add)+len(b.remove) > 0 {
+				err = restNotTried(written, err)
+			}
 			return "", err
 		}
+		landed = written
 		out = append(out, moved)
 	}
 	if len(b.add) == 0 && len(b.remove) == 0 {
@@ -1139,7 +1189,7 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	}
 	tagged, err := tl.tagBatch(args, b, found, user)
 	if err != nil {
-		return "", err
+		return "", notTheRest(landed, err)
 	}
 	return strings.Join(append(out, tagged), "\n\n"), nil
 }
@@ -1194,8 +1244,9 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 }
 
 // batchTasks: the tasks b's ids name, each once, in the order first named;
-// an unknown id fails the whole call, and so does a closed task where b
-// moves them.
+// an unknown id fails the whole call, and where b moves them so does a
+// closed task, or one whose tags the user may not change (told before the
+// move).
 func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 	var found []string
 	for _, raw := range b.ids {
@@ -1205,6 +1256,11 @@ func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 		}
 		if b.pos != nil && !t.IsOpen() {
 			return nil, ToolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
+		}
+		if b.pos != nil {
+			if err := tl.wk.Tasks.TagsRefused(user, t, b.add, b.remove); err != nil {
+				return nil, err
+			}
 		}
 		if !slices.Contains(found, t.ID) {
 			found = append(found, t.ID)

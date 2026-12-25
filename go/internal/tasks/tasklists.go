@@ -553,14 +553,8 @@ func (tk *Tasks) MineOrder(user access.Asker) []string {
 // (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
 // or that can't be read now, keeps its place in it.
 func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
-	owner := tk.MineOwner(user)
-	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
-		return err
-	}
-	if tk.LacksPrivate(user) {
-		return refusal.Refuse(msgListMineNoPrivate)
-	}
-	if err := tk.inboxRefused(user); err != nil {
+	owner, err := tk.mineOrderOwner(user)
+	if err != nil {
 		return err
 	}
 	// Read before the lock (Store.Lock): a task made or reopened since is one
@@ -591,50 +585,84 @@ func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order
 	return tk.CommitLists(user, message, path)
 }
 
+// mineOrderOwner: whose registry holds the order of user's My tasks, or
+// why they can't change it.
+func (tk *Tasks) mineOrderOwner(user access.Asker) (access.Owner, error) {
+	owner := tk.MineOwner(user)
+	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
+		return owner, err
+	}
+	if tk.LacksPrivate(user) {
+		return owner, refusal.Refuse(msgListMineNoPrivate)
+	}
+	return owner, tk.inboxRefused(user)
+}
+
+// minePlaceRefused: what PositionMine would refuse to put the task id at
+// pos with, were the open tasks open: asked before they are written, under
+// the task files' lock the caller holds, so that the task isn't changed by
+// a call that is then refused. Its registry unread is an error too.
+func (tk *Tasks) minePlaceRefused(user access.Asker, open []*access.Task, id string, pos tasklogic.OrderPos) error {
+	owner, err := tk.mineOrderOwner(user)
+	if err != nil {
+		return err
+	}
+	reg, err := tk.TaskFiles.ReadListsStrict(owner)
+	if err != nil {
+		return err
+	}
+	_, err = movesToPlace(tasksyntax.MineOrderOf(reg, open, tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user)), []string{id}, pos)
+	return err
+}
+
 // PositionMine puts the tasks ids, in that order, at pos in the manual
 // order of user's My tasks (an assistant's update_task with mine): the
 // first at the top, at the bottom, or right after or before pos's task,
 // each next one after the one before it. Refused with nothing changed for
 // a task that isn't in My tasks.
 func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) error {
-	return tk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) {
-		for _, id := range append(slices.Clone(ids), pos.Task) {
-			if id != "" && !slices.Contains(order, id) {
-				return nil, refusal.Refuse(msgListMineNotInOrder)
-			}
+	return tk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) { return movesToPlace(order, ids, pos) })
+}
+
+// movesToPlace: PositionMine's moves in the order of My tasks as it is, or
+// its refusal.
+func movesToPlace(order, ids []string, pos tasklogic.OrderPos) ([]tasksyntax.TaskMove, error) {
+	for _, id := range append(slices.Clone(ids), pos.Task) {
+		if id != "" && !slices.Contains(order, id) {
+			return nil, refusal.Refuse(msgListMineNotInOrder)
 		}
-		if slices.Contains(ids, pos.Task) {
-			return nil, refusal.Refuse(tasklogic.MsgPositionItself)
+	}
+	if slices.Contains(ids, pos.Task) {
+		return nil, refusal.Refuse(tasklogic.MsgPositionItself)
+	}
+	var rest []string
+	for _, id := range order {
+		if !slices.Contains(ids, id) {
+			rest = append(rest, id)
 		}
-		var rest []string
-		for _, id := range order {
-			if !slices.Contains(ids, id) {
-				rest = append(rest, id)
-			}
+	}
+	var after, before string
+	switch pos.At {
+	case "top":
+	case "bottom":
+		if len(rest) > 0 {
+			after = rest[len(rest)-1]
 		}
-		var after, before string
-		switch pos.At {
-		case "top":
-		case "bottom":
-			if len(rest) > 0 {
-				after = rest[len(rest)-1]
-			}
-		case "after":
-			after = pos.Task
-		case "before":
-			before = pos.Task
-		default:
-			return nil, refusal.Refuse(tasklogic.MsgPositionUnknown)
+	case "after":
+		after = pos.Task
+	case "before":
+		before = pos.Task
+	default:
+		return nil, refusal.Refuse(tasklogic.MsgPositionUnknown)
+	}
+	var moves []tasksyntax.TaskMove
+	for _, id := range ids {
+		if !slices.ContainsFunc(moves, func(m tasksyntax.TaskMove) bool { return m.ID == id }) {
+			moves = append(moves, tasksyntax.TaskMove{ID: id, After: after, Before: before})
+			after, before = id, ""
 		}
-		var moves []tasksyntax.TaskMove
-		for _, id := range ids {
-			if !slices.ContainsFunc(moves, func(m tasksyntax.TaskMove) bool { return m.ID == id }) {
-				moves = append(moves, tasksyntax.TaskMove{ID: id, After: after, Before: before})
-				after, before = id, ""
-			}
-		}
-		return moves, nil
-	})
+	}
+	return moves, nil
 }
 
 // ---- operations ----

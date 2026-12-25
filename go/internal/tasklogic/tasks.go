@@ -702,6 +702,17 @@ func PlaceReopened(active, reopened []*taskmodel.Task) {
 // "top" or "bottom", or "after" or "before" the task Task (its id).
 type OrderPos struct{ At, Task string }
 
+// TaskChange: what one write of a task changes (package tasks' ChangeTask), in one commit.
+type TaskChange struct {
+	Data    jsonobj.Obj // its fields and status, as the API takes them; none for a comment alone
+	Comment *string     // a comment added with them; nil for none
+	// Mine: the place in the user's own order of My tasks the caller puts
+	// the task at next (PositionMine, a commit of its own): refused here,
+	// with nothing written, where the task as changed can't have it.
+	Mine   *OrderPos
+	Suffix string // follows the commit message (the MCP tools' summary)
+}
+
 // IDs: ids, moved to pos, with the task pos names: those a write of the
 // move is about.
 func (pos OrderPos) IDs(ids []string) []string {

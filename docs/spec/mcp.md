@@ -681,7 +681,7 @@ The place is the `position` field of the write (`positionField`, `moveTo` in `go
 - Each space has its own manual order, so `top` and `bottom` are of the task's space, and `after`/`before` a task of another space is refused; a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
   My tasks' own order, the user's alone (My tasks' own order in `docs/spec/tasks.md`), is another one: a position leaves it as it is, as a drop in a list's view does.
 - `update_task` with `mine: true` puts the task at the position in that own order instead, for "put this first for me" (`mineArg`, `PositionMine`): no task is written and no list's order moves, in a commit "Reorder My tasks".
-  It goes with a position (alone it is a tool error), works with `ids` as a position does, and with fields the fields are written first, in their own commit.
+  It goes with a position (alone it is a tool error), works with `ids` as a position does, and with fields or a comment those are written first, in their own commit, but only where the task will be in My tasks once they are (`minePlaceRefused`): else the call is refused with nothing written.
   The task, and the one to put it by, must be open and in My tasks; the result says where it is there: "In the user's own order of My tasks it comes first, before “A”." (`minePositionText`).
   A connection that wasn't given the user's private tasks is refused: the order is kept with them.
 - The task to put it by is one the user sees (`findTask`: a task they don't see is "No task with id …", word for word as one that isn't there), and open; a closed one and the task itself are tool errors, with nothing written.
@@ -726,10 +726,13 @@ It takes `create_task`'s fields, and:
 
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
-**`comment`**: `AddComment`, a dated status line, its own commit "Comment on task" after the fields' (checked before anything is written, so an empty one changes nothing).
-A write refused after another of the call was made (`mine` for a task that isn't in My tasks, after its fields) says what was written: "The fields were changed, but not the rest: …" (`notTheRest`).
+**`comment`**: a dated status line, in the commit of the fields or the position given with it (`ChangeTask`), alone in one "Comment on task"; checked before anything is written, so an empty one changes nothing.
 
-**A place alone** (`position`, `after` or `before` and no field) is a move in the manual order, as a drop in a list's view: `ReorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
+**A call of two commits** (a position with `mine` after fields or a comment, tags after a position with `ids`) is refused before the first where that can be told.
+What fails after the first says what was written, then what is known of the rest (`notTheRest`): "The fields were changed, but not the rest: …", that it is written but not committed to the history, or that it isn't known whether any of it was written.
+A first commit that fails with its change in place stops the call, which says that the rest wasn't tried (`restNotTried`).
+
+**A place alone** (`position`, `after` or `before`, no field and no comment) is a move in the manual order, as a drop in a list's view: `ReorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields or a comment it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
 
 **`ids`** instead of `id`: `TagTasks`, the function the `batch-tag` route uses, adds and removes tags on several tasks (open, closed, archived) in one commit, "Tag tasks".
 With a position the tasks are moved too, **in the order given**: the first at the position, each next one right after the one before (`ReorderTasks`, as a drop of several selected tasks), in a commit "Reorder tasks" before the tags'.

@@ -243,19 +243,18 @@ func TestTagBatchCountsItsOwnChanges(t *testing.T) {
 	}
 }
 
-// A refusal after a part of the call was written says what was: a retry
-// then doesn't write it twice, and nobody takes it for undone. What can be
-// told before is refused with nothing written.
-func TestUpdateTaskSaysWhatWasWrittenBeforeARefusal(t *testing.T) {
+// What can be told before the first write is refused with nothing written
+// (a refusal after it: TestUpdateTaskSaysWhatLandedWhereStorageFails).
+func TestUpdateTaskRefusesBeforeItWrites(t *testing.T) {
 	alice := access.AsUser("alice")
 	wk, tl, task := underLockTask(t, `{"title": "Report", "list": "general", "tags": ["old"]}`)
 	_, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "title": "Plan", "position": "top", "mine": true, "comment": "Called."}`), "", alice)
 	now := underLockNow(t, wk, task.ID)
-	if now.Title != "Plan" || len(now.Comments) != 0 {
+	if now.Title != "Report" || len(now.Comments) != 0 {
 		t.Fatalf("written: %q, %d comments", now.Title, len(now.Comments))
 	}
-	if err == nil || !strings.HasPrefix(err.Error(), "The fields were changed, but not the rest: ") || !strings.Contains(err.Error(), "in My tasks") {
-		t.Errorf("a position refused after the fields: %v", err)
+	if err == nil || !strings.HasPrefix(err.Error(), "Only an open task that is in My tasks") {
+		t.Errorf("a position refused beside fields: %v", err)
 	}
 	_, err = tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "position": "top", "mine": true}`), "", alice)
 	if err == nil || strings.Contains(err.Error(), "not the rest") {

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
@@ -615,9 +616,22 @@ func (tk *Tasks) FindForWriteLocked(user access.Asker, id string) (active, close
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
 func (tk *Tasks) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
+	return tk.ChangeTask(user, id, tasklogic.TaskChange{Data: data, Suffix: suffix})
+}
+
+// ChangeTask makes the change c of the task id: UpdateTask with a comment
+// or a place in My tasks beside the fields.
+func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange) (*access.Task, error) {
+	if c.Comment != nil {
+		text, err := tasklogic.CommentText(*c.Comment)
+		if err != nil {
+			return nil, err
+		}
+		c.Comment = &text
+	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	return tk.updateTaskLocked(user, id, data, suffix)
+	return tk.updateTaskLocked(user, id, c)
 }
 
 // ChangeTaskFields: the fields in data on the task t, as every write that
@@ -671,8 +685,9 @@ type TaskWrite struct {
 type Hooks struct {
 	// TaskWritten: told of every task write that went through (CreateTask,
 	// updateTaskLocked, AddComment), after its commit, under TaskFiles'
-	// lock still; news's TaskWritten (package news), which NewWiki hands in
-	// through the wiki's own taskWritten.
+	// lock still, and of a comment beside fields as of a second write;
+	// news's TaskWritten (package news), which NewWiki hands in through the
+	// wiki's own taskWritten.
 	TaskWritten func(TaskWrite)
 }
 
@@ -681,13 +696,16 @@ func (tk *Tasks) tellTaskWritten(w TaskWrite) {
 	tk.Hooks.TaskWritten(w)
 }
 
-// updateTaskLocked: UpdateTask under the task files' lock, which the caller
-// holds: what is asked is read (the status, the position), the task found,
-// a look at it noted or taken back (applySeen), its fields changed, its
-// status moved (MoveStatus) and its place in the order; then it is written
+// updateTaskLocked: ChangeTask under the task files' lock, which the caller
+// holds, c's comment as CommentText gives it: what is asked is read (the
+// status, the position), the task found, a look at it noted or taken back (applySeen), its fields changed, its
+// status moved (MoveStatus) and its place in the order, the comment added
+// (after the next copy of a repeating task is made: it isn't that one's),
+// its place in My tasks asked (minePlaceRefused); then it is written
 // in a commit that says what changed (tasklogic.StatusMessage), and who it was given
 // to and who it names are told.
-func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
+func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.TaskChange) (*access.Task, error) {
+	data := c.Data
 	st, err := tasklogic.StatusAsked(data)
 	if err != nil {
 		return nil, err
@@ -714,11 +732,43 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj
 		was[x.ID] = true
 	}
 	active, closed = tk.MoveStatus(user, t, space, data, st, active, closed)
-	// position: its place in the manual order, which only an open task has
-	// (still, or reopened by this write); without one, a task that came
-	// into another space goes on top there, as a new one does (tasklogic.PutOnTop).
-	// So does the next copy of a repeating task the write closed there: it
-	// took its number from the task, which was its old space's.
+	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
+		return nil, err
+	}
+	tk.SentBack(user, t, data)
+	commented := TaskWrite{By: user.Name, Task: t}
+	if c.Comment != nil {
+		commented = tk.addComment(user, t, *c.Comment)
+	}
+	if c.Mine != nil {
+		if err := tk.minePlaceRefused(user, active, t.ID, *c.Mine); err != nil {
+			return nil, err
+		}
+	}
+	msg := tasklogic.StatusMessage(data, st, didSkip)
+	if len(data) == 0 && c.Comment != nil {
+		msg = commitwords.TaskCommented.Say()
+	} else if tk.OtherSpace(space, t.Owner) {
+		msg = tasklogic.MovedMessage(msg, false)
+	}
+	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix); err != nil {
+		return t, err
+	}
+	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
+	if commented.Commented {
+		tk.tellTaskWritten(commented)
+	}
+	return t, nil
+}
+
+// placeChanged puts the task t, changed by a write, in the manual order of
+// the open tasks active, was those before it, by id, and space the owner t
+// had: at pos where positioned, which only an open task can be (still, or
+// reopened by this write); without one, a task that came into another space
+// goes on top there, as a new one does (tasklogic.PutOnTop). So does the
+// next copy of a repeating task the write closed there: it took its number
+// from the task, which was its old space's.
+func placeChanged(active []*access.Task, t *access.Task, was map[string]bool, space access.Owner, pos tasklogic.OrderPos, positioned bool) error {
 	switch {
 	case !positioned && t.IsOpen() && t.Owner != space:
 		pos, positioned = tasklogic.OrderPos{At: "top"}, true
@@ -732,21 +782,10 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj
 		}
 		tasklogic.PutOnTop(active, copies)
 	}
-	if positioned {
-		if err := placeItself(active, t, pos); err != nil {
-			return nil, err
-		}
+	if !positioned {
+		return nil
 	}
-	tk.SentBack(user, t, data)
-	msg := tasklogic.StatusMessage(data, st, didSkip)
-	if tk.OtherSpace(space, t.Owner) {
-		msg = tasklogic.MovedMessage(msg, false)
-	}
-	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
-		return t, err
-	}
-	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
-	return t, nil
+	return placeItself(active, t, pos)
 }
 
 // placeItself: the task t put at pos among the open tasks active
@@ -860,7 +899,7 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, key *str
 	}
 	data := jsonobj.Obj{}
 	data.Set("description", toggled)
-	return tk.updateTaskLocked(user, id, data, "")
+	return tk.updateTaskLocked(user, id, tasklogic.TaskChange{Data: data})
 }
 
 // AddComment adds a comment (a status line) to a task, open or done.
@@ -875,14 +914,20 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message s
 	if err != nil {
 		return nil, err
 	}
-	t.Comments = append(tasklogic.CleanCommentList(t.Comments),
-		Comment{ID: tasklogic.NewCommentID(), At: tk.Now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
-	named := tk.logMentions(t, user, "", s)
+	commented := tk.addComment(user, t, s)
 	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
-	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
+	tk.tellTaskWritten(commented)
 	return t, nil
+}
+
+// addComment puts user's comment text (CommentText's) on the task t, which
+// the caller writes; what to tell the hook once it is written.
+func (tk *Tasks) addComment(user access.Asker, t *access.Task, text string) TaskWrite {
+	t.Comments = append(tasklogic.CleanCommentList(t.Comments),
+		Comment{ID: tasklogic.NewCommentID(), At: tk.Now().Format("2006-01-02T15:04"), By: user.Name, Text: text})
+	return TaskWrite{By: user.Name, Task: t, Named: tk.logMentions(t, user, "", text), Comment: text, Commented: true}
 }
 
 // noteBrought: user imported the tasks.
@@ -976,6 +1021,16 @@ func (tk *Tasks) mayDeleteEach(user access.Asker, gone []*access.Task) error {
 		tk.RememberBy(t)
 	}
 	return nil
+}
+
+// TagsRefused: what TagTasks would refuse user the tags add and remove on
+// the task t with, for a caller that writes something before it; nil where
+// it wouldn't, as where t's tags stay as they are.
+func (tk *Tasks) TagsRefused(user access.Asker, t *access.Task, add, remove []string) error {
+	if slices.Equal(tasksyntax.Retag(t.Tags, add, remove), t.Tags) {
+		return nil
+	}
+	return tk.MayWriteTasksAt(user, tk.OwnerPlace(t.Owner))
 }
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them

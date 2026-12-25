@@ -2309,11 +2309,11 @@ class TestTaskPosition:
         text, _ = call(client, "update_task", id=ids["C"], position="top")
         assert "it comes first, before “D”." in text
         assert self._order(client) == ["C", "D", "A", "B"]
-        # With fields, in their commit; with a comment, that one after.
+        # With fields and a comment, in their commit.
         n = len(self_log(git_wiki_dir, INBOX))
         text, err = call(client, "update_task", id=ids["B"], title="Bee", after=ids["C"], comment="first things first")
         assert not err and text.startswith("Updated, comment added. In the manual order of the Inbox it comes after “C” and before “D”.")
-        assert self_log(git_wiki_dir, INBOX)[:2] == ["Comment on task (MCP)", "Update task (MCP)"] and len(self_log(git_wiki_dir, INBOX)) == n + 2
+        assert self_log(git_wiki_dir, INBOX)[0] == "Update task (MCP)" and len(self_log(git_wiki_dir, INBOX)) == n + 1
         assert self._order(client) == ["C", "Bee", "D", "A"]
         # Reopened by the same change, a task has its place again.
         call(client, "update_task", id=ids["A"], status="done")
@@ -2438,7 +2438,8 @@ class TestCommentAndDeleteTask:
         text, err = call(client, "update_task", id=tid, status="done", comment="reached him")
         assert not err and text.startswith("Updated, comment added.")
         assert "status: done" in text and "reached him" in text
-        assert self_log(git_wiki_dir, INBOX)[:2] == ["Comment on task (MCP)", "Complete task (MCP)"]
+        log = self_log(git_wiki_dir, INBOX)
+        assert log[0] == "Complete task (MCP)" and "Comment on task (MCP)" not in log
 
     def test_bad_comment_changes_nothing(self, client, wiki_dir):
         tid = _task_id(call(client, "create_task", title="Call Bob")[0])
