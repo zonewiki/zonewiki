@@ -2026,7 +2026,8 @@ A file that can't be read is no looks and is never written over: it is read agai
 A look keeps the one it took the place of (`before`; an empty one where there was none), which is what taking it back restores (`unseeTask`, the `seen` that is false: Mark unread and Undo on Updates); a look taken back can't be taken back again.
 It writes no task file, makes no commit and changes no list's word: nobody's list loads again because someone looked, and no reader is a commit's author.
 The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so a task's History has them; a history a client sends back (an undo) is kept without them (`sentHistory`).
-A file names at most 300 tasks before those that can have no news anymore go (gone, or closed for two months: `canHaveNews`).
+Once a file names over 300 tasks, a look takes those out that are known to have no news anymore: closed for two months, or gone (`withoutNews`).
+A task that can't be read or seen just now (its file unreadable, its space closed) keeps its look, or everything on it would be new again afterwards; and while a task file can't be read, a closed space's too, no task counts as gone. The file stays over 300 where that leaves it there.
 Lost with Zonewiki's folder, tasks show their news again and nothing else happens.
 A `seen` entry in a task's own file (written by hand) is none: looks are only those in `.zone/seen/`.
 

@@ -516,6 +516,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
 		"internal/tasks/tasksetup.go filedOwners":               1, // the owners a start files; no reader
 		"internal/tasks/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
+		"internal/tasks/taskseen.go withoutNews":                1, // whether a task of an id is anywhere, to let go of the look a user has at it; nothing is handed on
 		"internal/search/searchindex.go IndexCache.startFiles":  1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
 		"internal/tasks/taskimport.go readWithIDsLocked":        1, // an import's: ids stay unique across the files; nothing of a task is handed on
 	}

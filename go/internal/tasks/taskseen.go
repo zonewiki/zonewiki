@@ -34,8 +34,8 @@ func sha1Hex(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// seenKept: how many tasks a user's file names before those that can have
-// no news anymore are taken out (canHaveNews).
+// seenKept: how many tasks a user's file names before those known to have
+// no news anymore are taken out (withoutNews); it may stay over that.
 const seenKept = 300
 
 // Look: when a user looked at a task, the last entry its history had, and
@@ -207,8 +207,8 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 		delete(looks, id)
 	}
 	if len(looks) > seenKept {
-		keep := tk.canHaveNews(user) // reads the tasks: not under seenStore's lock
-		maps.DeleteFunc(looks, func(id string, _ Look) bool { return !keep[id] })
+		old := tk.withoutNews(user, looks) // reads the tasks: not under seenStore's lock
+		maps.DeleteFunc(looks, func(id string, _ Look) bool { return old[id] })
 	}
 	text, err := json.MarshalIndent(looks, "", "  ")
 	if err == nil {
@@ -260,23 +260,33 @@ func (tk *Tasks) DropSeenFile(user string) error {
 	return nil
 }
 
-// canHaveNews: the tasks that can still have news for user: the open ones
-// they see, and those closed within two months (news of a closed task is
-// told for this month and the last: Store.RecentClosed). A look at any other
-// is taken out of their file once it names more than seenKept tasks.
-func (tk *Tasks) canHaveNews(user string) map[string]bool {
-	since := tk.Now().AddDate(0, -2, 0).Format(time.DateOnly)
-	keep := map[string]bool{}
-	open, done := tk.taskRecords(access.AsUser(user))
-	for _, d := range open {
-		keep[d.Task.ID] = true
+// withoutNews: the tasks of looks that are known to have no news for user
+// any more: those they see that closed over two months ago (news of a closed
+// task is told for this month and the last: Store.RecentClosed), and those
+// gone for good. A look at one of them is taken out of their file once it
+// names more than seenKept tasks. One that can't be seen now (its space
+// closed, its list made private) or read isn't among them, whose news would
+// all be new again once it can be: a task is gone only where a strict read
+// of every space's files, a closed one's too, finds none of its id
+// (TakenLocked: under the task files' lock, as every look is kept; asked
+// only for the ids the records have nowhere).
+func (tk *Tasks) withoutNews(user string, looks map[string]Look) map[string]bool {
+	ids := map[string]bool{}
+	for id := range looks {
+		ids[id] = true
 	}
-	for _, d := range done {
-		if d.Task.ClosedAt >= since {
-			keep[d.Task.ID] = true
+	seen, gone := tk.TasksOfIDs(access.AsUser(user), ids)
+	if len(gone) > 0 {
+		taken, unread := tk.TaskFiles.TakenLocked(slices.Collect(maps.Keys(gone)))
+		maps.DeleteFunc(gone, func(id string, _ bool) bool { return unread != nil || taken[id] })
+	}
+	since := tk.Now().AddDate(0, -2, 0).Format(time.DateOnly)
+	for id, t := range seen {
+		if !t.IsOpen() && t.ClosedAt < since {
+			gone[id] = true
 		}
 	}
-	return keep
+	return gone
 }
 
 // historyWithSeen: the task's history with who looked at it (seenStore), as

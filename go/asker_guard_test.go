@@ -38,7 +38,7 @@ import (
 func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	// Where AsUser is called, and for whom.
 	asUserIn := []string{
-		"canHaveNews",    // a user, by their seen-file: the tasks that can have news for them
+		"withoutNews",    // a user, by their seen-file: which of the tasks they looked at can have no news for them
 		"digestFor",      // who the morning's mail goes to: what is new for them, of what they see
 		"digestMail",     // whose turn it is in the round of those mails: a name of the settings
 		"followerTold",   // one follower, by the task's file: do they see the task
