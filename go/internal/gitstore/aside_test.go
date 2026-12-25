@@ -510,14 +510,15 @@ func TestGitstoreLandSetsAsideWhereOptionsSay(t *testing.T) {
 }
 
 // An aside says whose old file it is, for who puts a kept one back by hand:
-// a long path by its end, whole letters, short enough for a file's name.
+// a long path by its end, whole letters, short enough for a file's name also
+// where that is 143 bytes at most (eCryptfs), or its page could never be saved.
 func TestGitstoreAnAsideSaysWhoseFileItIs(t *testing.T) {
 	t.Parallel()
 	a := &asides{root: "/wiki/main", dir: "/wiki/.zone/aside/5"} // a space's store
 	for rel, want := range map[string]string{
 		"main/sub/index.md":                       "7-main+sub+index.md",
-		"main/" + strings.Repeat("ä", 100) + ".x": "7-" + strings.Repeat("ä", 99) + ".x",
-		"main/" + strings.Repeat("ä", 99) + ".xy": "7-" + strings.Repeat("ä", 98) + ".xy",
+		"main/" + strings.Repeat("ä", 100) + ".x": "7-" + strings.Repeat("ä", 59) + ".x",
+		"main/" + strings.Repeat("ä", 99) + ".xy": "7-" + strings.Repeat("ä", 58) + ".xy",
 	} {
 		if got := a.name(filepath.Join("/wiki", rel), 7); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)

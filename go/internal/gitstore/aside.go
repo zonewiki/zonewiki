@@ -58,11 +58,12 @@ func (a *asides) folder() (string, error) {
 
 // name: aside n's, of the file at path: its number, then its path from the
 // folder .zone is in (a / as +; the store's own folder may be one space's), so
-// a kept one says whose it is; the end of a long one.
+// a kept one says whose it is; the end of a long one, as some file systems
+// take names of 143 bytes at most (eCryptfs).
 func (a *asides) name(path string, n int) string {
 	rel, _ := filepath.Rel(filepath.Join(a.dir, "..", "..", ".."), path)
 	rel = strings.ReplaceAll(filepath.ToSlash(rel), "/", "+")
-	return strconv.Itoa(n) + "-" + strings.ToValidUTF8(rel[max(0, len(rel)-200):], "")
+	return strconv.Itoa(n) + "-" + strings.ToValidUTF8(rel[max(0, len(rel)-120):], "")
 }
 
 // keep: the file at path set aside as aside n: linked (the name stays),

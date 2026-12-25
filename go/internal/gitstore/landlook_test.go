@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -64,6 +65,17 @@ func landLookStamp(t *testing.T, st *Store, rel string) storage.Stamp {
 	return storage.FileStamp(info)
 }
 
+// linked: a link in the place of the file at path, to one with the edit.
+func (h disturbedHand) linked(path string) {
+	h.must(os.WriteFile(path+".hand", []byte("# Hand!\n"), 0o644))
+	h.must(errors.Join(os.Remove(path), os.Symlink(filepath.Base(path)+".hand", path)))
+}
+
+// folder: a folder in the place of the file at path.
+func (h disturbedHand) folder(path string) {
+	h.must(errors.Join(os.Remove(path), os.Mkdir(path, 0o755)))
+}
+
 // landLookHolds: st's files are before's, but for those of changed ("-":
 // none).
 func landLookHolds(t *testing.T, st *Store, changed map[string]string) {
@@ -109,6 +121,8 @@ func TestGitstoreALandingLooksAtEachFileBeforeItPlacesIt(t *testing.T) {
 		"replaced":                       {[]storage.Write{a, b}, "write a.md", disturbedHand.replaces, "main/b.md", hand},
 		"written into, its times kept":   {[]storage.Write{a, b}, "write a.md", disturbedHand.keepsTimes, "main/b.md", hand},
 		"deleted":                        {[]storage.Write{a, b}, "write a.md", disturbedHand.deletes, "main/b.md", "-"},
+		"a link in its place":            {[]storage.Write{a, b}, "write a.md", disturbedHand.linked, "main/b.md", "# Hand!\n"},
+		"a folder in its place":          {[]storage.Write{a, b}, "write a.md", disturbedHand.folder, "main/b.md", "-"},
 		"made where none was":            {[]storage.Write{a, {Rel: "main/n.md", Text: text}}, "write a.md", disturbedHand.replaces, "main/n.md", hand},
 		"a removal's":                    {[]storage.Write{a, {Rel: "main/sub/r.md"}}, "write a.md", disturbedHand.replaces, "main/sub/r.md", hand},
 		"a move's":                       {[]storage.Write{am, bn}, "write m.md", disturbedHand.replaces, "main/b.md", hand},
@@ -212,12 +226,17 @@ func TestGitstoreALandingOfHardLinkedFiles(t *testing.T) {
 	for name, c := range map[string]struct {
 		writes []storage.Write
 		step   string
+		hand   func(disturbedHand, string)
 		holds  map[string]string
 	}{
-		"both written":             {[]storage.Write{a, b}, "", map[string]string{"main/a.md": "new\n", "main/b.md": "new\n"}},
-		"one moved, one written":   {[]storage.Write{am, b}, "", map[string]string{"main/a.md": "-", "main/m.md": "# Alfa!\n", "main/b.md": "new\n"}},
-		"both moved":               {[]storage.Write{am, bn}, "", map[string]string{"main/a.md": "-", "main/b.md": "-", "main/m.md": "# Alfa!\n", "main/n.md": "# Alfa!\n"}},
-		"both written, one edited": {[]storage.Write{a, b}, "write a.md", map[string]string{"main/a.md": "# Alfa!\nby hand\n", "main/b.md": "# Alfa!\nby hand\n"}},
+		"both written":             {[]storage.Write{a, b}, "", nil, map[string]string{"main/a.md": "new\n", "main/b.md": "new\n"}},
+		"one moved, one written":   {[]storage.Write{am, b}, "", nil, map[string]string{"main/a.md": "-", "main/m.md": "# Alfa!\n", "main/b.md": "new\n"}},
+		"both moved":               {[]storage.Write{am, bn}, "", nil, map[string]string{"main/a.md": "-", "main/b.md": "-", "main/m.md": "# Alfa!\n", "main/n.md": "# Alfa!\n"}},
+		"both written, one edited": {[]storage.Write{a, b}, "write a.md", disturbedHand.appends, map[string]string{"main/a.md": "# Alfa!\nby hand\n", "main/b.md": "# Alfa!\nby hand\n"}},
+		"one edited, as long": {[]storage.Write{a, b}, "write a.md", func(h disturbedHand, path string) {
+			time.Sleep(20 * time.Millisecond) // past a coarse clock's tick
+			h.must(os.WriteFile(path, []byte("# Hand!\n"), 0o644))
+		}, map[string]string{"main/a.md": "# Hand!\n", "main/b.md": "# Hand!\n"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -226,7 +245,7 @@ func TestGitstoreALandingOfHardLinkedFiles(t *testing.T) {
 			if err := errors.Join(os.Remove(pb), os.Link(pa, pb)); err != nil {
 				t.Skip("no hard links here:", err)
 			}
-			_, err := landLookLand(t, st, c.step, func() { disturbedHand{t}.appends(pb) }, c.writes...)
+			_, err := landLookLand(t, st, c.step, func() { c.hand(disturbedHand{t}, pb) }, c.writes...)
 			if errors.Is(err, storage.ErrChanged) != (c.step != "") || c.step == "" && err != nil {
 				t.Errorf("%v", err)
 			}
