@@ -1,7 +1,6 @@
 package content
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 )
 
 // tagUndoLandingWiki: gitMoveWiki with the pages a and b of the main
@@ -67,10 +65,7 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := accesstest.Change(t, cn.Access, accesstest.Head(t, cn.Access))
 	got := c.Author + "|" + c.Message
 	for _, f := range c.Files {
 		got += "\n" + f.Rel
@@ -94,12 +89,9 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := accesstest.Head(t, cn.Access)
-	c, err := cn.r5History().Change(context.Background(), storage.Version(sha))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := accesstest.Change(t, cn.Access, sha)
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
-	_, err = cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", func([]string) error {
+	_, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", func([]string) error {
 		accesstest.ByHand(t, cn.Access, "main/b.md", plaintest.TextPtr(hand))
 		return nil
 	})

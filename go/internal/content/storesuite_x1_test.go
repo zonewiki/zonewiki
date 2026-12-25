@@ -25,7 +25,7 @@ func x1Draft(t *testing.T, cn *Content, rel, user string) {
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
 	}
-	accesstest.LandDraft(t, cn.Access, rel, user, "# P\n")
+	accesstest.LandDraft(t, cn.Access, user, rel, "# P\n")
 }
 
 // x1Last: "author: subject" of the last version that changed the wiki
@@ -38,7 +38,7 @@ func x1Last(t *testing.T, cn *Content, rel string) string {
 		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
 	var got string
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
+	err := accesstest.MainHistory(t, cn.Access).Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		got = c.Author + ": " + subject
 		return false
@@ -64,16 +64,13 @@ func x1ReadAll(files storage.Files, rel string) ([]byte, error) {
 // one of each): on git, head is its last commit still.
 func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 	t.Helper()
-	v := storage.Version(accesstest.Head(t, cn.Access))
-	for string(v) != head {
-		c, err := cn.r5History().Change(context.Background(), v)
-		if err != nil {
-			t.Fatal(err)
-		}
+	v := accesstest.Head(t, cn.Access)
+	for v != head {
+		c := accesstest.Change(t, cn.Access, v)
 		if !storetest.KeptWhole() || c.Message != "By hand" || len(c.Parents) == 0 {
 			return false
 		}
-		v = c.Parents[0]
+		v = string(c.Parents[0])
 	}
 	return true
 }

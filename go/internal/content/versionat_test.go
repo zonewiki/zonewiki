@@ -27,7 +27,7 @@ func undoVersionsAt(t *testing.T, texts ...string) []storage.VersionAt {
 }
 
 // versionAtMain: the versions shas (bare ids, as accesstest.Head and accesstest.Land
-// give them) of the store r5History reads (the main space's on a wiki
+// give them) of the store accesstest.MainHistory reads (the main space's on a wiki
 // kept in a repository per space, "" on one kept whole), as an undo's
 // door hands them on: id@main, or the id alone.
 func versionAtMain(t *testing.T, cn *Content, shas ...string) []storage.VersionAt {

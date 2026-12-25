@@ -210,10 +210,7 @@ func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := accesstest.Change(t, cn.Access, accesstest.Head(t, cn.Access))
 	open, _, err := cn.TaskFiles.ReadAllStrict(access.AsUser("alice"))
 	if err != nil || len(open) != 1 {
 		t.Fatalf("alice's tasks: %v, %v", open, err)

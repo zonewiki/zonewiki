@@ -71,10 +71,11 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("owner"), "old", "new", false, ""); err != nil {
 		t.Fatalf("the rename: %v", err)
 	}
-	if got := accesstest.PageOrFile(cn.Access, "main/wiki-guide.md"); !strings.Contains(got, "tag=new") {
+	got, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
+	if !strings.Contains(got, "tag=new") {
 		t.Fatalf("the rename left the guide's line as it was, so it says nothing of the pull: %q", got)
 	}
 	if pullsDiary(cn) {
-		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", accesstest.PageOrFile(cn.Access, "main/wiki-guide.md"))
+		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", got)
 	}
 }

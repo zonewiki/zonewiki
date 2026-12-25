@@ -26,7 +26,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}
-		if got := accesstest.PageOrFile(cn.Access, layouttest.Space("ops", "p.md")); got != "# P\n\n[[tasks: tag=old]]\n" {
+		if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Space("ops", "p.md")); got != "# P\n\n[[tasks: tag=old]]\n" {
 			t.Fatalf("%q: the rename wrote %q", br, got)
 		}
 	}

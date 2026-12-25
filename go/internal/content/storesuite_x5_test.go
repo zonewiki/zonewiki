@@ -1,7 +1,6 @@
 package content
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -43,10 +42,7 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 		return r5Git(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
-	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := accesstest.Change(t, cn.Access, v)
 	subject, _, _ := strings.Cut(c.Message, "\n")
 	return subject + "\n\n" + strings.Join(accesstest.HeadFiles(t, cn.Access, v), "\n") + "\n"
 }

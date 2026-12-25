@@ -76,17 +76,6 @@ func DataFile(t testing.TB, ac *access.Access, rel string) (string, bool) {
 	return string(b), err == nil
 }
 
-// PageOrFile: the text of rel, "" when it isn't there: a page as the store
-// has it, any other file as it is on disk, on every store.
-func PageOrFile(ac *access.Access, rel string) string {
-	if storetest.KeptWhole() && strings.HasSuffix(rel, ".md") {
-		text, _, _ := ac.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
-		return text
-	}
-	b, _ := os.ReadFile(filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b)
-}
-
 // PageText: the page slug's text as the wiki's store holds it
 // (pagefiles.ReadText of its file on git); an error where it can't be read.
 func PageText(ac *access.Access, slug string) (string, error) {

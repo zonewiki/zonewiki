@@ -120,7 +120,7 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 				if !storetest.KeptWhole() {
 					accesstest.ByHandAt(t, cn.Access, a, "# A, edited\n\n[[tasks: tag=old]]\n")
 				} else { // no hand edit stays out of a version there: bob's draft, committed first
-					accesstest.LandDraft(t, cn.Access, accesstest.Rel(cn.Access, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")
+					accesstest.LandDraft(t, cn.Access, "bob", accesstest.Rel(cn.Access, a), "# A, edited\n\n[[tasks: tag=old]]\n")
 				}
 				tf := tagUndoTaskFile(t, cn)
 				accesstest.EditOnNextCommit(t, cn.Access, tf, accesstest.File(t, cn.Access, tf)+"\n")

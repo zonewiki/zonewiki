@@ -60,16 +60,13 @@ func x2Log(t *testing.T, cn *Content) string {
 		return r5Git(t, cn, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
-	for v := storage.Version(accesstest.Head(t, cn.Access)); v != ""; {
-		c, err := cn.r5History().Change(context.Background(), v)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for v := accesstest.Head(t, cn.Access); v != ""; {
+		c := accesstest.Change(t, cn.Access, v)
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out.WriteString(c.Author + " " + subject + "\n")
 		v = ""
 		if len(c.Parents) > 0 {
-			v = c.Parents[0]
+			v = string(c.Parents[0])
 		}
 	}
 	return out.String()

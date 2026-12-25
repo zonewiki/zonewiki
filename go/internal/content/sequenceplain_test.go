@@ -6,7 +6,6 @@ package content
 // A change across several repositories); in one store they keep them.
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -64,10 +63,7 @@ func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 	if _, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, suffix); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := accesstest.Change(t, cn.Access, accesstest.Head(t, cn.Access))
 	if want := commitwords.TagRenamed.Say("old", "new") + suffix; !strings.HasPrefix(c.Message, string(want)) {
 		t.Errorf("the rename's message %q, want it to start %q", c.Message, want)
 	}

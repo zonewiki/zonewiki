@@ -2,7 +2,6 @@ package content
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
@@ -11,22 +10,6 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
-
-// r5History: the history of the main space's store on a wiki kept in a
-// repository per space (a store per space), of the store "" on one kept
-// whole; a test of another store's asks HistoryIn itself. accesstest.MainHistory,
-// which accesstest.Head and the like read, is the same one.
-func (cn *Content) r5History() storage.History {
-	key := storage.StoreKey("")
-	if slices.Contains(cn.HistoryKeys(), place.MainSpaceName) { // "" where one store keeps the wiki whole (SQLite)
-		key = place.MainSpaceName
-	}
-	h, err := cn.HistoryIn(key)
-	if err != nil {
-		panic(err)
-	}
-	return h
-}
 
 // r5StoreOf: the store the wiki rel is kept in under the wiki's layout
 // (its key) and the rel inside it, as git in that store's repository
@@ -67,7 +50,7 @@ func (cn *Content) r5ChangesOf(t *testing.T, key storage.StoreKey, ids []string,
 }
 
 // r5Git: git run as Zonewiki runs it in the main space's repository
-// (storetest.GitIn), which r5History reads.
+// (storetest.GitIn), which accesstest.MainHistory reads on git.
 func r5Git(t testing.TB, cn *Content, args ...string) store.GitResult {
 	t.Helper()
 	return storetest.GitIn(t, cn.Store, place.MainSpaceName, args...)

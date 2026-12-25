@@ -74,7 +74,7 @@ func LandEdit(t testing.TB, ac *access.Access, user, rel, text string, draft boo
 
 // LandDraft: user's draft of rel with text, landed through the wiki's
 // store ("Save <rel>": a write that places its text and commits it later).
-func LandDraft(t testing.TB, ac *access.Access, rel, user, text string) {
+func LandDraft(t testing.TB, ac *access.Access, user, rel, text string) {
 	t.Helper()
 	ac.PageStore()
 	if _, err := ac.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {

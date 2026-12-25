@@ -96,7 +96,7 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := accesstest.PageOrFile(cn.Access, other+".md"); strings.Contains(got, "[[/"+note+"]]") {
+		if got, _ := accesstest.DataFile(t, cn.Access, other+".md"); strings.Contains(got, "[[/"+note+"]]") {
 			t.Errorf("%s: her other note still links the note's old name: %q", how, got)
 		}
 	}
