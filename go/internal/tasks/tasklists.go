@@ -1051,9 +1051,9 @@ func (tk *Tasks) EnsureGeneralLocked(owner access.Owner) (string, error) {
 // moveListTasks puts the tasks of the list from (of those tasks holds)
 // into to (nil: no list, which for a private list's tasks is their user's
 // Inbox: they stay private); a task that leaves a private list for a shared
-// one is shared, and its history says so and gives it to user (sharedBy);
-// one that leaves a shared list for a private one (Make private) is no
-// one's to do or follow any more.
+// one is shared, and its history says so and gives it to user (sharedBy).
+// A shared list's never go to a private one: the callers refuse it
+// (listDeleteTarget) or take no private place (listPlaceFor).
 // The open ones that change their space go on top of its order there, in
 // their order (tasklogic.PutOnTop), the closed ones leave their old space's order
 // (tasklogic.LeftItsSpace). Returns how many moved.
@@ -1074,11 +1074,8 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 			t.List, owner = to.Name, to.Owner
 		}
 		if t.Owner != owner {
-			switch {
-			case t.Owner.Personal() && !owner.Personal():
+			if t.Owner.Personal() && !owner.Personal() {
 				tk.sharedBy(t, user.Name, true)
-			case !t.Owner.Personal() && owner.Personal(): // a made space's made private
-				t.Assignee, t.Followers = "", nil
 			}
 			t.Owner = owner
 			if t.IsOpen() {
