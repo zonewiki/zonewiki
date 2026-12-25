@@ -524,13 +524,16 @@ func (r Repo) SyncWhole() error {
 // finds a pack that is half gone. A git that is reading one of them looks
 // for its objects again and finds them in the pack that stands for it (as
 // beside git's own repack -d). Quick: it reads no object. One kept by hand
-// since they were listed stays, and one of which that can't be told.
+// since they were listed stays, and one of which that can't be told. An
+// index over several packs (multi-pack-index, another git's: it says again
+// what the packs' own indexes say) goes before them, as by git's repack.
 func (r Repo) Drop(packs []string) {
 	for _, p := range packs {
 		stem := strings.TrimSuffix(p, ".pack")
 		if _, err := os.Lstat(stem + ".keep"); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
+		_ = os.Remove(filepath.Join(r.packDir(), "multi-pack-index"))
 		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".pack"} {
 			_ = os.Remove(stem + ext)
 		}
