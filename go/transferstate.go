@@ -362,7 +362,10 @@ type spaceFiles struct {
 	left    []string
 	refused []string        // files that may say a space is closed or deleted, which can't be told: no wiki is made without them
 	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
-	closed  int             // how many of the spaces that come along are closed, the private ones too
+	// logUnread: why the archive's log of the spaces' changes can't be read;
+	// nil where it is read, or isn't there.
+	logUnread error
+	closed    int // how many of the spaces that come along are closed, the private ones too
 }
 
 // reposKnown: each of the repositories repos, at a store's place, is one
@@ -375,11 +378,16 @@ type spaceFiles struct {
 // later made a user, or the space made later, of that name, whose people
 // would read and own its pages; a private space without its file may have
 // been closed, and its user would read its past. So is a file that may say
-// a space is closed or deleted and can't be read (refused).
+// a space is closed or deleted and can't be read (refused), and the log of
+// the spaces' changes that can't be read (logUnread).
 func (f spaceFiles) reposKnown(repos, users []string) error {
 	if len(f.refused) > 0 {
 		return fmt.Errorf("%s: whether the space is closed or deleted can't be told, and it would be open, or its name free. "+
 			"Correct the file in the wiki, then export again", strings.Join(f.refused, "; "))
+	}
+	if f.logUnread != nil {
+		return fmt.Errorf("the archive's file %s/%s can't be read (%v): the wiki made of it would be without who was put in "+
+			"or taken out of its spaces. Make it readable in the wiki, then export again", people.StateDirName, wikiarchive.SpacesLog, f.logUnread)
 	}
 	for _, folder := range repos {
 		owner, _ := place.FolderOwner(folder)
@@ -453,7 +461,11 @@ func readSpaceFiles(src, config string) spaceFiles {
 	if s.Users == nil {
 		return out
 	}
-	if raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog)); err == nil {
+	raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		out.logUnread = err
+	}
+	if err == nil {
 		var n int
 		if out.log, n = spaces.ImportedSpacesLog(raw); n > 0 {
 			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), spaces.SpacesLogFile))

@@ -175,6 +175,22 @@ func TestReadSpaceFilesRefusesAFolderItCantList(t *testing.T) {
 	}
 }
 
+// An archive's log of the spaces' changes that can't be read (a folder in
+// its place) refuses the archive: left out without a word, who was in which
+// space when was gone. One that isn't there refuses nothing.
+func TestReadSpaceFilesRefusesALogItCantRead(t *testing.T) {
+	src, config := t.TempDir(), "[user alice]\npassword = "+people.HashPassword("p")+"\n"
+	if err := readSpaceFiles(src, config).reposKnown(nil, []string{"alice"}); err != nil {
+		t.Errorf("no log: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(src, ".zone", "spaces.log"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := readSpaceFiles(src, config).reposKnown(nil, []string{"alice"}); err == nil || !strings.Contains(err.Error(), ".zone/spaces.log") {
+		t.Errorf("%v; want .zone/spaces.log named", err)
+	}
+}
+
 // An export refuses while a space is being deleted for good, at every
 // stage, and where the intents can't be read, one of an older version's
 // direction too. Asked
