@@ -3374,6 +3374,34 @@ def test_undoing_a_reopening_of_several_gives_back_each_ones_state(page, wiki):
     assert task_by_title(page, "Saw")["due_date"] == tomorrow()
 
 
+def test_an_undo_of_several_refused_in_part_says_so_and_can_be_tried_again(page, wiki):
+    """Of several reopened, one closed another way and one deleted since: the
+    others go back, the notice says why not all did, and the undo tried again
+    closes none twice (one next occurrence each)."""
+    daily = {"due_date": date.today().isoformat(), "rec_type": "daily"}
+    bolts = close_task(page, "Bolts", "wont_do")
+    glue = close_task(page, "Glue", "wont_do")
+    close_task(page, "Nuts", "completed", **daily)
+    close_task(page, "Saw", "skip", **daily)
+    page.goto("/tasks?view=closed&group=none")
+    for title in ("Bolts", "Glue", "Nuts", "Saw"):
+        card(page, title).locator(".task-title").click(modifiers=["Control"])
+    page.keyboard.press("Space")
+    toast = page.locator(".task-undo-toast").filter(has_text="4 tasks reopened")
+    expect(toast).to_be_visible()
+    assert page.request.put(f"/api/tasks/{bolts}", data={"completed": True}).ok
+    assert page.request.delete(f"/api/tasks/{glue}").ok
+    now = {"Bolts": "done", "Nuts": "done", "Saw": "skipped"}
+    refused = page.get_by_text("The task is already done: reopen it first")
+    for _ in range(2):
+        toast.locator(".task-undo-btn").click()
+        expect(refused).to_be_visible()
+        expect(toast).to_be_visible()   # offered again
+        wait_until(page, lambda: closed_as(page) == now)
+        assert open_titles(page) == ["Nuts", "Saw"]
+        assert {task_by_title(page, t)["due_date"] for t in ("Nuts", "Saw")} == {tomorrow()}
+
+
 def test_undoing_a_reopening_leaves_a_task_closed_another_way_since(page, wiki):
     tid = close_task(page, "Saw", "wont_do")
     page.goto("/tasks?view=closed&group=none")
