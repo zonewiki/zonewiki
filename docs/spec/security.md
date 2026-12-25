@@ -408,6 +408,7 @@ Both addresses are read by one parser and asked one question, who sees the place
 
 An upload is sent with `Cache-Control: private, no-cache` (`serveUploadFile`): a browser keeps it but asks again each time it shows it, so the server says who sees it each time (a 304 only to them).
 Without that, its time (`Last-Modified`) would let the browser show it from its cache to whoever signs in next on it, or to its user after they left the space.
+So sharing mode is asked each time too: who sees a file not for sharing gets it as a part of a page alone (Files not for sharing in `docs/spec/navigation.md`).
 
 ### A page is the file its name says
 

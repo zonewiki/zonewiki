@@ -148,6 +148,25 @@ func partOfPage(r *http.Request) bool {
 	return true
 }
 
+// opensByItself: an upload is asked for to be opened, not to be shown in a
+// page: what sharing mode hides of a folder not for sharing. Only what is
+// known to go into a page (or to a script, whose page is open) is taken for
+// a part, so any other word hides, unlike partOfPage's. Where the browser
+// doesn't say (plain http:// but on localhost, an older one) its Accept
+// does: text/html is in that of a page opened, and of a frame, which so
+// stays empty there; a Download link of Chromium's sends none. Pictures,
+// sound and film come without it, as does whatever says only */*.
+func opensByItself(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "image", "audio", "video", "track", "iframe", "frame", "embed", "object", "empty":
+		return false
+	case "":
+		accept := strings.ToLower(strings.Join(r.Header.Values("Accept"), ","))
+		return strings.TrimSpace(accept) == "" || strings.Contains(accept, "text/html")
+	}
+	return true
+}
+
 // byScript: a script's fetch asks, not someone opening a page, as far as
 // the browser says so (partOfPage: over plain http it doesn't).
 func byScript(r *http.Request) bool { return r.Header.Get("Sec-Fetch-Dest") == "empty" }

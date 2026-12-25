@@ -282,6 +282,12 @@ Some pages are hidden entirely in Sharing mode: by default, pages tagged `#nosha
 They're left out of search, Notes and every list, a link to one is plain text, and opening one shows only "Hidden page".
 Whoever runs your wiki can choose other tags or whole folders (see [Running Zonewiki yourself](self-hosting.md)).
 
+Uploaded files are hidden only when a whole space is not for sharing.
+Opening one then shows only "Hidden file", and downloading it may fail; a page you show keeps its pictures.
+Files on a page tagged `#noshare`, or in a hidden folder inside a space, are not hidden: anyone watching sees them if you open them.
+
+The full rules: [Files not for sharing](../spec/navigation.md#files-not-for-sharing).
+
 ## Presenting a page
 
 Any page with headings can be shown as slides: choose **Present** in the page's **⋯** menu, or press `p`.

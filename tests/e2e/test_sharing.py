@@ -1,13 +1,17 @@
 """Sharing mode: for sharing the screen, everything that shows other pages
 around the one on screen is hidden; the page itself stays."""
 
+import base64
 import re
+from pathlib import Path
 
 import pytest
+from playwright.sync_api import TimeoutError as NothingCame
 from playwright.sync_api import expect
 
-from conftest import make_list
+from conftest import _sign_in_tester, make_list
 from editor_driver import page_editor, switch_editor, task_comment, task_notes
+from tests import layout, settings
 
 
 def sharing_on(page):
@@ -153,6 +157,44 @@ def test_noshare_pages_hidden_in_sharing_mode(new_page, wiki):
     page.keyboard.press("Escape")
     page.locator(".top-sharing").click()
     expect(page.locator("h1")).to_have_text("Bob Private")
+
+
+PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+
+@pytest.mark.parametrize("name", ["chromium", "firefox", "webkit"])
+def test_files_not_for_sharing_show_in_a_page_and_not_opened(playwright_driver, name, wiki, base_url, monkeypatch):
+    """A shown page keeps the picture and the HTML file it holds, of a folder
+    not for sharing; opened by themselves they say Hidden file, and a
+    Download link never saves that answer as the file."""
+    monkeypatch.setattr(settings, "NOSHARE_FOLDERS", ("~/tester/",))
+    uploads = wiki.root / layout.uploads("~/tester/home")
+    uploads.mkdir(parents=True, exist_ok=True)
+    (uploads / "quince.png").write_bytes(PIXEL)
+    (uploads / "quince.html").write_text("<!DOCTYPE html><p>Harvest</p>")
+    wiki.write("main/fruit", "# Fruit\n\n![pic](/uploads/~tester/quince.png)\n\n![Yield](/uploads/~tester/quince.html)\n")
+    engine = getattr(playwright_driver, name).launch()
+    ctx = engine.new_context(base_url=base_url, accept_downloads=True)
+    _sign_in_tester(ctx)
+    ctx.add_cookies([{"name": "zone-sharing", "value": "1", "url": base_url}])
+    page = ctx.new_page()
+    page.goto("/page/main/fruit")
+    expect(page.locator("html.sharing")).to_have_count(1)
+    page.wait_for_function("document.querySelector('.page-content img')?.naturalWidth === 1")
+    figure = page.locator("figure.html-file")
+    expect(figure.frame_locator("iframe").locator("p")).to_have_text("Harvest")
+    try:
+        with page.expect_download(timeout=3000) as down:
+            figure.get_by_role("link", name="Download").click()
+        if down.value.failure() is None:
+            assert "Harvest" in Path(down.value.path()).read_text()
+    except NothingCame:
+        pass  # Firefox: a refused download never starts
+    for address in ("/uploads/~tester/quince.png", "/uploads/~tester/quince.html", "/view/uploads/~tester/quince.html"):
+        page.goto(address)
+        expect(page.locator("h1")).to_have_text("Hidden file")
+        assert "quince" not in page.content()
+    engine.close()
 
 
 def said_in_the_task_app(page):

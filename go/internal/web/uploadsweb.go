@@ -71,14 +71,42 @@ func htmlPolicy(r *http.Request) (csp string, show bool) {
 // space's too) to that user, a made space's to its members, a task's to
 // who sees the task. 404 for anyone else, as for a file that isn't there,
 // and for an address that is no place's (of no user, no space's name, a
-// private space its user doesn't have, a made space's subfolder).
+// private space its user doesn't have, a made space's subfolder). In
+// sharing mode one not for sharing is shown as a part of a page alone
+// (opensByItself).
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	p, file, ok := sv.wk.Access.UploadAt(r.URL.Path)
-	if !ok || !sv.wk.Access.Sees(p, userOf(r)) {
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	sv.serveUploadFile(w, r, p, file)
+	if !sv.refuseUpload(w, r, p, file, opensByItself(r)) {
+		sv.serveUploadFile(w, r, p, file)
+	}
+}
+
+// refuseUpload answers a request for file in the uploads of p that isn't
+// to be served: 404 to who doesn't see p and for a name that is no file of
+// its (UploadPath), "Hidden file" in sharing mode for one not for sharing,
+// where it is opened by itself (alone). Both are one question
+// (Pages.ShownTo), asked before the file is looked for, so that whether it
+// is there isn't told. False: go ahead.
+func (sv *Server) refuseUpload(w http.ResponseWriter, r *http.Request, p wiki.Place, file string, alone bool) bool {
+	rel, ok := sv.wk.Shared.UploadPath(p, file)
+	if !ok {
+		http.NotFound(w, r)
+		return true
+	}
+	rq := sv.newReq(r)
+	switch seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && alone, rel, func() bool { return sv.wk.Access.Sees(p, rq.User) }); {
+	case !seen:
+		http.NotFound(w, r)
+	case hidden:
+		sv.hiddenFileView(w, rq)
+	default:
+		return false
+	}
+	return true
 }
 
 // inlineTypes: the media types an upload is shown inline as, what a page's

@@ -51,12 +51,16 @@ func fileViewHref(href string) (string, bool) {
 
 // viewFile answers GET /view/<an upload's address>: who gets the upload
 // (serveUpload) gets its view, anyone else, and any file but an HTML one,
-// the same 404.
+// the same 404. It is a window of its own however it is asked for, so
+// sharing mode hides one not for sharing always.
 func (sv *Server) viewFile(w http.ResponseWriter, r *http.Request) {
 	at := strings.TrimPrefix(r.URL.Path, viewPrefix)
 	p, file, ok := sv.wk.Access.UploadAt(at)
-	if !ok || !mdtext.IsHTMLFile(file) || !sv.wk.Access.Sees(p, userOf(r)) {
+	if !ok || !mdtext.IsHTMLFile(file) {
 		http.NotFound(w, r)
+		return
+	}
+	if sv.refuseUpload(w, r, p, file, true) {
 		return
 	}
 	f, ok := sv.openUpload(w, r, p, file)

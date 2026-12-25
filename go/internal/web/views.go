@@ -575,14 +575,27 @@ func (sv *Server) isSignedIn(r *http.Request) bool {
 // hiddenPageView: what a page not for sharing shows in sharing mode:
 // neither its title nor its text.
 func (sv *Server) hiddenPageView(w http.ResponseWriter, rq *shared.Req) {
-	sv.page(w, rq, http.StatusOK, "hidden.html", "Hidden page", shell{}, &hiddenView{
-		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Hidden page", Href: ""}}, "", false, "", "")})
+	sv.hiddenThing(w, rq, http.StatusOK, "page")
 }
 
-// hiddenView: a page not for sharing, in sharing mode (hidden.html), and
-// the answer for no page (nosuchpage.html): the crumb alone.
+// hiddenFileView: hiddenPageView for an uploaded file, without its name.
+// 403, not a page's 200: Firefox and Safari ask for a Download link's file
+// as they do for one opened, and would save this answer under its name.
+func (sv *Server) hiddenFileView(w http.ResponseWriter, rq *shared.Req) {
+	sv.hiddenThing(w, rq, http.StatusForbidden, "file")
+}
+
+// hiddenThing: the answer for a page or a file (what) not for sharing.
+func (sv *Server) hiddenThing(w http.ResponseWriter, rq *shared.Req, status int, what string) {
+	sv.page(w, rq, status, "hidden.html", "Hidden "+what, shell{}, &hiddenView{What: what,
+		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Hidden " + what, Href: ""}}, "", false, "", "")})
+}
+
+// hiddenView: a page or a file not for sharing (What), in sharing mode
+// (hidden.html), and the answer for no page (nosuchpage.html): the crumb alone.
 type hiddenView struct {
 	view
+	What           string
 	BreadcrumbHTML template.HTML
 }
 

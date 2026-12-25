@@ -78,7 +78,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
 | `git-remote` | Does nothing: each space has a repository of its own (A git remote in `docs/spec/deployment.md`); still read, and the log says that it is ignored (`sayRemoteIgnored`) | a git remote's URL | none |
-| `noshare` | Pages hidden in sharing mode (`docs/spec/navigation.md`) | `#tags` and `folders/`; empty: none | `#noshare` |
+| `noshare` | Pages, and the files of whole spaces, hidden in sharing mode (`docs/spec/navigation.md`) | `#tags` and `folders/`; empty: none | `#noshare` |
 | `locale` | How dates read and the day weeks start on (`docs/spec/tasks.md`) | a BCP 47 tag like `de-AT` | US English dates, weeks from Monday |
 | `date-format` | Dates as `YYYY-MM-DD` | `iso` | the locale's |
 | `timezone` | The wiki's timezone: when its day begins, the times it shows, the morning of its mail (The wiki's timezone, below) | a name of the IANA database (`Europe/Vienna`, `America/New_York`, `UTC`) | the server's (`TZ`) |

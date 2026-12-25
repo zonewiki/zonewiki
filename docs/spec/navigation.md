@@ -819,6 +819,26 @@ A page at a name every store refuses whatever the name rules say (`storage.Clean
 - search (`doSearch`: `/api/search`, `/search`, Notes filter), `/api/pages`, `/api/pages-list`, Notes list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related leave them out, and Changes every commit that changed one, or that is one repository's part of a move from or to one;
 - a wikilink to one renders as its words without the link (`<span class="wikilink-hidden">`).
 
+### Files not for sharing
+
+An uploaded file is judged by its path in the wiki (`main/_assets/a.png`, `dev/_assets/plan.pdf`, a task's `dev/_tasks/files/<id>/_assets/a.png`), so it is not for sharing where a `folder/` of `noshare` holds the space's `_assets/`.
+That is a whole space (`dev/`, `~/sam/`): a space keeps the files of all its pages in one folder, so those of a page with a `noshare` tag, or in a folder below the space (`main/people/`), still show.
+
+Opened by itself, at any of its addresses (`/uploads/…`, the older ones, `/view/…`), such a file shows "Hidden file" (`refuseUpload` in `go/internal/web/uploadsweb.go`), without its name and whether or not it is there; there is no way to open it but to turn sharing mode off.
+A page on screen keeps the pictures, sound, film and frames it holds: whoever opened the page chose to show it.
+What the file is asked for as decides (`opensByItself` in `go/internal/web/security.go`):
+
+| The browser says | |
+|---|---|
+| `Sec-Fetch-Dest`: `image`, `audio`, `video`, `track`, `iframe`, `frame`, `embed`, `object`, `empty` | shown |
+| any other, `document` and unknown words among them | hidden |
+| no `Sec-Fetch-Dest` (plain `http://` but on localhost, an older browser), `Accept` missing or with `text/html` | hidden |
+| no `Sec-Fetch-Dest`, any other `Accept`, `*/*` too (sound and film send it) | shown |
+
+So over plain `http://` a PDF or an HTML file in a page's frame stays empty in sharing mode: its request can't be told from a click.
+The answer is 403, not a page's 200: Firefox and Safari (and Chromium over plain `http://`) ask for a **Download** link's file as for one opened, and would save "Hidden file" under its name; so the download fails.
+Chromium over HTTPS asks for one as `empty`, and saves the file.
+
 The MCP tools are not a browser and ignore sharing mode.
 
 ## Notes
