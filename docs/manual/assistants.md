@@ -152,6 +152,7 @@ The **Assistant** tab lists, under **Connections**, the assistants you allowed: 
 
 Disconnecting Zonewiki in the assistant ends the connection too, if the assistant tells Zonewiki; if it is still listed, click **End**.
 A connection also ends after 90 days unused, or when you set a new password through a reset link.
+If you change your password on the **Password** tab while a reset link for you is open, your connections end too: connect your assistants again.
 The full rules: [Change what a connection may do and see](../spec/mcp.md#change-what-a-connection-may-do-and-see).
 
 ## An assistant's changes

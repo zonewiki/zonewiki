@@ -1062,7 +1062,7 @@ An invite is for a name no user has, a reset for a user there.
 While an invite is open its name is taken: `user add` of it is refused.
 
 A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
-A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
+A new link for the same name replaces the old one (one that is the record of a reset cut short stays until that is finished, and opens nothing: The welcome page, below); **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
 **A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `EndFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the settings in effect as it is written).
 **A reset link is for the password it was made for**: it keeps a stamp of that password's hash (`stamp`, `people.PasswordStamp`, as a session has; never the hash), and opens only while the user has it (`LinkHolds`, asked as the link is opened and again as its form is used).
@@ -1080,13 +1080,28 @@ It greets the invitee by name (or says whose password it sets) and asks for a pa
 
 Only its POST uses the link: an invite adds the user with its role;
 a reset sets the new password, which ends every session of the old one (`passwordStamp`) and the connections of the assistants they allowed (`RevokeGrantsOf`: whoever needs a reset may have lost the account to someone; their static token stays, to be revoked on Connect an assistant);
-a reset ends those connections and uses up its link before it writes the password, so one that can't (the connections' or the links' file can't be written) is refused with the password unchanged and the link still open, to be tried again;
-a connection allowed with the old password while the new one is written is ended after the write (a failure of that is logged, and the reset stands), and a login code allowed under the old password makes no connection after it (the code carries the password's stamp);
-one refused after its link was used up (the settings changed meanwhile) keeps the old password and says to ask for a new link;
+a reset ends those connections before it writes the password, so one that can't (the connections' file can't be written) is refused with the password unchanged;
+a connection allowed with the old password while the new one is written is ended once the new one is in effect (A reset cut short, below), and a login code allowed under the old password makes no connection after that (the code carries the password's stamp);
+a refused reset (the settings file changed meanwhile, or was saved over by the host) says that the password wasn't set, or that it may have been where Zonewiki can't tell, and its link still opens while the old password is in effect, to be tried again;
+an invite the host's save undid says so too, and still opens;
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the hash this link set, `setSessionHash`, so a password changed again since ends it).
 A user who was removed (reset), or a name someone took meanwhile (invite), is refused.
 
 **A link that doesn't work**, wrong, used, expired, replaced, its maker no admin any more, or a reset for a password changed since, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
+
+#### A reset cut short
+
+The new password may take effect later than the reset wrote it: Zonewiki stopped just after the write, or the host saved the settings file with an error at that moment and mended it later.
+Until then the old password still works, and so does a login code allowed with it.
+The reset link is the record of that: it is for the old password, so it opens nothing once another is in effect, and it is removed last.
+At every start and with every change of the settings Zonewiki ends the connections of each user whose reset link is for a password they no longer have, then removes that link (`EndResetConnections`).
+Where the connections' file can't be written the link stays, and the next change of the settings or the next start tries again; a new link for that user leaves it in place too.
+
+- **An ordinary password change ends the assistants' connections too while a reset link is open** (Change password, `zonewiki user passwd`, the settings file edited by hand), since the link doesn't tell who changed the password: an open reset link means someone thought the account needed one.
+  They connect again.
+  An open link is not rare: where Zonewiki has mail, anyone can have one mailed to a user with a confirmed address, up to 3 times a day (Forgot your password, below), and it is open for 24 hours.
+- An expired link is no record.
+  So a connection made with the old password in that time stays if the 24 hours of the link end before the new password takes effect, or before Zonewiki starts again: End it on Connect an assistant.
 
 ### How links are kept
 
@@ -1406,6 +1421,7 @@ The new password's hash goes into the settings file the way the admin page write
 Every other session of the old password ends (the stamp above);
 the session it was changed in goes on, as the same session with the new stamp (its id kept, so Sign out still ends it everywhere), and the page says "Your password is changed" (`303` to `/password?done`).
 The MCP token and the connections are left as they are: an assistant stays connected (revoke the token, end a connection, on Connect an assistant).
+Only while a reset link for the user is open do their connections end with the old password (A reset cut short, above).
 Tests: `tests/test_password.py`, and from the menu in a browser in `tests/e2e/test_private.py`.
 
 ### How a request knows its user

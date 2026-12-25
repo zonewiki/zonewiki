@@ -121,7 +121,7 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
 
 End on Connect an assistant; the assistant disconnecting, if it tells Zonewiki (`/oauth/revoke`: A client's disconnect, under How OAuth works); its refresh token expiring or being used twice; its user being removed (the Users tab, `zonewiki user remove`); its user setting a new password by a **reset link** (they may have lost the account to someone; the welcome page says so).
 A disabled user's are refused while they are disabled, and work again after.
-An ordinary new password (Change password, `zonewiki user passwd`) leaves them, as it leaves a static token.
+An ordinary new password (Change password, `zonewiki user passwd`) leaves them, as it leaves a static token, unless a reset link for the user is open: then they end, the static token stays (A reset cut short in `docs/spec/users.md`).
 
 #### What OAuth doesn't offer yet
 

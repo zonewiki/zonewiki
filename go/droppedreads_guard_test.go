@@ -32,7 +32,7 @@ var droppedReadsHarmless = map[string]struct {
 	n   int
 	why string
 }{
-	"internal/spaces/links.go UseLink: (*access.Access).RevokeGrantsOf":              {1, "logged by RevokeGrantsOf; those from before the reset ended or refused it (resetEnds), one allowed as it ran lives on, as UseLink says"},
+	"internal/spaces/links.go UseLink: (*access.Access).RevokeGrantsOf":              {1, "logged by RevokeGrantsOf; those from before the reset ended or refused it, one allowed as it ran is ended by the next sweep, whose record its link is (EndResetConnections)"},
 	"internal/spaces/spaceops.go SpaceNameTaken: (*access.Access).SpaceFileThere":    {1, "SpaceFileThere answers there with its error: the name is taken"},
 	"internal/web/changesweb.go Server.changesVias: (*web.Server).grantsOf":          {1, "logged by grantsOf; a filter's choices are fewer"},
 	"internal/atomicfile/atomicfile.go DropTemps: atomicfile.tempsIn":                {1, "leftovers stay until the next start"},

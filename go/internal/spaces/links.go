@@ -100,8 +100,9 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 }
 
 // MakeLink makes a link for name (an invite with its role, or a reset) by
-// the admin by, replacing an open one for name; it returns the token, to
-// show once. An invite is for a name no user has, a reset for a user there.
+// the admin by, replacing an open one for name (not the record of an
+// unfinished reset, staleReset); it returns the token, to show once. An
+// invite is for a name no user has, a reset for a user there.
 func (sps *Spaces) MakeLink(s *people.Settings, kind, name, role, by string) (string, error) {
 	return sps.makeLink(s, kind, name, role, by, "")
 }
@@ -135,7 +136,7 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 		if by != "" && !sps.Settings().IsAdmin(by) {
 			return nil, errors.New("you are no admin any more.")
 		}
-		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
+		links = withoutOpen(s, links, name)
 		link := WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
 			Expires: sps.Now().Add(lifetime).UTC().Truncate(time.Second)}
 		if kind == "reset" {
@@ -144,6 +145,13 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 		return append(links, link), nil
 	})
 	return token, err
+}
+
+// withoutOpen: links without name's, but for the record of an unfinished
+// reset of theirs (staleReset). Asked by s, whose password a new link is
+// stamped with: while the old one is in effect the new link is the record.
+func withoutOpen(s *people.Settings, links []WelcomeLink, name string) []WelcomeLink {
+	return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name && !staleReset(s, l) })
 }
 
 // RevokeLink deletes name's open link; false if there was none.
@@ -178,6 +186,15 @@ func resetStamp(l WelcomeLink, u *people.User) string {
 	return people.PasswordStamp([]byte(l.Hash), u.PasswordHash)
 }
 
+// staleReset: l is a reset link whose user has another password in s than
+// the one it was made for. It opens nothing (LinkHolds); it is the record
+// that the connections allowed with the password before may not all be
+// ended yet (EndResetConnections), so only what ended them removes it.
+func staleReset(s *people.Settings, l WelcomeLink) bool {
+	u := s.Users[l.User]
+	return l.Kind == "reset" && l.Stamp != "" && u != nil && !access.SameHash(l.Stamp, resetStamp(l, u))
+}
+
 // LinkHolds: the link still opens under s: its maker is an admin
 // (MadeByAdmin); a reset's user has the password it was made for still
 // (resetStamp), so it opens no account of a later user of the name, nor one
@@ -209,9 +226,13 @@ func ResetMailable(u *people.User) bool {
 // change, an admin in s who wasn't in old loses theirs too: else a link
 // left by a sweep that couldn't read the file opened again (one an admin
 // new in s made just before the sweep goes with it, and is made again).
-// At start there is no old. A failure is logged, and returned.
+// At start there is no old. The record of an unfinished reset (staleReset)
+// stays, whoever made it: EndResetConnections removes it.
+// A failure is logged, and returned.
 func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
-	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }
+	stale := func(l WelcomeLink) bool {
+		return !staleReset(s, l) && (!MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l))
+	}
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
 	sps.linksMu.Lock()
@@ -232,6 +253,41 @@ func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 		return err
 	}
 	return nil
+}
+
+// EndResetConnections ends the connections of every user with a reset link
+// for a password they have no longer (staleReset), then that link: one was
+// allowed with the old password while the new one was written, or the reset
+// stopped halfway. At start and with every change of the settings
+// (settingsTaken), before EndFormerAdminsLinks, and after a reset. Who
+// changed the password isn't known, so an ordinary change with a reset link
+// open ends them too. Judged by the settings in effect, not by the set a
+// late sweep was handed, which would take a newer link for a stale one.
+// A failure is logged, and returned; its link stays, and is looked at
+// again only at the next change of the settings or start.
+func (sps *Spaces) EndResetConnections() error {
+	sps.linksMu.Lock()
+	links, err := sps.ReadLinks()
+	sps.linksMu.Unlock()
+	if err != nil {
+		oplog.Logf("ending the connections from before a reset: reading the links: %v", err)
+		return err
+	}
+	var failed []error
+	for _, l := range links {
+		if !staleReset(sps.Settings(), l) {
+			continue
+		}
+		if _, err := sps.RevokeGrantsOf(l.User); err != nil { // logged
+			failed = append(failed, err)
+			continue
+		}
+		if err := sps.dropLink(l.Hash); err != nil {
+			oplog.Logf("removing %s's used reset link: %v", l.User, err)
+			failed = append(failed, err)
+		}
+	}
+	return errors.Join(failed...)
 }
 
 // endEveryLink: every link ended, whoever made it, and how many still
@@ -304,19 +360,20 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
 //
-// A reset ends the user's connections and removes its link before the
-// password is written, and a failure of either refuses it with the
-// password unchanged: whoever needed a reset may have lost the account to
-// someone, so the connections from before it don't outlive the new
-// password, and its link doesn't open again. One allowed with the old
-// password while the new one is written is ended after the write; a
-// failure of that is logged, and the reset stands. A refusal after the
-// link is used up (the settings changed meanwhile) leaves the old password
-// in effect, with the connections allowed under it since resetEnds (as one
-// made after the refusal would be), and says to ask for a new link.
+// A reset ends the user's connections before the password is written, and
+// a failure of that refuses it with nothing changed: whoever needed a reset
+// may have lost the account to someone, so the connections from before it
+// don't outlive the new password. Its link stays until the new password is
+// in effect and the connections allowed with the old one meanwhile are
+// ended (EndResetConnections); it is for the old password, so it opens
+// nothing by then. So a refused reset can be tried again, and one stopped
+// halfway, or whose password a later look puts in effect, is finished by
+// the next sweep; a failure to end them after the write is logged, and the
+// reset stands. (A used link whose removal failed opens again if the host
+// puts the old password back within its 24 hours.)
 func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
-	used := false
+	reset, ended := link.Kind == "reset", false
 	err := sps.ChangeSettings(link.User, func(f *settingsfile.File) error {
 		if _, err := sps.linkOpens(f, link); err != nil {
 			return err
@@ -324,11 +381,11 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		if err := linkFits(f, link); err != nil {
 			return err
 		}
-		if link.Kind == "reset" {
-			if err := sps.resetEnds(link.User); err != nil {
-				return err
+		if reset {
+			if _, err := sps.RevokeGrantsOf(link.User); err != nil {
+				return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w). Try again.", err)
 			}
-			used = true
+			ended = true
 		}
 		f.Set(link.User, "password", hash)
 		if link.Kind == "invite" && link.Role != "" && link.Role != people.RoleEditor {
@@ -336,22 +393,35 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		}
 		return nil
 	})
-	if err != nil && used {
-		return "", resetRefusedAfterUse(link.User, err)
+	if err != nil && ended {
+		return "", resetRefused(link.User, err)
 	}
 	if err != nil {
 		return "", err
 	}
-	if link.Kind == "reset" {
-		// One allowed with the old password while the new one was written
-		// (resetEnds ran before it took effect) ends too.
+	if reset {
+		// Whatever the links say: this one may have been revoked meanwhile.
+		// Before the check below, as yet another password may be in effect.
 		_, _ = sps.RevokeGrantsOf(link.User)
-		return hash, nil
+		_ = sps.EndResetConnections() // logged
 	}
-	if _, err := sps.RevokeLink(link.User); err != nil {
-		oplog.Logf("removing %s's link: %v", link.User, err)
+	// The host may have saved the file over the change before it was read.
+	if !hasPassword(sps.Settings(), link.User, hash) {
+		oplog.Logf("%s's %s link: another change of %s was in effect instead of its own", link.User, link.Kind, people.ConfigName())
+		return "", errors.New("the password wasn't set: the settings were changed at the same time. Try again, or ask for a new link.")
+	}
+	if !reset {
+		if _, err := sps.RevokeLink(link.User); err != nil {
+			oplog.Logf("removing %s's link: %v", link.User, err)
+		}
 	}
 	return hash, nil
+}
+
+// hasPassword: s has the user name, with the password of that hash.
+func hasPassword(s *people.Settings, name, hash string) bool {
+	u := s.Users[name]
+	return u != nil && u.PasswordHash == hash
 }
 
 // linkFits: an error where the link's change no longer fits the settings
@@ -370,31 +440,15 @@ func linkFits(f *settingsfile.File, link *WelcomeLink) error {
 	return nil
 }
 
-// resetRefusedAfterUse: what user's reset says when its change was refused
-// (err) after resetEnds used its link up, logged too. Where the reload
-// refused it and taking it back failed too (takeBackFailed), the new
-// password may be in the file, so it doesn't say it wasn't set.
-func resetRefusedAfterUse(user string, err error) error {
-	oplog.Logf("%s's reset, refused after its link was used up: %v", user, err)
+// resetRefused: what user's reset says when its change was refused (err)
+// after their connections were ended; why is for the log, as whoever has
+// the link needn't be an admin. Where the reload refused it and taking it
+// back failed too (takeBackFailed), the new password may be in the file, so
+// it doesn't say it wasn't set.
+func resetRefused(user string, err error) error {
+	oplog.Logf("%s's reset, refused: %v", user, err)
 	if errors.As(err, new(takeBackFailed)) {
-		return errors.New("the password may have been set, and this link is used up: ask for a new link.")
+		return errors.New("the password may have been set: sign in with it, or try again in a moment. If this link doesn't work any more, ask for a new one.")
 	}
-	return errors.New("the password wasn't set, and this link is used up: ask for a new link.")
-}
-
-// resetEnds: what a reset of user's ends before its password is written,
-// their connections and their link; an error if either couldn't be, or
-// the link was gone already.
-func (sps *Spaces) resetEnds(user string) error {
-	if _, err := sps.RevokeGrantsOf(user); err != nil {
-		return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w). Try again.", err)
-	}
-	found, err := sps.RevokeLink(user)
-	if err != nil {
-		return fmt.Errorf("not changed: the link couldn't be used up (%w). Try again.", err)
-	}
-	if !found { // used at the same time, by another request
-		return errors.New("this link doesn't work any more. Ask whoever sent it for a new one.")
-	}
-	return nil
+	return errors.New("the password wasn't set. Try again.")
 }

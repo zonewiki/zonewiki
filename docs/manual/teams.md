@@ -56,7 +56,7 @@ The full rules: [Mail addresses](../spec/users.md#mail-addresses).
 Open **Settings**, then the **Password** tab.
 Type **Your password now**, then the new one twice (at least 8 characters), and click **Change password**.
 You are signed out everywhere else, so this also ends a session someone else got hold of.
-Assistants you connected stay connected; end those on the **Assistant** tab of **Settings**.
+Assistants you connected stay connected, unless a [reset link](#reset-links) for you was open; end those on the **Assistant** tab of **Settings**.
 
 Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
@@ -490,7 +490,7 @@ To turn someone down, remove them.
 Click **Reset password** under a user's **Manage…**, **Copy** the link and send it to them; it works once, within 24 hours.
 As with an invite, a link made at `localhost` works on that computer only ([Invite links](#invite-links)).
 Setting a new password with it signs them out everywhere and ends their assistants' connections.
-If their password changes in the meantime, the link stops working.
+If their password changes in the meantime, the link stops working, and their assistants' connections end too.
 Where the wiki sends mail, users with a confirmed address can get a link themselves (**Forgot your password?**); a mailed link replaces one you made.
 
 > [!WARNING]

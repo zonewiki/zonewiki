@@ -280,10 +280,11 @@ With the mail folder (`ZONE_MAIL_SPOOL`, The mail folder in `docs/spec/deploymen
 
 A new password ends sessions, not assistants.
 An MCP token and the OAuth connections a user allowed go on working after Change password or `zonewiki user passwd`, as a token outlasts the session it was made in (Connect an assistant in `docs/spec/mcp.md`).
+The connections, not the token, end with any new password while a reset link for the user is open: a reset that was cut short is told by its link alone, and ending more is the safe side (A reset cut short in `docs/spec/users.md`).
 So whoever fears an account was taken over also ends its assistants:
 
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
-- or have an admin send a reset link, whose new password ends the OAuth connections too (`RevokeGrantsOf`; the static token stays even then, to be revoked there).
+- or have an admin send a reset link, whose new password ends the OAuth connections too, those made with the old one until the new one is in effect included (`RevokeGrantsOf`, `EndResetConnections`; the static token stays even then, to be revoked there).
 
 Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start, unless the users are lost, the file missing or emptied, and the start refused), a disabled user's token and connections are refused.
 

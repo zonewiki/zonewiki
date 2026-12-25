@@ -130,7 +130,8 @@ func (wk *Wiki) storesCheck() error {
 // (StartFolder: a scan that fails stops the start), its repositories
 // asked for (storesCheck), before anything mends in one, the wiki's format and
 // what the start does with its users (startKind: a wiki whose users were
-// lost stops it), before git is set up; and the links of admins demoted
+// lost stops it), before git is set up; and a reset stopped halfway
+// finished (EndResetConnections), and the links of admins demoted
 // and the connections of users removed while Zonewiki was down ended
 // where it has users (where it is named now, every user's, and a sweep
 // that fails stops the start). It returns what MakeReady does with its
@@ -170,9 +171,10 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	// Demoted or removed while Zonewiki was down. At a naming a failed
 	// sweep stops the start, before the wiki is named: every start of a
 	// named one sweeps only who went while it was down.
+	resetsErr := wk.Spaces.EndResetConnections() // a reset stopped halfway; first, as its record is a link
 	linksErr := wk.Spaces.EndFormerAdminsLinks(before, s)
 	grantsErr := wk.Access.EndGoneUsersGrants(before, s)
-	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {
+	if err := errors.Join(resetsErr, linksErr, grantsErr); err != nil && kind == store.NameNow {
 		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
 			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err))
 	}
@@ -182,13 +184,15 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 // settingsTaken: what changes with the settings beyond reading them and
 // saying that git-remote is ignored (SettingsTaken, from tookRest): the
 // connections of who is no user any more, however they went (the admin page ends them too, at once), else
-// one came alive again for a user later made under that name; the links
-// of who is no admin; My tasks' tabs given to who has none yet
+// one came alive again for a user later made under that name; those of who
+// got a new password while a reset link was open (EndResetConnections);
+// the links of who is no admin; My tasks' tabs given to who has none yet
 // (SeedMineTabs); and the morning's mail, whose loop looks again now
 // (who has an address, and the wiki's timezone, say when it is due) and
 // says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
+	_ = wk.Spaces.EndResetConnections()      // logged; first, as its record is a link
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
 	wk.Tasks.SeedMineTabs() // a user enabled, or made an editor, whose home is there already (homesMade: a new one's)
 	wk.News.KickDigests()
