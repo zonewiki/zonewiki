@@ -248,7 +248,7 @@ func TestGitstoreLandSaysARemovalItCouldntPutBack(t *testing.T) {
 	}
 	kept := gitAsideKept(t, st, dir, err)
 	os.Chmod(kept, 0o755)
-	if b, err := os.ReadFile(filepath.Join(kept, "0")); err != nil || string(b) != "# R\n" {
+	if b, err := os.ReadFile(filepath.Join(kept, "0-main+r.md")); err != nil || string(b) != "# R\n" {
 		t.Errorf("the aside of r.md: %q, %v; want kept", b, err)
 	}
 }
@@ -506,5 +506,21 @@ func TestGitstoreLandSetsAsideWhereOptionsSay(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(st.root, ".zone")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the store's own .zone: %v, want none", err)
+	}
+}
+
+// An aside says whose old file it is, for who puts a kept one back by hand:
+// a long path by its end, whole letters, short enough for a file's name.
+func TestGitstoreAnAsideSaysWhoseFileItIs(t *testing.T) {
+	t.Parallel()
+	a := &asides{root: "/wiki/main", dir: "/wiki/.zone/aside/5"} // a space's store
+	for rel, want := range map[string]string{
+		"main/sub/index.md":                       "7-main+sub+index.md",
+		"main/" + strings.Repeat("ä", 100) + ".x": "7-" + strings.Repeat("ä", 99) + ".x",
+		"main/" + strings.Repeat("ä", 99) + ".xy": "7-" + strings.Repeat("ä", 98) + ".xy",
+	} {
+		if got := a.name(filepath.Join("/wiki", rel), 7); got != want {
+			t.Errorf("%s: %q, want %q", rel, got, want)
+		}
 	}
 }

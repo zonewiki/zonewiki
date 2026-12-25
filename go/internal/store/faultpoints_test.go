@@ -70,7 +70,7 @@ func TestLandKilledAfterASetAsideKeepsItOutOfGit(t *testing.T) {
 	if err == nil || !strings.Contains(string(out), "fault point write 2 (\""+filepath.Join(st.Cfg.Data, "main", "index.md")) {
 		t.Fatalf("not killed at the page's placing: %v\n%s", err, out)
 	}
-	asides, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".zone", "aside", "*", "0"))
+	asides, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".zone", "aside", "*", "0-main+place+_x+a.pdf"))
 	if b, err := os.ReadFile(strings.Join(asides, "")); len(asides) != 1 || err != nil || string(b) != "pdf" {
 		t.Errorf("set aside: %q (%q, %v); want the removed file", asides, b, err)
 	}

@@ -376,7 +376,7 @@ func TestGitstoreAKeptAsideIsOnDisk(t *testing.T) {
 			}
 			var want []string
 			if c.sync {
-				want = []string{".zone/aside/kept/0", ".zone/aside/kept", ".zone/aside", ".zone", "."}
+				want = []string{".zone/aside/kept/0-main+a.md", ".zone/aside/kept", ".zone/aside", ".zone", "."}
 			}
 			for _, rel := range want {
 				if !c.fails && !slices.Contains(seen, rel) {

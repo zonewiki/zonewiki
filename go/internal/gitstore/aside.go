@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"zonewiki/internal/atomicfile"
 )
@@ -55,6 +56,15 @@ func (a *asides) folder() (string, error) {
 	return a.dir, err
 }
 
+// name: aside n's, of the file at path: its number, then its path from the
+// folder .zone is in (a / as +; the store's own folder may be one space's), so
+// a kept one says whose it is; the end of a long one.
+func (a *asides) name(path string, n int) string {
+	rel, _ := filepath.Rel(filepath.Join(a.dir, "..", "..", ".."), path)
+	rel = strings.ReplaceAll(filepath.ToSlash(rel), "/", "+")
+	return strconv.Itoa(n) + "-" + strings.ToValidUTF8(rel[max(0, len(rel)-200):], "")
+}
+
 // keep: the file at path set aside as aside n: linked (the name stays),
 // or moved where move (a removal, asking the fault point as a removal
 // does); copied where the file system takes neither. Its aside's path;
@@ -64,7 +74,7 @@ func (a *asides) keep(path string, n int, move bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("no folder to set aside what it holds, to take it back: %w", err)
 	}
-	to := filepath.Join(dir, strconv.Itoa(n))
+	to := filepath.Join(dir, a.name(path, n))
 	if move {
 		err = atomicfile.Rename(path, to)
 	} else {
