@@ -184,6 +184,23 @@ func storeLostStops(t *testing.T, steps []Step, run func(t *testing.T, stop func
 	}
 }
 
+// storeLostErased: in st, dev's deletion for good (id) cut off before:
+// nothing is written there, the deletion is finished and nothing of it is
+// left, and a new space may have the name.
+func storeLostErased(t *testing.T, st *Store, id, outside string) {
+	t.Helper()
+	if err := spaceIntentLand(t, st, "dev/p.md"); err == nil {
+		t.Error("a write in it landed meanwhile")
+	}
+	spaceEraseFinish(t, st, id)
+	spaceEraseAllGone(t, st, outside)
+	st.SwapGoingNow() // its intent is gone
+	st.rescanStores()
+	if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
+		t.Errorf("a new space of the name: %v", err)
+	}
+}
+
 // A deletion for good cut off between the space's folder and its line, or
 // after it, is finished though the stores were read in between, as is one
 // the next start finishes; the name is free then.
@@ -194,17 +211,7 @@ func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 		if err := stop(st).EraseSpaceStore(id); err == nil {
 			t.Fatal("not cut off")
 		}
-		st = stop(st)
-		if err := spaceIntentLand(t, st, "dev/p.md"); err == nil {
-			t.Error("a write in it landed meanwhile")
-		}
-		spaceEraseFinish(t, st, id)
-		spaceEraseAllGone(t, st, outside)
-		st.SwapGoingNow() // its intent is gone
-		st.rescanStores()
-		if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
-			t.Errorf("a new space of the name: %v", err)
-		}
+		storeLostErased(t, stop(st), id, outside)
 	})
 }
 

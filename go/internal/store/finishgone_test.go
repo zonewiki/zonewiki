@@ -52,6 +52,17 @@ func finishGoneFolder(t *testing.T, r *repo, name string) {
 	}
 }
 
+// finishFolderFor: a folder in place of the file at path, which can't be
+// read then; back puts the file there again.
+func finishFolderFor(t *testing.T, path string) (back func()) {
+	t.Helper()
+	lostStoreMust(t, os.Rename(path, path+".away"), os.Mkdir(path, 0o755))
+	return func() {
+		t.Helper()
+		lostStoreMust(t, os.Remove(path), os.Rename(path+".away", path))
+	}
+}
+
 // A new copy noted landed is gone at a start, then another file is made at
 // its name: no start after it takes that one for the new copy. The old
 // page stays, what follows the new one is left and the record is kept; so

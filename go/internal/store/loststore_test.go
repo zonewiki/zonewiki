@@ -272,16 +272,6 @@ func TestAStoreLostToADeletionIsFinishedAfterItsBytes(t *testing.T) {
 		if err == nil {
 			t.Fatal("not cut off")
 		}
-		st = stop(st)
-		if err := spaceIntentLand(t, st, "dev/p.md"); err == nil {
-			t.Error("a write in it landed meanwhile")
-		}
-		spaceEraseFinish(t, st, id)
-		spaceEraseAllGone(t, st, outside)
-		st.SwapGoingNow() // its intent is gone
-		st.rescanStores()
-		if _, err := madeLand(t, st, "dev/p.md", "# new\n"); err != nil {
-			t.Errorf("a new space of the name: %v", err)
-		}
+		storeLostErased(t, stop(st), id, outside)
 	})
 }

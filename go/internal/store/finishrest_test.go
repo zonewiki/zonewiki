@@ -67,23 +67,12 @@ func TestFinishFirstKeepsAnEditedOldPage(t *testing.T) {
 func TestFinishFirstWaitsForALaterPartItCantRead(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
-	page := filepath.Join(main.dir(), "index.md")
-	if err := os.Rename(page, page+".away"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(page, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	readable := finishFolderFor(t, filepath.Join(main.dir(), "index.md"))
 	finishStart(t, st)
 	if sequenceFile(dev, "dev/b.md") != "" || len(sequenceIntentDirs(t, st)) != 1 {
 		t.Errorf("dev/b.md %q, intents %v; want nothing put and the intent kept", sequenceFile(dev, "dev/b.md"), sequenceIntentDirs(t, st))
 	}
-	if err := os.Remove(page); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(page+".away", page); err != nil {
-		t.Fatal(err)
-	}
+	readable()
 	finishStart(t, st)
 	finishFirstWhole(t, st, main, dev)
 }
@@ -264,15 +253,10 @@ func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 		links, index string
 		states       []string // nil: the record closed
 	}{
-		"edited":        {func(main, _ *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "to dev\n", "# edited\n", []string{partLanded, partLanded, partLeft}},
-		"deleted":       {func(main, _ *repo) { finishRestRemove(t, main, "index.md") }, "to dev\n", "", nil},
-		"new page gone": {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partLeft, partLeft}},
-		"new page unreadable": {func(_, dev *repo) {
-			finishRestRemove(t, dev, "moved.md")
-			if err := os.Mkdir(filepath.Join(dev.dir(), "moved.md"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}, "", "# main\n", []string{partLanded, partPending, partPending}},
+		"edited":              {func(main, _ *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }, "to dev\n", "# edited\n", []string{partLanded, partLanded, partLeft}},
+		"deleted":             {func(main, _ *repo) { finishRestRemove(t, main, "index.md") }, "to dev\n", "", nil},
+		"new page gone":       {func(_, dev *repo) { finishRestRemove(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partLeft, partLeft}},
+		"new page unreadable": {func(_, dev *repo) { finishGoneFolder(t, dev, "moved.md") }, "", "# main\n", []string{partLanded, partPending, partPending}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -298,23 +282,12 @@ func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 func TestFinishBesideGoesOnWhereTheRestCan(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	finishRestBeside(t, st, SequenceMove)
-	page := filepath.Join(main.dir(), "index.md")
-	if err := os.Rename(page, page+".away"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(page, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	readable := finishFolderFor(t, filepath.Join(main.dir(), "index.md"))
 	finishStart(t, st)
 	if sequenceFile(main, "main/links.md") != "to dev\n" || len(sequenceIntentDirs(t, st)) != 1 {
 		t.Errorf("main/links.md %q, intents %v; want it put, the intent kept", sequenceFile(main, "main/links.md"), sequenceIntentDirs(t, st))
 	}
-	if err := os.Remove(page); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(page+".away", page); err != nil {
-		t.Fatal(err)
-	}
+	readable()
 	finishStart(t, st)
 	if sequenceFile(main, "main/links.md") != "to dev\n" || sequenceFile(main, "main/index.md") != "" || sequenceFile(dev, "dev/moved.md") != "# main\n" || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Errorf("not landed whole: links %q, index %q, intents %v", sequenceFile(main, "main/links.md"), sequenceFile(main, "main/index.md"), sequenceIntentDirs(t, st))

@@ -56,12 +56,7 @@ func TestFinishFirstLeavesAMovedTask(t *testing.T) {
 			{"as it was", "", func(*testing.T, *Store, *repo) {}},
 			{"edited", edited, func(t *testing.T, _ *Store, main *repo) { finishFirstPut(t, main, "main/index.md", "# edited\n") }},
 			{"deleted", edited, func(t *testing.T, _ *Store, main *repo) { finishRestRemove(t, main, "index.md") }},
-			{"unreadable", "", func(t *testing.T, _ *Store, main *repo) {
-				finishRestRemove(t, main, "index.md")
-				if err := os.Mkdir(filepath.Join(main.dir(), "index.md"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}},
+			{"unreadable", "", func(t *testing.T, _ *Store, main *repo) { finishGoneFolder(t, main, "index.md") }},
 			{"closed", closed, func(t *testing.T, st *Store, _ *repo) { finishRestSpace(t, st, "members = alice:owns\nended = yes\n") }},
 		} {
 			t.Run(name+" "+c.name, func(t *testing.T) {
