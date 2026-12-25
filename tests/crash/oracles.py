@@ -399,7 +399,7 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         if (folder / path).is_file():
             if blob((folder / path).read_bytes()) in objects:
                 continue
-        elif (by or before) and any(m["how"] == PERSONS for _, m in ledger.begun_by(k)[by[0] if by else 0:]):
+        elif (by or before) and ledger.persons_newer((kind, path), by[0] if by else 0, k):
             continue
         if ledger.only_written((kind, path), value, k):
             continue

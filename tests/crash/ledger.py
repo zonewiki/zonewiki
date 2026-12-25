@@ -365,7 +365,7 @@ class Ledger:
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict) -> Brought:
         """What the next epoch's base brings along where it is there, left by a
         cut at k. opened, held: as Brought has them."""
-        allowed, begun, made = self.allowed(k, killed), self.begun_by(k), {}
+        allowed, made = self.allowed(k, killed), {}
         for thing in allowed.keys() | there.keys() | self._made().keys():
             kind, name = thing
             if kind not in ("page", "upload"):
@@ -379,10 +379,17 @@ class Ledger:
             else:       # an edit in place, cut
                 a = allowed.get(thing, Allowed(set()))
                 how = (PLACE if a.unjudged else "", a.last["name"] if a.last else "")
-            # Of one gone git may have a person's newer version (O6).
-            if how[0] and not (value is None and any(m["how"] == PERSONS for _, m in begun[first:])):
+            if how[0] and not (value is None and self.persons_newer(thing, first, k)):
                 made[thing] = how
         return Brought(made, opened, held)
+
+    def persons_newer(self, thing: Thing, since: int, k: int) -> bool:
+        """Whether git may have a person's version of a thing that is gone since
+        mark since: it was written after that, or beside it, and a person
+        committed in its space. The cut then took the file, and not the commit."""
+        begun = [(i, m) for i, m in self.begun_by(k) if i >= (self.group(since) or [since])[0]]
+        return any((kind, name) == thing and value is not None for _, m in begun for kind, name, value in m["did"]) and any(
+            m["how"] == PERSONS and m.get("space", "main") == space_of(thing[1]) for _, m in begun)
 
     def _made(self) -> dict[Thing, tuple[str, str]]:
         return self.brought.made if self.brought else {}

@@ -416,7 +416,8 @@ def test_o6_asks_for_a_save_the_base_brought_along(repo):
     assert ask(VERSION, ("save", VERSION, 1, None, [["page", A, "mine"]])) == []       # this epoch's, not answered
     (repo.repo / "a.md").unlink()
     assert ask(base=None) == [("append", "page uncommitted")]       # a deletion
-    assert ask(VERSION, ("commit by hand", PERSONS, 1, 2, [], {"sha": "x"}), base=None) == []
+    edit, commit = ("edit by hand", SAFE, 1, 2, [["page", A, "x"]]), ("commit by hand", PERSONS, 2, 3, [], {"sha": "x"})
+    assert ask(VERSION, edit, commit, base=None) == [] and ask(VERSION, commit, base=None) == [("append", "page uncommitted")]
 
 
 def test_what_an_epoch_hands_on():
@@ -431,7 +432,7 @@ def test_what_an_epoch_hands_on():
     assert got.made == {page("saved"): (VERSION, "save"), page("gone"): (VERSION, "save"), page("safe"): (SAFE, "edit by hand"),
                         page("torn"): (PLACE, "edit by hand"), page("undone"): (VERSION, "append"), page("away"): (VERSION, "delete")}
     assert Brought.of(json.loads(json.dumps(got.said()))) == got
-    ledger = made.spaces_ledger(*marks[:1], ("commit by hand", PERSONS, 5, 6, [], {"sha": "x"}), base={})
+    ledger = made.spaces_ledger(*marks[:1], ("edit by hand", SAFE, 3, 4, [[*page("gone"), "x"]]), ("commit by hand", PERSONS, 5, 6, [], {"sha": "x"}), base={})
     assert page("gone") not in ledger.hand_on(9, {page("saved"): ["s"]}, False, {}, {}).made      # git may have the person's
 
 

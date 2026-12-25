@@ -274,6 +274,24 @@ def test_o6_an_answered_save_uncommitted_and_a_draft(repo):
     assert uncommitted(repo.wiki) == [P] and asked(3) == []
 
 
+def test_a_lost_deletion_is_excused_only_where_git_may_have_a_persons_newer_page(repo):
+    repo.save("old")
+    (repo.repo / "p.md").unlink()
+    objects = oracles.history(repo.repo).objects
+    gone, wrote = (VERSION, 1, 2, None), (SAFE, 3, 4, "mine")
+
+    def ask(*marks):
+        ledger = judged_ledger(gone, *marks)
+        handed = ledger.hand_on(9, look(repo.wiki), False, {}, {}).made.get(("page", P))
+        return [f.lost for f in oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), objects)], handed
+
+    commit = lambda space: (PERSONS, 5, 6, [], {"sha": SHA, "space": space})
+    assert ask(wrote, commit("main")) == ([], None)
+    lost = (["page uncommitted"], (VERSION, VERSION))
+    assert ask() == ask(commit("main")) == ask(wrote, commit("dev")) == ask(wrote) == lost
+    assert ask((SAFE, 3, 4, [["page", "main/q.md", "mine"]]), commit("main")) == lost
+
+
 def test_o6_task_files_and_uploads_are_never_left(repo):
     (repo.repo / "_tasks").mkdir()
     repo.save("[]", "_tasks/tasks.json")
