@@ -699,7 +699,7 @@ Only a page that has a file to take along is refused so: for something in the wa
 The refusal names it: "“plans” can't take the files it shows along: dev/_assets is in the way there. Nothing was moved".
 Whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
 
-The copies are written with the move, in its one landing and commit (`MoveWithLinks`), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
+The copies are written with the move, in the landing and the commit that put its pages in the space they enter, the first of its two (`MoveWithLinks`; What the space it left keeps, above), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
 They ask for room as any file added does (`CheckRoom`: a full wiki refuses the move); one there already with the same bytes asks none.
 A copy's name must still be free when the landing is placed, and a file there already with the same bytes must still be as the move found it:
 a file uploaded under that name since the move worked it out refuses the move, nothing written, as the page would show that file in place of its own.
