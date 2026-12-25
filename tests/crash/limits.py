@@ -212,7 +212,8 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     (head) names it, and the branch's log ends with the person's whole line; or
     the file gives no commit, and the log ends with that line and its own. No
     other commit made before the cut is lost (line: the history with nothing
-    lost)."""
+    lost). And the recording has the note's line that closes the save, before
+    the cut or after it: one never written wasn't lost in the cut."""
     named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
     if not named or not (sha := named[1] or named[3]) or not o1_holds or head != (named[1] or "") or sha not in shas or not _zonewikis(ledger, sha):
         return False
@@ -222,6 +223,8 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     if len(under) < 2 or torn != [(its, made) for its, made in line[:n + 1]] or any(made + 1 <= now or _made(ledger, k, space, its) for its, made in torn[:n]):
         return False
     if not (at + 1 <= now or _made(ledger, k, space, sha)) or now - at > AGE + 1:
+        return False
+    if not any(op.kind == "write" and f'"made":"{sha}"'.encode() in op.data for op in ledger.log.ops):
         return False
     persons = {mark["sha"] for _, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("space", "main") == space}
     last, ends = told.note[-1] if told.note else {}, [f"{under[1]} {under[0]} ".encode()] + ([] if named[1] else [f"{under[0]} {sha} ".encode()])

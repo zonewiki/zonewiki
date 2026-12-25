@@ -532,15 +532,17 @@ BETWEEN = f"{'0' * 40} {FROM} Zonewiki <z> 1 +0000\tcommit: a\n{FROM} {OTHER} ha
 
 def test_design_save_on_a_persons_commit_in_between(monkeypatch):
     """FROM is the note's, OTHER a person's on it, SHA the save's on that."""
-    def met(reason=LOST, head=SHA, torn=((SHA, 1),), line=((SHA, 1), (OTHER, 1), (FROM, 0)), note=({"at": 1, "head": FROM},), logged=BETWEEN, o1=True, later=2.0, space="main", made=(), more=(), **mark):
+    def met(reason=LOST, head=SHA, torn=((SHA, 1),), line=((SHA, 1), (OTHER, 1), (FROM, 0)), note=({"at": 1, "head": FROM},), logged=BETWEEN, o1=True, later=2.0, space="main", made=(), more=(), closes=SHA, **mark):
         monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha in made)
         ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
+        ledger.log.ops[6].data = f'{{"made":"{closes}","parent":"x"}}\n'.encode()
         return limits.save_on_persons(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged), o1)
 
     third = ("12" * 20, 9)
     assert met() and met(torn=(third, (SHA, 1)), line=(third, (SHA, 1), (OTHER, 1), (FROM, 0)))     # one made after the cut
     assert not met(torn=((third[0], 1), (SHA, 1)), line=((third[0], 1), (SHA, 1), (OTHER, 1), (FROM, 0)))      # one lost with it
     assert not met(torn=((SHA, 1), (OTHER, 1))) and not met(torn=()) and not met(o1=False)     # the person's is lost too; none is
+    assert not met(closes=OTHER)                                                               # the note's line that closes it was never written
     assert not met(sha=SHA) and not met(sha=FROM) and not met(space="dev")                     # the lost one is a person's; what is under it isn't
     assert not met(later=AGE + 2.1) and not met(later=1.5)                                     # too old; not made yet
     assert met(later=1.5, made=(SHA,))                                                         # made in the cut's second
@@ -561,6 +563,7 @@ def test_design_save_on_a_persons_commit_in_between_the_branchs_file_torn(monkey
     def met(reason=ends, head="", logged=full, o1=True, note=({"at": 1, "head": FROM},), torn=((SHA, 1),), later=2.0, **mark):
         monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: False)
         ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+        ledger.log.ops[6].data = f'{{"made":"{SHA}","parent":"x"}}\n'.encode()
         line = [[SHA, 1], [OTHER, 1], [FROM, 0]]
         return limits.save_on_persons(reason, "main", ledger, 5, head, list(torn), line, limits.Told(list(note), LOG, logged), o1)
 
@@ -775,6 +778,7 @@ def judged(repo, monkeypatch):
         change()
         ledger = judged_ledger(*marks, *more, times=[float(now + i) for i in range(STEPS)])
         ledger.base = base
+        ledger.log.ops[10].data = f'{{"made":"{lines["main"][0][0]}","parent":"x"}}\n'.encode()      # the note's line that closes the save
         served = type("Served", (ServedAsLeft,), {"error": error or ServedAsLeft.error, "up": up, "did": staticmethod(
             did or (lambda folder, to: to.write_text((to.read_text() if to.exists() else "") + log.format(repo=repo.repo, sha=sha))))})
         monkeypatch.setattr(oracles, "Serving", served)

@@ -197,9 +197,26 @@ def test_each_users_token_is_asked(asked):
         assert f"O3 {NEVER} reads again: {lost}" in keys(asked(by_token=ByToken(asked.wiki, {("bob", what, name)})))
 
 
-def test_an_error_of_the_protocols_is_no_refusal(asked):
+def test_a_clone_is_asked_again_while_the_slot_is_taken(asked):
+    server, busy = ByToken(asked.wiki, ()), set()
+
+    def first_busy(ask):
+        def answer(path, headers, **more):
+            if path.startswith("/git/") and (at := (path, headers["Authorization"])) not in busy:
+                busy.add(at)
+                return Answer(429)
+            return ask(path, headers=headers, **more)
+        return answer
+
+    server.get, server.post = first_busy(server.get), first_busy(server.post)
+    verdict = asked(by_token=server)
+    assert keys(verdict) == [] and verdict.errors == [] and busy
+
+
+@pytest.mark.parametrize("answer", [Answer(200, '{"error": {"code": -32603}}'), Answer(500, "no"), Answer(401, "no"), Answer(429, "no")])
+def test_an_error_of_the_protocols_or_of_http_is_no_refusal(asked, answer):
     server = ByToken(asked.wiki, ())
-    server.post = lambda path, **more: Answer(200, '{"error": {"code": -32603}}') if path == "/mcp" else ByToken.post(server, path, **more)
+    server.post = lambda path, **more: answer if path == "/mcp" else ByToken.post(server, path, **more)
     assert "O7 MCP read_page of a page… fails" in keys(asked(by_token=server))
 
 
