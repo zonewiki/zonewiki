@@ -736,7 +736,7 @@ var errLogged = errors.New("logged")
 //     where one can't be read, pending;
 //   - part 1 with no part noted: finishFirst, which may find that nothing
 //     happened (the folder removed) or that it isn't to land (left);
-//   - every file as the part leaves it: noted with its commit, or what is
+//   - every file as the part leaves it: noted with its commit, what is
 //     uncommitted taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
 //     user, message and trailer (replayPart), a loss and what comes before
@@ -819,12 +819,14 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 	case why != "":
 		return false, in.leave(i, files, why)
 	}
-	return false, st.replayPart(ctx, in, i, f, j)
+	return false, st.replayPart(ctx, in, i, f, j, "")
 }
 
 // finishPlaced: part i of in (its file f), all in place (j): noted with
-// its commit (placedVersion), or its files taken into one now where a kill
-// left them uncommitted; an error where the commit can't be told.
+// its commit (placedVersion), what of its files is uncommitted taken into one
+// now: all where a kill left them so, or a file its commit was made without
+// (storage.ErrPutBack), in place again since; an error where the commit can't
+// be told.
 func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, j judged) error {
 	v, moved, err := st.placedVersion(ctx, pages, in, i)
 	switch {
@@ -832,13 +834,11 @@ func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceInte
 		moved = true
 	case err != nil:
 		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
-	case v != "":
-		return in.note(i, partLanded, v, nil, "")
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
 		f.Also = nil
 	}
-	return st.replayPart(ctx, in, i, f, j)
+	return st.replayPart(ctx, in, i, f, j, v)
 }
 
 // finishFirst: part 1 of in (files[0], judged j), every part pending: a
@@ -875,7 +875,7 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 	case moved: // its Also, never judged by bytes, may hold another's draft since
 		f.Also = nil
 	}
-	return false, st.replayPart(ctx, in, 0, f, j)
+	return false, st.replayPart(ctx, in, 0, f, j, "")
 }
 
 // firstBarred: why the first part of in (files[0]) isn't landed whatever
@@ -1145,11 +1145,12 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 // replayPart: f, part i of in, landed now as it was recorded, but for
 // the writes whose files j judged done already, with j's expects, and
 // noted; the files done taken into its version as they are (Also: a
-// kill left them placed, uncommitted; nothing where a commit has them).
+// kill left them placed, uncommitted; nothing where a commit has them:
+// noted then with made, the part's commit found, "" for none).
 // An error, nothing noted (still pending, tried at the next start),
 // where it fails, is taken back in part (partInPlace) or one of its writes
 // failed, committed or not.
-func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged) error {
+func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged, made storage.Version) error {
 	also := slices.Clone(f.Also)
 	for _, w := range f.Writes {
 		for _, rel := range []string{w.Rel, w.From} {
@@ -1179,7 +1180,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 	case len(d.Failed) > 0:
 		return fmt.Errorf("its part in the store %q landed without %v, so nothing after it lands", f.Store, d.Failed)
 	}
-	return in.note(i, state, d.Version, nil, "")
+	return in.note(i, state, cmp.Or(d.Version, made), nil, "")
 }
 
 // errNoIntent: a sequence's folder has no intent.json: it stopped before

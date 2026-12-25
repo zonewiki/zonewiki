@@ -144,6 +144,38 @@ func TestSequenceCommittedWithoutAFileTakesNothingAway(t *testing.T) {
 	takenBackOld(t, "after the start", main)
 }
 
+// Such a move killed right after that commit, the file as the move left it again
+// before the start: the start finds the part's commit, and commits what isn't in it, so
+// the move ends whole with nothing uncommitted.
+func TestSequenceKilledAfterACommitWithoutAFileIsCommittedAtTheStart(t *testing.T) {
+	for _, kind := range []string{SequenceMove, SequenceTasks} {
+		t.Run(kind, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "", false)
+			putBackAsGitCommits(t, filepath.Join(dev.dir(), "two.md"))
+			var snap map[string][]byte
+			st.Steps = func(step Step, _ Landing) error {
+				if step == StepCommit && snap == nil {
+					snap = finishSnapshot(t, st)
+				}
+				return nil
+			}
+			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); !errors.Is(err, storage.ErrPutBack) {
+				t.Fatalf("%v, want ErrPutBack", err)
+			}
+			finishRestore(t, st, snap) // the kill: nothing noted since the first part's commit
+			finishFirstPut(t, dev, "dev/two.md", "two\n")
+			finishStart(t, st)
+			takenBackMoved(t, st, main, dev)
+			for _, r := range []*repo{main, dev} {
+				finishCommitted(t, r, string(snap[""]), "")
+			}
+			if made := finishMoveTrailers(dev); len(made) != 2 {
+				t.Errorf("dev's commits of the move: %q, want the cut one and the start's", made)
+			}
+		})
+	}
+}
+
 // A later part put back so, a gain or a loss, whole or in part, is left as one
 // refused as changed: no old copy is taken away after a gain.
 func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
