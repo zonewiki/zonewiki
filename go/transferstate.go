@@ -363,6 +363,10 @@ type spaceFiles struct {
 	left    []string
 	refused []string        // files that may say a space is closed or deleted, which can't be told: no wiki is made without them
 	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
+	// shut: the main space's file, by its name, where the archive's can't be
+	// read: an empty list, no one's, as with none there the naming of a wiki
+	// not named yet would write its first list, everyone's. Else none.
+	shut map[string]string
 	// logUnread: why the archive's log of the spaces' changes can't be read;
 	// nil where it is read, or isn't there.
 	logUnread error
@@ -490,7 +494,8 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 		return
 	}
 	in := spaces.ImportedSpaceFile(name, string(raw), s)
-	if s.Users == nil && !in.Erased && !in.Untold {
+	shut := name == place.MainSpaceFile && in.Why != ""
+	if s.Users == nil && !in.Erased && !in.Untold && !shut {
 		f.left = append(f.left, fmt.Sprintf("the file of the space %s (who is in it), as the settings list no users", name))
 		return
 	}
@@ -499,6 +504,9 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 	}
 	f.logged = f.logged || spaces.IsSpaceFile(name) && !in.Erased
 	if in.Why != "" {
+		if shut {
+			f.shut = map[string]string{name: "members =\n"}
+		}
 		f.left = append(f.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", name, in.Why))
 		return
 	}
@@ -571,7 +579,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 // write puts the spaces' files, the private spaces' and their log into
 // the wiki at dir, each for its owner alone.
 func (f spaceFiles) write(dir string) error {
-	for _, files := range []map[string]string{f.files, f.private} {
+	for _, files := range []map[string]string{f.files, f.private, f.shut} {
 		for name, text := range files {
 			if err := atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, spaces.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
 				return err
