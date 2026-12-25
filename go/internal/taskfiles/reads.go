@@ -542,7 +542,7 @@ func (s *Store) readAgain(user asker.Asker, owner Owner, withClosed bool) (activ
 	if withClosed && s.scope == nil {
 		return s.readOwnerStrict(user, owner)
 	}
-	_, err = s.listedDirs(owner)
+	dirs, err := s.listedDirs(owner)
 	if s.saidUnlisted(owner, err); err != nil {
 		return nil, nil, ErrCorrupt
 	}
@@ -551,7 +551,7 @@ func (s *Store) readAgain(user asker.Asker, owner Owner, withClosed bool) (activ
 	}
 	if withClosed {
 		var paths []string
-		for _, d := range s.dirs(user, owner) {
+		for _, d := range dirs {
 			for p := range s.scope {
 				if filepath.Dir(p) == d {
 					paths = append(paths, p)

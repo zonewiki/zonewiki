@@ -123,3 +123,31 @@ func TestARemovalIsRefusedWhereItsClosedFileCantBeRead(t *testing.T) {
 		c.run(t, all, 0, partKill)
 	}
 }
+
+// onceUnlisted: a store whose k-th listing fails, that one alone.
+type onceUnlisted struct {
+	storage.Files
+	k, n *int
+}
+
+func (u onceUnlisted) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
+	if *u.n++; *u.n == *u.k {
+		return errors.New("can't list")
+	}
+	return u.Files.Entries(ctx, in, see)
+}
+
+// And where one listing of the space's folders alone fails, whichever it is:
+// a closed file missing from the second read isn't a file without the task.
+func TestARemovalIsRefusedWhicheverListingFails(t *testing.T) {
+	for k, n := 1, 1; n >= k-1; k++ { // until the write lists less often than k
+		n = 0
+		c := partCase{name: "a removal", ids: []string{"gc"}, reads: []Owner{garden}, hand: gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", "")),
+			change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+				files := f.Storage()
+				f.Storage = func() storage.Files { return onceUnlisted{files, &k, &n} }
+				return a, slices.DeleteFunc(cl, func(x *Task) bool { return x.ID == "gc" })
+			}}
+		refusedWhole(t, c, "a listing that fails once", false)
+	}
+}
