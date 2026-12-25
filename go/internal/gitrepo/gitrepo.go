@@ -739,6 +739,11 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 	if _, err := os.Lstat(r.packDir()); errors.Is(err, syscall.ENOTDIR) { // a .git file: the packs are elsewhere, git's to remove
 		return quiet(r.Run(ctx, call, append(args, "-d")...))
 	}
+	// Each repack writes a partial clone's promisor packs anew, --keep-pack or
+	// not: they looked like another git's, and each start left more packs.
+	if names, err := r.packFiles(); err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, ".promisor") }) {
+		return Result{1, "", fmt.Sprintf("a partial clone (a .promisor pack), or that can't be told (%v), isn't pruned", err)}
+	}
 	before, err := r.packInfos()
 	if err != nil {
 		return Result{1, "", err.Error()}
@@ -751,18 +756,16 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 		return Result{1, "", err.Error()}
 	}
 	args = append(args, "--no-pack-kept-objects") // else, where the user's config says so, the kept are written once more
-	var made []string
-	for p, info := range written {
-		if was := before[p]; was == nil || !os.SameFile(was, info) { // new, or made again under its old name (another file by git's rename)
-			made = append(made, p)
-			args = append(args, "--keep-pack="+filepath.Base(p))
-		}
-	}
-	if len(made) == 0 {
-		return Result{1, "", "git wrote no pack, so nothing is removed"}
+	made := newPacks(before, written)
+	for _, p := range made {
+		args = append(args, "--keep-pack="+filepath.Base(p))
 	}
 	if res := r.SyncPacks(); res.Code != 0 {
 		return res
+	}
+	read, err := r.readPacks()
+	if err != nil {
+		return Result{1, "", err.Error()}
 	}
 	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
 		return res
@@ -771,7 +774,41 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
+	old = slices.DeleteFunc(old, func(p string) bool { return !slices.Contains(read, p) })
+	if len(made) == 0 {
+		if len(old) == 0 { // every pack is kept by hand
+			return Result{}
+		}
+		return Result{1, "", "git wrote no pack, so nothing is removed"}
+	}
 	return r.Drop(Joined{old, made})
+}
+
+// newPacks: the packs of written that weren't there before, or were made again
+// under their old name (another file by git's rename).
+func newPacks(before, written map[string]os.FileInfo) (made []string) {
+	for p, info := range written {
+		if was := before[p]; was == nil || !os.SameFile(was, info) {
+			made = append(made, p)
+		}
+	}
+	return made
+}
+
+// readPacks: the repository's packs whose objects a repack packs again: not
+// one with a .keep beside it, nor one without its index (another git is
+// putting it there), whose objects are in no other pack. Listed before the
+// last reading: one looked at only as the packs are removed may have lost its
+// .keep (a fetch's, once its refs are written) or got its index meanwhile.
+func (r Repo) readPacks() (packs []string, err error) {
+	names, err := r.packFiles()
+	for _, name := range names {
+		stem, ok := strings.CutSuffix(name, ".pack")
+		if ok && slices.Contains(names, stem+".idx") && !slices.Contains(names, stem+".keep") {
+			packs = append(packs, filepath.Join(r.packDir(), name))
+		}
+	}
+	return packs, err
 }
 
 // unchangedPacks: the repository's packs but those made, each as it was

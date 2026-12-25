@@ -1,0 +1,121 @@
+package gitrepo
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A pack with a .keep only while the prune's gits read (a fetch's till its
+// refs are written, a backup's) stays: they left its objects out of the new
+// packs, and removed after the .keep was gone it took the history along.
+func TestAPruneKeepsAPackThatWasKeptWhileItRead(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	keep := strings.TrimSuffix(old, ".pack") + ".keep"
+	if err := os.WriteFile(keep, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) rm "`+keep+`" ;; esac`)
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if _, err := os.Lstat(keep); err == nil {
+		t.Errorf("the .keep is still there, the test shows nothing; prune %+v", res)
+	}
+	if !slices.Contains(packsOf(t, r), old) {
+		t.Errorf("the pack kept meanwhile is gone; prune %+v", res)
+	}
+	besideGCWhole(t, r)
+}
+
+// A pack without its index isn't read by the prune's gits (another git is
+// putting it there, its name first), so the prune doesn't remove it.
+func TestAPruneKeepsAPackWithoutItsIndex(t *testing.T) {
+	r, _, _, _ := pruneBesideRepo(t)
+	other := repo(t)
+	blob := must(t, other, Call{Input: "another git's, landing\n"}, "hash-object", "-w", "--stdin")
+	id := must(t, other, Call{Input: blob}, "pack-objects", "-q", filepath.Join(r.packDir(), "pack"))
+	pack := filepath.Join(r.packDir(), "pack-"+strings.TrimSpace(id)+".pack")
+	if err := os.Remove(strings.TrimSuffix(pack, ".pack") + ".idx"); err != nil {
+		t.Fatal(err)
+	}
+	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); !slices.Contains(packsOf(t, r), pack) {
+		t.Errorf("the pack without its index is gone; prune %+v", res)
+	}
+	besideGCWhole(t, r)
+}
+
+// Where every pack is kept by hand and only what is too old lies beside them,
+// git has no pack to write: that is no failure, which each start would repeat.
+func TestAPruneWhereEveryPackIsKept(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	must(t, r, Call{}, "repack", "-q")
+	must(t, r, Call{}, "prune-packed")
+	loose := pruneLoose(t, r, "old loose\n")
+	pruneAgeAll(t, r)
+	packs := packsOf(t, r)
+	for _, p := range packs {
+		if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if left := packsOf(t, r); res.Code != 0 || pruneHas(r, loose) || !slices.Equal(left, packs) || !slices.Contains(left, old) {
+		t.Errorf("prune %+v, the old loose blob there: %v, packs %q of %q", res, pruneHas(r, loose), left, packs)
+	}
+	besideGCWhole(t, r)
+}
+
+// A partial clone's promisor packs are written anew by each repack, under
+// other names, which looks like another git's: such a repository is refused
+// before anything is written, not after, which left more packs at each start.
+func TestAPruneRefusesAPartialCloneBeforeItWrites(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	prunePacked(t, r, "promised\n")
+	prunePacked(t, r, "promised too\n")
+	for _, p := range packsOf(t, r) {
+		if p != old {
+			if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".promisor", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	pruneAgeAll(t, r)
+	packs := packsOf(t, r)
+	pruneBesideRefused(t, r, old, "partial clone")
+	if left := packsOf(t, r); !slices.Equal(left, packs) {
+		t.Errorf("packs %q, before %q", left, packs)
+	}
+}
+
+// A blob of the old pack added again once the prune's last reading is done:
+// git writes no copy and touches the pack, which stays for it.
+func TestAPruneKeepsAnOldPackTouchedAfterItsLastReading(t *testing.T) {
+	r, old, text, _ := pruneBesideRepo(t)
+	blob := filepath.Join(t.TempDir(), "blob")
+	if err := os.WriteFile(blob, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) git -C "`+r.Dir+`" hash-object -w "`+blob+`" >/dev/null ;; esac`)
+	pruneBesideRefused(t, r, old, "came or changed meanwhile")
+}
+
+// Where git wrote no pack, nothing says what stands for a pack that isn't
+// kept by hand: it stays, and the prune says so.
+func TestAPruneThatWroteNoPackRemovesNone(t *testing.T) {
+	r := pruneRepo(t)
+	must(t, r, Call{}, "repack", "-q")
+	must(t, r, Call{}, "prune-packed")
+	if err := os.WriteFile(strings.TrimSuffix(packsOf(t, r)[0], ".pack")+".keep", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blob := prunePacked(t, r, "old packed\n")
+	pruneAgeAll(t, r)
+	packs := packsOf(t, r)
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if res.Code == 0 || !strings.Contains(res.Stderr, "wrote no pack") || !pruneHas(r, blob) || !slices.Equal(packsOf(t, r), packs) {
+		t.Errorf("prune %+v; the blob there: %v, packs %q of %q", res, pruneHas(r, blob), packsOf(t, r), packs)
+	}
+}
