@@ -1344,7 +1344,7 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user 
 	if err != nil {
 		return "", err
 	}
-	tasks, changed, err := tl.wk.Tasks.TagTasks(user, found, b.add, b.remove, msg)
+	tasks, changed, err := tl.wk.Tasks.TagTasks(user, found, b.add, b.remove, msg, nil)
 	if err != nil {
 		return "", err
 	}

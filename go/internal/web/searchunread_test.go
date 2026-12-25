@@ -54,7 +54,7 @@ func TestChangesPastUnreadTasksOnSQLiteToo(t *testing.T) {
 		kept := wikitest.NewTask(ph, t, wk, "alice", "Kept", false, "list", "general").ID
 		gone := wikitest.NewTask(ph, t, wk, "alice", "Goner", false, "list", "general").ID
 		wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general")
-		if _, _, err := wk.Tasks.TagTasks(access.AsUser("alice"), []string{kept, gone}, []string{"wet"}, nil, "Tag both"); err != nil {
+		if _, _, err := wk.Tasks.TagTasks(access.AsUser("alice"), []string{kept, gone}, []string{"wet"}, nil, "Tag both", nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := wk.Tasks.DeleteTask(access.AsUser("alice"), gone, ""); err != nil {

@@ -84,11 +84,11 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	a := newTestTask(t, ph, cn, "alice", "A", true).ID
 	b := newTestTask(t, ph, cn, "alice", "B", false).ID
-	if _, _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
+	if _, _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks", nil); err != nil {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
-	updated, changed, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks")
+	updated, changed, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks", nil)
 	if err != nil || len(updated) != 2 || changed != 2 {
 		t.Fatalf("tagged: %v, %d, changed %d", err, len(updated), changed)
 	}
@@ -99,13 +99,13 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if !storeOneAfter(t, cn, head) {
 		t.Errorf("not one commit after %s", head)
 	}
-	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
+	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks", nil); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
 		t.Errorf("taken off: %v %q", err, tags(a))
 	}
-	if updated, changed, err := cn.TagTasks(alice, []string{a, b, "gone"}, []string{"HOME"}, nil, "Tag tasks"); err != nil || len(updated) != 2 || changed != 1 {
+	if updated, changed, err := cn.TagTasks(alice, []string{a, b, "gone"}, []string{"HOME"}, nil, "Tag tasks", nil); err != nil || len(updated) != 2 || changed != 1 {
 		t.Errorf("one had it, one is gone: %v, %d tasks, %d changed", err, len(updated), changed)
 	}
-	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"home"}, "Tag tasks"); err != nil {
+	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"home"}, "Tag tasks", nil); err != nil {
 		t.Error(err)
 	}
 	head, own := storeHead(t, cn), len(storeSubjectsOf(t, cn, "~/alice/home"))
@@ -114,14 +114,14 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 		"no tags": {[]string{a}, nil, nil},
 		"a blank": {[]string{a}, []string{" "}, nil},
 	} {
-		if _, _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
+		if _, _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks", nil); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
 	if storeHead(t, cn) != head || len(storeSubjectsOf(t, cn, "~/alice/home")) != own {
 		t.Error("a refused batch was committed")
 	}
-	if updated, _, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {
+	if updated, _, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks", nil); err == nil && len(updated) != 0 {
 		t.Errorf("bob tagged alice's private task: %+v", updated[0])
 	}
 	if !slices.Equal(tags(a), []string{"Work"}) {

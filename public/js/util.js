@@ -366,6 +366,18 @@ export function closingOf(t) {
            times: closings.filter(e => e.at === at && e.event === event && (e.by || '') === by).length };
 }
 
+// What takes back the closing that answered `t`, beside the status: its fields
+// and that closing.
+/** @param {import('../tasks-core.js').Task|null|undefined} t */
+export const undoOfClosing = t => ({ undo: t?.undo ?? null, takes_back: closingOf(t) });
+
+// An undo puts back only what still is as its change left it: what it left,
+// by the keys the server names (kept).
+/** @type {Record<string, string>} */
+const FIELD_WORDS = { due_date: 'due date', start_date: 'start date', last_done: 'last done', recurrence: 'repeat' };
+/** @param {string[]} kept */
+export const notUndone = kept => `Not undone, as changed since: ${kept.map(k => FIELD_WORDS[k] || k).join(', ')}`;
+
 // ── A link to a page, and short answers about it ──────────────────────────────
 
 // pageOfHref: the page of this wiki a link leads to, as { slug, hash, url }

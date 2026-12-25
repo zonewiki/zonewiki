@@ -543,6 +543,23 @@ class TestBatchUpdate:
         assert t["start_date"] is None
         assert [e["event"] for e in t["history"]] == ["created"]
 
+    @pytest.mark.parametrize("write", ["put", "batch-update", "batch-tag", "batch-complete"])
+    def test_every_write_answers_its_undo(self, client, write):
+        # What it changed, which PUT and batch-update take back as `undo`; `kept`: changed since.
+        a = create_task(client, title="A", keep=True).get_json()
+        url = f"/api/tasks/{a['id']}"
+        done = {"put": lambda: client.put(url, json={"add_tags": ["x"], "title": "B"}),
+                "batch-update": lambda: client.post("/api/tasks/batch-update", json={"tasks": [{"id": a["id"], "add_tags": ["x"], "title": "B"}]}),
+                "batch-tag": lambda: client.post("/api/tasks/batch-tag", json={"ids": [a["id"]], "add": ["x"]}),
+                "batch-complete": lambda: client.post("/api/tasks/batch-complete", json={"ids": [a["id"]], "completed": True})}[write]().get_json()
+        done = done if write == "put" else done[0]
+        assert "kept" not in done and "undo" not in client.get("/api/tasks").get_json()[0]
+        client.put(url, json={"title": "C"})
+        back = client.put(url, json={"undo": done["undo"]}).get_json()
+        assert back.get("kept") == (["title"] if write in ("put", "batch-update") else None)
+        assert (back["title"], back["tags"], back["last_done"]) == ("C", [], None)
+        assert client.put(url, json={"undo": []}).status_code == 400
+
     def test_reaches_completed_tasks(self, client):
         a = create_task(client, title="A").get_json()
         client.put(f"/api/tasks/{a['id']}", json={"completed": True})

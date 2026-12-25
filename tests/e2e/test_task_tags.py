@@ -1,5 +1,5 @@
 """Tags of a task that exists, written from the browser as what was changed
-(tagsChange and tagsUndo in public/tasks-core.js; Two people on one task in
+(tagsChange in public/tasks-core.js; Two people on one task in
 docs/spec/tasks.md): a tag someone else puts on or takes off meanwhile stays so."""
 
 import pytest

@@ -69,6 +69,11 @@ const (
 	msgTaskClosedAnew said.Message = "The task %s was closed again since: undoing would take that along."
 )
 
+// An undo's request (TakenBack).
+const (
+	msgTaskUndoNotObject said.Message = "undo must be what a change's answer gave as undo"
+)
+
 // Deleting a task someone else made (ErrNotYours).
 const (
 	msgTaskDeleteNotYours said.Message = "Only who made a task, or its space's owners, delete it"

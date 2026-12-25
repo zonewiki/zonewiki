@@ -9,7 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
-import { closingOf, putTask, sendJson, toast } from './util.js';
+import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').News} News */
@@ -527,8 +527,11 @@ async function writeTask(id, data, { quiet = false } = {}) {
       const msg = leftViewMessage(before, updated);
       if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
       else st.tasks.splice(idx, 1);
-      if (msg) offerUndoLeave(msg, [[id, { ...editSnapshot(before), ...TasksCore.tagsUndo(before.tags, data) }]]);
+      // (An undo has no undo of its own, and a status its action's.)
+      if (msg && !updated.kept && ('undo' in data || 'takes_back' in data)) showNotice(msg);
+      else if (msg && !['completed', 'wont_do', 'skip'].some(k => k in data)) offerUndoLeave(msg, updated);
     }
+    if (updated.kept) showNotice(notUndone(updated.kept));
     // Completion/skip/reopen of a recurring task spawns or removes an
     // instance server-side — re-fetch to pick it up.
     if (updated.recurrence && (data.completed || data.skip || 'wont_do' in data)) {
@@ -598,44 +601,16 @@ function leftViewMessage(before, after) {
   return null;
 }
 
-// Everything an edit-modal save can change but the tags (TasksCore.tagsUndo:
-// only its own are taken back), as PUT fields: undoing a save restores the
-// task as it was, not just the field that moved it. The old history goes too,
-// so the undo leaves no trace. Not the list of a task that was private: a save
-// that shared it can't be taken back (a shared task stays shared).
-/** @param {Task} t */
-function editSnapshot(t) {
-  const rec = t.recurrence;
-  return {
-    title: t.title, description: t.description || '',
-    ...(t.private ? {} : { list: t.list || '' }),
-    ...(people.users ? { assignee: t.assignee || null } : {}),
-    due_date: t.due_date || null, start_date: t.start_date || null, keep: !!t.keep,
-    rec_type: rec?.type || null, rec_interval: rec?.interval || 1, rec_from: rec?.from || 'due',
-    // (Not its place in the manual order: no save of the dialog changes it,
-    // and the number here is this list's own count since its last move, not
-    // the server's.)
-    last_done: t.last_done || null,
-    recurrence: rec ?? null, history: t.history || [],
-  };
-}
-
-// A save took tasks out of this view: say where they went, with an undo
-// that PUTs each [id, fields] back. The tasks are no longer in `tasks`, so
-// the tasks reloads to bring them back.
-/** @param {string} msg @param {[string, Record<string, unknown>][]} restores */
-function offerUndoLeave(msg, restores) {
+// A save took a task out of this view (`saved`: as it answered it): say where
+// it went, with its undo. The task is no longer in `tasks`, so the tasks
+// reload to bring it back.
+/** @param {string} msg @param {Task} saved */
+function offerUndoLeave(msg, saved) {
   if (app.headless) return;
   showUndo(msg, async () => {
-    for (const [id, fields] of restores) {
-      // Back to another space is a move there: asked first (askedWrite).
-      const res = await askedWrite(yes => putTask(id, yes[''] ? { ...fields, confirm: yes[''] } : fields), app.confirmMove);
-      if (!res) return false;
-      if (!res.ok) { await noticeFromResponse(res, 'Undo failed'); return false; }
-    }
-    await fetchTasks();
-    refreshDueBadge();
-    app.refreshOtherInstances(app.instanceId);
+    const back = await undoWrite(saved);
+    if (back) await fetchTasks();
+    return back;
   });
 }
 
@@ -736,7 +711,7 @@ async function tickTask(id) {
 /** @param {Task[]} held @param {Promise<Task[]|null|false>} write */
 async function tickSaved(held, write) {
   const save = write.then(done => {
-    for (const t of held) t.takes_back = closingOf((done || []).find(d => d.id === t.id));
+    for (const t of held) t.undoing = undoOfClosing((done || []).find(d => d.id === t.id));
     return done;
   });
   for (const t of held) tickSaves.set(t.id, save);
@@ -755,17 +730,8 @@ async function untickTask(id) {
   st.ticked.delete(id);
   holdTicked();
   await tickSaves.get(id);
-  const fields = before.keep ? keepSnapshot(before) : { completed: false, history: before.history || [] };
-  if (!await takeBack(id, fields, before.takes_back)) { st.ticked.set(id, before); holdTicked(); app.render(); }
+  if (!await takeBack(id, before.keep ? {} : { completed: false }, before.undoing)) { st.ticked.set(id, before); holdTicked(); app.render(); }
   else if (before.recurrence) await fetchTasks();
-}
-
-// What completing a keep task changes (mirrors keepDone in go/taskstore.go), so
-// undo can put it back.
-/** @param {Task} t */
-function keepSnapshot(t) {
-  return { start_date: t.start_date || null, due_date: t.due_date || null,
-           last_done: t.last_done || null, history: t.history || [] };
 }
 
 // Complete the tasks `ids`, or reopen them; more: what else is asked
@@ -785,12 +751,13 @@ async function completeTasks(ids, completed, more = {}) {
   return tasks;
 }
 
-// The undo of a closing: `fields` put back on the task id, but where it was
-// closed again since (closing: closingOf the undone one). Then the notice says
-// so, and it answers undefined: the undo isn't offered again.
-/** @param {string} id @param {Record<string, unknown>} fields @param {ReturnType<typeof closingOf>|undefined} closing */
-async function takeBack(id, fields, closing) {
-  const { task, why } = await writeTask(id, { ...fields, takes_back: closing ?? null });
+// The undo of a closing: the task id gets the status in `fields` (none: a keep
+// task, open still) and what the closing changed back (undoing: undoOfClosing),
+// but where it was closed again since. Then the notice says so, and it answers
+// undefined: the undo isn't offered again.
+/** @param {string} id @param {Record<string, unknown>} fields @param {ReturnType<typeof undoOfClosing>|undefined} undoing */
+async function takeBack(id, fields, undoing = undoOfClosing(null)) {
+  const { task, why } = await writeTask(id, { ...fields, ...undoing });
   return why === 'conflict' ? undefined : task;
 }
 
@@ -816,16 +783,15 @@ async function afterBatchWrite() {
 
 // ── Card actions (shared by buttons, the ⋯ menu and the keyboard) ────────
 
-// Undo sends the task's old history back with the old fields (the server
-// replaces what the undone change logged), so the log shows no trace of it.
-// An undo that moves a date back also sends the old recurrence, so the
-// series keeps its day of month (moving a date re-anchors it).
-const oldHistory = id => st.tasks.find(t => t.id === id)?.history || [];
+// The undo of a write that answered the task `done`: what it changed, sent
+// back as the server said it (Undo takes back its own change in
+// docs/spec/tasks.md), never a field as the page knew it.
+/** @param {Task} done */
+const undoWrite = done => updateTask(done.id, { undo: done.undo ?? null });
 
 /** @param {string} id */
 function markWontDo(id) {
-  const history = oldHistory(id);
-  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(id, { wont_do: false, history }, closingOf(done)));
+  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(id, { wont_do: false }, undoOfClosing(done)));
 }
 
 // How the closed task id was closed, as PUT fields: what the undo of its
@@ -849,8 +815,7 @@ function reopenTask(id) {
 
 /** @param {string} id */
 function skipOccurrence(id) {
-  const history = oldHistory(id);
-  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(id, { wont_do: false, history }, closingOf(done)));
+  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(id, { wont_do: false }, undoOfClosing(done)));
 }
 
 // One task's start date (null: none), with an undo; a day past its deadline
@@ -860,11 +825,8 @@ function skipOccurrence(id) {
 async function setStart(id, startDate) {
   const task = st.tasks.find(t => t.id === id);
   if (startsAfterDeadline(task, startDate)) return !!await app.planOnDay(id, /** @type {string} */ (startDate));
-  const prev = task?.start_date ?? null;
-  const recurrence = task?.recurrence ?? null;
-  const history = oldHistory(id);
   return !!await withUndo(startDate ? `Starts ${formatDate(startDate)}` : 'Start date cleared',
-    () => updateTask(id, { start_date: startDate }), () => updateTask(id, { start_date: prev, recurrence, history }));
+    () => updateTask(id, { start_date: startDate }), undoWrite);
 }
 
 // Close the open tasks among `ids` undone (won't do), in one change with
@@ -881,5 +843,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

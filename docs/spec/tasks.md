@@ -269,7 +269,7 @@ Completing an occurrence makes the next one; **Skip** (⏭) closes it and makes 
 The series is driven by the primary date (`due_date`, else `start_date`).
 `from: "due"` is calendar-aligned.
 `day` keeps a monthly series on its day, so Jan 31 → Feb 28 → Mar 31; it is kept on re-save unless the type changes, and moving the primary date re-anchors it, however it is moved (edit modal, date picker, a drag onto a day, MCP).
-An undo that moves a date back sends the old `recurrence` whole (`PUT`/`batch-update` take it, `taskmodel.CleanRecurrence`, applied after the date rules), so the series keeps its `day` and `lead`.
+An undo that moves a date back brings the old `recurrence` back whole, applied after the date rules, so the series keeps its `day` and `lead`; not where either date was changed since (An undo takes back its own change only).
 A keep task never has one (`keep` clears it).
 
 ### The next occurrence
@@ -1258,7 +1258,7 @@ Nothing changed, nothing is sent.
 Of the tags Save sends what was put on and taken off in the dialog (`add_tags`, `remove_tags`; `TasksCore.tagsChange`), never the list, so a tag someone else added meanwhile stays and one they took off stays off;
 one spelled anew (`Work` for `work`) is in both, which spells it so in its place, and doesn't bring it back where someone took it off meanwhile;
 a new order of the tags there is no change: a tag keeps its place, one added comes last.
-The undo of a save takes back that save's own tags the same way (`TasksCore.tagsUndo`).
+The undo of a save takes back that save's own tags the same way (An undo takes back its own change only).
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).
 Both are compared as the dialog's fields give them, line ends as `\n`, no blanks around the text and no line break in a title: a text the API or a file edited by hand keeps otherwise counts as unchanged. Any other difference is a change, blanks and empty lines within the text too.
@@ -1342,7 +1342,7 @@ Won't do and Skip close at once, with their undo toast (Won't do and Skip).
 **How it works.**
 `tickTask` (`js/taskdata.js`) saves the completion (`PUT`) and keeps the task as it was before in `st.ticked` (id → task); `completeMany` does the same around its `batch-complete`, and asks for the closed tasks it made (`holdClosed`, the latest of `GET /api/tasks/closed`).
 The views draw `shownTasks()`, the tasks held with a ticked one as it was, so it keeps its section, its place in the order and its filter match; everything that acts on a task reads the task as the server has it (`st.tasks`).
-`untickTask` reopens it (`completed: false` with the old `history`; a keep task's `keepSnapshot`), but not where it was closed again since: its card then stays ticked (The undo of a closing takes back that closing only).
+`untickTask` reopens it (`completed: false`, a keep task's fields alone, with what the tick changed: `undoOfClosing`), but not where it was closed again since: its card then stays ticked (The undo of a closing takes back that closing only).
 `render()` drops the ticked tasks when what the view shows is another thing (`tickedHere`), the timer when its ten minutes are over (`letTickedGo`, which waits while `app.busy()`).
 A reload of the list (another embed's write, the tab shown again) keeps them and the closed tasks held for them, but one that is open again on the server (reopened somewhere else).
 
@@ -1449,7 +1449,7 @@ A click or tap cycles all → none → some, back to some only where the tag sta
 The field below adds tags as chips (`chipField`; completion from every tag in use, minus those every selected task has; a comma makes a chip).
 Opened with T, the field has no chips: it completes to the selection's own tags and turns the completed one off.
 Enter or Apply sends only the changed rows plus the typed tags (`TasksCore.bulkTagChange`) in one `batch-tag` request, a half-typed tag included; nothing changed sends nothing.
-The toast names the change ("#work added to 3 tasks", "#old removed from 2 tasks", else "Tags changed on N tasks"; counting only tasks whose tags changed), or where tasks went if the change took them out of the view; its Undo takes back on each task what the change did there (`TasksCore.tagsUndo`) in one `batch-update`, so a tag someone else added or removed since stays so; a tag put back comes last.
+The toast names the change ("#work added to 3 tasks", "#old removed from 2 tasks", else "Tags changed on N tasks"; counting only tasks whose tags changed), or where tasks went if the change took them out of the view; its Undo takes back on each task what the change did there (`undoMany`) in one `batch-update`, so a tag someone else added or removed since stays so; a tag put back comes last.
 On touch the field is not focused while there are rows to tick, so the keyboard waits until it is tapped.
 
 ### Drag and drop
@@ -1699,9 +1699,28 @@ A recurring task's next occurrence carries the series' history on (with the `don
 Undo on Changes (and an assistant's `undo_changes`) puts a task a change changed back as it was before it, whole, its history too (Undo in `docs/spec/rendering.md`): the task's History then reads as it did before the change, no "reopened" for a completion undone, no entry for the undo.
 The undo is a commit like any other, in Changes with the task named, and can be undone, which brings the change, and its entries, back.
 
+### An undo takes back its own change only
+
+What someone else, or another tab, changed on the task since stays; where that is a field the undone step wrote too, the notice says so: "Not undone, as changed since: title, due date".
+Of several tasks it counts them: "Not undone, as changed since: 1 of 3 tasks" (one not there any more, or no longer seen, is among them).
+A field that is as it was before the step already needs no undo, and isn't named.
+An undo's own write offers no undo again where it takes the task out of the view, only the notice of where it went.
+
+So the browser never puts back a field as it knew it.
+The answer to a task's write (`PUT`, `batch-update`, `batch-tag`, `batch-complete`) has in `undo` what that write changed (`Undo` in `go/internal/tasklogic/undo.go`), taken under the files' lock: each changed field with its value before and after, the tags put on and taken off, and the history's entries it added or replaced.
+The undo sends that back as it came, as the field `undo` (`undoWrite`, `undoMany`; beside the status and `takes_back` for a closing), and the server makes it a plain write of what still stands (`TakenBack`), so who may write the task, the question before a move to another space and the mail are as for any write.
+The answer names in `kept` the fields it left, never what is in them.
+
+- Tags go one by one: one spelled another way since stays, and is named as `tags`.
+- A series and its two dates go together: its `day` and `lead` go back only while both dates are as the step left them, else only how it repeats, if the step changed that.
+- The list of a private task that the step shared isn't in it: a shared task stays shared.
+
+The undo of a reopening closes the task again, that of a followed task unfollows it, and a checkbox in the notes and a deleted comment have undos of their own.
+
 ### Undo leaves no trace
 
-Every undo that PUTs old fields also sends the task's old `history` (`oldHistory` in `js/taskdata.js`: start-date, won't-do, skip and keep undos), and the server applies a sent `history` last (`cleanHistory` validates it), replacing what that request logged.
+An undo takes the entries its step added out of the history and brings back those it replaced (`undoHistory`), and nothing the undo itself changes is logged; the entry of a field that stays, as it was changed since, stays too.
+A write may also send a whole `history`, applied last (`CleanHistory` validates it), replacing what that request logged.
 What someone else did in the meantime stays in the history, and so does the closing of a task that is still closed (`knownHistory`): an undo takes back only what its user did.
 An import keeps it too.
 The undo of a reopening (Won't do and Skip) and that of several closed at once do log (`done`, `wontdo`, `skipped`; `reopened`).
@@ -2039,7 +2058,7 @@ Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 
 Completing a keep task (`keepDone`, in `PUT` and in `batch-complete`) clears its start date and its deadline, and sets `last_done` to today; it stays in the open tasks' file with the same id, tags, description and place in Open's order, and Closed stays empty.
-Closed can't reopen it: unticking its card, while it still shows ticked (Completing a task), restores the old fields (`keepSnapshot`), and so does the Undo of several completed at once.
+Closed can't reopen it: unticking its card, while it still shows ticked (Completing a task), puts back the fields the done changed (`undoOfClosing`), and so does the Undo of several completed at once.
 **Won't do** retires a staple.
 Keep and Repeat both say what happens after done, so they exclude each other: `keep` clears `recurrence`, and the edit modal doesn't offer Repeat while "Keep after done" is checked (a Repeat that shows is off, and the line under the fields says "A keep task does not repeat.").
 
@@ -2637,7 +2656,7 @@ In a list's view the filter field holds a chip without × for it (`list:<name>`,
 #### When a task leaves the view
 
 A save that takes a task out of view says where it went: "Saved to list “…”." when it left for a list (`listMovedNotice`), else "Saved; it no longer shows here." (`leftViewMessage`).
-Both are undo toasts (`offerUndoLeave`): undo PUTs back everything the save could change (`editSnapshot`: fields, list, order, recurrence and the old history, so no trace; not the list of a task that was private, which may have been shared by the save) and reloads the tasks, since the task left `tasks`.
+Both are undo toasts (`offerUndoLeave`): undo takes back what the save changed (An undo takes back its own change only; not the list of a private task the save shared) and reloads the tasks, since the task left `tasks`.
 A new task created out of view only gets the notice.
 
 #### A list's backlog

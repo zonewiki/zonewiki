@@ -1,4 +1,4 @@
-import { closingOf, copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
+import { copyText, hashTarget, localizeDates, notUndone, putTask, showToast, undoOfClosing } from './util.js';
 import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
@@ -250,12 +250,6 @@ document.addEventListener('change', async e => {
   let chip = cb.closest('.task-ref');
   const id = chip.dataset.taskId;
   const done = cb.checked;
-  // The open task as it is now, for undo: completing a keep task changes
-  // its dates instead of archiving it, and undo must restore them.
-  let before = null;
-  if (done) {
-    try { before = (await (await fetch('/api/tasks')).json()).find(t => t.id === id) || null; } catch (_) { /* no undo data */ }
-  }
   const res = await putTask(id, { completed: done }).catch(() => null);
   if (!res?.ok) {
     cb.checked = !done;
@@ -265,20 +259,22 @@ document.addEventListener('change', async e => {
     if (res?.status === 400) await rerenderTaskRef(chip, id);
     return;
   }
-  const closed = done ? closingOf(await res.json().catch(() => null)) : null;
+  const written = await res.json().catch(() => null);
   const title = chip.querySelector('.task-ref-title')?.textContent || '';
   const label = title.length > 40 ? title.slice(0, 39) + '…' : title;
   chip = await rerenderTaskRef(chip, id);
   const takeBack = async () => {
-    const undo = before?.keep
-      ? { start_date: before.start_date, due_date: before.due_date, last_done: before.last_done,
-          history: before.history }
-      : { completed: !done, ...(before ? { history: before.history } : {}) };
-    const r = await putTask(id, done ? { ...undo, takes_back: closed } : undo).catch(() => null);
+    // (A keep task done is open still: only its fields go back.)
+    const undo = { ...(done && written?.keep && !written.closed_at ? {} : { completed: !done }), ...(done ? undoOfClosing(written) : {}) };
+    const r = await putTask(id, undo).catch(() => null);
     if (r?.status === 409) {   // closed again since: not to be tried again
       showToast(await whyNot(r, 'Could not undo'));
       chip = await rerenderTaskRef(chip, id);
-    } else if (r?.ok) chip = await rerenderTaskRef(chip, id);
+    } else if (r?.ok) {
+      const { kept } = await r.json().catch(() => ({}));
+      if (kept) showToast(notUndone(kept));
+      chip = await rerenderTaskRef(chip, id);
+    }
     else showToast(r ? await whyNot(r, 'Could not undo') : 'Could not undo', takeBack);   // to be tried again
   };
   showToast(`${done ? 'Done' : 'Reopened'} “${label}”`, takeBack);

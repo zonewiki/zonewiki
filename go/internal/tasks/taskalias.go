@@ -36,9 +36,10 @@ type (
 // Made by APITasks and APITaskFor alone, which have to be told who that is.
 // Its JSON is MarshalJSON's (json.Marshaler).
 type APITask struct {
-	task   *access.Task // the task as its file has it
-	tk     *Tasks       // the wiki's it is of, whose settings and looks its JSON depends on
-	reader access.Asker // whose news it says; no name: nobody's
+	task   *access.Task     // the task as its file has it
+	tk     *Tasks           // the wiki's it is of, whose settings and looks its JSON depends on
+	reader access.Asker     // whose news it says; no name: nobody's
+	undone tasklogic.Undone // what the write that is answered changed of it
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
@@ -51,10 +52,12 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 	if len(t.Followers) > 0 {
 		t.Followers = a.tk.followersTold(a.task) // those who are told: the others are told nothing
 	}
-	// Keys of these names kept from a file say no space and no news.
+	// Keys of these names kept from a file say no space, no news and no undo.
 	t.Extra = maps.Clone(t.Extra)
 	delete(t.Extra, "space")
 	delete(t.Extra, "news")
+	delete(t.Extra, "undo")
+	delete(t.Extra, "kept")
 	b, err := t.JSON(true)
 	if err != nil {
 		return nil, err
@@ -72,13 +75,26 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 	if news := tasklogic.CardOf(a.tk.newsOver(a.task, t.History, a.reader)); news != nil {
 		with("news", news)
 	}
+	if a.undone.Undo != nil {
+		with("undo", a.undone.Undo)
+	}
+	if len(a.undone.Kept) > 0 {
+		with("kept", a.undone.Kept)
+	}
 	return b, err
 }
 
 // APITaskFor: the task t as the API answers it to reader, with its news for
 // them (no name: with nobody's).
 func (tk *Tasks) APITaskFor(reader access.Asker, t *access.Task) APITask {
-	return APITask{t, tk, reader}
+	return APITask{task: t, tk: tk, reader: reader}
+}
+
+// Written: a, a task as a write answers it, with what the write changed of it
+// (undo: tasklogic.Undo) and the fields it left as an undo (kept).
+func (a APITask) Written(undos tasklogic.Undos) APITask {
+	a.undone = undos[a.task.ID]
+	return a
 }
 
 // APITasks: tasks as the API answers them to reader (APITaskFor).

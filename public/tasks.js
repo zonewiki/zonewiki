@@ -309,12 +309,7 @@ async function planOnDay(id, day) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || !startsAfterDeadline(task, day)) return updateTask(id, { start_date: day });
   if (!await confirmDeadlineMove(task, day)) return null;
-  const old = { start_date: task.start_date ?? null, due_date: task.due_date,
-                recurrence: task.recurrence ?? null, history: oldHistory(id) };
-  dismissUndo();
-  if (!await updateTask(id, { start_date: day, due_date: day })) return null;
-  showUndo(`Starts and due ${formatDate(day)}`, () => updateTask(id, old));
-  return true;
+  return await app.withUndo(`Starts and due ${formatDate(day)}`, () => updateTask(id, { start_date: day, due_date: day }), app.undoWrite) && true;
 }
 
 // A checkbox in a card's notes ("- [ ] milk"), as on a page: ticking it
@@ -773,7 +768,7 @@ function forgetSession() {
 }
 
 Object.assign(app, initTaskData(app));
-const { dismissUndo, showUndo, fetchTasks, refresh, fetchClosed, setClosedYear, updateTask, oldHistory } = app;
+const { dismissUndo, showUndo, fetchTasks, refresh, fetchClosed, setClosedYear, updateTask } = app;
 
 Object.assign(app, initTaskMenu(app));
 const { headerTasksMenu, confirmDeadlineMove } = app;

@@ -419,6 +419,8 @@ a `rec_…` field not sent stays the task's own.
 - `skip: true` archives the occurrence as won't-do **and** spawns the next instance.
 - `completed: true` on a keep task does not archive it (see Keep tasks).
 - `takes_back` makes the write the undo of a closing: `{closed_at, at, event, by, times}`; 409, nothing written, where the task has another by now (The undo of a closing takes back that closing only in `docs/spec/tasks.md`).
+- `undo` takes back what another write changed: the `undo` of that write's answer, as it came; what was changed since stays, and the answer names it in `kept` (An undo takes back its own change only in `docs/spec/tasks.md`).
+  The answers of `PUT`, `batch-update`, `batch-tag` and `batch-complete` have it on each task they changed.
 - `completed`, `wont_do`, `skip` and `keep` are `true` or `false`, anything else is refused (400, "completed must be true or false").
 - `completed`, `wont_do` and `skip` ask for one status: two in one request are refused (400), and so is a closed task's change to another closed status (400, "The task is already done: reopen it first"), nothing written; the status it has already is no error (Won't do and Skip in `docs/spec/tasks.md`).
 - A date is `YYYY-MM-DD`, `null` or `""` (none); a month or a day of one digit (`2026-1-5`, and the space before a day of one that strptime's `%Y-%m-%d` takes) is read too and kept padded (`2026-01-05`; `cleanDay`), since every date is compared as text; anything that is no day is refused (400, "Invalid date format, expected YYYY-MM-DD").

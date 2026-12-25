@@ -38,7 +38,9 @@
  * @property {boolean} [private]
  * @property {string} [space]  a made space's task: its name (go/internal/tasks/taskalias.go)
  * @property {News} [news]  none: nothing new for the user
- * @property {ReturnType<typeof import('./js/util.js').closingOf>} [takes_back]  a ticked task's, in the page only: its tick's closing (closingOf in js/util.js)
+ * @property {object} [undo]  as a write answers it: what that write changed, for its undo to send back (Undo in go/internal/tasklogic/undo.go)
+ * @property {string[]} [kept]  as an undo answers it: the fields it left, changed since
+ * @property {ReturnType<typeof import('./js/util.js').undoOfClosing>} [undoing]  a ticked task's, in the page only: what takes its tick back
  */
 // What the task has for the user that they haven't seen (CardNews in
 // go/internal/tasklogic/tasklogic.go): the latest, all of it in words, and
@@ -707,16 +709,6 @@ function tagsChange(before, after) {
   const add = lacking(is, was), remove = lacking(was, is);
   return { ...(add.length ? { add_tags: add } : {}), ...(remove.length ? { remove_tags: remove } : {}) };
 }
-// What takes `change` back on a task that had the tags `before`: only what it
-// did there, so a tag it added that was there already stays.
-/** @param {string[]|undefined} before @param {TagsChange} change @returns {TagsChange} */
-function tagsUndo(before, { add_tags, remove_tags }) {
-  const was = tagsByKey(before), after = new Map(was), added = tagsByKey(add_tags), gone = tagsByKey(remove_tags);
-  for (const [k, t] of added) if (was.has(k) === gone.has(k)) after.set(k, t);   // spelled anew, or new
-  for (const k of gone.keys()) if (!added.has(k)) after.delete(k);
-  return tagsChange([...after.values()], before);
-}
-
 // Tag suggestions, best first — every tag field completes to the first one
 // on Tab/Enter. Exact match, then prefix, substring and in-order letters
 // (tagMatchScore); within a level the most-used tag wins, then A–Z. An empty
@@ -1141,7 +1133,7 @@ function commentTooLong(text) {
 }
 
 const TasksCore = {
-  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange, tagsUndo,
+  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,

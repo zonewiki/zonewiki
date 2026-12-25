@@ -254,6 +254,16 @@ func (sv *Server) apiTasks(r *http.Request, ts []*access.Task) []tasks.APITask {
 	return sv.wk.Tasks.APITasks(newsReader(userOf(r), sharingOn(r)), ts)
 }
 
+// writtenTasks: tasks as the write that made them so answers them (apiTasks),
+// each with what it changed (tasks.APITask.Written).
+func (sv *Server) writtenTasks(r *http.Request, ts []*access.Task, undos tasklogic.Undos) []tasks.APITask {
+	out := sv.apiTasks(r, ts)
+	for i := range out {
+		out[i] = out[i].Written(undos)
+	}
+	return out
+}
+
 // newsReader: user, or in sharing mode nobody: what others wrote to the user
 // isn't shown then (HasUpdatesFor).
 func newsReader(user asker.Asker, sharing bool) asker.Asker {
@@ -437,17 +447,18 @@ func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiUpdateTask answers PUT /api/tasks/{id}: a change of a task's fields
-// (UpdateTask).
+// (ChangeTask).
 func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
 	}
-	t, err := sv.wk.Tasks.UpdateTask(userOf(r), r.PathValue("id"), data, "")
+	undos := tasklogic.Undos{}
+	t, err := sv.wk.Tasks.ChangeTask(userOf(r), r.PathValue("id"), tasklogic.TaskChange{Data: data, Undos: undos})
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
+	writeJSON(w, http.StatusOK, sv.apiTask(r, t).Written(undos))
 	return nil
 }
 
@@ -540,11 +551,12 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	tasks, _, err := sv.wk.Tasks.TagTasks(userOf(r), ids, tags[0], tags[1], commitwords.TasksTagged.Say())
+	undos := tasklogic.Undos{}
+	tasks, _, err := sv.wk.Tasks.TagTasks(userOf(r), ids, tags[0], tags[1], commitwords.TasksTagged.Say(), undos)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
+	writeJSON(w, http.StatusOK, sv.writtenTasks(r, tasks, undos))
 	return nil
 }
 
@@ -757,11 +769,12 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	case !markCompleted:
 		st = tasklogic.StatusOpen
 	}
-	updated, err := sv.wk.Tasks.CompleteTasks(userOf(r), ids, st, data)
+	undos := tasklogic.Undos{}
+	updated, err := sv.wk.Tasks.CompleteTasks(userOf(r), ids, st, data, undos)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
+	writeJSON(w, http.StatusOK, sv.writtenTasks(r, updated, undos))
 	return nil
 }
 
@@ -827,7 +840,8 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	if !valid {
 		return refusal.Refuse(wiki.MsgTaskBatchNotObjects)
 	}
-	updated, id, err := sv.wk.Tasks.ChangeTasks(userOf(r), changes)
+	undos := tasklogic.Undos{}
+	updated, id, err := sv.wk.Tasks.ChangeTasks(userOf(r), changes, undos)
 	if ask := (*shared.AskError)(nil); id != "" && errors.As(err, &ask) {
 		// tasksRoute's answer, with which task asks.
 		writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes(), "id": id})
@@ -836,6 +850,6 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
+	writeJSON(w, http.StatusOK, sv.writtenTasks(r, updated, undos))
 	return nil
 }

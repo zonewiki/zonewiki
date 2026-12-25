@@ -631,7 +631,7 @@ func (tk *Tasks) findForWriteLocked(user access.Asker, id string) (active, close
 	return nil, nil, nil, refusal.ErrNotFound
 }
 
-// UpdateTask changes a task's fields and status (complete, won't do, skip,
+// UpdateTask: ChangeTask of fields alone: a task's fields and status (complete, won't do, skip,
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
 func (tk *Tasks) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
@@ -750,7 +750,11 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	if err := closedOtherwise(t, st); err != nil {
 		return nil, err
 	}
-	before, space := AssignedBefore{t.ID: t.Assignee}, t.Owner
+	before, space, old := AssignedBefore{t.ID: t.Assignee}, t.Owner, t.Clone()
+	data, kept, err := tasklogic.TakenBack(t, data)
+	if err != nil {
+		return nil, err
+	}
 	look, err := tk.applySeen(user, t, data)
 	if err != nil {
 		return nil, err
@@ -769,6 +773,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		return nil, err
 	}
 	tk.sentBack(user, t, data)
+	c.Undos.Note(old, t, kept)
 	commented := TaskWrite{By: user.Name, Task: t}
 	if c.Comment != nil {
 		commented = tk.addComment(user, t, *c.Comment)
@@ -1165,8 +1170,9 @@ func (tk *Tasks) TagsRefused(user access.Asker, t *access.Task, add, remove []st
 // (case ignored; a tag a task has keeps its spelling, unless add and remove
 // name it in two: tasksyntax.Retag), open and closed, in one commit; the
 // batch-tag route and the MCP tools share it. Returns the tasks, without
-// those no longer there, and on how many of them the tags changed.
-func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string) (updated []*access.Task, changed int, err error) {
+// those no longer there, and on how many of them the tags changed; undos (nil:
+// nobody asks) is told what changed of each.
+func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string, undos tasklogic.Undos) (updated []*access.Task, changed int, err error) {
 	set := tasklogic.IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
@@ -1187,7 +1193,9 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 		if !slices.Equal(tags, t.Tags) {
 			changed++
 		}
+		old := t.Clone()
 		t.Tags = tags
+		undos.Note(old, t, nil)
 		updated = append(updated, t)
 	}
 	return updated, changed, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
@@ -1202,8 +1210,9 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 // one's are (changeTaskFields); one refused refuses all, and refused is its
 // id, so that a move to another space, which asks first task by task
 // (shared.AskError), says which task asks. Returns the tasks as written;
-// who they were given to and who they name are told, all at once.
-func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj) (updated []*access.Task, refused string, err error) {
+// who they were given to and who they name are told, all at once. undos (nil:
+// nobody asks) is told what changed of each.
+func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tasklogic.Undos) (updated []*access.Task, refused string, err error) {
 	named, err := changesNamed(changes)
 	if err != nil {
 		return nil, "", err
@@ -1229,12 +1238,17 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj) (updated 
 			continue
 		}
 		space[t] = t.Owner
-		before := AssignedBefore{id: t.Assignee}
+		before, old := AssignedBefore{id: t.Assignee}, t.Clone()
+		change, kept, err := tasklogic.TakenBack(t, change)
+		if err != nil {
+			return nil, id, err
+		}
 		who, keep, err := tk.changeTaskFields(user, t, change)
 		if err != nil {
 			return nil, id, err
 		}
 		tk.sentBack(user, t, change)
+		undos.Note(old, t, kept)
 		updated, own = append(updated, t), append(own, keep...)
 		writes = append(writes, TaskWrite{By: user.Name, Task: t, Before: before, Named: who})
 	}
@@ -1279,8 +1293,9 @@ func changesNamed(changes []jsonobj.Obj) (map[string]bool, error) {
 // for open, open) already, or gone, is left out. data: the request, whose
 // takes_back says which closings an undo reopens; one closed anew since
 // stays closed (tasklogic.ToReopen). Returns the tasks as written, keep
-// tasks done first, then those an undo leaves closed. No one is told.
-func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Status, data jsonobj.Obj) ([]*access.Task, error) {
+// tasks done first, then those an undo leaves closed; undos (nil: nobody asks)
+// is told what changed of each. No one else is told.
+func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Status, data jsonobj.Obj, undos tasklogic.Undos) ([]*access.Task, error) {
 	set := tasklogic.IDSet(ids)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1302,7 +1317,9 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 	tk.rememberBy(moving...) // the undo of a keep task's done sends its history back
 	m := tk.statusMoves(user, active, set)
 	for _, t := range moving {
+		old := t.Clone()
 		active, closed = tk.moveStatus(m, t, t.Owner, st, active, closed)
+		undos.Note(old, t, nil)
 	}
 	msg := commitwords.TasksCompleted.Say()
 	switch st {

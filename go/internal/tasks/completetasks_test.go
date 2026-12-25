@@ -65,7 +65,7 @@ func TestCompleteTasksInOneCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		*told, *commits = nil, nil
-		got, err := cn.CompleteTasks(alice, []string{ids["Tools"], ids["Old"], "gone", ids["Water"]}, c.st, nil)
+		got, err := cn.CompleteTasks(alice, []string{ids["Tools"], ids["Old"], "gone", ids["Water"]}, c.st, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestCompleteTasksInOneCommit(t *testing.T) {
 				t.Errorf("%s closed at %s, not with the others", x.Title, x.ClosedAt)
 			}
 		}
-		if again, err := cn.CompleteTasks(alice, []string{ids["Water"]}, c.st, nil); err != nil || again == nil || len(again) != 0 {
+		if again, err := cn.CompleteTasks(alice, []string{ids["Water"]}, c.st, nil, nil); err != nil || again == nil || len(again) != 0 {
 			t.Errorf("closed already: %v, %v", again, err)
 		}
 	}
@@ -104,14 +104,14 @@ func TestCompleteTasksCountsAnOccurrenceOfTheSameBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		both := []string{ids["Water"], next.ID}
-		if _, err := cn.CompleteTasks(alice, both, tasklogic.StatusOpen, nil); err != nil {
+		if _, err := cn.CompleteTasks(alice, both, tasklogic.StatusOpen, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		top := map[string]string{"task": ids["Water"], "next": next.ID}[first]
 		if _, err := cn.ReorderTasks(alice, []string{top}, tasklogic.OrderPos{At: "top"}, "Reorder"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cn.CompleteTasks(alice, both, tasklogic.StatusDone, nil); err != nil {
+		if _, err := cn.CompleteTasks(alice, both, tasklogic.StatusDone, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got := repeatOnceNexts(cn, ids["Water"]); got != 1 {
@@ -141,7 +141,7 @@ func TestCompleteTasksReopens(t *testing.T) {
 		storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(garden), &access.Task{ID: sameIDWritten, Title: "Was", Owner: garden, SortOrder: &one})
 		storeTasksByHand(t, cn, strings.Replace(cn.TaskFiles.OpenPath(garden), "tasks.json", "closed.json", 1), shut(a, "A"), shut(b, "B"))
 		commits := changeTaskCommits(cn)
-		got, err := cn.CompleteTasks(alice, []string{b, a}, tasklogic.StatusOpen, changeTaskData(c.data))
+		got, err := cn.CompleteTasks(alice, []string{b, a}, tasklogic.StatusOpen, changeTaskData(c.data), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,14 +168,14 @@ func TestCompleteTasksAsksWhoMayWrite(t *testing.T) {
 	attic, garden, alice := taskmodel.SpaceOwner("attic"), taskmodel.SpaceOwner("garden"), access.AsUser("alice")
 	cn := sameIDWiki(t, []sameIDPut{{attic, "tasks", sameIDWritten, ""}})
 	commits := changeTaskCommits(cn)
-	if _, err := cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, jsonobj.Obj{}); err == nil || len(*commits) != 0 {
+	if _, err := cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, jsonobj.Obj{}, nil); err == nil || len(*commits) != 0 {
 		t.Errorf("only read: %v, %q", err, *commits)
 	}
 	if x := cn.TaskFiles.Find(sameIDWritten); x == nil || !x.IsOpen() {
 		t.Errorf("refused, and changed: %+v", x)
 	}
 	cn = sameIDWiki(t, []sameIDPut{{attic, "tasks", sameIDWritten, ""}, {garden, "tasks", sameIDWritten, ""}})
-	got, err := cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, jsonobj.Obj{})
+	got, err := cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, jsonobj.Obj{}, nil)
 	if err != nil || len(got) != 1 || got[0].Owner != garden {
 		t.Errorf("of two: %v, %v", completeTasksSaid(got), err)
 	}
@@ -194,7 +194,7 @@ func TestCompleteTasksHistoryComesBackAtTheCap(t *testing.T) {
 		storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(garden), tools)
 		var err error
 		if batch {
-			_, err = cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, nil)
+			_, err = cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, nil, nil)
 		} else {
 			_, err = cn.UpdateTask(alice, sameIDWritten, changeTaskData(`{"completed": true}`), "")
 		}

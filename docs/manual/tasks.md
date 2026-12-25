@@ -218,6 +218,7 @@ Tasks are closed, not deleted.
 Who made a task (or an owner of its space) can remove a closed one with **Delete for good…** in its ⋯ menu, for a task made by mistake.
 
 Most actions show a notice with **Undo**; `Ctrl+Z` does the same while it shows.
+It takes back only what you just did: what someone else changed on the task in the meantime stays, and where that is the same thing (the due date you both moved), the notice says so.
 If someone closed the task again in the meantime, undoing your own closing leaves theirs, and the notice says so.
 
 ### Quick actions

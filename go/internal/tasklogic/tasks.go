@@ -765,6 +765,7 @@ type TaskChange struct {
 	// with nothing written, where the task as changed can't have it.
 	Mine   *OrderPos
 	Suffix string // follows the commit message (the MCP tools' summary)
+	Undos  Undos  // told what the write changed; nil: nobody asks
 }
 
 // IDs: ids, moved to pos, with the task pos names: those a write of the

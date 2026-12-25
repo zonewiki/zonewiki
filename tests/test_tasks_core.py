@@ -456,19 +456,6 @@ class TestTagChanges:
     def test_between_two_lists(self, before, after, change):
         assert run_core(f"TasksCore.tagsChange({json.dumps(before)}, {json.dumps(after)})") == change
 
-    @pytest.mark.parametrize("before, add, remove, undo", [
-        (["a"], ["new"], [], {"remove_tags": ["new"]}),
-        (["Old", "a"], [], ["old"], {"add_tags": ["Old"]}),      # as it was spelled
-        (["a"], ["A"], ["b"], {}),                               # nothing it did
-        (["a"], ["b"], ["a"], {"add_tags": ["a"], "remove_tags": ["b"]}),
-        (None, ["a"], None, {"remove_tags": ["a"]}),
-        (["b", "work"], ["Work"], ["work"], {"add_tags": ["work"], "remove_tags": ["Work"]}),
-        (["b"], ["Work"], ["work"], {}),                         # spelled anew nowhere
-    ])
-    def test_an_undo_takes_back_what_the_change_did(self, before, add, remove, undo):
-        change = {k: v for k, v in (("add_tags", add), ("remove_tags", remove)) if v is not None}
-        assert run_core(f"TasksCore.tagsUndo({json.dumps(before)}, {json.dumps(change)})") == undo
-
 
 class TestSanitizeTagInput:
     def clean(self, value, caret=None, lst=True):

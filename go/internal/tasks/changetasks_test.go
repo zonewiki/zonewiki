@@ -28,7 +28,7 @@ func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
 	var told [][]TaskWrite
 	cn.Hooks.TaskWritten = func(w ...TaskWrite) { told = append(told, w) }
 	got, refused, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "`+ids["One"]+`", "assignee": "bob", "description": "Ask @carol"}`,
-		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`", "assignee": "bob"}`))
+		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`", "assignee": "bob"}`), nil)
 	if err != nil || refused != "" || len(got) != 2 {
 		t.Fatalf("answered %d tasks, %q, %v", len(got), refused, err)
 	}
@@ -40,7 +40,7 @@ func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
 	if !reflect.DeepEqual(*commits, []string{"Update tasks"}) {
 		t.Errorf("commits %q", *commits)
 	}
-	if got, _, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "gone", "title": "x"}`)); err != nil || got == nil || len(got) != 0 || len(told) != 1 || len(*commits) != 1 {
+	if got, _, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "gone", "title": "x"}`), nil); err != nil || got == nil || len(got) != 0 || len(told) != 1 || len(*commits) != 1 {
 		t.Errorf("none there: %v, %v; told %d, commits %q", got, err, len(told), *commits)
 	}
 }
@@ -64,7 +64,7 @@ func TestChangeTasksRefusesAllAndSaysWhich(t *testing.T) {
 		{`{"id": "` + two + `", "skip": true}`, ""},
 		{titled, ""},
 	} {
-		got, refused, err := cn.ChangeTasks(alice, changeTasksOf(titled, c.change))
+		got, refused, err := cn.ChangeTasks(alice, changeTasksOf(titled, c.change), nil)
 		if err == nil || refused != c.refused || got != nil {
 			t.Errorf("%s: %v, refused %q, want %q; %v", c.change, got, refused, c.refused, err)
 		}
@@ -92,7 +92,7 @@ func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
 			changes = append(changes, `{"id": "`+id+`", "list": "garden/beds", "confirm": "`+yes[id]+`"}`)
 		}
 		var refused string
-		_, refused, err = cn.ChangeTasks(alice, changeTasksOf(changes...))
+		_, refused, err = cn.ChangeTasks(alice, changeTasksOf(changes...), nil)
 		ask := (*shared.AskError)(nil)
 		if !errors.As(err, &ask) {
 			break

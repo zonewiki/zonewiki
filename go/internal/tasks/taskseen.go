@@ -321,7 +321,7 @@ func (tk *Tasks) historyWithSeen(t *access.Task) []HistoryEntry {
 			}
 		}
 		if i < 0 {
-			out = insertByTime(out, e)
+			out = tasklogic.InsertByTime(out, e)
 			continue
 		}
 		// After the looks of others that are there already.
@@ -333,17 +333,6 @@ func (tk *Tasks) historyWithSeen(t *access.Task) []HistoryEntry {
 	return out
 }
 
-// insertByTime puts e into the history h (oldest first) after the last
-// entry that is not later than it: within one minute a look counts as the
-// later one.
-func insertByTime(h []HistoryEntry, e HistoryEntry) []HistoryEntry {
-	i := len(h)
-	for i > 0 && h[i-1].At > e.At {
-		i--
-	}
-	return slices.Insert(h, i, e)
-}
-
 // sentHistory: a history a client sent for a task (an undo sends the old
 // one back whole), as it is kept: without the looks, which are not the
 // task's (HistoryWithSeen added them to what the client was answered), but
@@ -352,7 +341,7 @@ func sentHistory(sent, had []HistoryEntry) []HistoryEntry {
 	out := slices.DeleteFunc(sent, func(e HistoryEntry) bool { return e.Event == "seen" })
 	for _, e := range had {
 		if e.Event == "seen" {
-			out = insertByTime(out, e)
+			out = tasklogic.InsertByTime(out, e)
 		}
 	}
 	return tasklogic.CapHistory(out)

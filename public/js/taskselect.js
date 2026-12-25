@@ -4,12 +4,12 @@
 // undo), and the Tags dialog for several tasks. What it uses of the app
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
-import { closingOf, putTask, sendJson } from './util.js';
+import { notUndone, putTask, sendJson, undoOfClosing } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
-const { tagCounts, selectionTags, bulkTagChange, tagsUndo, rankTags } = TasksCore;
+const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
 const MANY_PEOPLE = 12;
 
@@ -292,13 +292,14 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   // (sharedBy in go/internal/wiki/tasks.go). One that goes to another space
   // is asked first (batchUpdate).
   const shares = t => !!t.private && !targetPrivate;
-  if (!(await batchUpdate(moving.map(t => ({ id: t.id, list: target }))))) return false;
+  const written = await batchUpdate(moving.map(t => ({ id: t.id, list: target })));
+  if (!written) return false;
   const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;
   const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
-  const back = moving.filter(t => !shares(t));
-  if (back.length) app.showUndo(msg, () => batchUpdate(back.map(t => ({ id: t.id, list: t.list || '', history: t.history || [] }))));
+  const shared = new Set(moving.filter(shares).map(t => t.id)), back = written.filter(t => !shared.has(t.id));
+  if (back.length) app.showUndo(msg, () => undoMany(back));
   else showNotice(msg);
   return true;
 }
@@ -311,13 +312,14 @@ async function moveTasks(chosen, target, targetPrivate, made) {
 async function giveTasks(own, also, name, target, made) {
   const changing = also.filter(t => (t.assignee || '') !== name);
   app.dismissUndo();
-  if (!(await batchUpdate([...own.map(t => ({ id: t.id, list: target, assignee: name })),
-    ...changing.map(t => ({ id: t.id, assignee: name }))]))) return false;
+  const written = await batchUpdate([...own.map(t => ({ id: t.id, list: target, assignee: name })),
+    ...changing.map(t => ({ id: t.id, assignee: name }))]);
+  if (!written) return false;
   const n = own.length + changing.length;
   const where = `${made ? 'the new list' : 'list'} “${app.listLabel(target)}”`;
   const msg = changing.length ? `${n} tasks assigned to ${name}, ${own.length} of them shared in ${where}`
     : `${n} task${n > 1 ? 's' : ''} shared in ${where} and assigned to ${name}`;
-  if (changing.length) app.showUndo(msg, () => batchUpdate(changing.map(t => ({ id: t.id, assignee: t.assignee || null, history: t.history || [] }))));
+  if (changing.length) app.showUndo(msg, () => undoMany(written.filter(t => changing.some(c => c.id === t.id))));
   else showNotice(msg);
   return true;
 }
@@ -329,11 +331,10 @@ async function assignTasks(chosen, name) {
   const changing = chosen.filter(t => (t.assignee || '') !== name);
   if (!changing.length) return true;
   app.dismissUndo();
-  if (!(await batchUpdate(changing.map(t => ({ id: t.id, assignee: name || null }))))) return false;
+  const written = await batchUpdate(changing.map(t => ({ id: t.id, assignee: name || null })));
+  if (!written) return false;
   const what = `${changing.length} task${changing.length > 1 ? 's' : ''}`;
-  // The old history goes with the old name, so the undo leaves no trace.
-  app.showUndo(name ? `${what} assigned to ${name === people.me ? 'you' : name}` : `${what} assigned to no one`,
-    () => batchUpdate(changing.map(t => ({ id: t.id, assignee: t.assignee || null, history: t.history || [] }))));
+  app.showUndo(name ? `${what} assigned to ${name === people.me ? 'you' : name}` : `${what} assigned to no one`, () => undoMany(written));
   return true;
 }
 
@@ -422,12 +423,10 @@ function openBulkAssignModal(ids) {
 }
 
 // Add and remove tags on the tasks `ids` (batch-tag), with one undo that
-// takes back on each what the change did there (batch-update). Tasks the
+// takes back on each what the change did there (undoMany). Tasks the
 // change takes out of this view (another list, the filter) say where they
 // went, unless `label` says what happened (a move to a list).
 async function bulkTag(ids, add, remove, label = '') {
-  const idSet = new Set(ids);
-  const before = new Map(st.tasks.filter(t => idSet.has(t.id)).map(t => [t.id, t]));
   app.dismissUndo();
   let res;
   try {
@@ -435,9 +434,7 @@ async function bulkTag(ids, add, remove, label = '') {
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
   const updated = await res.json();
-  const undos = updated.filter(u => before.has(u.id))
-    .map(u => ({ id: u.id, ...tagsUndo(before.get(u.id).tags, { add_tags: add, remove_tags: remove }) }))
-    .filter(u => u.add_tags || u.remove_tags);
+  const changed = updated.filter(u => u.undo);
   const gone = [];
   for (const u of updated) {
     const idx = st.tasks.findIndex(t => t.id === u.id);
@@ -449,8 +446,8 @@ async function bulkTag(ids, add, remove, label = '') {
   }
   app.render();
   app.refreshOtherInstances(app.instanceId);
-  if (!undos.length) return;
-  const n = undos.length;
+  if (!changed.length) return;
+  const n = changed.length;
   const what = `${n} task${n > 1 ? 's' : ''}`;
   let msg = add.length === 1 && !remove.length ? `#${add[0]} added to ${what}`
     : remove.length === 1 && !add.length ? `#${remove[0]} removed from ${what}`
@@ -461,7 +458,7 @@ async function bulkTag(ids, add, remove, label = '') {
     msg = gone.length === 1 ? gone[0].msg
       : one ? `${gone.length} tasks saved to list “${app.listLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
   }
-  app.showUndo(label || msg, () => batchUpdate(undos));
+  app.showUndo(label || msg, () => undoMany(changed));
 }
 
 // ── Selection ──────────────────────────────────────────────────────────────
@@ -587,8 +584,8 @@ function runSelectionAction(action) {
 
 // Fields of several tasks in one request (each task its own; batch-update),
 // then the tasks reloads; a task that goes to another space is asked first,
-// each its own question (askedWrite). False if the server refused or didn't
-// answer, or a question wasn't said yes to.
+// each its own question (askedWrite). The tasks as the server answers them;
+// false if it refused or didn't answer, or a question wasn't said yes to.
 async function batchUpdate(changes) {
   let res;
   try {
@@ -597,26 +594,43 @@ async function batchUpdate(changes) {
   } catch (_) { showNotice('Not saved: no answer from Zonewiki'); return false; }
   if (!res) return false;
   if (!res.ok) { await noticeFromResponse(res, 'Update rejected'); return false; }
+  const written = await res.json().catch(() => null);
+  if (!Array.isArray(written)) { showNotice('Not saved: no answer from Zonewiki'); return false; }
   await app.afterBatchWrite();
-  return true;
+  return written;
+}
+
+// The undo of a write that answered the tasks `written`: on each what it
+// changed there (undoWrite in js/taskdata.js), in one request. What was
+// changed since stays, and the notice says so; one not there any more counts.
+async function undoMany(written) {
+  const back = written.filter(t => t.undo);
+  if (!back.length) return true;
+  const now = await batchUpdate(back.map(t => ({ id: t.id, undo: t.undo })));
+  if (now) sayKept(now, back.length);
+  return !!now;
+}
+// `now`: the answers to the undo of a change of `of` tasks.
+function sayKept(now, of) {
+  const left = of - now.filter(t => !t.kept).length;
+  if (left) showNotice(of === 1 && now.length ? notUndone(now[0].kept) : `Not undone, as changed since: ${left} of ${of} tasks`);
 }
 
 // The importance of the tasks `ids`: 'high', 'normal' or 'low' (the ⋯ menu,
 // the i key), with one undo that gives each its own back, as every quick
-// action has (no history to put back: importance isn't logged). Those
-// of that importance already are left alone. True when they are now.
+// action has. Those of that importance already are left alone. True when they
+// are now.
 async function setImportance(ids, level) {
   const idSet = new Set(ids);
   const changing = st.tasks.filter(t => idSet.has(t.id) && (t.importance || 'normal') !== level);
   if (!changing.length) return true;
   app.dismissUndo();
-  const ok = changing.length === 1 ? !!await app.updateTask(changing[0].id, { importance: level })
-    : await batchUpdate(changing.map(t => ({ id: t.id, importance: level })));
-  if (!ok) return false;
+  const one = changing.length === 1 && await app.updateTask(changing[0].id, { importance: level });
+  const written = changing.length > 1 && await batchUpdate(changing.map(t => ({ id: t.id, importance: level })));
+  if (!one && !written) return false;
   const name = level[0].toUpperCase() + level.slice(1);
-  app.showUndo(changing.length === 1 ? `${name} importance` : `${changing.length} tasks of ${level} importance`, () =>
-    changing.length === 1 ? app.updateTask(changing[0].id, { importance: changing[0].importance || 'normal' })
-      : batchUpdate(changing.map(t => ({ id: t.id, importance: t.importance || 'normal' }))));
+  app.showUndo(changing.length === 1 ? `${name} importance` : `${changing.length} tasks of ${level} importance`,
+    () => one ? app.undoWrite(one) : undoMany(written));
   return true;
 }
 
@@ -644,14 +658,13 @@ async function startOn(ids, day) {
   const plain = before.filter(t => !asks.includes(t));
   if (plain.length) {
     app.dismissUndo();
-    if (!await batchUpdate(plain.map(t => ({ id: t.id, start_date: day })))) return false;
+    const written = await batchUpdate(plain.map(t => ({ id: t.id, start_date: day })));
+    if (!written) return false;
     const n = plain.length;
     const msg = n === 1 ? (day ? `Starts ${formatDate(day)}` : 'Start date cleared')
       : day ? `${n} tasks start ${/^(Today|Tomorrow)$/.test(formatDate(day)) ? formatDate(day).toLowerCase() : formatDate(day)}`
       : `${n} tasks unplanned`;
-    app.showUndo(msg, () =>
-      batchUpdate(plain.map(t => ({ id: t.id, start_date: t.start_date ?? null,
-                                    recurrence: t.recurrence ?? null, history: t.history || [] }))));
+    app.showUndo(msg, () => undoMany(written));
   }
   for (const t of asks) await app.planOnDay(t.id, day);
   return true;
@@ -674,7 +687,7 @@ async function completeMany(ids) {
   const open = ids.map(id => st.tasks.find(t => t.id === id)).filter(t => t && !t.closed_at && !st.ticked.has(t.id));
   const completing = open.length > 0;
   // Those the undo writes one by one, with their fields; the others in one batch.
-  let apart = completing ? open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)])
+  let apart = completing ? open.filter(t => t.keep).map(t => [t.id, {}])
     : ids.map(id => [id, app.closedAs(id)]).filter(([, fields]) => !fields.completed);
   const apartIds = new Set(apart.map(([id]) => id));
   app.dismissUndo();
@@ -690,14 +703,14 @@ async function completeMany(ids) {
   // as closed, open on the server by then, was closed too.
   const undone = completing ? [...new Set([...open, ...written].map(t => t.id))] : ids;
   const others = undone.filter(id => !apartIds.has(id));
-  const closings = new Map(completing ? written.map(t => [t.id, closingOf(t)]) : []);
+  const closings = new Map(completing ? written.map(t => [t.id, undoOfClosing(t)]) : []);
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
   await app.holdClosed(stay.filter(t => !t.keep).map(t => t.id));
   const label = completing ? `${ids.length} tasks completed` : `${ids.length} tasks reopened`;
   app.showUndo(label, async () => {
     unstay();
-    const answers = await Promise.all(apart.map(([id, before]) => putTask(id, completing ? { ...before, takes_back: closings.get(id) || null } : before).catch(() => null)));
+    const answers = await Promise.all(apart.map(([id, before]) => putTask(id, completing ? closings.get(id) || undoOfClosing(null) : before).catch(() => null)));
     // Put back: not a second time, where the undo is tried again.
     const anew = res => completing && res?.status === 409;   // closed again since
     apart = apart.filter((_, i) => !answers[i]?.ok);
@@ -707,7 +720,8 @@ async function completeMany(ids) {
     const refused = answers.findIndex(res => !res?.ok && !anew(res));
     if (refused !== -1 && answers[refused]) await noticeFromResponse(answers[refused], 'Undo failed');
     else if (refused !== -1) showNotice('Undo failed: no answer from Zonewiki');
-    else app.sayLeft(left + answers.filter(anew).length, undone.length);
+    else if (left || answers.some(anew)) app.sayLeft(left + answers.filter(anew).length, undone.length);
+    else if (completing) sayKept(await Promise.all(answers.map(res => res.json().catch(() => ({})))), answers.length);
     if (!others.length) await again();
     return refused === -1;
   });

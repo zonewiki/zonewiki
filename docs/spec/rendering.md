@@ -364,7 +364,7 @@ That link is Zonewiki's own: an imported task keeps `spawned_from` only when it 
 **Ticking** the chip's checkbox (`js/page.js`, page view and editor preview) PUTs `{ completed }` to `/api/tasks/<id>`,
 so repeating and keep tasks behave as in the tasks,
 then re-renders the chip from `/api/preview` of `[[task:<full id>]]` (one renderer: a repeating task shows its next occurrence, a keep task its ✓).
-Undo toast: `completed: !done` plus the task's old `history` (no trace), or for a keep task its old `start_date`, `due_date`, `last_done` and `history` (fetched from `/api/tasks` before the change).
+Undo toast: `completed: !done` with what the tick changed (`undoOfClosing`; no trace), or for a keep task that alone (An undo takes back its own change only in `docs/spec/tasks.md`).
 
 ### Make task
 

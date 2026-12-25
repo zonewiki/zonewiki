@@ -165,7 +165,7 @@ func (tk *Tasks) knownHistory(user string, t *access.Task, sent []HistoryEntry) 
 		if i := slices.Index(rest, e); i >= 0 {
 			rest = slices.Delete(rest, i, i+1)
 		} else if e.Event == "created" || e.By != user || e == closing {
-			out = insertByTime(out, e)
+			out = tasklogic.InsertByTime(out, e)
 		}
 	}
 	return tasklogic.CapHistory(out)

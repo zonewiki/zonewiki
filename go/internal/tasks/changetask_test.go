@@ -120,7 +120,7 @@ func TestTagsRefusedSaysWhatTagTasksWould(t *testing.T) {
 		refused   bool
 	}{{"alice", "new", true}, {"alice", "OLD", false}, {"bob", "new", false}} {
 		user := access.AsUser(c.user)
-		_, _, tags := cn.TagTasks(user, []string{task.ID}, []string{c.tag}, nil, "Tag")
+		_, _, tags := cn.TagTasks(user, []string{task.ID}, []string{c.tag}, nil, "Tag", nil)
 		before := cn.TagsRefused(user, task, []string{c.tag}, nil)
 		if (before != nil) != c.refused || (tags != nil) != c.refused {
 			t.Errorf("%s, %s: said before %v, by TagTasks %v", c.user, c.tag, before, tags)
