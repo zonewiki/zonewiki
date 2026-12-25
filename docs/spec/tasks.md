@@ -1721,7 +1721,7 @@ The answer names in `kept` the fields it left, never what is in them.
 
 The undo of a comment's delete puts back that comment alone, at its place (after the comment it followed, by its time where that is gone too), under the files' lock; what was added, changed or deleted since stays, whoever undoes (`takenBack` in `go/internal/tasks/taskby.go`, `CommentUndo`).
 The answer to the `DELETE` has it in `undo` as `comment`, and the undo sends that as any other, but in a write of its own: with a field beside it, a move among them, it is refused (400).
-The server believes it only as the comment this user deleted from this task, to the letter (its id, time, author, text and place, noted in memory as it goes: `rememberDeleted`), so nobody writes a comment under another's name by it, nor brings back one someone else took away; after a restart it is refused, with a notice.
+The server believes it only as the comment this user deleted from this task, to the letter (its id, time, author, text and place, noted in memory as it goes: `rememberDeleted`), so nobody writes a comment under another's name by it, nor brings back one someone else took away, also not by an older undo of their own (a new delete of a comment forgets the earlier ones); after a restart it is refused, with a notice.
 Where another comment has the id by then, or it came back and was changed, that one stays, and `kept` names `comment`.
 
 The undo of a reopening closes the task again, that of a followed task unfollows it, and a checkbox in the notes has an undo of its own.

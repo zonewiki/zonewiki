@@ -11,6 +11,8 @@ package tasks
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
@@ -24,7 +26,17 @@ const seenByMax = 20000
 // wrote it and its text, so neither moves to another task nor says another
 // thing under that name.
 func commentKey(id string, c Comment) string {
-	return "c\x00" + id + "\x00" + c.ID + "\x00" + c.By + "\x00" + c.Text
+	return quotedKey("c", id, c.ID, c.By, c.Text)
+}
+
+// quotedKey: parts as one key of seenBy, each quoted: a comment's text may
+// have any character, and none makes it pass for another part.
+func quotedKey(parts ...string) string {
+	key := ""
+	for _, p := range parts {
+		key += strconv.Quote(p)
+	}
+	return key
 }
 
 // taskKey: the task t as Zonewiki had it, what it is to its readers (its id, title,
@@ -59,15 +71,29 @@ func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, 
 var errNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
 // deletedKey: user took the comment c, whole and in its place, off the task id.
+// It begins with deletedKeys(id, c.ID).
 func deletedKey(user access.Asker, id string, c tasklogic.DeletedComment) string {
-	return "d\x00" + id + "\x00" + user.Name + "\x00" + c.ID + "\x00" + c.At + "\x00" + c.By + "\x00" + c.After + "\x00" + c.Text
+	return deletedKeys(id, c.ID) + quotedKey(user.Name, c.At, c.By, c.After, c.Text)
 }
 
+// deletedKeys: how the key of every delete of the comment cid of the task id
+// begins.
+func deletedKeys(id, cid string) string { return quotedKey("d", id, cid) }
+
 // rememberDeleted: user is about to take the comment c off the task id, which
-// they may put back (takenBack).
+// they may put back (takenBack). An earlier delete of it, undone since, is
+// forgotten: whoever made that one doesn't bring back what user takes away.
 func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.DeletedComment) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
+	begins := deletedKeys(id, c.ID)
+	tk.seenBy.order = slices.DeleteFunc(tk.seenBy.order, func(key string) bool {
+		earlier := strings.HasPrefix(key, begins)
+		if earlier {
+			delete(tk.seenBy.set, key)
+		}
+		return earlier
+	})
 	tk.rememberLocked(deletedKey(user, id, c))
 }
 

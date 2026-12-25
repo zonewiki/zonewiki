@@ -147,3 +147,71 @@ func TestAnUndoForgesNoComment(t *testing.T) {
 		t.Error("on the other task:", got)
 	}
 }
+
+// The undo of a delete is good until the comment is deleted anew: one that its
+// author took away since doesn't come back by an older undo of the space's
+// owner; the author's own still does.
+func TestAnOldUndoBringsBackNoCommentDeletedSince(t *testing.T) {
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	cn := undoCommentWiki(t)
+	old := deletedComment(t, cn, alice, sameIDWritten, "c2")
+	if _, err := cn.UpdateTask(alice, sameIDWritten, old, ""); err != nil {
+		t.Fatal(err)
+	}
+	his := deletedComment(t, cn, bob, sameIDWritten, "c2")
+	if _, err := cn.UpdateTask(alice, sameIDWritten, old, ""); err == nil {
+		t.Error("alice's old undo: taken")
+	}
+	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c3 : No one's" {
+		t.Error(now)
+	}
+	if _, err := cn.UpdateTask(bob, sameIDWritten, his, ""); err != nil {
+		t.Error("bob's undo:", err)
+	}
+}
+
+// A comment's text can't pass for the other parts of what Zonewiki remembers
+// of it, whatever characters it has: nobody deletes their own and gets back
+// one in another's name.
+func TestACommentsTextForgesNoOtherComment(t *testing.T) {
+	bob := access.AsUser("bob")
+	cn := undoCommentWiki(t)
+	made, err := cn.AddComment(bob, sameIDWritten, "alice\x00\x00Forged", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := made.Comments[len(made.Comments)-1]
+	deletedComment(t, cn, bob, sameIDWritten, c.ID)
+	// The parts joined by NUL, read one place further on.
+	data := jsonobj.Obj{}
+	data.Set("undo", tasklogic.Undo{Comment: &tasklogic.DeletedComment{ID: c.ID + "\x00" + c.At + "\x00bob", At: "c3", By: "alice", Text: "Forged"}})
+	if _, err := cn.UpdateTask(bob, sameIDWritten, data, ""); err == nil {
+		t.Error("a comment by alice: taken")
+	}
+	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c2 bob: His|c3 : No one's" {
+		t.Errorf("%q", now)
+	}
+	if a, b := commentKey("t", Comment{ID: "c", By: "bob", Text: "alice\x00Forged"}), commentKey("t", Comment{ID: "c\x00bob", By: "alice", Text: "Forged"}); a == b {
+		t.Error("an import's comments: one key for two")
+	}
+}
+
+// Who may no longer write where the task is puts back no comment there, nor
+// who no longer sees it.
+func TestTheUndoOfACommentsDeleteAsksWhoMayWriteNow(t *testing.T) {
+	bob := access.AsUser("bob")
+	for _, members := range []string{"alice:owns, bob:reads", "alice:owns"} {
+		cn := undoCommentWiki(t)
+		undo := deletedComment(t, cn, bob, sameIDWritten, "c2")
+		writeSpace(t, cn, "garden", "members = "+members+"\n")
+		if _, err := cn.UpdateTask(bob, sameIDWritten, undo, ""); err == nil {
+			t.Errorf("%s: taken", members)
+		}
+		if _, _, err := cn.ChangeTasks(bob, []jsonobj.Obj{{"id": []byte(`"` + sameIDWritten + `"`), "undo": undo["undo"]}}, nil); err == nil && members != "alice:owns" {
+			t.Errorf("%s, in a batch: taken", members)
+		}
+		if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c3 : No one's" {
+			t.Errorf("%s: %s", members, now)
+		}
+	}
+}
