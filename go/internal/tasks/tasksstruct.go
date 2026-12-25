@@ -118,5 +118,6 @@ func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[broughtTask]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
+	sh.TaskFiles.KeepText = tk.keepTaskText
 	return tk
 }

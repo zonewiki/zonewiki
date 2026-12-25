@@ -303,6 +303,9 @@ type taskLanding struct {
 	// takes: the registries landing with it that take a list away
 	// (takesLists), as they were pending before it landed.
 	takes []string
+	// dropped: what the log says of the tasks it drops for another of their
+	// id, once it is placed (keepDropped).
+	dropped []string
 }
 
 // into: the rel whose last text holds the task id, where exactly one does.
@@ -380,13 +383,15 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 		return nil, err
 	}
 	tl, err := s.landingOf(files, tasks, reformat, durable)
-	if tl != nil {
-		tl.back = back
+	if err != nil {
+		return nil, err
 	}
-	return tl, err
+	tl.back = back
+	return tl, nil
 }
 
-// landingOf: writePlanned's landing of files, none refused.
+// landingOf: writePlanned's landing of files, refused where a task it drops
+// can't be kept in the history first (keepDropped).
 func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
 	tl := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	goes := plannedIDs(tasks)
@@ -430,7 +435,7 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 	if durable {
 		tl.endBarrier(gains)
 	}
-	return tl, nil
+	return tl, s.keepDropped(tl, files, olds)
 }
 
 // leaving: the ids of kept, the tasks the file at path holds that go
@@ -1102,6 +1107,9 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	s.settleParsed(tl, d, err)
 	s.forgetLive() // never under parsed: moves.mu is taken outside it
 	s.filed(tl, d, err)
+	if placedSome(err) {
+		tl.sayDropped()
+	}
 }
 
 // filed: Filed told the tasks of tl's files, where the landing that

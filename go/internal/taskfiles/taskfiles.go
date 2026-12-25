@@ -150,6 +150,12 @@ type Store struct {
 	// move hides that no version has, committed too, and still none has it
 	// (keepOldCopies). nil: none.
 	CatchUp func(paths []string) error
+	// KeepText: each of the task files held (by path) is committed as it lies
+	// where the newest version lacks one of the tasks given with it, before a
+	// write that drops them (keepDropped). kept: the history has them all;
+	// false without an error where the wiki keeps none. An error refuses the
+	// write. nil: no history.
+	KeepText func(held map[string][]*Task) (kept bool, err error)
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved): a task's files,
 	// kept in its owner's folder too, as moves (Write.From) the write's

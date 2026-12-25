@@ -82,6 +82,45 @@ func (tk *Tasks) CatchUpTasks(paths []string) error {
 	return nil
 }
 
+// keepTaskText: the task store's KeepText. Each task file of held whose tasks
+// given the newest version doesn't have as they are is committed as it lies, in
+// the name of who left it so, Zonewiki's where none is noted (a hand edit). An
+// error where the history lacks one still, or can't say: the write that
+// would drop it is refused. False, and no error, without a history.
+func (tk *Tasks) keepTaskText(held map[string][]*access.Task) (kept bool, err error) {
+	if !tk.Cfg.Caps.History {
+		return false, nil
+	}
+	lacking := func() (paths []string) {
+		for _, path := range tasksyntax.SortedKeys(held) {
+			rel, _ := tk.WikiRel(path)
+			head, ok := parseTaskText(tk.taskFileAtHead(rel))
+			if !ok || slices.ContainsFunc(held[path], func(t *access.Task) bool { return !slices.ContainsFunc(head, t.Same) }) {
+				paths = append(paths, path)
+			}
+		}
+		return paths
+	}
+	byAuthor := map[string][]string{}
+	for _, path := range lacking() {
+		rel, _ := tk.WikiRel(path)
+		d, err := tk.Draft(rel)
+		if err != nil {
+			return false, shared.PendingUnknown(err)
+		}
+		byAuthor[d.Writer()] = append(byAuthor[d.Writer()], path)
+	}
+	if len(byAuthor) == 0 {
+		return true, nil
+	}
+	tk.LandTaskDrafts(byAuthor, true) // its errors logged; what counts is what the history has then
+	if left := lacking(); len(left) > 0 {
+		oplog.Logf("%s: different tasks of one id that the history lacks, and couldn't be committed: a write that would drop one is refused", strings.Join(left, ", "))
+		return false, pagefiles.NotCommittedFirst("a task file changed by hand", errors.New("see Zonewiki's log"))
+	}
+	return true, nil
+}
+
 // oldCopyUnkept: whether the task file rel (at path) holds the old copy of a
 // task an open move hides (taskfiles.OpenMove) otherwise than the newest
 // version has it, or that can't be told: then a write that drops it would lose
