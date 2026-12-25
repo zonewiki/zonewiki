@@ -800,9 +800,10 @@ There are two profiles: `journal` (ext4, XFS: one log, in order) and `tree` (btr
 
 #### The short check
 
-`tests/test_crash_short.py` runs `tests/crash/short.py` in `test`, `api` and `quick`: always the same writes by one user, a kill, and two cuts right after the last answer, one that loses every operation no sync kept, one that loses only unsynced contents.
+`tests/test_crash_short.py` runs `tests/crash/short.py` in `test` and `api`, and in `quick` only where that test file is named or changed (a change to `tests/crash/` or to Go code doesn't bring it): always the same writes by one user, a kill, and two cuts right after the last answer, one that loses every operation no sync kept, one that loses only unsynced contents.
 Its writes and its cuts are fixed, not drawn, so it doesn't fail by a draw.
 It takes about 5 s on 16 threads.
+It passes only where every write was recorded, each cut lost something and no oracle was left unasked.
 It catches the plants P1, P2 and P4 by their own findings: `./run.sh crash short P1 P2 P4` shows it, outside the suites.
 It draws no moves, members or edits by hand; those are the hunt's.
 It needs `strace`, which the tools image has, so it runs wherever the suites run through `./run.sh`, CI included.

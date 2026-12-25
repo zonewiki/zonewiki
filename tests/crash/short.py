@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tests.crash import plants
 from tests.crash.epoch import BROUGHT, ledger_of, report
-from tests.crash.fsmodel import EMPTY, TREE, Cut, Log, choices, earliest_commit, whole
+from tests.crash.fsmodel import EMPTY, TREE, Cut, Log, choices, earliest_commit, state, whole
 from tests.crash.hunt import FAILED, FOUND, NOTHING, work_folder
 from tests.crash.image import image
 from tests.crash.ops import Epoch, User, _good, set_up
@@ -90,6 +90,12 @@ def cuts(log: Log, at: int) -> dict[str, Cut]:
     return {"all no sync kept lost": Cut(at, TREE, least, emptied(least)), "contents alone lost": Cut(at, TREE, at, emptied(at))}
 
 
+def must_lose(log: Log, what: str, cut: Cut) -> None:
+    """A cut that loses nothing asks nothing: no pass, but an error."""
+    if state(log, cut) == state(log, whole(log, cut.at)):
+        raise HarnessError(f"the cut {what!r} loses nothing")
+
+
 def run(work: Path) -> int:
     """NOTHING or FOUND, the findings printed; an error is raised."""
     if why := cannot_trace(work):
@@ -121,6 +127,7 @@ def run(work: Path) -> int:
         judged("the run", Verdict(wrong, log=(rec.folder / "server.log").read_text(errors="replace")), whole(rec.log), True)
     answered = ledger.answered[-2]      # the last save's, before the kill
     for what, cut in cuts(rec.log, answered).items():
+        must_lose(rec.log, what, cut)
         folder = work / what.replace(" ", "-")
         image(rec.log, cut, folder)
         judged(what, judge(folder, ledger, cut.at, lines, config, folder.with_suffix(".log")), cut, False)
