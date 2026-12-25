@@ -123,6 +123,12 @@ func TestANewTaskWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 		if err := create(); err != nil {
 			t.Errorf("nothing in the way: %v", err)
 		}
+		if _, there := storeRead(cn, layouttest.TaskUpload(place.OwnerFolder(garden), foldersTaskID, "scan.png")); !there {
+			t.Error("made without its file")
+		}
+		if _, there := storeRead(cn, waiting); there {
+			t.Error("its file still waits in alice's space")
+		}
 	})
 }
 

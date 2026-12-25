@@ -20,13 +20,13 @@ import (
 
 // mayCarryTaskFiles: why the files of the task id can't go with it from
 // the folder of owner from to the list name of owner to ("": the Inbox;
-// carryTaskFiles), nil when they can or there are none to move: in the folder they go to, something that is no folder
-// where a folder is needed, or no file where a file goes. Both folders as
-// the store lists them (Entries), and an empty folder at a file's place as
-// the store's Taken finds it: files it can't list all of, there or here,
-// refuse it too, never "none". Asked
-// before a write moves the task, so that a refusal leaves it all as it
-// was. A task whose id is no folder's name (TaskFilesFolder: stored by
+// carryTaskFiles), nil when they can or there are none to move: in the
+// folder they go to, something that is no folder where a folder is needed,
+// or no file where a file goes. Both folders as the store lists them
+// (Entries), and an empty folder at a file's place as the store's Taken
+// finds it: files it can't list all of, there or here, refuse it too,
+// never "none". Asked before a write moves the task, so that a refusal
+// leaves it all as it was. A task whose id is no folder's name (TaskFilesFolder: stored by
 // hand, or a snapshot's) keeps no files: nothing is looked at, and it may
 // go (logged).
 func (tk *Tasks) mayCarryTaskFiles(id string, from, to access.Owner, name string) error {

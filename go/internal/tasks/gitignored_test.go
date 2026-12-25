@@ -13,8 +13,8 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// The task files git ignores are named for the tasks and the list; those of a space that hides none aren't. Where
-// git fails each is an error, never "none".
+// The task files git ignores are named for the tasks and the list; those of
+// a space that hides none aren't. Where git fails each is an error, never "none".
 func TestTheTaskFilesGitIgnoresAreNamed(t *testing.T) {
 	storetest.OnDiskOnly(t, "files on disk that .gitignore hides, and git's status failing")
 	cn := b3cTaskFilesWiki(t)
