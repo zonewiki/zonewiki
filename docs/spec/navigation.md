@@ -839,7 +839,7 @@ So over plain `http://` a PDF or an HTML file in a page's frame stays empty in s
 The answer is 403, not a page's 200: Firefox and Safari (and Chromium over plain `http://`) ask for a **Download** link's file as for one opened, and would save "Hidden file" under its name; so the download fails.
 Chromium over HTTPS asks for one as `empty`, and saves the file.
 
-Nor is such a file named in these places; there the rule holds for every file that is no page, an uploaded `.md` file and one put into the folder by hand too (`Pages.ShownTo` with its path):
+Nor is such a file named in these places; there the rule holds for every file that is no page, an uploaded `.md` file and one put into the folder by hand too (`Pages.ShownTo` with its path, a `.md` file's without the `.md`):
 
 - **Uncommitted Changes** has their number in place of their names ("2 files not for sharing"), and the badge leaves them out (`visibleUncommitted` in `go/internal/web/history.go`).
   **Commit All** commits them all the same, after the others, and its question says how many ("also 2 not for sharing"); its answer counts them, and one that fails is told without its name, which is in Zonewiki's log.

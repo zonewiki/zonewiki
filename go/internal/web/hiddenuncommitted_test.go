@@ -14,16 +14,19 @@ import (
 
 const hiddenUncommittedTask = "d0000000-0000-4000-8000-00000000000d"
 
-// hiddenUncommittedFiles: files of dev, no page of them: two
-// uploads, one of them markdown, a task's file and one put there by hand.
+// hiddenUncommittedFiles: files not for sharing, no page of them: of dev two
+// uploads, one of them markdown, a task's file and one put there by hand;
+// and a .md file put by hand at a name no page may have, that of a folder
+// not for sharing (as a page of that name isn't either).
 var hiddenUncommittedFiles = []string{
 	layouttest.Uploads(layouttest.Space("dev"), "quince.pdf"),
 	layouttest.Uploads(layouttest.Space("dev"), "quincenotes.md"),
 	layouttest.TaskUpload(layouttest.Space("dev"), hiddenUncommittedTask, "quincetask.pdf"),
 	layouttest.Space("dev", "quincehand.csv"),
+	"main/quince:2026.md",
 }
 
-// hiddenUncommittedWiki: dev's folder is not for sharing, and
+// hiddenUncommittedWiki: dev's folder and main/quince:2026/ are not for sharing, and
 // hiddenUncommittedFiles aren't committed, nor dev's task and its list, a
 // page and an upload of main and a page of dev; ask asks as alice, in sharing mode ("1") or not.
 func hiddenUncommittedWiki(t *testing.T) (wk *wiki.Wiki, ask func(method, path, sharing string) (int, string)) {
@@ -31,7 +34,7 @@ func hiddenUncommittedWiki(t *testing.T) (wk *wiki.Wiki, ask func(method, path, 
 	wikitest.OnDiskOnly(t, "files left uncommitted on disk")
 	wk, _ = partWiki(t)
 	storetest.GitOn(t, wk.Store)
-	wk.Store.Settings().NoshareFolder = []string{"dev/"}
+	wk.Store.Settings().NoshareFolder = []string{"dev/", "main/quince:2026/"}
 	texts := map[string]string{
 		"main/pear.md": "# Pear\n", layouttest.Uploads(layouttest.Main, "pear.pdf"): "pear", layouttest.Space("dev", "quincepage.md"): "# Q\n",
 		layouttest.TasksFile("dev"): `[{"id":"` + hiddenUncommittedTask + `","title":"Prune","list":"general","created_by":"alice"}]`,
@@ -69,12 +72,12 @@ func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
 		}
 	}
 	_, list := ask("GET", "/uncommitted", "1")
-	if !strings.Contains(list, "6 files not for sharing") || !strings.Contains(list, `data-not-shared="6"`) || !strings.Contains(list, "main/_assets/pear.pdf") {
+	if !strings.Contains(list, "7 files not for sharing") || !strings.Contains(list, `data-not-shared="7"`) || !strings.Contains(list, "main/_assets/pear.pdf") {
 		t.Errorf("the list in sharing mode: %s", list)
 	}
 	_, badge := ask("GET", "/api/uncommitted", "1")
 	code, answer := ask("POST", "/api/commit-all", "1")
-	if code != http.StatusOK || !strings.Contains(answer, `"committed":8`) || !strings.Contains(answer, "main/pear.md") {
+	if code != http.StatusOK || !strings.Contains(answer, `"committed":9`) || !strings.Contains(answer, "main/pear.md") {
 		t.Errorf("Commit All: %d %s", code, answer)
 	}
 	_, changes := ask("GET", "/changes", "1")
@@ -128,7 +131,7 @@ func TestOnlyFilesNotForSharingUncommitted(t *testing.T) {
 // before it are counted, one not for sharing too.
 func TestCommitAllFailingNamesNoFileNotForSharing(t *testing.T) {
 	wk, ask := hiddenUncommittedWiki(t)
-	wk.Store.Settings().NoshareFolder = []string{"dev/", "~/alice/"}
+	wk.Store.Settings().NoshareFolder = []string{"dev/", "main/quince:2026/", "~/alice/"}
 	text := "text"
 	wikitest.ByHand(t, wk, layouttest.Uploads("~/alice/home", "quincehers.pdf"), &text)
 	lock := filepath.Join(wk.Store.Cfg.Data, "~", "alice", "home", ".git", "index.lock")
@@ -137,7 +140,7 @@ func TestCommitAllFailingNamesNoFileNotForSharing(t *testing.T) {
 	}
 	code, body := ask("POST", "/api/commit-all", "1")
 	if code != http.StatusInternalServerError || !strings.Contains(body, "A file not for sharing couldn't be committed (see Zonewiki's log)") ||
-		strings.Contains(body, "quince") || strings.Contains(body, "alice") || !strings.Contains(body, `"committed":8`) {
+		strings.Contains(body, "quince") || strings.Contains(body, "alice") || !strings.Contains(body, `"committed":9`) {
 		t.Errorf("Commit All, her space's repository locked: %d %s", code, body)
 	}
 }
