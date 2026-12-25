@@ -55,7 +55,7 @@ The full rules: [Mail addresses](../spec/users.md#mail-addresses).
 Open **Settings**, then the **Password** tab.
 Type **Your password now**, then the new one twice (at least 8 characters), and click **Change password**.
 You are signed out everywhere else, so this also ends a session someone else got hold of.
-To disconnect your assistants too, end their connections on the **Assistant** tab of **Settings**.
+Your assistants can still act as you: to stop them, end their connections and revoke your token on the **Assistant** tab of **Settings**.
 
 Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
@@ -161,7 +161,7 @@ To see who they are, click **Manage…** beside a space you own, or the number o
 
 You own the new space, and Zonewiki opens its home page.
 While the space has no other pages, its home offers **Import pages** ([Importing notes](importing.md)).
-The name is the space's address for good, and can't be reused, even after the space is removed.
+The name is the space's address for good, and can't be reused, even after the space is removed (only a private space's name is free again, once you delete it for good).
 The title can change.
 
 ### Private spaces
@@ -212,7 +212,8 @@ They can still watch its pages, follow and pin its lists, be mentioned, and leav
 
 A space is hidden from everyone outside it, even its name.
 So that people can find it, an owner can tick **Listed** under **Manage…** and click **Save**.
-Every user then sees its title, name and owners under **Listed spaces** on **Settings › Spaces**, and nothing else of it.
+Every user outside it then sees its title, name and owners under **Listed spaces** on **Settings › Spaces**, and nothing else of it.
+Admins find it under **Other spaces** instead, with every space they aren't in.
 
 To join a listed space, click **Ask to join** in its row.
 Its owners get a note on **Updates** (and a mail, if they turned on mail for mentions), and an owner who agrees adds you under **Manage…**.
@@ -351,7 +352,7 @@ You can move a page if you write both where it is and where it goes.
 When a page goes to another space, the files it shows are copied along, and its links to them keep working.
 Links to the page follow wherever all their readers see the new place: in the space it goes to, and on your and its members' private pages and tasks.
 Other links, also in the space it left, keep the old name and lead nowhere, so nobody there learns where it went.
-The page's own links to pages that not everyone in the new place sees become plain text; Zonewiki lists them before it moves anything.
+The page's own links to pages that not everyone in the new place sees become plain text or lead to no page; Zonewiki lists them before it moves anything.
 
 Renaming a page into another place works the same way, and asks **Yes, move it**.
 So do **Move to wiki** for a note and **Move folder…** on a folder's page list, which moves all the folder's pages at once.
@@ -426,7 +427,7 @@ It opens a page that asks for a password twice; **Join** makes the account and s
 
 Open links are listed under **Open links**, with **Revoke** to take one back.
 A new link for the same name replaces the old one.
-A link stops working for good when the admin who made it is no longer an admin.
+A link stops working for good when the admin who made it is disabled, removed or no longer an admin.
 
 ### Sign-up
 
@@ -467,7 +468,7 @@ If their password changes in the meantime, the link stops working.
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
-Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back.
+Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back, with the drafts they left.
 An admin can [delete them for good](#deleting-a-space-for-good).
 
 Tasks in the main space still assigned to a disabled user or a viewer show in their row as "2 open tasks in the main space to hand on", linked to the list where you select them and **Assign…** them to someone else.
