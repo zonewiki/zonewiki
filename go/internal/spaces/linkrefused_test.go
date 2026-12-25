@@ -84,3 +84,43 @@ func TestALinksHolderIsToldNoFileOfTheServers(t *testing.T) {
 	})
 	linkRefusedPlainly(t, err, log, "may have been set", "line ")
 }
+
+// What a link's holder can act on is said to them as it is: the file, as
+// it is when the link's change is written, has the name or the address
+// already, or takes no sign-up; not that the link still works.
+func TestALinksHolderIsToldWhatTheyCanMend(t *testing.T) {
+	const base = "base-url = https://wiki.example.org\n"
+	alice := linkStampUser("alice", "role = admin\n")
+	for name, c := range map[string]struct{ kind, file, says string }{
+		"invite, name there":      {"invite", base + alice + linkStampUser("carol", ""), "there is a user carol already"},
+		"invite, no users":        {"invite", base, "this wiki has no users any more"},
+		"sign-up, name there":     {"signup", base + alice + linkStampUser("carol", ""), "The user name carol is taken"},
+		"sign-up, address there":  {"signup", base + alice + linkStampUser("dave", "email = m@example.org\n"), "There is an account with your address already"},
+		"sign-up, no users":       {"signup", base, "takes no sign-ups"},
+		"sign-up, turned off now": {"signup", alice, "this wiki takes no sign-ups any more"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, _ := spacesConfig(t, base+alice)
+			var err error
+			if c.kind == "signup" {
+				link := spacesSignupLink(t, wk)
+				resetGrantsWrite(t, wk, c.file)
+				_, _, err = wk.UseSignup(&link, "carol", "new-password")
+			} else {
+				token, lerr := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "") // the host's: it holds with no admin left
+				if lerr != nil {
+					t.Fatal(lerr)
+				}
+				link := wk.FindLink(token)
+				resetGrantsWrite(t, wk, c.file)
+				_, err = wk.UseLink(link, "new-password")
+			}
+			if err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("says %v, want %q", err, c.says)
+			}
+			if got := resetGrantsText(t, wk); got != c.file {
+				t.Errorf("the file was changed: %q", got)
+			}
+		})
+	}
+}

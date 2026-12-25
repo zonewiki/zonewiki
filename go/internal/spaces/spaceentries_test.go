@@ -337,11 +337,13 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	}
 	// By signing up, and a group by someone who isn't an admin: refused,
 	// no space named.
-	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
+	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || !strings.Contains(err.Error(), "mended by an admin") || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("member's sign-up: %v", err)
 	}
 	if _, err := wk.MakeGroupOp(access.AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("maker's group ops: %v", err)
+	} else if why, ok := refusal.RefusalOf(err); !ok || why.Kind != refusal.RefusedConflict {
+		t.Errorf("maker's group ops isn't refused as a conflict: %v", err)
 	}
 	wk.ReloadSettings()
 	if wk.Settings().Users["member"] != nil || slices.Contains(access.KnownGroups(wk.Settings()), "ops") {

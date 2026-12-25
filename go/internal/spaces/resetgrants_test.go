@@ -474,9 +474,10 @@ func TestAResetRefusedByAMovedFileSaysToTryAgain(t *testing.T) {
 	}
 }
 
-// A link's use refused by the settings says the password wasn't saved only where the change was taken back: where the reload
-// refused it and the take-back failed too, it may be in the file. Why is
-// for the log: whoever has the link needn't be an admin.
+// A link's use refused by the settings says the password wasn't saved only
+// where the change was taken back: where the reload refused it and the
+// take-back failed too, it may be in the file. Why is for the log: whoever
+// has the link needn't be an admin.
 func TestALinkRefusedSaysWhetherThePasswordMayBeSet(t *testing.T) {
 	for name, c := range map[string]struct {
 		err  error
