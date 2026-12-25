@@ -711,47 +711,55 @@ func moveKillTagged(t *testing.T, wk *Wiki, alice access.Asker) {
 	}
 }
 
-// The undo of a tag's rename in two stores, killed at each write, durable
+// A tag's rename in two stores, and its undo, killed at each write, durable
 // write and commit in turn: after the next start the pages and the tabs of
 // both stores have the one name or the other, all alike, and the list its
 // owner.
-func TestMoveKilledUndoingATagsRenameIsBeforeOrAfter(t *testing.T) {
+func TestMoveKilledRenamingATagOrUndoingItIsBeforeOrAfter(t *testing.T) {
 	t.Parallel()
 	seeded := moveKillSeeded(t)
-	if out, err := moveKillProcess(seeded, "rename tag", ""); err != nil {
-		t.Fatalf("the rename: %v\n%s", err, out)
+	for _, c := range [][3]string{{"tag", "rename tag", "new"}, {"rename tag", "undo tag", "old"}} {
+		if out, err := moveKillProcess(seeded, c[0], ""); err != nil {
+			t.Fatalf("%s: %v\n%s", c[0], err, out)
+		}
+		moveKillTagSweep(t, seeded, c[1], c[2])
 	}
+}
+
+// moveKillTagSweep: do killed at each step in turn on a copy of seeded,
+// then started: moveKillTagFiles all have the tag name do gives, or none.
+func moveKillTagSweep(t *testing.T, seeded, do, name string) {
 	for _, step := range []string{"write", "durable", "commit"} {
 		for n := 1; ; n++ {
 			if n > 60 {
-				t.Fatal("an undo with more than 60 writes: the loop doesn't end")
+				t.Fatalf("%s with more than 60 writes: the loop doesn't end", do)
 			}
 			dir := t.TempDir()
 			moveKillCopy(t, seeded, dir)
-			out, err := moveKillProcess(dir, "undo tag", step+":"+strconv.Itoa(n)+":kill")
+			out, err := moveKillProcess(dir, do, step+":"+strconv.Itoa(n)+":kill")
 			reached := strings.Contains(out, "fault point "+step)
 			if !reached && err != nil {
-				t.Fatalf("%s %d not reached, and the undo failed: %v\n%s", step, n, err, out)
+				t.Fatalf("%s %d not reached, and %s failed: %v\n%s", step, n, do, err, out)
 			}
 			if out, err = moveKillProcess(dir, "start", ""); err != nil {
-				t.Fatalf("killed at %s %d, the start: %v\n%s", step, n, err, out)
+				t.Fatalf("%s killed at %s %d, the start: %v\n%s", do, step, n, err, out)
 			}
-			undone := 0
+			made := 0
 			for _, rel := range moveKillTagFiles {
 				text := plaintest.FileText(t, filepath.Join(dir, filepath.FromSlash(rel)))
-				if strings.Contains(text, "old") {
-					undone++
+				if strings.Contains(text, name) {
+					made++
 				}
 				if strings.Contains(text, "old") == strings.Contains(text, "new") || strings.Contains(text, "board") && !strings.Contains(text, `"owners": ["alice"]`) {
-					t.Errorf("killed at %s %d: %s:\n%s", step, n, rel, text)
+					t.Errorf("%s killed at %s %d: %s:\n%s", do, step, n, rel, text)
 				}
 			}
-			if undone != len(moveKillTagFiles) && (undone != 0 || !reached) {
-				t.Errorf("killed at %s %d (%v): %d of %d files undone", step, n, reached, undone, len(moveKillTagFiles))
+			if made != len(moveKillTagFiles) && (made != 0 || !reached) {
+				t.Errorf("%s killed at %s %d (%v): %d of %d files at #%s", do, step, n, reached, made, len(moveKillTagFiles), name)
 			}
 			if !reached {
 				if n == 1 {
-					t.Errorf("no kill at a %s: the sweep tests nothing there", step)
+					t.Errorf("%s: no kill at a %s: the sweep tests nothing there", do, step)
 				}
 				break
 			}
@@ -911,7 +919,7 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
 // names: the seed, a move, an edit or deletion of what one moves, a list's
-// rename or delete, a tag's rename or its undo (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
+// rename or delete, a tag written, its rename or that one's undo (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
 // space ops reopened and dev's list deleted (settle), dev's lists said, or
 // with them the record and who sees what (look), or nothing more (start).
 func moveKillRun(t *testing.T, do string) {
@@ -931,8 +939,9 @@ func moveKillRun(t *testing.T, do string) {
 			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", sharedtest.DigestOf(asked), "")
 		case "rename renamed", "rename ahead":
 			_, err = wk.Tasks.RenameListOp(ph, alice, "dev/board", strings.TrimPrefix(do, "rename "), "")
-		case "rename tag":
+		case "tag":
 			moveKillTagged(t, wk, alice)
+		case "rename tag":
 			_, err = wk.Content.RenameTagOp(ph, alice, "old", "new", false, "")
 		case "undo tag":
 			var renames []storage.VersionAt
