@@ -123,14 +123,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	var paths []string
 	for slug, text := range pages {
-		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")
-		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, path)
+		paths = append(paths, accesstest.WriteOnDisk(t, cn.Access, slug+".md", text))
 	}
 	if err := storeCommit(t, cn, "alice", "Pages that name the list", paths...); err != nil {
 		t.Fatal(err)
