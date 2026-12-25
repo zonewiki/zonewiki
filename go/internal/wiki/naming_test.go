@@ -431,3 +431,32 @@ func TestNamingAfterARunWithoutUsersSweepsAndNames(t *testing.T) {
 	namingNoOldAccess(t, wk)
 	namingNamed(t, wk)
 }
+
+// So does one that can't remove the host's reset link for a password from
+// before, the one record that connections made with it may be left: the
+// other sweeps pass such a link over.
+func TestNamingAtStartStopsWhereAnOldResetCantBeFinished(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, true)
+	before, err := people.LoadSettings(plaintest.Must(people.ParseConfig("[user alice]\npassword = " + people.HashPassword("alice-before") + "\nrole = admin\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Spaces.MakeLink(before, "reset", "alice", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	lock := wk.Store.StatePath("links.lock")
+	if err := os.Remove(lock); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wk.Settle()
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
+		t.Fatalf("the start isn't stopped: %v\n%s", err, out)
+	}
+	if namingThere(namingMain(wk)) {
+		t.Error("the stopped start named the wiki")
+	}
+}
