@@ -542,6 +542,22 @@ func (sv *Server) adminWikiData(r *http.Request, typed string) *adminWikiView {
 	return v
 }
 
+// setAdminWiki: an admin's edit of the setting name on the Wiki tab, and
+// back to the tab, saying it is made, where holds says so of the settings in
+// effect after (SettingsTook); else why not, typed in the timezone's field.
+func (sv *Server) setAdminWiki(w http.ResponseWriter, r *http.Request, name, typed string, edit func(f *settingsfile.File), holds func(now *wiki.Settings) bool) {
+	err := sv.wk.Spaces.ChangeAsAdmin(userOf(r), func(f *settingsfile.File) error { edit(f); return nil })
+	if err == nil {
+		err = sv.wk.Spaces.SettingsTook(userOf(r).Name, "change of the "+name, holds)
+	}
+	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), typed)
+	}, err) {
+		return
+	}
+	http.Redirect(w, r, "/admin/wiki?done="+name, http.StatusSeeOther)
+}
+
 // timezoneRoute: POST /admin/wiki/timezone: the wiki's timezone from now
 // (timezone = Europe/Vienna; empty: the server's again).
 func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
@@ -553,19 +569,13 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), name)
-	}, func(f *settingsfile.File) error {
+	sv.setAdminWiki(w, r, "timezone", name, func(f *settingsfile.File) {
 		if name == "" {
 			f.Unset("", "timezone")
 		} else {
 			f.Set("", "timezone", name)
 		}
-		return nil
-	}) {
-		return
-	}
-	http.Redirect(w, r, "/admin/wiki?done=timezone", http.StatusSeeOther)
+	}, func(now *wiki.Settings) bool { return now.Timezone == name })
 }
 
 // listedSpacesRoute: POST /admin/wiki/listed-spaces: whether a space its
@@ -573,19 +583,13 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 // default, unsets it).
 func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("listed") == "yes"
-	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
-	}, func(f *settingsfile.File) error {
+	sv.setAdminWiki(w, r, "listed-spaces", "", func(f *settingsfile.File) {
 		if on {
 			f.Unset("", "listed-spaces")
 		} else {
 			f.Set("", "listed-spaces", "no")
 		}
-		return nil
-	}) {
-		return
-	}
-	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)
+	}, func(now *wiki.Settings) bool { return now.ListedSpaces == on })
 }
 
 // editorDefaultRoute: POST /admin/wiki/editor: the editor a page opens in
@@ -598,19 +602,13 @@ func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showAdminWiki(w, r, http.StatusBadRequest, "", "That isn't an editor: choose visual or markdown.", "")
 		return
 	}
-	if !sv.adminChange(w, r, func(w http.ResponseWriter, r *http.Request, err error) {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
-	}, func(f *settingsfile.File) error {
+	sv.setAdminWiki(w, r, "editor", "", func(f *settingsfile.File) {
 		if editor == people.EditorVisual {
 			f.Set("", "editor", editor)
 		} else {
 			f.Unset("", "editor")
 		}
-		return nil
-	}) {
-		return
-	}
-	http.Redirect(w, r, "/admin/wiki?done=editor", http.StatusSeeOther)
+	}, func(now *wiki.Settings) bool { return cmp.Or(now.Editor, people.EditorMarkdown) == editor })
 }
 
 // privateStoresNamed: the folder all of the user name's private spaces'

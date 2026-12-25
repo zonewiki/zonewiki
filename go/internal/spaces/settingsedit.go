@@ -288,12 +288,13 @@ func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) e
 // no such user). A file that couldn't be read then is ChangeSettings' own
 // error: whether the change is in it isn't known.
 func (sps *Spaces) TookEffect(name, what string, holds func(u *people.User) bool) error {
-	return sps.settingsTook(name, what, func(now *people.Settings) bool { return holds(now.Users[name]) })
+	return sps.SettingsTook(name, what, func(now *people.Settings) bool { return holds(now.Users[name]) })
 }
 
-// settingsTook: TookEffect of a change that isn't of one user (groups),
-// holds asked of all the settings in effect; name made it.
-func (sps *Spaces) settingsTook(name, what string, holds func(now *people.Settings) bool) error {
+// SettingsTook: TookEffect of a change that isn't of one user (groups, the
+// wiki's own settings), holds asked of all the settings in effect; name
+// made it.
+func (sps *Spaces) SettingsTook(name, what string, holds func(now *people.Settings) bool) error {
 	if holds(sps.Settings()) {
 		return nil
 	}

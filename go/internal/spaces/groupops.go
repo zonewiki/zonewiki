@@ -45,7 +45,7 @@ func (sps *Spaces) ChangeGroupsAsAdmin(user access.Asker, edit func(f *settingsf
 }
 
 // changeGroups: changeSettings by an edit of the groups, and then the look
-// whether what it set is in effect (settingsTook, groupsHold): every change
+// whether what it set is in effect (SettingsTook, groupsHold): every change
 // of a group made in the browser comes through here. The spaces' lists have
 // followed the change by then (entriesAfter), and stay so where it was saved
 // over: the error says what they may name.
@@ -62,7 +62,7 @@ func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit fun
 	if err != nil {
 		return err
 	}
-	if err = sps.settingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) }); err == nil {
+	if err = sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) }); err == nil {
 		return nil
 	}
 	for old, name := range renamed {

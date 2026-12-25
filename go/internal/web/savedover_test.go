@@ -313,3 +313,54 @@ func TestNoLinkIsMailedForAnAddressSavedOver(t *testing.T) {
 		}
 	}
 }
+
+// A setting of the Wiki tab saved over isn't said done either, then it is
+// made; with a broken file it isn't known, and another setting changed right
+// after leaves it done.
+func TestASettingOfTheWikiSavedOverIsNotSaidDone(t *testing.T) {
+	for name, c := range map[string]struct {
+		form url.Values
+		done func(s *wiki.Settings) bool
+	}{
+		"timezone":      {url.Values{"timezone": {"Europe/Vienna"}}, func(s *wiki.Settings) bool { return s.Timezone == "Europe/Vienna" }},
+		"listed-spaces": {url.Values{"listed": {"no"}}, func(s *wiki.Settings) bool { return !s.ListedSpaces }},
+		"editor":        {url.Values{"editor": {"visual"}}, func(s *wiki.Settings) bool { return s.Editor == people.EditorVisual }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			change := savedOverChange{by: "bob", path: "/admin/wiki/" + name, form: c.form}
+			wk, post := savedOverWiki(t, change)
+			saved := wikitest.SaveOverNext(t, wk)
+			w := post()
+			saved()
+			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "not changed: the settings were changed at the same time.") || c.done(wk.Store.Settings()) {
+				t.Errorf("saved over: %d to %q, %s", w.Code, w.Header().Get("Location"), w.Body)
+			}
+			if w := post(); w.Code != http.StatusSeeOther || !c.done(wk.Store.Settings()) {
+				t.Errorf("again: %d, %s", w.Code, w.Body)
+			}
+			for host, want := range map[string]int{"[user\n": http.StatusConflict, "signup-role = viewer\n": http.StatusSeeOther} {
+				wk, post := savedOverWiki(t, change)
+				saved := wikitest.WriteOverNext(t, wk, func(_, now string) string { return host + now })
+				w := post()
+				saved()
+				if w.Code != want || want == http.StatusConflict && !strings.Contains(w.Body.String(), "it may hold the change") {
+					t.Errorf("%q written before it: %d, want %d, %s", host, w.Code, want, w.Body)
+				}
+			}
+		})
+	}
+}
+
+// What the Wiki tab sets back to its default is looked for as well.
+func TestASettingOfTheWikiTakenBackIsSaidDone(t *testing.T) {
+	for name, form := range map[string]url.Values{"timezone": {"timezone": {""}}, "listed-spaces": {"listed": {"yes"}}, "editor": {"editor": {people.EditorMarkdown}}} {
+		_, post := savedOverWiki(t, savedOverChange{by: "bob", path: "/admin/wiki/" + name, form: form, before: func(f *settingsfile.File) {
+			f.Set("", "timezone", "Europe/Vienna")
+			f.Set("", "listed-spaces", "no")
+			f.Set("", "editor", people.EditorVisual)
+		}})
+		if w := post(); w.Code != http.StatusSeeOther {
+			t.Errorf("%s: %d, %s", name, w.Code, w.Body)
+		}
+	}
+}

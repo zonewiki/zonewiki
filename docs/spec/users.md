@@ -964,6 +964,7 @@ So these look at the settings in effect once more after their write, and say don
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
 | A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not |
+| The Wiki tab: the timezone, the listed spaces, the editor (`setAdminWiki`) | the setting is as sent |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
 
@@ -974,7 +975,7 @@ The spaces' member lists have followed a change of a group by then as well.
 A group that the change ended (removed, or left with nobody) may be off them, which the answer says.
 After a renaming they may name the new name, which is no group then: the answer says to put the old name back on them first, as renaming again would only take the new name off.
 A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
-The other changes of the settings (the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
+The host's commands don't look again: they write the file and put nothing in effect themselves.
 
 ## The wiki's timezone
 
