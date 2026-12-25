@@ -68,20 +68,8 @@ func TestMyTasksTabsAreGivenAtAStartAndAReload(t *testing.T) {
 		t.Errorf("the viewer was given %q", tabs)
 	}
 	// Alice deletes Today: her key holds Open alone.
-	if err := func() error {
-		wk.Tasks.TaskFiles.Lock()
-		defer wk.Tasks.TaskFiles.Unlock()
-		reg, err := wk.Tasks.TaskFiles.ReadListsStrict(taskmodel.UserOwner("alice"))
-		if err != nil {
-			return err
-		}
-		reg.SetRaw(tasksyntax.MineTabs.Key(), tasksyntax.EncodeTabs([]tasksyntax.TaskTab{{Name: "Open", Open: true}}, 4))
-		paths, err := wk.Tasks.TaskFiles.WriteListsOf(taskmodel.UserOwner("alice"), reg)
-		if err != nil {
-			return err
-		}
-		return wk.Tasks.CommitLists(access.AsUser("alice"), "Delete Today", paths)
-	}(); err != nil {
+	alice := access.AsUser("alice")
+	if err := wk.Tasks.SetTabs(alice, tasksyntax.MineTabs, wk.Tasks.TabsOf(alice, tasksyntax.MineTabs), []tasksyntax.TaskTab{{Name: "Open", Open: true}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.Spaces.ChangeSettings("alice", func(f *settingsfile.File) error {

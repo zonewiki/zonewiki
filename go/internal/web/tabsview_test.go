@@ -114,7 +114,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine first=@me", "due soon=due:today")
 	sv := web(wk)
 	all := func(who asker.Asker) string {
-		return sv.buildTasksEmbed(&shared.Req{User: who}, sv.allTasksParams(who), 0, false, "", "", "")
+		return sv.buildTasksEmbed(&shared.Req{User: who}, sv.wk.Tasks.AllParams(who), 0, false, "", "", "")
 	}
 	h := all(alice)
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Everything|open,due soon|due:today|own,Team secret|#hush,Mine first|@me|own" {
@@ -187,7 +187,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		{asker.Asker{Name: "bob", ReadOnly: true}, "", ""},
 		{asker.User(store.Visitor), "", ""},
 	} {
-		mine, all := render(c.who, wk.Tasks.MineParams(c.who)), render(c.who, sv.allTasksParams(c.who))
+		mine, all := render(c.who, wk.Tasks.MineParams(c.who)), render(c.who, sv.wk.Tasks.AllParams(c.who))
 		gotMine, _ := tabsViewAttr(mine, "data-tabs-whose")
 		gotAll, _ := tabsViewAttr(all, "data-tabs-whose")
 		if gotMine != c.mine || gotAll != c.all {
@@ -257,12 +257,12 @@ func TestTabsViewInboxAndAllTasksEmbed(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	sv := web(wk)
 	rq := &shared.Req{User: alice}
-	inbox := sv.inboxParams(alice)
+	inbox := sv.wk.Tasks.InboxParams(alice)
 	if got := tabsViewButtons(sv.buildTasksEmbed(rq, inbox, 0, false, "", "", "")); strings.Join(got, ",") != "Open|open" {
 		t.Errorf("the Inbox unsaved: %q", got)
 	}
 	tabsViewSave(t, wk, alice, tasksyntax.InboxTabs, "Captured", "Soon=by:+7")
-	h := sv.buildTasksEmbed(rq, sv.inboxParams(alice), 0, false, "", "", "")
+	h := sv.buildTasksEmbed(rq, sv.wk.Tasks.InboxParams(alice), 0, false, "", "", "")
 	_, embeds := sv.processTasksEmbeds(rq, "[[tasks: list=inbox]]", "index", true)
 	for where, h := range map[string]string{"/tasks?list=inbox": h, "a list=inbox embed": embeds[0].html} {
 		if got := tabsViewButtons(h); strings.Join(got, ",") != "Captured|open,Soon|by:+7" {
@@ -272,10 +272,10 @@ func TestTabsViewInboxAndAllTasksEmbed(t *testing.T) {
 			t.Errorf("%s: whose %q", where, whose)
 		}
 	}
-	if v := sv.tabsOf(rq, sv.inboxParams(alice), wiki.ListInfo{}, false); v.Inbox != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.InboxTabs), 4)) || v.Mine != "" {
+	if v := sv.tabsOf(rq, sv.wk.Tasks.InboxParams(alice), wiki.ListInfo{}, false); v.Inbox != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.InboxTabs), 4)) || v.Mine != "" {
 		t.Errorf("the Inbox's set to save: %+v", v)
 	}
-	if got := tabsViewButtons(sv.buildTasksEmbed(&shared.Req{User: bob}, sv.inboxParams(bob), 0, false, "", "", "")); strings.Join(got, ",") != "Open|open" {
+	if got := tabsViewButtons(sv.buildTasksEmbed(&shared.Req{User: bob}, sv.wk.Tasks.InboxParams(bob), 0, false, "", "", "")); strings.Join(got, ",") != "Open|open" {
 		t.Errorf("bob sees alice's Inbox tabs: %q", got)
 	}
 	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Team=#team")
@@ -480,7 +480,7 @@ func TestTabsViewInboxMarkers(t *testing.T) {
 	alice := access.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.InboxTabs, "Captured", "Soon=by:+7")
 	sv := web(wk)
-	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.inboxParams(alice), 0, false, "", "", "")
+	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.wk.Tasks.InboxParams(alice), 0, false, "", "", "")
 	if v, ok := tabsViewAttr(h, "data-settings-inbox"); !ok || v != "1" {
 		t.Errorf("no data-settings-inbox: %q %v", v, ok)
 	}
@@ -531,10 +531,10 @@ func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
 	alice := access.AsUser("alice")
 	sv := web(wk)
 	rq := &shared.Req{User: alice}
-	if v, ok := tabsViewAttr(sv.buildTasksEmbed(rq, sv.allTasksParams(alice), 0, false, "", "", ""), "data-settings-all"); !ok || v != "1" {
+	if v, ok := tabsViewAttr(sv.buildTasksEmbed(rq, sv.wk.Tasks.AllParams(alice), 0, false, "", "", ""), "data-settings-all"); !ok || v != "1" {
 		t.Errorf("All tasks: data-settings-all %q %v", v, ok)
 	}
-	for name, params := range map[string]wiki.TasksParams{"My tasks": wk.Tasks.MineParams(alice), "the Inbox": sv.inboxParams(alice)} {
+	for name, params := range map[string]wiki.TasksParams{"My tasks": wk.Tasks.MineParams(alice), "the Inbox": sv.wk.Tasks.InboxParams(alice)} {
 		if _, ok := tabsViewAttr(sv.buildTasksEmbed(rq, params, 0, false, "", "", ""), "data-settings-all"); ok {
 			t.Errorf("%s has data-settings-all", name)
 		}
@@ -586,7 +586,7 @@ func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
 		t.Fatalf("all_tabs stored: %s", raw)
 	}
 	sv := web(wk)
-	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.allTasksParams(alice), 0, false, "", "", "")
+	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.wk.Tasks.AllParams(alice), 0, false, "", "", "")
 	drawn, _ := tabsViewAttr(h, "data-tabs-shared")
 	was := tasksyntax.DefaultTabs()
 	if drawn != string(tasksyntax.EncodeTabs(was, 4)) {

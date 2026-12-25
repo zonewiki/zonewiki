@@ -266,7 +266,7 @@ func (tk *Tasks) mineRegistry(user access.Asker) *taskfiles.Registry {
 // list=mine. A value that can't be read is left out, the others stay
 // (ValidSettings).
 func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
-	return tk.ownViewParams(user, tk.mineRegistry(user).Mine).With("list", tasksyntax.MineRef)
+	return tk.viewParams(tk.InboxOwner(user), tk.mineRegistry(user).Mine, tasksyntax.MineSettingKeys).With("list", tasksyntax.MineRef)
 }
 
 // InboxParams: the params of user's Inbox (/tasks?list=inbox): its own
@@ -278,20 +278,27 @@ func (tk *Tasks) InboxParams(user access.Asker) tasksyntax.TasksParams {
 	if tk.inboxRefused(user) == nil {
 		settings = tk.mineRegistry(user).Inbox
 	}
-	return tk.ownViewParams(user, settings).With("list", tasksyntax.InboxRef)
+	return tk.viewParams(tk.InboxOwner(user), settings, tasksyntax.MineSettingKeys).With("list", tasksyntax.InboxRef)
 }
 
-// ownViewParams: the params of a view whose settings are user's own (My
-// tasks', the Inbox's), from those settings as their registry has them:
-// MineSettingKeys alone, a value that can't be read left out; Src a view
-// that is no page's embed, with the params as the dialog sees them.
-func (tk *Tasks) ownViewParams(user access.Asker, settings map[string]string) tasksyntax.TasksParams {
-	settings = maps.Clone(settings)
-	// What mail a user wants was kept here once; it is in their watch file
-	// now (news's notify.go), and what is left here says nothing.
-	delete(settings, "mail")
-	set := tasksyntax.ValidSettings(settings, tasksyntax.MineSettingKeys, tk.TaskFiles.ListsPath(tk.InboxOwner(user)))
-	raw := tasksyntax.SetEmbedArgs("", set)
+// AllParams: the params of All tasks (/tasks) for user: everyone's
+// settings of it ("all" in the shared registry: AllSettingKeys), of every
+// list. The registry is the main space's, so only who sees its tasks gets
+// them (SeesShared); anyone else the defaults, as for a wiki that set none.
+func (tk *Tasks) AllParams(user access.Asker) tasksyntax.TasksParams {
+	var settings map[string]string
+	if tk.SeesShared(user) {
+		settings = tk.TaskFiles.ReadLists(taskmodel.SharedOwner()).All
+	}
+	return tk.viewParams(taskmodel.SharedOwner(), settings, tasksyntax.AllSettingKeys)
+}
+
+// viewParams: the params of a view no page's embed holds (My tasks, the
+// Inbox, All tasks), from its settings as owner's registry has them: keys
+// alone, a value that can't be read left out (ValidSettings); Src of no
+// page, with the params as the dialog sees them.
+func (tk *Tasks) viewParams(owner access.Owner, settings map[string]string, keys []string) tasksyntax.TasksParams {
+	raw := tasksyntax.SetEmbedArgs("", tasksyntax.ValidSettings(settings, keys, tk.TaskFiles.ListsPath(owner)))
 	p := tasksyntax.ParseTasksParams(raw)
 	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
 	return p
@@ -356,13 +363,27 @@ func (tk *Tasks) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own
 // SetMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]string) error {
-	return tk.setOwnViewParams(user, was, set, false)
+	return tk.setOwnViewParams(user, was, set, commitwords.MySettingsChanged, viewSettings{shown: tk.MineParams,
+		kept: func(reg *taskfiles.Registry) *map[string]string { return &reg.Mine }})
 }
 
 // SetInboxParams writes user's settings of their Inbox ("inbox" in their
 // registry) as SetMineParams does My tasks'.
 func (tk *Tasks) SetInboxParams(user access.Asker, was string, set map[string]string) error {
-	return tk.setOwnViewParams(user, was, set, true)
+	return tk.setOwnViewParams(user, was, set, commitwords.InboxSettingsChanged, viewSettings{shown: tk.InboxParams,
+		kept: func(reg *taskfiles.Registry) *map[string]string { return &reg.Inbox }})
+}
+
+// SetAllParams writes everyone's settings of All tasks ("all" in the
+// shared registry) as SetMineParams does My tasks', for who may change them
+// (AllTasksRefused).
+func (tk *Tasks) SetAllParams(user access.Asker, was string, set map[string]string) error {
+	if err := tk.AllTasksRefused(user); err != nil {
+		return err
+	}
+	return tk.setViewParams(user, was, set, commitwords.AllSettingsChanged, viewSettings{owner: taskmodel.SharedOwner(),
+		keys: tasksyntax.AllSettingKeys, shown: tk.AllParams,
+		kept: func(reg *taskfiles.Registry) *map[string]string { return &reg.All }})
 }
 
 // OwnRegistryRefused: why user may not write their own registry (their
@@ -380,31 +401,40 @@ func (tk *Tasks) OwnRegistryRefused(user access.Asker) error {
 	return tk.inboxRefused(user)
 }
 
-// setOwnViewParams: SetMineParams, or SetInboxParams with inbox: who may
-// (OwnRegistryRefused), the settings checked (MineSettingKeys), was
-// compared under the lock, in a commit by user.
-func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]string, inbox bool) error {
+// setOwnViewParams: setViewParams of a view whose settings are user's own
+// (My tasks', the Inbox's), for who may write their registry
+// (OwnRegistryRefused, asked before InboxOwner would name another's).
+func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]string, words commitwords.Word, v viewSettings) error {
 	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
-	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.MineSettingKeys)
+	v.owner, v.keys = tk.InboxOwner(user), tasksyntax.MineSettingKeys
+	return tk.setViewParams(user, was, set, words, v)
+}
+
+// viewSettings: where the settings of a view no page's embed holds are
+// kept, for a write of them (setViewParams).
+type viewSettings struct {
+	owner access.Owner // whose registry
+	keys  []string     // the settings the view has
+	shown func(access.Asker) tasksyntax.TasksParams
+	kept  func(*taskfiles.Registry) *map[string]string // their field of the registry
+}
+
+// setViewParams: v's settings with those of set changed, set checked, was
+// (the params as the dialog saw them) compared under the lock, in a commit
+// by user with words. Its callers ask first who may.
+func (tk *Tasks) setViewParams(user access.Asker, was string, set map[string]string, words commitwords.Word, v viewSettings) error {
+	set, err := tasksyntax.CheckEmbedSettings(set, v.keys)
 	if err != nil {
 		return err
 	}
-	words, shown := commitwords.MySettingsChanged.Say(), tk.MineParams
-	if inbox {
-		words, shown = commitwords.InboxSettingsChanged.Say(), tk.InboxParams
-	}
-	return tk.changeRegistry(user, tk.InboxOwner(user), words, func(reg *taskfiles.Registry) error {
-		if shown(user).Src.Raw != was {
+	return tk.changeRegistry(user, v.owner, words.Say(), func(reg *taskfiles.Registry) error {
+		if v.shown(user).Src.Raw != was {
 			return tasksyntax.ErrEmbedChanged
 		}
-		m := tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
-		if inbox {
-			reg.Inbox = tasksyntax.KeepOtherSettings(m, reg.Inbox, tasksyntax.MineSettingKeys)
-		} else {
-			reg.Mine = tasksyntax.KeepOtherSettings(m, reg.Mine, tasksyntax.MineSettingKeys)
-		}
+		kept := v.kept(reg)
+		*kept = tasksyntax.KeepOtherSettings(tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M, *kept, v.keys)
 		return nil
 	})
 }
@@ -440,7 +470,7 @@ func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, wor
 	if err != nil {
 		return err
 	}
-	return tk.CommitLists(user, words, path)
+	return tk.commitLists(user, words, path)
 }
 
 // AllTasksRefused: why user may not change All tasks (its settings,
@@ -696,11 +726,11 @@ func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []s
 	return tk.RepointedApart(user, []place.Place{tk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
 }
 
-// CommitLists lands what a list operation wrote, by user, under the task
+// commitLists lands what a list operation wrote, by user, under the task
 // files' lock the caller holds: its registries, pending until then
 // (WriteListsOf), in one version (CommitFilesLocked); its error as
 // listsLanded tells it.
-func (tk *Tasks) CommitLists(user access.Asker, message string, paths []string) error {
+func (tk *Tasks) commitLists(user access.Asker, message string, paths []string) error {
 	paths = tasksyntax.NonEmpty(paths)
 	if len(paths) == 0 {
 		return nil
@@ -949,7 +979,7 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	}
 	mine, theirs := tk.listFilesApart(user, owner, paths)
 	ref := tasksyntax.ListRef(owner, list)
-	err = tk.CommitLists(user, commitwords.ListCreated.Say(list)+suffix, mine)
+	err = tk.commitLists(user, commitwords.ListCreated.Say(list)+suffix, mine)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}

@@ -55,7 +55,7 @@ func TestListsLandedRefusedBeforeWritingSaysNotSaved(t *testing.T) {
 		storeByHandAt(t, cn, cn.TaskFiles.ListsPath(garden), "{\"lists\": [{\"name\": \"byhand\"}]}\n")
 	}
 	if err == nil {
-		err = cn.CommitLists(access.AsUser("alice"), "Create list #probe", paths)
+		err = cn.commitLists(access.AsUser("alice"), "Create list #probe", paths)
 	}
 	cn.TaskFiles.Unlock()
 	if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {

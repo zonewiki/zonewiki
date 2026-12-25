@@ -94,7 +94,7 @@ type tasksCase struct {
 
 // allTasksCase: /tasks, every task.
 func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
-	return tasksCase{params: sv.allTasksParams(user), title: "Tasks", heading: "All tasks",
+	return tasksCase{params: sv.wk.Tasks.AllParams(user), title: "Tasks", heading: "All tasks",
 		crumbs: []access.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
 }
 
@@ -139,7 +139,7 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 		}
 		c.title, c.heading = "List: "+name, "List: "+name
 	} else if tasksyntax.IsInbox(ref, sv.wk.Tasks.TaskListsFor(rq)) && sv.wk.Tasks.HasInboxFor(rq) {
-		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
+		c.params, name, c.place, c.title, c.heading = sv.wk.Tasks.InboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
 		c.inbox = true
 	} else {
 		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name

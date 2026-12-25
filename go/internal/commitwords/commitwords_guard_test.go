@@ -44,7 +44,7 @@ import (
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
 	"GitCommit": {1},
-	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
+	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "commitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothSaidLocked": {3}, "archiveStore": {1, 2}, "listMoveSays": {4}, "listOwnStoreSays": {1},
 	"MovePage": {6}, "moveFolder": {4}, "movedAcrossSaid": {2, 3}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "MoveListTo": {4},
 	"LandApart": {2}, "landListPlace": {5}, "listMoveSequence": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
@@ -697,7 +697,7 @@ var listedFolders = map[string]string{
 	"PageCreatedMessage": ".", "Message": "../pages", "MessageIn": "../pages", "undoMessage": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages", "linkToSaid": "../pages", "movedPartSaid": "../pages",
 	"WithTrailers": "../history", "commitMsg": "../mcp", "otherStoresNamed": "../store",
 	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
-	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
+	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "commitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"MovePage": "../pages", "moveFolder": "../pages", "movedAcrossSaid": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "LandPlace": "../shared", "MoveListTo": "../tasks",
 	"LandApart": "../shared", "landListPlace": "../tasks", "listMoveSequence": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../pages",

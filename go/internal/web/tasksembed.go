@@ -17,7 +17,6 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
@@ -83,7 +82,7 @@ type embedSettingsAt struct {
 	Index        int
 	Raw          string
 	Embed        bool // an embed on a page, whose params can be written there
-	All          bool // All tasks on /tasks: its settings are everyone's (allTasksParams)
+	All          bool // All tasks on /tasks: its settings are everyone's (AllParams)
 	Mine         bool // My tasks on /tasks: its settings are the user's (MineParams)
 	Inbox        bool // the Inbox on /tasks: its settings are the user's (InboxParams)
 	List         string
@@ -296,7 +295,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 // Inbox's, kept with the user's own lists (SetMineParams, SetInboxParams),
 // where user's save of them would pass (OwnRegistryRefused); All
 // tasks', in the shared registry, the main space's, where user owns it
-// (setsAllTasks, setAllTasksParams), and a list's page alike, unmarked
+// (setsAllTasks, SetAllParams), and a list's page alike, unmarked
 // (its list's settings are withListSettings'). nil: user may set none.
 func (sv *Server) sourceSettingsAt(user asker.Asker, params wiki.TasksParams, shown bool) *embedSettingsAt {
 	lists := sv.wk.Tasks.TaskLists(user)
@@ -530,9 +529,9 @@ func (sv *Server) embedViews(user asker.Asker, params wiki.TasksParams, list wik
 	case shown:
 		source = list.Params.Get("view")
 	case tasksyntax.IsInbox(scope, lists):
-		source = sv.inboxParams(user).Get("view")
+		source = sv.wk.Tasks.InboxParams(user).Get("view")
 	case scope == "":
-		source = sv.allTasksParams(user).Get("view")
+		source = sv.wk.Tasks.AllParams(user).Get("view")
 	}
 	return params.Get("view"), source
 }
@@ -629,50 +628,6 @@ func tabViews(tabs, own []tasksyntax.TaskTab) []viewTab {
 }
 
 // ---- the settings dialog ----
-
-// allTasksParams: the params of All tasks (/tasks) for user, which no
-// page's [[tasks: …]] holds: they are in the shared registry ("all": the
-// params an embed would have, AllSettingKeys), the main space's, so only
-// who sees its tasks gets them; anyone else the defaults, as for a wiki
-// that set none. A value that can't be read is left out, the others stay
-// (ValidSettings).
-func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
-	var set map[string]string
-	if sv.wk.Tasks.SeesShared(user) {
-		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner()).All, tasksyntax.AllSettingKeys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()))
-	}
-	raw := tasksyntax.SetEmbedArgs("", set)
-	p := tasksyntax.ParseTasksParams(raw)
-	p.Src = &wiki.EmbedSrc{Index: -1, Raw: raw}
-	return p
-}
-
-// setAllTasksParams writes the settings of All tasks with those of set
-// changed, in a commit by user; was: the params as the dialog saw them.
-func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string]string) error {
-	if err := sv.wk.Tasks.AllTasksRefused(user); err != nil {
-		return err
-	}
-	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.AllSettingKeys)
-	if err != nil {
-		return err
-	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	reg, err := sv.wk.Access.TaskFiles.ReadListsStrict(taskmodel.SharedOwner())
-	if err != nil {
-		return err // before was is compared: an unread file shows no settings
-	}
-	if sv.allTasksParams(user).Src.Raw != was {
-		return tasksyntax.ErrEmbedChanged
-	}
-	reg.All = tasksyntax.KeepOtherSettings(tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M, reg.All, tasksyntax.AllSettingKeys)
-	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner(), reg)
-	if err != nil {
-		return err
-	}
-	return sv.wk.Tasks.CommitLists(user, commitwords.AllSettingsChanged.Say(), path)
-}
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the
 // page slug (SetEmbedParams), in a commit by user.
@@ -795,7 +750,7 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	} else if body.Inbox {
 		err = sv.wk.Tasks.SetInboxParams(user, body.Was, body.Set)
 	} else if body.All {
-		err = sv.setAllTasksParams(user, body.Was, body.Set)
+		err = sv.wk.Tasks.SetAllParams(user, body.Was, body.Set)
 	} else {
 		err = sv.setEmbedParamsOp(ph, user, body.Page, body.Index, body.Was, body.Set)
 	}
@@ -894,9 +849,9 @@ func (sv *Server) sourceShown(who asker.Asker, name string, lists map[string]wik
 	case tasksyntax.IsMine(name, lists) && sv.wk.Tasks.HasMine(who):
 		return sv.wk.Tasks.MineParams(who), true
 	case tasksyntax.IsInbox(name, lists):
-		return sv.inboxParams(who), true
+		return sv.wk.Tasks.InboxParams(who), true
 	case name == "" || tasksyntax.IsMine(name, lists) || tasksyntax.IsAll(name, lists):
-		return sv.allTasksParams(who), true
+		return sv.wk.Tasks.AllParams(who), true
 	}
 	return wiki.TasksParams{}, false
 }
@@ -1124,7 +1079,7 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	if sv.wk.Tasks.HasInboxFor(rq) {
 		p := sv.inboxPlace(user)
 		p.Counts = sv.wk.Tasks.KeptCountsFor(rq, tasksyntax.InboxRef, func() wiki.TaskCounts {
-			return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, sv.inboxParams(user))
+			return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, sv.wk.Tasks.InboxParams(user))
 		})
 		out = append(out, p)
 	}
@@ -1265,12 +1220,6 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	}
 	more.Filter = len(more.Lists)+len(more.Others) >= moreFilterFrom
 	return more
-}
-
-// inboxParams: the params of the Inbox's view (/tasks?list=inbox): the
-// user's own settings of it (InboxParams), of the tasks in no list.
-func (sv *Server) inboxParams(user asker.Asker) wiki.TasksParams {
-	return sv.wk.Tasks.InboxParams(user)
 }
 
 // placeCounts: each place's counts by its key (GET /api/tasks/due-count?places=1):

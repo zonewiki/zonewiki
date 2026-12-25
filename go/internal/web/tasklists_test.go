@@ -181,7 +181,7 @@ func TestInboxScope(t *testing.T) {
 	if !tasksyntax.InScope(filed, "shop", lists, taskmodel.SharedOwner()) || tasksyntax.InScope(loose, "shop", lists, taskmodel.SharedOwner()) {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(asker.Asker{}, []*access.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today()), Owner: taskmodel.SharedOwner()}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*access.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today()), Owner: taskmodel.SharedOwner()}}, lists, wk.Tasks.InboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {

@@ -88,7 +88,7 @@ func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
 	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|" {
 		t.Errorf("My tasks whose Opens on is gone: %q", got)
 	}
-	for name, p := range map[string]wiki.TasksParams{"the Inbox": sv.inboxParams(alice), "All tasks": sv.allTasksParams(alice)} {
+	for name, p := range map[string]wiki.TasksParams{"the Inbox": sv.wk.Tasks.InboxParams(alice), "All tasks": sv.wk.Tasks.AllParams(alice)} {
 		if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, p, 0, false, "", "", "")); got != "|" {
 			t.Errorf("%s opens on %q", name, got)
 		}
