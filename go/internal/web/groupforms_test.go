@@ -23,16 +23,16 @@ const (
 )
 
 // groupFormsWiki: ann's groups dev and ops, from before ids, bob's design,
-// build, which has an id and which carl is in, and product, made of dev;
-// alice is an admin. do asks as the user named, w's page where form is nil.
+// build, which has an id and which ann and carl are in, and product, made of
+// build and dev; alice is an admin. do asks as the user named, w's page where form is nil.
 func groupFormsWiki(t *testing.T) (*wiki.Wiki, func(who, target string, form url.Values) *httptest.ResponseRecorder) {
 	t.Helper()
 	hash := people.HashPassword("pw")
 	user := func(name, more string) string { return "[user " + name + "]\npassword = " + hash + "\n" + more }
-	wk, _ := wikitest.ConfigWikiSpaces(t, user("alice", "role = admin\n")+user("ann", "groups = dev\n")+user("bob", "")+
+	wk, _ := wikitest.ConfigWikiSpaces(t, user("alice", "role = admin\n")+user("ann", "groups = build, dev\n")+user("bob", "")+
 		user("carl", "groups = build\n")+user("rob", "")+
 		"[group dev]\nowners = ann\n[group ops]\nowners = ann\n[group design]\nowners = bob\n[group build]\nowners = ann\nid = "+
-		groupFormsBuildID+"\n[group product]\nincludes = dev\n", map[string]string{"team": "title = Team\nmembers = alice:owns, @dev:writes\n"})
+		groupFormsBuildID+"\n[group product]\nincludes = build, dev\n", map[string]string{"team": "title = Team\nmembers = alice:owns, @dev:writes\n"})
 	h := web(wk).NewHandler()
 	return wk, func(who, target string, form url.Values) *httptest.ResponseRecorder {
 		t.Helper()
@@ -113,39 +113,47 @@ func TestAFormOfAGroupActsOnWhatItWasOpenedFor(t *testing.T) {
 	rename := func(from, to string) step {
 		return step{"ann", "/groups/" + from + "/rename", url.Values{"name": {to}}}
 	}
+	swap := []step{rename("dev", "tmp"), rename("build", "dev"), rename("tmp", "build")}
 	made := func(who string) step { return step{who, "/groups", url.Values{"name": {"dev"}, "people": {""}}} }
 	for since, c := range map[string]struct {
+		before []step // made before the form is opened
 		steps  []step
 		passes []string // the forms it doesn't concern
 	}{
-		"nothing":                          {nil, []string{"people", "rename", "remove", "includes", "included", "user"}},
-		"renamed, and rob's dev":           {[]step{rename("dev", "crewed"), made("rob")}, nil},
-		"renamed, and ann's, alike":        {[]step{rename("dev", "crewed"), made("ann")}, nil},
-		"two groups from before ids moved": {[]step{rename("dev", "crewed"), rename("ops", "dev")}, nil},
-		"its people changed": {[]step{{"ann", "/groups/dev/people", url.Values{"people": {"ann, carl"}, "owners": {"ann"}}}},
+		"nothing":                          {nil, nil, []string{"people", "rename", "remove", "includes", "included", "user"}},
+		"renamed, and rob's dev":           {nil, []step{rename("dev", "crewed"), made("rob")}, nil},
+		"renamed, and ann's, alike":        {nil, []step{rename("dev", "crewed"), made("ann")}, nil},
+		"two groups from before ids moved": {nil, []step{rename("dev", "crewed"), rename("ops", "dev")}, nil},
+		"dev and build swapped":            {swap, swap, nil},
+		"dev, without an id, and build":    {nil, swap, nil},
+		"its people changed": {nil, []step{{"ann", "/groups/dev/people", url.Values{"people": {"ann, carl"}, "owners": {"ann"}}}},
 			[]string{"rename", "remove", "includes", "included", "user"}},
-		"its owners changed": {[]step{{"ann", "/groups/dev/people", url.Values{"people": {"ann"}, "owners": {"ann, carl"}}}},
+		"its owners changed": {nil, []step{{"ann", "/groups/dev/people", url.Values{"people": {"ann"}, "owners": {"ann, carl"}}}},
 			[]string{"rename", "remove", "includes", "included", "user"}},
-		"what it includes changed": {[]step{{"alice", "/groups/includes", url.Values{"group": {"dev"}, "includes": {"ops"}}}},
+		"what it includes changed": {nil, []step{{"alice", "/groups/includes", url.Values{"group": {"dev"}, "includes": {"ops"}}}},
 			[]string{"people", "rename", "remove", "included", "user"}},
 	} {
 		for name, f := range groupFormsAll {
 			t.Run(since+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				wk, do := groupFormsWiki(t)
-				form := groupFormsOf(t, do("alice", f.page, nil).Body.String(), f.action, f.group)
-				for _, s := range c.steps {
-					sent := s.form
-					if s.target != "/groups" { // by the form as it is then
-						sent = groupFormsOf(t, do(s.who, "/groups", nil).Body.String(), s.target, s.form.Get("group"))
-						for k, v := range s.form {
-							sent[k] = v
+				take := func(steps []step) {
+					for _, s := range steps {
+						sent := s.form
+						if s.target != "/groups" { // by the form as it is then
+							sent = groupFormsOf(t, do(s.who, "/groups", nil).Body.String(), s.target, s.form.Get("group"))
+							for k, v := range s.form {
+								sent[k] = v
+							}
+						}
+						if w := do(s.who, s.target, sent); w.Code != http.StatusSeeOther {
+							t.Fatalf("%s: %d", s.target, w.Code)
 						}
 					}
-					if w := do(s.who, s.target, sent); w.Code != http.StatusSeeOther {
-						t.Fatalf("%s: %d", s.target, w.Code)
-					}
 				}
+				take(c.before)
+				form := groupFormsOf(t, do("alice", f.page, nil).Body.String(), f.action, f.group)
+				take(c.steps)
 				for k, v := range f.set {
 					form[k] = v
 				}
@@ -226,6 +234,10 @@ func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 			func(f *settingsfile.File) { f.RemoveGroup("ops") }, 400, "There is no group called ops"},
 		"the user in others": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
 			func(f *settingsfile.File) { f.Set("bob", "groups", "design") }, 409, groupFormsRefused},
+		"a user's form from before an update": {"/admin/users/carl/groups", url.Values{"groups": {""}, "was": {"build"}},
+			func(*settingsfile.File) {}, 409, groupFormsRefused},
+		"an included group's form from before an update": {"/groups/includes", url.Values{"group": {"product"}, "id": {""}, "was": {"build, dev"}, "includes": {"dev"}},
+			func(*settingsfile.File) {}, 409, groupFormsRefused},
 		"the user gone": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
 			func(f *settingsfile.File) { f.RemoveUser("bob") }, 404, ""},
 	} {
@@ -256,7 +268,7 @@ func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 
 // Who doesn't manage a group is answered alike whatever id they send, right,
 // wrong or none, and as for a group there isn't; and no page of theirs has
-// the id, though they are in the group.
+// the id, though they are in the group. The Users tab, an admin's, has it.
 func TestAGroupsIDIsSaidToWhoManagesItAlone(t *testing.T) {
 	t.Parallel()
 	wk, do := groupFormsWiki(t)
@@ -282,9 +294,9 @@ func TestAGroupsIDIsSaidToWhoManagesItAlone(t *testing.T) {
 		if got := strings.Contains(do(who, "/groups", nil).Body.String(), groupFormsBuildID); got != want {
 			t.Errorf("%s's Groups page has build's id: %v", who, got)
 		}
-	}
-	if strings.Contains(do("alice", "/admin/users", nil).Body.String(), groupFormsBuildID) {
-		t.Error("the Users tab has build's id")
+		if got := strings.Contains(do(who, "/admin/users", nil).Body.String(), groupFormsBuildID); got != (who == "alice") {
+			t.Errorf("%s's Users tab has build's id: %v", who, got)
+		}
 	}
 	if !slices.Contains(access.KnownGroups(wk.Store.Settings()), "build") {
 		t.Error("build is gone")

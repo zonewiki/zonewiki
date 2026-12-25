@@ -227,7 +227,7 @@ WRITES = [
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}, "list": "inbox"}}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "{note}"}}),
     ("POST /admin/users/{name}/role", "POST", "/admin/users/carol/role", {"data": {"role": "admin"}}),
-    ("POST /admin/users/{name}/groups", "POST", "/admin/users/carol/groups", {"data": {"groups": "dev", "was": "crew"}}),
+    ("POST /admin/users/{name}/groups", "POST", "/admin/users/carol/groups", {"data": {"groups": "dev", "was": "crew -"}}),
     ("POST /admin/wiki/timezone", "POST", "/admin/wiki/timezone", {"data": {"timezone": "Europe/Vienna"}}),
     ("POST /admin/wiki/listed-spaces", "POST", "/admin/wiki/listed-spaces", {"data": {}}),
     ("POST /admin/wiki/editor", "POST", "/admin/wiki/editor", {"data": {"editor": "visual"}}),

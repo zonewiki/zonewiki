@@ -738,18 +738,20 @@ It is asked in the change itself, of the settings file being changed under its l
 |------|------|---------------|
 | **People**, **Owners** | `id`, `was`, `was-owners` | the group is another by now or has gone, or its people or owners aren't those shown: an owner's older form doesn't put back who another owner took out |
 | **Name**, **Remove** | `id` | the group is another by now |
-| **Everyone in** (Manage…) | `id`, `was` | the group is another by now or has gone (no group is made by this form), or includes others |
+| **Everyone in** (Manage…) | `id`, `was` | the group is another by now or has gone (no group is made by this form), or includes others, if only by their ids |
 | A group of groups | `new=1` | a group goes by the name |
-| A user's **Groups** (the admin's Users tab) | `was` | the user is in others by now |
+| A user's **Groups** (the admin's Users tab) | `was` | the user is in others by now, if only by their ids |
 
 Then nothing is written, no list either, and the page comes back as it is now, saying "Nothing was changed: the group dev isn't as it was when you opened the form, or is another group by now." (409; a user's Groups field has their groups of now, not what was typed).
 A group without an id has the empty one in its forms, which is right only while it still has none.
+The `was` of **Everyone in** and of a user's **Groups** says each group with its id, `dev 9f2c41d07ab35e68, ops -` (`-`: it has none; `GroupsWithIDs`), as two groups that swapped their names leave the names the same; the field shows the names alone.
+One of names alone (a page open since before an update) is refused as any that isn't so (409).
 A form without one of these fields (a page open since before an update) is refused as any form that lacks a field (400).
 A name typed into a field means the group that has it when it is saved.
 
-The id is on the page of who manages the group alone, and who doesn't gets the 404 whatever id they send, so it tells nobody whether there is a group.
+The id is on the pages of who manages the group alone (**Groups**, and an admin's Users tab), and who doesn't gets the 404 whatever id they send, so it tells nobody whether there is a group.
 **Leave…** sends no id: it takes only the asker out, and is shown to members who don't manage the group.
-A move of names made by hand in the file, between groups without ids, isn't noticed.
+A move of names made by hand in the file, which leaves the ids where they were, isn't noticed.
 
 ### A group made of groups
 

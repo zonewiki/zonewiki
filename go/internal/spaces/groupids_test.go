@@ -92,7 +92,7 @@ func TestAWriteOfTheSettingsGivesGroupsIDs(t *testing.T) {
 
 // A group whose section says only its id is there while someone is in it or
 // a group is made of it, and ends with the last of them, its entries in the
-// spaces' lists with it; made again, it is another group.
+// spaces' lists with it; made again, it is another group, as one removed is.
 func TestAGroupEndsWithItsLastPersonNotItsLastOwner(t *testing.T) {
 	t.Parallel()
 	wk := groupIDsWiki(t, "id = "+groupIDsOne+"\n", "")
@@ -135,18 +135,12 @@ func TestAGroupEndsWithItsLastPersonNotItsLastOwner(t *testing.T) {
 	if id := wk.Settings().GroupIDs["dev"]; id == "" || id == groupIDsOne {
 		t.Errorf("dev made again has the id %q", id)
 	}
-}
-
-// A group removed and made again by its name is another one.
-func TestAGroupRemovedAndMadeAgainHasAnotherID(t *testing.T) {
-	t.Parallel()
-	wk := groupIDsWiki(t, "id = "+groupIDsOne+"\n", "")
-	ann := access.AsUser("ann")
-	mustDo(t, wk.RemoveGroupOp(ann, "dev", groupIDsOne))
-	_, err := wk.MakeGroupOp(ann, "dev", "")
+	again := wk.Settings().GroupIDs["dev"]
+	mustDo(t, wk.RemoveGroupOp(root, "dev", again))
+	_, err = wk.MakeGroupOp(root, "dev", "")
 	mustDo(t, err)
-	if id := wk.Settings().GroupIDs["dev"]; id == "" || id == groupIDsOne {
-		t.Errorf("dev made again has the id %q", id)
+	if id := wk.Settings().GroupIDs["dev"]; id == "" || id == again || id == groupIDsOne {
+		t.Errorf("dev removed and made on Groups has the id %q, before %q", id, again)
 	}
 }
 

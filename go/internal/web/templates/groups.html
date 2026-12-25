@@ -58,7 +58,7 @@
       </form>
       {{- if .Admin}}
       <form method="post" action="/groups/includes" class="group-form">
-        <input type="hidden" name="group" value="{{.G.Name}}"><input type="hidden" name="id" value="{{.G.Shown.ID}}"><input type="hidden" name="was" value="{{.G.Shown.Includes}}">
+        <input type="hidden" name="group" value="{{.G.Name}}"><input type="hidden" name="id" value="{{.G.Shown.ID}}"><input type="hidden" name="was" value="{{.G.Shown.IncludesIDs}}">
         <span class="group-label"><label for="includes-{{.G.Name}}">Everyone in</label>{{template "help_tip" (dict "ID" (print "help-includes-" .G.Name) "About" "Everyone in" "Text" "Groups. Whoever is in one of them is in this group too, also who joins one later.")}}</span>
         <input type="text" id="includes-{{.G.Name}}" name="includes" value="{{.G.Shown.Includes}}" list="all-groups" data-pick="groups" data-pick-not="{{.G.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dev, design">
         <button type="submit" class="btn">Save</button>

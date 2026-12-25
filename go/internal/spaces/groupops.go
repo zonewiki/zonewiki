@@ -8,6 +8,7 @@
 package spaces
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,18 +23,31 @@ import (
 // GroupShown: a group as the Groups page shows it to who manages it, and as
 // its forms send it back to say what they were opened for: its id ("": it
 // has none) and, as its fields have them, who is in it by name, its owners
-// and the groups it includes. A name can be another group's by the time a
-// form is sent; an id can't (A form open while
-// its group changes in docs/spec/users.md).
-type GroupShown struct{ ID, People, Owners, Includes string }
+// and the groups it includes, those with their ids too (IncludesIDs,
+// GroupsWithIDs). A name can be another group's by the time a form is sent;
+// an id can't (A form open while its group changes in docs/spec/users.md).
+type GroupShown struct{ ID, People, Owners, Includes, IncludesIDs string }
 
 // ShownGroup: group as the settings s have it.
 func ShownGroup(s *people.Settings, group string) GroupShown {
-	return GroupShown{s.GroupIDs[group], namesShown(s.DirectMembers(group)), namesShown(s.Owners[group]), namesShown(s.Includes[group])}
+	return GroupShown{s.GroupIDs[group], namesShown(s.DirectMembers(group)), namesShown(s.Owners[group]), namesShown(s.Includes[group]),
+		GroupsWithIDs(s, s.Includes[group])}
 }
 
 // namesShown: names as a field shows them.
 func namesShown(names []string) string { return strings.Join(names, ", ") }
+
+// GroupsWithIDs: the groups named, each with its id in the settings s ("-":
+// it has none), as a form whose field names groups says what it showed: two
+// that swapped their names give the same names, but not this. No list of
+// names alone, as a page from before an update has it, is one of these.
+func GroupsWithIDs(s *people.Settings, groups []string) string {
+	said := make([]string, len(groups))
+	for i, g := range groups {
+		said[i] = g + " " + cmp.Or(s.GroupIDs[g], "-")
+	}
+	return namesShown(said)
+}
 
 // stillShown: why a form of group, opened when its id was id, changes
 // nothing, nil where it may: now, the settings in the file being changed,
@@ -347,7 +361,7 @@ func (sps *Spaces) GroupIncludesOp(user access.Asker, nameText, includes string,
 			return refusal.RefuseAs(refusal.RefusedExists, msgGroupExists, group)
 		}
 		if was != nil {
-			if err := stillShown(now, group, was.ID, ShownGroup(now, group).Includes == was.Includes); err != nil {
+			if err := stillShown(now, group, was.ID, ShownGroup(now, group).IncludesIDs == was.IncludesIDs); err != nil {
 				return err
 			}
 		}
@@ -366,8 +380,8 @@ func (sps *Spaces) GroupIncludesOp(user access.Asker, nameText, includes string,
 
 // UserGroupsOp sets the groups the user name is in by name, those groups
 // names, for an admin. was: their groups as the form showed them
-// (namesShown); where they are others by now nothing is done, as a name in
-// it may be another group's. No such user: refusal.ErrNotFound.
+// (GroupsWithIDs); where they are others by now, if only by their ids,
+// nothing is done. No such user: refusal.ErrNotFound.
 func (sps *Spaces) UserGroupsOp(user access.Asker, name, was, groups string) error {
 	return sps.changeGroupsAsAdmin(user, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
@@ -375,7 +389,7 @@ func (sps *Spaces) UserGroupsOp(user access.Asker, name, was, groups string) err
 		if u == nil {
 			return refusal.ErrNotFound
 		}
-		if namesShown(u.Groups) != was {
+		if GroupsWithIDs(now, u.Groups) != was {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUserGroupsChanged, name)
 		}
 		in, err := access.GroupsNamed(groups, access.KnownGroups(now))

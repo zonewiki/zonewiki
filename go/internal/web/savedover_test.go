@@ -117,7 +117,7 @@ func savedOverWiki(t *testing.T, c savedOverChange) (*wiki.Wiki, func() *httptes
 		c.form.Set("was", dev.People)
 		c.form.Set("was-owners", dev.Owners)
 		if strings.HasPrefix(path, "/admin/") {
-			c.form.Set("was", strings.Join(u.Groups, ", "))
+			c.form.Set("was", spaces.GroupsWithIDs(wk.Store.Settings(), u.Groups))
 		}
 	}
 	if strings.HasSuffix(path, "/confirm/") {

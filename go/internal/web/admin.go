@@ -150,6 +150,7 @@ type userRow struct {
 	Email           string
 	EmailPending    string // an address not confirmed yet
 	Groups          string // the groups their section names, "dev, hiring"
+	GroupsWas       string // those with their ids, as the Groups form says what it showed (spaces.GroupsWithIDs)
 	Also            string // the groups they are in by way of those ("product"), "" none
 	Token, Disabled bool
 	Shared          bool // an account several people sign in to
@@ -267,7 +268,7 @@ func (v *usersView) openRow(r *http.Request) {
 	for i := range v.Users {
 		if u := &v.Users[i]; u.Name == r.PathValue("name") {
 			u.Refused, u.Typed, v.RowOpen = form, r.PostFormValue(form), true
-			if form == "groups" && r.PostFormValue("was") != u.Groups {
+			if form == "groups" && r.PostFormValue("was") != u.GroupsWas {
 				u.Typed = u.Groups // what was typed was for others: the groups as they are now
 			}
 		}
@@ -293,7 +294,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	held, unread := sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
-		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
+		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), GroupsWas: spaces.GroupsWithIDs(s, u.Groups), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
 			Me: name == me.Name, Private: held(name), PrivateUnread: unread(name), PrivateFolder: privateStoresNamed(name),

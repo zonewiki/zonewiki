@@ -301,7 +301,7 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ target, field, others string }{
-		{"/admin/users/bob/groups", "groups", "was=dev"},
+		{"/admin/users/bob/groups", "groups", "was=dev+-"},
 		{"/admin/users/bob/groups", "was", "groups="},
 		{"/admin/users/bob/email", "email", "x=1"},
 		{"/admin/wiki/timezone", "timezone", "x=1"},
@@ -344,7 +344,7 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 		}
 		refused(c.field+" as a file", c.target, b.String(), m.FormDataContentType())
 	}
-	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups=&was=dev"), true)
+	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups=&was=dev+-"), true)
 	if w.Code != http.StatusSeeOther || len(sv.wk.Store.Settings().Users["bob"].Groups) != 0 {
 		t.Errorf("sent empty: %d, bob is in %v", w.Code, sv.wk.Store.Settings().Users["bob"].Groups)
 	}

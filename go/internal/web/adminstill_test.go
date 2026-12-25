@@ -63,7 +63,7 @@ type adminStillRoute struct {
 // its change.
 var adminStillRoutes = []adminStillRoute{
 	{"/admin/users/carl/role", "role=admin", nil},
-	{"/admin/users/carl/groups", "groups=&was=dev", nil},
+	{"/admin/users/carl/groups", "groups=&was=dev+-", nil},
 	{"/admin/users/carl/email", "email=carl@example.org", nil},
 	{"/admin/users/invite", "name=eve&role=admin", nil},
 	{"/admin/wiki/timezone", "timezone=Europe/Vienna", nil},
@@ -84,7 +84,7 @@ var adminStillUnchanged = []struct {
 	code       int
 }{
 	{"/admin/users/carl/role", "role=zz", http.StatusBadRequest},
-	{"/admin/users/carl/groups", "groups=nosuch&was=dev", http.StatusBadRequest},
+	{"/admin/users/carl/groups", "groups=nosuch&was=dev+-", http.StatusBadRequest},
 	{"/admin/users/carl/email", "email=zz", http.StatusBadRequest},
 	{"/admin/users/carl/email", "email=", http.StatusSeeOther}, // as it is
 	{"/admin/wiki/timezone", "timezone=zz", http.StatusBadRequest},

@@ -358,7 +358,7 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 		if !formRead(w, r, "id", "was") {
 			return
 		}
-		was = &spaces.GroupShown{ID: r.PostFormValue("id"), Includes: r.PostFormValue("was")}
+		was = &spaces.GroupShown{ID: r.PostFormValue("id"), IncludesIDs: r.PostFormValue("was")}
 	}
 	group, left, err := sv.wk.Spaces.GroupIncludesOp(userOf(r), r.PostFormValue("group"), r.PostFormValue("includes"), was)
 	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) { sv.refuseGroups(w, r, err, "", "") }, err) {
