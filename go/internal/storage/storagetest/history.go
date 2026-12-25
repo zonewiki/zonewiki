@@ -697,7 +697,8 @@ func historyTextsRead(t *testing.T, h storage.History, ask []storage.At) (texts 
 
 // TextsAt: each file of a list as TextAt gives it, in the order asked:
 // files there and not (one missing, a folder, a name no version can have,
-// a version not known), one twice, one with a line break in its name.
+// a version not known), one twice, names with a line break or a NUL, where
+// what comes before it is another file's name.
 func historyTextsAt(t *testing.T, h storage.History, v []storage.Version) {
 	ctx := context.Background()
 	const unknown = "0000000000000000000000000000000000000001"
@@ -705,7 +706,7 @@ func historyTextsAt(t *testing.T, h storage.History, v []storage.Version) {
 		{Version: v[0], Rel: "main/notes/a.md"}, {Version: v[0], Rel: "main/none.md"}, {Version: v[1], Rel: "main/notes/a.md"},
 		{Version: v[0], Rel: "main/notes"}, {Version: v[0], Rel: "main/index.md"}, {Version: unknown, Rel: "main/index.md"},
 		{Version: v[0], Rel: "main/no\nne.md"}, {Version: v[2], Rel: "main/notes/c.md"}, {Version: v[0], Rel: "../x.md"},
-		{Version: "HEAD", Rel: "main/index.md"}, {Version: v[0], Rel: "main/a b missing"}, {Version: v[0], Rel: "main/x blob 3"},
+		{Version: v[0], Rel: "main/index.md\x00"}, {Version: v[0], Rel: "main/index.md\r"}, {Version: "HEAD", Rel: "main/index.md"}, {Version: v[0], Rel: "main/a b missing"}, {Version: v[0], Rel: "main/x blob 3"},
 		{Version: v[0], Rel: "main/notes/a.md"}, {Version: v[3], Rel: "main/notes/a.md"}, {Version: v[0], Rel: "main/_tasks/t.json"},
 	}
 	texts, errs, err := historyTextsRead(t, h, ask)

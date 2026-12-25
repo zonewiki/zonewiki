@@ -34,6 +34,7 @@ func historyTextsRepo(t *testing.T, format string) (*Store, []storage.At, map[st
 		"main/line\nbreak.md":    "of a name with a line break\n",
 		"main/line":              "of its first line\n",
 		"main/return\r.md":       "of a name with a carriage return\n",
+		"main/a.md\r":            "of a name that ends with one\n",
 		"main/x blob 3":          "of a name like an answer\n",
 		"main/x missing":         "of a name that is missing\n",
 		"main/folder/in.md":      "in a folder\n",
@@ -56,7 +57,7 @@ func historyTextsRepo(t *testing.T, format string) (*Store, []storage.At, map[st
 	}
 	var ask []storage.At
 	for _, rel := range []string{"main/a.md", "main/folder", "main/b.md", "main/module", "main/line\nbreak.md", "main/empty.md", "main/none.md",
-		"main/open.md", "main/none\nat all.md", "main/x blob 3", "main/return\r.md", "main/y blob 3", "main/x missing", "main/y missing", "main/link.md",
+		"main/open.md", "main/none\nat all.md", "main/x blob 3", "main/return\r.md", "main/a.md\r", "main/y blob 3", "main/x missing", "main/y missing", "main/link.md",
 		"main/folder/in.md", "main/\"quoted\" ü\t.md", "main/z.md"} {
 		ask = append(ask, storage.At{Version: v, Rel: rel})
 	}
@@ -149,5 +150,24 @@ func TestGitstoreTextsAtCutShortFails(t *testing.T) {
 				t.Errorf("%d handed out, %v; want %d and git's failure", n, err, c.whole)
 			}
 		})
+	}
+}
+
+// An answer that a name is ambiguous is about its file alone, and no "not
+// there": the files after it are read.
+func TestGitstoreTextsAtAnAmbiguousAnswerIsItsFilesAlone(t *testing.T) {
+	st, ask, texts := historyTextsRepo(t, "sha1")
+	ask = []storage.At{{Version: ask[0].Version, Rel: "main/a.md"}, {Version: ask[0].Version, Rel: "main/z.md"}}
+	historyCountedGit(t, "--batch", `read -r asked; echo "$asked ambiguous"; GIT "$@"`)
+	var got []string
+	var errs []error
+	if err := st.TextsAt(t.Context(), ask, func(_ int, text string, err error) bool {
+		got, errs = append(got, text), append(errs, err)
+		return true
+	}); err != nil || !slices.Equal(got, []string{"", texts["main/z.md"]}) {
+		t.Fatalf("TextsAt: %q %v, %v; want the second text alone", got, errs, err)
+	}
+	if errs[0] == nil || errors.Is(errs[0], storage.ErrNotExist) || errors.Is(errs[0], storage.ErrNoVersion) || errs[1] != nil {
+		t.Errorf("errors %v; want the first's own, neither \"not there\" nor \"no such version\"", errs)
 	}
 }

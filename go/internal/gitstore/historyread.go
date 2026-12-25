@@ -80,9 +80,10 @@ func (s *Store) TextsAt(ctx context.Context, ask []storage.At, see func(i int, t
 }
 
 // inBatch: a can be asked in a line of cat-file --batch: a file a version
-// can have (atRule), no line break in its name.
+// can have (atRule), nothing in its name that ends the line for git: a line
+// break, a "\r" before one, a NUL.
 func (s *Store) inBatch(a storage.At) bool {
-	return s.atRule(a.Version, a.Rel) == nil && !strings.ContainsAny(a.Rel, "\n\r")
+	return s.atRule(a.Version, a.Rel) == nil && !strings.ContainsAny(a.Rel, "\n\r\x00")
 }
 
 // batchLine: a as cat-file --batch is asked for it.

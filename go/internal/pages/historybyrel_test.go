@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -129,6 +130,21 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 		text, err := plan.before(pg, c.key, c.sha, "dev/b.md")
 		if len(plan.texts) != c.read || (err == nil) != (c.read == 1) || err == nil && text != "- [ ] b\n" {
 			t.Errorf("the text before %s of %q: %q %v, %d read together; want %d", c.sha, c.key, text, err, len(plan.texts), c.read)
+		}
+	}
+	// An upload is not among the texts read, nor a page the history has fewer
+	// changes of than the undo (file refuses it).
+	upload := &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {devHead: 'M'}}, Uploads: map[string]place.Place{"dev/b.md": {}}}
+	lost := &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {devHead: 'M', first: 'M'}}}
+	for name, a := range map[string]*UndoAsk{"an upload": upload, "a page with a change lost": lost} {
+		for _, since := range [][]string{nil, {devHead}} {
+			if name == "an upload" && since == nil {
+				continue
+			}
+			plan := &UndoPlan{}
+			if plan.readTexts(pg, a, "dev", []string{"dev/b.md"}, history.FileHistory{"dev/b.md": since}); len(plan.texts) != 0 {
+				t.Errorf("%s: %d texts read", name, len(plan.texts))
+			}
 		}
 	}
 	if !pg.IsCurrent(ctx, "dev/b", log) {
