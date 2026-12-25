@@ -483,9 +483,11 @@ class Ledger:
 
     def _first_unsure(self, name: str, at: int, over: int) -> bool:
         """Whether the write over it was one of several in a moment, with one
-        among them that keeps no text: a person's, a move, or the text itself."""
+        among them that keeps no text: a person's, a move, or the text itself;
+        or a person's commit of it, which left Zonewiki nothing to commit."""
         group = self.group(over)
         return bool(group) and (at in group or any(
+            self.marks[n]["how"] == PERSONS and self.marks[n].get("file") == name and not self.marks[n].get("refused") or
             (self.marks[n]["how"] in HAND or "move" in self.marks[n]) and any(d[:2] == ["page", name] for d in self.marks[n]["did"]) for n in group))
 
     def last_of(self, name: str, value: str | None, k: int, kind: str = "page") -> tuple[int, dict] | None:

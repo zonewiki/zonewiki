@@ -330,6 +330,14 @@ def test_a_text_two_wrote_over_is_kept_by_whichever_was_first():
     assert kept([hand], [text("tester", "a"), text("hand", "h", how=SAFE), ], "a") == []
 
 
+def test_a_text_a_person_commits_beside_the_write_over_it_may_be_theirs_to_keep():
+    """Zonewiki found it committed: whether so is not to be known, and counted."""
+    hand = ("edit by hand", SAFE, 1, 2, [[*P, "mine"]])
+    for file, asked in ((P[1], False), (Q[1], True)):
+        ledger, unsure = ledger_with([by_hand(file), text("bob", None)], {t: v for t, v in BASE.items() if t != P}, [(5, 7), (5, 8)], [hand]), []
+        assert [k.value for k in ledger.kept(9, {Q: ["q"]}, unsure)] == ["mine"] * asked and [k.value for k in unsure] == ["mine"] * (not asked)
+
+
 @pytest.mark.parametrize("writer, run, others, must", [("bob", 1, "tester", True), ("tester", 1, "tester", False), ("bob", 2, "tester", False)])
 def test_a_draft_another_saves_over_is_kept(writer, run, others, must):
     draft = ("autosave", DRAFT, 1, 2, [[*P, "mine"]], {"user": writer, "run": run})
