@@ -164,6 +164,36 @@ func TestAnOddSignOutsFileIsUnread(t *testing.T) {
 	})
 }
 
+// A wiki where no one signed out yet lets its sessions in, however its
+// folders lie: no .zone yet, a .zone that is a link to a folder, a wiki
+// folder that is a link itself. The list is found through the links too.
+func TestAWikiWhereNoOneSignedOutLetsSessionsIn(t *testing.T) {
+	dir := t.TempDir()
+	for _, folder := range []string{"new", "linked", "elsewhere"} {
+		if err := os.Mkdir(filepath.Join(dir, folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, to := range map[string]string{"linked/.zone": "../elsewhere", "data": "linked"} {
+		if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, zone := range []string{"new/.zone", "linked/.zone", "data/.zone"} {
+		if list, err := readSignedOut(filepath.Join(dir, zone, "signed-out")); err != nil || len(list) != 0 {
+			t.Errorf("%s with no list: %v %v", zone, list, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "elsewhere", "signed-out"), []byte(`{"an-id": "2026-01-02T03:04:05Z"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, zone := range []string{"linked/.zone", "data/.zone"} {
+		if list, err := readSignedOut(filepath.Join(dir, zone, "signed-out")); err != nil || len(list) != 1 {
+			t.Errorf("%s with a list: %v %v", zone, list, err)
+		}
+	}
+}
+
 // On a public wiki a cookie that can't be judged is refused as well, not
 // shown the visitor's view; what carries no session goes on.
 func TestWhatNeedsNoSessionGoesOnWhileTheSignOutsCantBeRead(t *testing.T) {

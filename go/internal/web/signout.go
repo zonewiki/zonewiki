@@ -164,6 +164,9 @@ func (sv *Server) writeSignedOut() error {
 	if err := os.MkdirAll(filepath.Dir(so.path), 0o777); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(so.until, "", "  ")
+	b, err := json.MarshalIndent(so.until, "", "  ")
+	if err != nil { // a time Go reads but can't write: an offset of 24 hours
+		return err
+	}
 	return settingsfile.Write(so.path, string(b)+"\n")
 }

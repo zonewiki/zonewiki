@@ -208,7 +208,7 @@ How it works:
 - `POST /logout` puts the id of the cookie it was sent (only one Zonewiki signed) into `.zone/signed-out`, with until when to keep it, never the cookie.
   The file is 0600 and not in git, like the session key.
 - `signedIn` refuses a session whose id is there.
-- An id is kept for a session's lifetime (30 days, by when every cookie of it has expired), then dropped at the next sign-out.
+- An id is kept for a session's lifetime (30 days, by when every cookie of it has expired), then dropped the next time the file is written.
 - A session without an id is refused (`readSession`), since it couldn't be signed out: its user signs in again.
 
 While `.zone/signed-out` can't be read (damaged, no permission, a link that leads nowhere, an entry without its time), no one can say whether a session was signed out, so none is let in:
@@ -223,7 +223,7 @@ While `.zone/signed-out` can't be read (damaged, no permission, a link that lead
 - With no file, no one has signed out yet.
 
 The user's other sessions, on other devices, go on; a new password ends them all.
-Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`, the unreadable file in `go/internal/web/signoutunread_test.go`.
+Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`, the unreadable file in `go/internal/web/signoutunread_test.go`, the sign-outs held meanwhile in `go/internal/web/signoutheld_test.go`.
 
 #### Whom a page was opened for
 

@@ -107,3 +107,19 @@ func TestASignOutHeldMeanwhileThatCantBeWrittenYet(t *testing.T) {
 	}
 	d.goesOn("another session, after a restart", d.active)
 }
+
+// A time that Go reads but can't write (an offset of 24 hours, by hand)
+// fails the write: the file stays, rather than an empty one in its place,
+// and the sign-out isn't taken as written.
+func TestASignOutBesideATimeThatCantBeWrittenLeavesTheFile(t *testing.T) {
+	d := newUnreadSignOuts(t)
+	odd := `{"an-id": "2999-01-02T03:04:05+24:00"}`
+	d.damage(odd)
+	d.goesOn("a session", d.active)
+	if err := d.sv.signOut("another"); err == nil {
+		t.Error("a sign-out that wasn't written says nothing")
+	}
+	if b, err := os.ReadFile(d.path); err != nil || string(b) != odd {
+		t.Errorf("the file: %q %v, want %q", b, err, odd)
+	}
+}
