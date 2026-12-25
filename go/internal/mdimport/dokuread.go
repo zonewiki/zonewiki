@@ -1,0 +1,633 @@
+// The one reader of a DokuWiki line's text (A DokuWiki in
+// docs/spec/editor.md): lex cuts it into tokens, left to right, once; read
+// turns a range of them into pieces of markdown (a link's text, a caption or
+// a footnote by reading the range in it); join writes the pieces. No output
+// is read again, so nothing converted can be taken for DokuWiki's text, nor
+// the other way round.
+
+package mdimport
+
+import (
+	"strings"
+	"unicode"
+
+	"zonewiki/internal/mdtext"
+)
+
+// ---- tokens ----
+
+type dokuKind uint8
+
+const (
+	textTok     dokuKind = iota
+	verbatimTok          // a mark of what DokuWiki takes as written (mask)
+	monoTok              // ''…''
+	linkTok              // [[target| or all of [[target]]
+	linkEndTok           // ]]
+	mediaTok             // {{target| or all of {{target}}
+	mediaEndTok          // }}
+	noteTok              // ((
+	noteEndTok           // ))
+	urlTok               // a bare URL
+	breakTok             // \\ and the blanks after it
+	tagTok               // DokuWiki's own <del>, <sup>, <sub>
+	signsTok             // two or more of "*", "/" or "_"
+)
+
+// dokuTok: a piece of a line; the tokens of a line hold every byte of it
+// once, in order.
+type dokuTok struct {
+	kind dokuKind
+	raw  string
+	end  int // of a "((": how many tokens on its "))" is, 0 for none
+}
+
+// dokuLexer: the state of lex: the line, where it reads (i), where the text
+// not yet in a token starts.
+type dokuLexer struct {
+	s         string
+	i, start  int
+	toks      []dokuTok
+	open      int // the index in toks of the "((" to be closed, -1 for none
+	lastClose int // where s has its last "))", -1 for none
+}
+
+// lex: s, a line's text or a part of one, as tokens. What a token starts
+// with it is, whatever stands in it: a link's or a file's target before
+// monospace or a footnote in it, a URL before its "//".
+func lex(s string) []dokuTok {
+	l := dokuLexer{s: s, open: -1, lastClose: strings.LastIndex(s, "))")}
+	for l.i < len(s) {
+		if kind, n := l.at(s[l.i]); n > 0 {
+			l.put(kind, n)
+		} else {
+			l.i++
+		}
+	}
+	l.text()
+	return l.toks
+}
+
+// text puts what was passed over in a token.
+func (l *dokuLexer) text() {
+	if l.i > l.start {
+		l.toks = append(l.toks, dokuTok{raw: l.s[l.start:l.i]})
+	}
+	l.start = l.i
+}
+
+// put puts the n bytes from i in a token, and pairs "((" and "))".
+func (l *dokuLexer) put(kind dokuKind, n int) {
+	l.text()
+	switch kind {
+	case noteTok:
+		l.open = len(l.toks)
+	case noteEndTok:
+		l.toks[l.open].end, l.open = len(l.toks)-l.open, -1
+	}
+	l.i += n
+	l.toks = append(l.toks, dokuTok{kind: kind, raw: l.s[l.start:l.i]})
+	l.start = l.i
+}
+
+// at: the token at i, where c stands, and its length, 0 for text. A URL's
+// is found at its ":", i set back to its start.
+func (l *dokuLexer) at(c byte) (dokuKind, int) {
+	switch c {
+	case markOpen[0]:
+		return verbatimTok, markLen(l.s[l.i:])
+	case '\'':
+		return monoTok, l.mono(l.i)
+	case '[':
+		return linkTok, headLen(l.s[l.i:], ']')
+	case '{':
+		return mediaTok, headLen(l.s[l.i:], '}')
+	case ']':
+		return linkEndTok, l.twice("]]")
+	case '}':
+		return mediaEndTok, l.twice("}}")
+	case '(', ')':
+		return l.note()
+	case ':':
+		return urlTok, l.url()
+	case '\\':
+		return breakTok, l.lineBreak()
+	case '<':
+		return tagTok, keptTagLen(l.s[l.i:])
+	case '*', '/', '_':
+		return signsTok, l.signs(c)
+	}
+	return textTok, 0
+}
+
+func (l *dokuLexer) twice(sign string) int {
+	if strings.HasPrefix(l.s[l.i:], sign) {
+		return 2
+	}
+	return 0
+}
+
+// signs: the length of the run of c at i, 0 for one alone.
+func (l *dokuLexer) signs(c byte) int {
+	n := 1
+	for l.i+n < len(l.s) && l.s[l.i+n] == c {
+		n++
+	}
+	if n == 1 {
+		return 0
+	}
+	return n
+}
+
+// markOpen, markClose: around the number of what mask holds aside, in its
+// place. dokuSource takes both signs out of a page, so each is mask's.
+const (
+	markOpen  = "\uE000"
+	markClose = "\uE001"
+)
+
+// markLen: the length of mask's mark s starts with, 0 for none.
+func markLen(s string) int {
+	if !strings.HasPrefix(s, markOpen) {
+		return 0
+	}
+	return strings.Index(s, markClose) + len(markClose)
+}
+
+// mono: the length of the monospace at i, to the nearest closing marks, at
+// least a character in it; 0 for none.
+func (l *dokuLexer) mono(i int) int {
+	if i+3 > len(l.s) || l.s[i+1] != '\'' {
+		return 0
+	}
+	n := strings.Index(l.s[i+3:], "''")
+	if n < 0 {
+		return 0 // so no more than two bytes on: not searched for again and again
+	}
+	return n + 5
+}
+
+// headLen: the length of a link's or a file's markup s starts with, up to
+// its text ("[[target|") or all of it ("[[target]]", closed by two of end);
+// 0 for none: a bracket or a mark in the target makes it text.
+func headLen(s string, end byte) int {
+	if len(s) < 3 || s[1] != s[0] {
+		return 0
+	}
+	for i := 2; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '|':
+			return i + 1
+		case c == end && i > 2 && i+1 < len(s) && s[i+1] == end:
+			return i + 2
+		case c == s[0] || c == end || c == '\n' || c == markOpen[0] && markLen(s[i:]) > 0:
+			return 0
+		}
+	}
+	return 0
+}
+
+// note: a "((" with a "))" after it, or the "))" that closes the one open.
+// One in another, one never closed and an empty one are text.
+func (l *dokuLexer) note() (dokuKind, int) {
+	switch {
+	case l.noteAt(l.i):
+		return noteTok, 2
+	case l.open >= 0:
+		return noteEndTok, l.twice("))")
+	}
+	return textTok, 0
+}
+
+// noteAt: whether a footnote opens at i.
+func (l *dokuLexer) noteAt(i int) bool {
+	s := l.s[i:]
+	return l.open < 0 && l.lastClose >= i+3 && strings.HasPrefix(s, "((") && !strings.HasPrefix(s, "(())")
+}
+
+// lineBreak: the length of the "\\" at i with the blanks after it: before
+// them, or at the end of the line or the footnote.
+func (l *dokuLexer) lineBreak() int {
+	if l.twice(`\\`) == 0 {
+		return 0
+	}
+	rest := l.s[l.i+2:]
+	blanks := len(rest) - len(strings.TrimLeft(rest, " \t"))
+	if blanks == 0 && rest != "" && (l.open < 0 || !strings.HasPrefix(rest, "))")) {
+		return 0
+	}
+	return 2 + blanks
+}
+
+// keptTagLen: the length of the tag of DokuWiki's own s starts with, bare:
+// the HTML the converter writes for it (one with attributes is text).
+func keptTagLen(s string) int {
+	for _, tag := range [...]string{"<del>", "</del>", "<sup>", "</sup>", "<sub>", "</sub>"} {
+		if strings.HasPrefix(s, tag) {
+			return len(tag)
+		}
+	}
+	return 0
+}
+
+// url: the length of the bare URL whose "://" is at i, i set to its start;
+// 0 for none. Its scheme is any word.
+func (l *dokuLexer) url() int {
+	from := l.i + len("://")
+	if !strings.HasPrefix(l.s[l.i:], "://") {
+		return 0
+	}
+	start := l.i
+	for start > l.start && (isLetter(l.s[start-1]) || strings.IndexByte("0123456789+.-", l.s[start-1]) >= 0) {
+		start--
+	}
+	for start < l.i && !isLetter(l.s[start]) {
+		start++
+	}
+	if start == l.i {
+		return 0
+	}
+	end := l.urlEnd(from)
+	if end == from {
+		return 0
+	}
+	l.i = start
+	return len(bareURLEnd(l.s[start:end]))
+}
+
+func isLetter(c byte) bool { return 'a' <= c|0x20 && c|0x20 <= 'z' }
+
+// urlEnd: where the URL that goes on at i ends: at what an autolink can't
+// hold (a blank or another control character, an angle bracket), a quote, a
+// bracket, a mark, monospace, a footnote, or the end of the footnote it is
+// in.
+func (l *dokuLexer) urlEnd(i int) int {
+	opened := 0
+	for ; i < len(l.s); i++ {
+		switch c := l.s[i]; {
+		case c <= ' ' || c == 0x7f || strings.IndexByte(`<>"[]{}`, c) >= 0:
+			return i
+		case c == markOpen[0] && markLen(l.s[i:]) > 0, c == '\'' && l.mono(i) > 0, c == '(' && l.noteAt(i):
+			return i
+		case c == '(':
+			opened++
+		case c == ')' && l.open >= 0 && strings.HasPrefix(l.s[i:], "))"):
+			// The last two of the run close the footnote; those before
+			// them, the URL's own "(".
+			run := len(l.s) - i - len(strings.TrimLeft(l.s[i:], ")"))
+			return i + min(opened, run-2)
+		case c == ')':
+			opened = max(0, opened-1)
+		}
+	}
+	return i
+}
+
+// ---- reading ----
+
+// dokuCtx: where a text stands, which says what of it is read (dokuReader's
+// token) and what escapes the rest.
+type dokuCtx uint8
+
+const (
+	runningText dokuCtx = iota // a line's, a list item's, a quote's, a cell's, a footnote's: all is read
+	linkText                   // of a link elsewhere: monospace, footnotes, files
+	labelText                  // of a link to a page, a wikilink's label: monospace, footnotes
+	captionText                // of a file: monospace, footnotes
+)
+
+func (c dokuCtx) escape(s string) string {
+	if c == labelText {
+		return wikiLabel(s)
+	}
+	return escapeText(s)
+}
+
+type dokuUnitKind uint8
+
+const (
+	textUnit  dokuUnitKind = iota // text, escaped
+	codeUnit                      // code: its text, not yet a code span
+	signUnit                      // one "*", "/" or "_" of two or more
+	openUnit                      // bold's, italic's or underline's start
+	closeUnit                     // its end
+	otherUnit                     // another markup the converter writes
+)
+
+// dokuUnit: a piece of what a text becomes.
+type dokuUnit struct {
+	kind dokuUnitKind
+	md   string
+}
+
+// dokuReader: the state of read: the units so far, the marks of the
+// footnotes in a link's text or a caption, the running text as written, a
+// space for each other piece.
+type dokuReader struct {
+	p     *dokuPage
+	c     dokuCtx
+	units []dokuUnit
+	notes strings.Builder
+	plain strings.Builder
+}
+
+// inline: a line's text (a list item's, a quote's, a cell's) as markdown,
+// the lines of what it holds as written still lines.
+func (p *dokuPage) inline(s string) string { return p.running(lex(s)) }
+
+// running: toks, a range of running text, as markdown; the plugins' syntax
+// in it is reported.
+func (p *dokuPage) running(toks []dokuTok) string {
+	r := dokuReader{p: p, c: runningText}
+	r.tokens(toks)
+	p.plugins(r.plain.String())
+	pairSigns(r.units, "*", "**", "**")
+	pairSigns(r.units, "/", "*", "*")
+	pairSigns(r.units, "_", "<u>", "</u>")
+	return joinUnits(r.units)
+}
+
+// read: toks, the text of a link or a file, as markdown on one line, and
+// the marks of the footnotes in it, which go after the link or the file
+// (in its text "[^1]" would stand by the link's own "[").
+func (p *dokuPage) read(toks []dokuTok, c dokuCtx) (md, notes string) {
+	r := dokuReader{p: p, c: c}
+	r.tokens(toks)
+	return oneLine(joinUnits(r.units)), r.notes.String()
+}
+
+func (r *dokuReader) tokens(toks []dokuTok) {
+	for i := 0; i < len(toks); {
+		i += r.token(toks[i:])
+	}
+}
+
+// token reads what toks starts with, and returns how many of them it was.
+func (r *dokuReader) token(toks []dokuTok) int {
+	t, running := toks[0], r.c == runningText
+	switch {
+	case t.kind == verbatimTok:
+		r.add(textUnit, r.c.escape(r.p.shown(t.raw)))
+	case t.kind == monoTok:
+		r.code(t.raw[2 : len(t.raw)-2])
+	case t.end > 0:
+		r.note(r.p.footnote(toks[1:t.end]))
+		return t.end + 1
+	case t.kind == linkTok && running:
+		return r.link(toks)
+	case t.kind == mediaTok && (running || r.c == linkText):
+		return r.media(toks)
+	case !running:
+		r.text(t.raw)
+	case t.kind == urlTok:
+		r.add(otherUnit, bareURL(t.raw))
+	case t.kind == breakTok:
+		r.add(otherUnit, "<br>")
+	case t.kind == tagTok:
+		r.add(otherUnit, t.raw)
+	case t.kind == signsTok:
+		r.signs(t.raw)
+	default:
+		r.text(t.raw)
+	}
+	return 1
+}
+
+// add adds a unit that isn't the running text itself.
+func (r *dokuReader) add(kind dokuUnitKind, md string) {
+	r.units = append(r.units, dokuUnit{kind, md})
+	r.plain.WriteByte(' ')
+}
+
+// text adds raw as text.
+func (r *dokuReader) text(raw string) {
+	r.units = append(r.units, dokuUnit{textUnit, r.c.escape(raw)})
+	r.plain.WriteString(raw)
+}
+
+func (r *dokuReader) signs(raw string) {
+	for i := range len(raw) {
+		r.units = append(r.units, dokuUnit{signUnit, raw[i : i+1]})
+	}
+	r.plain.WriteString(raw)
+}
+
+// code adds raw, the text of monospace, what would break a wikilink taken out
+// in its label.
+func (r *dokuReader) code(raw string) {
+	text := oneLine(r.p.shown(raw))
+	if r.c == labelText {
+		text = mdtext.WikilinkBreakers.ReplaceAllString(text, "")
+	}
+	r.add(codeUnit, text)
+}
+
+// note adds the marks of footnotes, "" for none.
+func (r *dokuReader) note(marks string) {
+	if r.c != runningText {
+		r.notes.WriteString(marks)
+	} else if marks != "" {
+		r.add(otherUnit, marks)
+	}
+}
+
+// link reads the link toks starts with. A wikilink's text can't hold a
+// file: it goes, reported.
+func (r *dokuReader) link(toks []dokuTok) int {
+	target, text, n := head(toks, linkEndTok, "[]")
+	if n == 0 {
+		return r.unclosed(target, toks[0])
+	}
+	c := linkText
+	if linksToPage(strings.TrimSpace(target)) {
+		c = labelText
+	}
+	label, notes := r.p.read(text, c)
+	ref := r.p.ref(toks[:n], target, label)
+	if c == labelText && holdsFile(text) {
+		r.p.lost(code(ref.as), "an image as a link's text, is a link")
+		ref.text = ""
+	}
+	r.add(otherUnit, r.p.d.link(r.p.n, ref))
+	r.note(notes)
+	return n
+}
+
+// media reads the file toks starts with.
+func (r *dokuReader) media(toks []dokuTok) int {
+	target, text, n := head(toks, mediaEndTok, "{}")
+	if n == 0 {
+		return r.unclosed(target, toks[0])
+	}
+	caption, notes := r.p.read(text, captionText)
+	ref := r.p.ref(toks[:n], target, caption)
+	if r.c == linkText {
+		r.add(otherUnit, r.p.d.media(r.p.n, ref, true))
+	} else {
+		r.add(otherUnit, r.p.media(ref))
+	}
+	r.note(notes)
+	return n
+}
+
+// unclosed reads t, a link's or a file's markup up to its text that no
+// closing brackets follow: they are text, its target read as any other.
+func (r *dokuReader) unclosed(target string, t dokuTok) int {
+	r.text(t.raw[:2])
+	r.tokens(lex(target))
+	r.text("|")
+	return 1
+}
+
+// head: the target of the link or the file toks starts with, the tokens of
+// its text, and how many tokens it is, 0 when it isn't closed: when one of
+// brackets stands before the closing ones, outside a footnote, monospace and
+// what is taken as written. One without a target needs a text.
+func head(toks []dokuTok, closing dokuKind, brackets string) (target string, text []dokuTok, n int) {
+	target, open := strings.CutSuffix(toks[0].raw[2:], "|")
+	if !open {
+		return target[:len(target)-2], nil, 1
+	}
+	for i := 1; i < len(toks); i++ {
+		switch t := toks[i]; {
+		case t.kind == closing && target == "" && i == 1:
+			return target, nil, 0
+		case t.kind == closing:
+			return target, toks[1:i], i + 1
+		case t.end > 0:
+			i += t.end
+		case t.kind != monoTok && strings.ContainsAny(t.raw, brackets):
+			return target, nil, 0
+		}
+	}
+	return target, nil, 0
+}
+
+// holdsFile: whether toks, a link's text, has a file in it, outside its
+// footnotes.
+func holdsFile(toks []dokuTok) bool {
+	for i := 0; i < len(toks); i++ {
+		if toks[i].kind == mediaTok {
+			return true
+		}
+		i += toks[i].end
+	}
+	return false
+}
+
+// dokuRef: a link or a reference to a file: as the report names it (as
+// written, on one line), its target as written, its text as markdown.
+type dokuRef struct {
+	as, target, text string
+	hasText          bool // a "|" after the target, whether a text follows or not
+}
+
+// ref: the dokuRef of toks, all of one.
+func (p *dokuPage) ref(toks []dokuTok, target, text string) dokuRef {
+	var raw strings.Builder
+	for _, t := range toks {
+		raw.WriteString(t.raw)
+	}
+	return dokuRef{oneLine(p.written(raw.String())), target, text, strings.HasSuffix(toks[0].raw, "|")}
+}
+
+// ---- writing ----
+
+// pairSigns makes each pair of two sign units, with something between, the
+// markup open and close: the nearest closing pair, whatever stands between,
+// as DokuWiki pairs them.
+func pairSigns(units []dokuUnit, sign, open, closing string) {
+	i := nextSigns(units, 0, sign)
+	for i >= 0 {
+		j := nextSigns(units, i+3, sign)
+		if j < 0 {
+			return
+		}
+		emphasize(units[i:j+2], open, closing)
+		i = nextSigns(units, j+2, sign)
+	}
+}
+
+// nextSigns: where units from i has two sign units side by side, -1 for
+// nowhere.
+func nextSigns(units []dokuUnit, i int, sign string) int {
+	is := func(u dokuUnit) bool { return u.kind == signUnit && u.md == sign }
+	for ; i+1 < len(units); i++ {
+		if is(units[i]) && is(units[i+1]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// emphasize writes open and closing for the two signs units starts and
+// ends with, the spaces DokuWiki allows inside them moved outside, where
+// markdown wants them. Around blanks alone the signs stay text.
+func emphasize(units []dokuUnit, open, closing string) {
+	blank := func(u dokuUnit) bool { return u.md == "" || u.kind == textUnit && strings.TrimSpace(u.md) == "" }
+	n := len(units)
+	a, z := 2, n-2
+	for a < z && blank(units[a]) {
+		a++
+	}
+	if a == z {
+		return
+	}
+	for blank(units[z-1]) {
+		z--
+	}
+	lead, trail := takeText(units[2:a]), takeText(units[z:n-2])
+	if u := &units[a]; u.kind == textUnit {
+		rest := strings.TrimLeftFunc(u.md, unicode.IsSpace)
+		lead, u.md = lead+u.md[:len(u.md)-len(rest)], rest
+	}
+	if u := &units[z-1]; u.kind == textUnit {
+		rest := strings.TrimRightFunc(u.md, unicode.IsSpace)
+		trail, u.md = u.md[len(rest):]+trail, rest
+	}
+	units[0], units[1] = dokuUnit{textUnit, lead}, dokuUnit{openUnit, open}
+	units[n-2], units[n-1] = dokuUnit{closeUnit, closing}, dokuUnit{textUnit, trail}
+}
+
+// takeText: what units hold, all of it text, taken out of them.
+func takeText(units []dokuUnit) string {
+	var b strings.Builder
+	for i := range units {
+		b.WriteString(units[i].md)
+		units[i].md = ""
+	}
+	return b.String()
+}
+
+// joinUnits: units as markdown. What markdown would misread side by side is
+// put together: code beside code is one span (their backticks would run
+// together), an emphasis that ends where the same one starts goes on.
+func joinUnits(units []dokuUnit) string {
+	kept := units[:0]
+	for _, u := range units {
+		last := len(kept) - 1
+		switch {
+		case u.md == "":
+		case last >= 0 && kept[last].kind == closeUnit && u.kind == openUnit && kept[last].md == u.md:
+			kept = kept[:last]
+		default:
+			kept = append(kept, u)
+		}
+	}
+	var b, span strings.Builder
+	for i, u := range kept {
+		switch u.kind {
+		case codeUnit:
+			span.WriteString(u.md)
+			if i+1 == len(kept) || kept[i+1].kind != codeUnit {
+				b.WriteString(code(span.String()))
+				span.Reset()
+			}
+		case signUnit:
+			b.WriteString(escapeText(u.md))
+		default:
+			b.WriteString(u.md)
+		}
+	}
+	return b.String()
+}

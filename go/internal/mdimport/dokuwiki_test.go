@@ -173,6 +173,12 @@ func TestADokuWikisLinksToItsPages(t *testing.T) {
 
 func TestADokuWikisLinksElsewhere(t *testing.T) {
 	for _, c := range []struct{ in, want, lost string }{
+		// A URL is taken as written, whatever stands in it.
+		{"[[https://x.org/%%a b)<c>%%/''d''\\e((f))|''t'']]", "[`t`](https://x.org/%%a%20b%29%3Cc%3E%%/''d''%5Ce%28%28f%29%29)", ""},
+		{"{{https://x.org/<nowiki>a</nowiki>.png|t}}", "![t](https://x.org/%3Cnowiki%3Ea%3C/nowiki%3E.png)", ""},
+		{"[[wp>%%a%%|t]] [[google>''a''|t]]", "[t](https://en.wikipedia.org/wiki/%%a%%) [t](https://www.google.com/search?q=%27%27a%27%27)", ""},
+		{"https://x.org/%%a%%b, %%*c*%% (https://x.org)%%*d*%%", "<https://x.org/%%a%%b>, \\*c\\* (<https://x.org>)\\*d\\*", ""},
+		{"https://x.org/a?b=c&d=%20e_f~g#h", "<https://x.org/a?b=c&d=%20e_f~g#h>", ""},
 		{"[[https://example.com/a b|Ex]]", "[Ex](https://example.com/a%20b)", ""},
 		{"[[https://example.com]]", "<https://example.com>", ""},
 		{"[[www.example.com]]", "<http://www.example.com>", ""},
@@ -218,15 +224,20 @@ func TestADokuWikisMedia(t *testing.T) {
 		{"[[https://example.com|{{:nowhere.png|A pic}}]]", "[A pic (missing file: `nowhere.png`)](https://example.com)"},
 		{"| {{:nowhere.png|a|b}} |", "|  |\n|---|\n| a&#124;b (missing file: `nowhere.png`) |"},
 		{"{{:nowhere.png|''m'' x((note))}}", "`m` x (missing file: `nowhere.png`)[^1]\n\n[^1]: note"},
-		// What names no file, or not by its text alone, stays as written.
+		{"{{:''x''%%y%%.png|a}}", "a (missing file: `x_y_.png`)"},
+		// What names no file stays as written.
 		{"{{ }}", "{{ }}"},
 		{"{{?200|a}}", "{{?200&#124;a}}"},
-		{"{{:''x''.png|a}}", "{{:`x`.png&#124;a}}"},
-		{"{{:%%x%%.png|a}}", "{{:x.png&#124;a}}"},
 	} {
 		if got, plan := dokuLine(t, c.in); got != c.want || len(plan.Report.Missing) != 1 {
 			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
 		}
+	}
+	// The report names the reference as written, on one line.
+	_, plan := dokuLine(t, "{{x.png|''m'' %%b\nc%%}} [[:nope|''m'' <nowiki>b</nowiki>]]")
+	if want := []string{"`pages/wiki/syntax.txt`: `[[:nope|''m'' <nowiki>b</nowiki>]]` finds no page",
+		"`pages/wiki/syntax.txt`: `{{x.png|''m'' %%b c%%}}` finds no file"}; !reflect.DeepEqual(plan.Report.Missing, want) {
+		t.Errorf("missing %q", plan.Report.Missing)
 	}
 	got, plan := dokuLine(t, "{{nowhere.png}} {{wiki:logo.png}} {{:doc.pdf}}")
 	if got != "(missing file: `wiki/nowhere.png`) ![](/_assets/logo.png) [doc.pdf](/_assets/doc.pdf)" {
@@ -259,6 +270,8 @@ func TestADokuWikisInlineFormatting(t *testing.T) {
 		{"''//as `written`//''", "`` //as `written`// ``"},
 		{"<del>d</del> <sup>2</sup> <sub>i</sub>", "<del>d</del> <sup>2</sup> <sub>i</sub>"},
 		{`a\\ b\\`, "a<br>b<br>"},
+		{"''%%a*b%%'' ''a''''b'' x''%%%%''y", "`a*b` `ab` xy"},
+		{"**a****b** //a////b// **a //b** c//", "**ab** *ab* **a *b** c*"},
 		{`\\server`, `\\\\server`}, // no line break: two backslashes, each escaped
 	} {
 		if got, _ := dokuLine(t, c.in); got != c.want {

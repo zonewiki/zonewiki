@@ -425,9 +425,18 @@ var (
 )
 
 // escapeURL: u with what would end a markdown link's or autolink's URL
-// (a space, a parenthesis, an angle bracket) percent-encoded.
+// (a space or another control character, a parenthesis, an angle bracket,
+// a "\" that would escape the sign after it) percent-encoded.
 func escapeURL(u string) string {
-	return strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E").Replace(u)
+	var b strings.Builder
+	for i := 0; i < len(u); i++ {
+		if c := u[i]; c <= ' ' || c == 0x7f || strings.IndexByte(`()<>\`, c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // interwikis: DokuWiki's stock shortcuts (its conf/interwiki.conf), the
@@ -467,20 +476,17 @@ func mdLinkTo(u, label string) string {
 	return "[" + label + "](" + u + ")"
 }
 
-// link: what [[…]] (m) in n becomes. An image as its text stays one in
-// a link elsewhere; a wikilink's text can't hold one.
-func (d *dokuwiki) link(n *note, m string) string {
-	target, label, _ := strings.Cut(m[2:len(m)-2], "|")
-	target, label = strings.TrimSpace(target), strings.TrimSpace(label)
-	toPage := !externalRE.MatchString(target) && !emailRE.MatchString(target) && !interwikiRE.MatchString(target) && !strings.HasPrefix(target, `\\`)
-	switch {
-	case strings.Contains(label, "{{") && toPage:
-		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, an image as a link's text, is a link", code(n.src), code(m)))
-		label = ""
-	case toPage:
-		label = wikiLabel(label)
-	default:
-		label = d.labelText(n, label)
+// linksToPage: whether a link's target is a page of the DokuWiki, not one
+// elsewhere, a mail address, a shortcut or a Windows share.
+func linksToPage(target string) bool {
+	return !externalRE.MatchString(target) && !emailRE.MatchString(target) && !interwikiRE.MatchString(target) && !strings.HasPrefix(target, `\\`)
+}
+
+// link: what the link l in n becomes, its text read as linksToPage says.
+func (d *dokuwiki) link(n *note, l dokuRef) string {
+	target, label := strings.TrimSpace(l.target), strings.TrimSpace(l.text)
+	if linksToPage(target) {
+		return d.pageLink(n, l.as, target, label)
 	}
 	if externalRE.MatchString(target) {
 		if strings.HasPrefix(target, "www.") {
@@ -492,25 +498,10 @@ func (d *dokuwiki) link(n *note, m string) string {
 		return mdLinkTo("mailto:"+g[1], label)
 	}
 	if g := interwikiRE.FindStringSubmatch(target); g != nil {
-		return d.interwiki(n, m, g[1], g[2], label)
+		return d.interwiki(n, l.as, g[1], g[2], label)
 	}
-	if strings.HasPrefix(target, `\\`) {
-		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link to a Windows share, is its text", code(n.src), code(m)))
-		return orElse(label, escapeText(target))
-	}
-	return d.pageLink(n, m, target, label)
-}
-
-// labelText: a link's text as markdown: DokuWiki's text (escapeText),
-// an image in it one.
-func (d *dokuwiki) labelText(n *note, label string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range dokuMediaRE.FindAllStringIndex(label, -1) {
-		b.WriteString(escapeText(label[last:m[0]]) + d.media(n, label[m[0]:m[1]]))
-		last = m[1]
-	}
-	return b.String() + escapeText(label[last:])
+	d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link to a Windows share, is its text", code(n.src), code(l.as)))
+	return orElse(label, escapeText(target))
 }
 
 // orElse: s, else alt when s is "".
@@ -521,19 +512,20 @@ func orElse(s, alt string) string {
 	return s
 }
 
-// interwiki: [[wp>Foo|label]], a link by a DokuWiki shortcut; one
+// interwiki: [[wp>Foo|label]] (as), a link by a DokuWiki shortcut; one
 // Zonewiki doesn't know is its text.
-func (d *dokuwiki) interwiki(n *note, m, shortcut, name, label string) string {
+func (d *dokuwiki) interwiki(n *note, as, shortcut, name, label string) string {
 	u, ok := interwikiURL(shortcut, name)
 	if !ok {
-		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link by a shortcut Zonewiki doesn't know, is its text", code(n.src), code(m)))
+		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link by a shortcut Zonewiki doesn't know, is its text", code(n.src), code(as)))
 		return orElse(label, escapeText(shortcut+">"+name))
 	}
 	return mdLinkTo(u, orElse(label, escapeText(name)))
 }
 
-// pageLink: a link to a page of the DokuWiki, [[ns:page#section|label]].
-func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
+// pageLink: a link to a page of the DokuWiki, [[ns:page#section|label]]
+// (as).
+func (d *dokuwiki) pageLink(n *note, as, target, label string) string {
 	id, section, _ := strings.Cut(target, "#")
 	section = strings.TrimSpace(section)
 	to, own := n, strings.TrimSpace(id) == ""
@@ -542,7 +534,7 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 		to = d.page(full, start)
 	}
 	if to == nil {
-		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no page", code(n.src), code(m)))
+		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no page", code(n.src), code(as)))
 		return d.linkTo(d.wouldBe(full, start), anchor(strings.ReplaceAll(section, "_", " ")), orElse(label, wikiLabel(strings.TrimSpace(id))))
 	}
 	title, at := to.title, ""
@@ -556,15 +548,16 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 	return d.linkTo(to.slug, at, orElse(label, wikiLabel(title)))
 }
 
-// media: what {{…}} (m) in n becomes: an image, or a link to the file.
-// Spaces around the reference (its alignment) go; of its parameters
-// after "?", a width stays, linkonly makes a link, the rest go. A file
-// the DokuWiki hasn't is its caption and the path it was looked for at;
-// a reference with no such path stays as written.
-func (d *dokuwiki) media(n *note, m string) string {
-	target, caption, _ := strings.Cut(m[2:len(m)-2], "|")
-	caption = escapeText(strings.TrimSpace(caption))
-	ref, params, _ := strings.Cut(strings.TrimSpace(target), "?")
+// media: what the reference m in n to a file becomes: an image, or a link
+// to the file; in the text of a link elsewhere (inLink) an image too, but
+// another file its caption or its name, for a link holds no link. Spaces
+// around the reference (its alignment) go; of its parameters after "?", a
+// width stays, linkonly makes a link, the rest go. A file the DokuWiki
+// hasn't is its caption and the path it was looked for at; a reference with
+// no such path stays as written.
+func (d *dokuwiki) media(n *note, m dokuRef, inLink bool) string {
+	caption := strings.TrimSpace(m.text)
+	ref, params, _ := strings.Cut(strings.TrimSpace(m.target), "?")
 	width, linkOnly := "", false
 	for _, p := range strings.Split(params, "&") {
 		if g := widthRE.FindStringSubmatch(p); g != nil && g[1] != "0" {
@@ -572,49 +565,53 @@ func (d *dokuwiki) media(n *note, m string) string {
 		}
 		linkOnly = linkOnly || p == "linkonly"
 	}
-	u, name, ok := d.mediaURL(n, m, ref)
+	name, src, ok := d.mediaFile(n, m.as, ref)
+	image := isImage(name) && !linkOnly
 	switch {
 	case !ok && name == "":
-		return escapeText(m)
+		return m.fileText()
 	case !ok:
 		return strings.TrimSpace(caption + " (missing file: " + code(name) + ")")
+	case inLink && !image:
+		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a file as a link's text, is its text", code(n.src), code(m.as)))
+		return orElse(caption, escapeText(name))
 	}
-	if isImage(name) && !linkOnly {
-		if width != "" {
-			caption += "|" + width
+	u := escapeURL(ref)
+	if src != "" {
+		if u, ok = d.fileURL(src); !ok {
+			return m.fileText()
 		}
-		return "![" + caption + "](" + u + ")"
 	}
-	return "[" + orElse(caption, escapeText(name)) + "](" + u + ")"
+	if !image {
+		return "[" + orElse(caption, escapeText(name)) + "](" + u + ")"
+	}
+	if width != "" {
+		caption += "|" + width
+	}
+	return "![" + caption + "](" + u + ")"
 }
 
-// mediaURL: where the media reference ref in n leads, and the file's
-// name. False for a file the DokuWiki hasn't (reported), with its path
-// for the name (missingPath), and for one with no name in the uploads,
-// with "".
-func (d *dokuwiki) mediaURL(n *note, m, ref string) (string, string, bool) {
+// mediaFile: the name of the file the media reference ref in n (as in the
+// report) means, and its path, "" for one elsewhere. False for a file the
+// DokuWiki hasn't (reported), with its path for the name (missingPath).
+func (d *dokuwiki) mediaFile(n *note, as, ref string) (name, src string, ok bool) {
 	if externalRE.MatchString(ref) {
-		return escapeURL(ref), path.Base(ref), true
+		return path.Base(ref), "", true
 	}
 	id, _ := dokuID(n.listed, ref)
-	src, found := d.files[id]
-	if !found {
-		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no file", code(n.src), code(m)))
-		return "", missingPath(id, ref), false
-	}
-	u, ok := d.fileURL(src)
+	src, ok = d.files[id]
 	if !ok {
-		return "", "", false
+		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no file", code(n.src), code(as)))
+		return missingPath(id, ref), "", false
 	}
-	return u, path.Base(src), true
+	return path.Base(src), src, true
 }
 
 // missingPath: the path in media/ of the file ref names by its id, "" when
-// ref names none (its last part is empty: it would be the namespace) or
-// holds text held aside, whose mark isn't what the page says.
+// ref names none (its last part is empty: it would be the namespace).
 func missingPath(id, ref string) string {
 	last := ref[strings.LastIndexAny(ref, ":;")+1:]
-	if cleanPart(last) == "" || strings.ContainsAny(ref, "\uE000\uE002") {
+	if cleanPart(last) == "" {
 		return ""
 	}
 	return strings.ReplaceAll(id, ":", "/")

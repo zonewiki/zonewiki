@@ -830,7 +830,7 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `{{https://example.com/x.png?50}}` | `![\|50](https://example.com/x.png)`; another external file a link |
 | `{{page>ns:p}}`, `{{tag>a b}}`, `{{indexmenu>…}}` (a plugin's) | as written, reported as lost |
 | a file the DokuWiki hasn't, `{{ns:pic.png?200\|caption}}` | ``caption (missing file: `ns/pic.png`)``, without a caption ``(missing file: `ns/pic.png`)``: the path its id means; its parameters go; reported in Links to nothing |
-| a reference that names no file (`{{ }}`, `{{ns:}}`), or a missing one with `''…''` or `%%…%%` in its id | its text (escaped, as DokuWiki's text is), reported in Links to nothing |
+| a reference that names no file (`{{ }}`, `{{ns:}}`) | its text (escaped, as DokuWiki's text is), reported in Links to nothing |
 
 **Headings and inline formatting.**
 
@@ -845,6 +845,7 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `((text))` in a link's text or a file's caption | the footnote just after the link |
 
 `<code>`, `<file>`, `<nowiki>`, `%%…%%`, `<html>` and `<php>` are taken as written: nothing inside them is converted (Blocks, below).
+A link's or a file's target and a bare URL come first, as in DokuWiki: `%%`, `<nowiki>`, `''` or `((` in a target is part of it, and so is `%%` in a bare URL, which the others end; what would end a markdown URL is percent-encoded (`escapeURL`).
 
 **DokuWiki's text is text.**
 What the converter writes for DokuWiki's syntax (headings, links, images, lists, tables, emphasis, `<u>`, `<del>`, `<sup>`, `<sub>`, `<br>`, code, footnotes, callouts) is its own markup; every piece of the DokuWiki's text in between (a line's, a heading's, a list item's, a table cell's, a link's text, an image's caption, a page's title on top) goes through one escaper (`escapeText`), so no HTML, markdown or Zonewiki syntax DokuWiki didn't mean comes of it: no tag, entity, link, wikilink, embed, code span, fence, emphasis, math, mention or image width.

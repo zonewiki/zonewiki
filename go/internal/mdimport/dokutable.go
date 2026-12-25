@@ -106,7 +106,7 @@ func headed(row []dokuCell) bool {
 func (p *dokuPage) row(cells []dokuCell, width int, head bool) string {
 	out := make([]string, width)
 	for j, c := range cells {
-		text := strings.ReplaceAll(p.inline(c.text), "|", `\|`)
+		text := strings.ReplaceAll(oneLine(p.inline(c.text)), "|", `\|`)
 		switch {
 		case c.merged:
 			text = ""

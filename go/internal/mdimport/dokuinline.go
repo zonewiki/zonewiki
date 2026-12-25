@@ -1,7 +1,6 @@
-// A DokuWiki line's text as markdown (A DokuWiki in docs/spec/editor.md):
-// monospace, footnotes, links, media and bare URLs converted and held
-// aside, then what markdown would read in the rest but DokuWiki shows as
-// written escaped, then bold, italic and underline.
+// What dokuread.go writes a DokuWiki line's pieces with (A DokuWiki in
+// docs/spec/editor.md): the escapers of its text, bare URLs, footnotes, a
+// plugin's syntax.
 
 package mdimport
 
@@ -13,26 +12,21 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
+// linkTarget, mediaTarget: a link's or a file's markup up to its text
+// (headLen), which verbatimRE steps over: DokuWiki takes it before anything
+// in it.
+const (
+	linkTarget  = `\[\[[^\[\]\n|]+(?:\||\]\])`
+	mediaTarget = `\{\{[^{}\n|]+(?:\||\}\})`
+)
+
 var (
-	monoRE      = regexp.MustCompile(`''(.+?)''`)
-	footnoteRE  = regexp.MustCompile(`\(\((.+?)\)\)`)
-	dokuLinkRE  = regexp.MustCompile(`\[\[[^\[\]\n]+\]\]`)
-	dokuMediaRE = regexp.MustCompile(`\{\{[^{}\n]+\}\}`)
-	// bareURLRE ends at a mark of what is held aside: a "\" of the URL,
-	// written as it is, would undo the escape that text starts with.
-	bareURLRE   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"\[\]{}\x{E000}\x{E002}]+`)
-	boldRE      = regexp.MustCompile(`\*\*(.+?)\*\*`)
-	italicRE    = regexp.MustCompile(`//(.+?)//`)
-	underlineRE = regexp.MustCompile(`__(.+?)__`)
-	lineBreakRE = regexp.MustCompile(`\\\\(?:[ \t]+|$)`)
-	// pluginMediaRE: {{page>…}}, {{tag>…}}, {{indexmenu>…}}: a plugin's.
-	pluginMediaRE = regexp.MustCompile(`^\{\{\s*[\w-]+>`)
-	// htmlTagRE: an HTML-like tag; DokuWiki's own are keptTagRE, others a
+	// pluginMediaRE: {{page>…}}, {{tag>…}}, {{indexmenu>…}}: a plugin's, by
+	// its target.
+	pluginMediaRE = regexp.MustCompile(`^\s*[\w-]+>`)
+	// htmlTagRE: an HTML-like tag; DokuWiki's own are keptTagLen's, others a
 	// plugin's (<wrap>, <WRAP> …) or text.
 	htmlTagRE = regexp.MustCompile(`^</?([A-Za-z][\w-]*)[^<>]*>`)
-	// keptTagRE: DokuWiki's own tags, bare: the HTML the converter writes
-	// for them (one with attributes is text).
-	keptTagRE = regexp.MustCompile(`</?(?:del|sup|sub)>`)
 	// unclosed: what DokuWiki takes as written when closed; open, it is
 	// text.
 	unclosed = map[string]bool{"code": true, "file": true, "nowiki": true, "html": true, "php": true}
@@ -41,61 +35,15 @@ var (
 	// mdStartRE: a line's start markdown reads as a block: a heading, a
 	// list item, a quote, a definition, a setext underline.
 	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)`)
+	// noteStartRE: a footnote's mark with a ":" after it at a line's start,
+	// which markdown reads as the footnote's text.
+	noteStartRE = regexp.MustCompile(`^ {0,3}\[\^\d+\]:`)
 	// tagLineRE: a line that is a tag alone, which markdown reads as an
 	// HTML block's start, the lines after it raw HTML up to a blank one.
 	// Only a tag the converter writes (<del>, <br> …) can stand there: the
 	// text's "<" is escaped.
 	tagLineRE = regexp.MustCompile(`^ {0,3}</?[A-Za-z][A-Za-z0-9-]*>[ \t]*$`)
 )
-
-// inline: a line's text as markdown. What it converts (monospace,
-// footnotes, links, media, bare URLs, line breaks, DokuWiki's own <del>,
-// <sup> and <sub>, bold, italic, underline) is held aside as the markup
-// the converter writes; the text left, and only it, goes through
-// escapeText.
-func (p *dokuPage) inline(s string) string {
-	var held []string
-	hold := func(t string) string {
-		held = append(held, t)
-		return "\uE002" + strconv.Itoa(len(held)-1) + "\uE003"
-	}
-	notes := map[string]bool{}
-	// afterLink: a link's or a file's markup, its footnotes after it, not in
-	// its text (where "[^1]" would stand by the link's own "[").
-	afterLink := func(m string, markup func(string) string) string {
-		moved := ""
-		m = heldRE.ReplaceAllStringFunc(m, func(k string) string {
-			if notes[k] {
-				moved += k
-				return ""
-			}
-			return k
-		})
-		return hold(markup(m)) + moved
-	}
-	s = monoRE.ReplaceAllStringFunc(s, func(m string) string { return hold(code(m[2 : len(m)-2])) })
-	s = footnoteRE.ReplaceAllStringFunc(s, func(m string) string {
-		k := hold(p.footnote(m[2 : len(m)-2]))
-		notes[k] = true
-		return k
-	})
-	s = dokuLinkRE.ReplaceAllStringFunc(s, func(m string) string {
-		return afterLink(m, func(m string) string { return p.d.link(p.n, m) })
-	})
-	s = dokuMediaRE.ReplaceAllStringFunc(s, func(m string) string { return afterLink(m, p.media) })
-	s = bareURLRE.ReplaceAllStringFunc(s, func(m string) string {
-		u := bareURLEnd(m)
-		return hold(bareURL(u)) + m[len(u):]
-	})
-	s = lineBreakRE.ReplaceAllStringFunc(s, func(string) string { return hold("<br>") })
-	s = keptTagRE.ReplaceAllStringFunc(s, hold)
-	p.plugins(s)
-	bold, italic := hold("**"), hold("*")
-	s = emphasis(s, boldRE, bold, bold)
-	s = emphasis(s, italicRE, italic, italic)
-	s = emphasis(s, underlineRE, hold("<u>"), hold("</u>"))
-	return unmark(escapeText(s), heldRE, held)
-}
 
 // linkedSchemes: the schemes of a bare URL the renderer links (its
 // urlRE).
@@ -128,30 +76,44 @@ func bareURLEnd(m string) string {
 	}
 }
 
-// footnote: ((text)) as a markdown footnote's mark; its text goes to the
-// page's end, its start escaped as a line's (a footnote holds blocks).
-func (p *dokuPage) footnote(text string) string {
+// footnote: the footnote whose text is toks, as its mark; the text goes to
+// the page's end, on one line, its start escaped as a line's (a footnote
+// holds blocks).
+func (p *dokuPage) footnote(toks []dokuTok) string {
 	p.notes = append(p.notes, "")
 	i := len(p.notes)
-	p.notes[i-1] = escapeStart(p.inline(strings.TrimSpace(text)))
+	p.notes[i-1] = escapeStart(strings.TrimSpace(oneLine(p.running(toks))))
 	return "[^" + strconv.Itoa(i) + "]"
 }
 
-// media: {{…}} as an image or a link to the file; a plugin's {{page>…}}
-// is kept as text, reported.
-func (p *dokuPage) media(m string) string {
-	if pluginMediaRE.MatchString(m) {
-		p.lost(code(m[:strings.IndexByte(m, '>')+1]+"…}}"), "a plugin's syntax, is kept as text")
-		return literal(m)
+// media: a reference to a file in running text; a plugin's {{page>…}} is
+// kept as text, reported.
+func (p *dokuPage) media(m dokuRef) string {
+	if pluginMediaRE.MatchString(m.target) {
+		p.lost(code("{{"+m.target[:strings.IndexByte(m.target, '>')+1]+"…}}"), "a plugin's syntax, is kept as text")
+		return m.fileText()
 	}
-	return p.d.media(p.n, m)
+	return p.d.media(p.n, m, false)
+}
+
+// fileText: a reference to a file as text, as it is written.
+func (m dokuRef) fileText() string {
+	s := escapeText("{{" + m.target)
+	if m.hasText {
+		s += escapeText("|") + m.text
+	}
+	return s + "}}"
 }
 
 // plugins reports the tags and macros of s that aren't DokuWiki's own:
 // a plugin's syntax, kept as text.
 func (p *dokuPage) plugins(s string) {
 	for i := strings.IndexByte(s, '<'); i >= 0; i = nextByte(s, i, '<') {
-		g := htmlTagRE.FindStringSubmatch(s[i:])
+		tag := s[i:]
+		if j := nextByte(s, i, '<'); j >= 0 {
+			tag = s[i:j] // a tag holds none: no search goes over the rest
+		}
+		g := htmlTagRE.FindStringSubmatch(tag)
 		switch {
 		case g == nil || s[i+1] == '/':
 		case unclosed[strings.ToLower(g[1])]:
@@ -212,23 +174,28 @@ func escapeSigns(s, signs string) string {
 	return b.String()
 }
 
-// literal: s, DokuWiki's text as written (<nowiki>, %%), escaped line by
-// line, each line's start too.
-func literal(s string) string {
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		lines[i] = escapeStart(escapeText(l))
+// escapeStart: text, the finished text of a line (its lines, when it holds
+// text as written of several), each start escaped that markdown would read
+// as a block's (a list item, a definition, a setext underline …); "#", ">"
+// and "*" escapeText escapes anywhere. It runs last, so nothing put in
+// later moves a line's start or end.
+func escapeStart(text string) string {
+	var b strings.Builder
+	for _, l := range mdtext.SplitLines(text) {
+		body := mdtext.LineBody(l)
+		b.WriteString(escapeLineStart(body) + l[len(body):])
 	}
-	return strings.Join(lines, "\n")
+	return b.String()
 }
 
-// escapeStart: line with a start markdown would read as a block (a
-// list item, a definition, a setext underline …) escaped; "#", ">" and
-// "*" escapeText escapes anywhere. A tag alone gets a space after it
+// escapeLineStart: escapeStart of a line. A tag alone gets a space after it
 // written "&#32;", so it is no HTML block's start but the tag it is.
-func escapeStart(line string) string {
+func escapeLineStart(line string) string {
 	if tagLineRE.MatchString(line) {
 		return strings.TrimRight(line, " \t") + "&#32;"
+	}
+	if m := noteStartRE.FindString(line); m != "" {
+		return m[:len(m)-1] + `\` + line[len(m)-1:]
 	}
 	m := mdStartRE.FindString(line)
 	if m == "" {
@@ -239,19 +206,4 @@ func escapeStart(line string) string {
 		k++
 	}
 	return line[:k] + `\` + line[k:]
-}
-
-// emphasis: each match of re in s between open and close, the spaces
-// DokuWiki allows inside its marks moved outside, where markdown wants
-// them.
-func emphasis(s string, re *regexp.Regexp, open, close string) string {
-	return re.ReplaceAllStringFunc(s, func(m string) string {
-		inner := re.FindStringSubmatch(m)[1]
-		core := strings.TrimSpace(inner)
-		if core == "" {
-			return m
-		}
-		lead := inner[:strings.Index(inner, core)]
-		return lead + open + core + close + inner[len(lead)+len(core):]
-	})
 }

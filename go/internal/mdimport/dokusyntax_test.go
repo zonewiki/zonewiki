@@ -70,6 +70,7 @@ func TestADokuWikisQuotesRulesAndNotes(t *testing.T) {
 
 func TestADokuWikisTables(t *testing.T) {
 	dokuBlocks(t, []dokuBlockCase{
+		{name: "lines of literal text in a cell", in: "| %%a\nb%% | ''%%|\n%%'' |", want: "|  |  |\n|---|---|\n| a b | `\\| ` |"},
 		{name: "a header, alignment", in: "^ Name ^ Value ^ Note ^\n| a |  1| x  |\n| b |  22|  y  |\nafter",
 			want: "| Name | Value | Note |\n|---|--:|---|\n| a | 1 | x |\n| b | 22 | y |\n\nafter"},
 		{name: "centred", in: "|  a  |\n|  b  |", want: "|  |\n|:-:|\n| a |\n| b |"},
@@ -86,8 +87,21 @@ func TestADokuWikisFootnotesAndLiteralText(t *testing.T) {
 	dokuBlocks(t, []dokuBlockCase{
 		{name: "footnotes", in: "a((note //x//)) b(( two ))", want: "a[^1] b[^2]\n\n[^1]: note *x*\n\n[^2]: two"},
 		{name: "a footnote's start", in: "a((- b)) c((1. d))", want: "a[^1] c[^2]\n\n[^1]: \\- b\n\n[^2]: 1\\. d"},
+		{name: "a footnote at a line's start", in: "((n)): text\n  * ((m)): b", want: "[^1]\\: text\n\n- [^2]\\: b\n\n[^1]: n\n\n[^2]: m"},
+		{name: "a URL at a footnote's end", in: "((see https://en.wikipedia.org/wiki/A_(b))) ((https://x.org/a))b ((https://x.org/a(b))c",
+			want: "[^1] [^2]b [^3]c\n\n[^1]: see <https://en.wikipedia.org/wiki/A_(b)>\n\n[^2]: <https://x.org/a>\n\n[^3]: <https://x.org/a(b>"},
+		{name: "a footnote around a link", in: "((see [[https://x.org/a))b|c]])) d", want: "[^1] d\n\n[^1]: see [c](https://x.org/a%29%29b)"},
+		{name: "a footnote of literal lines", in: "a((%%b\n\n- c%%))", want: "a[^1]\n\n[^1]: b  - c"},
 		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] \# z //z// \_a\_ \$1\$`},
 		{name: "a literal line's start", in: "%%- not a list%%", want: `\- not a list`},
+	})
+	dokuWithin(t, "monospace in a footnote", 5*time.Second, func() {
+		dokuBlocks(t, []dokuBlockCase{
+			{name: "monospace in a footnote", in: "x((see ''code'' here))", want: "x[^1]\n\n[^1]: see `code` here"},
+			{name: "much of it", in: "x((''a'' ''b'' ''c'' ''d'' ''e''))", want: "x[^1]\n\n[^1]: `a` `b` `c` `d` `e`"},
+			{name: "in a link's text", in: "x(([[https://x.org|''c'']]))", want: "x[^1]\n\n[^1]: [`c`](https://x.org)"},
+			{name: "in a missing file's caption", in: "x(({{missing.png|''c''}}))", want: "x[^1]\n\n[^1]: `c` (missing file: `wiki/missing.png`)"},
+		})
 	})
 }
 
@@ -114,7 +128,15 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 func TestAnImageAsALinksTextIsOneOutsideTheWiki(t *testing.T) {
 	dokuBlocks(t, []dokuBlockCase{
 		{name: "external", in: "[[https://example.com|{{wiki:logo.png}}]]", want: "[![](/_assets/logo.png)](https://example.com)"},
+		// A file's link would be one in a link, which markdown has none of.
+		{name: "a file", in: "[[https://x.org|see {{:doc.pdf|D}}]]", want: "[see D](https://x.org)",
+			lost: []string{"`{{:doc.pdf|D}}`, a file as a link's text, is its text"}},
+		{name: "a link to an image", in: "[[https://x.org|{{wiki:logo.png?linkonly}}]]", want: "[logo.png](https://x.org)",
+			lost: []string{"`{{wiki:logo.png?linkonly}}`, a file as a link's text, is its text"}},
 	})
+	if _, plan := dokuLine(t, "[[https://x.org|{{:doc.pdf|D}}]]"); len(plan.Files) != 0 {
+		t.Errorf("a file no page links to is brought: %v", plan.Files)
+	}
 }
 
 func TestARuleOnAPagesFirstLineIsNoFrontmatter(t *testing.T) {
@@ -173,11 +195,19 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		`https://x.org/\[[foo>bar|<img src=x onerror=alert(1)>]]`,
 		`https://x.org/\%%<img src=x onerror=alert(1)>%%`,
 		`https://x.org/\{{missing.png|<img src=x onerror=alert(1)>}}`,
+		// Text as written within a URL.
+		`[[https://x.org/\%%<img src=x onerror=alert(1)>%%|a]]`,
+		`{{https://x.org/\<nowiki><img src=x onerror=alert(1)></nowiki>|a}}`,
+		"[[https://x.org/\t$x$<img src=x onerror=alert(1)>|a]]",
+		`{{https://x.org/\[[foo>bar|<img src=x onerror=alert(1)>]]|a}}`,
+		`[[wp>\%%<img src=x onerror=alert(1)>%%|a]]`,
 		// A file the DokuWiki hasn't: its caption, escaped.
 		`{{missing.png|<img src=x onerror=alert(1)>}}`,
 		`[[https://x.org|{{missing.png|<img src=x onerror=alert(1)>}}]]`,
 		// A code block's language with a backtick.
 		"<code x`y>\n<img src=x onerror=alert(1)>\n</code>",
+		"<code\t`>\n\n<img src=x onerror=alert(1)>\n\n</code>",
+		"<file`>\n\n<img src=x onerror=alert(1)>\n\n</file>",
 		// A "<" before a bare URL.
 		`<javascript://%0aalert(1)>`,
 		// A code block in a note: its lines in the note's quote too.
@@ -190,6 +220,21 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		"> </sub>\n> <img src=x onerror=alert(1)//>",
 		"  * <sup>\n<img src=x onerror=alert(1)//>",
 		"((<del>))\n<img src=x onerror=alert(1)//>",
+		// The same, its line's end in text as written.
+		"<del>%%\n<img src=x onerror=alert(1)>%%",
+		"\\\\ %%\n<img src=x onerror=alert(1)>%%",
+		"<del>%%\r<img src=x onerror=alert(1)>%%",
+		"  * <del>%%\n<img src=x onerror=alert(1)>%%",
+		"> <del>%%\n<img src=x onerror=alert(1)>%%",
+		"<note><del>%%\n<img src=x onerror=alert(1)>%%</note>",
+		"((<del>%%\n<img src=x onerror=alert(1)>%%))",
+		// Monospace that would end early: beside monospace, in a wikilink's
+		// text, by a blank line in it.
+		"''a''''`<img src=x onerror=alert(1)>''",
+		"[[wiki:syntax|''[''<img src=x onerror=alert(1)>]]",
+		"[[wiki:syntax|''[[''<img src=x onerror=alert(1)>]]",
+		"[[wiki:syntax|''a]]b''<img src=x onerror=alert(1)>]]",
+		"''%%\n\n<img src=x onerror=alert(1)>%%''",
 	} {
 		md, html := dokuRendered(t, in)
 		html = strings.ReplaceAll(strings.ReplaceAll(html, `<div class="footnotes"`, ""), `<div class="markdown-alert`, "")
@@ -211,6 +256,7 @@ func TestADokuWikisTextMakesNoZonewikiSyntax(t *testing.T) {
 		// Pieces of text that pair across what the converter writes.
 		"[[https://x.org|a $b]] c$ d",
 		"x://a$b c$",
+		"https://x.org/\x01$x$", // a control character ends an autolink
 		"$a x://b$c",
 		"<del>a</del>@bob __u__@bob x\\\\ @bob",
 		"%%a%%@bob [[https://x.org|y]]@bob",
@@ -257,12 +303,16 @@ var dokuHostilePieces = []string{
 	"http://x.org/$a", "{{missing.png|", "}}",
 	"$x", "#tag", "|", ">", "<nowiki>", "</nowiki>", "//", "__", "<del>", "</del>", `\\ `,
 	"x://a", "{{missing.png}}", "<javascript:alert(1)>", "~~", "&amp;", "`", "*", "_", "!", "\uE002" + "0\uE003",
+	"''a''", "((''a''))", "%%a\nb%%", ":",
 }
 
 // dokuHostileContexts: where a DokuWiki's text stands, %s the text.
 var dokuHostileContexts = []string{
 	"%s", "====== %s ======", "| %s |", "  * %s", "> %s", "((%s))", "<note>%s</note>",
 	"[[https://x.org|%s]]", "[[wiki:syntax|%s]]", "{{https://x.org/a.pdf|%s}}",
+	// Within a URL.
+	`[[https://x.org/\%%%s%%|a]]`, `{{https://x.org/\<nowiki>%s</nowiki>|a}}`, `[[https://x.org/\''%s''|a]]`,
+	`[[wp>\%%%s%%|a]]`, `[[google>\%%%s%%|a]]`, `[[mailto:a@b.org?s=\%%%s%%|a]]`, `https://x.org/\%%%s%% b`,
 }
 
 // No pair or triple of hostile pieces, in any place a DokuWiki's text
@@ -306,8 +356,11 @@ func TestNoPiecesOfADokuWikisTextMakeSyntaxTogether(t *testing.T) {
 // that the converter didn't write, "" for none.
 func dokuHostileSyntax(t *testing.T, text string) string {
 	t.Helper()
-	md, _ := dokuLine(t, text)
-	bad := ""
+	md, bad := "", ""
+	dokuWithin(t, "hostile text", 10*time.Second, func() { md, _ = dokuLine(t, text) })
+	if strings.ContainsAny(md, "\uE000\uE001\uE002\uE003") {
+		bad = "a mark of the converter's"
+	}
 	env := &render.Env{HeadingIDs: render.HeadingNoID,
 		Wikilink: func(inner string) (string, string, string) {
 			if !wikilinkByConverterRE.MatchString(inner) {
@@ -361,6 +414,8 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 		"[ without ]":           func(n int) string { return strings.Repeat("[a", 10*n) },
 		"a bare URL, .) after":  func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },
 		"links to a section":    func(n int) string { return strings.Repeat("[[#a]] ", n) },
+		":// with no scheme":    func(n int) string { return strings.Repeat("://", 5*n) },
+		"unclosed (( and links": func(n int) string { return strings.Repeat("((a [[b]] ", n) },
 	} {
 		small, large := dokuTime(t, in(5000)), dokuTime(t, in(40000))
 		if large > 24*small {
