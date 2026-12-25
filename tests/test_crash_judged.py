@@ -670,6 +670,27 @@ def test_a_whole_save_given_up_with_a_persons_lost_commit_is_counted_once_both_a
 
     verdict, found = judged(did=start)
     assert ("O5 a whole commit given up" in found) != met and bool(verdict.met[limits.SAVE_PASSED]) == met
+    assert verdict.passed == ({"main": [persons, whole_one, under]} if met else {})
+
+
+def test_a_start_that_goes_back_further_than_that_limit_says_is_found(judged):
+    """The log says to the note's commit, and the branch is at the one before."""
+    repo = judged.repo
+    under, before = repo.git("rev-parse", "HEAD~2"), repo.git("rev-parse", "HEAD~3")
+    whole_one = repo.git("commit-tree", f"{under}^{{tree}}", "-p", under, "-m", "save", at=1_700_000_007)
+    persons = repo.git("commit-tree", "HEAD^{tree}", "-p", whole_one, "-m", "by hand", at=1_700_000_008)
+    judged.lines["main"][:2] = [(persons, 1_700_000_008), (whole_one, 1_700_000_007)]
+    judged.marks[1][4]["sha"] = persons
+    (repo.repo / ".git/refs/heads/main").write_text(persons + "\n")
+    (repo.repo / ".git/zonewiki-saved").write_text(json.dumps({"at": 1_700_000_007, "head": under, "files": {}}) + "\n")
+    repo.torn(persons)
+
+    def start(folder, log):
+        (repo.repo / ".git/refs/heads/main").write_text(before + "\n")
+        log.write_text(f"Zonewiki: a power cut broke the history in {repo.repo}: refs/heads/main went back from {persons} to {under}, its newest whole commit; "
+                       f"commits given up: 2: {persons} {whole_one}; the files are as they were\n")
+
+    assert "O5 a whole commit given up" in judged(did=start)[1]
 
 
 def test_an_old_commit_lost_beside_a_persons_is_found(judged):

@@ -10,7 +10,7 @@ import shutil
 import tarfile
 import time
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, draw, earliest_commit, state, whole)
@@ -127,7 +127,7 @@ def _run(spec: dict, out: Path, result: dict) -> None:
     result["seconds"]["record"] = time.monotonic() - begun
     result["did"] = Counter(m["name"] for m in rec.marks)
 
-    if wrong := live(rec.marks) + o5_run(rec.marks, rec.folder / "base", given, lines):
+    if wrong := live(rec.marks) + _starts(rec, ledger, given, lines):
         verdict = Verdict(wrong, log=(rec.folder / "server.log").read_text(errors="replace"))
         found.add(verdict, "the run", lambda: keep(out, spec, rec, end, False, verdict, None))
     late = sum(m.get("late", False) for m in rec.marks)
@@ -257,7 +257,7 @@ class Onward:
         begins = f"what {what} of epoch {self.spec['epoch']} left, " + ("as it lay" if as_left else "after a start and a stop")
         before = self.spec.get("begins")
         return {"base": str(self.folder), "begins": begins + (f"; that one began with {before}" if before else ""),
-                "same_boot": killed and as_left, "brought": self.brought(ledger, k, killed).said(),
+                "same_boot": killed and as_left, "brought": replace(self.brought(ledger, k, killed), passed=verdict.passed if as_left else {}).said(),
                 "given": {space: [line, *given.get(space, [])] for space, line in lines.items()} if as_left else {}}
 
 
@@ -278,6 +278,10 @@ BROUGHT = "brought.json"    # in a recording's folder: what its base brought alo
 def ledger_of(rec: Recording) -> Ledger:
     said = rec.folder / BROUGHT
     return Ledger(look(rec.folder / "base"), rec.marks, rec.log, Brought.of(json.loads(said.read_text(encoding="utf-8"))) if said.exists() else None)
+
+
+def _starts(rec: Recording, ledger: Ledger, given: dict, lines: dict) -> list:
+    return o5_run(rec.marks, rec.folder / "base", given, lines, ledger.brought.passed if ledger.brought else {})
 
 
 def pick(log: Log, ledger: Ledger, n: int, rng: random.Random) -> Cut:
@@ -429,8 +433,9 @@ def judge_again(folder: Path, work: Path) -> Verdict:
         image(rec.log, cut, there)
     lines = json.loads((rec_folder / "lines.json").read_text())
     given = json.loads((rec_folder / "given.json").read_text()) if (rec_folder / "given.json").exists() else {}
-    verdict = judge(there, ledger_of(rec), cut.at, lines, rec_folder / "base" / ".zone" / "config", work / "judge.log", killed, given)
-    verdict.findings = live(rec.marks) + o5_run(rec.marks, rec_folder / "base", given, lines) + verdict.findings
+    ledger = ledger_of(rec)
+    verdict = judge(there, ledger, cut.at, lines, rec_folder / "base" / ".zone" / "config", work / "judge.log", killed, given)
+    verdict.findings = live(rec.marks) + _starts(rec, ledger, given, lines) + verdict.findings
     return verdict
 
 

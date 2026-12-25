@@ -243,11 +243,11 @@ def onward(tmp_path, monkeypatch):
     (left / "p").write_text("as cut")
     (tmp_path / "config").write_text("c")
 
-    def take(ledger=made.spaces_ledger(), k=5, killed=False, mended=True, as_left=True):
+    def take(ledger=made.spaces_ledger(), k=5, killed=False, mended=True, as_left=True, passed={}):
         o = epoch.Onward({"seed": 1, "epoch": 7, "cuts": 20, "begins": "x"}, tmp_path)
         o.after, o.of_kill, o.as_left = 0, True, as_left
         o.copy(left, killed)
-        verdict = oracles.Verdict(mended=mended)
+        verdict = oracles.Verdict(mended=mended, passed=passed)
         got = o.take(verdict, ledger, k, "cut 3", killed, tmp_path / "config", {"main": [["b", 2]]}, {"main": [[["a", 1]]]})
         if got:
             o.copy(left, killed)        # one is enough
@@ -262,6 +262,12 @@ def test_an_epoch_goes_on_from_a_cut_as_it_lay_with_the_lines_it_had(onward):
     assert (onward.next / "p").read_text() == "as cut" and starts == []
     assert got["given"] == {"main": [[["b", 2]], [["a", 1]]]} and got["begins"] == "what cut 3 of epoch 7 left, as it lay; that one began with x"
     assert not got["same_boot"] and onward(killed=True)[0]["same_boot"]
+
+
+def test_what_the_judged_start_passed_over_goes_along_where_the_next_does_it_again(onward):
+    passed = {"main": ["a", "b", "c"]}
+    assert Brought.of(onward(passed=passed)[0]["brought"]).passed == passed
+    assert Brought.of(onward(passed=passed, as_left=False)[0]["brought"]).passed == {}
 
 
 def test_one_with_something_wrong_is_no_base(onward):
@@ -535,6 +541,48 @@ def test_the_runs_first_start_goes_back_no_further_than_it_must(repo, tmp_path):
     assert ask() == ["a whole commit given up"]
     later = {**start, "gave_up": {"main": [[shas[1], 1]]}}
     assert ask(later) == ["a whole commit given up"]    # the later one's alone
+
+
+def test_what_a_start_passed_over_within_its_limit_is_no_finding_an_epoch_later(repo, tmp_path):
+    """design-save-under-persons-lost: the next epoch's first start does it again, on the same image."""
+    under, save, persons = (repo.save(text) for text in ("one", "two", "three"))
+    shutil.copytree(repo.repo, tmp_path / "base/main")
+    base, line = made_repo(tmp_path / "base"), [[persons, 1], [save, 1], [under, 1]]
+    base.torn(persons)
+    repo.git("reset", "-q", "--soft", under)
+    start = {"name": "start", "run": 1, "ended": 5}
+    ask = lambda passed: [f.lost for f in oracles.o5_run([start], tmp_path / "base", {"main": [line]}, oracles.lines_of(repo.wiki), passed)]
+    assert ask({"main": [persons, save, under]}) == []
+    assert ask({}) == ask({"dev": [persons, save, under]}) == ask({"main": [save, save, under]}) == ask({"main": [persons, under, under]}) == ["a whole commit given up"]
+    repo.git("checkout", "-q", "--orphan", "other")
+    repo.save("four")
+    assert ask({"main": [persons, save, under]}) == ["a whole commit given up"]
+
+
+@pytest.mark.parametrize("passed, met", [(True, True), (False, False)])
+def test_a_cut_before_that_start_was_over_is_judged_with_it(asked, monkeypatch, passed, met):
+    dev = asked.wiki / "dev"
+    shas = []
+    for _ in range(3):
+        test_crash_asked.commit(dev)
+        shas.append(subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
+    under, save, persons = shas
+    mine, whole = oracles.lines_of(asked.wiki)["dev"], made.spaces_ledger
+    brought = Brought(passed={"dev": [persons, save, under]} if passed else {})
+
+    def ledger(*marks, **more):
+        out = whole(*marks, **more)
+        out.brought = Brought.of(json.loads(json.dumps(brought.said())))
+        return out
+
+    judge = oracles.judge
+    monkeypatch.setattr(oracles, "judge", lambda *args: judge(*args, given={"dev": [mine]}))
+    monkeypatch.setattr(made, "spaces_ledger", ledger)
+    (dev / ".git/objects" / persons[:2] / persons[2:]).unlink()
+    run, _ = spoiling(monkeypatch, asked, 1, lambda folder: next((dev / ".git/refs/heads").iterdir()).write_text(under + "\n"))
+    verdict = run(log=f"a power cut broke the history in {dev}: refs/heads/main went back from {persons} to {under}, its newest whole commit; "
+                      f"commits given up: 2: {persons} {save}; the files are as they were\n")
+    assert ("O5 a whole commit given up" in test_crash_asked.keys(verdict)) != met and bool(verdict.met[limits.SAVE_PASSED]) == met
 
 
 def made_repo(folder):

@@ -210,16 +210,17 @@ class Brought:
     made: dict[Thing, tuple[str, str]] = field(default_factory=dict)
     open: dict[str, list[str] | None] = field(default_factory=dict)         # each space: its files without a commit; None where git couldn't say
     held: dict[str, set[str]] = field(default_factory=dict)                 # each space: the tokens that surely lay there
+    passed: dict[str, list[str]] = field(default_factory=dict)              # as Verdict.passed, of the start judged on this very base
 
     def said(self) -> dict:
         """For a file."""
         return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
-                "held": {space: sorted(tokens) for space, tokens in self.held.items()}}
+                "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed}
 
     @staticmethod
     def of(said: dict) -> "Brought":
         return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
-                       {space: set(tokens) for space, tokens in said.get("held", {}).items()})
+                       {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}))
 
 
 class Ledger:

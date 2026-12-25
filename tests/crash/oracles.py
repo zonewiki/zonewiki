@@ -73,6 +73,7 @@ class Verdict:
     errors: list[str] = field(default_factory=list)    # the harness's own
     gone: list[float] = field(default_factory=list)    # the ages of commits lost, of any space
     dead: bool = False                                 # the server answers no more
+    passed: dict[str, list[str]] = field(default_factory=dict)  # a space limits.SAVE_PASSED was met for: the person's commit, the save's, where the branch went
     mended: bool = False                               # nothing was wrong, or is left to anybody: another epoch may begin here
 
     def skip(self, oracles: str, why: str) -> None:
@@ -350,16 +351,20 @@ def o5_kept(space: str, before: History, whole_one: str, after: History, line: l
     return out
 
 
-def o5_run(marks: list[dict], base: Path, given: dict[str, list], lines: dict[str, list]) -> list[Finding]:
+def o5_run(marks: list[dict], base: Path, given: dict[str, list], lines: dict[str, list], passed: dict[str, list[str]] | None = None) -> list[Finding]:
     """The starts in the run, asked for the newest whole commit of what they
     found, as the judged one is. The first found the base; a later one what a
-    kill or a stop left, which loses nothing: so all it gave up was whole."""
+    kill or a stop left, which loses nothing: so all it gave up was whole.
+    passed: what the base brought along (Brought); the first start may pass over
+    that again, and goes back no further."""
     out, starts = [], [m for m in marks if m["name"] == "start" and m["ended"] is not None]
     given_up = [(m, space, line) for m in starts[1:] for space, line in m.get("gave_up", {}).items()]
     for space in spaces(base) if starts else ():
         found = history(base / space, check=False)
         there = {sha for line in (lines.get(space, []), *(line for _, its, line in given_up if its == space)) for sha, _ in line}
         whole_one = _newest_of(base / space, found.head, [found.line, *given.get(space, [])])
+        if (its := (passed or {}).get(space)) and its[:2] == [found.head, whole_one] and whole_one not in there:
+            whole_one = its[2]
         if whole_one and whole_one not in there:
             out.append(Finding("O5", "start", "a whole commit given up", f"{space}: {whole_one} was whole in the run's base and in the branch's line "
                                                                           f"(from {found.head}), and the first start went back over it"))
@@ -785,9 +790,11 @@ class _Ask:
                                           f"old at the cut are lost or torn, the newest {old[0][0]} ({old[0][1]:.0f} s)"))
         else:
             whole_one = self.whole_ones.get(space, "")
-            if limits.save_passed(_went_back(said, repo), space, ledger, k, before.head, whole_one, self.torn.get(space, []), line, self.tells.get(space, limits.Told()), texts_hold):
+            went = _went_back(said, repo)
+            if limits.save_passed(went, space, ledger, k, before.head, whole_one, self.torn.get(space, []), line, self.tells.get(space, limits.Told()),
+                                  texts_hold) or texts_hold and _passed_before(ledger, space, went, whole_one):
                 v.met[limits.SAVE_PASSED] += 1
-                whole_one = after.head
+                v.passed[space], whole_one = [before.head, whole_one, went[1]], went[1]
             v.findings += o5_kept(space, before, whole_one, after, line, self.now, self.given.get(space, []))
             there = {sha for sha, _ in after.line}
             gone = [(sha, self.now - at - 1) for sha, at in line if at + 1 <= self.now and sha not in there]
@@ -871,6 +878,15 @@ def _went_back(said: str, repo: Path) -> tuple[str, str, set[str]]:
     line = re.search(rf"a power cut broke the history in {re.escape(str(repo))}: \S+ went back from ([0-9a-f]+) to ([0-9a-f]+)\b.*?"
                      r"; commits given up: [a-z ]*\d+: ([0-9a-f ]+)", said)
     return (line[1], line[2], set(line[3].split())) if line else ("", "", set())
+
+
+def _passed_before(ledger: Ledger, space: str, went: tuple[str, str, set[str]], whole_one: str) -> bool:
+    """Whether a start went back over whole_one as the one judged on this
+    epoch's base did, within limits.SAVE_PASSED: a cut before the run's first
+    start was over leaves the same to mend, and the person's commit is no mark
+    of this epoch."""
+    its = ledger.brought.passed.get(space) if ledger.brought else None
+    return bool(its) and [went[0], whole_one, went[1]] == its and set(its[:2]) <= went[2]
 
 
 def _why(said: str, repo: Path, broken: str) -> str:
