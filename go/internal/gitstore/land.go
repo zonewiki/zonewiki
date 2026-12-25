@@ -281,7 +281,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if errors.Is(err, storage.ErrPutBack) {
 		left := p.stillPut()
 		s.opts.keepDrafts(s.root, l, left, before)
-		return putBack(err, left)
+		return putBack(err, left, p.touched())
 	}
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
@@ -290,8 +290,13 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 // putBack: Land's answer where its files no longer lay as it put them
 // (err, a storage.ErrPutBack), left those that do or can't be looked at:
 // none, an ErrChanged, nothing of it written; else in place in part, as
-// one taken back in part.
-func putBack(err error, left []string) (storage.Landed, error) {
+// one taken back in part. So is one of which a commit was made
+// (errMadeWithout), all it touched named where left is none: a hand's edit
+// there may hold its text, which a second try would write twice.
+func putBack(err error, left, touched []string) (storage.Landed, error) {
+	if len(left) == 0 && errors.Is(err, errMadeWithout) {
+		left = touched
+	}
 	if len(left) == 0 {
 		return storage.Landed{}, fmt.Errorf("%w: %w", storage.ErrChanged, err)
 	}

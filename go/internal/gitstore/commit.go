@@ -50,7 +50,7 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 	defer lock.Unlock()
 	d, err := landPlaced(o, storage.NameRules{}, root, l, rels, nil, nil) // the wiki's folder: its top
 	if errors.Is(err, storage.ErrPutBack) {                               // it placed nothing itself
-		return putBack(err, nil)
+		return putBack(err, nil, nil)
 	}
 	return d, err
 }
@@ -214,7 +214,7 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
 	if err == nil {
 		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
-			return storage.Landed{}, fmt.Errorf("%w; the commit %q made doesn't hold them all, or that can't be told", back, d.Version)
+			return storage.Landed{}, fmt.Errorf("%w; the commit %q: %w", back, d.Version, errMadeWithout)
 		}
 	}
 	if _, refused := err.(refusedError); !refused {
@@ -226,6 +226,9 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	o.syncNext()
 	return d, nil
 }
+
+// errMadeWithout: beside storage.ErrPutBack where git made the commit all the same.
+var errMadeWithout = errors.New("made, but it doesn't hold them all, or that can't be told")
 
 // holds: the commit version has each file of staged as it was staged. git commit
 // reads the files anew, so one put back or edited after still's look isn't in it

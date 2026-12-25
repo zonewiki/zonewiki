@@ -35,6 +35,8 @@ func putBackPartTwo() []storage.Write {
 // One of a landing's files put back by hand just before git commit reads
 // them: the commit holds the others alone, so the landing isn't saved, nor
 // where the hand's own text went into the commit; the next write syncs it.
+// Never an ErrChanged, which is tried again: the hand's text may hold the
+// landing's, which would be made twice.
 func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 	t.Parallel()
 	text := putBackPartText
@@ -47,7 +49,7 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 		"a changed page put back":   {putBackPartTwo(), "main/a.md", "# A\n", []string{"main/n.md"}},
 		"a new page taken away":     {putBackPartTwo(), "main/n.md", "", []string{"main/a.md"}},
 		"an edit in its place":      {putBackPartTwo(), "main/a.md", "by hand", []string{"main/n.md"}},
-		"the one page, edited":      {putBackPartTwo()[:1], "main/a.md", "by hand", nil},
+		"the one page, edited":      {putBackPartTwo()[:1], "main/a.md", putBackPartText + "By hand.\n", []string{"main/a.md"}},
 		"a removal put back":        {[]storage.Write{{Rel: "main/a.md"}, {Rel: "main/n.md", Text: &text}}, "main/a.md", "# A\n", []string{"main/n.md"}},
 		"a move, the old copy back": {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}}, "main/a.md", "# A\n", []string{"main/m.md"}},
 		"a move, the new one gone":  {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}}, "main/m.md", "", []string{"main/a.md"}},
@@ -65,15 +67,14 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			part := c.left != nil
-			if !errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrChanged) == part || pagefiles.WrittenAnyway(err) != part ||
+			if !errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrChanged) || !pagefiles.WrittenAnyway(err) ||
 				!slices.Equal(d.Written, c.left) || d.Version != "" || w.commits() != "2" || !due || told != 0 {
 				t.Errorf("%+v, %v, %s commits, due %v, told %d; want ErrPutBack, %q left, due a sync", d, err, w.commits(), due, told, c.left)
 			}
 			if got, _ := os.ReadFile(file); string(got) != c.back {
 				t.Errorf("%s is %q, want it as the hand left it", c.rel, got)
 			}
-			if by := gitstoreDraftWriter(w.drafts, w.st.root, c.rel); by != "" && !slices.Contains(c.left, c.rel) {
+			if by := gitstoreDraftWriter(w.drafts, w.st.root, c.rel); by != "" {
 				t.Errorf("the hand's text is %s's draft", by)
 			}
 			if lines, err := SavedLines(w.st.root); err != nil || len(lines) != 0 {
