@@ -4,6 +4,7 @@ And judge_again: a finding's folder, judged once more from its files."""
 
 import gzip
 import json
+import os
 import random
 import re
 import shutil
@@ -376,8 +377,14 @@ def keep_unread(out: Path, marks: list[dict]) -> Path:
 
 
 def _tar(folder: Path, to: Path) -> None:
+    """With each time to the ns, as the saved note compares it: tarfile keeps a float."""
+    def exact(member: tarfile.TarInfo) -> tarfile.TarInfo:
+        ns = (folder / member.name).lstat().st_mtime_ns
+        member.pax_headers["mtime"] = f"{ns // 10**9}.{ns % 10**9:09d}"
+        return member
+
     with tarfile.open(to, "w:gz", compresslevel=3, format=tarfile.PAX_FORMAT) as tar:
-        tar.add(folder, arcname=".")
+        tar.add(folder, arcname=".", filter=exact)
 
 
 def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict) -> str:
@@ -443,4 +450,9 @@ def _untar(tar: Path, to: Path) -> None:
     to.mkdir()
     with tarfile.open(tar) as packed:
         packed.extractall(to, filter="tar")
+        for member in packed:
+            seconds, _, rest = member.pax_headers.get("mtime", "").partition(".")
+            if seconds:
+                ns = int(seconds) * 10**9 + int(rest[:9].ljust(9, "0"))
+                os.utime(to / member.name, ns=(ns, ns), follow_symlinks=False)
 

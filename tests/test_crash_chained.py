@@ -3,6 +3,7 @@ epoch on what a cut of another left (tests/crash/epoch.py Onward, hunt.py
 Chain). On folders and repositories made by hand; no server, no strace."""
 
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -365,6 +366,20 @@ def test_a_finding_names_and_keeps_its_base(tmp_path, monkeypatch):
     monkeypatch.setattr(epoch, "judge", lambda *args: said.append(args[-2:]) or oracles.Verdict())
     epoch.judge_again(to, tmp_path / "work")
     assert said == [(True, {"main": [[["a", 1]]]})]
+
+
+def test_a_kept_folder_has_its_times_to_the_ns(tmp_path):
+    """The saved note names a file by them: a replay whose times are rounded commits less than the hunt's own start."""
+    was, times = tmp_path / "was", {"ops/a.md": 1798170336857298573, "ops/b.md": 1798170337000000001, "ops": 1798170337029299701, "link": 1798170337029299703}
+    (was / "ops").mkdir(parents=True)
+    (was / "link").symlink_to("ops/gone.md")
+    for name in ("a.md", "b.md"):
+        (was / "ops" / name).write_text(name)
+    for name, ns in times.items():
+        os.utime(was / name, ns=(ns, ns), follow_symlinks=False)
+    epoch._tar(was, tmp_path / "kept.tar.gz")
+    epoch._untar(tmp_path / "kept.tar.gz", tmp_path / "again")
+    assert {name: (tmp_path / "again" / name).lstat().st_mtime_ns for name in times} == times
 
 
 # What the base brought along of the epochs before it (ledger.Brought).
