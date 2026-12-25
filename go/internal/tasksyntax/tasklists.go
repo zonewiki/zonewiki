@@ -276,6 +276,49 @@ func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in func(*taskm
 	return append(ids, order...)
 }
 
+// MineOrderToSave: the whole of My tasks' order, for a write: shown, the
+// order as who moves sees it (MineOrderOf), and the ids of reg's order that
+// aren't in it, each where it stands there: a task that isn't seen now (its
+// space closed or not given to the connection, its file unreadable) keeps
+// its place.
+// Only an id closed names, a task known to be closed, is let go; one of no
+// task any more can't be told from one not seen, and does no harm
+// (MineOrderOf shows open tasks alone).
+func MineOrderToSave(reg *taskfiles.Registry, shown []string, closed map[string]bool) []string {
+	var order []string
+	for _, id := range shown {
+		if !slices.Contains(reg.Order, id) {
+			order = append(order, id) // new, on top: before all of reg's
+		}
+	}
+	for _, id := range reg.Order {
+		if !closed[id] || slices.Contains(shown, id) {
+			order = append(order, id)
+		}
+	}
+	return order
+}
+
+// MovesAmong: moves as one who is shown the ids shown can make them: of
+// those ids alone, and put by those alone, so that a move naming another
+// is one naming no task (MoveIDs).
+func MovesAmong(shown []string, moves []TaskMove) []TaskMove {
+	var out []TaskMove
+	for _, m := range moves {
+		if !slices.Contains(shown, m.ID) {
+			continue
+		}
+		if !slices.Contains(shown, m.After) {
+			m.After = ""
+		}
+		if !slices.Contains(shown, m.Before) {
+			m.Before = ""
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // MoveIDs: the order of ids order after moves, one after the other: each
 // moved id right after the id After names, else right before the one Before
 // names, else first. As a list's moves (tasklogic.PlaceTasks), it is the order the

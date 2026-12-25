@@ -186,6 +186,43 @@ func TestSourceScope(t *testing.T) {
 	}
 }
 
+// The order to save: what is shown, a new task on top, and each id of the
+// saved order that isn't shown at its place there, but for one known to be
+// closed; one shown is open, whatever a closed copy says.
+func TestMineOrderToSave(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, saved, shown, closed, want string }{
+		{"nothing saved", "", "a b", "", "a b"},
+		{"all shown", "a b", "a b", "", "a b"},
+		{"a new one", "a b", "n a b", "", "n a b"},
+		{"some not shown", "x a y b z", "n a b", "", "n x a y b z"},
+		{"none shown", "x y", "", "", "x y"},
+		{"a closed one", "x a y b", "a b", "y", "x a b"},
+		{"closed and shown", "x a b", "a b", "a", "x a b"},
+	} {
+		closed := map[string]bool{}
+		for _, id := range strings.Fields(c.closed) {
+			closed[id] = true
+		}
+		reg := &taskfiles.Registry{Order: strings.Fields(c.saved), OrderSet: c.saved != ""}
+		if got := strings.Join(MineOrderToSave(reg, strings.Fields(c.shown), closed), " "); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// The moves of one shown a and b: another id is neither moved nor a place
+// to move to.
+func TestMovesAmong(t *testing.T) {
+	t.Parallel()
+	got := MovesAmong([]string{"a", "b"}, []TaskMove{
+		{ID: "x", After: "a"}, {ID: "a", After: "b", Before: "x"}, {ID: "b", After: "x", Before: "a"}, {ID: "b", After: "x"},
+	})
+	if want := []TaskMove{{ID: "a", After: "b"}, {ID: "b", Before: "a"}, {ID: "b"}}; !slices.Equal(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+}
+
 // Moves one after the other: after an id, else before one, else first;
 // an id not in the order isn't moved, and an After or Before not in it
 // puts the id first.

@@ -532,13 +532,21 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 // lists, moves nothing there. Until they rank something it is the order
 // a view over several spaces shows their tasks in (OpenOrder).
 func (tk *Tasks) MineOrder(user access.Asker) []string {
-	return tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user))
+	return tk.mineOrderIn(tk.mineRegistry(user), user)
+}
+
+// mineOrderIn: MineOrder by reg, the registry it is kept in.
+func (tk *Tasks) mineOrderIn(reg *taskfiles.Registry, user access.Asker) []string {
+	return tasksyntax.MineOrderOf(reg, tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user))
 }
 
 // ReorderMine changes the manual order of user's My tasks by the moves that
 // moves gives for the order as it is (tasksyntax.MineOrderOf: a task not yet placed
 // there is placed where it is shown, first), in a commit by user: no task
-// is written, and no list's order changes.
+// is written, and no list's order changes. The moves are given, and move,
+// only what user sees; they are made in the whole order
+// (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
+// or that can't be read now, keeps its place in it.
 func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
 	owner := tk.MineOwner(user)
 	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
@@ -550,19 +558,24 @@ func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order
 	if err := tk.inboxRefused(user); err != nil {
 		return err
 	}
-	open, in := tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user))
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
-	order := tasksyntax.MineOrderOf(reg, open, in, tk.SpaceOrder(user))
-	made, err := moves(order)
+	shown := tk.mineOrderIn(reg, user)
+	made, err := moves(slices.Clone(shown))
 	if err != nil {
 		return err
 	}
-	reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, made), true
+	closed := map[string]bool{}
+	_, done := tk.taskRecords(user)
+	for _, d := range done {
+		closed[d.Task.ID] = true
+	}
+	order := tasksyntax.MineOrderToSave(reg, shown, closed)
+	reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true
 	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
@@ -1558,8 +1571,10 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 
 // PinOrderOp puts user's pinned lists in the order refs names them (the
 // row's pills, dragged): the pinned lists among refs first, as named, then
-// the pinned ones it leaves out, as they were. Nothing is pinned or unpinned by it; an order that is the one
-// they have writes nothing.
+// the pinned ones it leaves out, as they were. Nothing is pinned or unpinned by it: a pin
+// whose list user doesn't see now (its space closed or unreadable, a
+// connection not given it) stays at its place among them (pinsReordered).
+// An order that is the one they have writes nothing.
 func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 	owner := tk.pinOwner(user)
 	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
@@ -1570,14 +1585,37 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	lists := tk.TaskLists(user)
+	reg, err := tk.TaskFiles.ReadListsStrict(owner)
+	if err != nil {
+		return err
+	}
+	pins, changed := pinsReordered(reg.Pinned, refs, tk.TaskLists(user))
+	if !changed {
+		return nil
+	}
+	reg.Pinned, reg.PinsSet = pins, true
+	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
+	if err != nil {
+		return err
+	}
+	return tk.CommitLists(user, commitwords.PinsReordered.Say(), path)
+}
+
+// pinsReordered: the saved pins with those of lists (what the user sees) in
+// the order refs names them, those it leaves out after them; a pin of no
+// list there stays where it is in the row. changed: those of lists are in
+// another order than before.
+func pinsReordered(pins, refs []string, lists map[string]tasksyntax.ListInfo) (out []string, changed bool) {
+	seen := func(ref string) string { l, _ := tasksyntax.ResolveList(ref, lists); return l.Ref }
 	var was, now []string
-	for _, l := range tk.PinnedLists(user, lists) {
-		was = append(was, l.Ref)
+	for _, pin := range pins {
+		if ref := seen(pin); ref != "" && !slices.Contains(was, ref) {
+			was = append(was, ref)
+		}
 	}
 	for _, ref := range refs {
-		if l, ok := tasksyntax.ResolveList(tasksyntax.CleanList(ref), lists); ok && slices.Contains(was, l.Ref) && !slices.Contains(now, l.Ref) {
-			now = append(now, l.Ref)
+		if ref = seen(tasksyntax.CleanList(ref)); slices.Contains(was, ref) && !slices.Contains(now, ref) {
+			now = append(now, ref)
 		}
 	}
 	for _, ref := range was {
@@ -1585,19 +1623,15 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 			now = append(now, ref)
 		}
 	}
-	if slices.Equal(was, now) {
-		return nil
+	changed = !slices.Equal(was, now)
+	for _, pin := range pins {
+		if seen(pin) == "" {
+			out = append(out, pin)
+		} else if len(now) > 0 { // none left: a list pinned twice (a hand edit) is so once
+			out, now = append(out, now[0]), now[1:]
+		}
 	}
-	reg, err := tk.TaskFiles.ReadListsStrict(owner)
-	if err != nil {
-		return err
-	}
-	reg.Pinned, reg.PinsSet = now, true
-	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
-	if err != nil {
-		return err
-	}
-	return tk.CommitLists(user, commitwords.PinsReordered.Say(), path)
+	return out, changed
 }
 
 // SetListPlaceOp moves the shared or group's list user names ref, with its

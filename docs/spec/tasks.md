@@ -2394,11 +2394,19 @@ A task new to My tasks (one just given to you, a capture) is at the top, newest 
 Until you rank something in My tasks it is the shared order of your tasks, so nothing moves on the day.
 A task that is closed or gone is in no order.
 
+**A task you don't see just now keeps its place**: one of a space that is closed, one whose file can't be read, one a connection limited to some spaces wasn't given.
+A move is made in the whole saved order, not in what is shown: a task put after another comes right after it, so before the unseen ones that followed it; one put before another comes right before it, so after the unseen ones that preceded it; one put first comes before them all; and the unseen ones stay in their order.
+At the bottom is right after the last task the mover sees.
+One that never had a place in the order has none to keep: it is new when you see it (on top), also where the first move of all was made without it.
+Who moves learns nothing of them: the order they get, and what they are refused, is as if there were none, and a move that names one is one that names no task.
+
 An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `PositionMine`).
 Without `mine` an assistant's position is in the shared order, not in this one.
 
 How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `mineOrderOf`, `ReorderMine` in `go/internal/tasks/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
+A move writes the whole order (`MineOrderToSave` in `go/internal/tasksyntax/tasklists.go`): an id leaves it only when who moves sees that its task is closed, never because it wasn't read; that of a deleted task can't be told from one not seen, stays, and shows nothing.
+A registry of yours that can't be read refuses the move, and nothing is written.
 The view lays the order over its own copies of the tasks (`own`, `setOwnOrder` in `tasks.js`: a task's place in it stands for its `sort_order` there; a task not in it has none there, so it is on top, newest first), so the list, Today and the Plan board's sections work in My tasks as everywhere; it comes with the page's tasks (`"order"` in `tasksInitial`) and with `GET /api/tasks?with=order`, as the view shows it.
 A connection that wasn't given your private tasks can't change it: it is kept with them.
 
@@ -2466,6 +2474,8 @@ It is the browser's memory, not the wiki's: another browser marks it again.
 #### Dragging the pills
 
 A pinned list's pill dragged with the mouse to another place among the pinned lists puts the pins in that order (`data-reorder` on the row, for who may pin; `POST /tasks/pin-order`, `PinOrderOp`), in one commit ("Reorder the pinned lists").
+A pin whose list you don't see just now (its space closed or unreadable) stays pinned, at its place in the row: only the others change places (`pinsReordered`).
+Where your registry can't be read it is refused.
 The row and the sidebar's lines keep one order: a drag in either moves both, and a refused save puts both back.
 Let go outside the row, it goes back.
 My tasks, the Inbox and More stay where they are.
