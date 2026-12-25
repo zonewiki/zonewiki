@@ -160,3 +160,14 @@ func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
 		t.Error("the key's other archive is still there")
 	}
 }
+
+// A pairing that can't be read is an error that names its file in .zone,
+// never the server's path.
+func TestDropSpaceMovesErrorNamesNoServerPath(t *testing.T) {
+	st := startedStore(t, nil)
+	modetest.Unreadable(t, placesPut(t, st, "moves/shut.json", placesPairing("dev", "main")))
+	err := st.DropSpaceMoves("dev")
+	if err == nil || !strings.Contains(err.Error(), "shut.json") || strings.Contains(err.Error(), st.Cfg.Data) {
+		t.Errorf("%v", err)
+	}
+}

@@ -989,7 +989,7 @@ Each change is a POST (behind the Origin check, like every write), and the page 
 Picking a role saves nothing by itself; Enter in a field saves as its button does (in the Groups box, Enter with nothing typed).
 Done, it answers with a redirect to `/admin/users?done=…&user=…`, and the page says what was done from a fixed set of messages, so a link can't make it say anything else.
 Refused, the page comes back saying why (`refuseChange`): 409 for what the settings file refuses (`SaveConfig`), 400 for what the page itself refuses (disabling or removing yourself, a name in the Groups field that is no group's).
-A file it can't read or write (`.zone/config`, and `.zone/links` for a link not made) is named by its name in the wiki's folder, never by the server's path to it; the log has the whole error (`withoutDataPath`).
+A file it can't read or write (`.zone/config`, and `.zone/links` for a link not made) is named by its name in the wiki's folder, never by the server's path to it, nor is the path of the wiki's folder itself told where that is gone; the log has the whole error (`withoutDataPath`).
 So is it on every other page that changes the settings file: the Wiki tab, `/groups` for a group's owners, a user's own password, address and assistant token, and the welcome page of an invite, reset or sign-up link, whose holder isn't signed in.
 On `/spaces` too; and why a space's file can't be read (`Broken`) has no path from the start, at every door (`atomicfile.WithoutPath`).
 An admin who demoted themselves is sent to the home page.

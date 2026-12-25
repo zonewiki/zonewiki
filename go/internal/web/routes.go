@@ -12,8 +12,10 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -229,17 +231,44 @@ func partUnread(w http.ResponseWriter, r *http.Request, err error, said string) 
 // withoutDataPath: err as a page says it to whoever sent the request (an
 // admin, a group's owner, a user changing their own settings, someone
 // with a link, not signed in): each path into the wiki's folder as the
-// file's name in it (.zone/config, .zone/links), never the server's
-// path; the log has the whole error where one was taken out.
+// file's name in it (.zone/config, .zone/links), the folder itself (gone
+// with its disk, say) in words, and what a file's error names outside it by
+// its name alone, never the server's path; the log has the whole error
+// where one was taken out.
 func (sv *Server) withoutDataPath(err error) string {
-	said := err.Error()
-	if data := sv.wk.Store.Cfg.Data; data != "" {
-		said = strings.ReplaceAll(said, filepath.Clean(data)+string(filepath.Separator), "")
+	said, data := err.Error(), sv.wk.Store.Cfg.Data
+	if data != "" {
+		data = filepath.Clean(data)
+		var path *fs.PathError
+		var link *os.LinkError
+		if errors.As(err, &path) {
+			short := fs.PathError{Op: path.Op, Path: fileSaid(data, path.Path), Err: path.Err}
+			said = strings.ReplaceAll(said, path.Error(), short.Error())
+		}
+		if errors.As(err, &link) {
+			short := os.LinkError{Op: link.Op, Old: fileSaid(data, link.Old), New: fileSaid(data, link.New), Err: link.Err}
+			said = strings.ReplaceAll(said, link.Error(), short.Error())
+		}
+		said = strings.ReplaceAll(said, data+string(filepath.Separator), "")
 	}
 	if said != err.Error() {
 		oplog.Logf("refused, said without the server's path: %v", err)
 	}
 	return said
+}
+
+// fileSaid: the file at path as withoutDataPath names it, the wiki's
+// folder being data.
+func fileSaid(data, path string) string {
+	switch rel, err := filepath.Rel(data, path); {
+	case !filepath.IsAbs(path):
+		return path
+	case err == nil && rel == ".":
+		return "the wiki's folder"
+	case err == nil && filepath.IsLocal(rel):
+		return filepath.ToSlash(rel)
+	}
+	return filepath.Base(path)
 }
 
 func htmlOf(s string) template.HTML { return template.HTML(s) }

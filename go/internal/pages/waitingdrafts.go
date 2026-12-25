@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/atomicfile"
 )
 
 // WaitingDraft: a draft a user left (LeftDraft) that hasn't expired, by its
@@ -36,7 +37,7 @@ func (pg *Pages) WaitingDrafts() (drafts []WaitingDraft, unread []string) {
 		switch {
 		case errors.Is(err, fs.ErrNotExist): // none, or gone since
 		case err != nil:
-			unread = append(unread, named(p)+": "+withoutItsPath(err))
+			unread = append(unread, named(p)+": "+atomicfile.WithoutPath(err).Error())
 		case d.IsDir():
 		case strings.HasSuffix(p, ".json"):
 			w := WaitingDraft{File: named(p)}
@@ -72,20 +73,11 @@ func draftWaits(p string) (waits bool, unread string) {
 		if _, gone := os.Lstat(p); errors.Is(gone, fs.ErrNotExist) {
 			return false, ""
 		}
-		return true, withoutItsPath(err)
+		return true, atomicfile.WithoutPath(err).Error()
 	}
 	var d LeftDraft
 	if json.Unmarshal(b, &d) != nil || d.At.IsZero() { // of no time it would count as expired
 		return true, "it is damaged"
 	}
 	return !d.expired(), ""
-}
-
-// withoutItsPath: what err, a file's, says, without the file's path.
-func withoutItsPath(err error) string {
-	var at *fs.PathError
-	if errors.As(err, &at) {
-		return at.Err.Error()
-	}
-	return err.Error()
 }

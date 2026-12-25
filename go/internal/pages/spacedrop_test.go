@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -202,6 +203,27 @@ func TestDropUserDraftsSaysWhatStays(t *testing.T) {
 		}
 		if err := pg.DropUserDrafts(ph, "alice"); err != nil {
 			t.Errorf("mended: %v", err)
+		}
+	})
+}
+
+// A draft's folder that can't be deleted is an error that names the user,
+// never the page nor the server's path, for a space's and a user's drafts.
+func TestDroppedDraftsErrorsNameNoPath(t *testing.T) {
+	pg := testPages(t, nil)
+	folder := filepath.Join(pg.LeftDraftsDir(), "alice", "dev", "markedpage")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "x.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modetest.Unreadable(t, folder)
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		for what, err := range map[string]error{"the space's": pg.DropSpaceDrafts(ph, "dev"), "the user's": pg.DropUserDrafts(ph, "alice")} {
+			if err == nil || !strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "markedpage") || strings.Contains(err.Error(), pg.Cfg.Data) {
+				t.Errorf("%s: %v", what, err)
+			}
 		}
 	})
 }

@@ -4,7 +4,7 @@
 // above): the pairings of its moves and the folders an adopt of its key
 // replaced. Each goes by the key alone, as the space is gone by then, and
 // may run again. An error names no page of the space: neither do its paths
-// (withoutPath).
+// (atomicfile.WithoutPath).
 
 package store
 
@@ -19,15 +19,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
-
-// withoutPath: err without the path it is of, which may name a page.
-func withoutPath(err error) error {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		return pe.Err
-	}
-	return err
-}
 
 // DropSpaceMoves: the pairings of the moves that took pages out of the
 // space key or into it (MovePairing) deleted, and forgotten: a move whose
@@ -67,13 +58,13 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 			err = os.Remove(path)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("the move's pairing %s/%s can't be read or deleted: %w", movesFolder, e.Name(), withoutPath(err)))
+			errs = append(errs, fmt.Errorf("the move's pairing %s/%s can't be read or deleted: %w", movesFolder, e.Name(), atomicfile.WithoutPath(err)))
 			continue
 		}
 		delete(st.moves.by, path)
 	}
 	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
-		errs = append(errs, fmt.Errorf("the folder of the moves' pairings can't be synced: %w", withoutPath(err)))
+		errs = append(errs, fmt.Errorf("the folder of the moves' pairings can't be synced: %w", atomicfile.WithoutPath(err)))
 	}
 	return errors.Join(errs...)
 }
@@ -116,11 +107,11 @@ func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err err
 			continue
 		}
 		if err := os.RemoveAll(path); err != nil {
-			errs = append(errs, fmt.Errorf("the archive %s can't be deleted: %w", path, withoutPath(err)))
+			errs = append(errs, fmt.Errorf("the archive %s can't be deleted: %w", path, atomicfile.WithoutPath(err)))
 		}
 	}
 	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
-		errs = append(errs, fmt.Errorf("the folder of the adopted spaces' archives can't be synced: %w", withoutPath(err)))
+		errs = append(errs, fmt.Errorf("the folder of the adopted spaces' archives can't be synced: %w", atomicfile.WithoutPath(err)))
 	}
 	return left, errors.Join(errs...)
 }

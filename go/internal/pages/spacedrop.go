@@ -39,19 +39,11 @@ func (pg *Pages) DropSpaceDrafts(ph shared.PagesHeld, key storage.StoreKey) erro
 	for _, u := range users {
 		changed = append(changed, filepath.Join(pg.LeftDraftsDir(), u.Name(), filepath.FromSlash(string(key))))
 		if err := dropDraftsIn(filepath.Join(pg.LeftDraftsDir(), u.Name()), strings.Split(string(key), "/")); err != nil {
-			var pe *fs.PathError
-			if errors.As(err, &pe) {
-				err = pe.Err // the path may name a page
-			}
-			errs = append(errs, fmt.Errorf("the drafts %s left in the space can't be deleted: %w", u.Name(), err))
+			errs = append(errs, fmt.Errorf("the drafts %s left in the space can't be deleted: %w", u.Name(), atomicfile.WithoutPath(err))) // the path may name a page
 		}
 	}
 	if err := atomicfile.SyncDirs(pg.Cfg.Data, changed...); err != nil {
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
-			err = pe.Err
-		}
-		errs = append(errs, fmt.Errorf("the users' folders of drafts can't be synced: %w", err))
+		errs = append(errs, fmt.Errorf("the users' folders of drafts can't be synced: %w", atomicfile.WithoutPath(err)))
 	}
 	return errors.Join(errs...)
 }
@@ -75,11 +67,7 @@ func (pg *Pages) DropUserDrafts(ph shared.PagesHeld, user string) error {
 		err = atomicfile.SyncDirs(pg.Cfg.Data, folder)
 	}
 	if err != nil {
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
-			err = pe.Err // the path may name a page
-		}
-		return fmt.Errorf("the drafts %s left can't be deleted: %w", user, err)
+		return fmt.Errorf("the drafts %s left can't be deleted: %w", user, atomicfile.WithoutPath(err)) // the path may name a page
 	}
 	return nil
 }
