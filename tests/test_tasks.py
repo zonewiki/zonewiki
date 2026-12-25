@@ -1881,8 +1881,18 @@ class TestComments:
         assert client.delete(self._url(tid, "nope")).status_code == 404
         cid = client.post(self._url(tid), json={"text": "x"}).get_json()["comments"][0]["id"]
         assert client.put(self._url(tid, cid), json={"text": ""}).status_code == 400
-        long = client.post(self._url(tid), json={"text": "y" * 5000}).get_json()["comments"][-1]
-        assert len(long["text"]) == 2000   # at most
+
+    def test_one_too_long_is_refused_not_cut(self, client):
+        tid = create_task(client).get_json()["id"]
+        [c] = client.post(self._url(tid), json={"text": "y" * 2000}).get_json()["comments"]
+        assert c["text"] == "y" * 2000
+        for resp in (client.post(self._url(tid), json={"text": "z" * 2001}), client.put(self._url(tid, c["id"]), json={"text": "z" * 2001})):
+            assert resp.status_code == 400
+            assert resp.get_json()["error"] == "A comment has at most 2000 characters, this one has 2001"
+        assert client.get("/api/tasks").get_json()[0]["comments"] == [c]
+        # The field takes what is typed or pasted whole: a maxlength would cut a paste without a word.
+        field = re.search(r'<textarea id="task-edit-comment"[^>]*>', client.get("/tasks").get_data(as_text=True))
+        assert field and "maxlength" not in field[0]
 
     def test_several_lines(self, client):
         # Markdown of several lines is kept as written, with a file's line ends.

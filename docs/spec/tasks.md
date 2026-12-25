@@ -1714,6 +1714,11 @@ A dialog cancelled while its comment is being saved still saves the comment, but
 Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 
+A comment has at most 2,000 characters, counted as it is stored: trimmed, in Unicode's characters (so 😀 is one, not JavaScript's two).
+A longer one is refused, never cut: "A comment has at most 2000 characters, this one has 2001"; over MCP before anything else of the same `update_task` is written.
+The field takes a longer text whole, typed or pasted, and Add, Ctrl+Enter or Save says the same (`commentTooLong` in `public/tasks-core.js`) with the text still in the field, before anything is sent.
+A longer comment that is there already (written into the file by hand) stays whole over every write of its task, and so does one that comes back: an undo's, an import's (`CleanCommentList`); an edit of it is held to the limit.
+
 ### Who may change a comment
 
 A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before the wiki was named, or written by hand) is anyone's to edit or delete: on a wiki used before it was named that is every older comment, and none is rewritten to give it an author.

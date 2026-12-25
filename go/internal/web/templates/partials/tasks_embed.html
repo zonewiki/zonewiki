@@ -206,7 +206,7 @@
       <button type="button" class="task-comment-open" id="task-edit-comment-open{{.Sfx}}" aria-expanded="false" aria-controls="task-edit-comment-box{{.Sfx}}" tabindex="-1" title="Write a comment (Alt+C)">Write a comment…</button>
       {{- /* The comment field: shown by a click on the line above, or in a comment's place by its ✎ (js/taskcomments.js). */}}
       <div class="task-comment-add" id="task-edit-comment-box{{.Sfx}}" hidden>
-        <textarea id="task-edit-comment{{.Sfx}}" rows="3" placeholder="Write a comment" aria-label="Comment" autocomplete="off" maxlength="2000"></textarea>
+        <textarea id="task-edit-comment{{.Sfx}}" rows="3" placeholder="Write a comment" aria-label="Comment" autocomplete="off"></textarea>
         <div class="task-comment-add-actions">
           <span class="field-hint">Markdown · Ctrl+Enter saves it</span>
           <button type="button" class="btn" id="task-edit-comment-cancel{{.Sfx}}" tabindex="-1" title="Put the comment away (Esc)">Cancel</button>

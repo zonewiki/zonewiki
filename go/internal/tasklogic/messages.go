@@ -30,6 +30,7 @@ const (
 	msgTaskIdsNotList      said.Message = "ids must be a list of task ids"
 	msgTaskDateInvalid     said.Message = "Invalid date format, expected YYYY-MM-DD"
 	msgTaskCommentEmpty    said.Message = "Comment cannot be empty"
+	msgTaskCommentTooLong  said.Message = "A comment has at most %d characters, this one has %d" // commentTooLong in public/tasks-core.js says it too
 )
 
 const (

@@ -780,3 +780,40 @@ func TestFindTaskBacklinksPerTaskSpace(t *testing.T) {
 		t.Errorf("x, no space's: %v", got)
 	}
 }
+
+// A comment longer than commentMax is refused with the limit and its
+// length, counted in characters as it would be stored (trimmed, a file's
+// line ends); one of the limit is taken whole.
+func TestCommentTextRefusesWhatIsTooLong(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ sent, stored string }{
+		"at the limit":       {strings.Repeat("y", 2000), strings.Repeat("y", 2000)},
+		"trimmed to it":      {"  \r\n" + strings.Repeat("y", 2000) + "\n ", strings.Repeat("y", 2000)},
+		"a file's line ends": {strings.Repeat("y\r\n", 999) + "yy", strings.Repeat("y\n", 999) + "yy"},
+		"characters":         {strings.Repeat("😀", 2000), strings.Repeat("😀", 2000)},
+	} {
+		if got, err := CommentText(c.sent); err != nil || got != c.stored {
+			t.Errorf("%s: %d bytes kept of %d, %v", name, len(got), len(c.stored), err)
+		}
+	}
+	for _, sent := range []string{strings.Repeat("y", 2001), " " + strings.Repeat("😀", 2001) + "\r\n"} {
+		got, err := CommentText(sent)
+		if want := "A comment has at most 2000 characters, this one has 2001"; got != "" || err == nil || err.Error() != want {
+			t.Errorf("one too long: %d bytes, %v, want %q", len(got), err, want)
+		}
+	}
+}
+
+// A comment already there, or sent back, is kept whole, however long it is.
+func TestCleanCommentListKeepsALongComment(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("y", 3007)
+	got := CleanCommentList([]taskmodel.Comment{{ID: "c1", At: "2026-01-01T10:00", Text: long}})
+	if len(got) != 1 || got[0].Text != long {
+		t.Errorf("%d comments, of %d characters", len(got), len(got[0].Text))
+	}
+	sent, _ := json.Marshal(got)
+	if got := CleanComments(sent); len(got) != 1 || got[0].Text != long {
+		t.Errorf("sent back: %d comments, of %d characters", len(got), len(got[0].Text))
+	}
+}

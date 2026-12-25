@@ -1096,6 +1096,15 @@ function mergeOpened(base, seen, typed, now, sent) {
   return out;
 }
 
+// Why the server would refuse a comment as too long, in its words, or ''
+// (CommentText in go/internal/tasklogic/tasks.go): counted in characters,
+// as it does, not in JavaScript's units, of which an emoji has two.
+const COMMENT_MAX = 2000;
+function commentTooLong(text) {
+  const n = [...text.trim()].length;
+  return n > COMMENT_MAX ? `A comment has at most ${COMMENT_MAX} characters, this one has ${n}` : '';
+}
+
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
@@ -1103,7 +1112,7 @@ const TasksCore = {
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
-  formOf, mergeOpened,
+  formOf, mergeOpened, commentTooLong,
 };
 
 export default TasksCore;

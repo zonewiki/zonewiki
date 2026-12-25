@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
 	"zonewiki/internal/taskmodel"
@@ -148,13 +148,17 @@ func fieldText(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
 }
 
-// CommentText: a comment's text, stripped and capped; empty is refused.
+// CommentText: a new comment's text, stripped; an empty one is refused, and
+// one longer than commentMax, never cut.
 func CommentText(s string) (string, error) {
 	// Lines as a file keeps them, whatever the browser's form sent.
 	if s = fieldText(s); s == "" {
 		return "", refusal.Refuse(msgTaskCommentEmpty)
 	}
-	return mdtext.RunePrefix(s, commentMax), nil
+	if n := utf8.RuneCountInString(s); n > commentMax {
+		return "", refusal.Refuse(msgTaskCommentTooLong, commentMax, n)
+	}
+	return s, nil
 }
 
 // ApplyOrder: a write's keep and importance. Not a sort_order: a task's

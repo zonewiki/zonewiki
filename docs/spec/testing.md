@@ -563,6 +563,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_socket.py` | deployment.md | Zonewiki on a Unix socket and one handed over, idle exit |
 | `tests/test_task_app_wiring.py` | rendering.md | Guard (above) |
 | `tests/test_task_assignee.py` | tasks.md | A task's assignee through API and MCP, My tasks per user, a shared task kept in a list |
+| `tests/test_task_comments.py` (Node) | tasks.md | `public/js/taskcomments.js` with a stubbed page: a comment too long stays in its field |
 | `tests/test_task_follow.py` | tasks.md | Following a task and what a follower is told |
 | `tests/test_tell.py` | navigation.md | Telling someone about a page: who is told, a group, no commit, the mail, Updates, refusals, the menu, the tool `tell` |
 | `tests/test_watch.py` | navigation.md | Watching a page and a folder: what is news, looking, the count, a rename followed, what a watch tells of pages not seen, the tool `watch_page` |

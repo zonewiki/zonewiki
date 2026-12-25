@@ -973,12 +973,8 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 		return nil, err
 	}
 	u.status, _ = jsonobj.As[string](args["status"])
-	if args.Has("comment") {
-		c, err := strArg(args, "comment", true)
-		if err != nil {
-			return nil, err
-		}
-		u.comment = &c
+	if u.comment, err = commentArg(args); err != nil {
+		return nil, err
 	}
 	if u.data, err = tl.taskFields(args); err != nil {
 		return nil, err
@@ -1006,6 +1002,20 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 		return nil, err
 	}
 	return u, nil
+}
+
+// commentArg: the comment as it would be stored, nil for none; one that
+// would be refused is refused here, before the fields of the same call are
+// written.
+func commentArg(args jsonobj.Obj) (*string, error) {
+	if !args.Has("comment") {
+		return nil, nil
+	}
+	c, err := strArg(args, "comment", true)
+	if err == nil {
+		c, err = tasklogic.CommentText(c)
+	}
+	return &c, err
 }
 
 // applyTaskUpdate: u written, each write in its commit; the task as it is

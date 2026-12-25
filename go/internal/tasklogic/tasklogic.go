@@ -442,8 +442,10 @@ func CleanHistory(raw json.RawMessage) []taskmodel.HistoryEntry {
 }
 
 // A task's comments: markdown, a line or several, oldest first, {id, at, by, text}
-// (by: who wrote it), never capped; undo of other changes
-// leaves them alone.
+// (by: who wrote it), as many as are written; undo of other changes leaves
+// them alone. commentMax: the most characters a comment is written with
+// (CommentText); one already in a file may be longer. COMMENT_MAX in
+// public/tasks-core.js is the browser's.
 const commentMax = 2000
 
 // NewCommentID: a new comment's id, eight hex digits of a UUID4.
@@ -469,7 +471,8 @@ func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 }
 
 // CleanCommentList: comments with text and a time, each with an id of its
-// own, the time to the minute, the text stripped and capped.
+// own, the time to the minute, the text stripped and never cut: these are
+// there already, or come back.
 func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 	out := []taskmodel.Comment{}
 	seen := map[string]bool{}
@@ -483,7 +486,7 @@ func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 		}
 		seen[id] = true
 		out = append(out, taskmodel.Comment{ID: id, At: mdtext.RunePrefix(c.At, 16), By: c.By,
-			Text: mdtext.RunePrefix(strings.TrimSpace(c.Text), commentMax)})
+			Text: strings.TrimSpace(c.Text)})
 	}
 	return out
 }

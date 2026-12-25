@@ -1,6 +1,7 @@
 // A task's history, who follows it, and its comments, as a task app's edit
 // modal (js/taskedit.js) shows them. A comment and a follow are saved at
 // once, by their own routes, not with the modal's Save.
+import TasksCore from '../tasks-core.js';
 import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
@@ -231,6 +232,8 @@ async function commentWrite(taskId, method, text, cid) {
 // uploading (pressed: no for a Save that asks again by itself, which waits).
 // One pressed while the request is out waits for its end, then saves what was
 // typed on.
+// One too long is refused here, before it waits: the server's refusal could
+// come once the dialog is closed, and the text be nowhere.
 let commentWait = null;
 async function saveComment(pressed = true) {
   const taskId = st.commentsTaskId;
@@ -245,6 +248,12 @@ async function saveComment(pressed = true) {
     return commentWait.done;
   }
   const typed = commentSurface.getText(), { editingCid, commentWas, commentSent } = app.lastOpening();
+  const tooLong = commentTyped() && TasksCore.commentTooLong(typed);
+  if (tooLong) {
+    showNotice(`Comment not saved: ${tooLong}`);
+    if (opening?.host.mayFocus()) commentSurface.focus();
+    return false;
+  }
   const wait = { opening, done: null, dropped: false };
   commentWait = wait;
   const keeps = !!opening?.host.keeps;
