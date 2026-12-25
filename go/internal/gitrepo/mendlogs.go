@@ -72,9 +72,9 @@ func (m *historyMend) mendLogs() string {
 	git := *m // without the index, which may be damaged still: git would die of it
 	git.Env = append(slices.Clip(m.Env), "GIT_INDEX_FILE="+m.path("zonewiki-noindex"))
 	res := git.ask(expire...)
-	// git syncs neither log it writes anew, nor the rename: a second cut would
-	// take lines that were safe, or bring back those taken out. Also where git
-	// failed, as it may have written the first.
+	// git syncs neither log it writes anew, nor the rename: until this sync a
+	// second cut can take lines that were safe, or bring back those taken out.
+	// Also where git failed, as it may have written the first.
 	unsynced := atomicfile.SyncFiles(m.path(), m.path("logs", "HEAD"), m.path("logs", m.ref))
 	if res.Code != 0 {
 		return left(errors.Join(errors.New("git reflog expire: "+strings.TrimSpace(res.Stderr)), unsynced))

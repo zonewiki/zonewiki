@@ -251,13 +251,15 @@ func TestMendHistoryLogsSynced(t *testing.T) {
 		refuse string // the path whose sync fails
 		done   bool
 		words  string
+		locked bool // git can't write the branch's log
 	}{
-		"both logs":           {func(*mendHist) {}, "", true, ""},
-		"no log of HEAD's":    {func(h *mendHist) { h.remove(h.path("logs/HEAD")) }, "", true, ""},
-		"git fails at one":    {func(h *mendHist) { mendIndexWrite(t, h.log()+".lock", nil) }, "", false, "git reflog expire"},
-		"HEAD's not synced":   {func(*mendHist) {}, "logs/HEAD", false, "the disk refuses"},
-		"branch's not synced": {func(*mendHist) {}, "logs/refs/heads/m", false, "the disk refuses"},
-		"folder not synced":   {func(*mendHist) {}, "logs/refs/heads", false, "the disk refuses"},
+		"both logs":           {func(*mendHist) {}, "", true, "", false},
+		"no log of HEAD's":    {func(h *mendHist) { h.remove(h.path("logs/HEAD")) }, "", true, "", false},
+		"git fails at one":    {func(*mendHist) {}, "", false, "git reflog expire", true},
+		"git and the sync":    {func(*mendHist) {}, "logs/HEAD", false, "the disk refuses", true},
+		"HEAD's not synced":   {func(*mendHist) {}, "logs/HEAD", false, "the disk refuses", false},
+		"branch's not synced": {func(*mendHist) {}, "logs/refs/heads/m", false, "the disk refuses", false},
+		"folder not synced":   {func(*mendHist) {}, "logs/refs/heads", false, "the disk refuses", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := whole.copied(t)
@@ -265,6 +267,9 @@ func TestMendHistoryLogsSynced(t *testing.T) {
 			h.remove(h.object(lost))
 			h.wrote(h.now)
 			c.do(h)
+			if c.locked {
+				mendIndexWrite(t, h.log()+".lock", nil)
+			}
 			was := string(mendIndexRead(t, h.log()))
 			var mu sync.Mutex
 			synced := map[string]string{} // what each file held when it was synced last
@@ -280,10 +285,10 @@ func TestMendHistoryLogsSynced(t *testing.T) {
 			}
 			_, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings)
 			atomicfile.SyncFile = real
-			if done != c.done || !strings.Contains(said, c.words) {
+			if done != c.done || !strings.Contains(said, c.words) || strings.Contains(said, "git reflog expire") != c.locked {
 				t.Errorf("done %v, want %v and %q: %s", done, c.done, c.words, said)
 			}
-			if wrote := string(mendIndexRead(t, h.log())) != was; wrote != (name != "git fails at one") {
+			if wrote := string(mendIndexRead(t, h.log())) != was; wrote == c.locked {
 				t.Errorf("the branch's log written anew: %v", wrote)
 			} else if wrote && !strings.Contains(said, lost) {
 				t.Errorf("%s went out of the log and isn't named: %s", lost, said)

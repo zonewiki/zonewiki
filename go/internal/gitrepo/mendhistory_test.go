@@ -1418,6 +1418,12 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 			b := mendIndexRead(t, h.path("index"))
 			mendIndexWrite(t, h.path("index"), b[:len(b)/2])
 		},
+		"the index half zeros too": func(h *mendHist) {
+			h.tear(h.now)
+			b := mendIndexRead(t, h.path("index"))
+			clear(b[len(b)/2:])
+			mendIndexWrite(t, h.path("index"), b)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := whole.copied(t)
@@ -1435,20 +1441,30 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 					t.Errorf("%s %s: %v: %s", part[1], end, err, out)
 				}
 			}
-			if index := strings.HasPrefix(name, "the index"); index {
-				sh("first (mv .+?) ELSEWHERE", t.TempDir())
-				if out, err := exec.Command("git", "-C", dir, "fsck").CombinedOutput(); strings.Contains(string(out), "fatal: ") {
-					t.Errorf("then git fsck still stops: %v: %s", err, out)
+			fsck := func() string { // fails, as something is lost
+				look := regexp.MustCompile("then (git -C .+? fsck --no-reflogs) ").FindStringSubmatch(said)
+				if look == nil {
+					t.Fatalf("no git fsck in %q", said)
 				}
-			} else if strings.Contains(said, "/index'") {
-				t.Errorf("a whole index is to be moved: %q", said)
+				out, _ := exec.Command("sh", "-c", look[1]).CombinedOutput()
+				return string(out)
+			}
+			out := fsck()
+			if stops := strings.Contains(out, "fatal: "); stops != strings.HasPrefix(name, "the index") {
+				t.Errorf("git fsck stops: %v: %s", stops, out)
+			} else if stops {
+				sh("if git fsck stops at the index, first (mv .+?) ELSEWHERE", t.TempDir())
+				out = fsck()
+			}
+			if !strings.Contains(out, "dangling commit ") {
+				t.Errorf("git fsck names no whole commit: %s", out)
 			}
 			if name != "the commit lost" {
-				sh("then (mv .+) ELSEWHERE", t.TempDir())
-			} else if strings.Contains(said, "mv ") {
+				sh("a whole one: (mv .+) ELSEWHERE", t.TempDir())
+			} else if strings.Contains(said, "a whole one: mv ") {
 				t.Errorf("a whole branch file is to be moved: %q", said)
 			}
-			sh("(git -C .+) COMMIT", whole.landings[4].Made)
+			sh("(git -C [^;]+ update-ref .+) COMMIT", whole.landings[4].Made)
 			if state, said := h.mend(); state != HistoryWhole && state != HistoryMended {
 				t.Errorf("then state %d: %s", state, said)
 			}
@@ -1469,7 +1485,7 @@ func TestMendHistoryMovesNoOtherBranchAway(t *testing.T) {
 	unread := whole.copied(t)
 	unread.unread(unread.ref())
 	for words, h := range map[string]*mendHist{"is no file": folder, "permission denied": unread} {
-		if said := h.cantTell(words); strings.Contains(said, "mv ") {
+		if said := h.cantTell(words); strings.Contains(said, "a whole one: mv ") {
 			t.Errorf("it says to move the file away: %s", said)
 		}
 	}
