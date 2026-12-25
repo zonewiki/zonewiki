@@ -37,9 +37,14 @@ def wait_for_field(page, title: str, field: str, expected, timeout_ms: int = 150
     wait_until(page, there, timeout_ms)
 
 
-def open_board(page, wiki):
+def open_tasks_page(page, wiki):
+    """A page that embeds All tasks, on Open, flat."""
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/main/tasks?view=open&group=none")
+
+
+def open_board(page, wiki):
+    open_tasks_page(page, wiki)
     open_tab(page, "plan")
     expect(page.locator(".board-day-divider").first).to_be_visible()
 
@@ -112,11 +117,9 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     for title, tags, start in (("Work today", ["work"], date.today().isoformat()), ("Work tomorrow", ["work"], tomorrow()),
                                ("Home tomorrow", ["home"], tomorrow()), ("Work later", ["work"], "2099-01-01")):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "start_date": start})
-    page.goto("/tasks?list=mine")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
             {"name": "Next 2 days", "filter": "by:+1 #work", "group": "none"}]
-    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, mine=True)
 
     page.goto("/tasks?list=mine&view=next_2_days")
     active = page.locator("#tasks-tabs .active")
@@ -149,14 +152,22 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
 TABS_EDIT = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}]
 
 
+def save_tabs(page, tabs, **place):
+    """tabs saved as the set of a place, as its page would: list="shop",
+    mine=True or all=True, with own=True the user's own there. The page is
+    left on the place as it was before the save."""
+    page.goto("/tasks?list=mine" if "mine" in place else f"/tasks?list={place['list']}" if "list" in place else "/tasks?view=open")
+    whose = "mine" if "mine" in place else "own" if "own" in place else "shared"
+    was = json.loads(page.locator("#tasks-tabs").get_attribute(f"data-tabs-{whose}") or "[]")
+    assert page.request.post("/api/tasks/settings", data={**place, "tabs": tabs, "was_tabs": was}).ok
+
+
 def tabs_edit_mine(page, tabs=TABS_EDIT):
     """My tasks with tabs (Open, Today, Work by default), saved as the page
     would, and the page on it. (In a wiki without lists ?list=mine goes to
     /tasks: make one.)"""
     make_list(page, "chores")
-    page.goto("/tasks?list=mine")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
-    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, mine=True)
     page.goto("/tasks?list=mine")
 
 
@@ -709,11 +720,9 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     make_list(page, "shop")
     for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
-    page.goto("/tasks?list=shop")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
             {"name": "Food stuff", "filter": "#food", "group": "none"}]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, list="shop")
     page.goto("/tasks?list=shop")
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
@@ -748,9 +757,8 @@ def test_a_page_opens_on_its_view_then_the_tab_remembered_then_opens_on(page, wi
     browser tab remembers, that over the source's Opens on, and Opens on
     over the leftmost tab."""
     make_list(page, "shop")
-    was = list_tabs_e_shared(page)
     tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, list="shop")
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Later"}}).ok
     active = page.locator("#tasks-tabs .active")
     fresh = page.context.new_page()
@@ -780,10 +788,8 @@ def test_a_tab_remembered_in_one_list_leaves_another_on_its_opens_on(page, wiki)
     its Opens on."""
     for name in ("shop", "garden"):
         make_list(page, name)
-        page.goto(f"/tasks?list={name}")
-        was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
         tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
-        assert page.request.post("/api/tasks/settings", data={"list": name, "tabs": tabs, "was_tabs": was}).ok
+        save_tabs(page, tabs, list=name)
     assert page.request.post("/api/tasks/settings", data={"list": "garden", "set": {"view": "Later"}}).ok
     active = page.locator("#tasks-tabs .active")
     page.goto("/tasks?list=shop")
@@ -828,16 +834,11 @@ def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
     one of the user's own, nor one named as a view (Closed), whose name
     would open that view."""
     make_list(page, "shop")
-    page.goto("/tasks?view=open")
     bar = page.locator("#tasks-tabs")
     shared = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
               {"name": "Team", "filter": "#team"}, {"name": "Closed", "filter": "#z"}]
-    assert page.request.post("/api/tasks/settings", data={"all": True, "tabs": shared,
-                                                          "was_tabs": json.loads(bar.get_attribute("data-tabs-shared"))}).ok
-    page.goto("/tasks?view=open")
-    own = [{"name": "Mine", "filter": "#mine"}]
-    assert page.request.post("/api/tasks/settings", data={"all": True, "own": True, "tabs": own,
-                                                          "was_tabs": json.loads(bar.get_attribute("data-tabs-own") or "[]")}).ok
+    save_tabs(page, shared, all=True)
+    save_tabs(page, [{"name": "Mine", "filter": "#mine"}], all=True, own=True)
     page.goto("/tasks?view=open")
     expect(bar.locator("[role=tab]")).to_have_text(["Open", "Today", "Team", "Closed", "Mine"])
     open_list_settings(page)
@@ -1118,8 +1119,7 @@ def test_add_a_tab_adds_each_preset_with_its_filter(page, wiki):
     Tomorrow by:tomorrow, Next 7 days by:+7 (Just me, on a list whose set
     has none of them)."""
     make_list(page, "shop")
-    was = list_tabs_e_shared(page)
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": [{"name": "Open", "open": "1"}], "was_tabs": was}).ok
+    save_tabs(page, [{"name": "Open", "open": "1"}], list="shop")
     for name, words in (("Today", "by:today"), ("Tomorrow", "by:tomorrow"), ("Next 7 days", "by:+7")):
         page.goto("/tasks?list=shop")
         add_tab_menu(page).get_by_role("menuitem", name=name).click()
@@ -1147,10 +1147,8 @@ def test_the_inbox_asks_no_whom(page, wiki):
 def test_an_all_tasks_embed_draws_all_tasks_set(page, wiki):
     """An embed of All tasks on a page ([[tasks: tag=…]]) draws All
     tasks' stored set of everyone's, not the default."""
-    page.goto("/tasks?view=open")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Doing", "filter": "by:today"}, {"name": "Later", "filter": "by:+7"}]
-    assert page.request.post("/api/tasks/settings", data={"all": True, "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, all=True)
     wiki.write("main/tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
     page.goto("/page/main/tagged")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Doing", "Later"])
@@ -1286,10 +1284,8 @@ def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     grouping (My tasks' Open opens Plan), and Open keeps the view's."""
     make_list(page, "chores")
     page.request.post("/api/tasks", data={"title": "Work today", "tags": ["work"], "start_date": date.today().isoformat()})
-    page.goto("/tasks?list=mine")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}]
-    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, mine=True)
 
     page.goto("/tasks?list=mine&view=work")
     active, cut = page.locator("#tasks-tabs .active"), page.locator(".tasks-cut")
@@ -1305,9 +1301,8 @@ def test_the_tab_a_page_opens_on_takes_its_group(page, wiki):
     here); another such tab opens Flat."""
     make_list(page, "shop")
     page.request.post("/api/tasks", data={"title": "Some task", "list": "shop", "start_date": date.today().isoformat()})
-    was = list_tabs_e_shared(page)
     tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, list="shop")
     wiki.write("main/board", "# Board\n\n[[tasks: list=shop view=Later group=day]]\n")
     page.goto("/page/main/board")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Later"])
@@ -1321,11 +1316,9 @@ def save_mine_tabs(page, *extra):
     the tab's fields). (In a wiki without lists ?list=mine goes to /tasks:
     make one.)"""
     make_list(page, "chores")
-    page.goto("/tasks?list=mine")
-    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
             *({"name": name, "filter": words, **(more[0] if more else {})} for name, words, *more in extra)]
-    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, mine=True)
 
 
 def day_number(days: int) -> str:
@@ -1638,8 +1631,7 @@ def test_search_modal_lists_the_tasks(page, wiki):
 
 def test_empty_focus_offers_planning(page, wiki):
     today_tabs(page)   # All tasks with a Today, opening on it
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     open_tab(page, "focus")
     expect(page.locator(".tasks-empty")).to_contain_text("Nothing planned for today")
     page.get_by_role("button", name="Plan your day").click()
@@ -1654,8 +1646,7 @@ def test_past_start_date_reads_since(page, wiki):
     long_ago = date(date.today().year - 1, 3, 4)
     page.request.post("/api/tasks", data={"title": "Started", "start_date": start.isoformat()})
     page.request.post("/api/tasks", data={"title": "Started last year", "start_date": long_ago.isoformat()})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     open_tab(page, "focus")
     chip = card(page, "Started").locator(".task-start-info")
     has_icon(chip, "start", "Start")
@@ -1972,8 +1963,7 @@ def test_undo_waits_for_the_write_it_belongs_to(page, wiki):
 
 def test_modal_days_before_due_sets_start_date(page, wiki):
     page.request.post("/api/tasks", data={"title": "Report", "due_date": "2099-01-10"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     modal = open_edit(page, "Report")
     lead = modal.locator("#task-edit-lead")
     expect(lead).to_be_hidden()                       # shown once asked for
@@ -1993,8 +1983,7 @@ def test_modal_days_before_due_sets_start_date(page, wiki):
 
 def test_modal_lead_disabled_without_due_date(page, wiki):
     page.request.post("/api/tasks", data={"title": "Undated"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     modal = open_edit(page, "Undated")
     expect(page.locator("#task-edit-lead")).to_be_disabled()
     # Nor is it offered: the line of more fields has no "Days before due".
@@ -2007,8 +1996,7 @@ def test_modal_lead_disabled_without_due_date(page, wiki):
 
 def _tasks_with_one_task(page, wiki):
     page.request.post("/api/tasks", data={"title": "Loaded"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     expect(card(page, "Loaded")).to_be_visible()
     # Changed elsewhere (another device) while this tab sat in the background.
     page.request.post("/api/tasks", data={"title": "Added elsewhere"})
@@ -2029,8 +2017,7 @@ def test_tasks_show_what_someone_else_changed_within_a_minute(page, wiki):
     minute."""
     page.clock.install()
     page.request.post("/api/tasks", data={"title": "Loaded"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     expect(card(page, "Loaded")).to_be_visible()
     # Nothing changed: a minute later the list is as it was (no reload).
     page.mouse.move(10, 10)
@@ -2178,8 +2165,7 @@ def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     so what someone else changed meanwhile stays; a text both changed is
     refused, and the dialog comes back with what was typed."""
     task = page.request.post("/api/tasks", data={"title": "Shared work", "description": "first"}).json()
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     card(page, "Shared work").locator(".task-title").click(button="right")
     page.get_by_role("menuitem", name="Edit…").click()
     modal = page.locator("#task-edit-modal")
@@ -2451,8 +2437,7 @@ def test_completed_link_opens_completed_and_goes_back(page, wiki):
 
 def test_completed_count_follows_completion(page, wiki):
     page.request.post("/api/tasks", data={"title": "Finish me"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     expect(page.locator("#task-closed-link")).to_have_text("Closed (0) →")
     card(page, "Finish me").locator("input[type=checkbox]").check()
     expect(page.locator("#task-closed-link")).to_have_text("Closed (1) →")
@@ -2537,9 +2522,7 @@ def test_a_lists_closed_link_counts_its_closed_tasks(page, wiki):
 # Quick-add shorthand in a new task's title.
 
 def test_quick_add_shorthand_fills_fields(page, wiki):
-    from datetime import date as _date
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
     title = modal.locator("#task-edit-title")
@@ -2550,7 +2533,7 @@ def test_quick_add_shorthand_fills_fields(page, wiki):
     modal.get_by_role("button", name="Save").click()
     expect(card(page, "Call Bob")).to_be_visible()
     t = task_by_title(page, "Call Bob")
-    today = _date.today()
+    today = date.today()
     assert t["start_date"] == (today + timedelta(days=1)).isoformat()
     assert t["due_date"] == (today + timedelta(days=3)).isoformat()
     assert t["tags"] == ["work"]
@@ -2558,8 +2541,7 @@ def test_quick_add_shorthand_fills_fields(page, wiki):
 
 def test_quick_add_is_not_applied_when_editing(page, wiki):
     page.request.post("/api/tasks", data={"title": "Old task"})
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     modal = open_edit(page, "Old task")
     modal.locator("#task-edit-title").fill("Old task tomorrow")
     expect(modal.locator("#task-edit-quick")).to_be_hidden()
@@ -5351,7 +5333,6 @@ def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
 @pytest.mark.task_dialog
 def test_history_of_a_task_from_before_the_log(page, wiki):
     # No history field yet: the modal still shows when it was created.
-    import json
     (wiki.root / layout.tasks_file()).write_text(json.dumps([{
         "id": "old-1", "title": "Ancient", "created_at": "2025-03-04T09:15:00"}]))
     page.goto("/tasks?view=open&group=none")
@@ -5877,8 +5858,7 @@ def test_locale_formats_dates_and_the_calendar(page, wiki, monkeypatch):
     long_ago = date(date.today().year - 1, 3, 4)
     t = page.request.post("/api/tasks", data={"title": "Started last year", "start_date": long_ago.isoformat(),
                                               "due_date": (date.today() + timedelta(days=400)).isoformat()}).json()
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     open_tab(page, "focus")
     expect(card(page, "Started last year").locator(".task-start-info")).to_have_text(
         f"since 4. März {long_ago.year}")
@@ -5904,8 +5884,7 @@ def test_iso_date_format(page, wiki, monkeypatch):
     start = date.today() - timedelta(days=5)
     t = page.request.post("/api/tasks", data={"title": "Started", "start_date": start.isoformat(),
                                               "due_date": (date.today() + timedelta(days=40)).isoformat()}).json()
-    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/main/tasks?view=open&group=none")
+    open_tasks_page(page, wiki)
     open_tab(page, "focus")
     expect(card(page, "Started").locator(".task-start-info")).to_have_text(f"since {start.isoformat()}")
     in3 = date.today() + timedelta(days=3)
@@ -6816,7 +6795,6 @@ def test_one_line_per_task(page, wiki):
 
 
 def test_phone_cards_show_every_tag_never_clip_dates(new_page, wiki):
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     _line_tasks(phone)
     phone.request.post("/api/tasks", data={"title": "Pack for the trip", "due_date": "2026-11-15",
@@ -6856,7 +6834,6 @@ def test_phone_card_menu_sits_on_the_title_line(new_page, wiki):
     # ⋯ belongs to the first line (the title's), so the second line, with
     # tags and dates, has the card's whole width; the first line doesn't
     # grow for the finger-sized button.
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/api/tasks", data={"title": "Pay rent", "tags": "home,money", "due_date": "2026-11-15"})
     phone.request.post("/api/tasks", data={"title": "Plain"})
@@ -7177,7 +7154,6 @@ def test_line_task_with_nothing_more_stays_a_line(page, wiki):
 def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
     # A task whose title fits stays a line: the first tap only selects it,
     # the second opens the modal.
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     _expand_setup(phone)
     plain = card(phone, "Plain")
@@ -7192,7 +7168,6 @@ def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
 def test_line_tap_expands_then_opens(new_page, wiki):
     # On touch: the first tap shows the whole title, a tap on 📝 the notes
     # (and again hides them), a tap on the selected task opens the modal.
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     _expand_setup(phone)
     passport = card(phone, LONG)
@@ -7457,7 +7432,6 @@ def test_line_on_a_phone_is_two_lines(new_page, wiki):
     # A phone's line is too short for title and dates: the title has the
     # first line (nearly the full width), tags and dates the second; a task
     # with neither stays one line. Rows stay finger-sized.
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     _line_tasks(phone)
     phone.goto("/tasks?view=open&group=none")
@@ -7916,9 +7890,8 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     is yours. Opens on offers the list's tabs in their order."""
     list_page(page, wiki, "main/shopping", "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1]]\n\nAfter.\n")
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop"})
-    was = list_tabs_e_shared(page)
     tabs = [{"name": "To buy", "open": "1"}, {"name": "Cart", "filter": "#cart"}]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    save_tabs(page, tabs, list="shop")
     registry = wiki.root / layout.lists_file()
     page.goto("/page/main/shopping")
     # A list with no Opens on opens on its leftmost tab.
@@ -8037,7 +8010,6 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
 def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     """List settings… is the first item of the ⋯ menu, on a phone as
     anywhere: the toolbar has no button of its own for it."""
-    from conftest import TOUCH_PHONE
     phone = new_page(**TOUCH_PHONE)
     list_page(phone, wiki, "main/shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
     phone.goto("/page/main/shopping")
@@ -8235,9 +8207,8 @@ def test_a_long_list_renders_a_description_when_it_is_opened(page, wiki):
 
 def plus_e_list_tabs(page, tabs):
     """The list shop's own set saved as tabs (name, filter), Open first."""
-    was = list_tabs_e_shared(page)
     set_ = [{"name": "Open", "open": "1"}] + [{"name": n, "filter": f} for n, f in tabs]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": set_, "was_tabs": was}).ok
+    save_tabs(page, set_, list="shop")
 
 
 def test_a_remembered_tab_doesnt_outlive_a_set_saved_elsewhere(page, wiki):

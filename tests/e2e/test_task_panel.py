@@ -38,6 +38,13 @@ def pick(page, title, **kw):
     row(page, title).locator(".task-title").click(**kw)
 
 
+def commented(page, task, text):
+    """The task with a comment, the page loaded again with it and the task picked."""
+    page.request.post(f"/api/tasks/{task['id']}/comments", data={"text": text})
+    page.reload()
+    pick(page, task["title"])
+
+
 def panel(page):
     return page.get_by_role("complementary", name="Task details")
 
@@ -797,9 +804,7 @@ def test_what_is_typed_on_doesnt_go_into_the_next_task(page, tasks, field):
 @pytest.mark.parametrize("how", ["Save", "Space on Save", "Discard", "Won't do", "a comment deleted"])
 def test_the_keys_stay_in_the_panel_as_its_button_goes(page, tasks, how):
     """A second Space would complete the task."""
-    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "On Saturday"})
-    page.reload()
-    pick(page, "Two")
+    commented(page, tasks[1], "On Saturday")
     p = panel(page)
     if how == "Won't do":
         p.get_by_role("button", name=how).click()
@@ -1075,9 +1080,7 @@ def test_the_caret_and_a_comment_stay_through_a_refresh(page, tasks):
 
 def test_a_refresh_draws_nothing_again_that_is_as_it_was(page, tasks):
     """History stays open and what is in the comments the same elements."""
-    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
-    page.reload()
-    pick(page, "Two")
+    commented(page, tasks[1], "Grey")
     p = panel(page)
     p.locator("#task-edit-history > summary").click()
     kept = [page.evaluate_handle(f"document.querySelector('{sel}')") for sel in (".task-comment-btn", "#task-edit-history-list > li")]
@@ -1233,9 +1236,7 @@ def test_closed_that_cant_be_loaded_keeps_its_rows(page, tasks, typed):
 
 @pytest.mark.parametrize("what", ["an edited comment", "a save after a lost one"])
 def test_signed_out_is_said_at_the_load_before_a_write(page, tasks, what):
-    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
-    page.reload()
-    pick(page, "Two")
+    commented(page, tasks[1], "Grey")
     if what == "an edited comment":
         panel(page).get_by_role("button", name="Edit comment").click()
         field = task_comment(page).locator
@@ -1257,9 +1258,7 @@ def test_signed_out_is_said_at_the_load_before_a_write(page, tasks, what):
 
 @pytest.mark.parametrize("arrived", [True, False])
 def test_an_edited_comment_without_an_answer_is_no_one_elses(page, tasks, arrived):
-    page.request.post(f"/api/tasks/{tasks[1]['id']}/comments", data={"text": "Grey"})
-    page.reload()
-    pick(page, "Two")
+    commented(page, tasks[1], "Grey")
     panel(page).get_by_role("button", name="Edit comment").click()
     field = task_comment(page).locator
     field.fill("one")

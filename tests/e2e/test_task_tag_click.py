@@ -186,13 +186,18 @@ def test_tags_with_the_filters_own_signs(page, wiki, view):
         shows_filter(page, word, [f"Task {i}"])
 
 
-def test_who_only_reads_filters_by_a_tag(page, wiki, monkeypatch):
+def as_a_viewer_of_shop(page, monkeypatch, tasks):
+    """The list shop with tasks (titles and their tags), open for vera, a viewer."""
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
-    tag_tasks(page, {"Milk": ["cold"], "Bread": ["dry"]}, list="shop")
+    tag_tasks(page, tasks, list="shop")
     sign_in(page, "vera")
     page.goto("/tasks?list=shop&view=open&group=none")
+
+
+def test_who_only_reads_filters_by_a_tag(page, wiki, monkeypatch):
+    as_a_viewer_of_shop(page, monkeypatch, {"Milk": ["cold"], "Bread": ["dry"]})
     expect(tag_row(page, "Milk")).to_have_class(re.compile(r"\btask-reads\b"))
     tag_in(page, "Milk", "cold").click()
     shows_filter(page, "#cold", ["Milk"])
@@ -257,12 +262,7 @@ def test_a_tag_with_a_pipe_is_completed_whole(page, wiki, typed, chip):
 def test_a_press_moved_along_a_tag_is_no_click(page, wiki, monkeypatch):
     """As when selecting text, on a card that isn't dragged: one the user
     only reads. A hand that shakes a little still clicks."""
-    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
-    monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
-    make_list(page, "shop")
-    tag_tasks(page, {"Milk": ["refrigerated"], "Bread": ["dry"]}, list="shop")
-    sign_in(page, "vera")
-    page.goto("/tasks?list=shop&view=open&group=none")
+    as_a_viewer_of_shop(page, monkeypatch, {"Milk": ["refrigerated"], "Bread": ["dry"]})
     box = box_of(tag_in(page, "Milk", "refrigerated"))
     x, y = box["x"] + 8, box["y"] + box["height"] / 2
 
