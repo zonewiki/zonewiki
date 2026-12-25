@@ -82,6 +82,8 @@ Only in a checkout:
   crash judge FOLDER       a finding's folder once more
   crash plants [NAME]      faults put into the server, each to be found
   crash check              the recorder and the model alone
+  crash short [NAME…]      the suites' short check alone, or whether it
+                           catches these faults
   binaries                 the release binaries (Linux and macOS, amd64 and
                            arm64) into dist/, with SHA256SUMS
   leaks                    scan the git history for secrets
@@ -934,8 +936,9 @@ case "${1:-up}" in
     # A server, its git children and edits by hand recorded under strace, and
     # what a power cut or a kill leaves of the wiki started again and judged
     # (tests/crash). What it finds is kept in ZONE_CRASH_KEEP, mounted under
-    # its own name, where the lock of the one hunt lies too. Only by this
-    # command, never in test, quick, e2e or CI. The wikis lie in memory in
+    # its own name, where the lock of the one hunt lies too. The hunt and the
+    # plants only by this command, never in test, quick, e2e or CI: those have
+    # the short check (tests/test_crash_short.py). The wikis lie in memory in
     # /work. Four CPUs and 6 GB, where the engine can set limits: podman in a
     # pod can't (no cgroups), and the server's GOMAXPROCS (tests/crash) and
     # nice stand alone there.

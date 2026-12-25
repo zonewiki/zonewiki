@@ -100,7 +100,7 @@ Read it before looking for where something lives.
 ```
 
 The test commands but `quick` run one at a time on a machine: a second one waits for the first, across worktrees too, and says whose it waits for (`ZONE_NO_TEST_LOCK=1` doesn't wait; Commands in `docs/spec/deployment.md`).
-`./run.sh --help` lists the rest (`flaky`, `bench`, `retrieval`, `owncoverage`, `leaks`, `binaries`, the settings' commands, `export`, `import`; Commands in `docs/spec/deployment.md`).
+`./run.sh --help` lists the rest (`flaky`, `bench`, `retrieval`, `crash`, `owncoverage`, `leaks`, `binaries`, the settings' commands, `export`, `import`; Commands in `docs/spec/deployment.md`).
 Zonewiki is at **http://localhost:5080**.
 The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, MCP tokens …) in its settings file `.zone/config`, reloaded when it changes (`Settings()`).
 The wiki lives outside the repo, in `ZONE_DATA` (default `~/zonewiki`): a folder and repository per space (`main/`, `dev/`, `~/<user>/home/`) with its pages, `_assets/`, `_tasks/`; settings, indexes and caches in `.zone/` (`docs/spec/deployment.md`).

@@ -272,6 +272,9 @@ class Epoch:
         self.gone: dict[str, tuple[set[str], bool]] = {}    # pages deleted here: what they held; whether answered
         self.went: dict[str, tuple[set[str], bool]] = {}    # and those a move took to another space, by their old names
         self.stopped = False
+        self.runs()
+
+    def runs(self) -> None:
         runs = 1 if self.many else self.rng.choice((1, 2, 2, 3, 4))
         for n in range(runs):
             idle = not self.many and self.rng.random() < 0.25

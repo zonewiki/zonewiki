@@ -32,7 +32,7 @@ short (TestReadFirstDocsStaySmall).
 ├── dist/                   # Release binaries from ./run.sh binaries, with SHA256SUMS (gitignored)
 ├── .forgejo/, .github/     # CI (ci.yml: the checks, the bench, search's floor, the image; on GitHub also amd64 + arm64 to ghcr.io and a v* tag's binaries), CodeQL (codeql.yml, .github/codeql/: not tests/, Zonewiki's own models), issue templates (bug, feature; a security problem goes to a private report)
 ├── go/                     # The server (below)
-├── tests/                  # pytest over HTTP against the server (conftest.py, goserver.py, settings.py); e2e/ in a browser; bench_tasks.py the tasks at a team's size (./run.sh bench, not in the suites); retrieval/ a sample wiki, questions and the least search must find (its README.md)
+├── tests/                  # pytest over HTTP against the server (conftest.py, goserver.py, settings.py); e2e/ in a browser; bench_tasks.py the tasks at a team's size (./run.sh bench, not in the suites); crash/ power cuts and kills (./run.sh crash; its short check is in the suites); retrieval/ a sample wiki, questions and the least search must find (its README.md)
 └── public/                 # The browser code, served as it is and built into the binary (below)
 ```
 

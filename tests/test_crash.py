@@ -1,6 +1,6 @@
 """The model of a power cut and the reader of a trace (tests/crash), on short
 logs written by hand: no server, no strace. A real recording is checked by
-./run.sh crash alone."""
+./run.sh crash and the short check (tests/test_crash_short.py)."""
 
 import json
 import os

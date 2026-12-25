@@ -29,9 +29,9 @@ def _seconds(said: str) -> float:
 
 def run(args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="./run.sh crash", description="Power cuts and kills against the real server (tests/crash).")
-    parser.add_argument("do", nargs="?", default="hunt", choices=("hunt", "judge", "plants", "check", "epoch"),
+    parser.add_argument("do", nargs="?", default="hunt", choices=("hunt", "judge", "plants", "check", "short", "epoch"),
                         help="hunt (the default); judge FOLDER: a finding's folder again; plants [NAME…]: faults put in, each to be found; "
-                             "check: the recorder and the model alone")
+                             "check: the recorder and the model alone; short [NAME…]: the suites' short check, or whether it catches a plant")
     parser.add_argument("names", nargs="*", metavar="FOLDER|NAME")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--for", dest="seconds", type=_seconds, default=600.0, metavar="8h", help="how long a hunt goes on (10m)")
@@ -40,7 +40,7 @@ def run(args: list[str]) -> int:
         said = parser.parse_args(args)
     except SystemExit as e:     # argparse's own: it has said why
         return FAILED if e.code else 0
-    if (len(said.names) != 1) if said.do in ("judge", "epoch") else said.names and said.do != "plants":
+    if (len(said.names) != 1) if said.do in ("judge", "epoch") else said.names and said.do not in ("plants", "short"):
         print(f"./run.sh crash {said.do} takes " + ("one folder" if said.do == "judge" else "no name"), file=sys.stderr)
         return FAILED
     os.environ["GOMAXPROCS"] = "2"
@@ -48,6 +48,9 @@ def run(args: list[str]) -> int:
     if said.do == "check":
         from tests.crash import check
         return check.run()
+    if said.do == "short":
+        from tests.crash import hunt, short
+        return short.caught(said.names) if said.names else short.run(hunt.work_folder())
     if said.do == "epoch":
         import json
 

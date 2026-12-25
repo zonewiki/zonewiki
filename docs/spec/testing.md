@@ -570,6 +570,8 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_tasks_settings.py` | tasks.md | The task app's settings dialog and its route |
 | `tests/test_transfer.py` | deployment.md, security.md | `zonewiki export` and `zonewiki import`: a wiki moved with its history and users (who sign in, private pages still private), the settings left behind, `--users-only`, `--max-size`, formats newer and older, the archive's list of repositories (format 2; one of two repositories, or a list that doesn't hold, refused with nothing written), an archive's hooks, git config, work tree and links not used, an import that didn't finish |
 | `tests/test_upgrade.py` | deployment.md | The start on an older Zonewiki's wiki (format 1, 2, 3 or none) and on a change of format cut off: refused, sent to 0.8 or 0.9, nothing written |
+| `tests/test_crash.py`, `test_crash_asked.py`, `test_crash_chained.py`, `test_crash_judged.py`, `test_crash_spaces.py`, `test_crash_together.py` | testing.md | The crash harness itself (Power cuts and kills, below), on logs, folders and answers made by hand: no server, no strace |
+| `tests/test_crash_short.py` | deployment.md | The short check (below): a kill and two power cuts of a recorded server, judged |
 | `tests/test_converted_by_0_9.py` | deployment.md | A wiki as Zonewiki 0.9's `zonewiki format` left it (`tests/data/wiki-from-0.9.tar.gz`): it starts, each page for whom it was, and nothing the change left is changed |
 | `tests/test_users.py` | users.md | Users: sign-in, tokens, commit authors, drafts, disabled users, the private home, Make shared |
 | `tests/test_editsync.py` (Node) | editor.md | `public/js/editsync.js` with a fake surface, clock and transport: a key, when an auto-save sends nothing, a plain and a merged answer, when a poll takes the page, a failed request, the save on leaving, Done's conflict question; with `public/js/editcopy.js` and the fake storage of `tests/sim/fakes.mjs`, the copy kept in the browser: when it is written and with which fields, when it goes, its bounds, a storage that throws, another user's copies, none for a visitor, its replay at an editor's opening and at Sign out |
@@ -661,6 +663,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 | `./run.sh bench` | `tests/bench_tasks.py` with its budgets, then against a race-built server; then `tests/bench_import.py` with its budgets |
 | `./run.sh bench-together` | `tests/e2e/bench_together.py`: two people typing on one page in Chromium, on each editor, with its budgets (Two people on one page, below) |
 | `./run.sh retrieval` | Search on `tests/retrieval/` by keywords and by meaning, in the app's image with the model |
+| `./run.sh crash [hunt\|judge\|plants\|check\|short]` | Power cuts and kills against the real server (Power cuts and kills, below); of it only the short check is in the suites |
 | `./run.sh leaks` | gitleaks over the git history |
 | `./run.sh ask CMD…` | gopls, ast-grep, a quick go build or go vet in one long-running tools container (Asking about the code, below); not a check |
 | `(cd go && go test ./...)` | The Go tests with a local Go |
@@ -785,6 +788,76 @@ It prints the table and fails where a measure is over its budget, per session an
 Lost or doubled text and caret jumps have a budget of 0.
 The other budgets are what was measured when they were set (`MEASURED`) plus the room timing gives between runs (`MARGIN`: a count 1, a time 3 s, a shift 23 px), so a regression fails: they record the state, not a goal; `ZONE_BENCH_SLACK` multiplies the budgets of times.
 A session fails, too, when the measurement didn't happen as it should: the script not typed to its end, fewer than 10 phrases, fewer phrases seen than measured less 1, a time not measured (nothing seen), the merge notes not counted, or a key more than 1 s late (a machine that busy changes the pauses, and with them the saves).
+
+### Power cuts and kills
+
+`tests/crash/` asks whether Zonewiki keeps what it promises when the machine loses power or the server is killed (Which writes are synced and A history a power cut broke in `docs/spec/deployment.md`).
+It runs the real server on a wiki under `strace`, with its git children and with edits by hand (`hands.py`), so every change and every sync is in a log.
+From that log a model of a file system (`fsmodel.py`, its rules at its top) computes a state a power cut at any moment may leave, and writes it as a folder.
+Zonewiki starts on that folder, with a changed boot id, and the oracles judge what it made of it.
+A kill isn't computed: the server is killed, and the next start is judged in place.
+There are two profiles: `journal` (ext4, XFS: one log, in order) and `tree` (btrfs: a sync writes only its own file or folder ahead), which keeps the least.
+
+#### The short check
+
+`tests/test_crash_short.py` runs `tests/crash/short.py` in `test`, `api` and `quick`: always the same writes by one user, a kill, and two cuts right after the last answer, one that loses every operation no sync kept, one that loses only unsynced contents.
+Its writes and its cuts are fixed, not drawn, so it doesn't fail by a draw.
+It takes about 5 s on 16 threads.
+It catches the plants P1, P2 and P4 by their own findings: `./run.sh crash short P1 P2 P4` shows it, outside the suites.
+It draws no moves, members or edits by hand; those are the hunt's.
+It needs `strace`, which the tools image has, so it runs wherever the suites run through `./run.sh`, CI included.
+With a local pytest on a machine without it the test is skipped and says so; with `CI` set it fails instead, so that it can't go missing there unseen.
+
+#### A hunt
+
+`./run.sh crash [--seed N] [--for 8h] [--jobs 3]` (10 minutes without `--for`) goes on until its time is up and is in no suite.
+It needs 12 GB of available memory and 20 GB of disk to begin, and one runs at a time for a keep folder.
+An epoch is a run or several of the server with drawn operations (`WEIGHTS` in `ops.py`) by up to three users and a person at the files, then its kill and 20 cuts judged; an epoch may begin on what a cut of the one before left.
+It prints a line a minute and ends with a summary, also after SIGTERM. The exit code is 0 for nothing found, 1 for findings, 2 where the harness failed (over 1 % errors, no cut judged, or half the time spent waiting).
+What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names another folder), three folders for each kind of finding.
+
+**Judging a finding:**
+
+1. Read `report.txt` in its folder: what was promised, by which line of the spec, what the cut lost, the operations, the server's log.
+2. `./run.sh crash judge FOLDER` builds the same image from the recording and starts Zonewiki on it again, with the code of this checkout: with a fix in place it shows whether the fix holds. The seed alone repeats the operations, but not how several users' requests met.
+3. Ask first whether a real file system could leave that state (the model's rules), then whether the spec promises what the oracle asks. Only then is it a bug of Zonewiki's.
+4. A bug gets a small test in the lowest package that shows it, never a replayed hunt.
+
+`harness | …` is an error of the harness, not of Zonewiki.
+
+| Oracle | Asks |
+|--------|------|
+| O1 | A confirmed text, upload, task or deletion is on disk |
+| O2 | A text kept in a commit before a write over it is in the history |
+| O3 | Who may see and change what is as the member lists say |
+| O4 | A page or task moved between spaces is in one of them |
+| O5 | The history is whole again, at its newest whole commit, and takes saves |
+| O6 | What was saved and has no commit is committed |
+| O7 | The start serves |
+| O8 | A later start changes nothing |
+| `live` | Before any cut: no error without a cause, and no answer that says otherwise than what was written |
+
+#### Accepted limits
+
+A loss the spec accepts is counted under a name, not reported.
+`tests/crash/limits.py` alone defines them: `SAID` says each in a sentence, and a function for each asks whether a case is within it; what goes beyond is a finding.
+No limit is added or widened to silence a finding. The summary counts every limit met, and what an oracle couldn't be asked ("not asked").
+
+#### Plants
+
+`./run.sh crash plants [NAME…]` proves that the hunt finds something: each plant (`plants.py`) is a fault put into the server's code while it is built (`go build -overlay`; the checkout stays as it is), hunted until a finding only that fault makes has come, 10 minutes at most.
+All of them are run after a change to the model, the oracles or the operations. A plant not caught is a fault of the harness until shown otherwise.
+`tests/test_crash_judged.py` fails where the code a plant replaces has changed: give the plant its new place.
+
+`./run.sh crash check` checks the recorder and the model alone: the log, replayed with nothing lost, is the folder byte for byte.
+
+#### What it can't show
+
+- Disks that lie about a flush, torn sectors, a file system's own bugs: no real power was ever cut.
+- File systems that keep less than the model: one that forgets the name of a synced file (the sync of the packs' folder, `SyncPacks`, guards against it, so no plant can show that sync missing), network and FUSE mounts, macOS, Windows.
+- A loss of what is older than 40 s (`AGE`): the model takes it as written.
+- A cut state is possible, not likely, and `strace` slows the server, so races are met at another rate.
+- The SQLite store, `ZONE_SYNC=off`, semantic search, deleting a space for good, and the ways to read that `NEVER_ASKED` in `spaces.py` names.
 
 ### Go benchmarks
 
