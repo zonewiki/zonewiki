@@ -48,7 +48,6 @@ START_MAX = 120         # seconds until a start must listen
 STOP_MAX = 20
 SAVED_AGAIN = 3         # pages saved again after a start
 REPAIRED = "Repaired after a power cut"     # commitwords.SavedRepaired
-NOTE = "zonewiki-saved"
 UNCHECKED = "isn't checked for what a power cut broke"
 
 SPEC = {
@@ -271,18 +270,12 @@ def told(repo: Path, space: str) -> limits.Told:
 def _note_lines(repo: Path) -> list[dict]:
     """The saved note's, but for one cut short."""
     out = []
-    for name in (NOTE + ".old", NOTE):
+    for name in limits.NOTES:
         try:
             text = (repo / ".git" / name).read_text(encoding="utf-8", errors="replace")
         except FileNotFoundError:
             continue
-        for line in text.splitlines():
-            try:
-                said = json.loads(line)
-            except ValueError:      # the end of a note cut short
-                continue
-            if isinstance(said, dict):
-                out.append(said)
+        out += limits.note_lines(text)
     return out
 
 
@@ -854,11 +847,11 @@ class _Ask:
         v.met += met
         if why:
             v.skip("O6", "saves of the last 40 s, as the history was left broken")
-        elif (repo / ".git" / NOTE).exists() and f"the history in {repo} {UNCHECKED}" in said:
+        elif (repo / ".git" / limits.NOTE).exists() and f"the history in {repo} {UNCHECKED}" in said:
             left = self.now - AGE
             self.looks_again.add(space)
             v.skip("O6", "saves of the last 40 s, as the start didn't check the history")
-        if _held(said, repo) and (repo / ".git" / NOTE).exists() and any(space in r.spaces for r in access.records(self.folder)):
+        if _held(said, repo) and (repo / ".git" / limits.NOTE).exists() and any(space in r.spaces for r in access.records(self.folder)):
             self.looks_again.add(space)
             v.skip("O6", "all saves of a space, as a change across spaces that reaches into it is still open")
             return

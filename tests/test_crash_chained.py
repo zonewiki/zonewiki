@@ -106,7 +106,7 @@ def test_a_space_the_first_start_didnt_check_may_get_its_entry_from_the_second(a
                                            "-m", REPAIRED], check=True)
     run, _ = spoiling(monkeypatch, asked, 2, entry)
     assert test_crash_asked.keys(run()) == ["O8 the second start: a second entry"]
-    (dev / ".git" / oracles.NOTE).write_text("{}\n")
+    (dev / ".git" / limits.NOTE).write_text("{}\n")
     run, _ = spoiling(monkeypatch, asked, 2, entry)
     verdict = run(log=f"the history in {dev} {oracles.UNCHECKED}: why\n")
     assert not [key for key in test_crash_asked.keys(verdict) if key.startswith("O8")] and not verdict.mended

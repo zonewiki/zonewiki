@@ -526,7 +526,7 @@ def test_design_persons_whole_commit_with_no_note(monkeypatch):
     under = FULL.splitlines(True)[0]
 
     def met(reason=TORN, head="", torn=(), line=((SHA, 1), (FROM, 0)), note=(), logged=under, heads=FULL, o1=True, later=2.0, made=False, space="main", more=(), **mark):
-        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: made)
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: made or sha == FROM)     # FROM came with the base
         ledger = judged_ledger((PERSONS, 1, 3, [], {"sha": SHA, "synced": False, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
         return limits.persons_on_save(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged, heads), o1)
 
@@ -546,8 +546,54 @@ def test_design_persons_whole_commit_with_no_note(monkeypatch):
     assert not met(reason=LOST) and not met(reason="the branch's file is torn")
 
 
-def test_a_persons_whole_commit_with_no_note_is_counted_where_the_cut_tore_the_branch(repo, judged):
-    sha = repo.save("theirs", name="r.md", at=1_700_000_010)
+MADE, OPENED = {"made": FROM, "parent": OTHER}, {"at": 1, "head": OTHER, "files": {}}
+
+
+@pytest.mark.parametrize("why, base, steps, met", [
+    ("the commit came with the base", ["commit"], [], True),
+    ("the save's note was never written", [], ["commit"], False),
+    ("the cut took the note", [], ["note", OPENED, "commit", MADE], False),
+    ("the cut took the end of a note renamed", [], ["note", OPENED, "commit", MADE, "rename"], False),
+    ("the cut took a later save's note", ["commit"], ["note", {"at": 2, "head": SHA}], False),
+    ("a start dropped the note", [], ["note", OPENED, "commit", MADE, "drop"], True),
+    ("a start dropped it, not closed", [], ["note", OPENED, "commit", "drop"], True),
+    ("a start dropped it, renamed", [], ["note", OPENED, "commit", MADE, "rename", "drop old"], True),
+    ("it was dropped before the commit", [], ["note", OPENED, "drop", "commit"], False),
+    ("the note dropped is another save's", [], ["note", {"made": OTHER, "parent": "x"}, "commit", "drop"], False),
+    ("the note dropped is open on another commit", [], ["note", {"at": 1, "head": "x"}, "commit", "drop"], False),
+    ("the note dropped is another space's", [], ["dev note", OPENED, "commit", MADE, "dev drop"], False),
+])
+def test_a_missing_note_is_accepted_only_where_the_recording_says_why(why, base, steps, met):
+    """FROM is Zonewiki's, SHA the person's on it, made after steps; the image has no note."""
+    log = Log()
+    gits = {space: log.there(log.there(0, space, Inode(FOLDER, 0o755)), ".git", Inode(FOLDER, 0o755)) for space in ("main", "dev")}
+    objects = log.there(log.there(gits["main"], "objects", Inode(FOLDER, 0o755)), FROM[:2], Inode(FOLDER, 0o755))
+    x, at, size = log.there(0, "x", Inode(FILE, 0o644)), 0, 0
+    if base:
+        log.there(objects, FROM[2:], Inode(FILE, 0o444))
+    for i, step in enumerate([*steps, *["x"] * (STEPS - len(steps))]):
+        when, git = (float(i), float(i), i, 2 * i, 2 * i + 1), gits["dev" if str(step).startswith("dev") else "main"]
+        if isinstance(step, dict):
+            text = json.dumps(step).encode() + b"\n"
+            log.write(when, at, size, text)
+            size += len(text)
+        elif step == "x":
+            log.write(when, x, 0, b"x")
+        elif step == "commit":
+            log.make(when, objects, FROM[2:], FILE, 0o444)
+        elif step == "rename":
+            log.rename(when, git, "zonewiki-saved", git, "zonewiki-saved.old")
+        elif step.endswith("note"):
+            at = log.make(when, git, "zonewiki-saved", FILE, 0o600)
+        else:
+            log.remove(when, git, "zonewiki-saved.old" if step.endswith("old") else "zonewiki-saved")
+    ledger = Ledger({}, [{"name": PERSONS, "how": PERSONS, "run": 1, "begun": before(7), "ended": before(8), "did": [], "open": [], "sha": SHA, "synced": False}], log)
+    told = limits.Told([], LOG, FULL.splitlines(True)[0], FULL)
+    assert limits.persons_on_save(TORN, "main", ledger, 10, "", [], [[SHA, 7], [FROM, 3], [OTHER, 0]], told, True) == met, why
+
+
+def test_a_persons_whole_commit_with_no_note_is_counted_where_the_cut_tore_the_branch(repo, judged, monkeypatch):
+    save, sha = repo.git("rev-parse", "HEAD"), repo.save("theirs", name="r.md", at=1_700_000_010)
     judged.lines.update(oracles.lines_of(repo.wiki))
     said = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", TORN)
     mine = ((SAFE, 9, 10, [["page", "main/r.md", "theirs"]], {"open": ["main/r.md"]}), (PERSONS, 10, None, [], {"sha": sha, "synced": False}))
@@ -560,6 +606,9 @@ def test_a_persons_whole_commit_with_no_note_is_counted_where_the_cut_tore_the_b
         log.write_bytes(b"".join(log.read_bytes().splitlines(True)[:-1]))
 
     verdict, found = judged(tear, said, more=mine)
+    assert found and not verdict.met[limits.ON_SAVE]                    # the recording doesn't say why the save has no note
+    monkeypatch.setattr(limits, "_made", lambda ledger, k, space, its: its == save)     # it came with the base
+    verdict, found = judged(log=said, more=mine)
     assert found == [] and verdict.met[limits.ON_SAVE] == 1
     verdict, found = judged(lambda: (repo.repo / ".git/logs/HEAD").write_bytes(log.read_bytes()), said, more=mine)
     assert found and not verdict.met[limits.ON_SAVE]                    # no log names theirs

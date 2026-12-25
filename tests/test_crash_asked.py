@@ -166,7 +166,7 @@ def test_a_page_whose_saves_commit_holds_an_edit_is_counted_and_is_no_base_for_t
         (main / "p.md").write_text(saved)
         st = (main / "p.md").stat()
         note = {"at": 1, "head": "", "files": {"p.md": [st.st_mtime_ns, st.st_size]}}, {"made": head, "parent": ""}
-        (main / ".git" / oracles.NOTE).write_text("".join(json.dumps(line) + "\n" for line in note))
+        (main / ".git" / limits.NOTE).write_text("".join(json.dumps(line) + "\n" for line in note))
 
     verdict = asked(("save", VERSION, 1, 3, [["page", "main/p.md", saved]]), ("edit by hand", SAFE, 2, 3, [["page", "main/p.md", edit]]), change=lies, k=4)
     assert keys(verdict) == [] and verdict.errors == [] and verdict.met == {limits.EDIT_IN_SAVE: 1} and not verdict.mended

@@ -62,6 +62,8 @@ NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be 
                    "Try again, or ask whoever runs this wiki to look at Zonewiki's log.")
 _ASKS = {"save": "/edit/", "move page": "/rename/"}     # the operations met so refused: where each asks
 LANDING = 60.0      # seconds: landingTakes there
+NOTE = "zonewiki-saved"
+NOTES = (NOTE + ".old", NOTE)       # the older lines first
 
 
 @dataclass
@@ -71,6 +73,19 @@ class Told:
     log: str = ""                                   # the branch's log, from the wiki's top
     logged: bytes = b""                             # what it holds
     heads: bytes = b""                              # what HEAD's log does
+
+
+def note_lines(text: str) -> list[dict]:
+    """The saved note's whole lines."""
+    out = []
+    for line in text.splitlines():
+        try:
+            said = json.loads(line)
+        except ValueError:      # the end of a note cut short
+            continue
+        if isinstance(said, dict):
+            out.append(said)
+    return out
 
 
 def last_half_minute(ages: list[float], o1_o2_hold: bool) -> bool:
@@ -196,7 +211,8 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     gives no commit (head).
 
     Or the reason says that no note is there, as the image has none, and names
-    no commit: the newest whole one is such a person's, on one of Zonewiki's.
+    no commit: the newest whole one is such a person's, on one of Zonewiki's,
+    and the recording says why that one has no note (_needs_no_note).
     Its whole line may then end HEAD's log alone, where the branch's ends with
     the whole line of the commit under it."""
     named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
@@ -210,13 +226,40 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     # torn ends before the first commit that is whole: with just the newer ones in it, sha is.
     if torn != newer or any(at + 1 <= ledger.time(k) or _made(ledger, k, space, its) for its, at in newer) or not under or not _zonewikis(ledger, under[0]):
         return False
-    theirs = f"{under[0]} {sha} ".encode()
+    theirs, parent = f"{under[0]} {sha} ".encode(), under[1] if len(under) > 1 else ""
     if no_note:
+        if not _needs_no_note(ledger, k, space, under[0], parent):
+            return False
         branchs = _last_line(told.logged)
         return branchs.startswith(theirs) or branchs.split(b" ")[1:2] == [under[0].encode()] and _last_line(told.heads).startswith(theirs)
-    last = told.note[-1] if told.note else {}
-    is_last = last.get("made") == under[0] or "at" in last and last.get("head") == (under[1] if len(under) > 1 else "")
-    return is_last and _last_line(told.logged).startswith(theirs)
+    return _ends_with(told.note, under[0], parent) and _last_line(told.logged).startswith(theirs)
+
+
+def _ends_with(note: list[dict], sha: str, parent: str) -> bool:
+    """Whether the note's last line is of the save that made sha on parent,
+    closed or open."""
+    last = note[-1] if note else {}
+    return last.get("made") == sha or "at" in last and last.get("head") == parent
+
+
+def _needs_no_note(ledger: Ledger, k: int, space: str, sha: str, parent: str) -> bool:
+    """Whether the recording has no note in the space before op k, and says why
+    sha, a save's commit on parent, has none: it came with the base, or the
+    note that ended with its save was removed after it was made. Else the note
+    was never written, went too early or was lost in the cut; or it can't be
+    told, as where a pack has the commit."""
+    git, now = f"{space}/.git", state(ledger.log, whole(ledger.log, k))
+    if git not in now or any(f"{git}/{name}" in now for name in NOTES):
+        return False
+    if _made(ledger, 0, space, sha):
+        return True
+    for i, op in enumerate(ledger.log.ops[:k]):
+        if any(op.slots == ((now[git].inode, name, None),) for name in NOTES) and _made(ledger, i, space, sha):     # a rename has two slots
+            was = state(ledger.log, whole(ledger.log, i))
+            note = [line for name in NOTES if (node := was.get(f"{git}/{name}")) for line in note_lines(node.data.decode(errors="replace"))]
+            if _ends_with(note, sha, parent):
+                return True
+    return False
 
 
 def _last_line(log: bytes) -> bytes:
