@@ -388,7 +388,7 @@ a change that would leave it without one is refused,
 whether it removes,
 demotes or disables the last ("that leaves the wiki without an admin. Make another user admin first": `KeepsAdmin`, in `SaveConfig`, so every command keeps to it).
 `user remove` asks it first, so a removal refused for this ends nothing of the user's: their open link and their assistants' connections stay, and their name isn't noted as a removed user's.
-One that goes on ends the link and the connections before the file is written, so that none outlives the user: where the write then fails (the file changed meanwhile: "Run it again"), they are ended, and the user is still there.
+One that goes on ends the link and the connections before the file is written, so that none outlives the user: where the write then fails (the file changed meanwhile: "Run it again"), they are ended and the name stays noted as a removed user's, which means nothing while the user is still there.
 An edit by hand isn't checked: it stays the way out.
 
 #### Checking the file
