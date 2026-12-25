@@ -10,7 +10,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, box_of, list_page, make_list, still
+from conftest import PHONE, TABLET, box_of, list_page, make_list, settle, still
 from tests.conftest import own_tasks_file
 
 BIG = {"width": 1600, "height": 900}
@@ -448,3 +448,30 @@ def test_a_first_visit_in_sharing_mode_marks_no_list_new_after_it(new_page, wiki
     page.goto("/tasks")
     expect(page.locator('.lists-rail [data-list$="diary"]')).to_have_count(1)
     expect(page.locator(".lists-more-new")).to_have_count(0)
+    # One made since is new after a visit in sharing mode too, which didn't name it.
+    make_list(page, "herbs", private=True)
+    page.context.add_cookies([{**sharing, "value": "1"}])
+    page.goto("/tasks")
+    expect(page.locator(".lists-more-new")).to_have_count(0)
+    page.context.add_cookies([{**sharing, "value": "0"}])
+    page.goto("/tasks")
+    expect(page.locator(".lists-rail .lists-more-new")).to_have_count(1)
+    expect(page.locator('.lists-rail [data-list$="herbs"] .lists-more-new')).to_have_count(1)
+
+
+def test_a_page_still_sharing_brings_no_names_with_a_list_made(new_page, wiki, base_url):
+    # Another tab turned sharing mode off; this one's is on until it is loaded
+    # again, and a list made here asks for the switcher of now.
+    page = new_page(viewport=BIG)
+    make_list(page, "garden")
+    make_list(page, "diary", private=True)
+    sharing = {"name": "zone-sharing", "url": base_url}
+    page.context.add_cookies([{**sharing, "value": "1"}])
+    page.goto("/tasks")
+    page.context.add_cookies([{**sharing, "value": "0"}])
+    with page.expect_response(lambda r: r.url.endswith("/tasks")) as got:
+        page.evaluate("document.dispatchEvent(new CustomEvent('zone:list-made', { detail: { ref: 'garden' } }))")
+    assert "diary" in got.value.text()
+    settle(page)
+    expect(page.locator("html.sharing .lists-rail .lists-folded")).to_have_count(1)
+    expect(page.locator('[data-list$="diary"]')).to_have_count(0)

@@ -12,6 +12,7 @@
 // tasks to a list, js/taskselect.js) is in the row and the sidebar at once:
 // they are asked for again and wired again (initRow).
 
+import { sharingOn } from './actions.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { showToast } from './util.js';
 
@@ -293,6 +294,9 @@ document.addEventListener('zone:list-made', async e => {
     // Tasks page all the same.
     if (!res.ok && res.status !== 404) return;
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    // This page is in sharing mode still, the answer no longer (another tab
+    // turned it off): its names don't come onto the shared screen.
+    if (sharingOn() && !doc.documentElement.classList.contains('sharing')) return;
     const swap = (sel, into) => {
       const fresh = doc.querySelector(sel);
       if (!fresh) return;

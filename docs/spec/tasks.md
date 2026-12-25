@@ -2541,6 +2541,7 @@ It is always there then, also with no such list and in a wiki without lists, whi
 It is words, no link (tooltip "While you share your screen, private lists and those of your spaces aren’t named here"), as no page of lists leaves their names out: to switch to one, turn sharing mode off.
 Such a list's own address works as ever and its heading names it; no pill is the current one then, and More reads "More".
 The pills' counts (`?places=1`, below) leave those lists out too.
+A page in sharing mode that asks for its switcher again (a list made there) keeps the one it has when sharing mode was turned off in another tab meanwhile, until it is loaded again.
 
 In sharing mode a list of the main space that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
 The tasks of a list that hides when sharing still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
