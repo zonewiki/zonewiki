@@ -437,8 +437,7 @@ func viaOf(r *http.Request) string {
 }
 
 func clearSession(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(r), Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
+	clearCookie(w, isHTTPS(r), sessionCookieName(r))
 	forgetRemembered(w, r)
 }
 

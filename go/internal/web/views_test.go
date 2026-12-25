@@ -281,9 +281,9 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		for _, c := range w.Result().Cookies() {
 			cleared = append(cleared, c.Name)
 		}
-		want := []string{prefix + tasksPlaceCookie, prefix + recentSpacesCookie}
+		want := []string{tasksPlaceCookie, recentSpacesCookie}
 		if https {
-			want = append(want, tasksPlaceCookie, recentSpacesCookie)
+			want = []string{prefix + tasksPlaceCookie, tasksPlaceCookie, prefix + recentSpacesCookie, recentSpacesCookie}
 		}
 		if strings.Join(cleared, " ") != strings.Join(want, " ") {
 			t.Errorf("https %v: cleared %v, want %v", https, cleared, want)

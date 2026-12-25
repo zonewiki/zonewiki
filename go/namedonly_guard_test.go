@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -20,9 +21,9 @@ type namedRow struct {
 	in      []string
 	why     string
 	instead string
-	// of: the package that declares each of the names, from go/; on: its
-	// types that each have them as a method, nil for names of the package's
-	// own.
+	// of: the package that declares each of the names, from go/, or one of
+	// Go's own ("net/http"); on: its types that each have them as a method,
+	// nil for names of the package's own.
 	of string
 	on []string
 	// onlyOf: other things have the name too: where the types are known, only
@@ -56,6 +57,9 @@ var namedOnly = []namedRow{
 		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts"},
 		why:     "only a door takes the page writes' lock: a layer that took it below one that holds it would wait for ever",
 		instead: "Take a PagesHeld as the first parameter instead, from the door that calls it."},
+	{names: []string{"SetCookie"}, of: "net/http", in: []string{"internal/web/prefcookies.go", "internal/web/security.go (*Server).writeSession"},
+		why:     "a browser drops a __Host- cookie without Secure or Path=/ and says nothing, and one that isn't declared stays when its user signs out",
+		instead: "Declare it in prefCookies and set it with setPrefCookie."},
 }
 
 // TestNamedOnlyWhereListed: no Go file under go/ but the tests, whatever
@@ -91,7 +95,7 @@ func TestNamedOnlyWhereListed(t *testing.T) {
 		}
 	}
 	for _, row := range namedOnly {
-		for _, name := range row.gone(typedSource.im.pkgs["zonewiki/"+row.of]) {
+		for _, name := range row.gone(cmp.Or(typedSource.im.pkgs["zonewiki/"+row.of], typedSource.im.pkgs[row.of])) {
 			t.Errorf("namedOnly names %s, which isn't declared there: name what it is now, or take it out", name)
 		}
 		used := map[string]bool{}

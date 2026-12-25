@@ -295,30 +295,10 @@ const tasksPlaceCookie = "zone-tasks-place"
 // rememberTasksPlace: /tasks shows place; the Tasks links go there from now.
 func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 	value := url.QueryEscape(place)
-	name := hostCookieName(r, tasksPlaceCookie)
-	if c, err := r.Cookie(name); err == nil && c.Value == value {
+	if c, err := r.Cookie(hostCookieName(r, tasksPlaceCookie)); err == nil && c.Value == value {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/",
-		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
-}
-
-// forgetRemembered: clears what this browser remembers of its user's
-// views (tasksPlaceCookie, recentSpacesCookie), as a session ends or
-// begins: they name spaces, which the next person on the browser may not
-// be in. Only a cookie the request has is cleared; over https the plain
-// names too, left from before the cookies were named for the scheme.
-func forgetRemembered(w http.ResponseWriter, r *http.Request) {
-	names := []string{hostCookieName(r, tasksPlaceCookie), hostCookieName(r, recentSpacesCookie)}
-	if isHTTPS(r) {
-		names = append(names, tasksPlaceCookie, recentSpacesCookie)
-	}
-	for _, name := range names {
-		if _, err := r.Cookie(name); err == nil {
-			http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1,
-				HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
-		}
-	}
+	setPrefCookie(w, isHTTPS(r), tasksPlaceCookie, value)
 }
 
 // recentSpacesCookie: the made spaces this browser opened last (a page or
@@ -382,8 +362,8 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 	if space == "" {
 		return
 	}
-	old, cookie := "", hostCookieName(r, recentSpacesCookie)
-	if c, err := r.Cookie(cookie); err == nil {
+	old := ""
+	if c, err := r.Cookie(hostCookieName(r, recentSpacesCookie)); err == nil {
 		old = c.Value
 	}
 	var names []string
@@ -399,11 +379,9 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 		return
 	}
 	value := strings.Join(names, ".")
-	if value == old {
-		return
+	if value != old {
+		setPrefCookie(w, isHTTPS(r), recentSpacesCookie, value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookie, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
-		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
 // moduleLinks: the module links (where each goes, whether it is the current
@@ -1171,13 +1149,6 @@ func navFolded(rq *shared.Req) []string {
 	return strings.Split(v, ".")
 }
 
-// prefCookieName: what the preference cookie name, one the browser's script
-// writes, is called (hostCookieName) for the request rq was made of
-// (newReq); the plain name for one made without.
-func prefCookieName(rq *shared.Req, name string) string {
-	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, name)
-}
-
 // carrySharingOn: over https, sharing mode on from a plain zone-sharing
 // cookie alone (sharingOn's fallback) is set as __Host-zone-sharing=1 too,
 // as the script sets it (not HttpOnly, as the script turns it off), so it
@@ -1189,8 +1160,7 @@ func carrySharingOn(w http.ResponseWriter, rq *shared.Req) {
 	if _, ok := rq.Asked.Cookie(sharingCookie); ok {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: prefCookieName(rq, sharingCookie), Value: "1", Path: "/", MaxAge: 365 * 24 * 3600,
-		Secure: true, SameSite: http.SameSiteLaxMode})
+	setPrefCookie(w, true, sharingCookie, "1")
 }
 
 // newReq: the Req of a request r: who asks, its sharing mode and its
