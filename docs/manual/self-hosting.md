@@ -376,7 +376,7 @@ These keys in `.zone/config` shape it:
 - `signup-role`: new accounts are `viewer` (the default) or `editor`;
 - `signup-approval = yes`: an admin approves each one.
 
-Set the first or the last unless strangers may read the main space ([Sign-up](teams.md#sign-up)).
+Unless strangers may read the main space, set `signup-domains` or `signup-approval` ([Sign-up](teams.md#sign-up)).
 
 `require-email = yes` asks every account for a confirmed mail address before it uses the wiki in the browser; without mail set up it does nothing.
 

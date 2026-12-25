@@ -61,8 +61,9 @@ Assistants you connected stay connected; end those on the **Assistant** tab of *
 Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
 Zonewiki mails a link to your confirmed address; it sets a new password once, within 24 hours.
-Assistants you connected are disconnected then, but an assistant's token keeps working: revoke it on the **Assistant** tab.
 Otherwise, ask an admin for a [reset link](#reset-links).
+Setting a new password with either link disconnects the assistants you connected.
+An assistant's token keeps working: revoke it on the **Assistant** tab.
 
 An account several people share has no **Password** tab ([A shared account](#a-shared-account)).
 
@@ -204,6 +205,7 @@ If you own a space, **Manage…** beside it changes its **Members** and its **Ti
 
 - Each member is a user, a group (`@dev`), `everyone` or `admins`, with a role: reads, writes or owns (`everyone` never owns).
   - `everyone` is every user of the wiki, also those who join later.
+    In the main space of a [public wiki](#a-public-wiki) it lets in visitors too.
   - `admins` is whoever is an admin, now or later.
   - `@dev` is whoever is in the group, now or later ([Groups](#groups)).
 - **×** takes a member out; the box below adds one.
