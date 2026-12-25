@@ -1020,9 +1020,9 @@ def _why(said: str, repo: Path, broken: str) -> str:
     return "the log doesn't say" if broken or f"the history in {repo} isn't whole" in said else ""
 
 
-def _named(said: str, repo: Path | None = None) -> set[str]:
-    """The commits the log names in that reason, of any history or repo's."""
-    return {sha for why in _left_so(re.escape(str(repo)) if repo else "[^\\n]*?").findall(said) for sha in re.findall(r"[0-9a-f]{40,64}", why)}
+def _named(said: str) -> set[str]:
+    """The commits the log names in that reason, of any history."""
+    return {sha for why in _left_so("[^\\n]*?").findall(said) for sha in re.findall(r"[0-9a-f]{40,64}", why)}
 
 
 def _about(said: str) -> str:
