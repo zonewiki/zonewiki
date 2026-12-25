@@ -142,6 +142,18 @@ func (g commitTakenRefused) RunGitPaths(paths []string, args ...string) gitrepo.
 	return g.Git.RunGitPaths(paths, args...)
 }
 
+// A removal that git refuses to commit is staged by then, the file gone from
+// the index: still something left, so the refusal stands.
+func TestGitstoreARefusedRemovalIsAnError(t *testing.T) {
+	t.Parallel()
+	w := newLockWaitWiki(t)
+	w.st.opts.Git = commitTakenRefused{w.st.opts.Git, func() gitrepo.Result { return gitrepo.Result{Code: 1, Stderr: "refused"} }}
+	_, err := w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Remove", Writes: []storage.Write{{Rel: "main/a.md"}}})
+	if !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrPutBack) || !strings.Contains(err.Error(), "refused") || w.commits() != "1" {
+		t.Errorf("%v, %s commits; want git's refusal", err, w.commits())
+	}
+}
+
 // Old files put back between the two leave nothing to commit either, but no
 // commit has the save's text: refused as changed.
 func TestGitstoreFilesPutBackBeforeOurCommitAreNoSave(t *testing.T) {

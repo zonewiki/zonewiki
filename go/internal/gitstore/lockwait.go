@@ -78,7 +78,7 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 			pause(min(lockPause, rest))
 			waited, gone = true, false
 		}
-		d, err = commitRels(o, rules, root, l, rels, still)
+		d, err = commitAgain(o, rules, root, l, rels, still)
 	}
 	if waited {
 		end := "then committed"
@@ -86,6 +86,16 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 			end = "not committed"
 		}
 		oplog.Logf("a commit waited %v for another git at work in the space %q, %s", now().Sub(began).Round(time.Millisecond), o.Space, end)
+	}
+	return d, err
+}
+
+// commitAgain: commitRels after another git's lock: with nothing left to
+// commit, that git's commit took rels in, and is synced next (syncNext).
+func commitAgain(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
+	d, err := commitRels(o, rules, root, l, rels, still)
+	if err == nil && len(d.Changed) == 0 {
+		o.syncNext()
 	}
 	return d, err
 }

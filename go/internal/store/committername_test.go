@@ -9,6 +9,9 @@ import (
 	"zonewiki/internal/history"
 )
 
+// committerNameEmpty: a name or mail set by hand to nothing (user.name =).
+const committerNameEmpty = "(empty)"
+
 // committerNameStart: a wiki whose main has name and mail ("": none) in its
 // config, started again; what it has then, a name and a mail.
 func committerNameStart(t *testing.T, name, mail string, before func()) (st *Store, gotName, gotMail string) {
@@ -16,8 +19,11 @@ func committerNameStart(t *testing.T, name, mail string, before func()) (st *Sto
 	st = gitStoreRepo(t)
 	for _, kv := range [][2]string{{"user.name", name}, {"user.email", mail}} {
 		args := []string{"config", kv[0], kv[1]}
-		if kv[1] == "" {
+		switch kv[1] {
+		case "":
 			args = []string{"config", "--unset", kv[0]}
+		case committerNameEmpty:
+			args[2] = ""
 		}
 		if r := gitStoreMain(st).RunGit(args...); r.Code != 0 {
 			t.Fatalf("git %q: %s", args, r.Stderr)
@@ -43,13 +49,16 @@ func committerNameStart(t *testing.T, name, mail string, before func()) (st *Sto
 }
 
 // A start gives a repository the half of its committer that is missing, and
-// keeps the half a person set: a commit goes through then.
+// keeps the half a person set (an empty one is none): a commit goes through then.
 func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
 	for _, c := range []struct{ name, mail, wantName, wantMail string }{
 		{"Ann", "", "Ann", history.OwnEmail},
 		{"", "ann@example.org", AppName, "ann@example.org"},
 		{"Ann", "ann@example.org", "Ann", "ann@example.org"},
 		{"", "", AppName, history.OwnEmail},
+		{committerNameEmpty, "ann@example.org", AppName, "ann@example.org"},
+		{"Ann", committerNameEmpty, "Ann", history.OwnEmail},
+		{`Ann "O'Neil" #1; é`, "ann@example.org", `"Ann \"O'Neil\" #1; é"`, "ann@example.org"},
 	} {
 		st, name, mail := committerNameStart(t, c.name, c.mail, func() {})
 		if name != c.wantName || mail != c.wantMail {
@@ -59,6 +68,30 @@ func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
 		if err := st.GitCommit("alice", "Add p", filepath.Join(st.Cfg.Data, "main", "p.md")); err != nil {
 			t.Errorf("%q <%s>: %v", c.name, c.mail, err)
 		}
+	}
+}
+
+// What the host's config gives, by a file it includes too, is a person's as
+// well: the repository's own config is left without it. In a process of its
+// own, as Zonewiki takes git's environment when it starts.
+func TestAStartKeepsTheHostsCommitter(t *testing.T) {
+	if os.Getenv("ZONE_COMMITTER_NAME_HOST") == "" {
+		dir := t.TempDir()
+		host, more := filepath.Join(dir, "host"), filepath.Join(dir, "more")
+		for path, text := range map[string]string{host: "[user]\n\tname = Ann\n[include]\n\tpath = " + more + "\n", more: "[user]\n\temail = ann@example.org\n"} {
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestAStartKeepsTheHostsCommitter$", "-test.v")
+		cmd.Env = append(os.Environ(), "ZONE_COMMITTER_NAME_HOST=1", "GIT_CONFIG_GLOBAL="+host)
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS") {
+			t.Errorf("%v\n%s", err, out)
+		}
+		return
+	}
+	if _, name, mail := committerNameStart(t, "", "", func() {}); name != "" || mail != "" {
+		t.Errorf("the repository has %q <%s> of its own, want the host's kept", name, mail)
 	}
 }
 

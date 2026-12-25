@@ -120,6 +120,15 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 // for a landing of its own writes alone that lie as it placed them.
 func (o *Options) syncDue(l storage.Landing, disturbed func() bool) {
 	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Also) > 0 || disturbed != nil && disturbed()) {
+		o.syncNext()
+	}
+}
+
+// syncNext: the next Land with writes syncs the repository before it places
+// any (KeptUnsynced): what is written over may be in a person's commit
+// alone, which their git need not have synced.
+func (o *Options) syncNext() {
+	if o.Sync && o.KeptUnsynced != nil {
 		*o.KeptUnsynced = true
 	}
 }
@@ -192,7 +201,8 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // this commit); nothing to commit is no error and no version. So is a
 // commit git refused where a second look (toCommit) finds nothing left to
 // commit: a person's commit took the files in after the first, as they lie.
-// Where one is left (a hook refused) or the look fails, the refusal stands.
+// Where one is left (a hook refused) or the look fails, the refusal stands;
+// of files put back meanwhile commitWaiting says so.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	changed, err := toCommit(o.Git, rules, root, l.Message, rels, still)
 	if err != nil || len(changed) == 0 {
@@ -202,16 +212,10 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	if _, refused := err.(refusedError); !refused {
 		return d, err
 	}
-	left, unseen := toCommit(o.Git, rules, root, l.Message, rels, still)
-	if errors.Is(unseen, storage.ErrPutBack) {
-		return d, fmt.Errorf("%w; %w", unseen, err)
-	}
-	if unseen != nil || len(left) > 0 {
+	if left, unseen := toCommit(o.Git, rules, root, l.Message, rels, still); unseen != nil || len(left) > 0 {
 		return d, err
 	}
-	if o.Sync && o.KeptUnsynced != nil { // the person's git may not have synced what the next write writes over
-		*o.KeptUnsynced = true
-	}
+	o.syncNext()
 	return d, nil
 }
 

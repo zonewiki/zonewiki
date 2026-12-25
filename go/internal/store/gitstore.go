@@ -549,20 +549,25 @@ func (st *Store) SetCommitter() {
 	}
 }
 
+// ownCommitter: git's settings for a commit by Zonewiki.
+var ownCommitter = [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}}
+
 // setCommitter: SetCommitter of the one repository.
 func (r *repo) setCommitter() {
-	r.configure("user.email", history.OwnEmail)
-	r.configure("user.name", AppName)
+	for _, kv := range ownCommitter {
+		r.configure(kv[0], kv[1])
+	}
 }
 
 // giveCommitter: setCommitter's name and address, each only where git has
-// none, in the repository's config or the host's: exit 1 and no word. On
-// any other failure (one that couldn't start says why) nothing is set, so
-// a person's own is never written over.
+// none, in the repository's config or the host's: exit 1 and no word, or
+// an empty value (git refuses to commit with an empty name). On any other
+// failure (one that couldn't start says why) nothing is set, so a person's
+// own is never written over.
 func (r *repo) giveCommitter() {
-	for _, kv := range [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}} {
+	for _, kv := range ownCommitter {
 		switch res := r.RunGit("config", kv[0]); {
-		case res.Code == 1 && res.Stderr == "":
+		case res.Code == 1 && res.Stderr == "", res.Code == 0 && strings.TrimSpace(res.Stdout) == "":
 			r.configure(kv[0], kv[1])
 		case res.Code != 0:
 			oplog.Logf("git config %s can't be read, and is left as it is: %s", kv[0], strings.TrimSpace(res.Stderr))

@@ -51,7 +51,8 @@ type Options struct {
 	SyncWhole func() error
 	// KeptUnsynced: a commit that took in a text which lay there already (of
 	// a landing with Also, or that Keeps, or whose files were changed by
-	// hand before git read them) isn't known to be on disk, so the next Land
+	// hand before git read them), or a person's that took a landing's files
+	// in before its own commit (syncNext), isn't known to be on disk, so the next Land
 	// with writes asks SyncWhole before it places any, and is refused where
 	// that fails: one for all of the repository's landings, under the commit
 	// lock; nil: not remembered.

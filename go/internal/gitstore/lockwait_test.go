@@ -104,7 +104,8 @@ func (w *lockWaitWiki) uncommitted(what string, err error) {
 // wait, no error: one commit, and one line in the log, with the space. Not
 // in parallel: it reads the log.
 func TestGitstoreASaveWaitsForAPersonsGit(t *testing.T) {
-	w := newLockWaitWiki(t)
+	w, due := newLockWaitWiki(t), false
+	w.st.opts.Sync, w.st.opts.KeptUnsynced = true, &due
 	w.hold(0)
 	w.paused = func(n int) {
 		if n == 3 {
@@ -114,8 +115,8 @@ func TestGitstoreASaveWaitsForAPersonsGit(t *testing.T) {
 	var d storage.Landed
 	var err error
 	said := plaintest.StderrOf(t, func() { d, err = w.save("N") })
-	if err != nil || len(d.Version) != 40 || w.commits() != "2" || gitstoreDraftWriter(w.drafts, w.st.root, "main/n.md") != "" {
-		t.Errorf("%+v, %v, %s commits, drafts %v; want one commit", d, err, w.commits(), w.drafts.by)
+	if err != nil || len(d.Version) != 40 || w.commits() != "2" || gitstoreDraftWriter(w.drafts, w.st.root, "main/n.md") != "" || due {
+		t.Errorf("%+v, %v, %s commits, drafts %v, due %v; want one commit, no sync due", d, err, w.commits(), w.drafts.by, due)
 	}
 	if want := []time.Duration{lockPause, lockPause, lockPause}; !slices.Equal(w.pauses, want) || lockPause != 100*time.Millisecond {
 		t.Errorf("waited %v, want %v", w.pauses, want)
@@ -166,10 +167,12 @@ func TestGitstoreASaveWaitsNoLongerThanTheBound(t *testing.T) {
 }
 
 // Where the person's commit took the file in meanwhile there is nothing
-// left to commit: no second commit, no error, no draft.
+// left to commit: no second commit, no error, no draft; the next write
+// syncs that commit before it writes over it.
 func TestGitstoreAPersonsCommitThatTookTheFileInIsEnough(t *testing.T) {
 	t.Parallel()
-	w := newLockWaitWiki(t)
+	w, due := newLockWaitWiki(t), false
+	w.st.opts.Sync, w.st.opts.KeptUnsynced = true, &due
 	w.hold(0)
 	w.paused = func(int) {
 		w.release()
@@ -180,8 +183,8 @@ func TestGitstoreAPersonsCommitThatTookTheFileInIsEnough(t *testing.T) {
 		}
 	}
 	d, err := w.save("N")
-	if err != nil || d.Version != "" || w.commits() != "2" || gitstoreDraftWriter(w.drafts, w.st.root, "main/n.md") != "" {
-		t.Errorf("%+v, %v, %s commits, drafts %v; want the person's commit alone", d, err, w.commits(), w.drafts.by)
+	if err != nil || d.Version != "" || w.commits() != "2" || gitstoreDraftWriter(w.drafts, w.st.root, "main/n.md") != "" || !due {
+		t.Errorf("%+v, %v, %s commits, drafts %v, due %v; want the person's commit alone, due a sync", d, err, w.commits(), w.drafts.by, due)
 	}
 }
 
