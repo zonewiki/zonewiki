@@ -43,7 +43,7 @@ import (
 // placed and couldn't finish a 500 {"error": landingSaid's words}, said
 // before a refusal or an unreadable file among what failed (a new list's pin),
 // which alone says that nothing was saved. In
-// sharing mode a refusal names no list (Said.Unlisted): the page called the
+// sharing mode a refusal names no list and no "space X" (Said.Unlisted): the page called the
 // one chosen "(hidden)", and of one that is gone nothing says if it hid.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

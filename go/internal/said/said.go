@@ -26,10 +26,13 @@ type Said struct {
 // With: the text m with its values, said.
 func (m Message) With(values ...any) Said { return Said{m, values} }
 
-// Unlisted: s with "(hidden)" for each list it names, which the catalog's
-// texts write as "#%s" (sharing mode: the tasks' API).
+// unlisted: a list and a space as the catalog's texts write them, hidden.
+var unlisted = strings.NewReplacer("#%s", "%.0s(hidden)", "the space %s", "the space %.0s(hidden)")
+
+// Unlisted: s with "(hidden)" for each list ("#%s") and each space ("the
+// space %s") it names (sharing mode: the tasks' API).
 func (s Said) Unlisted() Said {
-	return Said{Message(strings.ReplaceAll(string(s.key), "#%s", "%.0s(hidden)")), s.values}
+	return Said{Message(unlisted.Replace(string(s.key))), s.values}
 }
 
 // String: the text with its values put in its verbs.

@@ -131,6 +131,31 @@ func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 	}
 }
 
+// A task given to someone outside its space (a drop By person) is refused
+// without the space's title in sharing mode, or its list's name.
+func TestARefusedAssigneeNamesNoSpaceInSharingMode(t *testing.T) {
+	wk, _ := unnamedLists(t)
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", "dev/plum")
+	})
+	mux := http.NewServeMux()
+	web(wk).tasksRoutes(mux)
+	for _, sharing := range []bool{true, false} {
+		r, w := httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(`{"tasks": [{"id": "`+task.ID+`", "assignee": "alice"}]}`)), httptest.NewRecorder()
+		want := "alice isn't in the space dev: a task of its list #plum is given to one of its members"
+		if sharing {
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+			want = "alice isn't in the space (hidden): a task of its list (hidden) is given to one of its members"
+		}
+		mux.ServeHTTP(w, withUser(r, "bob"))
+		var got struct{ Error string }
+		if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
+			t.Errorf("sharing %v: %d %s, want %q", sharing, w.Code, w.Body, want)
+		}
+	}
+}
+
 // In sharing mode the browser is told of each list of a private or made
 // space, and of one set to Hide when sharing, that it isn't named unasked:
 // the rule the list switcher goes by. Asked without a request all are named.
