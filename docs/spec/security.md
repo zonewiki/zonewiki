@@ -332,6 +332,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
   `GET /api/health` (no login, for the healthcheck) then answers 503.
+  It gives the error, which never repeats a password or token, only to someone signed in on a named wiki, since it may name users; otherwise, and to everyone before the naming, it points to the log.
 - **A change takes effect at once**: a space closed, a member taken off or given a lesser role, a user disabled or removed, and every other change made in Zonewiki is in effect before its page answers; one made by a command or by hand, when Zonewiki next looks at the files (at most once a second, as a request comes; a look waits while another reads the stores again or a space is being deleted for good).
   A request running across the change may see both sets of settings: what it reads is asked of the set in effect at each check, and what it writes must be allowed by the set it was let in under and by the one in effect (`UnderBoth` in `go/internal/access/access.go`), so it never writes what either refuses.
   Every question a write asks of the settings asks so (`Writes`, and so `CanWrite`, `MayWriteTasksAt` and the task store's `MayWrite`; `ChangesNothing`, `CapRefused`, the guides' `GuideRefused`, `ManagesSpace` and whether the space has ended, owning a space's tasks and lists (`OwnsTasksAt`: managing a list, deleting another's task or comment for good), reopening a space, making a space or a group, managing or leaving a group, asking to join a space, the admin's routes: `AdminWrites`); `TestAWriteIsAskedUnderBothSettings` holds each to it, and where the two are one set, the usual case, it is asked once.
@@ -342,7 +343,6 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   Who was removed or disabled meanwhile reads nothing more in it, the main space and their own place neither (`accountLost`).
   What was already being sent, a download or a clone, runs to its end (when a clone is judged: Judged before anything is sent, below).
   What a route that needs no login writes (`authExempt`: the login, setup, sign-up, a welcome link, OAuth's open calls) is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the settings in effect), so a change made while its form was on the way lets no one in.
-  It gives the error, which never repeats a password or token, only to someone signed in on a named wiki, since it may name users; otherwise, and to everyone before the naming, it points to the log.
 
 ### Each space is its own repository
 
@@ -367,13 +367,15 @@ A list that is unreadable or malformed refuses the scan and every making of a re
 
 Uploads are served only from an `_assets/` folder, by name, and the client code only from `public/`:
 
-| Path | Served to |
-|------|-----------|
-| `/_assets/<filename>` | Everyone who may read the wiki |
-| `/spaces/~<user>/_assets/<filename>` (`~` as written or `%7E`) | That user |
-| `/spaces/~<user>/<name>/_assets/<filename>` (a private space's) | That user |
-| `/spaces/<group>/_assets/<filename>` | The group's members |
-| `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
+| Path | The same file's older address | Served to |
+|------|-------------------------------|-----------|
+| `/uploads/main/<filename>` | `/_assets/<filename>` | Who is in the main space (a public wiki's visitors too) |
+| `/uploads/~<user>/<filename>` (`~` as written or `%7E`) | `/spaces/~<user>/_assets/<filename>` | That user |
+| `/uploads/~<user>/<name>/<filename>` (a private space's) | `/spaces/~<user>/<name>/_assets/<filename>` | That user |
+| `/uploads/<space>/<filename>` | `/spaces/<space>/_assets/<filename>` | The space's members |
+| `/uploads/_tasks/<task id>/<filename>` | `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
+
+Both addresses are read by one parser and asked one question, who sees the place (`serveUpload`); anyone else gets the 404 of a file that isn't there.
 
 An upload is sent with `Cache-Control: private, no-cache` (`serveUploadFile`): a browser keeps it but asks again each time it shows it, so the server says who sees it each time (a 304 only to them).
 Without that, its time (`Last-Modified`) would let the browser show it from its cache to whoever signs in next on it, or to its user after they left the space.
@@ -467,7 +469,7 @@ After the write a step that stops leaves an entry naming no one, which counts fo
 A settings file edited by hand and reloaded writes no list, so a user or group it makes takes over an entry left naming it: what a hand edit of the file says is the host's.
 No new group may be called `private`, `main`, `everyone` or `admins`, nor a new user `everyone` or `admins`, as a list reads those as words (User names and The names no group has in `docs/spec/users.md`).
 A task's files have no list of their own: who sees the task is in the place of its files (`SeesTaskFiles`), as they are in the task's place (`listedAs`), so nobody reads or writes the files of a closed space's tasks; by a path, a task's file in a space's folder is seen by who sees the task where the task is kept now, no one's in any other folder, and in the history by who is in the space of that folder, whether or not they see the task, every version alike: under the main space's `_tasks/files/` by its members, never by a visitor (`seesTaskFilesAt`, `seesTaskFilesPast`).
-Its answer says as what (`membership`: `NotIn`, `AsReader` (the wiki's guide), `AsMember` or `AsOwner`, the highest role of the entries that take the asker in), and a door asks through `Sees`, `Own` or `Theirs`, which ask it; an owner writes the space's guides (`WritesGuide`), and what an owner may do besides is not built yet.
+Its answer says as what (`membership`: `NotIn`, `AsReader` (the wiki's guide), `AsMember` or `AsOwner`, the highest role of the entries that take the asker in), and a door asks through `Sees`, `Own` or `Theirs`, which ask it; an owner writes the space's guides (`writesGuide`), manages every list in it and deletes anyone's task or comment there for good (`OwnsTasksAt`), and manages the space itself, its member list, title and end (`ManagesSpace`; Managing a space in `docs/spec/spaces.md`).
 What lists, searches or reads the history asks `Finds`: who sees the place, and for the wiki's guide who is in the main space too, as the guide lies in its folder.
 A made space's list is a lookup: the settings in effect carry each space's entries by a user's name and by a group (`spaceBook`, made when a file changes), so who is in it costs a lookup for the asker's name and one for each of their groups, and the spaces an asker is in (`SpacePlaces`) are found by the lookups of which spaces name them, their groups, everyone or admins: no request walks the users, the groups or the spaces to say who sees a page.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function, to the place before its list is read, and decides in no other.
@@ -617,12 +619,12 @@ A visitor reaches the routes in `visitorRoutes`, with `edit` also those in `visi
 
 | Mode | Routes |
 |------|--------|
-| `view` and `edit` | The home page, a page (`/page/…`, its preview), the page list (`/pages`, `/api/pages`, `/api/pages-list`), search (`/search`, `/api/search`), a page's history, versions and diffs (`/history/…`, `/revision/…`, `/diff/…`), uploads in `_assets/`, the version |
+| `view` and `edit` | The home page (`/`), a page (`/page/…`, its preview `/api/page-preview/…`), the page list (`/pages`, `/api/pages`, `/api/pages-list`), a folder (`/folder/…`), search (`/search`, `/api/search`), a page's history, versions and diffs (`/history/…`, `/revision/…`, `/diff/…`), the main space's uploads (`/uploads/main/…`, `/_assets/…`), the manual, which holds nothing of the wiki's (`/help`, `/help/…`, `/help/screenshots/…`), the version (`/api/version`) |
 | `edit` only | The editor and its saves (`/edit/…`, `/api/save/…`, `/api/page-hash/…`, `/api/preview`), a new page (`/new`), a checkbox ticked on a page (`/api/toggle-checkbox/…`) |
 
-Every other route answers a visitor as it answers someone not signed in on a wiki that isn't public: a redirect to `/login`.
+Every other route answers a visitor as it answers someone not signed in on a wiki that isn't public: a redirect to `/login`, but for those that need no login in any wiki (`authExempt`).
 So a new route is closed to visitors until it is put on a list.
-`tests/test_public.py` asks every route Zonewiki registers without a session, and fails for one that answers and isn't listed there too.
+`tests/test_public.py` asks every route Zonewiki registers without a session, and fails for one that answers and isn't listed there too; it also holds this table to the lists (`test_the_spec_lists_the_visitors_routes`).
 
 **Not for visitors, in either mode**:
 tasks (no Tasks module; a page's `[[tasks: …]]` is left out, a `[[task:…]]` reads as a task that isn't there; no task in search, no Linked tasks),
@@ -708,7 +710,7 @@ So all visitors are one writer of a draft: a second visitor's save onto a first 
 - A user whose session ends is a visitor from then on: where visitors edit, an editor left open saves as anonymous.
 
 What `edit` takes on: a page then holds whatever a stranger wrote, so an assistant that reads the wiki reads that too.
-The guides stay an admin's, and a page's scripts never run (`pageCSP`).
+A visitor writes no guide (the wiki's is an admin's, a space's its owners', and `everyone` never owns a space: Guides are their owners' to write, above), and a page's scripts never run (`pageCSP`).
 Nothing throttles saves (each Done is a commit): put a rate limit in the reverse proxy in front of a wiki strangers can write.
 
 ## MCP and OAuth

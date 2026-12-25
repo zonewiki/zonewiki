@@ -157,6 +157,19 @@ def test_the_lists_are_the_servers():
     assert VISITOR & EDITS == set() and (VISITOR | EDITS) & NO_LOGIN == set()
 
 
+@pytest.mark.guard
+def test_the_spec_lists_the_visitors_routes():
+    """The table of What a visitor reaches (docs/spec/security.md) names the
+    path of every route in VISITOR and EDITS, and no other: a route's
+    /page/{slug...} is /page/… there, and / is GET /{$}."""
+    spec = (REPO / "docs/spec/security.md").read_text()
+    section = spec.split("### What a visitor reaches\n")[1].split("\n### ")[0]
+    for mode, routes_of in (("`view` and `edit`", VISITOR), ("`edit` only", EDITS)):
+        row = next(line for line in section.splitlines() if line.startswith(f"| {mode} |"))
+        paths = {re.sub(r"\{[^}]+\}", "…", route.split()[1].replace("{$}", "")) for route in routes_of}
+        assert set(re.findall(r"`(/[^`]*)`", row)) == paths, mode
+
+
 def test_every_route_is_a_visitors_or_closed(client, wiki, mode):
     """Without a session, a route answers only if it is a visitor's (in this
     mode) or needs no login anywhere; every other sends to the login page."""
