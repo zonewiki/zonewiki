@@ -310,7 +310,8 @@ def test_an_epoch_goes_on_with_what_it_brings_along(onward):
     for as_left in (True, False):
         got = Brought.of(onward(ledger, as_left=as_left)[0]["brought"])
         assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/_assets/x.bin", "main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}},
-                              names={"main": {"main/a", "main/b"}}, uploads={"main": {"main/_assets/x.bin"}}, lain={"main": {"main/_assets/x.bin"}})
+                              names={"main": {"main/a", "main/b"}}, uploads={"main": {"main/_assets/x.bin"}}, lain={"main": {"main/_assets/x.bin": "it lay there"}},
+                              texts={"main": {"zqt-6-1.", "zqt-7-1."}})
     (left / "main/.git/index").write_bytes(b"no index")
     assert onward(ledger)[0]["brought"]["open"] == {"main": None}
 
@@ -355,11 +356,13 @@ def test_a_finding_names_and_keeps_its_base(tmp_path, monkeypatch):
     monkeypatch.setattr(epoch, "ledger_of", lambda rec: ledger)
     (before := tmp_path / "before").mkdir()
     verdict = oracles.Verdict([oracles.Finding("O1", "save", "page old", "")])
+    verdict.skip("O3", "why", "GET /changes shows bob x.bin")
     spec = {"seed": 1, "epoch": 2, "begins": "what cut 3 of epoch 1 left"}
     to = epoch.keep(tmp_path, spec, rec, epoch.whole(ledger.log), True, verdict, before)
     epoch._untar(to / "base.tar.gz", tmp_path / "again")
     assert (tmp_path / "again/p").read_text() == "the base" and json.loads((to / "given.json").read_text()) == {"main": []}
     assert "what cut 3 of epoch 1 left" in (to / "report.txt").read_text() and json.loads((to / "finding.json").read_text())["base"] == spec["begins"]
+    assert "\nnot asked: {'O3: why': 1}\n  one of O3: why: GET /changes shows bob x.bin\n" in (to / "report.txt").read_text()
     # And judge asks with the lines that base had.
     (to / "given.json").write_text('{"main": [[["a", 1]]]}')
     said = []
@@ -367,6 +370,16 @@ def test_a_finding_names_and_keeps_its_base(tmp_path, monkeypatch):
     monkeypatch.setattr(epoch, "judge", lambda *args: said.append(args[-2:]) or oracles.Verdict())
     epoch.judge_again(to, tmp_path / "work")
     assert said == [(True, {"main": [[["a", 1]]]})]
+
+
+def test_a_folder_judged_again_tells_the_example_of_what_wasnt_asked(tmp_path, monkeypatch, capsys):
+    (tmp_path / "cut.json").write_text("{}")
+    (tmp_path / "finding.json").write_text('{"key": "k"}')
+    verdict = oracles.Verdict()
+    verdict.skip("O3", "why", "GET /changes shows bob x.bin")
+    monkeypatch.setattr(hunt, "judge_again", lambda folder, work: verdict)
+    assert hunt.judge(tmp_path, str(tmp_path)) == hunt.NOTHING
+    assert "\nnot asked: {'O3: why': 1}\n  one of O3: why: GET /changes shows bob x.bin\n" in capsys.readouterr().out
 
 
 def test_a_kept_folder_has_its_times_to_the_ns(tmp_path):
@@ -524,26 +537,88 @@ def test_the_name_of_an_upload_gone_an_epoch_earlier_is_still_secret():
 
 def test_what_an_older_folder_doesnt_tell_is_told_by_no_later_epoch_either():
     """Else what went before that folder is neither secret nor counted."""
-    there, some = made.wiki(), {"main": {"main/gone"}}
+    there, some, why = made.wiki(), {"main": {"main/gone"}}, {"main": {"main/gone": "it lay there"}}
     for brought, told in ((None, set()), (Brought(names=None, uploads=None, lain=None), set()), (Brought(uploads=None, lain=None), {"names"}),
                           (Brought(lain=None), {"names", "uploads"}), (Brought(), {"names", "uploads", "lain"}), (Brought.of({}), {"names", "uploads", "lain"})):
         ledger = made.spaces_ledger(base=there)
         ledger.brought = brought
         for _ in range(2):      # the next epoch's, and the one's after it
-            ledger.brought = Brought.of(json.loads(json.dumps(ledger.hand_on(1, there, False, {}, {}, some, some, some).said())))
+            ledger.brought = Brought.of(json.loads(json.dumps(ledger.hand_on(1, there, False, {}, {}, some, some, why).said())))
             assert {key for key in ("names", "uploads", "lain") if getattr(ledger.brought, key) is not None} == told
 
 
 def test_an_upload_that_may_have_come_an_epoch_earlier_is_told_from_one_that_did():
     came, found = "main/_assets/x.bin", ["one who was never a member reads again: an upload's name is shown"]
-    for lain, files, wrong, why in (({"main": {came}}, set(), [], "it lay there"), ({}, set(), found, ""), ({}, {came}, [], "it is in its history"),
+    for lain, files, wrong, why in (({"main": {came: "it lay there"}}, set(), [], "it lay there"), ({}, set(), found, ""), ({}, {came}, [], "it is in its history"),
                                     (None, set(), [], "an older folder doesn't say whether it lay there")):
         ledger, there, v = made.spaces_ledger(base=made.wiki(made.WITHOUT_BOB)), made.wiki(made.WITHOUT_BOB), oracles.Verdict()
         ledger.brought = Brought(uploads={"main": {came}}, lain=lain)
         rights = made.Rights(ledger, 1, ledger.allowed(1), there, files=lambda space: files)
         made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": "added x.bin"}), rights, {}, v)
-        assert [f.lost for f in v.findings] == wrong and v.unasked[made.UNSURE] == (not wrong)
-        assert v.examples.get(made.UNSURE, "").endswith(why) and bool(v.examples) == bool(why)
+        assert [f.lost for f in v.findings] == wrong and set(v.unasked) == set(v.examples) == ({made.UNSURE + why} if why else set())
+
+
+def next_epoch(ledger, k, there, **more):
+    """The ledger of the next epoch, on what lies there, with nothing done yet."""
+    rights = made.Rights(ledger, k, ledger.allowed(k), there, **more)
+    surely, at_most = rights.tokens()
+    lain, uploads = rights.uploads()
+    out = made.spaces_ledger(base=there)
+    out.brought = Brought.of(json.loads(json.dumps(ledger.hand_on(k, there, False, {}, surely, rights.names(), uploads, lain, at_most).said())))
+    return out
+
+
+def bob_shown(ledger, k, there, shown, **more):
+    made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": shown}), made.Rights(ledger, k, ledger.allowed(k), there, **more), {}, v := oracles.Verdict())
+    return [f.lost for f in v.findings], dict(v.unasked)
+
+
+def test_that_git_couldnt_say_it_stays_so_in_every_later_epoch():
+    there = made.wiki(made.WITHOUT_BOB)
+    ledger, unsure = made.spaces_ledger(made.moved(None, [], move=MOVED_IN), base=there), {made.UNSURE + "git can't say whether it lay there": 1}
+    assert bob_shown(ledger, 5, there, "added x.bin", files=lambda space: None) == ([], unsure)
+    ledger = next_epoch(ledger, 5, there, files=lambda space: None)
+    for _ in range(2):      # its history is whole again, and without it
+        assert bob_shown(ledger, 1, there, "added x.bin") == ([], unsure)
+        ledger = next_epoch(ledger, 1, there)
+
+
+def test_a_text_the_cut_left_nowhere_is_as_secret_in_every_later_epoch():
+    there = made.wiki(made.WITHOUT_BOB)
+    ledger, k = made.spaces_ledger(("save", VERSION, 1, None, [["page", "dev/p.md", "zqt-5-5."]]), ("save", VERSION, 2, None, [["page", "main/p.md", "zqt-5-6."]]), base=there), 5
+    for _ in range(3):
+        assert bob_shown(ledger, k, there, "zqt-5-5. zqt-5-6.") == (["one who was never a member reads again: a text is shown"], {})
+        ledger, k = next_epoch(ledger, k, there), 1
+    ledger.brought.texts["main"].add("zqt-5-5.")        # a move undone was to bring it there: did it commit its part?
+    assert bob_shown(ledger, 1, there, "zqt-5-5.", past=lambda space: {"zqt-5-5."} if space == "main" else set()) == ([], {})
+    assert len(bob_shown(ledger, 1, there, "zqt-5-5.")[0]) == 1
+
+
+def test_an_epoch_hands_on_the_texts_that_may_have_lain_there_too(onward):
+    ledger = made.spaces_ledger(("save", VERSION, 1, None, [["page", "dev/p.md", "zqt-5-5."]]), base=made.wiki())
+    got = Brought.of(onward(ledger)[0]["brought"])
+    assert got.texts["dev"] == got.held["dev"] | {"zqt-5-5."} and "zqt-5-5." not in got.held["dev"]
+    # An older folder said only what surely did.
+    there = made.wiki(made.WITHOUT_BOB)
+    ledger = made.spaces_ledger(base=there)
+    for texts, counted in ((None, 1), ({}, 0)):
+        ledger.brought = Brought(texts=texts)
+        assert sum(n for why, n in bob_shown(ledger, 1, there, "")[1].items() if "a text a cut left nowhere" in why) == counted
+
+
+def test_a_private_space_known_only_by_an_upload_is_secret():
+    there = {**made.wiki(), ("upload", f"{made.JOURNAL}/_assets/j.bin"): ["1 a"]}
+    assert bob_shown(made.spaces_ledger(base=there), 1, there, f"in {made.JOURNAL}.")[0] == [made.READS_IT + "a private space's name is shown"]
+
+
+@pytest.mark.parametrize("its", [{}, {("page", f"{made.JOURNAL}/a.md"): ["zqt-9-9."]}, {("upload", f"{made.JOURNAL}/_assets/j.bin"): ["1 a"]}])
+def test_a_private_space_whose_file_went_an_epoch_earlier_is_still_secret(its):
+    there = made.wiki()
+    ledger, k = made.spaces_ledger(base={**there, ("space", made.JOURNAL): [made.OWN], ("page", f"{made.HOME}/a.md"): ["zqt-2-1."], **its}), 5
+    for _ in range(3):
+        assert bob_shown(ledger, k, there, f"in {made.JOURNAL}.") == ([made.READS_IT + "a private space's name is shown"], {})
+        assert bob_shown(ledger, k, there, f"in {made.HOME}.") == ([], {})       # the personal one's says no more than its user's
+        ledger, k = next_epoch(ledger, k, there), 1
 
 
 MOVED_IN = {**made.MOVE, "from": "dev", "to": "main", "pages": {}, "texts": {}, "uploads": {"main/_assets/x.bin": "1 a"}}
@@ -562,7 +637,7 @@ def test_an_upload_a_move_undone_had_committed_goes_along_as_one_that_lay_there(
         (main / "_assets/x.bin").unlink(missing_ok=True)
         test_crash_asked.commit(main)
         got = Brought.of(onward(ledger, k=8)[0]["brought"])
-        assert got.uploads["main"] == {"main/_assets/x.bin"} and got.lain == ({"main": {"main/_assets/x.bin"}} if commit else {})
+        assert got.uploads["main"] == {"main/_assets/x.bin"} and got.lain == ({"main": {"main/_assets/x.bin": "it is in its history"}} if commit else {})
         (main / "_assets/x.bin").write_text("x")
 
 
@@ -578,7 +653,7 @@ def test_the_judging_asks_git_for_such_an_upload(asked):
     (main / "_assets/x.bin").unlink()
     test_crash_asked.commit(main)
     verdict = judged()
-    assert leak not in test_crash_asked.keys(verdict) and verdict.unasked[made.UNSURE] == 1
+    assert leak not in test_crash_asked.keys(verdict) and verdict.unasked[made.UNSURE + "it is in its history"] == 1
 
 
 def test_the_uploads_of_a_history_are_of_every_version_or_not_told(repo):

@@ -134,8 +134,13 @@ class Rights:
         surely: dict[str, set[str]] = {}
         at_most: dict[str, set[str]] = {}
 
-        for space, tokens in self.ledger.brought.held.items() if self.ledger.brought else ():
+        brought = self.ledger.brought
+        for space, tokens in brought.held.items() if brought else ():
             at_most[space], surely[space] = set(tokens), set(tokens)
+        for space, tokens in (brought and brought.texts or {}).items():
+            at_most.setdefault(space, set()).update(tokens)
+            if open_ := tokens - surely.setdefault(space, set()):
+                surely[space] |= open_ & self.past(space)
         for kind, name, value, sure in self._lay():
             for one in held(kind, value) if value else ():
                 if kind == "page" or kind == "task" and one[:1] == "[":
@@ -146,20 +151,26 @@ class Rights:
 
     def _lay(self) -> Iterator[tuple[str, str, str | None, bool]]:
         """All that may have lain anywhere up to the cut, what the base brought
-        along aside: a thing, its value (None: it went), and whether it surely did."""
+        along aside: a thing, its value (None: it went), and whether it surely
+        did. What a kill left was read from the disk before the next operation;
+        what the start after it took back, nobody was ever served."""
         for (kind, name), values in (*self.ledger.base.items(), *self.there.items()):
             yield from ((kind, name, value, True) for value in values)
         begun = self.ledger.begun_by(self.k)
         last = max((i for i, _ in begun if self.ledger.is_answered(i, self.k)), default=-1)
         for i, mark in begun:
-            # What a kill left was read from the disk before the next operation.
+            answered, killed, back = self.ledger.is_answered(i, self.k), False, set()
+            if not answered and i <= last and not self.ledger.outcomes_at(i, self.k):
+                killed, then = True, next((j for j, m in begun if j > i and m["name"] == "start" and self.ledger.is_answered(j, self.k)), last)
+                back = {(kind, name) for j, m in begun if i < j <= then for kind, name, _ in m["did"]}
             for kind, name, value in mark["did"]:
-                yield kind, name, value, self.ledger.is_answered(i, self.k) or i <= last and not self.ledger.outcomes_at(i, self.k)
+                took = mark["name"] == "start" and value is None      # that alone doesn't say it was ever served
+                yield kind, name, value, answered and not took or killed and (kind, name) not in back
             for o in mark.get("outcomes", ()):
                 for kind, name, value in o["did"]:
                     yield kind, name, value, False
             for (kind, name), value in gives(mark["move"]).items() if "move" in mark else ():
-                yield kind, name, value, self.ledger.is_answered(i, self.k)
+                yield kind, name, value, answered
 
     def of_base(self) -> set[str]:
         """The tokens of which an older folder doesn't say where they lay before."""
@@ -167,11 +178,13 @@ class Rights:
         return {token for text in texts for token in TOKEN.findall(text)}
 
     def names(self) -> dict[str, set[str]]:
-        """The addresses of the pages that may ever have lain in each space."""
+        """Each space there ever was, and the addresses of the pages that may have lain there."""
         out = {space: set(names) for space, names in (self.ledger.brought and self.ledger.brought.names or {}).items()}
         for kind, name, _, _ in self._lay():
             if kind == "page":
                 out.setdefault(space_of(name), set()).add(name.removesuffix(".md"))
+            elif kind == "space":
+                out.setdefault(name, set())
         return out
 
     def uploads(self) -> tuple[dict[str, dict[str, str]], dict[str, set[str]]]:
@@ -181,7 +194,7 @@ class Rights:
         history has it: its part was committed before."""
         brought = self.ledger.brought
         at_most = {space: set(names) for space, names in (brought and brought.uploads or {}).items()}
-        lain = {space: dict.fromkeys(names, "it lay there") for space, names in (brought and brought.lain or {}).items()}
+        lain = {space: dict(names) for space, names in (brought and brought.lain or {}).items()}
         untold = {name for names in at_most.values() for name in names} if brought and brought.lain is None else set()
         for kind, name, _, sure in self._lay():
             if kind == "upload":
@@ -240,28 +253,32 @@ def _called(name: str) -> set[str]:
     return {name, name.rpartition("/")[2], *(address.lstrip("/") for address in addresses)}
 
 
-def _hidden(user: str, rights: Rights) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
-    """By what they are, the names the user may not be shown, each with its
-    space; and those of them of which it can't be told, as a file called so lay
+def _hidden(user: str, rights: Rights) -> tuple[dict[str, dict[str, set[str]]], dict[str, tuple[str, str]]]:
+    """By what they are, the names of each space the user may not be shown; and
+    those of them of which it can't be told, as a file called so lay
     where the user reads, or may have for all that is known: where, and why."""
     may = lambda space: rights.may(user, space)
-    pages = {name: space for space, names in rights.names().items() if not may(space) for name in names}
-    private = {space for kind, space in (*rights.there, *rights.allowed) if kind == "space" and space.startswith("~/") and space.split("/")[1] != user}
-    lain, at_most = rights.uploads()
-    files = {called: space for space, names in at_most.items() if not may(space) for name in names for called in _called(name)}
-    read = {called: f"{space}, which they may: {why}" for space, names in lain.items() if may(space) for name, why in names.items() for called in _called(name)}
+    pages, (lain, at_most) = rights.names(), rights.uploads()
+    private = {space for space in (*pages, *at_most) if space.startswith("~/") and space.split("/")[1] != user and not PERSONAL.fullmatch(space)}
+    files = {space: {called for name in names for called in _called(name)} for space, names in at_most.items() if not may(space)}
+    read = {called: (space, why) for space, names in lain.items() if may(space) for name, why in names.items() for called in _called(name)}
     lies = {called for kind, name in rights.there if kind == "upload" and may(space_of(name)) for called in _called(name)}
-    return {"a page's name": pages, "an upload's name": {name: space for name, space in files.items() if name not in lies},
-            PRIVATE_NAME: {name: space for space in private for name in (space, "~" + space[2:])}}, read
+    return {"a page's name": {space: names for space, names in pages.items() if not may(space)},
+            "an upload's name": {space: names - lies for space, names in files.items()},
+            PRIVATE_NAME: {space: {space, "~" + space[2:]} for space in private}}, read
+
+
+def _first(names: list[str]) -> str:
+    return f"{names[:5]}" + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
 def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], None]:
-    """shown(path, text): a finding for each text, and each name of a page, an
-    upload or a private space, that the answer to path shows the user and that
-    never lay where they may read."""
+    """shown(path, text): a finding for each space of which the answer to path
+    shows the user a text, or the name of a page, an upload or the private space
+    itself, that never lay where they may read."""
     surely, at_most = rights.tokens()
     seen = set().union(*(said for space, said in surely.items() if rights.may(user, space)))
-    secret = {token: space for space, said in at_most.items() if not rights.may(user, space) for token in said - seen}
+    secret = {space: said - seen for space, said in at_most.items() if not rights.may(user, space)}
     untold = rights.of_base()
     hidden, unsure = _hidden(user, rights)
 
@@ -269,26 +286,31 @@ def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], No
         v.skip("O3", f"whether the name of a page gone before is shown, {OLDER}")
     if not rights.ledger.brought or rights.ledger.brought.uploads is None:
         v.skip("O3", f"whether the name of an upload gone before is shown, {OLDER}")
+    if rights.ledger.brought and rights.ledger.brought.texts is None:
+        v.skip("O3", f"whether a text a cut left nowhere before is shown, {OLDER}")
 
     def shown(path: str, text: str) -> None:
-        told = secret.keys() & set(TOKEN.findall(text))
-        if told & untold:
+        its = set(TOKEN.findall(text))
+        if any(its & untold & said for said in secret.values()):
             v.skip("O3", f"whether a text shown had lain where the user may read, {OLDER}")
-        if told := sorted(told - untold):
-            space = secret[told[0]]
-            v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
-                                      f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))
+        for space, said in sorted(secret.items()):
+            if told := sorted(its & said - untold):
+                v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
+                                          f"GET {path} shows {user} {_first(told)}, of {space}, which they may not read"))
         plain = unquote(html.unescape(text))
-        for what, names in hidden.items():      # a private space's last: at the start of any path but those told before it
+        for what, by_space in hidden.items():      # a private space's last: at the start of any path but those told before it
             alone = lambda n: rf"(?<![\w-]){re.escape(n)}(?![\w{'' if what == PRIVATE_NAME else '/'}-])"
-            told = sorted(n for n in names if n in plain and n not in path and re.search(alone(n), plain))
-            if open_ := [n for n in told if n in unsure]:
-                v.skip("O3", "whether the name of an upload shown had lain where the user may read",
-                       f"GET {path} shows {user} {open_[0]}, called as an upload of {names[open_[0]]}, which they may not read, and as one of {unsure[open_[0]]}")
-            if told := [n for n in told if n not in unsure]:
-                v.findings.append(Finding("O3", "none", f"{rights.who(user, names[told[0]])} reads again: {what} is shown",
-                                          f"GET {path} shows {user} the names {told[:5]}, of {names[told[0]]}, which they may not read"))
-            for n in sorted(told, key=len, reverse=True):
+            found = set()
+            for space, names in sorted(by_space.items()):
+                told = sorted(n for n in names if n in plain and n not in path and re.search(alone(n), plain))
+                for n in (n for n in told if n in unsure):
+                    v.skip("O3", f"which upload a name shown is of, as one where the user may read is called so too: {unsure[n][1]}",
+                           f"GET {path} shows {user} {n}, called as an upload of {space}, which they may not read, and as one of {unsure[n][0]}, which they may")
+                if told := [n for n in told if n not in unsure]:
+                    v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: {what} is shown",
+                                              f"GET {path} shows {user} the names {_first(told)}, of {space}, which they may not read"))
+                    found.update(told)
+            for n in sorted(found, key=len, reverse=True):
                 plain = re.sub(alone(n), " ", plain)
 
     return shown

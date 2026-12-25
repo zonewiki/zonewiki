@@ -263,7 +263,7 @@ SEVERAL = "a text written over by one of several writers at once, in no version"
 OLDER = "what the base brought along, as this older folder doesn't say"
 
 
-NAMED = ("names", "uploads", "lain")    # what of Brought an older folder may not tell
+NAMED = ("names", "uploads", "lain", "texts")    # what of Brought an older folder may not tell
 
 
 @dataclass(frozen=True)
@@ -277,18 +277,19 @@ class Brought:
     passed: dict[str, list[str]] = field(default_factory=dict)              # as Verdict.passed, of the start judged on this very base
     names: dict[str, set[str]] | None = field(default_factory=dict)         # each space: the pages that may have lain there; None: not told
     uploads: dict[str, set[str]] | None = field(default_factory=dict)       # and the uploads and tasks' files
-    lain: dict[str, set[str]] | None = field(default_factory=dict)          # and those of these that did, or of which nothing says they didn't
+    lain: dict[str, dict[str, str]] | None = field(default_factory=dict)    # and those of these that did, or of which nothing says they didn't: why
+    texts: dict[str, set[str]] | None = field(default_factory=dict)         # and the tokens that may have lain there
 
     def said(self) -> dict:
         """For a file."""
         return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
                 "held": {space: sorted(tokens) for space, tokens in self.held.items()}, "passed": self.passed,
-                **{key: {space: sorted(names) for space, names in its.items()} for key in NAMED if (its := getattr(self, key)) is not None}}
+                **{key: {space: names if key == "lain" else sorted(names) for space, names in its.items()} for key in NAMED if (its := getattr(self, key)) is not None}}
 
     @staticmethod
     def of(said: dict) -> "Brought":
-        def named(key: str) -> dict[str, set[str]] | None:
-            return {space: set(names) for space, names in said.get(key, {}).items()} if key in said or not said else None
+        def named(key: str) -> dict[str, set[str] | dict[str, str]] | None:
+            return {space: dict(names) if key == "lain" else set(names) for space, names in said.get(key, {}).items()} if key in said or not said else None
 
         return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
                        {space: set(tokens) for space, tokens in said.get("held", {}).items()}, said.get("passed", {}),
@@ -444,9 +445,9 @@ class Ledger:
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
-                uploads: dict | None = None, lain: dict | None = None) -> Brought:
+                uploads: dict | None = None, lain: dict | None = None, texts: dict | None = None) -> Brought:
         """What the next epoch's base brings along where it is there, left by a
-        cut at k. opened, held, names, uploads, lain: as Brought has them. What
+        cut at k. opened, held, names, uploads, lain, texts: as Brought has them. What
         this one's base wasn't told of these, the next isn't either."""
         allowed, made = self.allowed(k, killed), {}
         for thing in allowed.keys() | there.keys() | self._made().keys():
@@ -464,8 +465,8 @@ class Ledger:
                 how = (PLACE if a.unjudged else "", a.last["name"] if a.last else "")
             if how[0] and not (value is None and self.persons_newer(thing, first, k)):
                 made[thing] = how
-        named = {"names": names, "uploads": uploads, "lain": lain}
-        return Brought(made, opened, held, **{key: {space: set(its) for space, its in (named[key] or {}).items()}
+        named = {"names": names, "uploads": uploads, "lain": lain, "texts": texts}
+        return Brought(made, opened, held, **{key: {space: type(its)(its) for space, its in (named[key] or {}).items()}
                                               if self.brought and getattr(self.brought, key) is not None else None for key in NAMED})
 
     def persons_newer(self, thing: Thing, since: int, k: int) -> bool:

@@ -81,7 +81,7 @@ class Found:
         for name, counts in (("limits", verdict.met), ("unasked", verdict.unasked)):
             for said, n in counts.items():
                 result[name][said] = result[name].get(said, 0) + n
-        result["examples"] = {**verdict.examples, **result["examples"]}
+        result["examples"] = {**{why: f"epoch {self.spec['epoch']}, {what}: {one}" for why, one in verdict.examples.items()}, **result["examples"]}
         if verdict.errors:
             self.error(what, "; ".join(verdict.errors))
         new = [{**asdict(f), "key": f.key(), "folder": ""} for f in verdict.findings]
@@ -273,8 +273,8 @@ class Onward:
                 opened[space] = None
         rights = Rights(ledger, k, ledger.allowed(k, killed), there, lambda space: tokens_in(self.folder / space),
                         files=lambda space: uploads_in(self.folder, space))
-        lain, uploads = rights.uploads()
-        return ledger.hand_on(k, there, killed, opened, rights.tokens()[0], rights.names(), uploads, lain)
+        (surely, texts), (lain, uploads) = rights.tokens(), rights.uploads()
+        return ledger.hand_on(k, there, killed, opened, surely, rights.names(), uploads, lain, texts)
 
 
 BROUGHT = "brought.json"    # in a recording's folder: what its base brought along

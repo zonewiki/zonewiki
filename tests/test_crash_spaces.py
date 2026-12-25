@@ -190,13 +190,13 @@ def test_the_name_of_an_upload_that_may_have_lain_where_the_user_reads_is_counte
     for had, found, counted in (([], 1, 0), ([["upload", "main/_assets/x.bin", None]], 0, 1)):
         ledger, v = spaces_ledger(("delete", VERSION, 1, 2, had), base=there), oracles.Verdict()
         o3_reads("bob", serving(there, "bob", shown={"/changes": "added x.bin"}), Rights(ledger, 3, ledger.allowed(3), there), {}, v)
-        assert len(v.findings) == found and v.unasked["O3: whether the name of an upload shown had lain where the user may read"] == counted
+        assert len(v.findings) == found and v.unasked[UNSURE + "it lay there"] == counted
     # It lies there now too: no secret.
     both = there | {("upload", "main/_assets/x.bin"): ["1 a"]}
     assert reads_wrong(spaces_ledger(base=both), 1, "bob", both, shown={"/changes": "added x.bin"}) == []
 
 
-UNSURE = "O3: whether the name of an upload shown had lain where the user may read"
+UNSURE = "O3: which upload a name shown is of, as one where the user may read is called so too: "
 CAME = "main/_assets/x.bin"
 
 
@@ -215,8 +215,49 @@ def test_the_name_of_an_upload_a_cut_move_never_brought_over_stays_secret(answer
     if not why:
         assert [f.lost for f in v.findings] == ["one who was never a member reads again: an upload's name is shown"] * 2 and v.unasked == {}
         return
-    assert v.findings == [] and v.unasked == {UNSURE: 2}
-    assert v.examples == {UNSURE: f"GET /changes shows bob x.bin, called as an upload of dev, which they may not read, and as one of main, which they may: {why}"}
+    assert v.findings == [] and v.unasked == {UNSURE + why: 2}
+    assert v.examples == {UNSURE + why: "GET /changes shows bob x.bin, called as an upload of dev, which they may not read, and as one of main, which they may"}
+
+
+def test_each_reason_a_name_is_only_counted_for_has_its_example():
+    there, v = wiki(WITHOUT_BOB) | {("upload", "dev/_assets/y.bin"): ["1 a"]}, oracles.Verdict()
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {}, "texts": {}, "uploads": {CAME: "1 a"}}
+    ledger = spaces_ledger(("delete", VERSION, 1, 2, [["upload", "main/_assets/y.bin", None]]), moved(None, [], move=move, sent=3), base=there)
+    o3_reads("bob", serving(there, "bob", shown={"/changes": "added x.bin and y.bin"}), Rights(ledger, 5, ledger.allowed(5), there, files=lambda space: None), {}, v)
+    assert v.findings == [] and {why: one.split(",")[0] for why, one in v.examples.items()} == {
+        UNSURE + "it lay there": "GET /changes shows bob y.bin", UNSURE + "git can't say whether it lay there": "GET /changes shows bob x.bin"}
+
+
+@pytest.mark.parametrize("of_dev, shown, more", [(1, "dev/p0", []), (7, " ".join(f"dev/p{n}" for n in range(7)), ["2 more"])])
+def test_each_space_a_name_or_a_text_leaked_of_has_its_own_finding(of_dev, shown, more):
+    there = wiki(WITHOUT_BOB) | {("page", "~/tester/journal/a.md"): ["zqt-2-2."]} | {("page", f"dev/p{n}.md"): [f"zqt-7-{n}."] for n in range(of_dev)}
+    ledger, texts = spaces_ledger(base=there), " ".join(f"zqt-7-{n}." for n in range(of_dev))
+    for said, what in ((f"{shown} ~/tester/journal/a", "a page's name"), (f"{texts} zqt-2-2.", "a text")):
+        v = oracles.Verdict()
+        o3_reads("bob", serving(there, "bob", shown={"/changes": said}), Rights(ledger, 1, ledger.allowed(1), there), {}, v)
+        assert sorted(f.lost for f in v.findings) == [f"one who was never a member reads again: {what} is shown", READS_IT + f"{what} is shown"]
+        by = {f.lost.startswith(READS_IT): f.said for f in v.findings}
+        assert "of ~/tester/journal," in by[True] and "of dev," in by[False] and [m for m in ("2 more",) if m in by[False]] == more
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+@pytest.mark.parametrize("settled, past, wrong", [
+    ([["upload", "main/_assets/x.bin", None], ["page", "main/w.md", None]], False, True),        # by the start, before anybody was served
+    ([["upload", "main/_assets/x.bin", None], ["page", "main/w.md", None]], True, False), ([], False, False)])
+def test_what_a_start_took_back_of_a_killed_move_never_lay_there(settled, past, wrong, by_hand):
+    """by_hand: a person wrote between the kill and that start. What only a
+    later start takes away was served before."""
+    there = wiki(WITHOUT_BOB)
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {CAME: "1 a"}}
+    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"], ["page", "main/w.md", "zqt-1-7."]], move=move, sent=1),
+                           *[("edit by hand", PLACE, 2, 3, [["page", "main/p.md", "zqt-1-6."]])] * by_hand, ("start", "", 4, 5, settled),
+                           ("start", "", 6, 7, [] if settled else [["upload", CAME, None], ["page", "main/w.md", None]]), base=there)
+    rights = Rights(ledger, 8, ledger.allowed(8), there, lambda space: {"zqt-1-7."} if past and space == "main" else set(),
+                    files=lambda space: {CAME} if past and space == "main" else set())
+    for shown, what in (("added x.bin", "an upload's name"), ("zqt-1-7.", "a text")):
+        o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), rights, {}, v := oracles.Verdict())
+        assert [f.lost for f in v.findings] == [f"one who was never a member reads again: {what} is shown"] * wrong
+        assert v.unasked.total() == (not wrong and "x.bin" in shown)
 
 
 def test_the_name_of_an_upload_known_only_as_a_moves_target_is_secret():

@@ -1436,7 +1436,7 @@ def test_the_cuts_drawn_are_possible(seed):
 
 def found_in(tmp_path):
     result = {"limits": {}, "unasked": {}, "examples": {}, "findings": [], "cut_errors": [], "kept_errors": [], "harness": None}
-    return epoch.Found({"known": ["O5 | none | known"]}, tmp_path, result), result
+    return epoch.Found({"epoch": 7, "known": ["O5 | none | known"]}, tmp_path, result), result
 
 
 def test_what_wasnt_asked_is_told_with_its_first_example(tmp_path):
@@ -1446,11 +1446,11 @@ def test_what_wasnt_asked_is_told_with_its_first_example(tmp_path):
         for example in examples:
             verdict.skip("O3", "why", example)
         found.add(verdict, f"cut {cut}", lambda: None)
-    assert json.loads((tmp_path / "result.json").read_text())["unasked"] == {"O3: why": 4} and result["examples"] == {"O3: why": "of cut 3"}
+    assert json.loads((tmp_path / "result.json").read_text())["unasked"] == {"O3: why": 4} and result["examples"] == {"O3: why": "epoch 7, cut 3: of cut 3"}
     totals = hunt.Totals()
     for said in (result, {**result, "examples": {"O3: why": "of a later epoch"}}, {**result, "unasked": {"O3: other": 1}, "examples": {}}):
         totals.add({"cuts": 1, "kills": 0, **said})
-    assert "       8 O3: why\n         one: of cut 3\n" in totals.summary(60) and "later epoch" not in totals.summary(60)
+    assert "       8 O3: why\n         one: epoch 7, cut 3: of cut 3\n" in totals.summary(60) and "later epoch" not in totals.summary(60)
 
 
 def test_a_finding_stays_though_its_folder_cant_be_made(tmp_path):
