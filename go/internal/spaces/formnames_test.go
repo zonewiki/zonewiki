@@ -151,3 +151,62 @@ func TestAFormNamingWhoIsThereIsWritten(t *testing.T) {
 		t.Errorf("board: %q", got)
 	}
 }
+
+// The names are checked under the settings lock: a form that passed every
+// check against the settings in effect and waits while a change of the
+// settings file holds the lock is checked against what that change wrote.
+func TestAFormWaitingForTheSettingsLockIsCheckedAfterIt(t *testing.T) {
+	t.Parallel()
+	wk, text := formNamesWiki(t)
+	for door, write := range formNamesDoors(t, wk) {
+		formNamesWaits(t, wk, door, text, write)
+	}
+}
+
+// formNamesWaits: write waits at the door while dev is renamed in the
+// settings file text under its lock, and is then refused, nothing written.
+func formNamesWaits(t *testing.T, wk *spacesTestWiki, door, text string, write func() error) {
+	t.Helper()
+	if err := settingsfile.Write(wk.ConfigPath(), text); err != nil {
+		t.Fatal(err)
+	}
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- write() }()
+	waits := adoptRaceWaiting(done, "formNamesWaits.func")
+	err = h.Write(strings.ReplaceAll(text, "dev", "build"))
+	h.Unlock()
+	if !waits || err != nil {
+		t.Fatalf("%s: waits for the lock %v, %v", door, waits, err)
+	}
+	if err := <-done; !spacesRefusedWith(err, refusal.RefusedInvalid) || err.Error() != msgSpaceNoOne.With("@dev").String() {
+		t.Errorf("%s: %v", door, err)
+	}
+	formNamesUnwritten(t, wk, door)
+}
+
+// A change that names no user or group asks nothing of the settings file:
+// the host takes names out, and gives the space to everyone or admins,
+// while the file is missing (as in a wiki without users) or has an error.
+func TestAChangeNamingNoOneNeedsNoSettingsFile(t *testing.T) {
+	t.Parallel()
+	wk, _ := formNamesWiki(t)
+	if err := os.Remove(wk.ConfigPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.SpaceMembersOnHost("board", entries(t, wk, "everyone:reads"), []string{"bob"}); err != nil {
+		t.Errorf("everyone added, bob taken out: %v", err)
+	}
+	if got, want := spacesMembersOf(t, wk, "board"), "ann:owns, @dev:writes, everyone:reads"; got != want {
+		t.Errorf("board: %q, want %q", got, want)
+	}
+	if err := wk.SpaceMembersOnHost("board", nil, []string{"@dev"}); err != nil {
+		t.Errorf("@dev taken out: %v", err)
+	}
+	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "admins:owns"), false); err != nil {
+		t.Errorf("a space of the admins: %v", err)
+	}
+}

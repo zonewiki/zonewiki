@@ -300,7 +300,7 @@ func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() 
 	}
 	done := make(chan error, 1)
 	go func() { done <- maker() }()
-	if !adoptRaceWaiting(done) {
+	if !adoptRaceWaiting(done, "adoptRaceSwitch.func") {
 		h.Unlock()
 		t.Fatalf("the maker of %s never waited on the settings lock", key)
 	}
@@ -309,13 +309,14 @@ func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() 
 	return <-done
 }
 
-// adoptRaceWaiting: adoptRaceSwitch's maker is seen waiting on the
-// settings lock, its goroutine's stack in the lock's take
+// adoptRaceWaiting: the maker started by the test function of the name in
+// (as a stack says it) is seen waiting on the settings lock, its
+// goroutine's stack in the lock's take
 // (store.(*Store).takeSettingsLock): read from the stacks of all
 // goroutines, so no sleep guesses when it got there. False where the
 // maker ended first (done); without a time limit, which a slow machine
 // would run into.
-func adoptRaceWaiting(done chan error) bool {
+func adoptRaceWaiting(done chan error, in string) bool {
 	buf := make([]byte, 1<<20)
 	for ; ; time.Sleep(20 * time.Millisecond) {
 		if len(done) > 0 {
@@ -327,7 +328,7 @@ func adoptRaceWaiting(done chan error) bool {
 			continue
 		}
 		for _, g := range strings.Split(string(buf[:n]), "\n\n") {
-			if strings.Contains(g, "adoptRaceSwitch.func") && strings.Contains(g, "store.(*Store).takeSettingsLock") {
+			if strings.Contains(g, in) && strings.Contains(g, "store.(*Store).takeSettingsLock") {
 				return true
 			}
 		}
