@@ -885,9 +885,14 @@ Who came into a space and who left it by the change is logged at the end of this
 - a change saved over, or refused and taken back, logs nobody as come in or left;
 - with another's change on top, each is logged with the people it moved itself;
 - a group ended has its entry's line alone ("removed"), not its people as left; nor are they said to have left a space whose list names a group made anew by that name;
+- where others were put under its name by hand in that moment its entries stay, as the file has the name, and its people are logged as left;
+- an entry put on a list since the change was written, by that list's owner, was not there before it: nobody is said to have come into the space by way of it, which its own line ("added") says, nor to have left it, whose members aren't to read who was in a group their list never had;
 - the first user, made at `/setup`, comes into the main space as an admin;
 - where the file can't be read, or the lock not be had, the lines are written as if the change were made: a line too many is better than someone let in unseen;
-- but the people of a group the change ended or renamed are then not said to have left a space whose list has its old name: whether that list had it before the change or names a group made anew by that name can't be told, and its members aren't to read who was in a group their list never had. For a group ended the server's own log says that who left by way of it can't be told.
+
+What was put on a list since is what `.zone/spaces.log` has as added after the length it had right before the settings file was written (`listsSince`, kept in memory with the change; the same lines `twinsJudged` asks).
+Where that log can't be read, was cut since, or the settings' lock not be had, nobody is said to have left by way of a group, and the server's own log says so; who came in is logged all the same.
+A list edited by hand in that moment writes no line, and its entries count as there before.
 
 Then the settings and lists are taken up once more, so they count as the answer goes out.
 The host's commands put nothing in effect: they do all this under the one hold of the lock that wrote the file.

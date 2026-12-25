@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
@@ -30,7 +31,7 @@ type settingsStep struct {
 	gone          []string          // the names it ended, a renamed group's old one not among them
 	twins         map[string]string // the entries of a renamed group: "@old" → "@new" (twinsOf)
 	beside        []string          // the spaces in whose lists a twin was written
-	logged        int64             // how long the spaces' log was once they were (spacesLogEnd)
+	logged        int64             // how long the spaces' log was right before the settings were written (spacesLogEnd)
 }
 
 // nothing: the step has nothing to do in a list, nor anyone's coming or
@@ -85,14 +86,16 @@ func (sps *Spaces) followLists(st *settingsStep) renameFound {
 
 // followListsLocked: followLists' work under the settings lock, taken here.
 // Where it can't be had no entry is touched, and who came in and left is
-// written as if the change were made, but for a group it ended
-// (logPeopleMoved): a line too many is better than someone let in unseen.
+// written as if the change were made (logPeopleMoved): a line too many is
+// better than someone let in unseen. The spaces' log isn't asked then: a
+// list may be written and its line not yet.
 func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 	h, err := sps.LockSettings()
 	if err != nil {
 		if names := st.names(); names != "" {
 			oplog.Logf("the settings' lock can't be had (%v), so the spaces' member lists are left as they are: they may still name %s", err, names)
 		}
+		st.logged = -1
 		sps.logPeopleMoved(st, nil)
 		return renameFound{end: renameUnknown}
 	}
@@ -107,8 +110,7 @@ func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 // or made again since: they stay). Of a renaming's two names in the lists,
 // the one the file hasn't got is taken out; where it has both, twinsJudged.
 // Where the file can't be read as settings no entry is touched, and who came
-// in and left is written as if the change were made, but for a group it
-// ended (logPeopleMoved).
+// in and left is written as if the change were made (logPeopleMoved).
 func (sps *Spaces) listsByFile(h *store.SettingsLock, st *settingsStep) (found renameFound) {
 	if st.nothing() {
 		return found
@@ -182,7 +184,10 @@ func settingsNow(h *store.SettingsLock, named bool) (*people.Settings, error) {
 // The renaming holds where a twin stays.
 func (sps *Spaces) twinsJudged(h *store.SettingsLock, st *settingsStep, old, name string) renameFound {
 	found := renameFound{end: renameBoth}
-	since := sps.takenOutSince(st.logged)
+	since, _, err := sps.listsSince(st.logged)
+	if err != nil {
+		oplog.Logf("the spaces log can't be read (%v): a renamed group's new name is taken out of the lists that name both, as another group may have it", err)
+	}
 	for _, space := range st.beside {
 		hasOld, hasNew, err := sps.namedInList(space, old, name)
 		if err == nil && !hasNew {
@@ -225,18 +230,24 @@ func (sps *Spaces) namedInList(space, old, name string) (hasOld, hasNew bool, er
 
 // takenOut: whom the entries a line of the spaces' log has as removed
 // named, by the loosest reading (looseWho).
-func takenOut(line people.SpaceLogLine) []string {
+func takenOut(line people.SpaceLogLine) []string { return looseWhos(line.Removed) }
+
+// looseWhos: whom the entries name, each by the loosest reading (looseWho).
+func looseWhos(entries []string) []string {
 	var out []string
-	for _, e := range line.Removed {
+	for _, e := range entries {
 		out = append(out, looseWho(e))
 	}
 	return out
 }
 
-// spacesLogEnd: how long .zone/spaces.log is now, -1 where that can't be
-// told.
+// spacesLogEnd: how long .zone/spaces.log is now, 0 where there is none
+// yet, -1 where that can't be told.
 func (sps *Spaces) spacesLogEnd() int64 {
 	f, err := sps.SpacesLog()
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0
+	}
 	if err != nil {
 		return -1
 	}
@@ -248,46 +259,47 @@ func (sps *Spaces) spacesLogEnd() int64 {
 	return end
 }
 
-// takenOutSince: by space, whom the entries named that were taken out of
-// its list since the spaces' log was logged long (spacesLogEnd): by Zonewiki
-// for a name made or ended, or by who manages the space. Under the settings
-// lock, so no change of a list is under way. Nothing where the log can't be
-// read to its end, or was cut or begun anew since, which is logged; a line
-// that can't be read is passed over.
-func (sps *Spaces) takenOutSince(logged int64) map[string][]string {
-	out := map[string][]string{}
-	err := func() error {
-		if logged < 0 {
-			return errors.New("not when the change was made")
-		}
-		f, err := sps.SpacesLog()
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		if end, err := f.Seek(0, io.SeekEnd); err != nil {
-			return err
-		} else if end < logged {
-			return errors.New("it is shorter than when the change was made")
-		}
-		if _, err := f.Seek(logged, io.SeekStart); err != nil {
-			return err
-		}
-		_, err = eachSpacesLogLine(f, func(text []byte) bool {
-			var line people.SpaceLogLine
-			if json.Unmarshal(text, &line) != nil {
-				return false
-			}
-			out[line.Space] = append(out[line.Space], takenOut(line)...)
-			return true
-		})
-		return err
-	}()
-	if err != nil {
-		oplog.Logf("the spaces log can't be read (%v): a renamed group's new name is taken out of the lists that name both, as another group may have it", err)
-		return nil
+// listsSince: by space, whom the entries named that were taken out of its
+// list (out) and put in it (in) since the spaces' log was logged long
+// (spacesLogEnd): by Zonewiki for a name made, ended or renamed, or by who
+// manages the space; an edit of the list by hand writes no line. Under the
+// settings lock, so no change of a list is under way. An error, and nothing,
+// where the log can't be read to its end, or was cut or begun anew since; a
+// line that can't be read is passed over.
+func (sps *Spaces) listsSince(logged int64) (out, in map[string][]string, err error) {
+	if logged < 0 {
+		return nil, nil, errors.New("not when the change was made")
 	}
-	return out
+	f, err := sps.SpacesLog()
+	if logged == 0 && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil // none then, and no line since
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	if end, err := f.Seek(0, io.SeekEnd); err != nil {
+		return nil, nil, err
+	} else if end < logged {
+		return nil, nil, errors.New("it is shorter than when the change was made")
+	}
+	if _, err := f.Seek(logged, io.SeekStart); err != nil {
+		return nil, nil, err
+	}
+	out, in = map[string][]string{}, map[string][]string{}
+	_, err = eachSpacesLogLine(f, func(text []byte) bool {
+		var line people.SpaceLogLine
+		if json.Unmarshal(text, &line) != nil {
+			return false
+		}
+		out[line.Space] = append(out[line.Space], takenOut(line)...)
+		in[line.Space] = append(in[line.Space], looseWhos(line.Added)...)
+		return true
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return out, in, nil
 }
 
 // ErrRenamedLost: a renaming that is made, though some lists that name a

@@ -154,9 +154,7 @@ func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File,
 		sps.entriesAfter(h, st.by, made)
 		return fmt.Errorf("not changed: %w", entriesStuck(st, made, file, err))
 	}
-	if st.beside = beside; len(beside) > 0 {
-		st.logged = sps.spacesLogEnd()
-	}
+	st.beside, st.logged = beside, sps.spacesLogEnd()
 	now, _, err := h.Text()
 	if err == nil && now != f.Read {
 		err = errSettingsMoved

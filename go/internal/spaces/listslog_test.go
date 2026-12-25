@@ -207,11 +207,10 @@ func TestAGroupMadeAgainLogsNoOneOfTheOldOneAsLeft(t *testing.T) {
 	}
 }
 
-// The same where the settings file can't be read by then, so that whether the
-// list had the old group can't be told: a group ended has nobody logged as
-// left, in no space, and the server's own log says so; who else the change
-// moved is logged.
-func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { // not beside others: it reads what goes to stderr
+// The same where the settings file can't be read by then: the spaces' log
+// has the entry as a later one. Who else the change moved is logged, and
+// with no group made anew those who left the lists that had the old one.
+func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { // not beside others: what it logs goes to stderr
 	ended := func(t *testing.T, wk *spacesTestWiki) *settingsStep {
 		return followStep(t, wk, nil, func(f *settingsfile.File) {
 			removeGroupInFile(f, SettingsOf(f.Text()), "dev")
@@ -222,11 +221,12 @@ func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { //
 	renamed := func(t *testing.T, wk *spacesTestWiki) *settingsStep { return followRename(t, wk, "dev", "build") }
 	for name, c := range map[string]struct {
 		change func(t *testing.T, wk *spacesTestWiki) *settingsStep
+		anew   bool
 		want   string
-		untold bool
 	}{
-		"ended":   {ended, "root: board +rob -ben; root: main -ben", true},
-		"renamed": {renamed, "", false},
+		"ended, made anew":   {ended, true, "root: board +rob -ben; root: main -ben"},
+		"ended":              {ended, false, "root: barn -ann -ben; root: board +rob -ben; root: main -ben; root: shed -ann -ben"},
+		"renamed, made anew": {renamed, true, ""},
 	} {
 		for how, spoil := range map[string]func(path string) error{
 			"broken": func(path string) error { return settingsfile.Write(path, "nonsense\n") },
@@ -235,16 +235,15 @@ func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { //
 			wk := movedWiki(t)
 			st := c.change(t, wk)
 			followLook(wk)
-			_, err := wk.MakeGroupOp(access.AsUser("root"), "dev", "")
-			mustDo(t, err)
-			mustDo(t, wk.SetSpaceMembers("root", "attic", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceReads}}))
+			if c.anew {
+				_, err := wk.MakeGroupOp(access.AsUser("root"), "dev", "")
+				mustDo(t, err)
+				mustDo(t, wk.SetSpaceMembers("root", "attic", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceReads}}))
+			}
 			mustDo(t, spoil(wk.ConfigPath()))
-			log := spacesStderrOf(t, func() { wk.followLists(st) })
+			spacesStderrOf(t, func() { wk.followLists(st) })
 			if got := movedLines(t, wk); got != c.want {
 				t.Errorf("%s, the file %s: logged %q, want %q", name, how, got, c.want)
-			}
-			if strings.Contains(log, "who left a space by way of @dev") != c.untold {
-				t.Errorf("%s, the file %s: the server's log says %q", name, how, log)
 			}
 		}
 	}
@@ -332,6 +331,111 @@ func TestARenamingThatLostSomeListsIsSaid(t *testing.T) { // not beside others: 
 		found.stuck = true // a list that couldn't be written keeps the renamed group's name: rightly
 		if err := wk.renameSaid("ann", "dev", "build", found); cut && err != ErrRenamedLost {
 			t.Errorf("another list stuck: said %v", err)
+		}
+	}
+}
+
+// movedGroups: movedWiki with the living group other (ann, ben and rob).
+func movedGroups(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	wk := movedWiki(t)
+	followHand(t, wk, func(f *settingsfile.File) {
+		SetGroups(f, "ann", []string{"dev", "other"})
+		SetGroups(f, "ben", []string{"dev", "other"})
+		SetGroups(f, "rob", []string{"other"})
+	})
+	followLook(wk)
+	return wk
+}
+
+// A group its owner puts on a list between the write of a change and the
+// lists' step was not on it before the change: whom the change took out of
+// the group didn't leave that space, and nobody came into it by the change,
+// neither whom it put in the group nor who was in it all along. Its line
+// "added" says it. A list that had the group has its lines as ever.
+func TestAGroupListedSinceTheChangeMovesNoOneThere(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		edit func(f *settingsfile.File)
+		had  string
+	}{
+		"taken out": {func(f *settingsfile.File) { SetGroups(f, "rob", nil) }, "root: yard -rob"},
+		"put in":    {func(f *settingsfile.File) { SetGroups(f, "root", []string{"other"}) }, "root: yard +root"},
+	} {
+		wk := movedGroups(t)
+		spacesWriteSpace(t, wk, "yard", "members = ben:owns, @other:reads\n")
+		spacesWriteSpace(t, wk, "attic", "members = ben:owns\n")
+		followLook(wk)
+		st := followStep(t, wk, nil, c.edit)
+		followLook(wk)
+		mustDo(t, wk.SetSpaceMembers("ben", "attic", entries(t, wk, "ben:owns, @other:reads")))
+		wk.followLists(st)
+		if got := movedLines(t, wk); got != c.had {
+			t.Errorf("%s: logged %q, want %q", name, got, c.had)
+		}
+	}
+}
+
+// Someone taken out of a group and put on the list by name since is in the
+// space: they didn't leave it.
+func TestWhoIsListedByNameSinceDidNotLeave(t *testing.T) {
+	t.Parallel()
+	wk := movedWiki(t)
+	st := followStep(t, wk, nil, func(f *settingsfile.File) { SetGroups(f, "ben", nil) })
+	followLook(wk)
+	mustDo(t, wk.SetSpaceMembers("root", "barn", entries(t, wk, "root:owns, @dev:writes, ben:reads")))
+	wk.followLists(st)
+	if got := movedLines(t, wk); got != "root: shed -ben" {
+		t.Errorf("logged %q", got)
+	}
+}
+
+// A group ended, and others put under its name by hand before the lists
+// followed: its entries stay, as the file has the name, and its people left
+// the spaces that had them.
+func TestAnEndedGroupsPeopleLeaveThoughItsNameIsGivenByHand(t *testing.T) {
+	t.Parallel()
+	wk := movedWiki(t)
+	st := followStep(t, wk, nil, func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "dev") })
+	followHand(t, wk, func(f *settingsfile.File) { SetGroups(f, "rob", []string{"dev"}) })
+	wk.followLists(st)
+	if got := movedLines(t, wk); got != "root: barn -ann -ben; root: shed -ann -ben" {
+		t.Errorf("logged %q", got)
+	}
+}
+
+// Where the spaces' log can't say what was listed since the change, nobody
+// is said to have left by way of a group, which the server's log says; who
+// came in is logged all the same. A log that wasn't there yet says that
+// nothing was.
+func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not beside others: it reads what goes to stderr
+	for name, c := range map[string]struct {
+		spoil func(log string) error
+		want  string
+	}{
+		"cut":           {func(log string) error { return os.Truncate(log, 0) }, "root: barn +rob; root: shed +rob"},
+		"gone":          {os.Remove, "root: barn +rob; root: shed +rob"},
+		"not there yet": {nil, "root: barn +rob -ben; root: shed +rob -ben"},
+	} {
+		wk := movedWiki(t)
+		path := wk.StatePath(people.SpacesLogName)
+		if mustDo(t, wk.SetSpaceMembers("root", "attic", entries(t, wk, "root:owns, rob:reads"))); c.spoil == nil {
+			mustDo(t, os.Remove(path))
+		}
+		st := followStep(t, wk, nil, func(f *settingsfile.File) {
+			SetGroups(f, "rob", []string{"dev"})
+			SetGroups(f, "ben", nil)
+		})
+		followLook(wk)
+		if c.spoil != nil {
+			mustDo(t, c.spoil(path))
+		}
+		log := spacesStderrOf(t, func() { wk.followLists(st) })
+		if got := movedLines(t, wk); got != c.want {
+			t.Errorf("%s: logged %q, want %q", name, got, c.want)
+		}
+		if strings.Contains(log, "who left a space by way of a group") != (c.spoil != nil) {
+			t.Errorf("%s: the server's log says %q", name, log)
 		}
 	}
 }
