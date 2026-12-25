@@ -553,7 +553,7 @@ A disabled admin counts as no admin.
 
 An account several people sign in to with one password, as a demo wiki's `demo` is: `zonewiki user shared NAME` (`shared = yes` in its section), `--remove` to make it one person's again.
 It reads and writes as its role says, an editor or a viewer.
-What it can't do is what would lock the others out, since each of them knows the password:
+What it can't do is change its login, which would lock the others out, since each of them knows the password:
 
 | In the browser | A shared account |
 |----------------|------------------|
@@ -568,6 +568,8 @@ A shared account can't be an admin: `role = admin` with `shared = yes` is an err
 
 It is one user to Zonewiki: its private folder, its groups and its assistants' connections are everyone's who signs in to it, and what one of them writes is in the history under its name.
 Signing out ends only the session it is done in.
+Leaving is not held back: where **Leave…** is offered to any other user (`MayLeave`, `LeaveSpaceOp`; a viewer has none), one person on the account may leave a group or a space with it.
+That takes the account out for all who use it, until an owner of the group or the space puts it back.
 
 #### How a shared account is kept from changing its login
 

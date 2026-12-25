@@ -517,9 +517,10 @@ Tasks still assigned to a disabled user or a viewer show in their row as "2 open
 
 For a demo, or a screen in the office, several people sign in to one account with one password.
 They all see its private pages, notes and tasks: a lock there means everyone who signs in to it.
-Mark it with `./run.sh user shared NAME`, so that none of them locks the others out:
+Mark it with `./run.sh user shared NAME`, so that none of them changes its login and locks the others out:
 the **Password** tab is gone from its **Settings**, and **Connect an assistant** offers no token to make or revoke.
 You set its password and token with `./run.sh user passwd NAME` and `./run.sh user token NAME`.
+One of them can still leave a group or a space with **Leave…**: that takes the account out for everyone who uses it, until an owner puts it back.
 
 Each assistant that signs in through the browser is still a connection of its own.
 A shared account can be an editor or a viewer, never an admin, and the **Users** tab marks it **shared**.
