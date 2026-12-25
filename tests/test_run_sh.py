@@ -444,7 +444,8 @@ def test_gocache_queues_no_longer_than_the_wait(tmp_path):
 @pytest.mark.parametrize("over, busy, checked", [(False, "zone.lock", True), (True, "zone.measuring", False)])
 def test_gocache_waits_for_nobody_under_its_cap_or_while_another_measures(tmp_path, over, busy, checked):
     cache, entries, _, size = _build_cache(tmp_path)
-    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64))
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64),
+               ZONE_GOCACHE_WAIT_S="1")  # a wait would be said
     with open(cache / busy, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_SH)
         with _gocache(env, "echo ran") as run:
@@ -452,6 +453,35 @@ def test_gocache_waits_for_nobody_under_its_cap_or_while_another_measures(tmp_pa
     assert (run.returncode, out, err) == (0, "ran\n", "")
     assert (cache / "zone.checked").exists() == checked
     assert all(path.exists() for path in entries.values())
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_measures_again_after_a_clock_set_back(tmp_path):
+    cache, entries, _, size = _build_cache(tmp_path)
+    (cache / "zone.checked").touch()
+    os.utime(cache / "zone.checked", (time.time() + 86400,) * 2)
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1))
+    with _gocache(env, "echo ran") as run:
+        out, err = run.communicate(timeout=30)
+    assert (run.returncode, out) == (0, "ran\n"), err
+    assert {hours for hours, path in entries.items() if not path.exists()} == {6, 7, 8}, err
+    assert (cache / "zone.checked").stat().st_mtime <= time.time()
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_runs_nothing_after_a_sigterm_while_it_waits(tmp_path):
+    """The script is process 1 in quick's and crash's containers, where the
+    kernel drops a signal that has no handler: 143, not -15, shows it has one."""
+    with open(tmp_path / "zone.gate", "a") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        with _gocache(dict(os.environ, GOCACHE=str(tmp_path), ZONE_GOCACHE_WAIT_S="60"), "echo ran") as run:
+            try:
+                assert "Waiting for another command to trim" in run.stderr.readline()
+                run.terminate()
+            finally:
+                fcntl.flock(gate, fcntl.LOCK_UN)
+            out, err = run.communicate(timeout=30)
+    assert (run.returncode, out) == (143, ""), err
 
 
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
@@ -474,10 +504,12 @@ def test_gocache_runs_the_command_once_another_ones_trim_is_done(tmp_path):
         with subprocess.Popen(["sh", str(REPO / "scripts" / "gocache.sh"), "sh", "-c", "echo ran; exit 7"],
                               env=dict(os.environ, GOCACHE=str(tmp_path)), text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
-            assert "Waiting for another command's trim" in run.stderr.readline()
-            with pytest.raises(subprocess.TimeoutExpired):
-                run.wait(0.3)
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            try:
+                assert "Waiting for another command's trim" in run.stderr.readline()
+                with pytest.raises(subprocess.TimeoutExpired):
+                    run.wait(0.3)
+            finally:    # it waits without end, and the test for it
+                fcntl.flock(lock, fcntl.LOCK_UN)
             out, err = run.communicate(timeout=30)
     assert (run.returncode, out) == (7, "ran\n"), err
 

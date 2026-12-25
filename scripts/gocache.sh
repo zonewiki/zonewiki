@@ -48,8 +48,9 @@ alone() {
 }
 
 # check: once an hour, measures the cache and trims it when it is over its cap.
+# A zone.checked from the future (the clock was set back) doesn't count.
 check() (
-  flock -n -x 7 && [ -z "$(find "$dir/zone.checked" -mmin -60 2>/dev/null)" ] || exit 0
+  flock -n -x 7 && [ -z "$(find "$dir/zone.checked" -mmin -60 ! -mmin -0 2>/dev/null)" ] || exit 0
   size=$(measure 2>/dev/null) # files go while others build: no error
   case $size in
     ''|*[!0-9]*)
@@ -79,6 +80,11 @@ pass_gate() (
   echo "Waiting for another command to trim the Go build cache…" >&2
   flock -w "$wait" -s 9
 ) 9>>"$dir/zone.gate"
+
+# As a container's process 1 (quick, crash) the shell gets no signal it has no
+# handler for: a SIGTERM during a wait would be lost and the command run. The
+# shell acts on it once the wait ends; exec takes the handler away.
+trap 'exit 143' TERM
 
 # The redirect is tried in a subshell: in this shell a failing one would end
 # the script (":" is a special builtin), and the command would never run.
