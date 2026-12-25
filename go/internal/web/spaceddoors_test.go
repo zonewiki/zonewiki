@@ -507,7 +507,7 @@ func TestSpacedDoorsCoverEveryRoute(t *testing.T) {
 			}
 		}
 	}
-	wikitest.ReadDoorsTable(t, spacedDoorsTableJSON).Covers(t, asks)
+	wikitest.ReadDoorsTable(t, spacedDoorsTableJSON).Covers(t, append(asks, sharingDoorsAsks()...))
 }
 
 // spacedDoorsSide: one of the probe's wikis, its handler, and
@@ -547,7 +547,7 @@ func (s *spacedDoorsSide) aim(t *testing.T, a wikitest.DoorsAim) spacedDoorsAim 
 
 // ask: the probe of key (a route, or a route and "#…") aimed at a, as
 // who: a user's session, "" a visitor, "conn" alice's connection given
-// dev alone; its answer, and what was asked (path and body).
+// dev alone, "sharing" alice in sharing mode; its answer, and what was asked (path and body).
 func (s *spacedDoorsSide) ask(t *testing.T, key, who string, a wikitest.DoorsAim) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 	req := spacedDoorsRows[key](s.aim(t, a))
@@ -563,6 +563,9 @@ func (s *spacedDoorsSide) ask(t *testing.T, key, who string, a wikitest.DoorsAim
 	case "":
 	case "conn":
 		r.Header.Set("Authorization", "Bearer "+s.bearer)
+	case sharingDoorsAsker:
+		r.AddCookie(gateSession(t, s.wk, "alice"))
+		r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
 	default:
 		r.Header.Set("Cookie", gateSession(t, s.wk, who).String())
 	}

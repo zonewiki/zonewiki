@@ -20,8 +20,9 @@ func (f *doorsTableFails) Errorf(format string, args ...any) {
 }
 
 // The doors' table fails a test for a door it lacks, one no probe asks,
-// one written down or asked twice, and an answer that isn't its own, and
-// for nothing else.
+// one written down or asked twice, one that tells something without its
+// why (or has one and tells nothing), and an answer that isn't its own,
+// and for nothing else.
 func TestDoorsTableFailsForWhatItLacks(t *testing.T) {
 	text := `{"about": "x", "rows": [
 		{"door": "GET /a", "asker": "bob", "places": ["dev", "home"], "answer": "404 not there"},
@@ -41,6 +42,15 @@ func TestDoorsTableFailsForWhatItLacks(t *testing.T) {
 		{"a row twice", func(f *doorsTableFails) {
 			ReadDoorsTable(f, []byte(strings.Replace(text, `["dev"]`, `["dev", "dev"]`, 1)))
 		}, []string{"{Door:GET /b Asker:bob Place:dev} twice"}},
+		{"a telling row without its why", func(f *doorsTableFails) {
+			ReadDoorsTable(f, []byte(strings.Replace(text, "200 answered", "200 answered, telling a task", 1)))
+		}, []string{"GET /b by bob"}},
+		{"a telling row with its why", func(f *doorsTableFails) {
+			ReadDoorsTable(f, []byte(strings.Replace(text, `200 answered"`, `200 answered, telling a task", "why": "x"`, 1)))
+		}, nil},
+		{"a why of nothing told", func(f *doorsTableFails) {
+			ReadDoorsTable(f, []byte(strings.Replace(text, `200 answered"`, `200 answered", "why": "x"`, 1)))
+		}, []string{"GET /b by bob"}},
 		{"its answer", func(f *doorsTableFails) { table.Holds(f, aHome, "404 not there") }, nil},
 		{"another answer", func(f *doorsTableFails) { table.Holds(f, aHome, "200 <answered>") },
 			[]string{`says "404 not there"; answered: {"door":"GET /a","asker":"bob","places":["home"],"answer":"200 <answered>"}`}},

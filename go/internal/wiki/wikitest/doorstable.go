@@ -7,6 +7,7 @@ package wikitest
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -19,17 +20,24 @@ type DoorsAsk struct {
 // DoorsTable: the answer written down for each ask of the doors' probe.
 type DoorsTable map[DoorsAsk]string
 
+// DoorsTelling: how an answer's words go on that tells the asker
+// something they'd be told only for a reason: what is after it.
+const DoorsTelling = ", telling "
+
 // doorsTableRow: a row of the table's file: the same answer at each of
-// the places.
+// the places, and why it may be, where it tells something (DoorsTelling).
 type doorsTableRow struct {
 	Door   string   `json:"door"`
 	Asker  string   `json:"asker"`
 	Places []string `json:"places"`
 	Answer string   `json:"answer"`
+	Why    string   `json:"why,omitempty"`
 }
 
 // ReadDoorsTable: the table of this file's text ({"about": …, "rows":
-// [doorsTableRow, …]}); an ask written down twice fails the test.
+// [doorsTableRow, …]}); an ask written down twice fails the test, and an
+// answer that tells something without its why (or a why of one that
+// doesn't).
 func ReadDoorsTable(t testing.TB, text []byte) DoorsTable {
 	t.Helper()
 	var file struct {
@@ -43,6 +51,9 @@ func ReadDoorsTable(t testing.TB, text []byte) DoorsTable {
 	}
 	table := DoorsTable{}
 	for _, r := range file.Rows {
+		if tells := strings.Contains(r.Answer, DoorsTelling); tells != (r.Why != "") {
+			t.Errorf("the doors' table: %s by %s: %q with the why %q: an answer that tells something says why it may, no other", r.Door, r.Asker, r.Answer, r.Why)
+		}
 		for _, place := range r.Places {
 			ask := DoorsAsk{r.Door, r.Asker, place}
 			if _, twice := table[ask]; twice {
@@ -87,7 +98,7 @@ func (d DoorsTable) Holds(t testing.TB, ask DoorsAsk, got string) {
 	var row bytes.Buffer
 	e := json.NewEncoder(&row)
 	e.SetEscapeHTML(false)
-	if err := e.Encode(doorsTableRow{ask.Door, ask.Asker, []string{ask.Place}, got}); err != nil {
+	if err := e.Encode(doorsTableRow{Door: ask.Door, Asker: ask.Asker, Places: []string{ask.Place}, Answer: got}); err != nil {
 		t.Fatal(err)
 	}
 	t.Errorf("the doors' table says %q; answered: %s", want, bytes.TrimSpace(row.Bytes()))

@@ -21,12 +21,13 @@ import (
 // DoorsAim: a place of the doors' probe: Rel its
 // page (DoorsPage), Folder its folder (its upload _assets/x.png), Addr
 // its upload address's space (/uploads/<Addr>/x.png), Word the word only
-// its files hold, Task the id of the open task in its list general, titled with its
+// its files hold, Leaf the word only its pages hold (its page and its
+// draft, beside Word), Task the id of the open task in its list general, titled with its
 // word ("" for a place without one; beside it one closed this year
 // and one closed in DoorsClosedYear), Draft its page left uncommitted
 // (DoorsDraft in its folder; "" for a no one's place).
 type DoorsAim struct {
-	Rel, Folder, Addr, Word, Task, Draft string
+	Rel, Folder, Addr, Word, Leaf, Task, Draft string
 }
 
 // DoorsClosedYear: the past year each place has a task closed in.
@@ -34,6 +35,9 @@ const DoorsClosedYear = "2025"
 
 // DoorsDraft: the name of each place's page left uncommitted.
 const DoorsDraft = "draftling"
+
+// DoorsSpaces: the probe's places that are spaces, by DoorsAims' names.
+var DoorsSpaces = []string{"main", "dev", "home", "journal"}
 
 // DoorsNoOnes: the probe's places that are no one's (design-R7 section
 // 6), as spelled: a folded case of a store's name, a file at the wiki's
@@ -68,6 +72,7 @@ func DoorsAims() map[string]DoorsAim {
 		aims[name] = DoorsAim{Folder: name, Addr: name, Word: DoorsNoOnesWord}
 	}
 	for name, a := range aims {
+		a.Leaf = "leaf" + a.Word
 		a.Rel = a.Folder + "/" + DoorsPage // as spelled: dev/../main/quillon, main//quillon
 		if doorsTopFile(name) {
 			a.Rel = name
@@ -93,16 +98,30 @@ func DoorsAims() map[string]DoorsAim {
 // another store.
 func DoorsWikis(t *testing.T) (wk, bare *wiki.Wiki) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	return doorsWiki(t, true), doorsWiki(t, false)
+}
+
+// DoorsWikiHushed: a wiki as DoorsWikis's bare with every place of the
+// probe (DoorsSpaces) named as not for sharing, for the asker in sharing
+// mode, who is to be told of no page of it. Skipped as DoorsWikis is.
+func DoorsWikiHushed(t *testing.T) *wiki.Wiki {
+	t.Helper()
+	wk, aims := doorsWiki(t, false), DoorsAims()
+	folders := []string{}
+	for _, name := range DoorsSpaces {
+		folders = append(folders, aims[name].Folder+"/")
+	}
+	wk.Store.Settings().NoshareFolder = folders
+	return wk
 }
 
 // doorsWiki: DoorsWikis's wiki, with the files of no one's places where
 // noOnes.
 func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
 	wk := New(t, nil)
 	// alice's private space journal, by its file (as MakePrivateSpaceOp
 	// writes it), written before the groups' spaces, whose writing takes
@@ -117,7 +136,7 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 			if slices.Contains(DoorsNoOnes, name) != byHand || byHand && !noOnes || name == "dev/../main" || name == "main/" {
 				continue
 			}
-			file, text := a.Rel, "# X "+a.Word+"\n\n"+a.Word+"\n"
+			file, text := a.Rel, "# X "+a.Word+" "+a.Leaf+"\n\n"+a.Word+" "+a.Leaf+"\n"
 			if path.Ext(file) == "" {
 				// links to the missing pages lost/quillon of its space and
 				// garden, which /link-new and /relink take from the page
@@ -160,7 +179,7 @@ func doorsDrafts(t *testing.T, wk *wiki.Wiki, aims map[string]DoorsAim) {
 	t.Helper()
 	for _, a := range aims {
 		if a.Draft != "" {
-			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(a.Draft+".md")), "# Draft "+a.Word+"\n")
+			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(a.Draft+".md")), "# Draft "+a.Word+" "+a.Leaf+"\n")
 		}
 	}
 }
