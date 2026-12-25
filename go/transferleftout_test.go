@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -572,5 +573,71 @@ func TestExportsListMissesNoDraftSavedMeanwhile(t *testing.T) {
 		".zone/drafts/alice/dev/b.json": `{"content":"# Mine","base":"","at":"` + time.Now().Format(time.RFC3339) + `"}`})
 	if _, list := leftOutAtStatus(t, data, "rm .zone/drafts/alice/dev/b.json"); !strings.Contains(list, "alice's, of the page dev/b") {
 		t.Errorf("the list: %q", list)
+	}
+}
+
+// Edits git was told not to look at (assume-unchanged, skip-worktree), which
+// git status passes by, are named apart, a marked file deleted too; a
+// marked file that is as the history has it isn't, nor one a sparse checkout
+// left out of the folder. The repository's own index keeps the marks.
+func TestExportNamesEditsGitWasToldNotToLookAt(t *testing.T) {
+	const odd = "a\n\"q.md"
+	data := transferSpacesWiki(t, map[string]map[string]string{"dev": {"assumed.md": "# A\n", "skipped.md": "# S\n", "both.md": "# T\n", odd: "# O\n",
+		"gone.md": "# G\n", "same.md": "# M\n", "sparse.md": "# P\n"}})
+	dev := filepath.Join(data, "dev")
+	mark := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dev, "update-index"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git update-index %q: %v %s", args, err, out)
+		}
+	}
+	mark("--assume-unchanged", "assumed.md", "both.md", odd, "gone.md", "same.md")
+	mark("--skip-worktree", "skipped.md", "both.md", "sparse.md")
+	index := filepath.Join(dev, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, list, told := leftOutExport(t, data); strings.Contains(stderr+list, "same.md") || told {
+		t.Errorf("nothing edited: the list %q, stderr %q", list, stderr)
+	}
+	transferSpacesWrite(t, data, map[string]string{"dev/assumed.md": "# Mine\n", "dev/skipped.md": "# Mine\n", "dev/both.md": "# Mine\n", "dev/" + odd: "# Mine\n", "dev/plain.md": "# New\n"})
+	for _, name := range []string{"gone.md", "sparse.md"} {
+		if err := os.Remove(filepath.Join(dev, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, stderr, list, _ := leftOutExport(t, data)
+	if !strings.Contains(stderr, "5 files hold changes that git was told not to look at") || !strings.HasSuffix(stderr, "(exit code 3).\n") {
+		t.Errorf("stderr: %q", stderr)
+	}
+	for _, name := range []string{"assumed.md", "skipped.md", "both.md", `a\n"q.md`, "gone.md", "plain.md"} {
+		if strings.Count(list, "\n  dev/"+name+"\n") != 1 {
+			t.Errorf("the list hasn't %s once:\n%s", name, list)
+		}
+	}
+	if strings.Contains(list, "same.md") || strings.Contains(list, "sparse.md") {
+		t.Errorf("the list names a file that holds no change:\n%s", list)
+	}
+	if after, err := os.ReadFile(index); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("the repository's index was written: %v", err)
+	}
+
+	// The same of a git store kept apart, which the space's .git names.
+	apart := filepath.Join(t.TempDir(), "apart.git")
+	if err := os.Rename(filepath.Join(dev, ".git"), apart); err != nil {
+		t.Fatal(err)
+	}
+	transferSpacesWrite(t, data, map[string]string{"dev/.git": "gitdir: " + apart + "\n"})
+	if _, again, _, _ := leftOutExport(t, data); again != stderr {
+		t.Errorf("a git store kept apart: stderr %q, want %q", again, stderr)
+	}
+
+	// Where git can't take the marks off its copy, that is said, 4, beside
+	// what git status names.
+	cutGit(t, `case " $* " in *" update-index "*) echo "no marks today" >&2; exit 1;; esac`)
+	_, stderr, list, _ = leftOutExport(t, data)
+	if !strings.HasSuffix(stderr, "(exit code 4).\n") || !strings.Contains(list, "git update-index in dev: no marks today") || !strings.Contains(list, "\n  dev/plain.md\n") {
+		t.Errorf("a git update-index that fails: stderr %q, the list %q", stderr, list)
 	}
 }

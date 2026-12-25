@@ -1660,6 +1660,10 @@ Zonewiki commits a page's text at Done or at the page's next change, so an auto-
 The export counts such files and names the first ones on stderr (`2 files hold changes that aren't committed yet, and those changes aren't in the export: …`), and writes the archive all the same.
 Open and save what should come along, then export again.
 
+**An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export, and neither git status nor Zonewiki's commit at Done sees it.
+The export names such files apart, a deleted one marked `assume-unchanged` too, with how to take the marks off.
+It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transfer.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
+
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
 The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore` (`git check-ignore -v` says which it is, also in `.git/info/exclude` or git's own excludes file), commit the file and export again, or copy it by hand.
 **A git repository inside a space's folder** is told apart too, by its folder, ignored or not, also where no page can lie (`.tool/`), and one committed as a gitlink: a commit takes none of its files, also not once its `.git` is taken away, so they are copied by hand or moved to a folder that is no repository.
@@ -1670,7 +1674,7 @@ The exit code is 3 where any such file is named, 4 where they can't all be told 
 
 ### The list of what was left out
 
-Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts left in the editor, texts not committed, files committed while the export was made, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
+Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts left in the editor, texts not committed, edits git was told not to look at, files committed while the export was made, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
 A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transfer.go`).
 stderr names the first three of a kind and counts the rest; the list is never cut (`TestExportsListNamesEveryFile`).
 A repository inside a space is named by its folder, not file by file.

@@ -185,7 +185,8 @@ Afterwards:
 > [!WARNING]
 > Of the pages, uploads and tasks, only what is in the history moves.
 > [Commit what isn't committed yet](history.md#uncommitted-changes) before you export; if the export command still names files with such changes, commit them and export again.
-> Pages, other markdown files and uploads that git ignores are not in the export, nor is a git repository inside a space's folder.
+> Changes that git was told not to look at (`git update-index --assume-unchanged` or `--skip-worktree`) are not in the export.
+> Pages, other markdown files and uploads that git ignores are not in it either, nor is a git repository inside a space's folder.
 > Nor is a text someone left in the editor when [changes clashed](writing.md#when-changes-clash): they open the page's editor, choose what becomes of it, and you export again.
 > The export names them: read what it says before you delete the old wiki, and copy them by hand.
 > It also names what somebody changed while it was being made: export again to take that along.

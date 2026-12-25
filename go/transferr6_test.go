@@ -100,7 +100,7 @@ func TestTransferR6ExportEachStoresRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := notInGit(wk); err != nil || !slices.Equal(got.pending, []string{"dev/c.md"}) {
+	if got, err := notInGit(wk, ""); err != nil || !slices.Equal(got.pending, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held, err := notInGit(wk)
+	held, err := notInGit(wk, "")
 	got := held.pending
 	slices.Sort(got)
 	if want := []string{"dev/ lead.md", "dev/Kündigung.md", `dev/a/"q.md`, "dev/trail .md "}; err != nil || !slices.Equal(got, want) {
@@ -135,7 +135,7 @@ func TestTransferR6NotInGitSaysAStatusThatFails(t *testing.T) {
 	if err := os.WriteFile(head, []byte("not a ref\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if held, err := notInGit(wk); err == nil {
+	if held, err := notInGit(wk, ""); err == nil {
 		t.Errorf("notInGit on a repository git can't read: %q, no error", held)
 	}
 }
@@ -152,7 +152,7 @@ func TestTransferR6NotInGitSaysAFolderGitCantOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	modetest.Unreadable(t, filepath.Join(dev, "shut"))
-	held, err := notInGit(wk)
+	held, err := notInGit(wk, "")
 	pending := held.pending
 	if err == nil || !strings.Contains(err.Error(), "shut") || !slices.Equal(pending, []string{"dev/c.md"}) {
 		t.Errorf("notInGit with a folder git can't open: %q, %v", pending, err)
@@ -182,7 +182,7 @@ func TestTransferR6NotInGitTellsARepositoryInside(t *testing.T) {
 	git("-C", "linked", "commit", "-q", "--allow-empty", "-m", "x")
 	git("add", "linked")
 	git("commit", "-q", "-m", "A gitlink")
-	held, err := notInGit(wk)
+	held, err := notInGit(wk, "")
 	slices.Sort(held.repos)
 	if want := []string{"dev/.tool/", "dev/_assets/", "dev/_old/", "dev/_tasks/", "dev/linked/", "dev/new/"}; err != nil || !slices.Equal(held.repos, want) || held.pending != nil || held.ignored != nil {
 		t.Errorf("notInGit: %q, %v, want the repositories %q alone", held, err, want)
@@ -223,7 +223,7 @@ func TestTransferR6NotInGitTellsWhatGitIgnores(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held, err := notInGit(wk)
+	held, err := notInGit(wk, "")
 	pending, ignored := held.pending, held.ignored
 	slices.Sort(pending)
 	slices.Sort(ignored)

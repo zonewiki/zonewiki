@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -736,7 +737,7 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) ([]leftOutKind, error) {
 	// In this order: a draft its user saves meanwhile is a change git is asked
 	// about after it, and that one committed meanwhile committedSince's.
 	kinds := draftKinds(wk)
-	kinds = append(kinds, notInGitKinds(wk)...)
+	kinds = append(kinds, notInGitKinds(wk, r.tmp)...)
 	since, err := r.committedSinceKinds(wk)
 	if err != nil {
 		return nil, err
@@ -794,10 +795,11 @@ func draftKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 }
 
 // notInGitKinds: which files of the wiki the archive is without, as git
-// doesn't hold them (notInGit): those to commit, and those no commit
-// brings along, as git ignores them or they are another repository's.
-func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
-	held, err := notInGit(wk)
+// doesn't hold them (notInGit, which has tmp): those to commit, those whose
+// changes git was told not to look at, and those no commit brings along, as
+// git ignores them or they are another repository's.
+func notInGitKinds(wk *wiki.Wiki, tmp string) (kinds []leftOutKind) {
+	held, err := notInGit(wk, tmp)
 	if err != nil {
 		says := "which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told"
 		kinds = append(kinds, leftOutKind{says + ": " + err.Error(), says + ":", held.untold, true})
@@ -807,6 +809,12 @@ func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 			history.Counted(n, "file holds changes", "files hold changes")+" that aren't committed yet, and those changes aren't in the export",
 			held.pending, "",
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again."))
+	}
+	if n := len(held.marked); n > 0 {
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "file holds changes", "files hold changes")+" that git was told not to look at (assume-unchanged, skip-worktree), and those changes aren't in the export",
+			held.marked, "",
+			"To take them along, take the marks off in the space's folder (git update-index --no-assume-unchanged FILE, then git update-index --no-skip-worktree FILE), commit the file and export again, or copy it by hand."))
 	}
 	if n := len(held.ignored); n > 0 {
 		more := ""
@@ -891,82 +899,143 @@ func (r *exportRun) writeArchiveFile() (int64, error) {
 // auto-save, an edit on disk, a new file); ignored, those git ignores and
 // doesn't track, of what may be content (ignoredTold); repos, the git
 // repositories inside a space's folder, none of whose files a commit takes
-// (at most a gitlink, the name of a commit of theirs); untold, a line for
+// (at most a gitlink, the name of a commit of theirs); marked, with changes
+// git was told not to look at (unmarkedIndex); untold, a line for
 // each reason why these aren't all, without this computer's paths.
-type notHeld struct{ pending, ignored, repos, untold []string }
+type notHeld struct{ pending, ignored, repos, marked, untold []string }
 
 // notInGit: what of the wiki git doesn't hold as it is, in each of its
 // repositories. Read without taking git's locks (no git call does:
-// gitrepo), which a running Zonewiki's commits need. An error where the
+// gitrepo), which a running Zonewiki's commits need; an index of its own,
+// where it needs one (unmarkedIndex), is in the folder tmp ("": the
+// system's for such files) as long as it runs. An error where the
 // repositories can't be told, or git couldn't look everywhere, beside the
 // files it found: never "none".
-func notInGit(wk *wiki.Wiki) (notHeld, error) {
+func notInGit(wk *wiki.Wiki, tmp string) (notHeld, error) {
 	var held notHeld
 	repos, err := exportRepos(wk)
 	if err != nil {
 		held.untold = []string{err.Error()}
 		return held, err
 	}
-	asks := []struct {
-		args []string
-		add  func(h *notHeld, folder string, rules storage.NameRules, entry string)
-	}{
-		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md");
-		// no renames, so each entry is one name; each ignored file, not its folder.
-		{[]string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional"}, (*notHeld).addStatus},
-		// A repository committed as a gitlink is no change to git status.
-		{[]string{"ls-files", "--stage", "-z"}, (*notHeld).addGitlink},
-	}
 	var failed []error
 	for _, repo := range repos {
-		rules := wk.Access.SpaceStoreRules(string(repo.key))
-		folder := ""
-		if repo.folder != "" {
-			folder = repo.folder + "/"
-		}
-		for _, ask := range asks {
-			r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, ask.args...)
+		// said: what git said against its answer r to the command.
+		said := func(command string, r store.GitResult) {
 			why := strings.TrimSpace(r.Stderr)
 			if r.Code != 0 && why == "" {
 				why = fmt.Sprintf("exit code %d", r.Code)
 			}
-			if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
-				failed = append(failed, fmt.Errorf("git %s in %s: %s", ask.args[0], repo.dir, shownNames(strings.Split(why, "\n"))))
-				for _, line := range strings.Split(withoutHostPaths(wk.Store.Cfg.Data, why), "\n") {
-					held.untold = append(held.untold, fmt.Sprintf("git %s in %s: %s", ask.args[0], cmp.Or(repo.folder, "the wiki's folder"), line))
-				}
+			if why == "" { // with exit code 0 too: a folder it couldn't open is only a warning
+				return
 			}
-			for _, entry := range strings.Split(r.Stdout, "\x00") {
-				ask.add(&held, folder, rules, entry)
+			failed = append(failed, fmt.Errorf("git %s in %s: %s", command, repo.dir, shownNames(strings.Split(why, "\n"))))
+			for _, line := range strings.Split(withoutHostPaths(wk.Store.Cfg.Data, why), "\n") {
+				held.untold = append(held.untold, fmt.Sprintf("git %s in %s: %s", command, cmp.Or(repo.folder, "the wiki's folder"), line))
 			}
+		}
+		folder := ""
+		if repo.folder != "" {
+			folder = repo.folder + "/"
+		}
+		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md").
+		listed := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "ls-files", "--stage", "-v", "-z")
+		said("ls-files", listed)
+		marked := held.addListed(folder, repo.dir, listed.Stdout)
+		asked := gitrepo.Repo{Dir: repo.dir}
+		if listed.Code == 0 && slices.Contains(slices.Collect(maps.Values(marked)), true) { // of a list cut short the rest would look deleted
+			index, r := unmarkedIndex(repo.dir, tmp, listed.Stdout)
+			said("update-index", r)
+			if r.Code == 0 {
+				asked.Env = []string{"GIT_INDEX_FILE=" + index}
+				defer os.RemoveAll(filepath.Dir(index))
+			}
+		}
+		// No renames, so each entry is one name; each ignored file, not its folder.
+		status := transferGit(nil, asked, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
+		said("status", status)
+		rules := wk.Access.SpaceStoreRules(string(repo.key))
+		for _, entry := range strings.Split(status.Stdout, "\x00") {
+			held.addStatus(folder, rules, marked, entry)
 		}
 	}
 	return held, errors.Join(failed...)
 }
 
+// addListed adds the repositories that git ls-files --stage -v names in the
+// repository dir at folder ("H 160000 <commit> 0\t<path>": one committed as a
+// gitlink is no change to git status). marked: the files git was told not to
+// look at, by name; false for one marked skip-worktree that isn't in the
+// folder: a sparse checkout's, which the history holds.
+func (h *notHeld) addListed(folder, dir, listed string) (marked map[string]bool) {
+	marked = map[string]bool{}
+	for _, entry := range strings.Split(listed, "\x00") {
+		meta, name, ok := strings.Cut(entry, "\t")
+		tag, meta, _ := strings.Cut(meta, " ")
+		skipped := strings.EqualFold(tag, "S") // skip-worktree; a small letter: assume-unchanged
+		switch {
+		case !ok:
+		case strings.HasPrefix(meta, "160000 "):
+			h.repos = append(h.repos, folder+name+"/")
+		case skipped || tag != strings.ToUpper(tag):
+			_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(name)))
+			gone := errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+			marked[name] = !skipped || !gone
+		}
+	}
+	return marked
+}
+
+// unmarkedIndex: an index of the repository dir, in a folder of its own in
+// tmp, with the files listed (git ls-files --stage -v -z) and no mark on any,
+// so that git status looks at them all; the repository's own keeps the marks.
+// r: git's answer, no index where its Code isn't 0.
+func unmarkedIndex(dir, tmp, listed string) (index string, r store.GitResult) {
+	own, err := os.MkdirTemp(tmp, "zonewiki-index-")
+	if err != nil {
+		return "", store.GitResult{Code: 1, Stderr: err.Error()}
+	}
+	index, err = filepath.Abs(filepath.Join(own, "index")) // git runs in dir
+	if err != nil {
+		os.RemoveAll(own)
+		return "", store.GitResult{Code: 1, Stderr: err.Error()}
+	}
+	var entries strings.Builder
+	for _, entry := range strings.SplitAfter(listed, "\x00") {
+		_, untagged, _ := strings.Cut(entry, " ")
+		entries.WriteString(untagged)
+	}
+	// An entry put in has no mark, unless the user's settings give it one; nor
+	// is a part of the index split off, into the repository.
+	r = gitrepo.Repo{Dir: dir, Env: []string{"GIT_INDEX_FILE=" + index}}.Run(context.Background(),
+		gitrepo.Call{Timeout: transferTimeout, Input: entries.String()},
+		"-c", "core.ignoreStat=false", "-c", "core.splitIndex=false", "update-index", "-z", "--index-info")
+	if r.Code != 0 {
+		os.RemoveAll(own)
+	}
+	return index, r
+}
+
 // addStatus adds what an entry of git status names, in a store held to
-// rules at folder ("" or ending in "/").
-func (h *notHeld) addStatus(folder string, rules storage.NameRules, entry string) {
+// rules at folder ("" or ending in "/"), whose files marked git was told not
+// to look at (addListed).
+func (h *notHeld) addStatus(folder string, rules storage.NameRules, marked map[string]bool, entry string) {
 	if len(entry) <= 3 {
 		return
 	}
 	name, isIgnored := entry[3:], entry[0] == '!'
+	there, isMarked := marked[name]
 	switch {
+	case isMarked && !there && entry[:2] == " D": // a sparse checkout's
 	case isIgnored && !ignoredTold(rules, name):
 	case strings.HasSuffix(name, "/"): // a repository, which git doesn't look into
 		h.repos = append(h.repos, folder+name)
 	case isIgnored:
 		h.ignored = append(h.ignored, folder+name)
+	case isMarked:
+		h.marked = append(h.marked, folder+name)
 	default:
 		h.pending = append(h.pending, folder+name)
-	}
-}
-
-// addGitlink adds the repository an entry of git ls-files --stage names,
-// if it is one ("160000 <commit> 0\t<path>").
-func (h *notHeld) addGitlink(folder string, _ storage.NameRules, entry string) {
-	if meta, name, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(meta, "160000 ") {
-		h.repos = append(h.repos, folder+name+"/")
 	}
 }
 

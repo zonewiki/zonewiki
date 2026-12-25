@@ -290,6 +290,7 @@ var gitArgsToday = map[string]int{
 	"transfercut.go lastCommit":                 1, // export: HEAD of a repository and of its copy, held against each other
 	"transfer.go importRun.fetchHistory":        1,
 	"transfer.go importRun.fetchRepo":           1,
-	"transfer.go notInGit":                      1,
+	"transfer.go notInGit":                      2,
+	"transfer.go unmarkedIndex":                 1, // export: an index of its own, which no repository reads
 	"transfer.go transferGit":                   1,
 }
