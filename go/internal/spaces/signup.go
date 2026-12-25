@@ -325,13 +325,14 @@ func (sps *Spaces) wasRemoved(name string) bool {
 // in the settings file (logged as theirs), and the link gone. It returns
 // the password's hash, for the session, and whether the account waits for
 // an admin. A name that is taken, or isn't one, is refused with a
-// message for the form, and the link stays.
+// message for the form, and the link stays; so is anything else, in words
+// for whoever holds the link (linkRefused).
 func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
 	s := sps.Settings()
 	links, lerr := sps.ReadLinks()
 	switch {
 	case lerr != nil:
-		return "", false, lerr // which names invites hold isn't known
+		return "", false, linkRefused(link.Email, lerr) // which names invites hold isn't known
 	case !place.UserNameRE.MatchString(name):
 		return "", false, refusal.Refuse(msgSignupNameInvalid)
 	case people.NewUserNameRefused(name):
@@ -344,18 +345,11 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 		// As the file is now: sign-up may have gone off since the form
 		// was shown, its role or approval changed.
 		now, err := sps.linkOpens(f, link)
-		switch {
-		case err != nil:
+		if err != nil {
 			return err
-		case !sps.SignupOn(now):
-			return errors.New("this wiki takes no sign-ups any more.")
-		case len(f.Users) == 0:
-			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
-		case f.User(name) != nil:
-			return refusal.Refuse(msgSignupNameTaken, name)
 		}
-		if people.FileEmailOwner(f, link.Email, "") != "" {
-			return refusal.Refuse(msgSignupAddressTaken)
+		if err := sps.signupFits(now, f, link, name); err != nil {
+			return linkSays{err}
 		}
 		f.Set(name, "password", hash)
 		if now.SignupRole != people.RoleEditor {
@@ -369,10 +363,26 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 		return nil
 	})
 	if err != nil {
-		return "", false, err
+		return "", false, linkRefused(link.Email, err)
 	}
 	if err := sps.dropLink(link.Hash); err != nil {
 		oplog.Logf("removing the sign-up link for %s: %v", link.Email, err)
 	}
 	return hash, pending, nil
+}
+
+// signupFits: an error where the settings file f, which makes now, takes no
+// sign-up by link any more, or none as name.
+func (sps *Spaces) signupFits(now *people.Settings, f *settingsfile.File, link *WelcomeLink, name string) error {
+	switch {
+	case !sps.SignupOn(now):
+		return errors.New("this wiki takes no sign-ups any more.")
+	case len(f.Users) == 0:
+		return errors.New("this wiki has no users any more, so it takes no sign-ups.")
+	case f.User(name) != nil:
+		return refusal.Refuse(msgSignupNameTaken, name)
+	case people.FileEmailOwner(f, link.Email, "") != "":
+		return refusal.Refuse(msgSignupAddressTaken)
+	}
+	return nil
 }

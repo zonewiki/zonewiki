@@ -336,13 +336,14 @@ class TestRefused:
 
     def test_a_link_used_while_the_settings_file_cant_be_read_is_said_without_the_path(self, admin, client, git_wiki_dir):
         # The holder of an invite link isn't signed in: the welcome page
-        # names the file by its name in the wiki's folder, never the
+        # says where the reason is, and names neither the file nor the
         # server's path to it.
         link = make_link(admin, "/admin/users/invite", name="dave", role="editor")
         client.post("/logout", headers=HOST)
         with settings_file_unreadable(git_wiki_dir):
             body = post(client, link, password="dave-password", again="dave-password").data.decode()
-        assert ".zone/config" in body and str(git_wiki_dir) not in body, body
+        assert "couldn&#39;t be saved just now" in body, body
+        assert ".zone" not in body and str(git_wiki_dir) not in body, body
 
     @pytest.mark.parametrize("path,data", [("/admin/wiki/timezone", {"timezone": "Europe/Vienna"}),
                                            ("/admin/wiki/listed-spaces", {"listed": "no"}),

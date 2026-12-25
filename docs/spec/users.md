@@ -1084,6 +1084,7 @@ a reset ends those connections before it writes the password, so one that can't 
 a connection allowed with the old password while the new one is written is ended once the new one is in effect (A reset cut short, below), and a login code allowed under the old password makes no connection after that (the code carries the password's stamp);
 a refused reset (the settings file changed meanwhile, or was saved over by the host) says that the password wasn't set, or that it may have been where Zonewiki can't tell, and its link still opens while the old password is in effect, to be tried again;
 an invite the host's save undid says so too, and still opens;
+where the settings file has an error, or a file can't be read or written, the page (a sign-up's too) says only that the password couldn't be saved just now, that whoever runs the wiki finds the reason in its log, and that the link still works, since the error may name users and their addresses and whoever holds a link may be anyone (`linkRefused`);
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the hash this link set, `setSessionHash`, so a password changed again since ends it).
 A user who was removed (reset), or a name someone took meanwhile (invite), is refused.
 

@@ -351,14 +351,15 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 		return nil, err
 	}
 	if !slices.ContainsFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }) || !LinkHolds(s, *link) {
-		return nil, errors.New("this link doesn't work any more. Ask whoever sent it for a new one.")
+		return nil, linkSays{errors.New("this link doesn't work any more. Ask whoever sent it for a new one.")}
 	}
 	return s, nil
 }
 
 // UseLink: the link's change (the user added, or their new password) in
 // the settings file (logged as the user's: they chose it), and
-// the link gone; the password's hash, for the session.
+// the link gone; the password's hash, for the session. An error is for
+// whoever holds the link (linkRefused).
 //
 // A reset ends the user's connections before the password is written, and
 // a failure of that refuses it with nothing changed: whoever needed a reset
@@ -373,19 +374,18 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // puts the old password back within its 24 hours.)
 func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
-	reset, ended := link.Kind == "reset", false
+	reset := link.Kind == "reset"
 	err := sps.ChangeSettings(link.User, func(f *settingsfile.File) error {
 		if _, err := sps.linkOpens(f, link); err != nil {
 			return err
 		}
 		if err := linkFits(f, link); err != nil {
-			return err
+			return linkSays{err}
 		}
 		if reset {
 			if _, err := sps.RevokeGrantsOf(link.User); err != nil {
-				return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w). Try again.", err)
+				return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w)", err)
 			}
-			ended = true
 		}
 		f.Set(link.User, "password", hash)
 		if link.Kind == "invite" && link.Role != "" && link.Role != people.RoleEditor {
@@ -393,11 +393,8 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		}
 		return nil
 	})
-	if err != nil && ended {
-		return "", resetRefused(link.User, err)
-	}
 	if err != nil {
-		return "", err
+		return "", linkRefused(link.User, err)
 	}
 	if reset {
 		// Whatever the links say: this one may have been revoked meanwhile.
@@ -440,15 +437,29 @@ func linkFits(f *settingsfile.File, link *WelcomeLink) error {
 	return nil
 }
 
-// resetRefused: what user's reset says when its change was refused (err)
-// after their connections were ended; why is for the log, as whoever has
-// the link needn't be an admin. Where the reload refused it and taking it
-// back failed too (takeBackFailed), the new password may be in the file, so
-// it doesn't say it wasn't set.
-func resetRefused(user string, err error) error {
-	oplog.Logf("%s's reset, refused: %v", user, err)
-	if errors.As(err, new(takeBackFailed)) {
-		return errors.New("the password may have been set: sign in with it, or try again in a moment. If this link doesn't work any more, ask for a new one.")
+// linkSays: a refusal whose words are for whoever holds a link, or signs
+// up: they may be anyone, so it names no other user, file or address.
+type linkSays struct{ error }
+
+// Unwrap: the refusal, for its kind (refusal.RefusalOf).
+func (e linkSays) Unwrap() error { return e.error }
+
+// linkRefused: what the use of who's link says when it was refused (err): a
+// refusal meant for its holder (linkSays) as it is; of any other only that
+// it was, and why in the log, as an error of the settings names users and
+// their addresses, and a disk's the server's files. Where the reload
+// refused the change and taking it back failed too (takeBackFailed), it may
+// be in the file, so it doesn't say it wasn't saved.
+func linkRefused(who string, err error) error {
+	if errors.As(err, new(linkSays)) {
+		return err
 	}
-	return errors.New("the password wasn't set. Try again.")
+	oplog.Logf("%s's link, its change refused: %v", who, err)
+	switch {
+	case errors.As(err, new(takeBackFailed)):
+		return errors.New("the password may have been set: sign in with it, or try again in a moment. If this link doesn't work any more, ask for a new one.")
+	case errors.Is(err, errSettingsMoved):
+		return errors.New("the password wasn't set: the settings were changed at the same time. Try again.")
+	}
+	return errors.New("the password couldn't be saved just now. Whoever runs this wiki finds the reason in its log; this link still works, so try again later.")
 }

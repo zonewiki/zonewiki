@@ -173,7 +173,7 @@ func entriesStuck(before *people.Settings, by string, come []string, file string
 		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
 	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
-	return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
+	return linkSays{refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)}
 }
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a

@@ -474,22 +474,21 @@ func TestAResetRefusedByAMovedFileSaysToTryAgain(t *testing.T) {
 	}
 }
 
-// A reset refused after its connections were ended says the password
-// wasn't set only where the change was taken back: where the reload
+// A link's use refused by the settings says the password wasn't saved only where the change was taken back: where the reload
 // refused it and the take-back failed too, it may be in the file. Why is
 // for the log: whoever has the link needn't be an admin.
-func TestAResetRefusedSaysWhetherThePasswordMayBeSet(t *testing.T) {
+func TestALinkRefusedSaysWhetherThePasswordMayBeSet(t *testing.T) {
 	for name, c := range map[string]struct {
 		err  error
 		says string
 	}{
-		"taken back":       {&SettingsRefused{errors.New("naming")}, "wasn't set"},
+		"taken back":       {&SettingsRefused{errors.New("naming")}, "couldn't be saved"},
 		"take-back failed": {fmt.Errorf("refused (naming), %w", takeBackFailed{errors.New("changed since")}), "may have been set"},
 		"settings moved":   {fmt.Errorf("not changed: %w. Try again.", errSettingsMoved), "wasn't set"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var err error
-			got := spacesStderrOf(t, func() { err = resetRefused("bob", c.err) })
+			got := spacesStderrOf(t, func() { err = linkRefused("bob", c.err) })
 			if !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "naming") || !strings.Contains(got, c.err.Error()) {
 				t.Errorf("says %q, log %q", err, got)
 			}
