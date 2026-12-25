@@ -264,8 +264,8 @@ func (sps *Spaces) spacesLogEnd() int64 {
 // (spacesLogEnd): by Zonewiki for a name made, ended or renamed, or by who
 // manages the space; an edit of the list by hand writes no line. Under the
 // settings lock, so no change of a list is under way. An error, and nothing,
-// where the log can't be read to its end, or was cut or begun anew since; a
-// line that can't be read is passed over.
+// where the log can't be read to its end, or was cut or begun anew since, or
+// has a line since that can't be read, which may be of any list.
 func (sps *Spaces) listsSince(logged int64) (out, in map[string][]string, err error) {
 	if logged < 0 {
 		return nil, nil, errors.New("not when the change was made")
@@ -287,7 +287,7 @@ func (sps *Spaces) listsSince(logged int64) (out, in map[string][]string, err er
 		return nil, nil, err
 	}
 	out, in = map[string][]string{}, map[string][]string{}
-	_, err = eachSpacesLogLine(f, func(text []byte) bool {
+	skipped, err := eachSpacesLogLine(f, func(text []byte) bool {
 		var line people.SpaceLogLine
 		if json.Unmarshal(text, &line) != nil {
 			return false
@@ -296,6 +296,9 @@ func (sps *Spaces) listsSince(logged int64) (out, in map[string][]string, err er
 		in[line.Space] = append(in[line.Space], looseWhos(line.Added)...)
 		return true
 	})
+	if err == nil && skipped > 0 {
+		err = errors.New("a line since the change is garbled")
+	}
 	if err != nil {
 		return nil, nil, err
 	}

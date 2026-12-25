@@ -417,7 +417,7 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string
 // has it (listsSince), was not there before it: nobody came into the space
 // by way of it, which its own line says, nor left it, whose members needn't
 // learn who was in that group. Where that log can't say it nobody is said to
-// have left by way of a group, and the server's log says so.
+// have left by way of a group or of admins, and the server's log says so.
 // The lists are read as they are after the change (listBefore). A closed
 // space gets its line too, read once it is reopened (SpaceChanges); one
 // closed for good, never reopened, and a file that can't be read get none.
@@ -436,7 +436,7 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
 	}
 	_, since, unread := sps.listsSince(st.logged)
 	if unread != nil {
-		oplog.Logf("the spaces log can't be read (%v): who left a space by way of a group, by a change of %s, isn't logged, as the group may have been put on its list since", unread, people.ConfigName())
+		oplog.Logf("the spaces log can't be read (%v): who left a space by way of a group or of admins, by a change of %s, isn't logged, as the entry may have been put on its list since", unread, people.ConfigName())
 	}
 	names, _, err := sps.SpaceFileNames()
 	if err != nil {
@@ -452,7 +452,7 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
 		was := st.listBefore(had)
 		wasSure := was
 		if unread != nil {
-			wasSure = without(was, func(who string) bool { return strings.HasPrefix(who, "@") })
+			wasSure = without(was, func(who string) bool { return strings.HasPrefix(who, "@") || who == place.AdminsEntry })
 		}
 		cameIn, _ := people.PeopleMoved(change, was, had)
 		_, left := people.PeopleMoved(change, wasSure, sp)

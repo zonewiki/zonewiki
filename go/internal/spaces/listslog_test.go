@@ -409,12 +409,22 @@ func TestAnEndedGroupsPeopleLeaveThoughItsNameIsGivenByHand(t *testing.T) {
 // came in is logged all the same. A log that wasn't there yet says that
 // nothing was.
 func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not beside others: it reads what goes to stderr
+	const garbled = "{\"space\":\"attic\",\"add\n"
+	logEdited := func(log string, edit func(text string) string) error {
+		text, err := os.ReadFile(log)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(log, []byte(edit(string(text))), 0o600)
+	}
 	for name, c := range map[string]struct {
 		spoil func(log string) error
 		want  string
 	}{
-		"cut":           {func(log string) error { return os.Truncate(log, 0) }, "root: barn +rob; root: shed +rob"},
-		"gone":          {os.Remove, "root: barn +rob; root: shed +rob"},
+		"cut":  {func(log string) error { return os.Truncate(log, 0) }, "root: barn +rob; root: shed +rob"},
+		"gone": {os.Remove, "root: barn +rob; root: shed +rob"},
+		"a line garbled": {func(log string) error { return logEdited(log, func(text string) string { return text + garbled }) },
+			"root: barn +rob; root: shed +rob"},
 		"not there yet": {nil, "root: barn +rob -ben; root: shed +rob -ben"},
 	} {
 		wk := movedWiki(t)
@@ -431,11 +441,35 @@ func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not besid
 			mustDo(t, c.spoil(path))
 		}
 		log := spacesStderrOf(t, func() { wk.followLists(st) })
+		mustDo(t, logEdited(path, func(text string) string { return strings.Replace(text, garbled, "", 1) })) // movedLines reads every line
 		if got := movedLines(t, wk); got != c.want {
 			t.Errorf("%s: logged %q, want %q", name, got, c.want)
 		}
-		if strings.Contains(log, "who left a space by way of a group") != (c.spoil != nil) {
+		if strings.Contains(log, "who left a space by way of a group or of admins") != (c.spoil != nil) {
 			t.Errorf("%s: the server's log says %q", name, log)
+		}
+	}
+}
+
+// Nor by way of admins, which may have been put on the list since as a
+// group may: its members would read who was an admin.
+func TestNoOneIsSaidToHaveLeftAsAnAdminWhereTheLogCantBeRead(t *testing.T) { // not beside others: what it logs goes to stderr
+	for _, cut := range []bool{false, true} {
+		wk := movedWiki(t)
+		followHand(t, wk, func(f *settingsfile.File) { SetUserRole(f, "rob", people.RoleAdmin) })
+		followLook(wk)
+		mustDo(t, wk.SetSpaceMembers("root", "attic", entries(t, wk, "root:owns, ann:reads")))
+		st := followStep(t, wk, nil, func(f *settingsfile.File) { SetUserRole(f, "rob", people.RoleEditor) })
+		followLook(wk)
+		mustDo(t, wk.SetSpaceMembers("root", "attic", entries(t, wk, "root:owns, admins:reads")))
+		want := "root: board -rob"
+		if cut {
+			mustDo(t, os.Truncate(wk.StatePath(people.SpacesLogName), 0))
+			want = ""
+		}
+		spacesStderrOf(t, func() { wk.followLists(st) })
+		if got := movedLines(t, wk); got != want {
+			t.Errorf("cut %v: logged %q, want %q", cut, got, want)
 		}
 	}
 }

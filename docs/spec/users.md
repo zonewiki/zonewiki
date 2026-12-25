@@ -891,7 +891,7 @@ Who came into a space and who left it by the change is logged at the end of this
 - where the file can't be read, or the lock not be had, the lines are written as if the change were made: a line too many is better than someone let in unseen;
 
 What was put on a list since is what `.zone/spaces.log` has as added after the length it had right before the settings file was written (`listsSince`, kept in memory with the change; the same lines `twinsJudged` asks).
-Where that log can't be read, was cut since, or the settings' lock not be had, nobody is said to have left by way of a group, and the server's own log says so; who came in is logged all the same.
+Where that log can't be read (a line since that is garbled too), was cut since, or the settings' lock not be had, nobody is said to have left by way of a group or of `admins`, and the server's own log says so; who came in is logged all the same.
 A list edited by hand in that moment writes no line, and its entries count as there before.
 
 Then the settings and lists are taken up once more, so they count as the answer goes out.
