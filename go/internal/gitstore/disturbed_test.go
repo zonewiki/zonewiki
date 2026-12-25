@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -165,5 +166,56 @@ func TestGitstoreAnEditWithinADeleteIsSyncedBeforeAWriteOverIt(t *testing.T) {
 	}
 	if !slices.Equal(held, []string{"# Hand!\n"}) || due {
 		t.Errorf("the page at each sync of the branch: %q, due %v", held, due)
+	}
+}
+
+// Files put back between the last look and git commit leave it nothing to
+// commit: the failure says that they didn't stay (storage.ErrPutBack), never
+// that they are written, or a move would take its old copies away.
+func TestGitstoreFilesPutBackAsGitCommitsArentWritten(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+	git := st.opts.Git
+	st.opts.Git = disturbedAtCommit{git, func() {
+		if err := os.WriteFile(filepath.Join(st.root, "main", "a.md"), []byte("# A\n"), 0o644); err != nil {
+			t.Error(err)
+		}
+	}}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}}})
+	if !errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrNotCommitted) || len(d.Written) > 0 {
+		t.Errorf("%+v, %v; want ErrPutBack, nothing written", d, err)
+	}
+}
+
+// A chmod or a backup's hard link before the commit changes a file's stamp,
+// not its text: the save is committed. One whose text changed, its times and
+// size kept, isn't.
+func TestGitstoreAStampAloneChangedIsASave(t *testing.T) {
+	for name, c := range map[string]struct {
+		hand  func(path string) error
+		saved bool
+	}{
+		"a chmod":     {func(path string) error { return os.Chmod(path, 0o600) }, true},
+		"a hard link": {func(path string) error { return os.Link(path, filepath.Join(t.TempDir(), "backup")) }, true},
+		"another text": {func(path string) error {
+			info, err := os.Lstat(path)
+			if err != nil {
+				return err
+			}
+			return errors.Join(os.WriteFile(path, []byte("# Hand!\n"), 0o644), os.Chtimes(path, info.ModTime(), info.ModTime()))
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var st *Store
+			st, _ = gitLandStore(t, storagetest.Rules(), storage.Hooks{Step: func(step storage.Step, _ storage.Landing) error {
+				if step == storage.StepCommit {
+					return c.hand(filepath.Join(st.root, "main", "a.md"))
+				}
+				return nil
+			}}, map[string]string{"main/a.md": "# A\n"})
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}}})
+			if (err == nil && d.Version != "") != c.saved || !c.saved && !errors.Is(err, storage.ErrPutBack) {
+				t.Errorf("%+v, %v; want saved %v", d, err, c.saved)
+			}
+		})
 	}
 }

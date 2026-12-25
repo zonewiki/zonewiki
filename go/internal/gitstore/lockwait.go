@@ -5,6 +5,7 @@
 package gitstore
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,10 +41,19 @@ func metLock(r gitrepo.Result) bool {
 // commits only what still lies as l left it (still: stillLies). A lock
 // gone when looked at gets one more try at once; one of lockBound's age, one
 // from the future (a wrong clock), one that can't be looked at and any
-// other error fail at once. One given up on is still's error too where the
-// files no longer lie as l left them (storage.ErrPutBack).
-func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
-	d, err := commitRels(o, rules, root, l, rels, still)
+// other error fail at once. A commit that failed is still's error too where
+// the files no longer lie as l left them (storage.ErrPutBack): what was put
+// back between the look and git commit leaves it nothing to commit, and a
+// git that holds the lock may have put files back already.
+func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (d storage.Landed, err error) {
+	defer func() {
+		if err != nil && !errors.Is(err, storage.ErrPutBack) {
+			if back := still(); back != nil {
+				err = fmt.Errorf("%w; %w", back, err)
+			}
+		}
+	}()
+	d, err = commitRels(o, rules, root, l, rels, still)
 	if _, met := err.(lockMetError); !met {
 		return d, err
 	}
@@ -70,11 +80,6 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 		}
 		d, err = commitRels(o, rules, root, l, rels, still)
 	}
-	if _, met := err.(lockMetError); met { // the git that holds it may have put files back already
-		if back := still(); back != nil {
-			err = fmt.Errorf("%w; %w", back, err)
-		}
-	}
 	if waited {
 		end := "then committed"
 		if err != nil {
@@ -90,16 +95,21 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 // and what lay there already (l.Also, looked at now). Another git may
 // have put old files back (reset --hard, stash), or a hand have edited one:
 // neither is l's change. A storage.ErrPutBack where one differs or can't be told, as a
-// folder can't; a file made anew with the same text differs too.
+// folder can't, but for one that is a repository of its own (.git), of which
+// git commits the name of its commit alone; a file made anew with the same text differs too.
 // It looks once git add has read the files, so a change between the two, or
 // after the look, isn't seen. A stat a file each time, none read.
 func stillLies(root string, l storage.Landing, disturbed func() bool) func() error {
 	look := func(rel string) (at storage.Stamp, told bool) {
-		st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		st, err := os.Lstat(path)
 		if err != nil {
 			return at, notThere(err)
 		}
-		return storage.FileStamp(st), !st.IsDir()
+		if st.IsDir() {
+			_, err = os.Lstat(filepath.Join(path, ".git"))
+		}
+		return storage.FileStamp(st), err == nil
 	}
 	lay := make(map[string]storage.Stamp, len(l.Also))
 	untold := false

@@ -492,8 +492,12 @@ func TestLinksDoorsPointedLinkPutBackIsntSaidPointed(t *testing.T) {
 		storetest.GitOn(t, d.wk.Store)
 		on := d.rel("dev", "b")
 		file := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(on)+".md")
-		wikitest.AtNextCommit(d.wk, func() { // its stamp another, whether its text is can't be told by it
-			if err := os.Chmod(file, 0o600); err != nil {
+		wikitest.AtNextCommit(d.wk, func() { // another text of its size, its times kept
+			info, err := os.Lstat(file)
+			if err == nil {
+				err = errors.Join(os.WriteFile(file, []byte(strings.Repeat("x", int(info.Size()))), 0o644), os.Chtimes(file, info.ModTime(), info.ModTime()))
+			}
+			if err != nil {
 				t.Error(err)
 			}
 		})

@@ -904,12 +904,26 @@ func (p *landPlan) asPut(path string) (now fs.FileInfo, same bool, err error) {
 // disturbed: a path the writes placed or took away isn't as they left it
 // (asPut, and its stamp at, taken once all were placed), or can't be looked
 // at: someone else's hand was there since. asPut tells an edit made before
-// the stamp was taken, the stamp one that kept the file's times.
+// the stamp was taken, the stamp one that kept the file's times; a text
+// whose stamp alone differs (a chmod, a backup's hard link) is read, and is
+// undisturbed where it is the one put there.
 func (p *landPlan) disturbed(at map[string]storage.Stamp) bool {
 	for path := range p.put {
 		now, same, err := p.asPut(path)
-		if err != nil || !same || now != nil && storage.FileStamp(now) != at[p.rel(path)] {
+		if err != nil || !same || now != nil && storage.FileStamp(now) != at[p.rel(path)] && !p.holdsText(path) {
 			return true
+		}
+	}
+	return false
+}
+
+// holdsText: the file at path reads as the text the last write there puts;
+// false where that puts none (a move, a Body) or it can't be read.
+func (p *landPlan) holdsText(path string) bool {
+	for i, w := range slices.Backward(p.l.Writes) {
+		if p.to[i] == path {
+			b, err := os.ReadFile(path)
+			return err == nil && w.Text != nil && string(b) == *w.Text
 		}
 	}
 	return false
