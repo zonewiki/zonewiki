@@ -52,6 +52,7 @@ _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not 
 _WHOLE = re.compile(r"the commit ([0-9a-f]{40,64}) is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be")
 _BESIDE = re.compile(r"someone else's commit ([0-9a-f]{40,64}) (stands on the last save's or beside it|is newer than the last save"
                      r"|is newer than what is lost, and isn't on the way back|stood on the branch, or beside it, and isn't on the way back)")
+_ENDS = re.compile(r"the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
 _STOOD = "stood on the branch, or beside it, and isn't on the way back"
 _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
 _NOT_BY_HAND = (b"pull", b"merge", b"reset:")       # the log's words for what a repair doesn't go back past
@@ -173,7 +174,7 @@ def persons_on_lost(reason: str, standing: set[str], o1_holds: bool) -> bool:
     commit; standing: a person's whole commits that stand on one the cut lost,
     and the lost ones, as the image's objects say (oracles.on_lost). A reason
     in other words, or that names any other, is something else's."""
-    named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason)
+    named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason) or _ENDS.fullmatch(reason)
     return o1_holds and named is not None and named[1] in standing
 
 

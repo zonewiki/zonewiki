@@ -230,7 +230,7 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
     the commit and the pages it committed (of a deletion: that it has them no
     more); another file's text may have gone with the save that brought it. Lost
     is a save too that is there without all its trees and texts: no history
-    through it is whole. Never one under a whole one."""
+    through it is whole. A whole save between is passed over, and is none of them."""
     out: set[str] = set()
     may_lose = limits._unsynced(ledger, k, space)
     persons = {m["sha"]: i for i, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
@@ -247,7 +247,7 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
 
     for sha, i in persons.items():
         parents, pages = _parents(repo, sha), [name for name in ledger.committed(i) if space_of(name) == space]
-        if parents is None or not pages or not all(holds(sha, i, name) for name in pages):
+        if parents is None or not pages or not all(holds(sha, i, name) for name in pages) or not reachable(repo, sha)[1]:
             continue
         under, lost = [], False
         while parents:
@@ -258,7 +258,9 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
                 break
             if (parents := _parents(repo, at)) is not None and not reachable(repo, "--no-walk", at)[1]:
                 under.pop()
-                break
+                if lost:
+                    break
+                continue
             lost = True
         if lost:
             out |= {sha, *under}

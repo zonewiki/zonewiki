@@ -1166,7 +1166,8 @@ def test_a_commit_given_up_before_is_counted_where_the_history_is_left(judged, m
 def test_only_a_reason_in_known_words_is_met_on_a_lost_commit():
     commit = f"someone else's commit {SHA}"
     known = (LOST, f"the commit {SHA} is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be", ON_SAVED, BESIDE,
-             f"{commit} is newer than the last save", f"{commit} stood on the branch, or beside it, and isn't on the way back")
+             f"{commit} is newer than the last save", f"{commit} stood on the branch, or beside it, and isn't on the way back",
+             f"the branch's log ends at {SHA}, which isn't Zonewiki's")
     for reason in known:
         assert limits.persons_on_lost(reason, {SHA}, True) and not limits.persons_on_lost(reason, {SHA}, False) and not limits.persons_on_lost(reason, {OTHER}, True)
         assert not limits.persons_on_lost(f"{reason}, and more", {SHA}, True)
@@ -1179,7 +1180,7 @@ def test_the_limits_words_are_the_repairs():
     go = "".join(path.read_text() for path in (oracles.REPO / "go/internal/gitrepo").glob("mend*.go"))
     for words in ("the lost commit %s isn't Zonewiki's, or not known to be", "the commit %s is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be",
                   "someone else's commit %s %s", "stands on the last save's or beside it", "is newer than the last save", "is newer than what is lost, and isn't on the way back",
-                  "stood on the branch, or beside it, and isn't on the way back", TORN):
+                  "stood on the branch, or beside it, and isn't on the way back", "the branch's log ends at %s, which isn't Zonewiki's", TORN):
         assert f'"{words}"' in go, words
 
 
@@ -1228,12 +1229,20 @@ def test_what_stands_on_a_lost_commit_is_read_from_the_objects(repo):
     assert asked() == set()                             # or may not
 
 
-def test_a_commit_stands_on_a_lost_one_over_saves_without_their_texts_only(repo):
+def test_a_commit_on_a_whole_history_stands_on_no_lost_one(repo):
+    repo.save("one"), repo.save("two", "a.md")
+    aside, sha = repo.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "aside"), repo.save("hand", "h.md")
+    repo.torn(aside)
+    marks = (SAFE, 1, 2, [], {"open": ["main/h.md"]}), (PERSONS, 3, 4, [], {"sha": sha})
+    assert oracles.on_lost(repo.repo, judged_ledger(*marks), 9, "main") == set()
+
+
+def test_a_commit_stands_on_a_lost_one_also_over_whole_saves(repo):
     lost, between, sha = repo.save("one"), repo.save("two", "a.md"), repo.save("hand", "h.md")
     marks = (SAFE, 1, 2, [], {"open": ["main/h.md"]}), (PERSONS, 3, 4, [], {"sha": sha})
     asked = lambda *marks: oracles.on_lost(repo.repo, judged_ledger(*marks), 9, "main")
     repo.torn(lost)
-    assert asked(*marks) == set()                       # the save between is whole
+    assert asked(*marks) == {lost, sha}                 # the save between is whole itself, and no reason
     repo.torn(f"{between}:a.md")
     assert asked(*marks) == {lost, between, sha}        # a text of its own commit's tree, and not its own
     assert asked(marks[1]) == set()                     # which page it committed isn't known
@@ -1251,7 +1260,7 @@ def test_a_commit_stands_on_a_save_that_is_there_and_not_whole(repo, what):
     commit = (PERSONS, 3, 4, [], {"sha": sha})
     asked = lambda *more: oracles.on_lost(repo.repo, judged_ledger((SAFE, 1, 2, [], {"open": ["main/h.md"]}), commit, *more), 9, "main")
     repo.torn(lose)
-    assert asked() == set()                                             # the save right under it is whole
+    assert asked() == {sha, save}                                       # the save right under it is whole itself, and passed over
     repo.torn(f"{under}^{{tree}}")
     assert asked() == {sha, under, save}                                # not the whole one the way ends at
     assert asked((PERSONS, 5, 6, [], {"sha": under, "synced": True})) == set()      # a person's own that the cut can't take
