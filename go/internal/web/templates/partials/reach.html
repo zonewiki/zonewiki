@@ -4,7 +4,9 @@
     from a reach (oauth.go chooseReach). A viewer isn't asked what it may
     do: theirs only reads. On Change… data-had marks a choice the connection
     has now, so the page knows which choice gives it more and asks for the
-    password only then (js/assistant.js); the server decides all the same. */ -}}
+    password only then (js/assistant.js); the server decides all the same.
+    offered says which spaces the form asks about: all ticked is every space
+    only when nothing it offered was left out (oauth.go allTicked). */ -}}
 {{define "reach"}}
 {{- if not .Viewer}}
 <fieldset class="oauth-may">
@@ -16,6 +18,9 @@
 <fieldset class="oauth-may oauth-sees">
   <legend>What may it see?</legend>
   <input type="hidden" name="choose" value="1">
+  {{- range .Offered}}
+  <input type="hidden" name="offered" value="{{.}}">
+  {{- end}}
   {{- range .Spaces}}
   <label><input type="checkbox" name="see" value="space:{{.Name}}"{{if .Given}} checked{{end}}{{if and $.Change .Had}} data-had{{end}}> <span>The space <strong>{{.Title}}</strong>{{if .Main}}, the main space{{end}}: its pages and its lists.</span></label>
   {{- end}}

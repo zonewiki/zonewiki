@@ -518,6 +518,7 @@ def test_the_question_offers_the_places_and_the_page_says_what_was_given(client,
     body = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
     assert 'name="see" value="private" checked' in body and 'name="see" value="space:dev" checked' in body
     assert 'name="choose" value="1"' in body and 'name="see" value="space:main" checked' in body
+    assert re.findall(r'type="hidden" name="offered" value="([^"]*)"', body) == ["space:main", "space:dev"]
     assert body.index('name="see" value="space:main"') < body.index('name="see" value="space:dev"') < body.index('name="see" value="private"')
     # A wrong password keeps what was chosen.
     resp, code = allow(client, {**asking(client_id), "choose": "1", "see": ["space:main", "space:dev"]}, "wrong")

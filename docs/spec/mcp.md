@@ -219,6 +219,8 @@ The question asks **What may it see?**, a box each, all ticked: **each space the
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
 All spaces ticked means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
+The form says which spaces it offered (`offered=space:<name>`, a hidden field each), and all are ticked only when each of those is, and each space the user is in now was among them (`allTicked` in `go/internal/web/oauth.go`): a space unticked and closed, or left, before Allow stays left out when it is back, also when the form is asked again after a wrong password, and one that came up meanwhile isn't given unseen.
+A form that doesn't say what it offered (one open since before the field was there) gives the ticked ones by name, never every space; a name in `offered` that isn't a space of theirs gives nothing and is answered no differently for a space that exists.
 No space ticked is no space, also for a user who is in none and so was offered none: one they join later isn't given.
 A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
 

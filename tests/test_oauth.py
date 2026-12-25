@@ -65,13 +65,19 @@ def answer_of(resp):
 
 
 # The question's choices as the browser sends them, all ticked, where the user is in the main space alone.
-ALL_TICKED = {"may": "write", "choose": "1", "see": ["space:main", "private"]}
+ALL_TICKED = {"may": "write", "choose": "1", "see": ["space:main", "private"], "offered": ["space:main"]}
+
+
+def offered(see):
+    """The spaces a form offered whose ticked choices are see: those alone."""
+    return [choice for choice in see if choice.startswith("space:")]
 
 
 def allow(client, params, password):
     """The user's Allow, with everything ticked unless params say else: the
     response, and the code the client gets (None: none)."""
-    resp = client.post("/oauth/authorize", headers=HOST, data={**ALL_TICKED, **params, "answer": "allow", "password": password})
+    data = {**ALL_TICKED, **params, "answer": "allow", "password": password}
+    resp = client.post("/oauth/authorize", headers=HOST, data={**data, "offered": offered(data["see"])})
     if "Refresh" not in resp.headers:
         return resp, None
     return resp, answer_of(resp)[1].get("code")
@@ -743,7 +749,7 @@ def change(client, gid, may="write", see=None, password=None):
     password when given."""
     form = {"may": may}
     if see is not None:
-        form.update(choose="1", see=see)
+        form.update(choose="1", see=see, offered=offered([see] if isinstance(see, str) else see))
     if password is not None:
         form["password"] = password
     return client.post(f"/assistant/connections/{gid}/change", headers=HOST, data=form)

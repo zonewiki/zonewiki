@@ -79,6 +79,7 @@ func oauthFlowAnswer(clientID, answer, password string) url.Values {
 	q.Set("may", "write")
 	q.Set("choose", "1")
 	q["see"] = []string{"space:main", "private"}
+	q.Set("offered", "space:main")
 	q.Set("answer", answer)
 	q.Set("password", password)
 	return q
@@ -192,6 +193,11 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 	if w := ask(func(q url.Values) { q.Set("password", "wrong") }); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "Incorrect password") || w.Header().Get("Refresh") != "" {
 		t.Errorf("wrong password: %d %v", w.Code, w.Header())
+	}
+	// Asked again, the form still says that a space gone since was left out.
+	if w := ask(func(q url.Values) { q.Set("password", "wrong"); q.Add("offered", "space:qa") }); !strings.Contains(w.Body.String(), `name="offered" value="space:main"`) ||
+		!strings.Contains(w.Body.String(), `name="offered" value="space:qa"`) {
+		t.Errorf("asked again, what was offered: %s", w.Body)
 	}
 	// Without choose it isn't the page's form: what it sees isn't said.
 	if w := ask(func(q url.Values) { q.Del("choose"); q.Del("see") }); w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" ||
