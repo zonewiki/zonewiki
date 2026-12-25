@@ -31,6 +31,7 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -300,8 +301,9 @@ def _note_lines(repo: Path) -> list[dict]:
 
 # The oracles.
 
-def o1(ledger: Ledger, k: int, there: dict, killed: bool = False) -> list[Finding]:
-    """The spaces' files are O3's."""
+def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path | None = None, met: Counter | None = None) -> list[Finding]:
+    """The spaces' files are O3's. folder: the wiki, whose histories
+    limits.refused_under_edit asks, counted in met; without it none is."""
     out = []
     allowed = ledger.allowed(k, killed)
     for thing in sorted(allowed.keys() | there.keys()):
@@ -320,9 +322,18 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False) -> list[Findin
         if how == "other" and thing[0] == "page":
             earlier = {v for m in ledger.marks for kind, name, v in m["did"] if (kind, name) == thing} | set(ledger.base.get(thing, []))
             how = "old" if got[0] in earlier else "cut"
+            if folder and not killed and len(got) == 1 and limits.refused_under_edit(thing[1], got[0], ledger, k, partial(_kept_whole, folder / space_of(thing[1]))):
+                met[limits.REFUSED_TEXT] += 1
+                continue
         out.append(Finding("O1", op, f"{thing[0]} {how}", f"{thing[1]} must hold {' or '.join(short(v) for v in a.values)}\n"
                                                          f"  and holds {short(got)}"))
     return out
+
+
+def _kept_whole(repo: Path, data: bytes) -> bool:
+    """Whether a history that is whole has the text."""
+    its = history(repo)
+    return not its.broken and blob(data) in its.objects
 
 
 def o2(ledger: Ledger, k: int, there: dict, objects: set[str], space: str = "main", unasked: Counter | None = None) -> tuple[list[Finding], Counter]:
@@ -672,8 +683,8 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             v.met[limits.LAST_HALF_MINUTE] += 1
         elif not v.findings:        # else it lies beside a finding
             v.findings.append(Finding("O5", "none", "old commits gone", f"commits are gone that were {max(v.gone):.0f} s old at the cut"))
-    # A page left without its commit by limits.EDIT_IN_SAVE would be a finding to the next epoch, whose marks don't tell why.
-    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or v.met[limits.EDIT_IN_SAVE] or access.records(folder))
+    # A page left without its commit by limits.EDIT_IN_SAVE or REFUSED_TEXT would be a finding to the next epoch, whose marks don't tell why.
+    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or v.met[limits.EDIT_IN_SAVE] or v.met[limits.REFUSED_TEXT] or access.records(folder))
     return v
 
 
@@ -687,7 +698,7 @@ def _beside_young(ask: "_Ask", young: list[Path], logs: Path) -> None:
     server = _start(folder, logs, v)
     try:
         there = look(folder)
-        v.findings += o1(ask.ledger, ask.k, there, ask.killed) + access.o3_lists(ask.ledger, ask.ledger.allowed(ask.k, ask.killed), there)
+        v.findings += o1(ask.ledger, ask.k, there, ask.killed, folder, v.met) + access.o3_lists(ask.ledger, ask.ledger.allowed(ask.k, ask.killed), there)
     finally:
         if server:
             _stop(server, v)
@@ -797,7 +808,7 @@ class _Ask:
         allowed = self.ledger.allowed(self.k, self.killed)
         self.rights = access.Rights(self.ledger, self.k, allowed, self.there, lambda space: tokens_in(self.folder / space), self.versions(), self.gone(),
                                     files=lambda space: uploads_in(self.folder, space))
-        texts = o1(self.ledger, self.k, self.there, self.killed)
+        texts = o1(self.ledger, self.k, self.there, self.killed, self.folder, v.met)
         v.findings += texts + access.o3_lists(self.ledger, allowed, self.there)
         if not server:      # the texts are asked all the same: they lie on the disk
             v.skip("O2 O3 O4 O5 O6 O7", "the server didn't start")

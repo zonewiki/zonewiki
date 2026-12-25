@@ -172,6 +172,12 @@ def test_a_page_whose_saves_commit_holds_an_edit_is_counted_and_is_no_base_for_t
     assert keys(verdict) == [] and verdict.errors == [] and verdict.met == {limits.EDIT_IN_SAVE: 1} and not verdict.mended
 
 
+def test_a_page_with_a_refused_text_is_counted_and_is_no_base_for_the_next_epoch(asked, monkeypatch):
+    monkeypatch.setattr(limits, "refused_under_edit", lambda name, text, *its: (name, text) == ("main/p.md", "zqt-1-9.\n"))
+    verdict = asked(change=lambda wiki: (wiki / "main/p.md").write_text("zqt-1-9.\n"))
+    assert "O1 page cut" not in keys(verdict) and verdict.met[limits.REFUSED_TEXT] == 1 and not verdict.mended
+
+
 # What was found stays, whatever fails after it.
 
 LEAKS = {("bob", "/page/dev/a"): (200, FILES["dev/a.md"])}

@@ -9,8 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import HAND, PERSONS, VERSION, Kept, Ledger, blob, gives, held, saved, space_of, task_space
+from tests.crash.fsmodel import AGE, Log, Node, state, whole
+from tests.crash.ledger import HAND, PERSONS, SAFE, VERSION, Kept, Ledger, blob, gives, held, saved, space_of, task_space
 from tests.crash.trace import HeldOut
 
 LAST_HALF_MINUTE = "design-last-half-minute"
@@ -24,6 +24,7 @@ ON_SAVE = "design-persons-whole-on-save"
 GIVEN_UP = "design-given-up-beside"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
+REFUSED_TEXT = "design-refused-text-under-edit"
 LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound in go/internal/gitstore/lockwait.go)
 
 SAID = {
@@ -45,6 +46,8 @@ SAID = {
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",
     GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
+    REFUSED_TEXT: "a person's edit came over a save just placed, which was then refused as the page had changed, and the cut took the edit's file: "
+                  "the refused text lies there without a commit, as it did before the edit, and the text before both is in the history",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mend*.go) that a limit may be. Any other words are a finding.
@@ -302,6 +305,46 @@ def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str],
                for mark in ledger.marks)
 
 
+def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool]) -> bool:
+    """The page name holds text after a cut before op k, and the recording shows
+    that it held it right before a person's edit renamed into place, the last
+    change of it: an edit at most AGE old at the cut, its folder not synced since. One
+    of the writers beside the edit put it there: a save refused while it
+    changed the page, and answered after the edit was in place. The text before
+    that save is in a commit that is there (in_history), so nothing is lost but
+    the edit."""
+    i, edit = next(((i, m) for i, m in reversed(ledger.begun_by(k)) if any(d[:2] == ["page", name] for d in m["did"])), (0, None))
+    if edit is None or edit["how"] != SAFE or not (group := ledger.group(i)) or ledger.is_answered(i, k) and ledger.time(ledger.answered[i]) < ledger.time(k) - AGE:
+        return False
+    puts = _puts(ledger.log, name, k)
+    if len(puts) < 2:
+        return False
+    (saved_at, before), (edit_at, under) = puts
+    if not before or not under or under.data != text.encode() or not in_history(before.data):
+        return False
+    now = state(ledger.log, whole(ledger.log, k)).get(name)
+    if now is None or ["page", name, now.data.decode(errors="replace")] not in edit["did"] or not _ran(ledger, i, edit_at):
+        return False
+    if _synced(ledger.log, name.rpartition("/")[0], edit_at, k):
+        return False
+    return any(ledger.marks[n].get("refused") and ledger.marks[n]["how"] == VERSION and _ran(ledger, n, saved_at) and _ran(ledger, n, edit_at) for n in group)
+
+
+def _puts(log: Log, name: str, k: int) -> list[tuple[int, Node | None]]:
+    """The last two ops before op k that gave the name another file, or none,
+    each with what was there before it. Its folder is the one of op k."""
+    folder, _, file = name.rpartition("/")
+    if (at := state(log, whole(log, k)).get(folder)) is None:
+        return []
+    ops = [n for n, op in enumerate(log.ops[:k]) if any(slot[:2] == (at.inode, file) for slot in op.slots)]
+    return [(n, state(log, whole(log, n)).get(name)) for n in ops[-2:]]
+
+
+def _ran(ledger: Ledger, i: int, at: int) -> bool:
+    """Whether op at was made while mark i's operation ran."""
+    return ledger.sent[i] <= at and (ledger.answered[i] is None or at < ledger.answered[i])
+
+
 def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> HeldOut | None:
     """The refusal in outs (trace.held_out) that was mark's, one of group's
     several writers. It was answered 500 in these words alone and changed
@@ -386,6 +429,6 @@ def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[s
 
 
 def _synced(log: Log, folder: str, begin: int, end: int) -> bool:
-    """Whether a sync of the whole .git ran there: it alone syncs this folder."""
+    """Whether a sync of the folder ended there (of a .git's only one of the whole .git syncs it)."""
     node = state(log, whole(log, end)).get(folder)
     return node is None or any(op.kind == "syncall" or op.kind == "sync" and op.inodes[0] == node.inode for op in log.ops[begin:end])

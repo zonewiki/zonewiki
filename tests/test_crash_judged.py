@@ -718,6 +718,67 @@ def test_a_noted_file_whose_commit_holds_an_edit_is_counted(repo, monkeypatch):
     assert asked(edit, save) == noted                           # another change's commit
 
 
+def refused_under(puts=("the save", "the edit"), save=(0, 7), edit=(3, 6), how=SAFE, group=2, times=None, synced=None, **its):
+    """A person's edit beside a save that was refused. puts: the texts renamed
+    onto p.md, which held old; three ops each (0 to 2, 3 to 5). synced: the op
+    that syncs the folder."""
+    log = Log()
+    main = log.there(0, "main", Inode(FOLDER, 0o755))
+    log.there(main, "p.md", Inode(FILE, 0o644, b"old"))
+    x = log.there(0, "x", Inode(FILE, 0o644))
+
+    def when():
+        n = len(log.ops)
+        t = times[n] if times else float(n)
+        return t, t, n, 2 * n, 2 * n + 1
+
+    for text in puts:
+        n = log.make(when(), main, ".tmp", FILE, 0o644)
+        log.write(when(), n, 0, text.encode())
+        log.rename(when(), main, ".tmp", main, "p.md")
+    while len(log.ops) < STEPS:
+        if len(log.ops) == synced:
+            log.sync(when(), main)
+        else:
+            log.write(when(), x, 0, b"x")
+
+    def mark(name, how, span, at, did, **more):
+        return {"name": name, "how": how, "run": 1, "begun": before(span[0]), "ended": None if span[1] is None else before(span[1]), "did": did,
+                "open": [P], **({"group": {"at": at, "size": group}} if group else {}), **more}
+
+    did = [["page", P, "the edit"]]
+    marks = [mark("edit by hand", how, edit, 0, did, outcomes=[{"of": [], "did": []}, {"of": [0], "did": did}]),
+             mark("save", VERSION, save, 1, [], **{"refused": True, **its})]
+    return Ledger({("page", P): ["old"]}, marks if group else marks[::-1], log)
+
+
+def test_design_refused_text_under_edit(repo):
+    """The save's text lay on the disk before the edit came over it, and the cut
+    takes the edit alone."""
+    repo.save("old")
+
+    def asked(there="the save", k=9, killed=False, **more):
+        met = Counter()
+        return [f.lost for f in oracles.o1(refused_under(**more), k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_TEXT]
+
+    found = ["page cut"], 0
+    assert asked() == asked(k=6) == asked(edit=(3, None)) == asked(save=(0, None)) == ([], 1)
+    assert asked("old") == asked("the edit") == ([], 0)
+    assert asked("else") == asked("the sav") == found and asked("") == (["page empty"], 0) and asked(None) == (["page gone"], 0)
+    assert asked(killed=True) == found                                              # a kill loses no edit
+    assert asked(k=5) == asked(puts=("the save",)) == asked(puts=("the save", "else")) == found     # no edit had come over it yet, or another text
+    assert asked(puts=("the save", "else", "the edit"), edit=(3, 9), save=(0, 10), k=11) == found       # it wasn't what the edit replaced
+    assert asked(puts=("the save", "the edit", "the end"), k=11) == found           # nor was the edit the last
+    assert asked(save=(3, 7)) == asked(save=(0, 5)) == asked(edit=(6, 8)) == found  # not put there by that save, answered before, not by that edit
+    assert asked(refused=False) == asked(how=DRAFT) == asked(group=0) == found
+    assert asked(times=[0.0] * 7 + [AGE + 1.0] * 5) == found                        # the system has the edit by then
+    assert asked(synced=7) == found and asked(synced=9) == ([], 1)                  # synced before the cut, or after it
+    repo.save("newer")
+    assert asked() == ([], 1)                                                       # an older version
+    repo.torn("HEAD~1:p.md")
+    assert asked() == found                                                         # the text before both is in no version
+
+
 def refused_beside(name="save", **more):
     """A save refused as a person's git held the index, and that git's commit:
     their marks, the trace's word of it lying at 20 to 22."""
