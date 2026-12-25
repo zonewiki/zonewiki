@@ -264,6 +264,9 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 				t.Errorf("https %v: %s set as %q, Secure %v, Path %q, Domain %q", https, name, c.Name, c.Secure, c.Path, c.Domain)
 			}
 		}
+		if place, recent := set[0].MaxAge, set[1].MaxAge; place != 0 || recent != 365*24*3600 {
+			t.Errorf("https %v: the Tasks links' view kept %d seconds, the recent spaces %d; want the browser's session and a year", https, place, recent)
+		}
 		// The other scheme's name doesn't steer the Tasks links.
 		other := map[bool]string{true: "", false: "__Host-"}[https]
 		asked := sv.newReq(ask(https, other+tasksPlaceCookie+"=all; "+prefix+recentSpacesCookie+"=garden")).Asked
@@ -274,9 +277,11 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 			t.Errorf("https %v: the recent spaces' cookie: %q, %v", https, v, ok)
 		}
 		// Signing in or out clears this scheme's names, and over https the
-		// plain ones left from before as well.
+		// plain ones left from before as well; sharing mode and the sidebar,
+		// which name no space, stay.
 		w = httptest.NewRecorder()
-		forgetRemembered(w, ask(https, "zone-tasks-place=all; __Host-zone-tasks-place=all; zone-recent-spaces=garden; __Host-zone-recent-spaces=garden"))
+		forgetRemembered(w, ask(https, "zone-tasks-place=all; __Host-zone-tasks-place=all; zone-recent-spaces=garden; __Host-zone-recent-spaces=garden; "+
+			"zone-sharing=1; __Host-zone-sharing=1; zone-nav=1; __Host-zone-nav=1; zone-nav-folded=tasks; __Host-zone-nav-folded=tasks"))
 		var cleared []string
 		for _, c := range w.Result().Cookies() {
 			cleared = append(cleared, c.Name)
