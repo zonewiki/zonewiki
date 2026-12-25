@@ -357,7 +357,9 @@ func (r Repo) packs() (packs []string, err error) {
 // left out, else each join copied its objects into the joined pack with
 // a fresh age and none ever expired. One listing says all of it: a .keep
 // looked for by itself and not read would have its pack dropped, which git
-// left out of the joined one.
+// left out of the joined one. A pack without its index is left out too: git
+// doesn't read it (another git is putting it there, its name first), so the
+// joined pack doesn't stand for it.
 func (r Repo) joinable() (packs, cruft []string, err error) {
 	names, err := r.packFiles()
 	if err != nil {
@@ -366,7 +368,7 @@ func (r Repo) joinable() (packs, cruft []string, err error) {
 	for _, name := range names {
 		stem, ok := strings.CutSuffix(name, ".pack")
 		switch {
-		case !ok || slices.Contains(names, stem+".keep"):
+		case !ok || slices.Contains(names, stem+".keep") || !slices.Contains(names, stem+".idx"):
 		case slices.Contains(names, stem+".mtimes"):
 			cruft = append(cruft, name)
 		default:

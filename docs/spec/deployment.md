@@ -1823,6 +1823,7 @@ So is a cruft pack (git's `repack --cruft`: a pack of objects nothing reaches, e
 it isn't counted, isn't dropped, and its objects aren't copied into the joined pack (`--keep-pack`), else each join gave them a fresh age and none ever grew old;
 an object in it that a commit named since stays there, kept.
 The packs, the `.keep` and the `.mtimes` files come from one listing of the folder; where it can't be listed, the join fails and nothing is dropped.
+A pack without its `.idx` there, which git doesn't read (another git is putting it there), is neither counted nor dropped.
 The joined pack itself is never dropped: a join after one that was stopped before its drop writes it under the same name, which git says.
 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
