@@ -77,3 +77,41 @@ func TestAWritesArgumentOfAnotherTypeWritesNothing(t *testing.T) {
 		}
 	}
 }
+
+// An edit that names something else, or lacks one of its two texts, is
+// refused by the name, and by its number among edits, with nothing written:
+// a new_string misspelled or null would else delete the text. Only an empty
+// one deletes; a null or a client's own name ("_") is passed over, as an
+// argument's is.
+func TestAnEditThatIsntWholeDeletesNothing(t *testing.T) {
+	const page = "# P\n\none two\n"
+	first := `{"old_string":"two","new_string":"2"},`
+	for _, c := range []struct{ arg, raw, want string }{
+		{"edits", `[` + first + `{"old_string":"one","newString":"1"}]`, "Edit 2: an edit has no newString"},
+		{"edits", `[` + first + `{"old_string":"one","new_string":"1","replaceAll":true}]`, "Edit 2: an edit has no replaceAll"},
+		{"edits", `[` + first + `{"old_string":"one"}]`, "Edit 2: new_string is missing"},
+		{"edits", `[` + first + `{"old_string":"one","new_string":null}]`, "Edit 2: new_string is missing"},
+		{"edits", `[` + first + `{"old_string":"one","new_string":1}]`, "Edit 2: new_string must be a string"},
+		{"edits", `[` + first + `{"new_string":"1"}]`, "Edit 2: old_string must be a non-empty string"},
+		{"edits", `[` + first + `{"old_string":null,"new_string":"1"}]`, "Edit 2: old_string must be a non-empty string"},
+		{"edits", `[` + first + `{"old_string":1,"new_string":"1"}]`, "Edit 2: old_string must be a string"},
+		{"edits", `[` + first + `{"old_string":"one","new_string":"1","replace_all":"true"}]`, "Edit 2: replace_all must be true or false"},
+		{"old_string", `"one"`, "new_string is missing"},
+		{"edits", `[` + first + `{"old_string":"one ","new_string":"","replace_all":null,"note":null,"_id":7}]`, ""},
+	} {
+		wk := wikitest.New(t, map[string]string{"main/p": page})
+		tl := toolsFor(wk)
+		got, err := writeHeld(tl, (*Tools).editPageTool, wrongTypeArgs(c.arg, c.raw, "slug", "main/p"), "", access.AsUser(""))
+		text, _ := tl.pageText("main/p")
+		if c.want == "" {
+			if err != nil || text != "# P\n\n2\n" {
+				t.Errorf("%s: %q, %v, the page %q; want it done", c.raw, got, err, text)
+			}
+			continue
+		}
+		var told *toolError
+		if !errors.As(err, &told) || !strings.HasPrefix(err.Error(), c.want) || text != page {
+			t.Errorf("%s: %q, %v, the page %q; want %q and nothing written", c.raw, got, err, text, c.want)
+		}
+	}
+}

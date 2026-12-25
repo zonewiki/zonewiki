@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -193,5 +194,53 @@ func TestListTagsPastUnreadTasksOnSQLiteToo(t *testing.T) {
 				t.Errorf("bob: %q; want the rest, and told that a part couldn't be read", got)
 			}
 		})
+	}
+}
+
+// dev's tasks fail while list_tags reads, from any one of its reads of
+// them on, its lists' after its tags' too: bob, who sees dev, is told that
+// a part couldn't be read, or has the whole answer (all was read before),
+// and never of a list with 0 open.
+func TestListTagsSaysWhatFailsMeanwhileOnSQLite(t *testing.T) {
+	var open func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error)
+	if storetest.KeptWhole() {
+		sqlite := storetest.OpenerInUse().Open
+		open = func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) { return sqlite }
+	}
+	fault, _ := storetest.OnSQLite(t, open, "tasks that fail while they are read")
+	wk, _ := searchUnreadWiki(t)
+	tl, unreadable, reads := toolsFor(wk), storetest.FailUnreadable("dev/_tasks"), 0
+	said := func(failFrom int) string {
+		reads = 0
+		*fault = func(op, arg string) error {
+			err := unreadable(op, arg)
+			if err != nil {
+				reads++
+			}
+			if reads < failFrom {
+				return nil
+			}
+			return err
+		}
+		defer func() { *fault = nil }()
+		got, err := tl.listTags(storeReadsArgs(), "", access.AsUser("bob"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	never := 1 << 30
+	whole := said(never)
+	all := reads
+	if !strings.Contains(whole, "- dev/general (1 open") || strings.HasSuffix(whole, partUnread) || all < 2 {
+		t.Fatalf("before, in %d reads: %q", all, whole)
+	}
+	for from := 1; from <= all; from++ {
+		if got := said(from); got != whole && !strings.HasSuffix(got, partUnread) || strings.Contains(got, "dev/general (0 open") {
+			t.Errorf("failing from read %d of %d on: %q", from, all, got)
+		}
+		if got := said(never); got != whole {
+			t.Fatalf("readable again: %q; want %q", got, whole)
+		}
 	}
 }

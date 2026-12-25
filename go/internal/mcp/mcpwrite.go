@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -310,35 +311,92 @@ func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page, s
 		"\nfile: " + tl.hostFile(target) + pending + left, nil
 }
 
-// applyEdit: content with one edit applied (old_string → new_string,
-// replace_all), and how many places it changed. which names the edit in
-// errors.
-func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, int, error) {
-	old, err := strArg(edit, "old_string", true)
+// textEdit: one replacement edit_page makes; which names it in errors
+// ("Edit 2: ", "" for the only one).
+type textEdit struct {
+	which, old, repl string
+	all              bool
+}
+
+// editNames: what an item of edit_page's edits may have, as its definition
+// (mcp_tools.json) says.
+var editNames = []string{"old_string", "new_string", "replace_all"}
+
+// editArg: the edit o has (old_string → new_string, replace_all). new_string
+// has to be there: only one given as "" deletes the text, never one
+// missing or null.
+func editArg(o jsonobj.Obj, which string) (textEdit, error) {
+	old, err := strArg(o, "old_string", true)
+	if err == nil && o.Null("new_string") {
+		err = ToolErr("new_string is missing, so nothing was done: give the text to put there, or an empty one to delete old_string")
+	}
 	if err != nil {
-		return "", 0, err
+		return textEdit{}, inEdit(which, err)
 	}
-	repl, err := strArg(edit, "new_string", false)
+	repl, err := strArg(o, "new_string", false)
 	if err != nil {
-		return "", 0, err
+		return textEdit{}, inEdit(which, err)
 	}
-	all, err := boolArg(edit, "replace_all")
+	all, err := boolArg(o, "replace_all")
 	if err != nil {
-		return "", 0, err
+		return textEdit{}, inEdit(which, err)
 	}
-	if old == repl {
-		return "", 0, ToolErr(which + "old_string and new_string are the same: nothing to change")
+	return textEdit{which, old, repl, all}, nil
+}
+
+// inEdit: err, a tool error of one argument of the edit which names.
+func inEdit(which string, err error) error { return ToolErr(which + err.Error()) }
+
+// editsArg: the edits a call of edit_page asks for: its own, or those of
+// edits (several), each with no name but editNames, as unknownArgs has it
+// for a tool's arguments: a new_string misspelled is not a deletion.
+func editsArg(args jsonobj.Obj) (edits []textEdit, several bool, err error) {
+	if args.Null("edits") {
+		e, err := editArg(args, "")
+		return []textEdit{e}, false, err
 	}
-	count := strings.Count(content, old)
+	l, ok := jsonobj.As[[]json.RawMessage](args["edits"])
+	if !ok || len(l) == 0 {
+		return nil, true, ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
+	}
+	if args.Has("old_string") {
+		return nil, true, ToolErr("give either old_string/new_string or edits, not both")
+	}
+	for i, raw := range l {
+		o, ok := jsonobj.As[jsonobj.Obj](raw)
+		if !ok {
+			return nil, true, ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
+		}
+		which := fmt.Sprintf("Edit %d: ", i+1)
+		for _, k := range otherArgs(o, editNames...) {
+			if !o.Null(k) && !strings.HasPrefix(k, "_") {
+				return nil, true, ToolErr(which + "an edit has no " + tasksyntax.CutRunes(k, 60, "…") + ", so nothing was done. It takes: " + strings.Join(editNames, ", "))
+			}
+		}
+		e, err := editArg(o, which)
+		if err != nil {
+			return nil, true, err
+		}
+		edits = append(edits, e)
+	}
+	return edits, true, nil
+}
+
+// applyEdit: content with e applied, and how many places it changed.
+func applyEdit(content, slug string, e textEdit) (string, int, error) {
+	if e.old == e.repl {
+		return "", 0, ToolErr(e.which + "old_string and new_string are the same: nothing to change")
+	}
+	count := strings.Count(content, e.old)
 	if count == 0 {
-		return "", 0, ToolErr(which + "old_string was not found in " + slug + ". It must match the page exactly, line breaks " +
+		return "", 0, ToolErr(e.which + "old_string was not found in " + slug + ". It must match the page exactly, line breaks " +
 			"and whitespace included; read_page shows the current text.")
 	}
-	if count > 1 && !all {
+	if count > 1 && !e.all {
 		return "", 0, ToolErr(fmt.Sprintf("%sold_string occurs %d times in %s. Include more of the surrounding text "+
-			"to make it unique, or set replace_all=true to change every one.", which, count, slug))
+			"to make it unique, or set replace_all=true to change every one.", e.which, count, slug))
 	}
-	return strings.ReplaceAll(content, old, repl), count, nil
+	return strings.ReplaceAll(content, e.old, e.repl), count, nil
 }
 
 func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -349,24 +407,9 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
 	}
-	edits := []jsonobj.Obj{args}
-	several := !args.Null("edits")
-	if several {
-		l, ok := jsonobj.As[[]json.RawMessage](args["edits"])
-		if !ok || len(l) == 0 {
-			return "", ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
-		}
-		edits = nil
-		for _, e := range l {
-			o, ok := jsonobj.As[jsonobj.Obj](e)
-			if !ok {
-				return "", ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
-			}
-			edits = append(edits, o)
-		}
-		if args.Has("old_string") {
-			return "", ToolErr("give either old_string/new_string or edits, not both")
-		}
+	edits, several, err := editsArg(args)
+	if err != nil {
+		return "", err
 	}
 	suffix, err := msgSuffix(args)
 	if err != nil {
@@ -377,14 +420,10 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	total := 0
 	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
-		for i, e := range edits {
-			which := ""
-			if several {
-				which = fmt.Sprintf("Edit %d: ", i+1)
-			}
+		for _, e := range edits {
 			var n int
 			var err error
-			if text, n, err = applyEdit(text, slug, e, which); err != nil {
+			if text, n, err = applyEdit(text, slug, e); err != nil {
 				return "", err
 			}
 			total += n

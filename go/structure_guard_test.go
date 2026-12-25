@@ -451,7 +451,6 @@ var complexFuncs = map[string]int{
 	"internal/mcp/mcptools.go Tools.listPages":              22,
 	"internal/mcp/mcptools.go Tools.recentChanges":          25,
 	"internal/mcp/mcptools.go Tools.zoneHelp":               20,
-	"internal/mcp/mcpwrite.go Tools.editPageTool":           16,
 	"internal/mcp/mcpwrite.go Tools.fileNote":               22,
 	"internal/mcp/mcpwrite.go Tools.writePage":              19,
 	"internal/mdimport/convert.go converter.resolve":        20,

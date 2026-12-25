@@ -531,10 +531,11 @@ Guides gate the target page.
 #### `edit_page`
 
 Exact text replacement, the semantics of a coding agent's edit tool: `old_string` must occur once (else an error with the count) unless `replace_all`; not found is an error pointing at read_page.
-An empty `new_string` deletes.
+An empty `new_string` deletes; one missing or null is refused, nothing written.
 No read is needed first, so a passage from search_wiki can be edited directly; a concurrent change makes the match fail instead of being overwritten.
 
 `edits` (instead of `old_string`/`new_string`, not with them): a list of such replacements, each applied to the text the ones before it left (`applyEdit`); one that fails is an error naming it (`Edit 2: …`) and nothing is written.
+An edit with a name it doesn't take (`newString`) is refused by that name too (`editsArg`), as a tool's unknown argument is.
 One commit for all.
 
 #### `replace_in_pages`
