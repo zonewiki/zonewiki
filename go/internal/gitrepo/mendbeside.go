@@ -114,8 +114,8 @@ func (m *historyMend) known() map[string]bool {
 // log alone, than the older of both). Not
 // one that the branch had left by then (left), nor one broken by itself, which
 // is named (broken); what stands on that counts. One without a parent, newer
-// than the torn file, was never the branch's: git can't write over that, so
-// each save tried there begins anew.
+// than the torn file and the log's end, was never the branch's: git can't write
+// over such a file, so each save tried there begins anew.
 func (m *historyMend) beside(to string, given []string) error {
 	kept := m.under(to)
 	if err := m.asSaved(to, kept, given); err != nil {
@@ -214,7 +214,7 @@ func (b *besideWay) leaveOut(id string) (broken bool, err error) {
 	case b.left[id] && !b.brought[id]:
 		m.leftBy = append(m.leftBy, id)
 		return false, nil
-	case len(c.parents) == 0 && m.torn && c.at > m.written.Unix():
+	case len(c.parents) == 0 && m.torn && c.at > m.lastWritten():
 		m.begun = append(m.begun, id)
 		return false, nil
 	}
@@ -376,6 +376,16 @@ func (m *historyMend) writtenSince() bool {
 	written := m.written.Unix()
 	return (len(m.landings) == 0 || written > m.last().At) &&
 		(len(m.lines) == 0 || written > m.lines[len(m.lines)-1].at)
+}
+
+// lastWritten: when the branch was last known to be written: its file's time, or
+// the log's last line's, where that is later.
+func (m *historyMend) lastWritten() int64 {
+	at := m.written.Unix()
+	if len(m.lines) > 0 {
+		at = max(at, m.lines[len(m.lines)-1].at)
+	}
+	return at
 }
 
 // logShort: whether the branch's log may have lost its end: it doesn't end

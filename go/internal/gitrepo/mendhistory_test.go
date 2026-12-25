@@ -827,7 +827,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			own(h)
 			h.remove(h.object("HEAD"))
 			h.tear(h.now - 2)
-		}, ""},
+		}, made(6)},
 		{"written before, not closed, a commit beside it, no log", func(h *mendHist) { h.open(); beside(h); noLog(h) }, ""},
 		{"written before, not closed, a commit on it, no log", func(h *mendHist) {
 			h.open()
@@ -1171,7 +1171,8 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 }
 
 // A commit is a landing's where it was made up to a minute after its line,
-// where the branch's log shows it, and where git answers for the packs.
+// where the branch's log shows it, and where git answers for the packs; one made
+// later is somebody's, and kept by the log's end.
 func TestMendHistoryOwnCommitsMinute(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	made := func(t *testing.T, after int64) (h *mendHist, id string) {
@@ -1184,7 +1185,7 @@ func TestMendHistoryOwnCommitsMinute(t *testing.T) {
 		h.tear(h.last().At)
 		return h, id
 	}
-	for after, back := range map[int64]bool{-1: false, 0: true, 60: true, 61: false} {
+	for after, back := range map[int64]bool{-1: false, 0: true, 60: true, 61: true} {
 		if h, id := made(t, after); back {
 			h.back(id)
 		} else {

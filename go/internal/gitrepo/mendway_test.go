@@ -102,6 +102,17 @@ var handCuts = []handCut{
 		h.tear(h.now + landingTakes)
 		return back, lost
 	}},
+	{"2, the file from before", func(h *mendHist) (string, string) {
+		back, lost := h.handLost("a")
+		h.tear(h.last().At)
+		return back, lost
+	}},
+	{"2, the file from before, no note", func(h *mendHist) (string, string) {
+		h.noNote()
+		back, lost := h.handLost("a")
+		h.tear(h.now - 99)
+		return back, lost
+	}},
 	{"2, no note", func(h *mendHist) (string, string) {
 		h.noNote()
 		back, lost := h.handLost("a")
@@ -119,6 +130,11 @@ var handCuts = []handCut{
 	{"5", func(h *mendHist) (string, string) {
 		own := h.typed("a")
 		h.tear(h.now)
+		return own, ""
+	}},
+	{"5, the file from before", func(h *mendHist) (string, string) {
+		own := h.typed("a")
+		h.tear(h.now - 99)
 		return own, ""
 	}},
 	{"5, two", func(h *mendHist) (string, string) {
@@ -431,9 +447,17 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		},
 
 		// The torn file's time.
-		"torn from before":                torn(-1, lose),
-		"torn over a minute later":        torn(landingTakes+1, lose),
-		"whole, torn over a minute later": torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
+		"torn from before, a reset's line lost": torn(-1, func(h *mendHist) {
+			h.typed("b")
+			h.person("reset", "-q", "--soft", "HEAD~1")
+			lose(h)
+			h.withoutLineTo(h.last().Made)
+		}),
+		"torn from before, a whole one on it":            torn(-1, func(h *mendHist) { lost := h.typed("a"); h.aside(-99, "HEAD", lost); h.empty("HEAD") }),
+		"torn from before, a whole one begun anew":       torn(-1, func(h *mendHist) { h.aside(1, "HEAD~1"); lose(h) }),
+		"torn from before, whole, one amended, set back": torn(-1, func(h *mendHist) { h.aside(-99, "HEAD", "HEAD"); h.typed("a") }),
+		"torn over a minute later":                       torn(landingTakes+1, lose),
+		"whole, torn over a minute later":                torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
 		"no note, torn over a minute late, an old one elsewhere": torn(landingTakes+1, func(h *mendHist) {
 			h.aside(-99, "HEAD", "HEAD~3")
 			h.typed("a")

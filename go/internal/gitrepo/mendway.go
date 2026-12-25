@@ -139,21 +139,22 @@ func (m *historyMend) killed() bool {
 
 // handLine: the last line of the branch's log, where it is whole and says that
 // a commit was made by hand, and nothing speaks for one after it: the branch
-// names that commit, or its torn file was written up to a minute after the
-// line. With a note, only where the log leads to it (ledByHand).
+// names that commit, or its torn file wasn't written later than a minute after
+// the line. One from before says nothing against that: the cut took the time of
+// its last write too. With a note, only where the log leads to it (ledByHand).
 func (m *historyMend) handLine() (end logLine, ok bool) {
 	if len(m.lines) == 0 {
 		return end, false
 	}
 	end = m.lines[len(m.lines)-1]
-	written, words := m.written.Unix(), stepWords
+	words := stepWords
 	if len(m.landings) == 0 {
 		words = aloneWords
 	}
 	switch {
 	case !end.says(words) || m.noted(end.to) || !m.logEndsIn(end):
 		return end, false
-	case m.torn && (written < end.at || written > end.at+landingTakes):
+	case m.torn && (m.written.IsZero() || m.written.Unix() > end.at+landingTakes):
 		return end, false
 	case !m.torn && m.id != end.to:
 		return end, false
