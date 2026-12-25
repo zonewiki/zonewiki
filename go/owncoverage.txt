@@ -1,6 +1,6 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
-. 2203/2534 86.9%
+. 2247/2564 87.6%
 internal/access 2895/3195 90.6%
 internal/adopt 325/342 95.0%
 internal/asker 9/10 90.0%
@@ -12,7 +12,7 @@ internal/content 837/894 93.6%
 internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 1674/1728 96.9%
-internal/gitstore 2396/2513 95.3%
+internal/gitstore 2417/2535 95.3%
 internal/history 506/605 83.6%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
@@ -23,7 +23,7 @@ internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
 internal/pagefiles 222/298 74.5%
-internal/pages 4759/5092 93.5%
+internal/pages 4760/5093 93.5%
 internal/people 1130/1213 93.2%
 internal/place 770/776 99.2%
 internal/plaintest 0/45 0.0%
@@ -32,7 +32,7 @@ internal/refusal 0/8 0.0%
 internal/render 1254/1289 97.3%
 internal/router 829/883 93.9%
 internal/router/routertest 0/52 0.0%
-internal/said 3/3 100.0%
+internal/said 8/8 100.0%
 internal/search 1007/1140 88.3%
 internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
@@ -52,7 +52,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 7277/8233 88.4%
+internal/web 7319/8273 88.5%
 internal/wiki 356/454 78.4%
 internal/wiki/wikitest 226/559 40.4%
 internal/wikiarchive 322/336 95.8%
