@@ -33,6 +33,30 @@ func (h *mendHist) handLost(name string) (under, lost string) {
 	return under, lost
 }
 
+// handPicked: a commit older than the last save, picked from another branch, its
+// object lost, with git's own words in the branch's log, or with these (git
+// commit's after a conflict): the commit under it, and it.
+func (h *mendHist) handPicked(words string) (under, lost string) {
+	h.t.Helper()
+	at := h.now
+	h.now -= 99
+	h.git("checkout", "-q", "-b", "side", "HEAD~3")
+	h.typed("a")
+	h.git("checkout", "-q", "m")
+	h.now = at + 1
+	under = h.git("rev-parse", "HEAD")
+	h.git("cherry-pick", "side")
+	lost = h.git("rev-parse", "HEAD")
+	if words != "" {
+		h.logCut(1)
+		h.oldFile(under)
+		h.git("update-ref", "-m", words, "HEAD", lost)
+	}
+	h.wrote(h.now)
+	h.empty("HEAD")
+	return under, lost
+}
+
 // handCuts: what the branch's log alone mends, by the design's rows: the file
 // names the lost commit (1), is torn (2), and the same behind a person's
 // whole one (6); only the file is torn (5).
@@ -58,6 +82,8 @@ var handCuts = []handCut{
 		h.empty("HEAD")
 		return back, lost
 	}},
+	{"1, picked", func(h *mendHist) (string, string) { return h.handPicked("") }},
+	{"1, picked by commit", func(h *mendHist) (string, string) { return h.handPicked("commit (cherry-pick): a") }},
 	{"2", func(h *mendHist) (string, string) {
 		back, lost := h.handLost("a")
 		h.tear(h.now)
@@ -268,6 +294,11 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		},
 		"dated before the save":       func(h *mendHist) { h.now -= 100; lose(h) },
 		"dated before the save, torn": torn(0, func(h *mendHist) { h.now -= 100; h.typed("a") }),
+		"a log that begins after the save": func(h *mendHist) {
+			h.typed("b")
+			lose(h)
+			log(h, func(log string) string { return log[strings.LastIndex(log[:len(log)-1], "\n")+1:] })
+		},
 		"a line gone among those since the save": func(h *mendHist) {
 			h.typed("a")
 			h.typed("b")
@@ -343,7 +374,7 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			t.Parallel()
 			h := whole.copied(t)
 			do(h)
-			h.cantTell()
+			h.cantTell("saves there may not be committed")
 		})
 	}
 }
