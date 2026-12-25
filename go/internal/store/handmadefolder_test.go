@@ -20,7 +20,8 @@ func handMadeTop(t *testing.T, st *Store) ([]string, error) {
 
 // A folder made by hand, empty or with a hidden file, at the place of a
 // space that never had a repository, before a start or while Zonewiki runs:
-// the wiki's top is listed without it, and the log names the folder
+// the wiki's top is listed without it, and the log names the folder,
+// says what to do where the space had pages (the list may be too old),
 // and doesn't say that Zonewiki made a repository there. Nothing is made in
 // it. Taken away, the space is made at the next change, without a restart.
 func TestAFolderMadeByHandLeavesTheTopListed(t *testing.T) {
@@ -46,7 +47,7 @@ func TestAFolderMadeByHandLeavesTheTopListed(t *testing.T) {
 					makerTake(st)
 					makerTake(st)
 				})
-				if !strings.Contains(log, dir) || strings.Contains(log, "Zonewiki made a repository") || strings.Contains(log, "nospace") {
+				if !strings.Contains(log, dir) || !strings.Contains(log, "from a backup") || strings.Contains(log, "Zonewiki made a repository") || strings.Contains(log, "nospace") {
 					t.Errorf("the log: %s", log)
 				}
 				if top, err := handMadeTop(t, st); err != nil || !slices.Equal(top, []string{"main"}) {
@@ -123,4 +124,59 @@ func TestAnEmptyFolderBesideALostListIsAnError(t *testing.T) {
 	finishStderr(t, func() { makerTake(st) })
 	_, err := handMadeTop(t, st)
 	storeWayRefused(t, "the top", err)
+}
+
+// A git init in the folder made by hand, while Zonewiki runs: a read of the
+// space meets the .git before a scan does, and the wiki's top is still
+// listed without the space, which stays closed, its why naming the .git.
+func TestAFolderMadeByHandGivenAGitLeavesTheTopListed(t *testing.T) {
+	st := makerStore(t)
+	dir := keyDir(st.Cfg.Data, "plans")
+	lostStoreMust(t, os.Mkdir(dir, 0o777), ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: repoByStart}))
+	finishStderr(t, func() {
+		makerTake(st)
+		if _, err := handMadeTop(t, st); err != nil {
+			t.Fatalf("the top before: %v", err)
+		}
+		makeRepoGit(t, dir, "init", "-q")
+		for range 2 { // the second within backAgain of the first
+			_, _, err := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}).Read(t.Context(), "plans/p")
+			storeWayRefused(t, "a read", err)
+			if _, err := handMadeTop(t, st); err != nil {
+				t.Errorf("the top: %v", err)
+			}
+		}
+	})
+	if why := st.unopenableErr("plans"); why == nil || !strings.Contains(why.Error(), foreignRepoErr("plans", dir).Error()) {
+		t.Errorf("the why: %v", why)
+	}
+}
+
+// The folder's files are read for the names no reader may be told
+// (UnlistedSpaces, UnlistedFiles), as a closed store's are: it is in no
+// answer of the router's stores together. One whose repository was lost
+// stays the router's.
+func TestAFolderMadeByHandIsAmongTheUnlistedSpaces(t *testing.T) {
+	st := makerStore(t)
+	dir := keyDir(st.Cfg.Data, "plans")
+	lostStoreMust(t, os.MkdirAll(filepath.Join(dir, "_tasks"), 0o777), os.WriteFile(filepath.Join(dir, "_tasks", "lists.json"), []byte("{}"), 0o666),
+		ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: repoByStart}))
+	finishStderr(t, func() { makerTake(st) })
+	if got, err := st.UnlistedSpaces(); err != nil || !slices.Contains(got, "plans") {
+		t.Errorf("made by hand: %q, %v", got, err)
+	}
+	files, err := st.UnlistedFiles("plans", unlistedRules)
+	if err == nil {
+		_, err = files.Stat(t.Context(), "_tasks/lists.json")
+	}
+	if err != nil {
+		t.Errorf("made by hand, its lists: %v", err)
+	}
+	lostStoreMust(t, ListRepos(st.Cfg.Data, false, RepoMade{Key: "plans", How: repoByWrite}))
+	finishStderr(t, func() { makerTake(st) })
+	if got, err := st.UnlistedSpaces(); err != nil || slices.Contains(got, "plans") {
+		t.Errorf("lost: %q, %v", got, err)
+	}
+	_, err = st.UnlistedFiles("plans", unlistedRules)
+	storeWayRefused(t, "lost, its files", err)
 }

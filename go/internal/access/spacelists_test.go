@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -73,4 +74,22 @@ func TestSeenPagesStrictListsNoUnseenSpaceOnSQLiteToo(t *testing.T) {
 			t.Errorf("%s under frsh: %v, %v; want %d pages", user, got, err, want)
 		}
 	}
+}
+
+// A made space whose folder has no repository and isn't on the list of
+// those Zonewiki made (put there by hand, or the list older than it): the
+// wiki's top is listed without it, and its lists' names stay hidden.
+func TestASpacesFolderMadeByHandKeepsItsListNamesHidden(t *testing.T) {
+	accessOnDiskOnly(t, "a repository per space, and the list of them")
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	storetest.GitOn(t, ac.Store)
+	mustDo(t, os.RemoveAll(filepath.Join(ac.Cfg.Data, "frsh", ".git")))
+	mustDo(t, store.ListRepos(ac.Cfg.Data, true, store.RepoMade{Key: "main", How: store.RepoByFormat}))
+	storetest.ReadAgain(ac.Store)
+	if spaces, err := ac.madeSpaces(); err != nil || len(spaces) > 0 {
+		t.Fatalf("the top: %q, %v", spaces, err)
+	}
+	everMadeShown(t, ac, "made by hand", "newplan", false, AsUser("outsider"))
+	everMadeShown(t, ac, "made by hand", "nolist", true, AsUser("outsider"))
 }

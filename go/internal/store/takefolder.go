@@ -803,10 +803,12 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 }
 
 // madeByHandErr: why the store key, listed, can't be opened whose folder
-// dir Zonewiki didn't make, nor ever a repository for the key.
+// dir Zonewiki didn't make, nor ever a repository for the key, as the list
+// says, which may be older than the space: so what to do then too.
 func madeByHandErr(key storage.StoreKey, dir string) error {
-	return fmt.Errorf("the store %q has no repository in its folder %s, and Zonewiki never made one there. Move the folder "+
-		"away: the next change of the users or spaces, or a start, then makes the space's own", key, dir)
+	return fmt.Errorf("the store %q has no repository in its folder %s, and by %s/%s Zonewiki never made one there. Move the folder "+
+		"away: the next change of the users or spaces, or a start, then makes the space's own. If the space had pages, take the folder with its repository and "+
+		"%s/%s back from a backup instead", key, dir, people.StateDirName, ReposListName, people.StateDirName, ReposListName)
 }
 
 // goneRepoErr: why the store key can't be opened whose folder dir is empty

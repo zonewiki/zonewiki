@@ -19,7 +19,7 @@ import (
 
 // UnlistedSpaces: the made spaces' names among the folders at the wiki's
 // top that no store of the table is kept in, A–Z: a space whose file is
-// gone. A link or a file there is none. Where one store that is no
+// gone, a closed one, one whose folder somebody else made (answeringKeys). A link or a file there is none. Where one store that is no
 // folder keeps the wiki (openStore), whose table lists no space, every
 // made space's folder that holds something in it, one whose file is gone
 // among them. An error where the table refuses or the top can't be listed, never read
@@ -28,7 +28,7 @@ func (st *Store) UnlistedSpaces() ([]string, error) {
 	if openStore != nil {
 		return st.spacesInStore()
 	}
-	keys, err := st.storeKeys()
+	keys, err := st.answeringKeys()
 	if err != nil {
 		return nil, err
 	}
@@ -44,6 +44,24 @@ func (st *Store) UnlistedSpaces() ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// answeringKeys: the table's keys the router asks with the others
+// (listedStores): no closed one, nor one whose folder somebody else made
+// (noRepositoryFound), a key of the table that the wiki's top is listed
+// without: its lists' names are to be hidden all the same.
+func (st *Store) answeringKeys() ([]storage.StoreKey, error) {
+	ls, err := st.listedStores()
+	if err != nil {
+		return nil, err
+	}
+	var keys []storage.StoreKey
+	for _, l := range ls {
+		if !l.Closed {
+			keys = append(keys, l.Key)
+		}
+	}
+	return keys, nil
 }
 
 // SpaceFolderThere: the made space name has its folder: one of exactly that
@@ -88,7 +106,7 @@ func (st *Store) UnlistedFiles(key storage.StoreKey, rules storage.NameRules) (s
 	if openStore != nil || !place.IsStoreKey(string(key)) {
 		return nil, fmt.Errorf("%q is no store of its own here", key)
 	}
-	keys, err := st.storeKeys()
+	keys, err := st.answeringKeys()
 	switch {
 	case err != nil:
 		return nil, err

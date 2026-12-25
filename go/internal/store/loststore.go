@@ -147,7 +147,7 @@ func (st *Store) repoBack(key storage.StoreKey, why error) error {
 	if err := r.backErr(); err != nil {
 		now := time.Now()
 		r.refused.Store(&now)
-		return st.lost(key, err)
+		return st.lost(key, r.stillNotOurs(why, err))
 	}
 	st.checkAtNextStart(key)
 	r.foundSetUp()
@@ -156,6 +156,21 @@ func (st *Store) repoBack(key storage.StoreKey, why error) error {
 	st.setUnopenableLocked(key, nil)
 	st.repos.gen++
 	return nil
+}
+
+// stillNotOurs: err, backErr's of the store, which couldn't be opened for
+// was: marked router.ErrNotOurs where was is and the list of the
+// repositories, which can be believed, still doesn't name the store, as the
+// next scan says it (neverOurs): a git init in a folder made by hand.
+func (r *repo) stillNotOurs(was, err error) error {
+	if !errors.Is(was, router.ErrNotOurs) {
+		return err
+	}
+	made, unread := readReposList(r.st.Cfg.Data)
+	if unread != nil {
+		return err
+	}
+	return scanStart{data: r.st.Cfg.Data}.neverOurs(made, r.key, err)
 }
 
 // refusedJustNow: backErr refused what lies there less than backAgain ago.
