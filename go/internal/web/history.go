@@ -617,13 +617,13 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 // sees: that git ignores it, where it does and they see it (the check the
 // list's files pass, visibleUncommitted) and could commit it, as the page's
 // row says it: to another reader the answer would tell of any file of a
-// guessed name.
+// guessed name. Seen first: MayCommit asks the store of the name.
 func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp string) {
 	asked := wiki.UncommittedFile{Filepath: fp}
 	if slug, is := strings.CutSuffix(fp, ".md"); is {
 		asked.Slug = slug
 	}
-	if storage.CleanRel(fp) && sv.wk.Pages.MayCommit(userOf(r), fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 {
+	if storage.CleanRel(fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 && sv.wk.Pages.MayCommit(userOf(r), fp) {
 		ignored, err := sv.wk.Shared.GitIgnored(fp)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})

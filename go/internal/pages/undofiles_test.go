@@ -218,9 +218,9 @@ func TestAnUndosFileNotAsSeenIsRefused(t *testing.T) {
 		refused   func(error) bool
 	}{
 		{"a page there though taken away", "main/gone.md", pg.undoLookAt(a, "main/gone.md"),
-			func(err error) bool { return undoFilesRefused(err, MsgUndoPageUncommitted, "main/gone") }},
+			func(err error) bool { return undoFilesRefused(err, msgUndoIgnored, "main/gone") }},
 		{"an upload there though taken away", goneUpload, pg.undoLookAt(a, goneUpload),
-			func(err error) bool { return undoFilesRefused(err, msgUndoFileUncommitted, goneUpload) }},
+			func(err error) bool { return undoFilesRefused(err, msgUndoIgnored, goneUpload) }},
 		{"a page made since the look", "main/edited.md", undoLook{},
 			func(err error) bool { return undoFilesRefused(err, MsgUndoChangedSince, "main/edited") }},
 		{"a page not looked at", "main/edited.md", undoLook{err: unseen},
