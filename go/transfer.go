@@ -84,12 +84,8 @@ const transferTimeout = time.Hour
 // Ended by the stop, it waits for the stop's exit rather than go on to
 // the next step (unlessStopped).
 func transferGit(stop *transferStop, repo gitrepo.Repo, args ...string) store.GitResult {
-	ctx := context.Background()
-	if stop != nil {
-		ctx = stop.ctx
-	}
 	var res store.GitResult
-	stop.unlessStopped(func() { res = repo.Run(ctx, gitrepo.Call{Timeout: transferTimeout}, args...) })
+	stop.unlessStopped(func() { res = repo.Run(stop.context(), gitrepo.Call{Timeout: transferTimeout}, args...) })
 	return res
 }
 
@@ -99,6 +95,14 @@ func transferGit(stop *transferStop, repo gitrepo.Repo, args ...string) store.Gi
 type transferStop struct {
 	ctx     context.Context
 	running sync.Mutex
+}
+
+// context: what ends the command's git calls; a nil stop's never ends.
+func (stop *transferStop) context() context.Context {
+	if stop == nil {
+		return context.Background()
+	}
+	return stop.ctx
 }
 
 // unlessStopped runs do, which the stop waits for before its cleanup, so
@@ -737,7 +741,7 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) ([]leftOutKind, error) {
 	// In this order: a draft its user saves meanwhile is a change git is asked
 	// about after it, and that one committed meanwhile committedSince's.
 	kinds := draftKinds(wk)
-	kinds = append(kinds, notInGitKinds(wk, r.tmp)...)
+	kinds = append(kinds, notInGitKinds(wk, r.stop, r.tmp)...)
 	since, err := r.committedSinceKinds(wk)
 	if err != nil {
 		return nil, err
@@ -795,11 +799,11 @@ func draftKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 }
 
 // notInGitKinds: which files of the wiki the archive is without, as git
-// doesn't hold them (notInGit, which has tmp): those to commit, those whose
+// doesn't hold them (notInGit, which has stop and tmp): those to commit, those whose
 // changes git was told not to look at, and those no commit brings along, as
 // git ignores them or they are another repository's.
-func notInGitKinds(wk *wiki.Wiki, tmp string) (kinds []leftOutKind) {
-	held, err := notInGit(wk, tmp)
+func notInGitKinds(wk *wiki.Wiki, stop *transferStop, tmp string) (kinds []leftOutKind) {
+	held, err := notInGit(wk, stop, tmp)
 	if err != nil {
 		says := "which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told"
 		kinds = append(kinds, leftOutKind{says + ": " + err.Error(), says + ":", held.untold, true})
@@ -911,7 +915,7 @@ type notHeld struct{ pending, ignored, repos, marked, untold []string }
 // system's for such files) as long as it runs. An error where the
 // repositories can't be told, or git couldn't look everywhere, beside the
 // files it found: never "none".
-func notInGit(wk *wiki.Wiki, tmp string) (notHeld, error) {
+func notInGit(wk *wiki.Wiki, stop *transferStop, tmp string) (notHeld, error) {
 	var held notHeld
 	repos, err := exportRepos(wk)
 	if err != nil {
@@ -939,12 +943,14 @@ func notInGit(wk *wiki.Wiki, tmp string) (notHeld, error) {
 			folder = repo.folder + "/"
 		}
 		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md").
-		listed := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "ls-files", "--stage", "-v", "-z")
+		listed := transferGit(stop, gitrepo.Repo{Dir: repo.dir}, "ls-files", "--stage", "-v", "-z")
 		said("ls-files", listed)
 		marked := held.addListed(folder, repo.dir, listed.Stdout)
 		asked := gitrepo.Repo{Dir: repo.dir}
 		if listed.Code == 0 && slices.Contains(slices.Collect(maps.Values(marked)), true) { // of a list cut short the rest would look deleted
-			index, r := unmarkedIndex(repo.dir, tmp, listed.Stdout)
+			var index string
+			var r store.GitResult
+			stop.unlessStopped(func() { index, r = unmarkedIndex(stop.context(), repo.dir, tmp, listed.Stdout) })
 			said("update-index", r)
 			if r.Code == 0 {
 				asked.Env = []string{"GIT_INDEX_FILE=" + index}
@@ -952,7 +958,7 @@ func notInGit(wk *wiki.Wiki, tmp string) (notHeld, error) {
 			}
 		}
 		// No renames, so each entry is one name; each ignored file, not its folder.
-		status := transferGit(nil, asked, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
+		status := transferGit(stop, asked, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
 		said("status", status)
 		rules := wk.Access.SpaceStoreRules(string(repo.key))
 		for _, entry := range strings.Split(status.Stdout, "\x00") {
@@ -989,11 +995,12 @@ func (h *notHeld) addListed(folder, dir, listed string) (marked map[string]bool)
 // unmarkedIndex: an index of the repository dir, in a folder of its own in
 // tmp, with the files listed (git ls-files --stage -v -z) and no mark on any,
 // so that git status looks at them all; the repository's own keeps the marks.
-// r: git's answer, no index where its Code isn't 0.
-func unmarkedIndex(dir, tmp, listed string) (index string, r store.GitResult) {
+// r: git's answer, no index where its Code isn't 0. It writes into tmp, which
+// a stop removes: run by unlessStopped, and ended by ctx.
+func unmarkedIndex(ctx context.Context, dir, tmp, listed string) (index string, r store.GitResult) {
 	own, err := os.MkdirTemp(tmp, "zonewiki-index-")
-	if err != nil {
-		return "", store.GitResult{Code: 1, Stderr: err.Error()}
+	if err != nil { // without tmp's path: the archive's list says it too
+		return "", store.GitResult{Code: 1, Stderr: "no folder for an index of the export's own: " + atomicfile.WithoutPath(err).Error()}
 	}
 	index, err = filepath.Abs(filepath.Join(own, "index")) // git runs in dir
 	if err != nil {
@@ -1007,7 +1014,7 @@ func unmarkedIndex(dir, tmp, listed string) (index string, r store.GitResult) {
 	}
 	// An entry put in has no mark, unless the user's settings give it one; nor
 	// is a part of the index split off, into the repository.
-	r = gitrepo.Repo{Dir: dir, Env: []string{"GIT_INDEX_FILE=" + index}}.Run(context.Background(),
+	r = gitrepo.Repo{Dir: dir, Env: []string{"GIT_INDEX_FILE=" + index}}.Run(ctx,
 		gitrepo.Call{Timeout: transferTimeout, Input: entries.String()},
 		"-c", "core.ignoreStat=false", "-c", "core.splitIndex=false", "update-index", "-z", "--index-info")
 	if r.Code != 0 {

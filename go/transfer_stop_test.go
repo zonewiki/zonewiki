@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -72,6 +73,32 @@ func TestTransferStopsItsGitWhenStopped(t *testing.T) {
 	}
 	if transferStopAlive(pid) {
 		t.Error("git's sleep runs on after the command was stopped")
+	}
+}
+
+// The stop's cleanup waits for the git that writes the export's own index
+// into the folder cleanup removes (unmarkedIndex), which the stop ends.
+func TestExportStoppedInItsOwnIndexWaitsForGit(t *testing.T) {
+	wk := transferR6Wiki(t)
+	transferSpacesGit(t, filepath.Join(wk.Store.Cfg.Data, "dev"), "update-index", "--assume-unchanged", "b.md")
+	dir := cutGit(t, `case " $* " in *" update-index "*) echo $$ > "$dir/pid.new"; mv "$dir/pid.new" "$dir/pid"; exec sleep 60;; esac`)
+	ctx, cancel := context.WithCancel(t.Context())
+	stop, tmp := &transferStop{ctx: ctx}, t.TempDir()
+	go func() { _, _ = notInGit(wk, stop, tmp) }() // waits for the exit, which never comes here
+	pid := 0
+	for deadline := time.Now().Add(30 * time.Second); pid == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(dir, "pid"))
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	if pid == 0 {
+		t.Fatal("git update-index didn't start")
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	cancel()
+	stop.running.Lock() // as onInterruptExit before its cleanup
+	defer stop.running.Unlock()
+	if transferStopAlive(pid) {
+		t.Error("git update-index runs on beside the cleanup")
 	}
 }
 
