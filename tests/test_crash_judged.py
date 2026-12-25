@@ -403,6 +403,7 @@ def test_design_last_half_minute():
 SHA, OTHER = "ab" * 20, "cd" * 20
 LOST = f"the lost commit {SHA} isn't Zonewiki's, or not known to be"
 NO_NOTE = "the branch's last commit is lost, and there is no saved note"
+TORN = "the branch's file is torn, and there is no saved note"
 
 
 def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="main", torn=((SHA, 0),), more=(), **mark):
@@ -413,7 +414,7 @@ def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="
 
 @pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it",
                                     f"someone else's commit {SHA} is newer than the last save",
-                                    f"the branch's log ends at {SHA}, which isn't Zonewiki's", NO_NOTE])
+                                    f"the branch's log ends at {SHA}, which isn't Zonewiki's", NO_NOTE, TORN])
 def test_design_persons_commit_lost(reason):
     def met(**how):
         return persons_commit_met(reason, **how)

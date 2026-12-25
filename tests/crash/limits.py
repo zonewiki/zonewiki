@@ -55,7 +55,8 @@ SAID = {
 _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not known to be"
                    r"|someone else's commit ([0-9a-f]{40,64}) (?:stands on the last save's or beside it|is newer than the last save)"
                    r"|the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
-_NO_NOTE = "the branch's last commit is lost, and there is no saved note"
+_TORN = "the branch's file is torn, and there is no saved note"
+_NO_NOTE = ("the branch's last commit is lost, and there is no saved note", _TORN)
 _LOG_CUT = re.compile(r"the branch's log ends in a cut line from ([0-9a-f]{40,64}) to ([0-9a-f]{40,64}), which isn't Zonewiki's")
 NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
                    "Try again, or ask whoever runs this wiki to look at Zonewiki's log.")
@@ -80,8 +81,9 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
     """The commit this is met for, "" where it isn't. reason: why the start
     left this space's history, in the log's words; torn: the space's commits
     the image doesn't hold whole (oracles.rest), newest first. The reason names
-    the commit; or it says that the last one is lost and no note is there, and
-    then all that are lost are a person's: Zonewiki's own would have a note.
+    the commit; or it says that the last one is lost, or the branch's file torn,
+    and no note is there, and then all that are lost are a person's: Zonewiki's
+    own would have a note.
     The image doesn't hold it whole, a person made it in this space, it wasn't
     synced (git's own way, or the cut came before the sync ended), it was at
     most AGE old at the cut before op k, and every last text is there. It speaks
@@ -89,7 +91,7 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
     persons = _unsynced(ledger, k, space)
     if named := _LOST.fullmatch(reason):
         its = named[named.lastindex]
-    elif reason == _NO_NOTE:
+    elif reason in _NO_NOTE:
         lost = [sha for sha, at in torn if sha in persons or at + 1 <= ledger.time(k) or _made(ledger, k, space, sha)]
         its = lost[0] if lost and set(lost) <= persons else ""
     else:
