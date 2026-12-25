@@ -413,9 +413,9 @@ func (ac *Access) spaceFilePath(file string) (string, error) {
 
 // RecordSpaceChange: line, of a change of a space already made, in
 // .zone/spaces.log, under the lock the change was made under. Where the
-// log can't be written the line goes whole to the server's log instead: the
-// change holds, so its caller answers it as made, and who let whom in
-// stays on record.
+// log can't be written the line goes whole to the server's log instead (a
+// command's: to its error output): the change holds, so its caller answers it
+// as made, and who let whom in stays on record.
 func (ac *Access) RecordSpaceChange(line people.SpaceLogLine) {
 	if err := ac.appendSpaceLog(line); err != nil {
 		b, _ := json.Marshal(line)
