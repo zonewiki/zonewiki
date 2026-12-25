@@ -219,6 +219,27 @@ func landingRefusedSaid(code string) string {
 	return ""
 }
 
+// comeback: what a dialog back from a refusal or a question says again:
+// why its write was refused (Refused), what it would do, asked first (Ask),
+// and the yes to that question its form sends (Confirm,
+// shared.AskError.Confirm); each "" for none.
+type comeback struct{ Refused, Ask, Confirm string }
+
+// comebackOf: what a dialog says of err, its operation's check asked again
+// of the names it came back with: the question, a yes to it being one to
+// of, or the refusal. A refusal only the landing knew (code, the request's
+// refused: landingRefusedSaid) is said beside a question, or where the
+// check refuses nothing now.
+func comebackOf(err error, of, code string) comeback {
+	if a := (*shared.AskError)(nil); errors.As(err, &a) {
+		return comeback{Refused: landingRefusedSaid(code), Ask: a.Text(), Confirm: a.Confirm(of)}
+	}
+	if pe, ok := refusal.RefusalOf(err); ok {
+		return comeback{Refused: pe.Text()}
+	}
+	return comeback{Refused: landingRefusedSaid(code)}
+}
+
 // quicknoteArg: the note a Move to wiki or Append route acts on
 // (400 for another page, 404 for none).
 func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -324,7 +345,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// no words of a request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
 	target := sv.wk.Pages.PageFromInput(userOf(r), raw)
-	if refused, _, _ := sv.appendAsk(userOf(r), slug, raw, heading, ""); refused != "" {
+	if sv.appendAsk(userOf(r), slug, raw, heading, "").Refused != "" {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
@@ -347,37 +368,28 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	http.Redirect(w, r, mdtext.PathURL("page", target)+oldCopy+"#"+anchor, http.StatusFound)
 }
 
-// appendAsk: why Append to page's dialog can't append the note slug to the
-// page typed (raw) under heading, said; "" when it can. The page typed is
-// in no sentence: it stays in its field. Into another space, the question
-// it asks first and the yes to it the form sends (shared.AskError.Confirm,
-// of the page), put again as promoteAsk does Move to wiki's; a refusal its
-// landing alone knows (code, the request's refused: landingRefusedSaid) where
-// the checks refuse nothing now.
-func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) (refused, ask, confirm string) {
+// appendAsk: what Append to page's dialog says again (comebackOf) of the
+// note slug appended to the page typed (raw) under heading, and of a
+// landing's code (code), as promoteAsk does Move to wiki's: why it can't
+// be, or into another space the question asked first. The page typed is in
+// no sentence of its own: it stays in its field.
+func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) comeback {
 	target := sv.wk.Pages.PageFromInput(user, raw)
 	if target != "" && sv.wk.Access.ReadOnly(user, target) {
-		return sv.wk.Access.ReadOnlyWhy(user, target).String(), "", ""
+		return comeback{Refused: sv.wk.Access.ReadOnlyWhy(user, target).String()}
 	}
 	if raw != "" {
 		if target == "" || !sv.wk.Access.CanWrite(user, target) {
-			return "There is no page of that name", "", ""
+			return comeback{Refused: "There is no page of that name"}
 		}
 		if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
 			oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
-			return "That page couldn't be read just now", "", ""
+			return comeback{Refused: "That page couldn't be read just now"}
 		} else if !there {
-			return "There is no page of that name", "", ""
+			return comeback{Refused: "There is no page of that name"}
 		}
 	}
-	err := sv.wk.Pages.CheckAppend(user, slug, target, heading, "")
-	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return landingRefusedSaid(code), a.Text(), a.Confirm(target)
-	}
-	if pe, ok := refusal.RefusalOf(err); ok {
-		return pe.Text(), "", ""
-	}
-	return landingRefusedSaid(code), "", ""
+	return comebackOf(sv.wk.Pages.CheckAppend(user, slug, target, heading, ""), target, code)
 }
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

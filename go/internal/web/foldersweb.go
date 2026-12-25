@@ -48,9 +48,9 @@ type folderView struct {
 // question and the yes to it; a refusal only the landing knew by its code
 // (?refused=, landingRefusedSaid).
 type folderMove struct {
-	Targets             []access.FolderTarget
-	Space, Path         string
-	Error, Ask, Confirm string
+	Targets     []access.FolderTarget
+	Space, Path string
+	comeback
 }
 
 // folderRow: a subfolder as the view shows it, with its count in words.
@@ -208,15 +208,9 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 		}
 	}
 	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")
-	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		if offered { // a yes is to what the form holds
-			m.Ask, m.Confirm = a.Text(), a.Confirm(to)
-		}
-	} else if pe, ok := refusal.RefusalOf(err); ok {
-		m.Error = pe.Text()
-	}
-	if m.Error == "" {
-		m.Error = landingRefusedSaid(refused)
+	m.comeback = comebackOf(err, to, refused)
+	if !offered { // a yes is to what the form holds
+		m.Ask, m.Confirm = "", ""
 	}
 	return m
 }

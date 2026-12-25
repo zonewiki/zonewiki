@@ -107,8 +107,8 @@
     filled in with the name asked of and the question, and the form sent
     again with the yes to that question (its name and digest) moves it. */}}
 {{define "promote_dialog" -}}
-<dialog id="page-promote-dialog" class="modal promote-modal" data-title="{{.Title}}"{{if or .PromoteError .PromoteAsk}} data-open{{end}}><p class="modal-label">Move to wiki</p><form method="post" action="{{url "promote" .Slug}}">
-{{- if .PromoteAsk}}<input type="hidden" name="confirmed" value="{{.PromoteConfirm}}">{{end}}
+<dialog id="page-promote-dialog" class="modal promote-modal" data-title="{{.Title}}"{{if or .Promote.Refused .Promote.Ask}} data-open{{end}}><p class="modal-label">Move to wiki</p><form method="post" action="{{url "promote" .Slug}}">
+{{- if .Promote.Ask}}<input type="hidden" name="confirmed" value="{{.Promote.Confirm}}">{{end}}
 <label class="promote-field">Folder<input type="text" name="folder" id="promote-folder" list="promote-folders" placeholder="(the main space)" value="{{.PromoteFolder}}" autocomplete="off" spellcheck="false"></label>
 <datalist id="promote-folders">{{range .Folders}}<option value="{{.Path}}/"{{with .Label}} label="{{.}}"{{end}}>{{end}}</datalist>
 <label class="promote-field">Name<input type="text" name="name" id="promote-name" value="{{or .PromoteName .Title}}" autocomplete="off" spellcheck="false" required></label>
@@ -116,16 +116,16 @@
 <p class="promote-preview" aria-live="polite">/page/<code id="promote-slug"></code></p>
 <label class="promote-field">Link from<input type="text" name="link_from" id="promote-link-from" list="wiki-pages" placeholder="(no link)" value="{{.PromoteLink}}"{{if .PromoteLink}} data-edited="1"{{end}} autocomplete="off" spellcheck="false"></label>
 <p class="modal-desc">Opens that page in the editor, the link in the clipboard to paste where it belongs.</p>
-<input type="hidden" name="copied" id="promote-copied" value="">{{template "error" (dict "message" .PromoteError)}}{{with .PromoteAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .PromoteAsk}}Yes, move it{{else}}Move{{end}}</button><button type="button" class="btn" id="page-promote-cancel">Cancel</button></div></form></dialog>
+<input type="hidden" name="copied" id="promote-copied" value="">{{template "error" (dict "message" .Promote.Refused)}}{{with .Promote.Ask}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .Promote.Ask}}Yes, move it{{else}}Move{{end}}</button><button type="button" class="btn" id="page-promote-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 
 {{- /* The "Append to page" dialog of a note: the page and the
     heading of the section the note becomes there. Posts to /append/<slug>. */}}
 {{define "append_dialog" -}}
-<dialog id="page-append-dialog" class="modal promote-modal"{{if or .AppendError .AppendAsk}} data-open{{end}}><p class="modal-label">Append to page</p><p class="modal-desc">The note becomes a section at the end of the page and leaves Notes. Links to it follow.</p><form method="post" action="{{url "append" .Slug}}">
-{{- if .AppendAsk}}<input type="hidden" name="confirmed" value="{{.AppendConfirm}}">{{end}}
+<dialog id="page-append-dialog" class="modal promote-modal"{{if or .Append.Refused .Append.Ask}} data-open{{end}}><p class="modal-label">Append to page</p><p class="modal-desc">The note becomes a section at the end of the page and leaves Notes. Links to it follow.</p><form method="post" action="{{url "append" .Slug}}">
+{{- if .Append.Ask}}<input type="hidden" name="confirmed" value="{{.Append.Confirm}}">{{end}}
 <label class="promote-field">Page<input type="text" name="page" id="append-page" list="wiki-pages" value="{{.AppendPage}}" autocomplete="off" spellcheck="false" required></label>
-<label class="promote-field">Section heading<input type="text" name="heading" id="append-heading" value="{{.AppendHeading}}" autocomplete="off" required></label>{{template "error" (dict "message" .AppendError)}}{{with .AppendAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .AppendAsk}}Yes, append it{{else}}Append{{end}}</button><button type="button" class="btn" id="page-append-cancel">Cancel</button></div></form></dialog>
+<label class="promote-field">Section heading<input type="text" name="heading" id="append-heading" value="{{.AppendHeading}}" autocomplete="off" required></label>{{template "error" (dict "message" .Append.Refused)}}{{with .Append.Ask}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .Append.Ask}}Yes, append it{{else}}Append{{end}}</button><button type="button" class="btn" id="page-append-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 
 {{- /* The page view's ⋯ menu (Present, History, Print…, Move to wiki… and Append to
@@ -214,7 +214,7 @@
 {{- if .Renamable}}
 {{- /* A rename to another place (a group's folder, a private one, the wiki) changes who sees the page: it asks
     first, saying who will and who no longer will, and the form sent again carries the yes to that question (its name and digest). */}}
-<dialog id="page-rename-dialog" class="modal"{{if or .RenameError .RenameAsk}} data-open{{end}}><p class="modal-label">Rename page</p><form method="post" action="{{url "rename" .Slug}}"><input type="hidden" name="from" value="{{if .Editing}}edit{{else}}page{{end}}">{{if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}<input type="text" name="new_name" id="page-rename-input" value="{{or .RenameName .Slug}}" aria-label="New name for “{{.Title}}”" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" .RenameError)}}{{with .RenameAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button><button type="button" class="btn" id="page-rename-cancel">Cancel</button></div></form></dialog>
+<dialog id="page-rename-dialog" class="modal"{{if or .Rename.Refused .Rename.Ask}} data-open{{end}}><p class="modal-label">Rename page</p><form method="post" action="{{url "rename" .Slug}}"><input type="hidden" name="from" value="{{if .Editing}}edit{{else}}page{{end}}">{{if .Rename.Ask}}<input type="hidden" name="confirmed" value="{{.Rename.Confirm}}">{{end}}<input type="text" name="new_name" id="page-rename-input" value="{{or .RenameName .Slug}}" aria-label="New name for “{{.Title}}”" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" .Rename.Refused)}}{{with .Rename.Ask}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .Rename.Ask}}Yes, move it{{else}}Rename{{end}}</button><button type="button" class="btn" id="page-rename-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- end}}
 

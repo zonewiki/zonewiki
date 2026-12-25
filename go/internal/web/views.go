@@ -30,7 +30,6 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
@@ -1473,42 +1472,37 @@ func (sv *Server) buildDeleteDialog(slug, title string, facts wiki.ChangeFacts) 
 // (page_menu). The fields after SharedTarget are a note's: Move to wiki and
 // Append to page.
 type pageMenuView struct {
-	Slug, Title             string
-	Git                     bool                 // History
-	Quicknote               bool                 // a note: Move to wiki…, Append to page…
-	Renamable               bool                 // Rename…, Delete… (renamable)
-	Editing                 bool                 // the editor's (editorMenu): the switch, Rename… and Delete… alone
-	Contents                bool                 // On this page, a phone's: a page with a list of its headings, the editor always
-	Watches                 bool                 // Watch or Unwatch: the reader can watch pages
-	Watching                bool                 // and watches this one
-	WatchedBy               string               // the watched folder it is in, "" for none
-	Discuss                 bool                 // Discuss…: a task about the page, for who reads it (mayDiscuss)
-	Group                   string               // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
-	GroupTitle              string               // what the screen calls that group's space (SpaceTitle)
-	ListHome                string               // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
-	TellNames               []string             // Tell…: who else reads the page and can be told of it (news's tell.go)
-	TellGroups              []news.TellGroup     // and the reader's groups with some of them in
-	Told                    string               // back from Tell…: who was told, of TellNames alone (toldOf)
-	RenameError, RenameName string               // a refused rename: the refusal, said again from the name alone (renameAsk)
-	RenameAsk               string               // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm           string               // and the yes to it the form sends (shared.AskError.Confirm)
-	SharedTarget            *spaces.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
-	ShareTargets            []spaces.ShareTarget // Move to space…: the spaces the page can go to, more than one, or from any space but the personal one
-	Date                    string               // the note's date, to keep in front of its name
-	Folders                 []wiki.FolderChoice
-	PromoteError            string // a refused Move to wiki, said again from PromoteTo (promoteAsk)
-	PromoteAsk              string // Move to wiki to another space, asked first: what it would do, put again of PromoteTo
-	PromoteConfirm          string // and the yes to it the form sends (shared.AskError.Confirm)
-	PromoteTo               string // the name the dialog came back with
-	PromoteFolder           string // that name's folder and its own name, to fill the dialog in with
-	PromoteName             string
-	PromoteLink             string // the page to link from that was typed
-	AppendError             string // a refused Append to page, said again from AppendPage and AppendHeading (appendAsk)
-	AppendAsk               string // Append to page into another space, asked first: what it would do, put again of AppendPage
-	AppendConfirm           string // and the yes to it the form sends (shared.AskError.Confirm)
-	AppendPage              string // the page typed the dialog came back with
-	AppendHeading           string
-	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to: those the user writes
+	Slug, Title   string
+	Git           bool                 // History
+	Quicknote     bool                 // a note: Move to wiki…, Append to page…
+	Renamable     bool                 // Rename…, Delete… (renamable)
+	Editing       bool                 // the editor's (editorMenu): the switch, Rename… and Delete… alone
+	Contents      bool                 // On this page, a phone's: a page with a list of its headings, the editor always
+	Watches       bool                 // Watch or Unwatch: the reader can watch pages
+	Watching      bool                 // and watches this one
+	WatchedBy     string               // the watched folder it is in, "" for none
+	Discuss       bool                 // Discuss…: a task about the page, for who reads it (mayDiscuss)
+	Group         string               // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
+	GroupTitle    string               // what the screen calls that group's space (SpaceTitle)
+	ListHome      string               // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
+	TellNames     []string             // Tell…: who else reads the page and can be told of it (news's tell.go)
+	TellGroups    []news.TellGroup     // and the reader's groups with some of them in
+	Told          string               // back from Tell…: who was told, of TellNames alone (toldOf)
+	Rename        comeback             // a rename refused, or one to another space asked first, said again from the name alone (renameAsk)
+	RenameName    string               // the name the dialog came back with
+	SharedTarget  *spaces.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
+	ShareTargets  []spaces.ShareTarget // Move to space…: the spaces the page can go to, more than one, or from any space but the personal one
+	Date          string               // the note's date, to keep in front of its name
+	Folders       []wiki.FolderChoice
+	Promote       comeback // Move to wiki refused, or to another space asked first, said again from PromoteTo (promoteAsk)
+	PromoteTo     string   // the name the dialog came back with
+	PromoteFolder string   // that name's folder and its own name, to fill the dialog in with
+	PromoteName   string
+	PromoteLink   string   // the page to link from that was typed
+	Append        comeback // Append to page refused, or into another space asked first, said again from AppendPage and AppendHeading (appendAsk)
+	AppendPage    string   // the page typed the dialog came back with
+	AppendHeading string
+	WikiPages     []wiki.PageRef // the pages a note can be linked from or appended to: those the user writes
 }
 
 // toldOf: who Tell… told, as the page says it back (js/pagemenu.js): the
@@ -1570,7 +1564,7 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 // asked or refused before as q's rename_name says (renameAsk).
 func (sv *Server) menuRename(rq *shared.Req, slug string, q url.Values, m *pageMenuView) {
 	if m.Renamable = !sv.wk.Pages.IsProtected(slug) && sv.wk.Access.CanWrite(rq.Who(), slug) && rq.Who().Name != store.Visitor; m.Renamable {
-		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"), q.Get("refused"))
+		m.RenameName, m.Rename = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"), q.Get("refused"))
 	}
 }
 
@@ -1594,15 +1588,15 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	// the heading typed alone: either is said again from them.
 	if q.Has("append_page") {
 		m.AppendPage = q.Get("append_page")
-		m.AppendError, m.AppendAsk, m.AppendConfirm = sv.appendAsk(rq.Who(), slug, m.AppendPage, q.Get("append_heading"), q.Get("refused"))
+		m.Append = sv.appendAsk(rq.Who(), slug, m.AppendPage, q.Get("append_heading"), q.Get("refused"))
 	}
 	// The refusal and the question are put again here, of the name the
 	// redirect carries (a name as promotePage sends it, else none): no
 	// words of the request are shown.
 	if to := q.Get("promote_to"); q.Has("promote_to") && to == place.Slug(to) {
-		m.PromoteError, m.PromoteAsk, m.PromoteConfirm = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"), q.Get("refused"))
+		m.Promote = sv.promoteAsk(rq.Who(), slug, to, q.Get("promote_link"), q.Get("refused"))
 	}
-	if m.PromoteError != "" || m.PromoteAsk != "" {
+	if m.Promote != (comeback{}) {
 		m.PromoteTo, m.PromoteLink = q.Get("promote_to"), q.Get("promote_link")
 		if m.PromoteTo != "" {
 			m.PromoteFolder, m.PromoteName = path.Dir(m.PromoteTo), path.Base(m.PromoteTo)
@@ -1612,7 +1606,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 		}
 	}
 	m.AppendHeading = sv.wk.Pages.AppendHeading(slug, title)
-	if m.AppendError != "" || m.AppendAsk != "" {
+	if m.Append != (comeback{}) {
 		m.AppendHeading = q.Get("append_heading")
 	}
 	m.WikiPages = writable
@@ -1641,52 +1635,39 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 	return pages
 }
 
-// renameAsk: the rename dialog's (the page view's, the editor's bar) name,
-// question, the yes to it and refusal, sent back to it by renamePage with
-// the name alone (name, the request's rename_name): what a rename to that
-// name asks or refuses is put again from the names, so a link can't put
-// words of its own in the dialog; a refusal only the landing knew comes
-// back as its code (code, the request's refused: landingRefusedSaid), said
-// where the names refuse nothing now. Asked, the name comes back as the slug
+// renameAsk: the rename dialog's (the page view's, the editor's bar) name
+// and what it says again (comebackOf), sent back to it by renamePage with
+// the name alone (name, the request's rename_name) and a landing's code
+// (code, its refused): what a rename to that name asks or refuses is put
+// again from the names, so a link can't put words of its own in the
+// dialog. Asked, the name comes back as the slug
 // the question is of, and the yes (shared.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
-func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, ask, confirm, refused string) {
+func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown string, back comeback) {
 	newSlug := sv.typedNewSlug(slug, name)
 	if newSlug == "" && strings.TrimSpace(name) != "" {
-		return name, "", "", pages.NameUnusable(name).Error() // a climb, "!!!": said, never slugged into another name
+		return name, comeback{Refused: pages.NameUnusable(name).Error()} // a climb, "!!!": said, never slugged into another name
 	}
 	if newSlug == "" || newSlug == slug {
-		return name, "", "", ""
+		return name, comeback{}
 	}
 	_, _, err := sv.wk.Pages.CheckRename(user, slug, newSlug, "")
-	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return newSlug, a.Text(), a.Confirm(newSlug), landingRefusedSaid(code)
+	if back = comebackOf(err, newSlug, code); back.Ask != "" {
+		return newSlug, back
 	}
-	if pe, ok := refusal.RefusalOf(err); ok {
-		return name, "", "", pe.Text()
-	}
-	return name, "", "", landingRefusedSaid(code)
+	return name, back
 }
 
-// promoteAsk: Move to wiki's refusal, question and the yes to it, put again
-// of the name promotePage sent back (to; "" for a name that was empty) and
-// the page to link from typed (link), as renameAsk does a rename's; a
-// refusal its landing alone knows (code, the request's refused:
-// landingRefusedSaid) where the name's checks refuse nothing, beside the
-// question put again.
-func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) (refused, ask, confirm string) {
+// promoteAsk: what Move to wiki's dialog says again (comebackOf) of the
+// name promotePage sent back (to; "" for a name that was empty), the page
+// to link from typed (link) and a landing's code (code), as renameAsk does
+// a rename's.
+func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) comeback {
 	// Not named: the name is the request's, and it stays in its field.
 	if _, ok := sv.linkFrom(user, slug, link); !ok {
-		return "There is no page of that name to link from", "", ""
+		return comeback{Refused: "There is no page of that name to link from"}
 	}
-	err := sv.wk.Pages.CheckQuicknoteMove(user, slug, to, "")
-	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return landingRefusedSaid(code), a.Text(), a.Confirm(to)
-	}
-	if pe, ok := refusal.RefusalOf(err); ok {
-		return pe.Text(), "", ""
-	}
-	return landingRefusedSaid(code), "", ""
+	return comebackOf(sv.wk.Pages.CheckQuicknoteMove(user, slug, to, ""), to, code)
 }
 
 // mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the

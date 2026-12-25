@@ -207,16 +207,14 @@ func (sv *Server) listDeleteBack(rq *shared.Req, q url.Values, v *tasksPageView,
 // that isn't there or isn't theirs (never sent back to the dialog) say
 // nothing.
 func listAsk(err error, name, code string) (said, confirm string) {
-	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return strings.TrimSpace(landingRefusedSaid(code) + " " + a.Text()), a.Confirm(name)
+	if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedUnchanged || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly) {
+		return "", ""
 	}
-	if err == nil {
-		return landingRefusedSaid(code), ""
+	c := comebackOf(err, name, "") // the landing's joined below, before a refusal of the names too
+	if err != nil && c == (comeback{}) {
+		return "", "" // a failure
 	}
-	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind != refusal.RefusedUnchanged && pe.Kind != refusal.RefusedNotFound && pe.Kind != refusal.RefusedReadOnly {
-		return strings.TrimSpace(landingRefusedSaid(code) + " " + pe.Text()), ""
-	}
-	return "", ""
+	return strings.TrimSpace(landingRefusedSaid(code) + " " + c.Refused + c.Ask), c.Confirm
 }
 
 // What a dialog back with a place or a list its select doesn't offer says,
