@@ -293,6 +293,8 @@ func TestRetagSpellsATagAnew(t *testing.T) {
 		"taken off by then":         {"b", "Work", "work", "b"},
 		"the same in both":          {"work b", "Work", "Work", "b"},
 		"the same, not there":       {"b", "work", "work", "b"},
+		"added in two spellings":    {"work b", "Work WORK", "work", "Work b"},
+		"only a prefix of others":   {"work work/a workshop", "Work", "work", "Work work/a workshop"},
 	} {
 		if got := strings.Join(Retag(strings.Fields(c.tags), strings.Fields(c.add), strings.Fields(c.remove)), " "); got != c.want {
 			t.Errorf("%s: %q, not %q", name, got, c.want)

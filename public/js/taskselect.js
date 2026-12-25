@@ -23,7 +23,7 @@ const { st } = app;
 // field below adds tags: chips, completed from every tag in use. T opens
 // it for removing: the field then completes to the selection's own tags
 // and turns the completed one off. Enter applies, taking a half-typed tag
-// too. One request (batch-tag), and one undo puts back every task's tags.
+// too. One request (batch-tag), and one undo (bulkTag).
 
 function openBulkTagModal(ids, removing = false) {
   const idSet = new Set(ids);
