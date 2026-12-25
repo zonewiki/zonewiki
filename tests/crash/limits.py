@@ -20,6 +20,7 @@ YOUNG_LOCK = "design-young-lock"
 ON_LOST = "design-persons-on-lost"
 MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
+ON_SAVE = "design-persons-whole-on-save"
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
@@ -36,6 +37,8 @@ SAID = {
     MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
     SAVE_PASSED: "a person's last commit is lost on a save's whole one, whose line in the note is open and which no log of the branch names: "
                  "both are given up and named, and the save's texts are committed anew",
+    ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last save, and lost no commit: whether theirs is the "
+             "branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
@@ -165,6 +168,26 @@ def persons_on_lost(named: set[str], standing: set[str], o1_holds: bool) -> bool
     lost, and the lost ones, as the image's objects say (oracles.on_lost). A
     reason that names no commit, or any other, is something else's."""
     return o1_holds and bool(named) and named <= standing
+
+
+def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
+                    o1_holds: bool) -> bool:
+    """The commit the reason names is a person's, made in this space, not
+    synced, at most AGE old at the cut before op k, and the newest there was
+    then (line: the history with nothing lost); no commit made before the cut
+    is lost. It stands on Zonewiki's last save, the note's last line, open or
+    closed; the branch's log ends with its whole line; and the branch's file
+    gives no commit (head)."""
+    named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
+    if not named or "stands on the last save's" not in reason or not o1_holds or head or (sha := named[2]) not in shas or sha not in _unsynced(ledger, k, space):
+        return False
+    newer, under = [(its, at) for its, at in line[:shas.index(sha)]], shas[shas.index(sha) + 1:]
+    # torn ends before the first commit that is whole: with just the newer ones in it, sha is.
+    if torn != newer or any(at + 1 <= ledger.time(k) or _made(ledger, k, space, its) for its, at in newer) or not under or not _zonewikis(ledger, under[0]):
+        return False
+    last = told.note[-1] if told.note else {}
+    is_last = last.get("made") == under[0] or "at" in last and last.get("head") == (under[1] if len(under) > 1 else "")
+    return is_last and told.logged.endswith(b"\n") and told.logged.splitlines()[-1].startswith(f"{under[0]} {sha} ".encode())
 
 
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:

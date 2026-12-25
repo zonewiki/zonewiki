@@ -477,6 +477,40 @@ def test_design_killed_save_open(monkeypatch):
     assert not met(reason=LOST.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save")
 
 
+ON_SAVED = f"someone else's commit {SHA} stands on the last save's or beside it"
+SAVED = [{"at": 1, "head": "", "files": {}}, {"made": FROM, "parent": ""}]
+
+
+def test_design_persons_whole_commit_on_the_last_save(monkeypatch):
+    def met(reason=ON_SAVED, head="", torn=(), line=((SHA, 1), (FROM, 0)), note=SAVED, logged=FULL, o1=True, later=2.0, made=False, answered=3, space="main", **mark):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: made)
+        ledger = judged_ledger((PERSONS, 1, answered, [], {"sha": SHA, "synced": False, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+        return limits.persons_on_save(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged), o1)     # lists: a kept finding's are read from JSON
+
+    later_one = ((OTHER, 9), (SHA, 1), (FROM, 0))
+    assert met() and met(note=SAVED[:1]) and met(answered=None)         # the save's line closed; open; the cut fell into the commit
+    assert met(torn=((OTHER, 9),), line=later_one)                      # one made after the cut
+    assert not met(torn=((OTHER, 1),), line=((OTHER, 1), *later_one[1:])) and not met(torn=((OTHER, 9),), line=later_one, made=True)     # one lost
+    assert not met(torn=((SHA, 1),)) and not met(line=later_one)        # theirs isn't whole, or not the newest
+    assert not met(synced=True) and not met(later=AGE + 0.1) and not met(space="dev") and not met(sha=OTHER) and not met(o1=False)
+    assert not met(head=FROM)                                           # the branch's file isn't torn
+    assert not met(note=[*SAVED, {"at": 2, "head": FROM}]) and not met(note=[]) and not met(note=[{"made": OTHER, "parent": FROM}])      # another save is the last
+    assert not met(logged=FULL[:-5]) and not met(logged=FULL.splitlines(True)[0]) and not met(logged=b"")
+    assert not met(reason=ON_SAVED.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save") and not met(reason=LOST)
+
+
+def test_a_persons_whole_commit_on_the_last_save_is_counted_where_the_cut_tore_the_branch(repo, judged, monkeypatch):
+    save, sha = repo.git("rev-parse", "HEAD"), repo.save("theirs", name="r.md", at=1_700_000_010)
+    (repo.repo / ".git/zonewiki-saved").write_text(f'{{"made":"{save}","parent":"{judged.sha}"}}\n')
+    judged.lines.update(oracles.lines_of(repo.wiki))
+    said = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", f"someone else's commit {sha} stands on the last save's or beside it")
+    mine = ((SAFE, 9, 10, [["page", "main/r.md", "theirs"]], {"open": ["main/r.md"]}), (PERSONS, 10, None, [], {"sha": sha, "synced": False}))
+    verdict, found = judged(log=said, more=mine)
+    assert found and not verdict.met[limits.ON_SAVE]                    # the branch is whole: nothing to leave
+    verdict, found = judged(lambda: (repo.repo / ".git/refs/heads/main").write_text(""), said, more=mine)
+    assert found == [] and verdict.met[limits.ON_SAVE] == 1
+
+
 def test_a_history_left_for_a_cut_log_line_is_counted_and_a_reason_the_image_belies_isnt(judged, monkeypatch):
     repo = judged.repo
     sha, under = repo.git("rev-parse", "HEAD"), repo.git("rev-parse", "HEAD~1")
