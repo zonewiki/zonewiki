@@ -307,6 +307,8 @@ def test_what_follows_from_a_persons_lost_commit_is_part_of_that_limit(asked):
 
     def lose(wiki):
         (dev / ".git/objects" / sha[:2] / sha[2:]).unlink()
+        for log in (dev / ".git/logs/refs/heads").iterdir():        # which no repair goes back past
+            log.write_text(log.read_text().replace("\tcommit (initial): s", "\tpull: Fast-forward"))
         (wiki / "main/a.md").write_text(FILES["dev/a.md"])
 
     verdict = asked(("commit by hand", PERSONS, 1, 2, [], {"sha": sha, "space": "dev", "synced": False}), made.moved(None, [], move, sent=3),

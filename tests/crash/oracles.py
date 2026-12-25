@@ -224,20 +224,23 @@ def _parents(repo: Path, sha: str) -> list[str] | None:
 
 def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
     """A person's whole commits in the repository a cut left that stand on one
-    of Zonewiki's it lost, or on such a one of a person's; and those under them,
-    down to the lost. Whole: the commit and the pages it committed (of a
-    deletion: that it has them no more); another file's text may have gone with
-    the save that brought it. Lost is a save too that is there without all its
-    trees and texts: no history through it is whole. Never one under a whole one."""
+    of Zonewiki's it lost, on a person's that it may lose (limits._unsynced), or
+    on such a one of a person's; and those under them, down to the lost. Whole:
+    the commit and the pages it committed (of a deletion: that it has them no
+    more); another file's text may have gone with the save that brought it. Lost
+    is a save too that is there without all its trees and texts: no history
+    through it is whole. Never one under a whole one."""
     out: set[str] = set()
+    may_lose = limits._unsynced(ledger, k, space)
     persons = {m["sha"]: i for i, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
 
     def holds(sha: str, i: int, name: str) -> bool:
         path = name.removeprefix(space + "/")
         had = [value for mark in ledger.marks[:i + 1] for kind, its, value in mark["did"] if (kind, its) == ("page", name)]
-        if had and had[-1] is None:
+        if had[-1] is None if had else ("page", name) not in ledger.base:       # one deleted before the run has no mark
             said = git(repo, "ls-tree", "-r", sha, "--", path)      # fails where a tree on the way can't be read
-            return not said.returncode and not said.stdout
+            if had or not said.returncode and not said.stdout:
+                return not said.returncode and not said.stdout
         said = git(repo, "cat-file", "blob", f"{sha}:{path}")
         return not said.returncode and blob(said.stdout) == git(repo, "rev-parse", f"{sha}:{path}").stdout.decode().strip()
 
@@ -249,8 +252,8 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
         while parents:
             under.append(at := parents[0])
             if at in persons:
-                lost = lost or at in out
-                under = under if at in out else under[:-1]
+                gone = at in out or at in may_lose and bool(reachable(repo, "--no-walk", at)[1])
+                lost, under = lost or gone, under if gone else under[:-1]
                 break
             if (parents := _parents(repo, at)) is not None and not reachable(repo, "--no-walk", at)[1]:
                 under.pop()
@@ -271,13 +274,13 @@ def noted(repo: Path) -> dict[str, list]:
     return out
 
 
-def told(repo: Path, space: str) -> limits.Told:
+def told(repo: Path) -> limits.Told:
     """What a cut left there to tell whose a lost commit is."""
     head = re.fullmatch(r"ref: (refs/heads/\S+)\s*", (repo / ".git/HEAD").read_text(errors="replace"))
     if not head or not (log := repo / ".git/logs" / head[1]).is_file():
         return limits.Told(_note_lines(repo))
     heads = repo / ".git/logs/HEAD"
-    return limits.Told(_note_lines(repo), f"{space}/.git/logs/{head[1]}", log.read_bytes(), heads.read_bytes() if heads.is_file() else b"")
+    return limits.Told(_note_lines(repo), log.read_bytes(), heads.read_bytes() if heads.is_file() else b"")
 
 
 def _note_lines(repo: Path) -> list[dict]:
@@ -354,6 +357,34 @@ def o5_kept(space: str, before: History, whole_one: str, after: History, line: l
                                                                      f"(from {before.head}), and isn't in the history now ({after.head})"))
     if before.head and not whole_one and before.head not in {sha for its in (line, *given) for sha, _ in its}:
         out.append(Finding("O5", "none", "an unknown commit", f"{space}: HEAD was at {before.head} after the cut, which the run never had"))
+    return out
+
+
+def persons_whole(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
+    """The commits a person made in the space that the repository a cut left
+    holds whole by themselves, whatever they stand on."""
+    its = {m["sha"] for _, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
+    return {sha for sha in its if not reachable(repo, "--no-walk", sha)[1]}
+
+
+def o5_persons(space: str, repo: Path, said: str, ledger: Ledger, k: int, whole: set[str], tells: limits.Told, head: str, after: History) -> list[Finding]:
+    """Where the start took the space's branch back: no commit a person made is
+    off it that was whole (whole: persons_whole of the image), and one lost that
+    the image's branch file (head), branch log or note names is named in the
+    start's line on it. No limit is asked."""
+    went = re.search(rf"a power cut broke the history in {re.escape(str(repo))}: \S+ went back from .*", said)
+    if not went:
+        return []
+    named, there = set(re.findall(r"[0-9a-f]{40,64}", went[0])), {sha for sha, _ in after.line}
+    files = " ".join([head, tells.logged.decode(errors="replace"), json.dumps(tells.note)])
+    out = []
+    for _, mark in ledger.begun_by(k):
+        if mark["how"] != PERSONS or mark.get("space", "main") != space or not (sha := mark.get("sha")) or sha in there:
+            continue
+        if sha in whole:
+            out.append(Finding("O5", "none", "a person's whole commit left the branch", f"{space}: {sha} was whole after the cut\n  the log: {went[0][:1000]}"))
+        elif sha in files and sha not in named:
+            out.append(Finding("O5", "none", "a person's lost commit isn't named", f"{space}: {sha}, which a file there named\n  the log: {went[0][:1000]}"))
     return out
 
 
@@ -584,7 +615,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
     v = Verdict()
     now = ledger.time(k)
     shutil.copy2(config, folder / ".zone" / "config")
-    before, whole_ones, torn, notes, standing, tells = {}, {}, {}, {}, {}, {}
+    before, whole_ones, torn, notes, standing, tells, whole = {}, {}, {}, {}, {}, {}, {}
     for space in spaces(folder):
         # Head and line alone: a git that finds the history broken says less.
         h = before[space] = history(folder / space, check=False)
@@ -592,8 +623,9 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
         torn[space] = rest(folder / space, lines.get(space, []))[1]
         notes[space] = noted(folder / space)
         standing[space] = on_lost(folder / space, ledger, k, space)
-        tells[space] = told(folder / space, space)
-    ask = _Ask(folder, ledger, k, lines, before, whole_ones, torn, notes, standing, tells, now, v, killed, given or {})
+        tells[space] = told(folder / space)
+        whole[space] = persons_whole(folder / space, ledger, k, space)
+    ask = _Ask(folder, ledger, k, lines, before, whole_ones, torn, notes, standing, tells, whole, now, v, killed, given or {})
     if young := [lock for lock in locks(folder) if time.time() - lock.stat().st_mtime < 60]:
         with v.part("a start beside a young lock"):
             _beside_young(ask, young, logs)
@@ -724,6 +756,7 @@ class _Ask:
     notes: dict[str, dict]
     standing: dict[str, set[str]]                   # what on_lost says of each space
     tells: dict[str, limits.Told]                   # what told does
+    whole: dict[str, set[str]]                      # what persons_whole does
     now: float
     v: Verdict
     killed: bool
@@ -823,20 +856,14 @@ class _Ask:
             objects, torn = rest(repo, line)
             objects |= set() if after.broken else after.objects
             reason, tells, lacked = _reason(said, repo), self.tells.get(space, limits.Told()), self.torn.get(space, [])
-            lost = limits.persons_commit(reason, space, ledger, k, lacked, line, texts_hold)
+            lost = limits.persons_commit(reason, space, ledger, k, lacked, line, tells, texts_hold)
             gone = [(sha, self.now - at - 1) for sha, at in torn if sha != lost and at + 1 <= self.now]
             if lost:
                 self.accepted[space] = limits.PERSONS_COMMIT
-            elif limits.persons_on_lost(_named(said, repo), self.standing.get(space, set()), texts_hold):
+            elif limits.persons_on_lost(reason, self.standing.get(space, set()), texts_hold):
                 self.accepted[space] = limits.ON_LOST
-            elif limits.log_cut(reason, space, ledger, k, lacked, tells, texts_hold):
-                self.accepted[space] = limits.LOG_CUT
-            elif limits.killed_save(reason, space, ledger, k, lacked, line, tells, texts_hold):
-                self.accepted[space] = limits.KILLED_SAVE
             elif limits.persons_on_save(reason, space, ledger, k, before.head, lacked, line, tells, texts_hold):
                 self.accepted[space] = limits.ON_SAVE
-            elif limits.save_on_persons(reason, space, ledger, k, before.head, lacked, line, tells, texts_hold):
-                self.accepted[space] = limits.ON_PERSONS
             if space in self.accepted:
                 v.met[self.accepted[space]] += 1
             else:
@@ -852,6 +879,7 @@ class _Ask:
                                   texts_hold) or texts_hold and _passed_before(ledger, space, went, whole_one):
                 v.met[limits.SAVE_PASSED] += 1
                 v.passed[space], whole_one = [before.head, whole_one, went[1]], went[1]
+            v.findings += o5_persons(space, repo, said, ledger, k, self.whole.get(space, set()), self.tells.get(space, limits.Told()), before.head, after)
             v.findings += o5_kept(space, before, whole_one, after, line, self.now, self.given.get(space, []))
             there = {sha for sha, _ in after.line}
             gone = [(sha, self.now - at - 1) for sha, at in line if at + 1 <= self.now and sha not in there]
