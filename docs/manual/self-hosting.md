@@ -163,7 +163,7 @@ You can move from a volume to a folder later, with an export and an import.
 For a backup, write the whole wiki to a file over SSH, and keep the file somewhere else:
 
 ```bash
-sudo docker exec zonewiki /app/zonewiki export --output - > my-wiki.tar.gz
+sudo docker exec zonewiki /app/zonewiki export --output - > my-wiki-$(date +%F-%H%M).tar.gz
 echo $?
 ```
 
@@ -175,7 +175,7 @@ What to do then, and what an export leaves out: [Moving to another Zonewiki](you
 > Deleting the volume `zonewiki-data` deletes the wiki, and so does `docker compose down -v`.
 
 To move to a folder later, export the wiki like this, delete the project but not the volume, and do the steps below up to the `.env`.
-Then, in the project folder, read the file in with `sudo docker compose run --rm -T zonewiki /app/zonewiki import - < my-wiki.tar.gz`, and start the project.
+Then, in the project folder, read the file in with `sudo docker compose run --rm -T zonewiki /app/zonewiki import - < FILE`, with your export's name for `FILE`, and start the project.
 Set `hosts`, `base-url` and the server's other settings again: the import names those it left out.
 Delete the volume only when the wiki in the folder has everything.
 
