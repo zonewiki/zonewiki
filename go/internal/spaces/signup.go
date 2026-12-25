@@ -328,8 +328,10 @@ func (sps *Spaces) wasRemoved(name string) bool {
 // message for the form, and the link stays.
 func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
 	s := sps.Settings()
-	links, _ := sps.ReadLinks()
+	links, lerr := sps.ReadLinks()
 	switch {
+	case lerr != nil:
+		return "", false, lerr // which names invites hold isn't known
 	case !place.UserNameRE.MatchString(name):
 		return "", false, refusal.Refuse(msgSignupNameInvalid)
 	case people.NewUserNameRefused(name):
