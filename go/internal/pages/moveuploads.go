@@ -73,14 +73,15 @@ type copyKey struct {
 }
 
 // takesUploads: a page moving from one place to another takes the uploads
-// it shows along: two places of different people (not two private spaces
-// of one user, whose files their user alone sees wherever they stay: Place.SamePeople),
-// both keeping uploads (no one's keeps none: its files stay, seen by no
-// more people than before).
+// it shows along: two places with uploads of their own (the wiki's guide's
+// are the main space's: uploadsPlace), so that a space deleted for good
+// takes no file from a page that left it, also between two private spaces
+// of one user; no one's keeps none: its files stay, seen by no more people
+// than before.
 func takesUploads(from, to place.Place) bool {
 	_, fromKeeps := from.Uploads()
 	_, toKeeps := to.Uploads()
-	return !from.SamePeople(to) && fromKeeps && toKeeps
+	return uploadsPlace(from) != uploadsPlace(to) && fromKeeps && toKeeps
 }
 
 // uploadsRefused: why the pages moved (a slug and its new one) can't take
@@ -215,7 +216,8 @@ func (pg *Pages) ownHost() string {
 // space a page leaves (a user's, a made space's, the main space's _assets/;
 // from a private space, any of its user's: uploadLinks) is copied into the uploads of the space it enters, once for the whole
 // move, a name taken there by a different file getting a number (-2, -3
-// …). Nothing for a move within one space or from or into no one's
+// …), one there with the same bytes being the copy; a file that space
+// holds already stays as it is linked. Nothing for a move within one space or from or into no one's
 // (takesUploads); a link to a file of any other space, or to a name no
 // file of the space has, stays as it is. No file's bytes are held: a file
 // there under the same name and size is compared a piece at a time. err
@@ -228,7 +230,7 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	plan.there = func(slug string, from place.Place) uploadsThere {
 		return looks.there(slug, from, plan.host)
 	}
-	chosen, claimed := map[copyKey]string{}, map[string]bool{}
+	chosen, claimed := map[copyKey]string{}, map[string]bool{} // claimed: by a copy's rel, whether the move writes it (not There)
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
 		from, to := pg.PlaceOf(slug), pg.PlaceOf(moved[slug])
 		if !takesUploads(from, to) {
@@ -241,6 +243,9 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
 		for _, u := range pg.uploadLinks(text, slug, from, plan.host, plan.there(slug, from)) {
+			if u.place == uploadsPlace(to) {
+				continue // the new space's own
+			}
 			src, err := looks.source(slug, u)
 			if err != nil {
 				return UploadPlan{}, err
@@ -254,8 +259,10 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 				if err != nil {
 					return UploadPlan{}, err
 				}
-				name, chosen[key], claimed[c.Rel] = path.Base(c.Rel), path.Base(c.Rel), true
-				plan.Copies = append(plan.Copies, c)
+				if _, planned := claimed[c.Rel]; !planned { // else one there that two files are the same as
+					plan.Copies = append(plan.Copies, c)
+				}
+				name, chosen[key], claimed[c.Rel] = path.Base(c.Rel), path.Base(c.Rel), !c.There
 			}
 			if plan.names[slug] == nil {
 				plan.names[slug] = map[string]string{}
@@ -383,7 +390,8 @@ type shownUpload struct {
 // in the order they come, of the uploads of the place from or of a place
 // with the same people (Place.SamePeople: a private space's page shows
 // its user's personal uploads, as an adopted folder's pages do, and those
-// of their other private spaces); and those of from's own its relative
+// of their other private spaces) that who reads from reads now (Within:
+// not a home whose deletion for good is certain); and those of from's own its relative
 // links reach (relativeUploadRefs, resolved with slug: ResolveUpload).
 // there: of the files there, for the page.
 func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string, there uploadsThere) []shownUpload {
@@ -397,7 +405,7 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string, t
 	}
 	refs := uploadRefs(masked, host, there)
 	for _, r := range refs {
-		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) {
+		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) && pg.Within(from, p) {
 			add(shownUpload{r.Folder, p, r.File})
 		}
 	}
@@ -673,7 +681,7 @@ func parseUploadRef(target, host string) (UploadRef, bool) {
 // uploadCopyOf: where the copy of file (src, as the store has it) of the
 // space a page leaves goes when the page slug takes it into to's: file's
 // own name in to's uploads, or with a number where a different file has it
-// or another copy of the move goes (claimed: rels). err names what stops
+// or another copy the move writes goes (claimed: rels). err names what stops
 // it: something in the way (no folder where the uploads' folder is, no
 // file under a file's name, a link on the way or at its place, anything
 // the store couldn't look at), or a file that couldn't be compared with

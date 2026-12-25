@@ -145,7 +145,7 @@ It is the same move, asked once for all the pages with who will see them; it is 
 | Its home, still as Zonewiki wrote it | stays, as it says that you alone see the space (`untouchedPrivateHome`: its text, whatever title it was written with); a space that holds nothing else moves nothing: "Nothing was moved: Journal holds no page but its home" |
 | Its home, changed by you | goes, to `<folder>/index`; the next visit of the space makes a new one. Where the target has a home, as a space's top mostly has, the move is refused naming it: choose a folder |
 | A guide | goes where you may write a guide, else the whole move is refused |
-| Uploads its pages show | copied along, unless the space they go to is another private one of yours (What a move takes along, below) |
+| Uploads its pages show | copied along (What a move takes along, below) |
 | Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
 
 One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
@@ -564,7 +564,7 @@ A closed space is erased, with its whole history, with **Delete for good…** on
 the question says what goes and what stays, and asks for the space's name to be typed; **Delete for good** then does it, and the page says so.
 No command and no assistant's tool deletes a space: it needs the running server's locks, and a person's yes.
 
-"Delete The garden for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it. Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too."
+"Delete The garden for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it. Pages and tasks elsewhere that show a file kept in it lose that file. Pages and tasks moved into it from another space keep their older versions in that space's history, and the files those pages show stay there too."
 The last sentence holds on both stores, as a move between spaces takes the text and not its past, and leaves the files a page shows where they were (What a move takes along, below; `TestWhatWasMovedInKeepsItsPastWhereItCameFromOnEveryStore`); it names no space.
 The question adds, where it is so (`deleteAsk`, `TestTheQuestionBeforeADeletionOnEveryStore`):
 
@@ -645,14 +645,13 @@ Only the spaces the links follow into are read (`PartPages`): one of them that c
 **A page that moves to another space takes copies of the uploads it shows along**: each upload of the space it leaves that it links is copied to the uploads of the space it enters, and the page points at the copy.
 The files themselves stay in the space it left, for the other pages that show them.
 A file goes only where the page goes: into a group's `_assets/` with a page moved to the group, into a private space's with one taken there, never into the main space's for either.
-A link to an upload of any other space stays as it is, and nothing of that space is copied.
+A page of a private space takes along the uploads it shows of any private space of yours, the personal space among them: one of your `journal` that shows a file of the personal space takes that file too (`uploadLinks` in `go/internal/pages/moveuploads.go`).
+An upload of the space the page enters stays as the page links it.
+A link to an upload of any other space stays as it is, and nothing of that space is copied, nor of a space of yours that is closed or being deleted.
 A name taken by a different file there gets `-2`, `-3` …; a file there already with the same bytes is the copy.
 The copy is a new file of the space it entered: its history starts with the move, and the file it was copied from keeps its past in the space it left.
 
-**Your private spaces count as one for it**, the personal space among them, as nobody else sees the files either way (`takesUploads`, `uploadLinks` in `go/internal/pages/moveuploads.go`):
-
-- A page moved between two of them copies nothing, and its links show what they showed.
-- A page that leaves them for a space of other people takes along the uploads it shows of any of them: a page of your `journal` that shows a file of the personal space takes that file too.
+**A move between two private spaces of yours copies them too** (`takesUploads`), though it asks nothing: once the space a page left is deleted for good, the page still shows its files.
 
 A folder's move moves its pages alone: the uploads they show are copied so, each once for the whole move, and any other file in the folder stays where it was.
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
@@ -687,8 +686,8 @@ Each is read with the page's old path and written for its new one, in every form
 | The move | A relative link to a file of the space it leaves becomes |
 |----------|--------------------------------------------------------|
 | within the space | the link from the new folder (`../../_assets/a.png`); at the same depth it stays as written |
-| to a space of other people | the link to the copy from the new folder (`_assets/a-2.png` where a different `a.png` is there) |
-| between your private spaces, or to a file that isn't there where every reader of the new place sees the space it leaves | the file's address where it stays (`/uploads/~alice/a.png`), never a file of the same name in the new space |
+| to another space | the link to the copy from the new folder (`_assets/a-2.png` where a different `a.png` is there) |
+| to a file that isn't there, where every reader of the new place sees the space it leaves | the file's address where it stays (`/uploads/~alice/a.png`), never a file of the same name in the new space |
 | to a file that isn't there, elsewhere (into no one's place too) | the link as written: the address would name the space it leaves to readers who may not know it |
 
 A link that resolves to no upload of the page's space stays as written: one that climbs above the space, one into another folder's `_assets/`, one written with a backslash escape or a character reference (the page view doesn't resolve those either).

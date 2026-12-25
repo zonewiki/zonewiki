@@ -373,8 +373,7 @@ func uploadKey(p place.Place, file string) (string, bool) {
 // the copy the move takes along (copies: the page's, by uploadKey) or, in
 // the same place, to the file itself, relative from the new path (link as
 // written where it reaches that file from there too); to a file the page
-// leaves behind (a move to a place of the same people, into no one's, or
-// of a name no file has), its absolute /uploads/… address where every
+// leaves behind (a move into no one's place, or of a name no file has), its absolute /uploads/… address where every
 // reader of to sees from (seen), so the link never names a file of the
 // same name where the page is now, and otherwise link as written (leading
 // nowhere, or to a file of to its readers see), as the address would name

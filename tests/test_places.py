@@ -2538,27 +2538,26 @@ def test_a_page_made_in_a_private_space_lands_in_it(client, git_wiki_dir, monkey
     assert resp.headers["Location"] == f"/edit/{JOURNAL}/garden-beds" and (wiki / JOURNAL / "garden-beds.md").exists()
 
 
-def test_a_page_moved_between_her_private_spaces_asks_nothing_and_its_links_still_work(client, git_wiki_dir, monkeypatch):
+def test_a_page_moved_between_her_private_spaces_asks_nothing_and_takes_its_files_along(client, git_wiki_dir, monkeypatch):
     """A page moved from alice's private space to her personal space, or
-    back, asks nothing and copies nothing (nobody gains or loses it, nor
-    the files it shows, which stay where they are), and its links, to pages
-    and uploads, lead where they led."""
+    back, asks nothing (nobody gains or loses it) and copies the files it
+    shows, beside her other file of that name; its links, to pages and
+    uploads, show what they showed."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     (wiki / JOURNAL / "trip.md").write_text("# Trip\n\n![p](/spaces/~alice/journal/_assets/photo.png) [[/main/plans]] [[/~/alice/journal/diary]]\n")
     git(wiki / JOURNAL, "add", "-A")
     git(wiki / JOURNAL, "commit", "-qm", "Her trip")
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     (wiki / JOURNAL / "_assets/photo.png").write_bytes(b"journal's")
-    kept = "/spaces/~alice/journal/_assets/photo.png"
-    for old, new in ((f"{JOURNAL}/trip", "~/alice/home/trip"), ("~/alice/home/trip", f"{JOURNAL}/trip-again")):
+    for old, new, shown in ((f"{JOURNAL}/trip", "~/alice/home/trip", "/spaces/~alice/_assets/photo-2.png"),
+                            ("~/alice/home/trip", f"{JOURNAL}/trip-again", "/spaces/~alice/journal/_assets/photo-2.png")):
         resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
         assert resp.headers["Location"] == f"/page/{new}", "asked a question"
         body = client.get(f"/page/{new}", headers=HOST).data.decode()
         assert 'href="/page/main/plans"' in body and f'href="/page/{JOURNAL}/diary"' in body
         src = re.search(r'<img[^>]* src="([^"]+)"', body)[1]
-        assert src == kept and client.get(src, headers=HOST).data == b"journal's", src
-    assert (wiki / "~/alice/home/_assets/photo.png").read_bytes() == SECRET.encode()   # her own photo.png, not replaced nor beside a copy
-    assert not list((wiki / "~/alice/home/_assets").glob("photo-*"))
+        assert src == shown and client.get(src, headers=HOST).data == b"journal's", src
+    assert (wiki / "~/alice/home/_assets/photo.png").read_bytes() == SECRET.encode()   # her own photo.png, not replaced
 
 
 def test_a_page_leaving_a_private_space_takes_the_uploads_of_her_private_spaces_it_shows(client, git_wiki_dir, monkeypatch):

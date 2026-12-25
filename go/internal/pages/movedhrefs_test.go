@@ -113,11 +113,10 @@ func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
 	}
 }
 
-// A move between spaces of the same people takes no copies (finding 3):
-// its relative links name the files where they stay, by their absolute
-// address, never the new space's of the same name; that address is one
-// a later move to another space's people reads and takes along.
-func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheFilesWhereTheyStay(t *testing.T) {
+// A move between spaces of the same people takes copies as any other does:
+// its relative links name them, never the new space's file of the same
+// name, and a later move to other people's space takes them along again.
+func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheCopies(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
@@ -125,22 +124,24 @@ func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheFilesWhereTheyStay(t *testing.
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "j.png"), []byte("another j"))
 	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "x")
 	text := "![j](_assets/j.png) <img srcset=\"_assets/j.png 2x\">\n"
+	movesPutFile(t, cn, from+".md", []byte(text))
 	plan, err := cn.PlanUploads(map[string]string{from: to})
-	if err != nil || len(plan.Copies) != 0 {
+	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Private("alice", "journal"), "j-2.png") + ":false"}) {
 		t.Fatalf("copies %q, %v", copiesSaid(plan), err)
 	}
-	want := "![j](/uploads/~alice/j.png) <img srcset=\"/uploads/~alice/j.png 2x\">\n"
+	want := "![j](_assets/j-2.png) <img srcset=\"_assets/j-2.png 2x\">\n"
 	if got := takenTextOf(t, cn, plan, from, to, text); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "j-2.png"), []byte("j"))
 	movesPutFile(t, cn, to+".md", []byte(want))
 	movesStoresRead(t, cn) // the journal's page put by hand
 	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
-	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "j.png") + ":false"}) {
+	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "j-2.png") + ":false"}) {
 		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
 	}
-	if got := takenTextOf(t, cn, plan, to, layouttest.Space("dev", "x"), want); got != "![j](/uploads/dev/j.png) <img srcset=\"/uploads/dev/j.png 2x\">\n" {
-		t.Errorf("on to dev: %q", got)
+	if got := takenTextOf(t, cn, plan, to, layouttest.Space("dev", "x"), want); got != want {
+		t.Errorf("on to dev: %q, want %q", got, want)
 	}
 }
 

@@ -53,6 +53,13 @@ func TestSpacedCallersTakesUploads(t *testing.T) {
 	if takesUploads(task, dev) {
 		t.Error("a task's place keeps uploads")
 	}
+	home, journal := place.Place{Kind: place.OfUser, Name: "alice"}, place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	if !takesUploads(home, journal) || !takesUploads(journal, home) || takesUploads(journal, journal) {
+		t.Error("two private spaces of one user are two places, each one")
+	}
+	if guide := (place.Place{Kind: place.OfGuide}); takesUploads(place.Everyone(), guide) || takesUploads(guide, place.Everyone()) {
+		t.Error("the wiki's guide has uploads apart from the main space's")
+	}
 }
 
 // spacedCallersPages: a test wiki of pages (testPages), split where each space is a store

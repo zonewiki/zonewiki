@@ -130,24 +130,27 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 }
 
 // A page moved between spaces of the same people with a relative link to
-// a name with a "]", its file left where it is: the link is written whole
-// as the file's address, never cut at the name's first space, so a later
-// move to other people's space still reads it and takes the file along
-// (review 6a4 round 3).
-func TestASamePeopleMoveWritesABracketedNameWholeAsItsAddress(t *testing.T) {
+// a name with a "]" takes the file along, and the link is written whole,
+// never cut at the name's first space, so a later move to other people's
+// space still reads it and takes the file along (review 6a4 round 3).
+func TestASamePeopleMoveTakesABracketedNameWhole(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "Scan [2] j.png"), []byte("j"))
-	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "x")
+	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "sub/x")
+	text := "![j](_assets/Scan [2] j.png)\n"
+	movesPutFile(t, cn, from+".md", []byte(text))
+	copied := layouttest.Uploads(layouttest.Private("alice", "journal"), "Scan [2] j.png")
 	plan, err := cn.PlanUploads(map[string]string{from: to})
-	if err != nil || len(plan.Copies) != 0 {
+	if err != nil || !slices.Equal(copiesSaid(plan), []string{copied + ":false"}) {
 		t.Fatalf("copies %q, %v", copiesSaid(plan), err)
 	}
-	want := "![j](/uploads/~alice/Scan%20%5B2%5D%20j.png)\n"
-	if got := takenTextOf(t, cn, plan, from, to, "![j](_assets/Scan [2] j.png)\n"); got != want {
+	want := "![j](../_assets/Scan%20%5B2%5D%20j.png)\n"
+	if got := takenTextOf(t, cn, plan, from, to, text); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
+	movesPutFile(t, cn, copied, []byte("j"))
 	movesPutFile(t, cn, to+".md", []byte(want))
 	movesStoresRead(t, cn) // the journal's page put by hand
 	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
