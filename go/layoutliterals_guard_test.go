@@ -2,10 +2,7 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,18 +41,12 @@ type layoutLiteral struct{ file, value string }
 // its file. Every .go file under go/ is read, whatever its build tags,
 // the test helper packages (storagetest, wikitest) too.
 func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
-	fset := token.NewFileSet()
+	fset, files := readEveryGoFile(t)
 	var found []string
 	seen := map[layoutLiteral]bool{}
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		name := filepath.ToSlash(p)
-		if err != nil || d.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") ||
-			strings.HasPrefix(name, "internal/place/") {
-			return err
-		}
-		f, err := parser.ParseFile(fset, p, nil, 0)
-		if err != nil {
-			return err
+	for name, f := range files {
+		if strings.HasPrefix(name, "internal/place/") {
+			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			lit, ok := n.(*ast.BasicLit)
@@ -73,10 +64,6 @@ func TestNoPathUnderSpacesIsALiteralOutsidePlace(t *testing.T) {
 			}
 			return true
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	slices.Sort(found)
 	if len(found) > 0 {

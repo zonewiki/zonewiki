@@ -4,8 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,34 +14,6 @@ import (
 // userFolderJoinSkips: the test-helper packages that build today's
 // folders by hand (design-R7, R7h's list), which the guard doesn't read.
 var userFolderJoinSkips = []string{"internal/storage/storagetest/", "internal/layouttest/"}
-
-// userFolderJoinFiles: every Go file go build takes, but tests, relative to
-// go/ and slash-separated.
-func userFolderJoinFiles(t *testing.T) []string {
-	t.Helper()
-	var out []string
-	for _, dir := range goFolders(t) {
-		files, err := filepath.Glob(dir + "/*.go")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range files {
-			if !strings.HasSuffix(f, "_test.go") {
-				out = append(out, filepath.ToSlash(f))
-			}
-		}
-	}
-	return out
-}
-
-func userFolderJoinRead(t *testing.T, file string) string {
-	t.Helper()
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
 
 func userFolderJoinSkipped(s string, prefixes []string) bool {
 	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) })
@@ -63,12 +33,13 @@ func userFolderJoinSkipped(s string, prefixes []string) bool {
 // nor are tests.
 func TestNoUserFolderIsJoinedToAName(t *testing.T) {
 	read := 0
-	for _, file := range userFolderJoinFiles(t) {
+	fset, files := readEveryGoFile(t)
+	for file, f := range files {
 		if strings.HasPrefix(file, "internal/place/") || userFolderJoinSkipped(file, userFolderJoinSkips) {
 			continue
 		}
 		read++
-		for _, found := range userFolderJoins(file, userFolderJoinRead(t, file)) {
+		for _, found := range userFolderJoins(fset, f) {
 			t.Error(found)
 		}
 	}
@@ -102,26 +73,25 @@ func TestUserFolderJoinGuardRefusesItsPlants(t *testing.T) {
 		{`place.PrivateSpaceFolder(user, space)`, false},
 		{`place.SpaceFolder(name) + "/" + rest`, false},
 	} {
-		src := "package x\n\nvar v = " + c.expr + "\n"
-		if found := userFolderJoins("internal/web/x.go", src); (len(found) > 0) != c.refused {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "internal/web/x.go", "package x\n\nvar v = "+c.expr+"\n", parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(c.expr, err)
+		}
+		if found := userFolderJoins(fset, f); (len(found) > 0) != c.refused {
 			t.Errorf("%s: refused %v, want %v (%q)", c.expr, len(found) > 0, c.refused, found)
 		}
 	}
 }
 
-// userFolderJoins: where src, the file file, joins a user's folder to a
+// userFolderJoins: where the file f joins a user's folder to a
 // name: in a chain of + (parenthesized parts read as one chain), a
 // UserFolder(…) followed by a string starting "/" with a name after it
 // or more added; path.Join or filepath.Join with a UserFolder(…) and
 // anything after it; fmt.Sprintf with a UserFolder(…) argument and a
 // verb followed by "/" and more in its format. Inside each part of a
 // chain, and in every call's arguments, the same is looked for.
-func userFolderJoins(file, src string) []string {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
-	if err != nil {
-		return []string{err.Error()}
-	}
+func userFolderJoins(fset *token.FileSet, f *ast.File) []string {
 	var found []string
 	refuse := func(n ast.Node) {
 		found = append(found, fset.Position(n.Pos()).String()+": a user's folder joined to a name: ask place.PrivateSpaceFolder (or PrivateStoresFolder)")

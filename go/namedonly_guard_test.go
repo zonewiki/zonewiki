@@ -6,7 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"path/filepath"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -76,24 +76,8 @@ func TestNamedOnlyWhereListed(t *testing.T) {
 		t.Fatal("namedOnly is empty: it holds no name to its places")
 	}
 	s := readTypedSource(t)
-	files := map[string]*ast.File{} // every file, those go build takes with their types
-	for _, dir := range goFolders(t) {
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-		for _, name := range names {
-			name = filepath.ToSlash(name)
-			if strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-			f := s.files[name]
-			if f == nil {
-				var err error
-				if f, err = parser.ParseFile(s.fset, name, nil, parser.SkipObjectResolution); err != nil {
-					t.Fatal(err)
-				}
-			}
-			files[name] = f
-		}
-	}
+	files := readGoFiles(t, s.fset, func(p string) bool { return !strings.HasSuffix(p, "_test.go") })
+	maps.Copy(files, s.files) // those go build takes with their types
 	for _, row := range namedOnly {
 		for _, name := range row.gone(cmp.Or(typedSource.im.pkgs["zonewiki/"+row.of], typedSource.im.pkgs[row.of])) {
 			t.Errorf("namedOnly names %s, which isn't declared there: name what it is now, or take it out", name)

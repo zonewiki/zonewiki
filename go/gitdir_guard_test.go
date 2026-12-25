@@ -2,9 +2,7 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,26 +49,19 @@ var gitDirName = regexp.MustCompile(`(?i)(^|[^a-z0-9_-])\.git($|[^a-z0-9_-])`)
 // repositories up).
 func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 	found := map[string]int{}
-	for _, dir := range goFolders(t) {
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-		for _, p := range names {
-			p = filepath.ToSlash(p)
-			if strings.HasSuffix(p, "_test.go") || gitDirFree(p) {
-				continue
-			}
-			f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ast.Inspect(f, func(n ast.Node) bool {
-				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-					if v, err := strconv.Unquote(lit.Value); err == nil && gitDirName.MatchString(v) {
-						found[p]++
-					}
-				}
-				return true
-			})
+	_, files := readEveryGoFile(t)
+	for p, f := range files {
+		if gitDirFree(p) {
+			continue
 		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if v, err := strconv.Unquote(lit.Value); err == nil && gitDirName.MatchString(v) {
+					found[p]++
+				}
+			}
+			return true
+		})
 	}
 	if len(found) == 0 {
 		t.Fatal("no .git found anywhere: the guard would pass anything")
@@ -91,7 +82,7 @@ func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 // gitDirFree: whether the file at p (from go/) is in one of gitDirFolders.
 func gitDirFree(p string) bool {
 	for _, folder := range gitDirFolders {
-		if strings.HasPrefix(filepath.ToSlash(p), folder) {
+		if strings.HasPrefix(p, folder) {
 			return true
 		}
 	}

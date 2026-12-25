@@ -6,10 +6,8 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"io/fs"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,35 +65,12 @@ var pagesHeldFree = []string{"internal/shared/sharedtest/"}
 // elsewhere by inference, and reflection. CheckHeld refuses at run time
 // what gets past it.
 func TestNoPagesHeldIsMadeOutsideShared(t *testing.T) {
-	read := 0
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		p = filepath.ToSlash(p)
-		if d.IsDir() && (p == "testdata" || strings.HasSuffix(p, "/testdata") || p == "vendor") {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") {
-			return nil
-		}
-		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		read++
+	fset := token.NewFileSet()
+	for p, f := range readGoFiles(t, fset, func(string) bool { return true }) {
 		for _, where := range pagesHeldZeroes(fset, p, f) {
 			t.Errorf("%s: names shared.PagesHeld other than as a parameter's type, which can make one of no lock: "+
 				"take the PagesHeld your door's WithPagesLocked handed you, or a test's sharedtest.HoldPages", where)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if read == 0 {
-		t.Error("the walk read no Go file")
 	}
 }
 
@@ -287,28 +262,11 @@ func TestEveryPagesHeldTakerChecksFirst(t *testing.T) {
 	for _, key := range pagesHeldStale(pagesHeldFuncValues, seen) {
 		t.Errorf("pagesHeldFuncValues lists %q, which the walk doesn't meet any more: drop it", key)
 	}
-	err := filepath.WalkDir("internal", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		p = filepath.ToSlash(p)
-		if d.IsDir() && strings.HasSuffix(p, "/testdata") {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || src.files[p] != nil || pagesHeldCheckFree(p) {
-			return nil
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		if pagesHeldMentioned(p, f) {
+	_, every := readEveryGoFile(t)
+	for p, f := range every {
+		if strings.HasPrefix(p, "internal/") && src.files[p] == nil && !pagesHeldCheckFree(p) && pagesHeldMentioned(p, f) {
 			t.Errorf("%s names PagesHeld but isn't in the build the guard type-checks, so its takers go unread: keep PagesHeld out of it", p)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if takers < pagesHeldTakersToday {
 		t.Errorf("%d exported takers of a PagesHeld below the doors, under the %d of today: the walk doesn't see the parameter any more", takers, pagesHeldTakersToday)

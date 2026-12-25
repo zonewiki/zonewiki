@@ -2,10 +2,8 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
-	"path/filepath"
+	"path"
 	"strings"
 	"testing"
 )
@@ -24,21 +22,8 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 	fset := token.NewFileSet()
 	declared := map[string]token.Position{} // folder + " " + name
 	set := map[string]bool{}
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && path != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		dir := filepath.ToSlash(filepath.Dir(path))
+	for p, f := range readGoFiles(t, fset, func(p string) bool { return strings.HasSuffix(p, "_test.go") }) {
+		dir := path.Dir(p)
 		for _, decl := range f.Decls {
 			g, ok := decl.(*ast.GenDecl)
 			if !ok || g.Tok != token.VAR {
@@ -62,7 +47,7 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 			}
 		}
 		if !sqliteTagged(f) {
-			return nil
+			continue
 		}
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -82,10 +67,6 @@ func TestEveryTestsSQLiteHookIsSet(t *testing.T) {
 				}
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if len(declared) == 0 {
 		t.Fatal("no test declares a SQLite hook: the guard reads nothing")

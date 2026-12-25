@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -287,7 +286,7 @@ var storageOptionalPieces = map[string]bool{"Grepper": true, "Remote": true, "Sp
 // the same methods declared elsewhere or an anonymous one is not caught
 // (a syntax check can't see through them).
 func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
-	fset := token.NewFileSet()
+	fset, files := readEveryGoFile(t)
 	// storageName: the name a file gives the storage package, its own
 	// unless the import renames it (st "zonewiki/internal/storage").
 	storageName := func(f *ast.File) string {
@@ -302,23 +301,13 @@ func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 		}
 		return ""
 	}
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (path == filepath.Join("internal", "storage") || strings.HasPrefix(d.Name(), ".")) && path != "." {
-			return fs.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		f, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			return err
+	for path, f := range files {
+		if strings.HasPrefix(path, "internal/storage/") {
+			continue
 		}
 		name := storageName(f)
 		if name == "" {
-			return nil
+			continue
 		}
 		asked := func(e ast.Expr) bool {
 			sel, ok := e.(*ast.SelectorExpr)
@@ -344,9 +333,5 @@ func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 			}
 			return true
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }

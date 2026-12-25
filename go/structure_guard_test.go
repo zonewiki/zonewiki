@@ -139,7 +139,15 @@ func keepFound(t *testing.T, found map[string]int, where string, n int) {
 // package for two systems declare the same names.
 func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 	t.Helper()
-	fset, files := token.NewFileSet(), map[string]*ast.File{}
+	fset := token.NewFileSet()
+	return fset, readGoFiles(t, fset, func(p string) bool { return !strings.HasSuffix(p, "_test.go") })
+}
+
+// readGoFiles: readEveryGoFile's walk into fset, for the .go files want
+// takes by their path, the tests' too.
+func readGoFiles(t *testing.T, fset *token.FileSet, want func(p string) bool) map[string]*ast.File {
+	t.Helper()
+	files := map[string]*ast.File{}
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -150,14 +158,15 @@ func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+		slashed := filepath.ToSlash(p)
+		if !strings.HasSuffix(p, ".go") || !want(slashed) {
 			return nil
 		}
 		f, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
 		if err != nil {
 			return err
 		}
-		files[filepath.ToSlash(p)] = f
+		files[slashed] = f
 		return nil
 	})
 	if err != nil {
@@ -166,7 +175,7 @@ func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 	if len(files) < 100 {
 		t.Fatalf("only %d Go files found under go/: the walk looked in the wrong place", len(files))
 	}
-	return fset, files
+	return files
 }
 
 // complexity: a function body's cyclomatic complexity, 1 and one for each
