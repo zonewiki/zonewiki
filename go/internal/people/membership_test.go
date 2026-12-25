@@ -22,6 +22,19 @@ func TestAMadeSpacesEveryoneIsTheUsers(t *testing.T) {
 	}
 }
 
+// An entry of no kind takes in no one, nor does a group's, whose people
+// RoleIn looks up: not even a user of that name.
+func TestAnEntryOfNoKindTakesInNoOne(t *testing.T) {
+	s := &Settings{Users: map[string]*User{"bob": {Name: "bob"}}}
+	for _, e := range []MemberEntry{{}, {noEntry, "bob", SpaceOwns}, {aGroup, "bob", SpaceOwns}} {
+		for _, who := range []string{"bob", ""} {
+			if e.takesIn(s, who) {
+				t.Errorf("%+v takes in %q", e, who)
+			}
+		}
+	}
+}
+
 // What is asked about places the settings don't know isn't kept, so what
 // is kept can't grow with the names asked about.
 func TestPeopleAreKeptForKnownPlacesAlone(t *testing.T) {

@@ -4,10 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -497,5 +499,67 @@ func TestOAuthFlowOff(t *testing.T) {
 	}
 	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 || oauthFlowCodes(wk) != 1 {
 		t.Errorf("with OAuth off: connections %+v, codes %d", grants, oauthFlowCodes(wk))
+	}
+}
+
+// A code used again while its first exchange still makes the connection:
+// the first gets no tokens either, and the connection is ended.
+func TestOAuthFlowCodeUsedAgainMeanwhile(t *testing.T) {
+	wk, sv, _, _, clientID := oauthFlowSetup(t)
+	code := oauthFlowCode(sv, clientID)
+	req := httptest.NewRequest("POST", "/oauth/token", strings.NewReader(oauthFlowExchange(clientID, code).Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	again := false
+	tokens, err := sv.tokensForCode(wk.Store.Settings(), req, clientID, func(string) bool { // asked as the connection is written
+		_, ok, copied := sv.takeCode(code)
+		again = !ok && copied == ""
+		return true
+	})
+	var refused *tokenRefusal
+	if !again || !errors.As(err, &refused) || refused.code != "invalid_grant" || tokens != (access.GrantTokens{}) {
+		t.Errorf("used again meanwhile %v: tokens %+v, %v", again, tokens, err)
+	}
+	if grants, err := wk.Access.ReadGrants(); err != nil || len(grants) != 0 {
+		t.Errorf("connections left: %+v %v", grants, err)
+	}
+}
+
+// Where the connections can't be read, no client is told it went well: a
+// code gets no tokens, and a disconnect, which ended nothing, isn't
+// answered as done.
+func TestOAuthFlowConnectionsUnread(t *testing.T) {
+	wk, sv, h, _, clientID := oauthFlowSetup(t)
+	if err := os.MkdirAll(wk.Store.StatePath("grants"), 0o700); err != nil { // a folder where the file belongs
+		t.Fatal(err)
+	}
+	for route, form := range map[string]url.Values{
+		"/oauth/token":  oauthFlowExchange(clientID, oauthFlowCode(sv, clientID)),
+		"/oauth/revoke": {"token": {"a-token"}, "client_id": {clientID}},
+	} {
+		if w := oauthFlowDo(h, "POST", route, "192.0.2.9", nil, form); w.Code != http.StatusInternalServerError ||
+			strings.Contains(w.Body.String(), "access_token") {
+			t.Errorf("%s: %d %s", route, w.Code, w.Body)
+		}
+	}
+}
+
+// Whoever is no user any more as the page is made (removed since the
+// checks let the request in) is offered no connection to allow and no
+// password to change.
+func TestPagesOfAUserGoneAreNotFound(t *testing.T) {
+	_, sv, _, _, clientID := oauthFlowSetup(t)
+	for target, page := range map[string]http.HandlerFunc{
+		"/oauth/authorize?" + oauthFlowAsk(clientID).Encode(): sv.oauthAuthorize,
+		"/password": sv.passwordPage,
+	} {
+		for user, want := range map[string]int{"alice": http.StatusOK, "ghost": http.StatusNotFound, "": http.StatusNotFound} {
+			req := httptest.NewRequest("GET", target, nil)
+			req.Host = oauthFlowHost
+			w := httptest.NewRecorder()
+			page(w, withAsker(req, access.AsUser(user), ""))
+			if w.Code != want {
+				t.Errorf("%.16s as %q: %d, want %d", target, user, w.Code, want)
+			}
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -93,5 +94,28 @@ func TestAGitWikiWhoseStoresCantBeToldIsNotWhole(t *testing.T) {
 	}
 	if url := "https://en.example.org/wiki/Foo"; ac.HideSourceNames(alice, url) == url {
 		t.Error("a URL is shown, though which of its words are a store's can't be told")
+	}
+}
+
+// The parts of a wiki kept whole, as its settings name them: an error
+// where the spaces' files, or one user's private spaces', can't be listed,
+// never the parts that could be.
+func TestThePartsTheSettingsNameAreAllOrAnError(t *testing.T) {
+	t.Parallel()
+	parts := func(dir string) ([]string, error) {
+		s := &people.Settings{Users: map[string]*people.User{"bob": {Name: "bob"}}}
+		return settingsParts(s.WithSpaceBook(people.LoadSpaceBook(dir, nil)))
+	}
+	dir := t.TempDir()
+	mustDo(t, os.WriteFile(filepath.Join(dir, "garden"), []byte("members = bob:owns\n"), 0o600))
+	if got, err := parts(dir); err != nil || !slices.Equal(got, []string{"garden", "main", "~/bob/home"}) {
+		t.Errorf("all read: %q, %v", got, err)
+	}
+	if got, err := parts(filepath.Join(dir, "garden")); err == nil {
+		t.Errorf("the spaces' files not listed: %q, no error", got)
+	}
+	mustDo(t, os.Symlink(filepath.Join(dir, "away"), filepath.Join(dir, "~bob")))
+	if got, err := parts(dir); err == nil {
+		t.Errorf("bob's private spaces not listed: %q, no error", got)
 	}
 }
