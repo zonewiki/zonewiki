@@ -75,7 +75,7 @@ func draftWaits(p string) (waits bool, unread string) {
 		return true, withoutItsPath(err)
 	}
 	var d LeftDraft
-	if json.Unmarshal(b, &d) != nil {
+	if json.Unmarshal(b, &d) != nil || d.At.IsZero() { // of no time it would count as expired
 		return true, "it is damaged"
 	}
 	return !d.expired(), ""

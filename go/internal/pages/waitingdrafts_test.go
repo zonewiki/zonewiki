@@ -11,7 +11,7 @@ import (
 )
 
 // waitingDraftsHave checks what WaitingDrafts tells: the drafts want, and
-// of unread each beginning with its name in unreadAt.
+// the lines unread of what can't be looked into.
 func waitingDraftsHave(t *testing.T, pg *Pages, want []WaitingDraft, unread ...string) {
 	t.Helper()
 	got, untold := pg.WaitingDrafts()
@@ -64,6 +64,10 @@ func TestWaitingDraftsTellsWhatItCantRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// It parses, but doesn't say when it was left: no draft Zonewiki wrote.
+	if err := os.WriteFile(filepath.Join(dir, "alice", "main", "dateless.json"), []byte(`{"content":"my words"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
 	if err := os.Chtimes(filepath.Join(dir, "alice", "main", "broken.json"), long, long); err != nil {
 		t.Fatal(err)
@@ -77,6 +81,7 @@ func TestWaitingDraftsTellsWhatItCantRead(t *testing.T) {
 	modetest.Unreadable(t, filepath.Join(dir, "bob"))
 	waitingDraftsHave(t, pg, []WaitingDraft{
 		{File: ".zone/drafts/alice/main/broken.json", User: "alice", Page: "main/broken", Unread: "it is damaged"},
+		{File: ".zone/drafts/alice/main/dateless.json", User: "alice", Page: "main/dateless", Unread: "it is damaged"},
 		{File: ".zone/drafts/alice/main/gone.json", User: "alice", Page: "main/gone", Unread: "no such file or directory"},
 		{File: ".zone/drafts/alice/main/shut.json", User: "alice", Page: "main/shut", Unread: "permission denied"},
 	}, ".zone/drafts/bob: permission denied", ".zone/drafts/carol: it is a link")
