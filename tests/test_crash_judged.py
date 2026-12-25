@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from collections import Counter
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +21,7 @@ from tests.crash import epoch, hands, hunt, limits, ops, oracles, plants, togeth
 from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
-from tests.crash.image import locks
+from tests.crash.image import locks, snapshot
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Brought, GaveUp, Ledger, gave_up_in, given_up_in, look
 from tests.crash.ops import refused, uncommitted
 from tests.crash.putback import settings_put_back  # noqa: F401
@@ -1353,6 +1354,129 @@ def test_a_commit_given_up_before_is_counted_where_the_history_is_left(judged, m
     monkeypatch.setattr(limits.Ledger, "given_up", lambda self, k, heads: {OTHER} if heads["main"] else set())
     verdict, found = judged(log=log)
     assert verdict.met[limits.GIVEN_UP] == 1 and found == []
+
+
+class BehindLog:
+    """A cut on another one's: the base is at N, a person's whole commit on a
+    save's, but both git logs end before that save (at the commit under it).
+    In the run a person commits on N, then a save; the cut empties the branch's
+    file and takes both commits and all the logs had of them. A test turns one
+    thing round."""
+
+    def __init__(self, folder, logged=1, base=lambda its: None, early=False):
+        """logged: the lines the base's logs have; base: spoils the base alone;
+        early: the person's commit lay there already."""
+        now = 1_700_000_000
+        self.repo = repo = JudgedRepo(folder)
+        self.git = repo.repo / ".git"
+        self.logs, self.branch = [self.git / "logs/refs/heads/main", self.git / "logs/HEAD"], self.git / "refs/heads/main"
+        self.saves = [repo.save("one", at=now - 700), repo.save("two", at=now - 699)]
+        self.n = repo.save("by hand", name="q.md", at=now - 698)
+        kept = b"".join(self.logs[0].read_bytes().splitlines(True)[:logged])
+        for log in self.logs:
+            log.write_bytes(kept)
+        if early:
+            self.x = repo.save("later by hand", name="q.md", at=now + 1)
+            self.back(kept)
+        files = {path: path.read_bytes() for path in self.git.rglob("*") if path.is_file()}
+        base(self)
+        self.log = snapshot(folder)
+        n = self.log.there(0, "x", Inode(FILE, 0o644))
+        for path, data in files.items():
+            path.chmod(0o644)
+            path.write_bytes(data)
+        if early:
+            self.branch.write_text(f"{self.x}\n")
+        else:
+            self.x = repo.save("later by hand", name="q.md", at=now + 1)
+        self.y = repo.save("three", at=now + 2)
+        self.line = oracles.lines_of(folder)["main"]
+        self.whole = [log.read_bytes() for log in self.logs]        # with nothing lost
+        self.objects = {sha: (self.git / "objects" / sha[:2] / sha[2:]).read_bytes() for sha in (self.x, self.y)}
+        self.back(kept)
+        self.branch.write_text("")
+        repo.torn(self.x)
+        repo.torn(self.y)
+        self.add = lambda i, t: self.log.write((now + t, now + t, i, 2 * i, 2 * i + 1), n, 0, b"x")
+
+    def back(self, kept):
+        self.branch.write_text(f"{self.n}\n")
+        for log in self.logs:
+            log.write_bytes(kept)
+
+    def spare(self, sha):
+        (self.git / "objects" / sha[:2] / sha[2:]).write_bytes(self.objects[sha])
+
+    def beside(self, log):
+        """The log with a way to N and back before its last line."""
+        old, by = self.saves[0], "u <u@example.com> 1 +0000\t"
+        return f"{old} {self.n} {by}commit: x\n{self.n} {old} {by}reset: moving to HEAD~1\n".encode() + log
+
+    def note(self, *lines):
+        (self.git / "zonewiki-saved").write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+    def met(self, words=STOOD, o1=True, later=5, space="main", why="", **mark):
+        """why: what git says as it is asked what N reaches."""
+        for i in range(STEPS):
+            self.add(i, i if i < 3 else later + i)
+        ledger = Ledger({}, [{"name": PERSONS, "how": PERSONS, "run": 1, "begun": before(1), "ended": before(2), "did": [], "open": [], "sha": self.x, "synced": False, **mark}], self.log)
+        head = oracles.history(self.repo.repo, check=False).head
+        return limits.log_behind(words.replace(SHA, self.n), space, ledger, 5, head, oracles.rest(self.repo.repo, self.line)[1], [list(its) for its in self.line],
+                                 oracles.told(self.repo.repo), lambda sha: (oracles.reachable(self.repo.repo, sha)[0], why), o1)
+
+
+def test_design_log_behind(tmp_path):
+    def its(**how):
+        (folder := tmp_path / str(len(list(tmp_path.iterdir())))).mkdir()
+        return BehindLog(folder, **how)
+
+    def after(change, **how):
+        change(one := its())
+        return one.met(**how)
+
+    assert its().met() and its().met(words=BESIDE)
+    assert after(lambda one: one.note({"at": 1, "head": one.x, "files": {}}, {"made": one.y, "parent": one.x}))         # the note of the save on theirs
+    assert after(lambda one: one.branch.write_text(f"{one.y}\n")) and after(lambda one: one.logs[0].write_bytes(one.logs[0].read_bytes() + b"\0" * 9))
+    assert its(logged=2).met()
+    # The base.
+    assert not its(logged=3).met()                                      # its log wasn't behind
+    assert not its(logged=0).met()                                      # there was none
+    assert not its(base=lambda one: one.logs[0].write_bytes(one.logs[0].read_bytes()[:-1])).met()                       # its last line wasn't whole
+    assert not its(base=lambda one: one.branch.write_text(f"{one.saves[1]}\n")).met()                                   # its branch wasn't there
+    for rev in ("HEAD", "HEAD:q.md", "HEAD~2:p.md"):
+        assert not its(base=lambda one, rev=rev: one.repo.torn(rev)).met(), rev                                         # its history wasn't whole
+    assert not its(early=True).met()                                    # what is lost lay there before the run
+    # The image: what is lost.
+    for rev in ("HEAD", "HEAD:q.md", "HEAD~2:p.md"):
+        assert not after(lambda one, rev=rev: one.repo.torn(rev.replace("HEAD", one.n))), rev                           # so is N, or something under it
+    assert not its().met(why="git cat-file broke off")                  # or that can't be told
+    assert not after(lambda one: one.spare(one.y))                      # the save on theirs is whole itself
+    assert not after(lambda one: None, o1=False)
+    assert not after(lambda one: setattr(one, "x", one.y))              # the first commit on N is a save's
+    assert not its().met(sha=OTHER) and not its().met(space="dev") and not its().met(synced=True)
+    assert not its().met(later=AGE + 2)                                 # theirs is older than a cut takes
+    # A way back that the start could have gone by its own rules.
+    assert not after(lambda one: one.branch.write_text(f"{one.n}\n"))
+    assert not after(lambda one: one.logs[0].write_bytes(one.whole[0])) and not after(lambda one: one.logs[1].write_bytes(one.whole[1]))
+    assert not after(lambda one: one.note({"at": 1, "head": one.n, "files": {}})) and not after(lambda one: one.note({"made": one.n, "parent": one.saves[1]}))
+    there_and_back = its(base=lambda one: [log.write_bytes(one.beside(log.read_bytes())) for log in one.logs])
+    there_and_back.logs[0].write_bytes(there_and_back.beside(there_and_back.logs[0].read_bytes()))
+    assert not there_and_back.met()                                     # the base's log says that the branch had left N
+    assert not after(lambda one: one.logs[0].write_bytes(one.logs[0].read_bytes() + one.whole[0].splitlines(True)[-1]))     # a line of the run's is there
+    shorter = its(logged=2)
+    shorter.logs[0].write_bytes(shorter.whole[0].splitlines(True)[0])
+    assert not shorter.met()                                            # the log lost more than the run's
+    # Other words, or of another commit.
+    for words in (ON_SAVED, LOST, TORN, f"{STOOD}, and more", STOOD.replace(SHA, OTHER), f"someone else's commit {SHA} is newer than the last save"):
+        assert not its().met(words=words), words
+
+
+def test_a_log_behind_the_branch_is_counted_where_the_history_is_left(judged, monkeypatch):
+    log = STANDS.replace("is newer than the last save", "stood on the branch, or beside it, and isn't on the way back").replace("{sha}", OTHER)
+    asked = []
+    monkeypatch.setattr(limits, "log_behind", lambda reason, space, *its: asked.append((reason, space, its[-1])) or True)
+    verdict, found = judged(log=log)
+    assert verdict.met[limits.LOG_BEHIND] == 1 and found == [] and asked == [(STOOD.replace(SHA, OTHER), "main", True)]
 
 
 def test_only_a_reason_in_known_words_is_met_on_a_lost_commit():

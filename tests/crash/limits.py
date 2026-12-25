@@ -3,8 +3,10 @@ instead of reporting it. Each is asked with all that is known and says yes only
 within its own words; anything beyond them stays a finding. No limit is added,
 or widened, to silence a finding."""
 
+import hashlib
 import json
 import re
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +24,7 @@ MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
 ON_SAVE = "design-persons-whole-on-save"
 GIVEN_UP = "design-given-up-beside"
+LOG_BEHIND = "design-log-behind"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
 REFUSED_TEXT = "design-refused-text-under-edit"
@@ -45,6 +48,9 @@ SAID = {
              "whether theirs is the branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
     GIVEN_UP: "a whole commit of Zonewiki's that an earlier start gave up, and named, still lies in the repository until git prunes it (two weeks), "
               "and holds up a way back to the last known place: the history is left to the admin, with what follows as above",
+    LOG_BEHIND: "two cuts, the first of which took the end of git's logs and nothing else, and as the first commit after it a person's, which the second took "
+                "with all the logs had of it: nothing left says that the branch was at the whole commit under it, and the history is left to the admin, "
+                "with what follows as above",
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",
     GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
@@ -64,6 +70,7 @@ _BESIDE = re.compile(r"someone else's commit ([0-9a-f]{40,64}) (stands on the la
 _ENDS = re.compile(r"the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
 _TAKEN = re.compile(r"the commit ([0-9a-f]{40,64}) isn't broken itself, and not known to be as the last save made it")
 _STOOD = "stood on the branch, or beside it, and isn't on the way back"
+_NEWER = "is newer than what is lost, and isn't on the way back"
 _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
 _NOT_BY_HAND = (b"pull", b"merge", b"reset:")       # the log's words for what a repair doesn't go back past
 NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
@@ -206,6 +213,52 @@ def given_up_beside(reason: str, ledger: Ledger, k: int, heads: dict[str, str], 
     if not o1_holds or not named or named[2] != _STOOD or not _zonewikis(ledger, sha := named[1]):
         return False
     return sha in ledger.given_up(k, heads) or _closed(ledger, sha) and sha not in {its for its, _ in line}
+
+
+def log_behind(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
+               reaches: Callable[[str], tuple[set[str], str]], o1_holds: bool) -> bool:
+    """The run began with the branch at the commit the reason names, a whole
+    history whose log ends before it (_began_behind), as an earlier cut leaves
+    it. All that was made on it (line: the history with nothing lost) was made
+    in the run and is lost; the first of it is a person's that wasn't synced, at
+    most AGE old at the cut before op k, and so the rest is no older. The
+    branch's file gives no commit (head), or a lost one.
+
+    So nothing in the image says that the branch was at that commit: no line
+    of the run's is left in its log, and neither log nor the note names it.
+    reaches: what a commit reaches there, and why it isn't whole
+    (oracles.reachable)."""
+    named, shas = _BESIDE.fullmatch(reason), [sha for sha, _ in line]
+    if not o1_holds or not named or named[2] not in (_STOOD, _NEWER) or (sha := named[1]) not in shas:
+        return False
+    n = shas.index(sha)
+    newer, under = [(its, at) for its, at in line[:n]], shas[n + 1:]
+    if not newer or torn != newer or newer[-1][0] not in _unsynced(ledger, k, space):
+        return False
+    if head and head not in shas[:n] or sha.encode() in told.logged + told.heads or any(sha in its.values() for its in told.note):
+        return False
+    ids, broken = reaches(sha)
+    return not broken and _began_behind(state(ledger.log, whole(ledger.log, 0)), f"{space}/.git", sha, ids, shas[:n], under, told.logged)
+
+
+def _began_behind(base: dict[str, Node], git: str, sha: str, ids: set[str], newer: list[str], under: list[str], logged: bytes) -> bool:
+    """Whether in base, before any operation, git's branch was at sha with all
+    it reaches (ids) whole, and with none of newer; and its log ended with the
+    whole line to one of under. logged, the image's, has no whole line more. A
+    pack isn't read: what lies in one counts as not whole."""
+    def lies(its: str) -> bool:
+        node = base.get(f"{git}/objects/{its[:2]}/{its[2:]}")
+        try:
+            return node is not None and hashlib.sha1(zlib.decompress(node.data)).hexdigest() == its
+        except zlib.error:
+            return False
+
+    ref = base[f"{git}/HEAD"].data.decode().removeprefix("ref: ").strip() if f"{git}/HEAD" in base else ""
+    branch, log = base.get(f"{git}/{ref}"), base.get(f"{git}/logs/{ref}")
+    if not branch or branch.data.decode(errors="replace").strip() != sha or not log or not logged.startswith(log.data) or b"\n" in logged[len(log.data):]:
+        return False
+    ends = _last_line(log.data).split(b" ")[1:2]
+    return ends in [[its.encode()] for its in under] and all(map(lies, ids)) and not any(f"{git}/objects/{its[:2]}/{its[2:]}" in base for its in newer)
 
 
 def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,

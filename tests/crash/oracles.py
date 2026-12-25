@@ -910,6 +910,8 @@ class _Ask:
                 self.accepted[space] = limits.ON_SAVE
             elif limits.given_up_beside(reason, ledger, k, {its: h.head for its, h in self.before.items()}, line, texts_hold):
                 self.accepted[space] = limits.GIVEN_UP
+            elif limits.log_behind(reason, space, ledger, k, before.head, lacked, line, tells, partial(reachable, repo), texts_hold):
+                self.accepted[space] = limits.LOG_BEHIND
             if space in self.accepted:
                 v.met[self.accepted[space]] += 1
             else:
