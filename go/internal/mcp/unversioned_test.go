@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -329,6 +330,50 @@ func TestDeletingTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 		got, failed := spacedToolsCall(t, wk, "delete_page", args, access.AsUser(who))
 		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") == own {
 			t.Errorf("%s deletes the guide: %s", who, got)
+		}
+	}
+}
+
+// Every other delete promises the restore to who made it: of a page of
+// one's own, of a space by a connection given that space alone, of the main
+// space by who is in it. A page the guide pulls in is as the guide.
+func TestADeletePromisesARestoreToWhoSeesThePagesPast(t *testing.T) {
+	t.Parallel()
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	wk := unversionedWiki(t, "")
+	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.WriteFile(main, []byte("members = alice:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev") // the file taken up
+	for _, name := range []string{"alice", "bob"} {
+		wk.Store.Settings().Users[name].Role = people.RoleAdmin
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.CreatePageOp(ph, alice, "main/wiki-guide", "# Guide\n\n@notes/style.md\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, c := range []struct {
+		slug string
+		who  access.Asker
+		own  bool
+	}{
+		{"main/notes/other", alice, true},
+		{"~/bob/home/x", bob, true},
+		{"dev/x", bob.WithSpaces([]string{"dev"}), true},
+		{"main/notes/style", bob, false},
+	} {
+		wikitest.LandTexts(t, wk, "alice", "Add a page", map[string]*string{c.slug + ".md": plaintest.TextPtr("# Page\n\n" + c.slug + "\n")})
+		args := map[string]any{"slug": c.slug}
+		got, failed := spacedToolsCall(t, wk, "delete_page", args, c.who)
+		if _, id, asked := strings.Cut(got, `guides set to ["`); asked { // the guide first, whose id the delete names
+			id, _, _ = strings.Cut(id, `"`)
+			args["guides"] = []string{id}
+			got, failed = spacedToolsCall(t, wk, "delete_page", args, c.who)
+		}
+		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") == c.own {
+			t.Errorf("%s deletes %s: %s", c.who.Name, c.slug, got)
 		}
 	}
 }
