@@ -285,7 +285,7 @@ func TestMendHistoryLogsSynced(t *testing.T) {
 			}
 			_, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings)
 			atomicfile.SyncFile = real
-			if done != c.done || !strings.Contains(said, c.words) || strings.Contains(said, "git reflog expire") != c.locked {
+			if done != c.done || !strings.Contains(said, c.words) || strings.Contains(said, "git reflog expire") != c.locked || strings.Contains(said, "isn't committed by this start") == c.done {
 				t.Errorf("done %v, want %v and %q: %s", done, c.done, c.words, said)
 			}
 			if wrote := string(mendIndexRead(t, h.log())) != was; wrote == c.locked {

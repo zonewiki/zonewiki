@@ -35,11 +35,13 @@ def before(i):
     return 2 * i - 1
 
 
-def judged_ledger(*marks, base=("old",), times=None):
+def judged_ledger(*marks, base=("old",), times=None, written=None):
     """A ledger over a log of STEPS ops, a second apart or at times. A mark:
-    (how, sent, answered, text of p.md or what it did, more)."""
-    log = Log()
+    (how, sent, answered, text of p.md or what it did, more). written: the ops
+    that write a text to a file of main, each empty before: {op: (file, text)}."""
+    log, written = Log(), written or {}
     git = log.there(0, "main", Inode(FOLDER, 0o755))
+    files = {name: log.there(git, name, Inode(FILE, 0o644)) for name, _ in dict.fromkeys(written.values())}
     for name in (".git", "refs", "heads"):
         git = log.there(git, name, Inode(FOLDER, 0o755))
     n = log.there(0, "x", Inode(FILE, 0o644))
@@ -47,6 +49,8 @@ def judged_ledger(*marks, base=("old",), times=None):
         t = times[i] if times else float(i)
         if i in SYNC_AT:
             log.sync((t, t, i, 2 * i, 2 * i + 1), git)
+        elif i in written:
+            log.write((t, t, i, 2 * i, 2 * i + 1), files[written[i][0]], 0, written[i][1].encode())
         else:
             log.write((t, t, i, 2 * i, 2 * i + 1), n, 0, b"x")
     said = []
@@ -602,10 +606,12 @@ def test_design_edit_in_saves_commit():
     """The save's file is q.md of main; its commit is SHA, on FROM."""
     opened, closed = {"at": 1, "head": FROM, "files": {"q.md": [7, 3]}}, {"made": SHA, "parent": FROM}
 
-    def met(note=(opened, closed), lies=(7, 3), line=(SHA, FROM), held="the edit", edit=(3, 4), did="the edit", name="main/q.md", how=SAFE):
-        ledger = judged_ledger((VERSION, 2, 5, [["page", "main/q.md", "saved"]]), (how, *edit, [["page", name, did]]))
+    def met(note=(opened, closed), lies=(7, 3), line=(SHA, FROM), held="the edit", edit=(3, 4), did="the edit", name="main/q.md", how=SAFE,
+            k=9, written=None):
+        written = {4: ("q.md", held or "")} if written is None else written
+        ledger = judged_ledger((VERSION, 2, 5, [["page", "main/q.md", "saved"]]), (how, *edit, [["page", name, did]]), written=written)
         text_in = lambda sha, file: ledgers.blob(held) if held is not None and (sha, file) == (SHA, "q.md") else ""
-        return limits.edit_in_save("main/q.md", list(lies), text_in, ledger, 0, limits.Told(list(note)), set(line))
+        return limits.edit_in_save("main/q.md", list(lies), text_in, ledger, k, 0, limits.Told(list(note)), set(line))
 
     assert met() and met(how=PLACE) and met(edit=(1, 3)) and met(edit=(4, None))
     assert met(note=({"at": 0, "files": {"q.md": [1, 1]}}, opened, closed, {"at": 2, "head": SHA, "files": {"p.md": None}}))
@@ -617,23 +623,29 @@ def test_design_edit_in_saves_commit():
     assert not met(held="saved") and not met(held="else") and not met(held=None)        # what it holds is no edit's, or can't be read
     assert not met(edit=(0, 2)) and not met(edit=(5, 6))                    # before the save, or after it
     assert not met(name="main/p.md") and not met(how=VERSION) and not met(did=None, held="")
+    # Just before the cut the page held the edit, or the cut didn't take it.
+    save, edit = ("q.md", "the save"), ("q.md", "the edit")
+    assert met(written={3: save, 4: edit}) and met(k=5) and not met(k=4)
+    assert not met(written={3: edit, 4: save}) and not met(written={4: save}) and not met(written={})
 
 
 def test_a_page_whose_saves_commit_holds_an_edit_is_counted_once_all_is_read(repo):
     under = repo.save("old")
     sha = repo.save("by hand")
-    (repo.repo / "p.md").write_text("new")
+    (repo.repo / "p.md").write_text("by zone")
     st = (repo.repo / "p.md").stat()
     told = limits.Told([{"at": 1, "head": under, "files": {"p.md": [st.st_mtime_ns, st.st_size]}}, {"made": sha, "parent": under}])
-    ledger = judged_ledger((SAFE, 1, 2, "by hand"), (VERSION, 1, 3, "new"))
+    save, edit = ("p.md", "by zone"), ("p.md", "by hand")
 
-    def asked(line=(sha, under), **more):
-        met = Counter()
+    def asked(line=(sha, under), written={1: save, 2: edit}, **more):
+        ledger, met = judged_ledger((SAFE, 1, 2, "by hand"), (VERSION, 1, 3, "by zone"), written=written), Counter()
         found = oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), oracles.history(repo.repo).objects, line=set(line), met=met, **more)
         return [f.lost for f in found], met[limits.EDIT_IN_SAVE]
 
     assert asked(told=told) == ([], 1)
     assert asked() == asked(told=limits.Told()) == asked(told=told, line=[under]) == (["page uncommitted"], 0)
+    # The server committed another text than it wrote, and the cut took nothing; a kill never does.
+    assert asked(told=told, written={1: edit, 2: save}) == asked(told=told, killed=True) == (["page uncommitted"], 0)
 
 
 def refused_beside(name="save", **more):

@@ -171,27 +171,33 @@ class HeldOut:
 def held_out(text) -> list[HeldOut]:
     """Those of a trace (its lines) whose lock was made by a git the hands
     began: the last to make it before the server's git couldn't. The hands are
-    the trace's first process, and a git of the server's is never their child."""
+    the trace's first process, and a git of the server's is never their child;
+    a server is, and is told by what it says in its log."""
     events, out = _calls(text), []
-    hands, theirs = events[0][1] if events else 0, set()
+    hands = events[0][1] if events else 0
+    child: dict[int, int] = {}          # a process or thread: the hands' child it comes from
+    servers = {0}
     maker: dict[str, int] = {}          # a lock: who made it last
     met: dict[str, tuple[int, int]] = {}    # a lock: where a git met it last, and who had made it
     for kind, pid, call in events:
         if kind not in ("end", "both") or call.ret is None:
             continue
-        if call.name in _CLONES and pid == hands and call.ret > 0:
-            theirs.add(call.ret)
+        if call.name in _CLONES and call.ret > 0:
+            child[call.ret] = call.ret if pid == hands else child.get(pid, 0)
         elif call.name == "openat" and b"O_EXCL" in call.args:
             at, name, *_ = _split(call.args)
             its = os.path.join(os.fsdecode(_unhex(_FD.fullmatch(at)[2] or b"")), os.fsdecode(_string(name)))
             if not call.failed:
                 maker[its] = pid
-            elif pid not in theirs:
+            elif child.get(pid) != pid:
                 met[its] = call.start, maker.get(its, 0)
-        elif call.name == "write" and (said := _REFUSED.match(_string(_split(call.args)[1]))):
+        elif call.name == "write" and (told := _string(_split(call.args)[1])).startswith(b"Zonewiki: "):
+            servers.add(child.get(pid, 0))
+            if not (said := _REFUSED.match(told)):
+                continue
             lock = os.fsdecode(said[2])
             began, by = met.get(lock, (0, 0))
-            if by in theirs:
+            if child.get(by) == by and by not in servers:
                 out.append(HeldOut(call.start, os.fsdecode(said[1]), lock, began))
     return out
 

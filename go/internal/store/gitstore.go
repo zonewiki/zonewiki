@@ -293,8 +293,9 @@ func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
 // index, HEAD, the branch, packed-refs or, in git reflog expire, a log of
 // the two left (Zonewiki, its container or machine ended), which fail the
 // commits after it ("index.lock: File exists") or the mending of the logs,
-// where older than a minute; a younger one may be a person's git, and is left. GitSetup asks it of each repository before the start's
-// first git write there, and the check of its history before that.
+// where older than a minute; a younger one may be a person's git, and is
+// left. GitSetup asks it of each repository before the start's first git
+// write there, and the check of its history before that.
 func (r *repo) removeStaleLocks() {
 	dir := r.gitDir()
 	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock", "logs/HEAD.lock"}

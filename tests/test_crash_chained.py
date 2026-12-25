@@ -650,7 +650,7 @@ def made_repo(folder):
 
 # Around an epoch.
 
-def one_epoch(tmp_path, monkeypatch, judge, **spec):
+def one_epoch(tmp_path, monkeypatch, judge, marks=(), **spec):
     """epoch.run with one cut, judged by judge; what it wrote."""
     for name in ("base/.zone", "out", "rec/base/.zone"):
         (tmp_path / name).mkdir(parents=True)
@@ -662,7 +662,7 @@ def one_epoch(tmp_path, monkeypatch, judge, **spec):
     def image(log, cut, folder):
         (folder / ".zone").mkdir(parents=True)
 
-    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log))
+    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=list(marks), log=ledger.log, top="/w"))
     monkeypatch.setattr(epoch, "pick", lambda *args: epoch.whole(ledger.log))
     monkeypatch.setattr(epoch, "image", image)
     monkeypatch.setattr(epoch, "judge", judge)
@@ -674,6 +674,20 @@ def test_an_epochs_cuts_are_judged_with_what_its_base_brought(tmp_path, monkeypa
     brought, seen = Brought({("page", A): (SAFE, "edit by hand")}, {"main": None}, {"main": {"zqt-1-1."}}), []
     result = one_epoch(tmp_path, monkeypatch, lambda folder, ledger, *args, **more: seen.append(ledger.brought) or oracles.Verdict(), brought=brought.said())
     assert seen == [brought] and not result["cut_errors"] and not result["harness"]
+
+
+def test_a_refusal_beside_a_persons_git_is_counted_by_an_epoch_and_as_it_is_judged_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(oracles, "held_out", lambda text: [test_crash_judged.HELD] if text.read() == b"t" else [])
+    marks = test_crash_judged.refused_beside()
+    result = one_epoch(tmp_path, monkeypatch, lambda *args, **more: oracles.Verdict(), marks)
+    assert result["findings"] == [] and result["limits"] == {limits.GIT_HELD: 1} and not result["cut_errors"] and not result["harness"]
+    ledger = made.spaces_ledger()
+    rec = SimpleNamespace(folder=tmp_path / "rec", marks=marks, log=ledger.log, top="/w")
+    (tmp_path / "before").mkdir()
+    to = epoch.keep(tmp_path, {"seed": 1, "epoch": 2}, rec, epoch.whole(ledger.log), True, oracles.Verdict([oracles.Finding("O1", "save", "x", "")]), tmp_path / "before")
+    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=marks, log=ledger.log, top="/w"))
+    verdict = epoch.judge_again(to, tmp_path / "work")
+    assert verdict.findings == [] and verdict.met == {limits.GIT_HELD: 1}
 
 
 @pytest.mark.parametrize("judge, said", [

@@ -110,10 +110,9 @@ def _zonewikis(ledger: Ledger, sha: str) -> bool:
 
 def log_cut(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[str, int]], told: Told, o1_holds: bool) -> bool:
     """The log's last line is cut in the image, maybe right behind its second
-    id, and was whole before op k; the
-    commit it was to name isn't whole in the image, and is Zonewiki's or a
-    person's that wasn't synced, at most AGE old; and no whole line of the note
-    has it, which would tell whose it is."""
+    id, and was whole before op k; the commit it was to name isn't whole in the
+    image, and is Zonewiki's or a person's that wasn't synced, at most AGE old;
+    and no whole line of the note has it, which would tell whose it is."""
     if not (named := _LOG_CUT.fullmatch(reason)) or not o1_holds:
         return False
     sha, last = named[2], told.logged.rpartition(b"\n")[2]
@@ -233,13 +232,15 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
             and told.logged.endswith(b"\n") and len(lines) == len(ends) and all(its.startswith(begins) for its, begins in zip(lines, ends)))
 
 
-def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str], ledger: Ledger, i: int, told: Told,
+def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str], ledger: Ledger, k: int, i: int, told: Told,
                  line: set[str]) -> bool:
     """The page name lies as mark i, a save, was answered, without a commit.
     The note's last line that has the file has it as it lies (lies: its time
     and size) and is closed by a commit in the history (line: its commits); and
     the page's text there (text_in: its id) is a person's edit of it made while
-    the save ran."""
+    the save ran. The cut before op k took that edit's file: with nothing lost
+    the page has the edit's text. So it is never met after a kill, which takes
+    nothing (o6 doesn't ask it then)."""
     file = name.removeprefix(f"{space_of(name)}/")
     n = max((n for n, its in enumerate(told.note) if file in its.get("files", {})), default=None)
     if n is None or told.note[n]["files"][file] != lies:
@@ -248,6 +249,9 @@ def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str],
     if closes.get("parent") != told.note[n].get("head") or closes.get("made") not in line:
         return False
     save, text = ledger.marks[i], text_in(closes["made"], file)
+    was = state(ledger.log, whole(ledger.log, k)).get(name)
+    if was is None or blob(was.data) != text:
+        return False
     return any(mark["how"] in HAND and mark["begun"] < save["ended"] and (mark["ended"] is None or save["begun"] < mark["ended"])
                and any((kind, its) == ("page", name) and value is not None and blob(value) == text for kind, its, value in mark["did"])
                for mark in ledger.marks)

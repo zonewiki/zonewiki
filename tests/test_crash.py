@@ -509,6 +509,13 @@ def test_who_held_the_index_as_the_server_refused():
     assert none(*begun, make(3, got=exists), log())                                         # the person's own met it
     assert none(*begun, make(4, "/w/dev/.git/index.lock", exists), log())                   # another space's
     assert none(*begun, make(4, got=exists), log(says.replace("index.lock", "HEAD.lock"))) and none(*begun, make(4, got=exists), log("Zonewiki: " + says[36:]))
+    assert none(*begun, make(2), make(4, got=exists), log())                                # the server's own process made it, no git
+    again = ["2 +++ killed by SIGKILL +++", "1 clone(child_stack=NULL, flags=SIGCHLD) = 6", "6 clone(child_stack=NULL, flags=CLONE_THREAD) = 7",
+             "7 clone(child_stack=NULL, flags=SIGCHLD) = 8"]
+    says_7 = log().replace("2 write", "7 write")
+    assert none(*begun, make(6), *again[1:], make(8, got=exists), says_7)                   # one whose thread says so
+    assert none(*begun, log("Zonewiki: up"), make(2), *again, make(8, got=exists), says_7)  # the one before it
+    assert len(trace.held_out(lines(*begun, log("Zonewiki: up"), *again, make(8, got=exists), says_7))) == 1
     assert none()
 
 

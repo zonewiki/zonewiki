@@ -6,12 +6,13 @@ import base64
 import json
 import shutil
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
 from tests import test_crash_spaces as made
 from tests.crash import limits, oracles, spaces
-from tests.crash.ledger import PERSONS, SAFE, look, space_of
+from tests.crash.ledger import PERSONS, SAFE, VERSION, look, space_of
 from tests.crash.ops import CLONES, TOKENS
 from tests.goserver import token_hash
 
@@ -152,7 +153,21 @@ def keys(verdict):
 
 def test_a_whole_wiki_has_no_finding(asked):
     verdict = asked()
-    assert keys(verdict) == [] and verdict.errors == [] and not verdict.met
+    assert keys(verdict) == [] and verdict.errors == [] and not verdict.met and verdict.mended
+
+
+def test_a_page_whose_saves_commit_holds_an_edit_is_counted_and_is_no_base_for_the_next_epoch(asked, monkeypatch):
+    main, edit, saved = asked.wiki / "main", FILES["main/p.md"], "zqt-1-9.\n"
+    monkeypatch.setattr(limits, "state", lambda log, cut: {"main/p.md": SimpleNamespace(data=edit.encode())})
+
+    def lies(wiki):
+        (main / "p.md").write_text(saved)
+        st, head = (main / "p.md").stat(), oracles.history(main).head
+        note = {"at": 1, "head": "", "files": {"p.md": [st.st_mtime_ns, st.st_size]}}, {"made": head, "parent": ""}
+        (main / ".git" / oracles.NOTE).write_text("".join(json.dumps(line) + "\n" for line in note))
+
+    verdict = asked(("save", VERSION, 1, 3, [["page", "main/p.md", saved]]), ("edit by hand", SAFE, 2, 3, [["page", "main/p.md", edit]]), change=lies, k=4)
+    assert keys(verdict) == [] and verdict.errors == [] and verdict.met == {limits.EDIT_IN_SAVE: 1} and not verdict.mended
 
 
 # What was found stays, whatever fails after it.

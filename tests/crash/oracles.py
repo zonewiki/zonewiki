@@ -413,9 +413,9 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         if by and saved(by[1]) and ledger.is_answered(by[0], k):
             if may_lack([by]):
                 continue
-            if told and kind == "page" and (folder / path).is_file():
+            if told and not killed and kind == "page" and (folder / path).is_file():
                 st = (folder / path).stat()
-                if limits.edit_in_save(path, [st.st_mtime_ns, st.st_size], lambda sha, file: _text_in(folder / space, sha, file), ledger, by[0], told, line):
+                if limits.edit_in_save(path, [st.st_mtime_ns, st.st_size], lambda sha, file: _text_in(folder / space, sha, file), ledger, k, by[0], told, line):
                     met[limits.EDIT_IN_SAVE] += 1
                     continue
             out.append(Finding("O6", by[1]["name"], f"{kind} uncommitted", f"{path} lies as {by[1]['name']} was answered, and is in no version"))
