@@ -270,3 +270,35 @@ func TestHistoryOfAPageInNoVersionSaysWhy(t *testing.T) {
 	ask("main/drafts/a", "couldn't say why")
 	ask("main/drafts/kept", "isn't known")
 }
+
+// Who reads the wiki's guide without the main space, here a
+// connection, sees none of its history: history says there is none, as of a
+// page that isn't there, whatever git says of the page; who sees it is told why.
+func TestHistoryOfTheGuideOutsideMainTellsNothingOfIt(t *testing.T) {
+	wk := unversionedWiki(t, "wiki-guide.md\n")
+	wikitest.WritePageNow(t, wk, "main/wiki-guide", "# Guide\n")
+	alice := access.AsUser("alice")
+	ask := func(who access.Asker, want string) {
+		t.Helper()
+		got, failed := spacedToolsCall(t, wk, "history", map[string]any{"slug": "main/wiki-guide"}, who)
+		if !failed || !strings.Contains(got, want) {
+			t.Errorf("history of the guide to %v: %s; want %q", who, got, want)
+		}
+	}
+	const none = "No history for \"main/wiki-guide\". Use list_pages to find its slug."
+	for _, state := range []struct{ ignore, why string }{{"wiki-guide.md\n", "git ignores it (.gitignore)"}, {"", "not committed yet"}} {
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(state.ignore), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		ask(alice, state.why)
+		ask(alice.WithSpaces([]string{"dev"}), none)
+	}
+	if text, failed := spacedToolsCall(t, wk, "read_page", map[string]any{"slug": "main/wiki-guide"}, alice.WithSpaces([]string{"dev"})); failed {
+		t.Fatalf("the connection doesn't read the guide: %s", text)
+	}
+	storetest.GitIn(t, wk.Store, "main", "add", "wiki-guide.md")
+	storetest.GitIn(t, wk.Store, "main", "commit", "-q", "-m", "Add the guide")
+	ask(alice.WithSpaces([]string{"dev"}), none)
+	wikitest.FailingGit(t, "status")
+	ask(alice.WithSpaces([]string{"dev"}), none)
+}

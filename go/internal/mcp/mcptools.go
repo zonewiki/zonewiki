@@ -459,6 +459,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if err != nil {
 		return "", err
 	}
+	if len(entries) == 0 && !tl.wk.Pages.SeesPast(&shared.Req{User: user}, slug) {
+		return "", noVersionsOf(raw) // hidden from user, not none: nothing is said of the page
+	}
 	there, unread := tl.wk.Pages.PageThere(nil, slug)
 	if len(entries) == 0 {
 		return "", cmp.Or(unread, tl.noVersions(raw, slug, there))
@@ -493,11 +496,18 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
 }
 
+// noVersionsOf: history's refusal for raw where there is no page of that
+// name, or none whose history the asker sees.
+func noVersionsOf(raw string) error {
+	return ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+}
+
 // noVersions: history's refusal for raw, whose page slug has no versions:
-// of a page that is there, why.
+// of a page that is there, why. For who sees the page's history alone
+// (SeesPast): to another an empty log is no sign of an empty history.
 func (tl *Tools) noVersions(raw, slug string, there bool) error {
 	if !there {
-		return ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+		return noVersionsOf(raw)
 	}
 	why := "its text is not committed yet."
 	if u := tl.unversionedPages(slug); u.unknown {
