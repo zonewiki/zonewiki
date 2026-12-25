@@ -415,7 +415,7 @@ The commands above set it just as well.
 
 `hosts` are the names and addresses you open Zonewiki by (The Host check in `docs/spec/security.md`);
 without them only localhost gets in, and a browser opening Zonewiki by another name gets a 400 that says to add it (the log names it too).
-`ZONE_ALLOW_REMOTE=1` in `.env` instead lets in any IP address (`http://192.168.1.20:5080`) with nothing to set up; a name (`nas.local`) still goes in `hosts`.
+`ZONE_ALLOW_REMOTE=1` in `.env` instead lets in any IP address (`http://192.168.1.20:5080`) with nothing to set up, while `hosts` is empty; a name (`nas.local`) still goes in `hosts`, and then the IP address does too.
 Until its first user is set Zonewiki shows only its first-run page (an old `no-login = yes` is ignored);
 `user token NAME` makes a token for AI clients.
 
@@ -423,28 +423,13 @@ Zonewiki is then at `http://localhost:5080`, or on the network at `http://<nas>:
 Over the internet, put HTTPS in front (a reverse proxy, below); the session cookie is `Secure` and named `__Host-session` when the proxy sends `X-Forwarded-Proto: https`.
 That header is needed: without it Zonewiki sees the request as plain http, and the cookie is `session` without `Secure`, which a page on http:// of the host or a sibling subdomain can plant (The session cookie in `docs/spec/security.md`).
 
-### Synology
+On a NAS, from its container app and without `run.sh`: On a NAS in `docs/manual/self-hosting.md`, with a Synology's own steps.
 
-With Container Manager (DSM 7.2 or newer; Docker on older DSM works the same over SSH), on an x86 or ARM64 model.
+### Behind a NAS's reverse proxy
 
-1. **Folders**: in File Station, a folder for the project, e.g. `/volume1/docker/zonewiki`, and in it the wiki folder, e.g. `/volume1/docker/zonewiki/wiki`.
-2. **UID and GID**: the user who owns them.
-   DSM doesn't show IDs; with SSH on (Control Panel → Terminal & SNMP), log in as that user and run `id`.
-   The first admin user is usually `uid=1026`, and group `users` is `gid=100`.
-3. **Files**: put `compose.yaml` into the project folder (Container Manager looks for that name), and next to it a `.env` with at least `ZONE_DATA=/volume1/docker/zonewiki/wiki`, `ZONE_UID`, `ZONE_GID`, `TZ`, `ZONE_BIND=0.0.0.0` and `ZONE_PORT=5080`;
-   then, over SSH in the project folder, `hosts` (the NAS's name and LAN address) with the command above (`docker compose run …`, or `./run.sh config set hosts …` with `run.sh` put there too);
-   or, without SSH, `ZONE_ALLOW_REMOTE=1` in `.env`.
-   The login is set in the browser, on the page Zonewiki shows first.
-4. **Project**: Container Manager → Project → Create, name `zonewiki`, path the project folder; it finds `compose.yaml` there.
-   Finish the wizard with the project set to start once created; the first start pulls the image (about 1.1 GB).
-5. **HTTPS** (optional): Control Panel → Login Portal → Advanced → Reverse Proxy: source `HTTPS`, your host name, port 443; destination `HTTP`, `localhost`, port 5080.
-   Under Custom Header, add `X-Forwarded-Proto` = `$scheme` if DSM doesn't send it.
-   Add the host name to `hosts` (`config set hosts …`), and a certificate for it (Control Panel → Security → Certificate).
-   The proxy reaches the container through Docker's network, so Zonewiki sees it as the network's gateway (`172.17.0.1` or another in `172.16.0.0/12`);
-   Zonewiki's log names it on the first proxied request ("requests from … carry X-Forwarded-For"),
-   and `config set trusted-proxies <that address>` lets Zonewiki tell the proxy's clients apart when it throttles wrong passwords (without it they count as one).
-
-Updates: over SSH, `docker compose pull && docker compose up -d` in the project folder (Container Manager's Image list may also offer the update for `ghcr.io/zonewiki/zonewiki`).
+The NAS's own proxy (DSM's, under Login Portal) reaches the container through Docker's network, so Zonewiki sees it as the network's gateway (`172.17.0.1` or another in `172.16.0.0/12`).
+Zonewiki's log names it on the first proxied request ("requests from … carry X-Forwarded-For"),
+and `config set trusted-proxies <that address>` lets Zonewiki tell the proxy's clients apart when it throttles wrong passwords (without it they count as one).
 
 ## CI (Forgejo Actions)
 

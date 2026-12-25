@@ -138,7 +138,7 @@ The checkout gets a name of its own because `~/zonewiki` is where the wiki goes.
 ### Next steps
 
 Settings such as `ZONE_DATA` are lines in `.env` for the container; the binary reads no `.env` and takes them as environment variables, as above.
-To reach Zonewiki from your phone or let your team in, [set a login](docs/manual/self-hosting.md#setting-a-login) and [open it to other devices](docs/manual/self-hosting.md#reaching-it-from-other-devices); on a NAS or server (Synology, a Raspberry Pi, …), see [On a NAS or server](docs/manual/self-hosting.md#on-a-nas-or-server).
+To reach Zonewiki from your phone or let your team in, [set a login](docs/manual/self-hosting.md#setting-a-login) and [open it to other devices](docs/manual/self-hosting.md#reaching-it-from-other-devices); see also [On a server](docs/manual/self-hosting.md#on-a-server) and [On a NAS](docs/manual/self-hosting.md#on-a-nas) (a Synology, …).
 All the ways are described in [Running Zonewiki yourself](docs/manual/self-hosting.md), with [where settings live](docs/manual/self-hosting.md#where-settings-live).
 
 ## Connect an AI assistant

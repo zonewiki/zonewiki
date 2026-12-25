@@ -124,7 +124,7 @@ Zonewiki makes `main/` a git repository, the main space's.
 A folder that is a wiki of Zonewiki 0.8 or older isn't taken over: [Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki).
 What ends up in the folder: [Your data](your-data.md).
 
-### On a NAS or server
+### On a server
 
 For your phone or other computers to reach it, open it to the network in `.env`, and start Zonewiki again with `./run.sh up`:
 
@@ -135,8 +135,57 @@ ZONE_PORT=5081          # optional: another port than 5080
 
 Open it at `http://<the machine's address>:5080`, or by a name in `hosts` ([Reaching it from other devices](#reaching-it-from-other-devices)).
 
-If the wiki folder belongs to another user than the one who runs `./run.sh`, name its owner in `.env`: `ZONE_UID` and `ZONE_GID` (`id -u` and `id -g` as that user).
-Step by step for a Synology with Container Manager: [Synology](../spec/deployment.md#synology).
+If the wiki folder belongs to another user than the one who runs `./run.sh`, or you run it with `sudo`, name the folder's owner in `.env`: `ZONE_UID` and `ZONE_GID` (`id -u` and `id -g` as that user).
+With `sudo`, also write `ZONE_DATA` as a full path: `~` can mean the administrator's home folder there.
+
+### On a NAS
+
+A NAS runs Zonewiki from its own container app (Container Manager on a Synology), without `run.sh`.
+It needs an x86 or ARM64 processor and an app that takes a Compose file.
+
+1. Make a folder for the project, such as `/volume1/docker/zonewiki`, and in it one for the wiki, such as `/volume1/docker/zonewiki/wiki`.
+2. Put [`compose.yaml`](https://raw.githubusercontent.com/zonewiki/zonewiki/main/compose.yaml) in the project folder.
+3. Beside it, make a text file named `.env`, with your own folder, IDs and timezone:
+
+   ```bash
+   ZONE_DATA=/volume1/docker/zonewiki/wiki   # the wiki folder, as a full path
+   ZONE_UID=1026                             # the user who owns the wiki folder
+   ZONE_GID=100                              # and their group
+   TZ=Europe/Vienna
+   ZONE_BIND=0.0.0.0                         # opens the port to your network
+   ZONE_ALLOW_REMOTE=1                       # lets you open Zonewiki by the NAS's IP address
+   ZONE_PORT=5080
+   ```
+
+4. In the container app, create a project from that folder and start it.
+   The first start downloads the image (about 1.1 GB).
+5. Open `http://<the NAS's address>:5080` and set the first user and password there.
+   Do it right away: until then, anyone on your network can.
+
+To find the two IDs, turn on SSH on the NAS, log in as the user who owns the folder, and run `id`.
+
+To open Zonewiki by a name too, set `hosts` to the name and the NAS's address, over SSH in the project folder:
+
+```bash
+sudo docker compose run --rm zonewiki /app/zonewiki config set hosts nas.local, 192.168.1.20
+```
+
+The `user`, `group`, `space` and `config` commands on this page work the same way: write `sudo docker compose run --rm zonewiki /app/zonewiki` for `./run.sh`.
+To update, see [Updating Zonewiki](#updating-zonewiki).
+
+#### On a Synology
+
+You need DSM 7.2 or newer, which has Container Manager.
+
+- **The IDs:** SSH is under **Control Panel › Terminal & SNMP**. The first admin user is usually `1026`, and the group `users` is `100`.
+- **The project:** in Container Manager, **Project › Create**, with the project folder as its path. It finds `compose.yaml` there.
+- **HTTPS:** under **Control Panel › Login Portal › Advanced › Reverse Proxy**, send `HTTPS`, your host name and port 443 to `HTTP`, `localhost` and port 5080.
+  Under **Custom Header**, add `X-Forwarded-Proto` with the value `$scheme`.
+  Get a certificate for the host name under **Control Panel › Security › Certificate**.
+  Add the name to `hosts`, and set `base-url` to `https://` and the name (`config set base-url https://wiki.example.org`), so that links in mails work.
+  Once Zonewiki opens over HTTPS, take `ZONE_BIND` and `ZONE_ALLOW_REMOTE` out of `.env` and run `sudo docker compose up -d` in the project folder: otherwise people can still go around HTTPS on port 5080.
+
+More on the proxy: [Behind a NAS's reverse proxy](../spec/deployment.md#behind-a-nass-reverse-proxy).
 
 ## From the repository
 
@@ -273,14 +322,14 @@ To reach it from your phone or another computer on the same network:
 
 2. Open `http://<the machine's address>:5080`, such as `http://192.168.1.20:5080`.
 
-Any IP address then works.
-To open Zonewiki by a name (`nas.local`, `wiki.example.org`), add the name to `hosts`:
+Any IP address then works, as long as `hosts` is empty.
+To open Zonewiki by a name (`nas.local`, `wiki.example.org`), set `hosts` to every name you use, and to the IP address if you still open it by that:
 
 ```bash
-./run.sh config set hosts nas.local, wiki.example.org
+./run.sh config set hosts nas.local, wiki.example.org, 192.168.1.20
 ```
 
-A name not in `hosts` gets an error page, and the log names it.
+A name or address not in `hosts` gets an error page, and the log names it.
 This check stops other websites from reaching your wiki through your browser.
 
 On a phone, Zonewiki can be added to the home screen as an app.
@@ -401,6 +450,7 @@ Your wiki is never touched by an update: it lives in its own folder.
 | Installed with | To update |
 |----------------|-----------|
 | Docker, or the repository and `./run.sh` | `./run.sh update`: the newest image, or the newest code built |
+| A NAS's container app | Over SSH in the project folder: `sudo docker compose pull`, then `sudo docker compose up -d` |
 | The downloaded binary | Download the new one, put it in place of the old file (`mv` and `chmod +x` as before), and start it again |
 | A binary you built | `git pull`, build again and restart |
 
