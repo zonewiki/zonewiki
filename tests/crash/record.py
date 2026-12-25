@@ -6,6 +6,7 @@ import base64
 import json
 import select
 import subprocess
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,7 @@ class Session:
         # What GoClient asks of a LiveServer.
         self._live = SimpleNamespace(ensure=self._running, stop=self.stop, log=server_log)
         self._server = None
+        self._ordered = threading.Lock()
         self.client = GoClient.on(self._live)
 
     def _running(self):
@@ -68,7 +70,12 @@ class Session:
         return self._server
 
     def order(self, do: str, **more):
-        """An order to tests/crash/hands.py, done when it returns."""
+        """An order to tests/crash/hands.py, done when it returns; one at a
+        time, whoever gives it."""
+        with self._ordered:
+            return self._order(do, more)
+
+    def _order(self, do: str, more: dict):
         try:
             self._hands.stdin.write(json.dumps({"do": do, **more}) + "\n")
             self._hands.stdin.flush()

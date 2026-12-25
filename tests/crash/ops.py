@@ -1,6 +1,8 @@
-"""What one user does to a wiki of several spaces in an epoch, drawn at random: Epoch(rng) is a
-plan for tests/crash/record.py. One request at a time, so what the wiki holds
-after an answer is what that answer promised: each mark says what its operation
+"""What is done to a wiki of several spaces in an epoch, drawn at random:
+Epoch(rng) is a plan for tests/crash/record.py. One request at a time, but for
+moments in half of the epochs when several write at once
+(tests/crash/together.py); so what the wiki holds after an answer is what that
+answer promised: each mark says what its operation
 changed, read from the disk (tests/crash/ledger.py). Every text holds a token
 of its own.
 
@@ -10,8 +12,8 @@ a stop, a kill or a commit changes no page, upload or task (deployment.md
 "Which writes are synced"). That a killed one's change has no commit yet is
 allowed, and asked by O6. A killed move between spaces may be there in part, and
 the next start finishes it or finds that nothing happened (spaces.md "What the
-space it left keeps"). The two readers (tests/crash/spaces.py) only are members
-here: who sees what is asked after a cut.
+space it left keeps"). The two readers (tests/crash/spaces.py) write beside the
+admin only in such moments; who sees what is asked after a cut.
 
 A thing that is wrong before any cut (that, a 500, a dropped connection without
 a kill, a refusal that changed something, a start that fails, an exit with an
@@ -31,11 +33,13 @@ import time
 from pathlib import Path
 
 from tests import settings
-from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, beyond, gives, look, places,
-                                space_of)
+from tests.crash import together
+from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, beyond, gives, look, moved, places,
+                                shows, space_of)
 from tests.crash.record import Session
 from tests.crash.spaces import ADMIN, READERS, stands, task_space
 from tests.crash.trace import HarnessError
+from tests.goserver import GoClient
 
 HOST = {"Host": "localhost:5000"}
 TOKEN = "crash-token-of-the-tester"
@@ -47,7 +51,7 @@ WEIGHTS = {"save": 8, "autosave": 6, "new": 4, "append": 4, "delete": 3, "restor
            "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5,
            "edit_in_place": 3, "edit_safely": 3, "remove_by_hand": 1, "commit_by_hand": 3,
            "commit_then_save": 5, "commit_all": 1,
-           "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2}
+           "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30}
 BY_HAND = ("edit_in_place", "edit_safely", "remove_by_hand", "commit_by_hand", "commit_then_save")
 MADE = {"dev": f"bob, carol:reads, {ADMIN}:owns", "ops": f"carol, {ADMIN}:owns"}   # the base's spaces but main
 
@@ -144,11 +148,6 @@ def yes_of(r) -> str:
     return html.unescape(said[1]) if said else ""
 
 
-def shows(space: str, name: str) -> str:
-    """How a page's text shows an upload of the space."""
-    return f"](/_assets/{name})" if space == "main" else f"](/spaces/{space}/_assets/{name})"
-
-
 def refused(r) -> bool:
     """Whether an answer says that nothing was written: an error, the editor
     again for a conflict, or an assistant's isError."""
@@ -190,6 +189,17 @@ def _good(r) -> None:
         raise HarnessError(f"the base's {r.request.path} was answered {r.status_code}: {r.get_data(as_text=True)[:300]}")
 
 
+def asks_again(r) -> bool:
+    """Whether a request that brought its yes is answered by the question, as
+    what it was about has changed since."""
+    there = r.headers.get("Location", "")
+    return "rename_name=" in there or "move_to=" in there
+
+
+class NotCommitted:
+    """What a person's commit gives that git refused beside other writers."""
+
+
 class Slept(Exception):
     """An idle server exited before the next request reached it, as it may."""
 
@@ -198,6 +208,7 @@ class Epoch:
     """A plan: runs of the server with operations, each ended by a stop, a
     kill or an idle exit. ends: how the last one ended ("kill": judged as it
     lies)."""
+    chores, host = LIST, HOST
 
     def __init__(self, rng: random.Random, prefix: str):
         self.rng, self.prefix = rng, prefix
@@ -211,6 +222,7 @@ class Epoch:
         self.apart = rng.random() < 0.75
         self.paused = rng.random() < 0.15
         self.many = rng.random() < 0.1          # over 50 commits in one run: packing by their number
+        self.several = rng.random() < 0.5       # moments with more than one writer
         self.run = 0
         self.ends = ""
         self.s: Session | None = None
@@ -218,7 +230,13 @@ class Epoch:
     def __call__(self, s: Session) -> None:
         self.s, self.wiki = s, Path(settings.ZONE_DATA)
         self.user = User(s.client, self.rng, self.prefix)
-        self.there, self.open = look(self.wiki), all_uncommitted(self.wiki)
+        self.there = look(self.wiki)
+        self.users: dict[str, User] = {}        # the readers signed in on this run's server
+        self.idle = False
+        try:
+            self.open = all_uncommitted(self.wiki)
+        except GitFault:    # as a cut left it: the first start mends it
+            self.open = []
         self.cut: dict | None = None    # the move a kill stopped, until a start has answered
         self.gone: dict[str, tuple[set[str], bool]] = {}    # pages deleted here: what they held; whether answered
         self.stopped = False
@@ -245,19 +263,10 @@ class Epoch:
         out. kill: the server is killed that long after the operation began."""
         s, began, box = self.s, self.s.length(), {}
 
-        def ask() -> None:
-            try:
-                box["got"] = act()
-            except (OSError, http.client.HTTPException) as e:
-                box["lost"] = e
-            except Exception as e:
-                # Begun as the server went: the client finds none to ask.
-                box["error" if kill is None else "lost"] = e
-
         if kill is None:
-            ask()
+            self.asked(act, box, False)
         else:
-            thread = threading.Thread(target=ask, daemon=True)
+            thread = threading.Thread(target=self.asked, args=(act, box, True), daemon=True)
             thread.start()
             time.sleep(kill)
             s.kill(group=self.rng.random() < 0.5)
@@ -267,22 +276,16 @@ class Epoch:
         if "error" in box:
             raise box["error"]
         answer = box.get("got")
-        if kill is not None and getattr(answer, "status_code", 0) >= 500:   # said as its git was killed beside it
-            answer, box["lost"] = None, ConnectionResetError(f"answered {answer.status_code} as it was killed")
         ended = None if "lost" in box else s.length()
         slept = "lost" in box and kill is None and "ZONE_IDLE_EXIT" in settings.ENV
         if slept and isinstance(box["lost"], ConnectionRefusedError):
             raise Slept     # nothing was sent
         if kill is not None:
             s.settle()
-        there, opened, fault = look(self.wiki), self.open, ""
-        try:
-            opened = all_uncommitted(self.wiki)
-        except GitFault as e:
-            fault = f"after {name}: {e}"
+        there, (opened, fault) = look(self.wiki), self.opened(name)
         did = [[*thing, "\n".join(there[thing]) if thing in there else None]
                for thing in sorted(there.keys() | self.there.keys()) if there.get(thing) != self.there.get(thing)]
-        mark = {"name": name, "how": how, "run": self.run, "begun": began, "ended": ended, "did": did, "open": opened, **more}
+        mark = {"name": name, "how": how, "user": ADMIN, "run": self.run, "begun": began, "ended": ended, "did": did, "open": opened, **more}
         if hasattr(answer, "status_code"):
             mark["status"] = answer.status_code
         if wrong := self._wrong(name, answer, box.get("lost"), did, want or {}, slept or kill is not None) or fault:
@@ -294,6 +297,57 @@ class Epoch:
         if slept:
             raise Slept
         return answer
+
+    @staticmethod
+    def asked(act, box: dict, killed: bool) -> None:
+        """One request: its answer to the box as got, or as lost why there is none."""
+        try:
+            box["got"] = act()
+        except (OSError, http.client.HTTPException) as e:
+            box["lost"] = e
+        except Exception as e:
+            # Begun as the server went: the client finds none to ask.
+            box["lost" if killed else "error"] = e
+        if killed and (status := getattr(box.get("got"), "status_code", 0)) >= 500:     # said as its git was killed beside it
+            del box["got"]
+            box["lost"] = ConnectionResetError(f"answered {status} as it was killed")
+
+    def opened(self, name: str) -> tuple[list[str], str]:
+        """What lies uncommitted after an operation, and what is wrong where git can't say."""
+        try:
+            return all_uncommitted(self.wiki), ""
+        except GitFault as e:
+            return self.open, f"after {name}: {e}"
+
+    # What tests/crash/together.py takes.
+
+    def together(self, kill) -> bool:
+        return self.several and not self.idle and together.draw(self, kill)
+
+    @staticmethod
+    def refused(answer) -> bool:
+        return isinstance(answer, NotCommitted) or hasattr(answer, "status_code") and (refused(answer) or asks_again(answer))
+
+    def user_of(self, name: str) -> User:
+        return self.user if name == ADMIN else self.users[name]
+
+    def sign_in(self, name: str) -> None:
+        """Once on each run's server."""
+        if name in self.users:
+            return
+        client = GoClient.beside(self.s.client)
+        r = self.do("sign in", "", lambda: client.post("/login", data={"username": name, "password": READERS[name]}, headers=HOST))
+        if r.status_code != 302 or not client.cookies:
+            self._add_wrong(f"{name}'s sign-in was answered {r.status_code}")
+        self.users[name] = User(client, self.rng, f"{self.prefix}{name[0]}{self.run}")
+
+    def commit(self, name: str):
+        try:
+            return self.s.commit(name, "by hand", self.synced, self.own)
+        except HarnessError as e:
+            if "RuntimeError: git" not in str(e):
+                raise
+            return NotCommitted()
 
     def _wrong(self, name: str, answer, lost, did: list, want: Want, cut: bool) -> str:
         """cut: the server was killed, or exited idle, while it was asked."""
@@ -313,6 +367,7 @@ class Epoch:
 
     def start(self, idle: bool) -> bool:
         self.run += 1
+        self.idle, self.users = idle, {}
         settings.ENV = {"ZONE_IDLE_EXIT": "2s"} if idle else {}
 
         def begin() -> None:
@@ -507,7 +562,7 @@ class Epoch:
     # operation of its own, which changes nothing: a kill then falls into the
     # change.
 
-    def _yes(self, name: str, ask) -> str:
+    def ask_yes(self, name: str, ask) -> str:
         r = self.do(f"ask to {name}", "", ask)
         if not (yes := yes_of(r)):
             self._add_wrong(f"no question before the {name}: answered {r.status_code}, {r.headers.get('Location', '')} {r.get_data(as_text=True)[:300]}")
@@ -515,16 +570,8 @@ class Epoch:
 
     def _move(self, kind: str, kill, path: str, form: dict, pages: dict[str, str], to: str) -> bool:
         """pages: the files' names, old and new."""
-        its, texts, uploads = space_of(next(iter(pages))), {}, {}
-        for old, new in pages.items():
-            text = self.there["page", old][0]
-            for kind_, name in self.there:
-                if kind_ == "upload" and space_of(name) == its and (link := shows(its, name.rpartition("/")[2])) in text:
-                    text = text.replace(link, shows(to, name.rpartition("/")[2]))
-                    uploads[f"{to}/_assets/{name.rpartition('/')[2]}"] = self.there[kind_, name][0]
-            texts[new] = text
-        move = {"from": its, "to": to, "pages": pages, "texts": texts, "uploads": uploads, "task": None}
-        if yes := self._yes(kind, lambda: self.user.asked(path, form)):
+        move = moved(self.there, pages, to)
+        if yes := self.ask_yes(kind, lambda: self.user.asked(path, form)):
             self.do(kind, VERSION, lambda: self.user.post(path, data={**form, "confirmed": yes}), {thing: {v} for thing, v in gives(move).items()},
                     kill, move=move)
         return True
@@ -533,12 +580,19 @@ class Epoch:
         return self.rng.choice([s for s in self.spaces() if s != space] or [""])
 
     def move_page(self, kill) -> bool:
-        if not self.pages() or not (to := self._elsewhere(space_of(page := self._page()))):
+        if not self.pages() or not (drawn := self.page_to_move(self._page())):
             return False
+        return self._move(drawn[0], kill, *drawn[1:])
+
+    def page_to_move(self, page: str) -> tuple | None:
+        """The page's move to a space drawn: its kind, path, form, the files'
+        names and the space."""
+        if not (to := self._elsewhere(space_of(page))):
+            return None
         new = to + page.removeprefix(space_of(page))
         if ("page", f"{new}.md") in self.there or new in self.gone or self.rng.random() < 0.5:
             new = f"{to}/{self._name(self.user.token())}"
-        return self._move("move page", kill, f"/rename/{page}", {"new_name": new}, {f"{page}.md": f"{new}.md"}, to)
+        return "move page", f"/rename/{page}", {"new_name": new}, {f"{page}.md": f"{new}.md"}, to
 
     def move_folder(self, kill) -> bool:
         folders = sorted({"/".join(page.split("/")[:2]) for page in self.pages() if page.count("/") > 1})
@@ -550,25 +604,34 @@ class Epoch:
 
     def move_task(self, kill) -> bool:
         tasks = [t for t in self.tasks() if len(self.there["task", t]) == 1]
-        if not tasks:
+        if not tasks or not (drawn := self.task_to_move(task := self.rng.choice(tasks))):
             return False
-        value = self.there["task", task := self.rng.choice(tasks)][0]
-        spaces = [s for s in self.with_list() if s != task_space(value)]
+        put, move_of = drawn
+        move = move_of(self.there)
+        if yes := self.ask_yes("move task", put):
+            self.do("move task", VERSION, lambda: put(confirm=yes), {("task", task): {move["task"][1]}}, kill, move=move)
+        return True
+
+    def task_to_move(self, task: str) -> tuple | None:
+        """The task's move to a space drawn: the request, and the move as it is
+        of what lies there."""
+        spaces = [s for s in self.with_list() if s != task_space(self.there["task", task][0])]
         if not spaces:
-            return False
+            return None
         its = address(self.rng.choice(spaces), LIST)
-        after = json.dumps([*json.loads(value)[:3], its])
-        move = {"from": task_space(value), "to": task_space(after), "pages": {}, "texts": {}, "uploads": {}, "task": [task, after]}
+
+        def move_of(there: dict) -> dict:
+            value = there["task", task][0]
+            after = json.dumps([*json.loads(value)[:3], its])
+            return {"from": task_space(value), "to": task_space(after), "pages": {}, "texts": {}, "uploads": {}, "task": [task, after]}
 
         def put(**more):
             return self.user.client.put(f"/api/tasks/{task}", json={"list": its, **more}, headers=HOST)
 
-        if yes := self._yes("move task", put):
-            self.do("move task", VERSION, lambda: put(confirm=yes), {("task", task): {after}}, kill, move=move)
-        return True
+        return put, move_of
 
     def _change_space(self, name: str, kill, space: str, path: str, form: dict, after: list) -> bool:
-        if yes := self._yes(name, lambda: self.user.asked(path, form)):
+        if yes := self.ask_yes(name, lambda: self.user.asked(path, form)):
             self.do(name, VERSION, lambda: self.user.post(path, data={**form, "confirmed": yes}), {("space", space): {json.dumps(after)}}, kill)
         return True
 
@@ -576,13 +639,18 @@ class Epoch:
         """A reader taken out, let in, or given another role."""
         if not (spaces := [s for s in self.spaces() if s != "main"]):
             return False
-        space, user = self.rng.choice(spaces), self.rng.choice(sorted(READERS))
+        name, path, form, after = self.member_change(space := self.rng.choice(spaces))
+        return self._change_space(name, kill, space, path, form, after)
+
+    def member_change(self, space: str) -> tuple[str, str, dict, list]:
+        """Of one drawn: its name, path, form, and what the space's file says then."""
+        user = self.rng.choice(sorted(READERS))
         entries, title, ended = json.loads(self.there["space", space][0])
         was = next((e.split(":")[1] for e in entries if e.startswith(f"{user}:")), "")
         now = self.rng.choice([r for r in ("", "", "reads", "writes") if r != was])
         entries = sorted([e for e in entries if not e.startswith(f"{user}:")] + ([f"{user}:{now}"] if now else []))
         name = "take out a member" if not now else "change a role" if was else "let in a member"
-        return self._change_space(name, kill, space, f"/spaces/{space}/members", {"members": ", ".join(entries)}, [entries, title, ended])
+        return name, f"/spaces/{space}/members", {"members": ", ".join(entries)}, [entries, title, ended]
 
     def make_space(self, kill) -> bool:
         space = "s" + self._name(self.user.token())[1:]

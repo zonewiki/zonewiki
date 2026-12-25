@@ -135,7 +135,10 @@ class Rights:
         for i, mark in begun:
             # What a kill left was read from the disk before the next operation.
             for kind, name, value in mark["did"]:
-                lay(kind, name, value, i <= last)
+                lay(kind, name, value, self.ledger.is_answered(i, self.k) or i <= last and not self.ledger.outcomes_at(i, self.k))
+            for o in mark.get("outcomes", ()):
+                for kind, name, value in o["did"]:
+                    lay(kind, name, value, False)
             for (kind, name), value in gives(mark["move"]).items() if "move" in mark else ():
                 lay(kind, name, value, self.ledger.is_answered(i, self.k))
         return surely, at_most
@@ -353,12 +356,22 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
         if not (move := mark.get("move")):
             continue
         things = set(gives(move))
+        # Beside other writers of the same things: what one of their orders makes is right.
+        may = ledger.outcomes_at(i, k)
+        beside = ledger.group(i) if may else ()
         # A start's part in them is the move's own end.
-        if any((kind, name) in things for _, m in begun[at + 1:] if m["name"] != "start" for kind, name, _ in m["did"]) or any(
+        if any((kind, name) in things for n, m in begun[at + 1:] if m["name"] != "start" and n not in beside
+               for kind, name, _ in m["did"]) or any(
                 things & set(gives(m["move"])) for _, m in begun[at + 1:] if "move" in m):
             v.skip("O4", "a move whose things a later operation changed (O1 and O7 ask for them)")
             continue
-        for what, which, name in stands(move, there):
+        wrong = stands(move, there)
+        if may:
+            # The text at the new name is any of theirs; both names and neither are said by those words.
+            as_there = {**move, "texts": {new: (there.get(("page", new)) or [text])[0] for new, text in move["texts"].items()}}
+            was = ledger.allowed(min(ledger.sent[n] for n in beside))
+            wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else stands(as_there, there) or [("no order of several writers", f"{sorted(things)}", "")]
+        for what, which, name in wrong:
             its = [r for r in left if r.names & _files(move)]
             excused.update(r.id for r in its)
             if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, name)):
@@ -369,6 +382,20 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
             v.findings.append(Finding("O4", mark["name"], f"{what}, " + (f"its record left open: {why_open(its[0].id, log, folder)}" if its else none),
                                f"{mark['name']} from {move['from']} to {move['to']}, {'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}\n"
                                f"  the records left open: {[r.id for r in its] or broken or 'none'}"))
+
+
+def _left_by(did: dict, was: dict[tuple[str, str], Allowed], move: dict, there: There) -> bool:
+    """Whether the move's things lie as one outcome of several writers has
+    them, all at once: was says what they held before. An upload that came over
+    before the move was undone stays (spaces.md, rule 4)."""
+    for thing in gives(move):
+        got = set(there.get(thing) or [None])
+        if thing in did:
+            if got != held(thing[0], did[thing]):
+                return False
+        elif thing[0] != "upload" and not got <= was.get(thing, Allowed({None})).values and not (thing in was and was[thing].unjudged and got != {None}):
+            return False
+    return True
 
 
 def _files(move: dict) -> set[str]:

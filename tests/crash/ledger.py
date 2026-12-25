@@ -18,6 +18,11 @@ A move between spaces (a mark's `move`) that a stop cut is finished by the next
 start, or never was (spaces.md "What the space it left keeps"): until a start
 has answered, each of its things may hold what it had or what the move gives.
 
+Several writers in one moment (a mark's `group`, tests/crash/together.py) have
+their marks in an order that explains what lay there after them. A cut before
+the last was answered may leave what any order of them makes that has all those
+answered by then and none not sent (`outcomes`).
+
 A person's edits promise less, as nothing of Zonewiki's syncs them: each may
 hold or not until Zonewiki writes or commits the file, or for AGE. One in place
 also spoils what the file held: it may then hold anything (unjudged), but is
@@ -106,6 +111,25 @@ def held(kind: str, value: str | None) -> set[str | None]:
     """The values in what a mark says of a thing: a task that a kill left in
     two files has a line for each."""
     return set(value.split("\n")) if kind == "task" and value is not None else {value}
+
+
+def shows(space: str, name: str) -> str:
+    """How a page's text shows an upload of the space."""
+    return f"](/_assets/{name})" if space == "main" else f"](/spaces/{space}/_assets/{name})"
+
+
+def moved(there: dict[Thing, list[str]], pages: dict[str, str], to: str) -> dict:
+    """The move (gives) of these pages, by their files' old names and new, to
+    another space, of what lies there. The uploads they show go along."""
+    its, texts, uploads = space_of(next(iter(pages))), {}, {}
+    for old, new in pages.items():
+        text = there["page", old][0]
+        for kind, name in there:
+            if kind == "upload" and space_of(name) == its and (link := shows(its, name.rpartition("/")[2])) in text:
+                text = text.replace(link, shows(to, name.rpartition("/")[2]))
+                uploads[f"{to}/_assets/{name.rpartition('/')[2]}"] = there[kind, name][0]
+        texts[new] = text
+    return {"from": its, "to": to, "pages": pages, "texts": texts, "uploads": uploads, "task": None}
 
 
 # What an operation may change: each thing, and what it may hold then, None:
@@ -202,9 +226,16 @@ class Ledger:
         and ops.py has asked whether it may."""
         out = {thing: Allowed(set(values)) for thing, values in self.base.items()}
         now = self.time(k)
+        spoken: set[int] = set()        # the groups asked for as a whole
         truth: dict[Thing, str | None] = {thing: "\n".join(values) for thing, values in self.base.items()}
         cut: dict[Thing, tuple[Allowed, str | None]] = {}   # a move's no start has settled yet: each thing as it was
         for i, mark in self.begun_by(k):
+            if not killed and (group := self.group(i)) and (may := self.outcomes_at(i, k)):
+                if group.start not in spoken:
+                    spoken.add(group.start)
+                    self._of_several(out, group, may, k)
+                truth.update(((kind, name), value) for kind, name, value in mark["did"])
+                continue
             if "move" in mark and not self.is_answered(i, k):
                 cut = {thing: (replace(a, values=set(a.values)), truth.get(thing))
                        for thing in gives(mark["move"]) for a in [out.setdefault(thing, Allowed({None}))]}
@@ -233,6 +264,35 @@ class Ledger:
                         a.values, a.unjudged = {self.value(name, i)}, False
         return out
 
+    def group(self, i: int) -> range | None:
+        """The marks of the writers that were at work together with mark i's."""
+        its = self.marks[i].get("group")
+        return range(i - its["at"], i - its["at"] + its["size"]) if its else None
+
+    def outcomes_at(self, i: int, k: int) -> list[tuple[list[dict], dict[Thing, str | None]]]:
+        """What the writers of mark i's group may have left after a cut at k:
+        for each outcome the marks that had a part in it, and what they made of
+        things. None where all were answered by then: their marks say it."""
+        if not (group := self.group(i)) or all(self.is_answered(n, k) for n in group):
+            return []
+        now = self.time(k)
+        sent = {n - group.start for n in group if self.sent[n] < k}
+        sure = {n - group.start for n in group if self.is_answered(n, k) and not self.marks[n].get("refused")
+                and (self.marks[n]["how"] not in HAND or self.time(self.answered[n]) < now - AGE)}
+        return [([self.marks[group.start + at] for at in o["of"]], {(kind, name): value for kind, name, value in o["did"]})
+                for o in self.marks[group.start]["outcomes"] if sure <= set(o["of"]) <= sent]
+
+    def _of_several(self, out: dict[Thing, Allowed], group: range, may: list, k: int) -> None:
+        begun = [self.marks[n] for n in group if self.sent[n] < k]
+        for thing in {thing for _, did in may for thing in did}:
+            was = out.get(thing, Allowed({None}))
+            values, unjudged = set(), False
+            for by, did in may:
+                values |= held(thing[0], did[thing]) if thing in did else was.values
+                unjudged |= was.unjudged and thing not in did or any(m["how"] == PLACE and [*thing] == d[:2] for m in by for d in m["did"])
+            last = next((m for m in reversed(begun) if any([*thing] == d[:2] for d in m["did"])), begun[-1])
+            out[thing] = Allowed(values, unjudged, last)
+
     def value(self, name: str, i: int, its: str = "page") -> str | None:
         """What the page (or its, another kind) held after mark i, with nothing
         lost."""
@@ -245,6 +305,8 @@ class Ledger:
     def committed(self, i: int) -> list[str]:
         """The pages mark i committed without writing them: open before it (git
         had them otherwise), not after."""
+        if "committed" in self.marks[i]:
+            return self.marks[i]["committed"]
         before = self.marks[i - 1]["open"] if i else []
         wrote = {name for _, name, _ in self.marks[i]["did"]}
         return [name for name in before if name not in self.marks[i]["open"] and name not in wrote]
@@ -268,12 +330,16 @@ class Ledger:
                     continue
                 for _, after in later.get(name, []):
                     after.add(value)
-                was, how, _ = texts.get(name, (None, "", 0))
+                was, how, at = texts.get(name, (None, "", 0))
                 by = alone.pop(name, None)
                 texts[name] = value, mark["how"], i
                 if was is None or mark["how"] in HAND or name in self.away.get(i, ()):
                     continue
-                if by is not None and self.marks[by]["how"] == PERSONS or by is None and how not in (PLACE, SAFE):
+                if by is not None and self.marks[by]["how"] == PERSONS:
+                    continue
+                if by is None and how not in (PLACE, SAFE) and not self._anothers_draft(name, at, i):
+                    continue
+                if self._first_unsure(name, at, i):
                     continue
                 kept = Kept(name, was, how, mark, None if by is None else self.marks[by])
                 if self.is_answered(i, k):
@@ -284,6 +350,22 @@ class Ledger:
             value = (there.get(("page", name)) or [None])[0]
             out += [kept for kept, after in waiting if value in after]
         return out
+
+    def _anothers_draft(self, name: str, at: int, over: int) -> bool:
+        """Whether mark at left a draft that a save of another user's, in the
+        same run, wrote over without having seen it (editor.md "Another user's
+        draft": it is committed first)."""
+        draft, by = self.marks[at], self.marks[over]
+        others = [self.marks[n] for n in self.group(over) or [over] if any(d[:2] == ["page", name] for d in self.marks[n]["did"])]
+        return draft["how"] == DRAFT and draft["run"] == by["run"] and all(
+            m["name"] in ("save", "autosave") and m.get("user", "") != draft.get("user", "") for m in others)
+
+    def _first_unsure(self, name: str, at: int, over: int) -> bool:
+        """Whether the write over it was one of several in a moment, with one
+        among them that keeps no text: a person's, a move, or the text itself."""
+        group = self.group(over)
+        return bool(group) and (at in group or any(
+            (self.marks[n]["how"] in HAND or "move" in self.marks[n]) and any(d[:2] == ["page", name] for d in self.marks[n]["did"]) for n in group))
 
     def last_of(self, name: str, value: str | None, k: int, kind: str = "page") -> tuple[int, dict] | None:
         """The last mark begun before k that gave the page or upload this."""
