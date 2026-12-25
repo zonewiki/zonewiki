@@ -86,3 +86,33 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 		}
 	}
 }
+
+// A list stands after a landing taken back in part where its place's registry
+// names it, or can't be read; not where the registry is without it, nor after
+// a landing that is written whole.
+func TestAListStandsWhereItsRegistryNamesItOrCantBeRead(t *testing.T) {
+	storetest.OnDiskOnly(t, "a registry changed by hand")
+	shares, takeBack := taskmodel.SharedOwner(), fmt.Errorf("%w: denied", storage.ErrTakeBack)
+	for name, c := range map[string]struct {
+		text string // the registry's by hand, "" as it was
+		err  error
+		want bool
+	}{
+		"there":              {"", takeBack, true},
+		"unreadable":         {"{", takeBack, true},
+		"without it":         {`{"lists": []}`, takeBack, false},
+		"only not committed": {"", storage.ErrNotCommitted, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := listRenameLandingWiki(t)
+			if c.text != "" {
+				storeByHandAt(t, cn, cn.TaskFiles.ListsPath(shares), c.text)
+			}
+			cn.TaskFiles.Lock()
+			defer cn.TaskFiles.Unlock()
+			if got := cn.listStands(shares, "board", c.err); got != c.want {
+				t.Errorf("stands %t, want %t", got, c.want)
+			}
+		})
+	}
+}

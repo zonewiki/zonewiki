@@ -419,7 +419,7 @@ The start takes the parts of the change (each one commit in one repository) in t
 A part counts as in place only when all of its files are (`partInPlace` in `go/internal/store/sequence.go`, asked by the running change and by the start alike), its commit made or not.
 One whose writing failed and whose files could be taken back only in part (`ErrTakeBack`, How a page write is made in `docs/spec/rendering.md`) didn't land, so no old copy is taken away after it:
 - the first part ends the change with that error ("saved in part"), its record removed: every old copy is still there, and no start goes on with it;
-- a later part is left, as one whose file was changed meanwhile, and the answer says so: with a part that puts files, the removals after it are left too;
+- a later part is left, as one whose file was changed meanwhile but with its own reason in the record (`whyTakenBack`), and the answer says so: with a part that puts files, the removals after it are left too;
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
 A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either: a later part is left the same way, and the first ends the change, its record kept for the next start only where some of its files may still lie in the new space.

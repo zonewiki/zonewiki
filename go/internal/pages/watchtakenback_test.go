@@ -14,9 +14,9 @@ import (
 )
 
 // watchTakenBack: bob's watches keys once the move made by move answered
-// fail, its landing's files placed and main/f/a's old file put back, where
-// back.
-func watchTakenBack(t *testing.T, fail error, back bool, keys []string, move func(ph shared.PagesHeld, pg *Pages) error) []string {
+// fail, its landing's files placed and back put at main/f/a's old file: "" for
+// nothing, a name in it for a folder there, so that no one can tell.
+func watchTakenBack(t *testing.T, fail error, back string, keys []string, move func(ph shared.PagesHeld, pg *Pages) error) []string {
 	t.Helper()
 	storeOnDiskOnly(t, "a failed write taken back in part")
 	pg := movedLinksSaidWiki(t, map[string]string{"main/f/a": "# A\n", "main/f/g/b": "# B\n"})
@@ -31,8 +31,8 @@ func watchTakenBack(t *testing.T, fail error, back bool, keys []string, move fun
 		if step != store.StepSync || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.From == "main/f/a.md" }) {
 			return nil
 		}
-		if back {
-			putFile(t, pg, "main/f/a.md", []byte("# A\n"))
+		if back != "" {
+			putFile(t, pg, back, []byte("# A\n"))
 		}
 		return fail
 	}
@@ -50,13 +50,14 @@ func TestARenameTakenBackInPartKeepsTheWatchWhereThePageStands(t *testing.T) {
 	takeBack := fmt.Errorf("%w: denied", storage.ErrTakeBack)
 	for name, c := range map[string]struct {
 		fail error
-		back bool
+		back string
 		want string
 	}{
-		"taken back in part":         {takeBack, true, "main/f/a"},
-		"put back in part":           {fmt.Errorf("%w: %w", takeBack, storage.ErrPutBack), true, "main/f/a"},
-		"taken back but for the old": {takeBack, false, "main/f/z"},
-		"only not committed":         {fmt.Errorf("%w: denied", storage.ErrNotCommitted), false, "main/f/z"},
+		"taken back in part":         {takeBack, "main/f/a.md", "main/f/a"},
+		"the old can't be told":      {takeBack, "main/f/a.md/x", "main/f/a"},
+		"put back in part":           {fmt.Errorf("%w: %w", takeBack, storage.ErrPutBack), "main/f/a.md", "main/f/a"},
+		"taken back but for the old": {takeBack, "", "main/f/z"},
+		"only not committed":         {fmt.Errorf("%w: denied", storage.ErrNotCommitted), "", "main/f/z"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := watchTakenBack(t, c.fail, c.back, []string{"main/f/a"}, func(ph shared.PagesHeld, pg *Pages) error {
@@ -75,7 +76,7 @@ func TestARenameTakenBackInPartKeepsTheWatchWhereThePageStands(t *testing.T) {
 // its old name and of the folder that holds it stay; the others follow.
 func TestAFolderMoveTakenBackInPartKeepsTheWatchesOfWhatStands(t *testing.T) {
 	keys := []string{"main/f/", "main/f/a", "main/f/g/", "main/f/g/b"}
-	got := watchTakenBack(t, fmt.Errorf("%w: denied", storage.ErrTakeBack), true, keys, func(ph shared.PagesHeld, pg *Pages) error {
+	got := watchTakenBack(t, fmt.Errorf("%w: denied", storage.ErrTakeBack), "main/f/a.md", keys, func(ph shared.PagesHeld, pg *Pages) error {
 		_, _, _, err := pg.MoveFolderOp(ph, access.AsUser("alice"), "main/f", "main/h", "", "")
 		return err
 	})

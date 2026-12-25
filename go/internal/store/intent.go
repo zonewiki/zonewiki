@@ -1021,7 +1021,7 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 
 // clearLeft: part i of in, a loss left (f its file), judged again at
 // each start (keys the wiki's stores): noted in place, without a
-// version, where none of the old copies it takes away is there any more
+// version or the reason it was left for, where none of the old copies it takes away is there any more
 // (removed by hand since, so the move is complete: the intent then
 // closes as closeSequence says), its line logged; else logged left
 // again (logLeft), as also where its store is no longer one of keys or
@@ -1040,6 +1040,7 @@ func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 		return logLeft(in.f.ID, p, f, p.Why)
 	}
 	oplog.Logf("A sequence %s has its part in the store %q, left before, cleared: its old copies are gone (%s)", in.f.ID, p.Store, strings.Join(f.removals(), ", "))
+	in.f.Parts[i].Why = ""
 	return in.note(i, partLanded, "", nil, "")
 }
 

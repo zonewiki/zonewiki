@@ -152,6 +152,19 @@ func TestSequenceLossPutBackInPartIsLeftAsChanged(t *testing.T) {
 	takenBackRefusal(t, st, "put back", storage.LeftCopyError{Rel: "main/two.md"})
 }
 
+// A loss taken back in part and cleared, its old copy removed by hand, says
+// no failed write any more where another loss keeps the intent open.
+func TestALossTakenBackAndClearedKeepsNoReason(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	text := "# n\n"
+	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "main", State: partLeft, Why: whyTakenBack}, {Store: "main", State: partLeft}},
+		[]partFile{{Store: "dev", Writes: []partWrite{{Rel: "dev/index.md", Text: &text}}}, {Store: "main", Writes: []partWrite{{Rel: "main/removed.md"}}}, {Store: "main", Writes: []partWrite{{Rel: "main/index.md"}}}})
+	finishStart(t, st)
+	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLanded || f.Parts[1].Why != "" || f.Parts[2].State != partLeft {
+		t.Errorf("parts %+v, want the first loss landed with no reason, the other left", f.Parts)
+	}
+}
+
 // A later gain landed at the start and taken back in part there, over a
 // file that was there before: its part stays pending and no old copy is
 // taken away; the next start finishes the move.
