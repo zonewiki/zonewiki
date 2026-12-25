@@ -104,7 +104,9 @@
         <summary class="btn" title="What it may do and see">Change…</summary>
         <form method="post" action="/assistant/connections/{{.ID}}/change" class="assistant-change-form" data-client="{{.Client}}"{{if .Error}} data-refused{{end}}>
           <p class="modal-desc">Answers to {{.Redirect}}, connected since {{.Made}}</p>
+          <div class="assistant-change-choices">
           {{- template "reach" .Reach}}
+          </div>
           <div class="assistant-change-foot">
           <div class="assistant-change-password">
             <p class="users-help">Giving it more takes your password; taking away doesn't.</p>

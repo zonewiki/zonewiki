@@ -227,6 +227,12 @@ func TestAConnectionsReach(t *testing.T) {
 	if want := []string{"main Wiki true false false", "dev dev false true true", "ops ops false false false"}; !slices.Equal(offered, want) {
 		t.Errorf("offered: %q, want %q", offered, want)
 	}
+	// Spaces it has that she isn't in are counted, not offered.
+	for left, had := range map[int]access.Less{0: everything, 1: {Spaces: spaces("dev", "hr")}, 2: {Spaces: spaces("hr", "qa")}} {
+		if f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, had, nil); f.Left != left || len(f.Spaces) != 3 {
+			t.Errorf("has %d she isn't in: said %d, offered %+v", left, f.Left, f.Spaces)
+		}
+	}
 	// A user who isn't in the main space isn't offered it, and can't give
 	// it; a space is offered by its title, with its name.
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {

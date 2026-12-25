@@ -2714,16 +2714,22 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .assistant-change > summary { list-style: none; }
 .assistant-change > summary::-webkit-details-marker { display: none; }
 .assistant-conn-actions .assistant-change-form { display: flex; flex-direction: column; gap: .75rem; margin: .5rem 0; text-align: left; white-space: normal; min-width: min(20rem, 80vw); }
-/* Taller than most dialogs (a group a line): it scrolls inside the screen. */
+/* Taller than most dialogs (a space a line): its choices scroll in a box of
+   their own, so the password, why it was refused and the buttons stay in sight
+   and never cover the choice the keyboard is at. */
 .assistant-change-dialog { width: min(440px, 92vw); max-height: calc(100dvh - 2rem); margin: 12vh auto auto; overflow-y: auto; overscroll-behavior: contain; }
+.assistant-change-dialog[open] { display: flex; flex-direction: column; }
+.assistant-change-dialog .assistant-change-form { min-height: 0; }
+.assistant-change-choices { display: grid; gap: .75rem; }
+.assistant-change-dialog .assistant-change-choices { flex: 0 1 auto; min-height: 7rem; overflow-y: auto; margin: 0 -.25rem; padding: .25rem; }   /* room for a focus ring */
 @media (max-height: 760px) { .assistant-change-dialog { margin: auto; } }
 /* A sentence with the assistant's own name in it: not in capitals. */
 .assistant .assistant-change-dialog .modal-label { margin: 0; font-size: var(--text-m); font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--fg); overflow-wrap: anywhere; }
-/* The password, why it was refused and the buttons stay in sight while the
-   choices scroll: the foot covers the dialog's own padding below. */
-.assistant-change-dialog { padding-bottom: 0; }
 .assistant-change-foot { display: flex; flex-direction: column; gap: .6rem; }
-.assistant-change-dialog .assistant-change-foot { position: sticky; bottom: 0; padding: .75rem 0 1.25rem; background: var(--surface); }
+/* The room below the buttons is the foot's: in a window too low for the
+   choices' least height the dialog scrolls as a whole, and keeps it. */
+.assistant-change-dialog { padding-bottom: 0; }
+.assistant-change-dialog .assistant-change-foot { padding-bottom: 1.25rem; }
 /* The row just changed says so; brought to it, it stands clear of the top. */
 .assistant-changed { display: block; font-size: var(--text-xs); color: var(--accent); }
 .assistant-connections tr { scroll-margin-top: 6rem; }

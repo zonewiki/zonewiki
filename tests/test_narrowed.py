@@ -569,6 +569,7 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     # Given back: her password; a space she isn't in (hr) is refused, and nothing changes.
     assert test_oauth.change(client, gid, see=["private", "space:main", "space:ops"]).status_code == 403
     assert test_oauth.change(client, gid, see=["private", "space:dev", "space:ops"]).status_code == 403
+    assert test_oauth.change(client, gid).status_code == 403          # nor every space, those joined later too
     resp = test_oauth.change(client, gid, see=["private", "space:main", "space:ops", "space:hr"], password="alice-pw")
     assert resp.status_code == 403 and "That names a space that isn't one of yours. Nothing was changed." in html.unescape(resp.data.decode())
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["ops"])
@@ -576,6 +577,8 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     assert resp.status_code == 303 and test_oauth.reach(group_wiki, gid) == (False, False, ["main", "dev", "ops"])   # by name: none she joins later
     assert G.SECRET in call(client, access, "read_page", slug=G.DIARY)
     assert "Plans" in call(client, access, "read_page", slug="main/plans")
+    assert test_oauth.change(client, gid, password="alice-pw").status_code == 303
+    assert test_oauth.reach(group_wiki, gid) == (False, False, None)
 
 
 def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, group_wiki):

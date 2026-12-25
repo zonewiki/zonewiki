@@ -113,7 +113,7 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
 **Allow** and **Deny**.
 
 - **What may it see?** (`see-spaces` and `see` in the form; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), under **Only these spaces**, or **All your spaces**, also ones joined later, which is chosen as it comes; and their private pages, notes and tasks, ticked.
-- **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** (the default: "it sees and changes what you do, no more") or **Only read** ("it searches and reads what you see, and changes nothing").
+- **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** what it sees, as far as its user may (the default), or **Only read** what it sees, and change nothing.
   A form without it gives reading alone.
   One without `see-spaces`, which the question always sends, is refused (400), here and on Change…: nothing is allowed or changed.
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
@@ -218,7 +218,9 @@ The question asks **What may it see?**: **All your spaces**, also ones they join
 | only reading | what it reaches, changing nothing (Read-only connections, above) |
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
-Every space of the user's, also one they join later, is a choice of its own (`see-spaces=all`, **All your spaces**), never read out of the ticks: with **Only these spaces** (`see-spaces=some`) it has the ticked ones by name, all of them ticked too, and never a space the user isn't in (or has left), one that closed and is back, or one they join later.
+Every space of the user's, also one they join later, is a choice of its own (`see-spaces=all`, **All your spaces**), never read out of the ticks: with **Only these spaces** (`see-spaces=some`) it has the ticked ones by name, all of them ticked too, and never one that closed and is back, or one they join later.
+A space the user isn't in is never offered or taken from the form.
+One they have left stays on the connection by name, unreached, and is reached again once they are back in it, until Change… is saved: the form says how many such spaces it has, without their names, and **Save** takes them away.
 With `see-spaces=all` the ticks count for nothing, as the page hides them; any value but `all` is `some` (`chooseReach`, `givenReach` in `go/internal/web/oauth.go`).
 No space ticked is no space, also for a user who is in none and so is offered none: one they join later is given only by All your spaces.
 A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
@@ -262,8 +264,8 @@ A connection given every space (`null`) stays so.
 
 **Change…** on a connection's row opens a dialog with the questions of Allow (The question, above), **What may it do?** and **What may it see?**, ticked as the connection has them now, and **Save** (`POST /assistant/connections/<id>/change`).
 Its title names the assistant, with the host its answers go to and since when it is connected, which tell two of one name apart.
-Saved, the page comes back at the row, which says so ("Saved: Claude is held to this from its next call on.", `?done=change&connection=<id>#connection-<id>`); Save waits until a choice differs from what it has, and a form that changes nothing is answered with the page and no word.
-The password field and the buttons stay in sight while the choices scroll.
+Saved, the page comes back at the row, which says so ("Saved: Claude is held to this from its next call on.", `?done=change&connection=<id>#connection-<id>`); Save waits until a choice differs from what it has (not where it has a space its user has left, which saving takes away: Connections given less to see, above), and a form that changes nothing is answered with the page and no word.
+The password field and the buttons stay in sight while the choices scroll; in a very low window the whole dialog scrolls.
 It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/internal/web/oauth.go`, which reads the choices (`may`, `see-spaces`, `see`) and makes what the connection is given less than its user (`Less`).
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 

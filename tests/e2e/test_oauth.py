@@ -251,6 +251,13 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     # Giving more shows the password field; a wrong one comes back open, as chosen.
     dialog.get_by_label("Read and change").check()
     expect(password).to_be_visible()
+    # Nor do the password and the buttons cover the choice the keyboard is at.
+    page.set_viewport_size({"width": 375, "height": 480})
+    for _ in range(4):                                    # what it sees, Wiki, dev, the private place
+        page.keyboard.press("Tab")
+        assert page.evaluate("""() => { const at = document.activeElement, box = at.getBoundingClientRect();
+            return at.matches('.oauth-sees input') && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === at; }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
     dialog.get_by_role("button", name="Save").click()       # required: the browser asks, nothing is sent
     expect(dialog).to_be_visible()
     password.fill("wrong")
@@ -272,3 +279,22 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     page.wait_for_url(re.compile(r"/assistant\?done=change&"))
     expect(row.locator(".assistant-may")).to_contain_text("Read and change")
     assert writes()
+
+    # A space she has left is said and goes with Save, which nothing else need differ for.
+    row.locator(".assistant-change > summary").click()
+    expect(dialog.get_by_text("you're not in")).to_have_count(0)
+    spaces.get_by_label("dev").check()
+    password.fill("pw")
+    save.click()
+    expect(row.locator(".assistant-sees")).to_contain_text("the spaces Wiki, dev")
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": ""}})
+    page.goto("/assistant")
+    expect(row.locator(".assistant-sees")).to_contain_text("1 space you're not in")
+    row.locator(".assistant-change > summary").click()
+    expect(spaces.get_by_text("It also has 1 space you're not in. Saving takes that away.")).to_be_visible()
+    expect(password).to_be_hidden()
+    save.click()
+    page.wait_for_url(re.compile(r"/assistant\?done=change&"))
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
+    page.goto("/assistant")
+    expect(row.locator(".assistant-sees")).to_have_text("Sees only: the space Wiki; your private pages, notes and tasks")

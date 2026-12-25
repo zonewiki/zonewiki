@@ -26,6 +26,9 @@
     {{- else}}
     <p class="users-help">You are in no space.</p>
     {{- end}}
+    {{- with .Left}}
+    <p class="users-help oauth-left">It also has {{.}} space{{if ne . 1}}s{{end}} you're not in. Saving takes {{if eq . 1}}that{{else}}them{{end}} away.</p>
+    {{- end}}
   </div>
   <label class="oauth-private"><input type="checkbox" name="see" value="private"{{if .Private}} checked{{end}}{{if and .Change .HadOwn}} data-had{{end}}> <span><strong>Your private pages, notes and tasks</strong>, your Inbox among them</span></label>
   <p class="users-help oauth-nothing">With nothing ticked it reads the wiki's guide alone.</p>

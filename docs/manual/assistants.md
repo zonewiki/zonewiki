@@ -124,7 +124,7 @@ The **Connect an assistant?** page asks two questions:
 
 | Question | Choices |
 |----------|---------|
-| **What may it do?** | **Read and change** (the default): it sees and changes what you do. **Only read**: it searches and reads, and changes nothing. |
+| **What may it do?** | **Read and change** (the default): it reads and changes what it may see, as far as you may. **Only read**: it searches and reads that, and changes nothing. |
 | **What may it see?** | **All your spaces**, also ones you join later (the default), or **Only these spaces**: tick those it may see, each under its title. **Your private pages, notes and tasks** has a tick of its own: untick it to keep them out. |
 
 What each choice means:
@@ -148,6 +148,7 @@ The **Assistant** tab lists, under **Connections**, the assistants you allowed: 
   Pick what it may do and see, and click **Save**: it applies from the assistant's next call.
   Taking something away needs no password; giving more asks for it.
   The assistant's row then says it is saved.
+  With **Only these spaces**, a space you have left comes back to the assistant when you rejoin it, unless you click **Save** here in the meantime.
 - **End** refuses it from then on.
   It can ask again, and you decide again.
 

@@ -4,8 +4,10 @@
 // unfolding it in the table; without JavaScript the <details> unfolds.
 // The password field shows only while a choice gives the connection more
 // than it has (a choice it has now is marked data-had): taking away needs
-// none. Save waits for a choice that differs from what it has. The server
-// decides all that the same (assistantChangeRoute).
+// none. Save waits for a choice that differs from what it has, or for
+// nothing where it has a space its user is not in (.oauth-left): saving
+// takes that away. The server decides all that the same
+// (assistantChangeRoute).
 
 import { closeOnBackdropClick } from './util.js';
 
@@ -56,11 +58,12 @@ if (dialog) {
       .some(input => input.checked && counts(input) && !('had' in input.dataset));
     const changed = () => [...form.querySelectorAll('input[type=radio], input[type=checkbox]')]
       .some(input => input.checked !== input.defaultChecked && counts(input));
+    const leaves = form.querySelector('.oauth-left') !== null;
     const update = () => {
       const more = gives();
       password.hidden = !more;
       field.required = more;
-      save.disabled = !('refused' in form.dataset || changed());
+      save.disabled = !('refused' in form.dataset || leaves || changed());
     };
     form.addEventListener('change', update);
     update();

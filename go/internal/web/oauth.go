@@ -302,6 +302,7 @@ type reach struct {
 	HadWrite bool // it reads and changes now
 	HadOwn   bool // it has the user's private place now
 	HadEvery bool // it has every space now
+	Left     int  // spaces it has by name that its user isn't in: not offered, and gone with the next Save
 }
 
 // reachSpace: one of the user's spaces on the form, the main space among
@@ -363,8 +364,16 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 }
 
 // reachSpaces: the spaces of names (titles: theirs) in f, each as had has
-// it, or as form ticks it where there is one; spaces: those given.
+// it, or as form ticks it where there is one, and how many had has besides
+// (f.Left); spaces: those given.
 func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values) (spaces []string) {
+	if had.Spaces != nil {
+		for _, name := range *had.Spaces {
+			if !slices.Contains(names, name) {
+				f.Left++
+			}
+		}
+	}
 	for i, name := range names {
 		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
