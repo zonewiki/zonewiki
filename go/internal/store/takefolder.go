@@ -613,6 +613,8 @@ func storeFolders(data string) ([]storeFolder, unread) {
 // the settings say it is or not: its key (a user's folder itself where
 // it is no folder), whether it is a folder, and its user ("" at the
 // wiki's top).
+// For access's strays alone: it names users' private spaces, which no one
+// else may see.
 type StoreFolderOnDisk struct {
 	Key, User string
 	Folder    bool

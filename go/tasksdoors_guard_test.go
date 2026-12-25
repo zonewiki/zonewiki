@@ -16,35 +16,9 @@ var tasksForDoors = []string{
 	"ErrListMoveInPart", "ErrListsChanged", "OwnNotKept",
 }
 
-// tasksNotForDoors: the rest of package tasks' exported top-level names,
-// which only the wiki and content (and tasks' own code and tests, and the
-// layers beside tasks as tasksForLayers says) may name.
-var tasksNotForDoors = []string{
-	// The constructor, its hooks and the type: a door that made a Tasks of
-	// its own (tasks.New, or &tasks.Tasks{}) would have its own task mark
-	// and caches beside the wiki's, and its writes wouldn't tell the wiki
-	// (tasks.New doesn't refuse hooks left out). A door uses the wiki's,
-	// wk.Tasks, without naming its type.
-	"New", "Hooks", "Tasks",
-	// How long the mark follows a commit of task files: set by tests.
-	"TaskMarkDelay",
-	// What a task holds and its history, as the layers beside read them.
-	"Comment", "HistoryEntry", "TaskRecord", "TaskWrite",
-	// Pure functions of a task's text, for search, news and the wiki.
-	"LastActivity", "MentionedNames", "SharedText", "TaskSearchText", "UnlistedTaskFiles",
-	// What a tag's rename makes of the tabs and settings that name it: in
-	// the rename's own check and landing alone (content's RenameTagOp).
-	"TagSettings",
-	// The wiki's messages about lists and assignees.
-	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken",
-	"MsgTaskAssigneeNotInGroup", "MsgTaskAssigneeReads", "MsgTaskNoInbox",
-	// The tasks-checked mark's lines, a commit per store.
-	"TasksCheckedMark", "TasksMarkHeads",
-}
-
 // tasksForLayers: what search, news and spaces, which work on the same
 // Content's tasks beside the wiki, may name of package tasks beside
-// tasksForDoors, in their code and tests; each a name of tasksNotForDoors.
+// tasksForDoors, in their code and tests.
 var tasksForLayers = map[string][]string{
 	// The task records the index reads, and the texts it indexes.
 	"internal/search": {"TaskRecord", "SharedText", "TaskSearchText"},

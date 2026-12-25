@@ -201,6 +201,7 @@ type unopened struct{ err error }
 
 // Unopened: why the store of p (OpenPages) couldn't be opened, which each of
 // its calls answers with; nil where it is open.
+// It names folders of the host: access's to ask (PagesUnopened), no door's.
 func Unopened(p Pages) error {
 	if u, ok := p.(unopened); ok {
 		return u.err

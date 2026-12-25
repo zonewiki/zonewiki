@@ -34,6 +34,8 @@ const (
 )
 
 // Sequence: how a landing across stores is said, part by part.
+// For the wiki's layers alone: a door that cut one itself would land a
+// change in part.
 type Sequence struct {
 	Kind string // one of the kinds above; another refuses the landing
 	// Say: the words of part p, Zonewiki's own on one line, of p.Key's

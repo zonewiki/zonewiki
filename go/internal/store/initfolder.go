@@ -34,6 +34,8 @@ const (
 // InitAsk: how InitFolder asks whether the files at the top may move
 // into main/: question its words, yes the answer (anything but yes is
 // no), asked false where no one can be asked (no terminal).
+// Asked by the start before the server: a door asking it would move files
+// under a running wiki.
 type InitAsk func(question string) (yes, asked bool)
 
 // InitFolder: under --init (Config.Init), a folder that is no wiki yet

@@ -41,46 +41,9 @@ var pagesForDoors = []string{
 	"WaitingDraft",
 }
 
-// pagesNotForDoors: the rest of package pages' exported top-level names,
-// which only the wiki, pages' own code and tests, and the layers
-// pagesForLayers names may name.
-var pagesNotForDoors = []string{
-	// The constructor and the type: a door that made a Pages of its own
-	// (pages.New, or &pages.Pages{}) would have its own page caches and
-	// edit bases beside the wiki's, which the wiki's writes don't keep
-	// current. A door uses the wiki's, wk.Pages, without naming its type.
-	"New", "Pages",
-	// The writes a layer above hands pages (a page, pages in one commit),
-	// an import's target and the line it adds to an index.
-	"ImportInto", "ImportLine", "PageWrite", "PagesWrite", "WithLineAdded",
-	// An undo's plan, batch and question, the changes' renames and what a
-	// reader saw of them, the uncommitted pages, the links a move left.
-	"AskedOnce", "AsWritten", "LinksLeft", "Renames", "SplitSeen", "Uncommitted", "UndoAsk", "UndoBatch", "UndoPlan",
-	// A move's uploads: its plan, a page's text with them taken along, the
-	// references in a text, the staging folder's prefix.
-	"StagingPrefix", "TakenText", "UploadPlan",
-	// A link to an upload, as a text has it.
-	"UploadRef",
-	// A draft a user left, as its file holds it.
-	"LeftDraft",
-	// The bases an edit's merge keeps, their count and size.
-	"BaseBytes", "BaseCount",
-	// A deleted page as the list has it, what a replace did (its fields
-	// read unnamed).
-	"DeletedPage", "PagesReplaced",
-	// Who else edits a page, which the web hands on as JSON unnamed.
-	"EditingUser",
-	// The refusals' and questions' words, which content's and spaces'
-	// operations say and their tests compare.
-	"MsgPageChangedMeanwhile", "MsgPageNoHistory",
-	"MsgTagRenameBadName", "MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameReadOnly", "MsgTagRenameUnchanged",
-	"MsgTagRenameWhich", "MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
-	"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage",
-}
-
 // pagesForLayers: what a layer above pages, below the doors, may name of
-// pages beside pagesForDoors, by its folder (tests included); each name
-// is on pagesNotForDoors. Content makes the wiki's Pages (content.New),
+// pages beside pagesForDoors, by its folder (tests included).
+// Content makes the wiki's Pages (content.New),
 // holds it and builds its undo, changes and tag renames on pages'; spaces
 // writes and moves a space's pages through it; the wiki holds the same
 // Pages as its field and writes the getting started pages.

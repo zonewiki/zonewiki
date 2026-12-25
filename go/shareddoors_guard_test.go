@@ -31,40 +31,9 @@ var sharedForDoors = []string{
 	"PublicDir", "DocsDir", "BuiltInPublic",
 }
 
-// sharedNotForDoors: the rest of package shared's exported top-level
-// names, which only the layers sharedForLayers names (and shared's own
-// code and tests) may name.
-var sharedNotForDoors = []string{
-	// The constructor and the type: a door that made a Shared of its own
-	// (shared.New, or &shared.Shared{}) would have its own page writes'
-	// lock (WithPagesLocked), upload tickets and watches beside the wiki's, so its
-	// writes would race the wiki's under no common lock. A door uses the
-	// wiki's, wk.Shared, without naming its type.
-	"New", "Shared",
-	// A landing's writes, files and places, as pages, tasks and content
-	// land them: what goes before the writes, a file, one place's files,
-	// what lands in one place, a list's pins apart.
-	"FileLand", "FileWrites", "PinsApart", "PlaceFiles", "PlaceLanding", "TheirPlace",
-	// The uploads and writes below the doors: a name with no file, two
-	// files of the same bytes, a write refused for a cause not known, a
-	// landing of task files across stores made in part (not saved).
-	"ErrNoUpload", "ErrTasksMadeInPart", "PendingUnknown", "SameUploadBytes",
-	// The watch file read, an ask to join a space kept in it, Updates'
-	// mark read and its undo, a commit of one's own.
-	"ReadWatched", "SpaceAsk", "MarkReadUndo", "OwnChange",
-	// How long what failed waits for its next try.
-	"RetryWait",
-	// Words for a row of people, and the refusals' and questions' words
-	// that pages, tasks, content and spaces say and their tests compare.
-	"MsgListsMadeInPart", "MsgListsNotSaved",
-	"MsgNoList", "MsgPeopleCount", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted",
-	// Zonewiki's public folder found beside a binary: shared's own tests.
-	"PublicNear",
-}
-
 // sharedForLayers: what a layer above shared, below the doors, may name
-// of shared beside sharedForDoors, by its folder, in its code and tests;
-// each name is on sharedNotForDoors. Content makes the wiki's Shared
+// of shared beside sharedForDoors, by its folder, in its code and tests.
+// Content makes the wiki's Shared
 // (content.New), reads the watch file and lands files; pages and tasks
 // are built on it (they embed the type) and land their writes through it;
 // spaces says the moves' questions and keeps the asks to join; news puts

@@ -25,18 +25,3 @@ var searchForDoors = []string{
 // shared place's docs among an index's places. Values of a cache or a key,
 // no limit or lock.
 var searchForTestWikis = []string{"DocPlace", "PageCache", "PlaceDocs", "TextCache"}
-
-// searchNotForDoors: the rest of package search's exported top-level names,
-// which only the wiki (and search's own code and tests) may name.
-var searchNotForDoors = []string{
-	// The constructor and the type: a door that made a Search of its own
-	// (search.New, or &search.Search{}) would have its own caches and
-	// semantic index beside the wiki's, which the wiki's writes don't keep
-	// current. A door uses the wiki's, wk.Search, without naming its type.
-	"New", "Search",
-	// Exported for search's own tests (package search_test): no door
-	// names them.
-	"DocFile", "DocKey", "DocSet", "MaxChanges", "MetaVersion", "PerPage", "QueryLogMax", "SectionAnchorOf",
-	// Values of a cache or a key that wikitest names (searchForTestWikis).
-	"DocPlace", "PageCache", "PlaceDocs", "TextCache",
-}

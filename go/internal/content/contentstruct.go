@@ -29,6 +29,8 @@ type Content struct {
 // that is nil, which would tell no one. The tasks' catch-up is bound here:
 // access calls it only on a write, which none of the constructors makes,
 // so cn.Tasks is set before its first call.
+// Only the wiki makes its one: a second would have Pages, Shared and Tasks
+// of its own, with their caches and locks, beside the wiki's.
 func New(st *store.Store, hooks tasks.Hooks) *Content {
 	if hooks.TaskWritten == nil {
 		panic("content.New: Hooks.TaskWritten is nil")

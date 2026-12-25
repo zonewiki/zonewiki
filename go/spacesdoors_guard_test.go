@@ -30,20 +30,3 @@ var spacesForDoors = []string{
 	"ImportedPrivateSpaceFile", "ImportedSpaceFile", "MayBeTombstone", "ImportedSpacesLog", "IsPrivateSpaceFile",
 	"IsPrivateSpacesFolder", "IsSpaceFile", "SpaceFileOf",
 }
-
-// spacesNotForDoors: the rest of package spaces' exported top-level names,
-// which only the wiki (and spaces' own code and tests) may name.
-var spacesNotForDoors = []string{
-	// The constructor and the type: a door that made a Spaces of its own
-	// (spaces.New, or &spaces.Spaces{}) would have fresh hourly caps on
-	// sign-ups, resets and links and its own links' and removed users'
-	// locks, so it could pass the limits and the locks the wiki's Spaces
-	// holds. A door uses the wiki's, wk.Spaces, without naming its type.
-	"New", "Spaces",
-	// Exported for the wiki's tests, or by spaces for its own: no door
-	// names them, and a door asks the wiki's operation that does.
-	"CheckSpaceEntries", "MadeByAdmin", "RenameGroupInFile", "ResetMailable",
-	// The type of adopt's refusals (AdoptSpaceChecks): zonewiki space adopt
-	// reads its fields without naming it.
-	"AdoptRefusal",
-}

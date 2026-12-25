@@ -244,6 +244,8 @@ func (st *Store) allRepos() ([]*repo, error) {
 // Repository: one of the wiki's git repositories as a command on the
 // host sees it (zonewiki export): its store's key, its folder in the
 // wiki's, slash-separated ("": the wiki's folder itself), and the folder.
+// For the host's commands alone: a door that ran git in the folder would
+// bypass the store's locks.
 type Repository struct {
 	Key    storage.StoreKey
 	Folder string

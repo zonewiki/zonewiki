@@ -59,6 +59,8 @@ const SpaceErase = "erase"
 // SpaceIntent: a space's intent: its id (its folder's name, set where it
 // is written), who asked, when (set where written), the store key of the
 // space (Key), the direction, what else it erases and the stage reached.
+// For the wiki's layers alone: a door that wrote or staged one itself would
+// delete a space past the operation's checks.
 type SpaceIntent struct {
 	ID        string
 	User      string

@@ -136,6 +136,8 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 // SettingsIn: the wiki's settings in the data folder data, from its
 // settings file and the spaces' files, or what is wrong with them; no
 // store asked, so a command reads a stopped wiki's as a start does.
+// For the commands alone: it reads past the access layer (users, password
+// hashes).
 func SettingsIn(data string) (*Settings, error) {
 	dir := StateDirIn(data)
 	f, err := people.ReadConfigFile(filepath.Join(dir, "config"))

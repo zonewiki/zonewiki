@@ -67,6 +67,8 @@ const deletePackWait = 5 * time.Second
 
 // New: the spaces of the wiki whose content is cn and news nw,
 // keeping nothing yet but their hourly caps, each empty.
+// Only the wiki makes its one: a second would have fresh caps on sign-ups,
+// resets and links and locks of its own, so it could pass the wiki's.
 func New(cn *content.Content, nw *news.News) *Spaces {
 	return &Spaces{
 		Content:         cn,

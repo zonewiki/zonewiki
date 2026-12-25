@@ -8,7 +8,7 @@ package main
 // them the names added since. The store's methods and fields
 // aren't listed: a door reaches them on the wiki's own
 // Store (wk.Store.X), as it reached them as wk.X before. The package
-// exports no variable (TestEveryLayerNameIsOnAList/Store), so a door can't write
+// exports no variable (TestTheDoorsListsHold/Store), so a door can't write
 // the store's state through a name of this list.
 var storeForDoors = []string{
 	// Types a door is handed by the wiki's store, or fills.
@@ -59,74 +59,6 @@ var storeForDoors = []string{
 	"AdoptCutOffIn",
 	// Where the lock is that an adopt and the start take (LockFileNow).
 	"AdoptLockPath",
-}
-
-// storeNotForDoors: the rest of package store's exported top-level names,
-// which only the wiki and its layers (and store's own code and tests,
-// wikitest as storeForWikitest says, main as storeForMain) may name.
-var storeNotForDoors = []string{
-	// The constructors and the type: a door that made a Store of its own
-	// (store.New, store.NewIn, or &store.Store{}) would have a second store
-	// on the wiki's folder beside the wiki's, writing its files and git
-	// unlocked against it: data loss. A door uses the wiki's, wk.Store,
-	// without naming its type.
-	"New", "NewIn", "Store",
-	// What the start asks of TakeFolder's refusal, to tell a move cut off first.
-	"IsOlderFormat",
-	// The store a build keeps the wiki in and its opener: main's alone
-	// (storeForMain). A web handler that set it while the server runs
-	// would flip the store under the open wiki (drafts, landings, the
-	// other store's checks): data loss.
-	"UseStore", "Opener",
-	// A stopped wiki's settings read straight from its folder, past the
-	// access layer and the settings in effect (users, password hashes):
-	// the commands' alone (storeForMain).
-	"SettingsIn",
-	// A folder that is no wiki yet asked for a .zone (storeForMain: eval --sample).
-	"HasStateDir",
-	// What the start keeps .zone out of git with, no file of a wiki an
-	// import would write over (storeForMain).
-	"StateIgnoreName",
-	// A stopped wiki's folder checked with no Store (its owner, its file
-	// systems' room and devices), adopt's checks (storeForAdopt), and the
-	// format served, main's (storeForMain): each refuses what they say.
-	"FreeBytes", "SameMount", "ReposFormat",
-	// The stores' folders on disk, listed in the settings or not: the
-	// names of users' private spaces no one may see (privacy); access's
-	// strays alone.
-	"StoreFolderOnDisk",
-	// The session key's file (access), the mail's credentials (privacy), a
-	// throttle's key.
-	"SecretKey", "LoadMail", "PairKey",
-	// The database's files and name, a format's number, a start's kinds,
-	// a landing and its steps, the spool's bound, a line of a mail.
-	"DBFiles", "DBName", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
-	"Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
-	// A landing across stores and its kinds (LandSequence): a door that
-	// cut one itself would land a change in part.
-	"Sequence", "SequenceLanded", "SequencePart", "SequenceMove", "SequenceTag", "SequenceTasks", "SequenceUndo",
-	// A move's own check's refusal of a name in no store (pages'
-	// historyAcrossRefused), in the store's words.
-	"MsgSequenceNoStore",
-	// A space deleted for good (spaceerase.go): a door that wrote or staged
-	// its intent itself would delete a space past the operation's checks.
-	"SequenceSpace", "SpaceIntent", "SpaceStageStart", "SpaceErase", "SpaceErased", "SpaceStageGone", "SpaceStageClean", "ErrEraseTakenBack", "ErrEraseBackUnsynced",
-	"ErrSpacePacking", "SpacePackWait",
-	// Why the pages' store couldn't be opened, which names folders of the
-	// host: access's (PagesUnopened).
-	"Unopened",
-	// A move's pairing (MovePairingOf): read by the history's words in
-	// the layers, which decide who is shown which side.
-	"MovePairing", "MoveSide",
-	// The history's and files' readers and what they hand the layers.
-	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry",
-	"LogEntry", "Pages", "Settings", "SettingsLock", "SettingsWrote", "UncommittedFile", "User",
-	// The wiki's repositories' folders, for the host's export (main's):
-	// a door that ran git in one would bypass the store's locks.
-	"Repository",
-	// --init's question, asked by the start before the server (wiki's
-	// OpenFolder): a door asking it would move files under a running wiki.
-	"InitAsk",
 }
 
 // storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands

@@ -115,6 +115,9 @@ type broughtTask struct {
 
 // New: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
+// Only content makes the wiki's one: a second would have its own task mark
+// and caches, and its writes wouldn't tell the wiki (hooks left out aren't
+// refused here).
 func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[broughtTask]string{}

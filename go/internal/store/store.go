@@ -270,6 +270,8 @@ type Store struct {
 // runs.
 // None may be nil (a hook is called without a look): a wiki passes its
 // own (NewWiki), a test of the store alone passes no-ops.
+// Only the wiki makes its one: a second on the same folder would write its
+// files and git unlocked against the first (data loss).
 func New(committed func(c Commit), settingsTaken func(old, s *Settings), homesMade func()) *Store {
 	st := &Store{
 		Committed:     committed,

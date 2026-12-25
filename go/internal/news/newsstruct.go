@@ -60,6 +60,8 @@ type News struct {
 
 // New: the news of the wiki whose content is cn, keeping nothing yet but
 // the channel its mails' loop is kicked by.
+// Only the wiki makes its one: a second would have a morning mail's state
+// and a kick of its own, so it could send the morning mail again.
 func New(cn *content.Content) *News {
 	return &News{
 		Content:    cn,

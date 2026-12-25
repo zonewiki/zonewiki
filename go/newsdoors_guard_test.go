@@ -18,19 +18,6 @@ var newsForDoors = []string{
 	"TellNote",
 }
 
-// newsNotForDoors: the rest of package news' exported top-level names,
-// which only the wiki (and news' own code and tests, and spaces as
-// newsForSpaces says) may name.
-var newsNotForDoors = []string{
-	// The constructor and the type: a door that made a News of its own
-	// (news.New, or &news.News{}) would have a morning mail's state and a
-	// kick of its own beside the wiki's, so it could send the morning mail
-	// again. A door uses the wiki's, wk.News, without naming its type.
-	"New", "News",
-	// A mail's last line, which news' mails and spaces' ask's mail end with.
-	"MailFooter",
-}
-
 // newsForSpaces: what package spaces, which is above news and handed the
 // wiki's News in spaces.New, may name of news beside newsForDoors: the
 // type of that News, and the mail footer its ask's mail ends with. Its

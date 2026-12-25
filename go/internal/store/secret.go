@@ -56,6 +56,7 @@ func (st *Store) IgnoreState() {
 // a new key per start. A key file that is missing, short or has a zero byte
 // (a crash of the host can leave one of its full length with zeros) is never
 // taken: a new key is made and written over it, synced to disk.
+// Who has it can sign in as anyone: no door asks it.
 func SecretKey(dataDir string) []byte {
 	path := secretKeyPath(dataDir)
 	if b, err := os.ReadFile(path); err == nil {

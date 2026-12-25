@@ -355,15 +355,6 @@ var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks"
 // content at all: their rows in layers, TestImportsGoDown).
 var contentForDoors = []string{}
 
-// contentNotForDoors: the rest of package content's exported top-level
-// names, which only the wiki (and content's own code and tests, and the
-// layers above content as contentForLayers and contentForLayerTests say)
-// may name: the constructors and the type. A package that made a Content
-// of its own (content.New, content.NewIn, or &content.Content{}) would
-// have its own Pages, Shared and Tasks, with their caches and locks,
-// beside the wiki's.
-var contentNotForDoors = []string{"Content", "New", "NewIn"}
-
 // contentForLayers: what search, news and spaces, which hold the wiki's
 // Content beside it, may name of package content: the type they hold it as.
 var contentForLayers = map[string][]string{

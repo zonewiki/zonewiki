@@ -52,6 +52,8 @@ var openStore *Opener
 // UseStore: the wiki is kept in the store o opens (openStore); nil: the
 // git store. Called by main before anything opens the wiki, and by the
 // tests that run a layer on another store.
+// Never while the server runs: that would flip the store under the open
+// wiki, its drafts and landings (data loss).
 func UseStore(o *Opener) { openStore = o }
 
 // diskless: a store other than git's as Pages, in the wiki's store st:

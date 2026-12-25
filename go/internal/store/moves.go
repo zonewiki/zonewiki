@@ -33,6 +33,7 @@ const movesFolder = "moves"
 const movePairingsMost = 256
 
 // MovePairing: a move's pairing file, <id>.json.
+// Read by the layers that decide who is shown which side, not by a door.
 type MovePairing struct {
 	ID    string      `json:"id"`
 	At    string      `json:"at"`   // when the move began (its intent's at, RFC 3339)

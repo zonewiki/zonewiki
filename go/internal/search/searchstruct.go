@@ -73,6 +73,8 @@ type Search struct {
 
 // New: the search of the wiki whose content is cn, keeping nothing
 // yet but its indexes' file names.
+// Only the wiki makes its one: a second would have its own caches and
+// semantic index, which the wiki's writes don't keep current.
 func New(cn *content.Content) *Search {
 	return &Search{
 		Content:          cn,

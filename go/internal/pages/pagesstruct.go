@@ -109,6 +109,8 @@ type Pages struct {
 
 // New: the pages on sh, which keep nothing yet, whose texts may hold
 // the embeds of kinds.
+// Only content makes the wiki's one: a second would have its own page
+// caches and edit bases, which the wiki's writes don't keep current.
 func New(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 	return &Pages{
 		Shared: sh,

@@ -88,6 +88,9 @@ type Shared struct {
 // New: what pages and tasks rest on, on st, which keeps nothing yet,
 // with its access layer on st, whose two hooks are catchUp (the tasks'
 // catch-up, which New hands in) and carryTaskFiles.
+// Only content makes the wiki's one: a second would have its own page
+// writes' lock (WithPagesLocked), upload tickets and watches, so its writes
+// would race the wiki's under no common lock.
 func New(st *store.Store, catchUp func(paths []string) error) *Shared {
 	sh := &Shared{Store: st}
 	sh.UploadTickets.ByHash = map[string]UploadTicket{}

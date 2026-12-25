@@ -60,6 +60,7 @@ func (m MailConfig) WarnReportsIdle() {
 
 // LoadMail reads how Zonewiki sends mail (loadMailWay) and ZONE_REPORT_TO,
 // or says what is wrong with them.
+// What it reads holds the mail's credentials: no door asks it.
 func LoadMail(getenv func(string) string) (MailConfig, error) {
 	m, err := loadMailWay(getenv)
 	if err != nil {
