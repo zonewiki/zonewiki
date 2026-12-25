@@ -224,3 +224,47 @@ func TestARenameLeavesAHostsEditMadeMeanwhile(t *testing.T) {
 	twinsLists(t, wk, "refused", "root:owns, @dev:writes", "@dev:owns")
 	twinsPeople(t, wk, "refused")
 }
+
+// So is any other change of the settings, not a renaming's alone: here a
+// group made, saved over while an entry already naming it is taken out.
+func TestAChangeLeavesAHostsEditMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	wk := twinsWiki(t)
+	spacesWriteSpace(t, wk, "barn", "members = root:owns, @dev:writes, @build:writes\n")
+	var host string
+	twinsOnce(t, wk, func() {
+		f, err := people.ReadConfigFile(wk.ConfigPath())
+		mustDo(t, err)
+		f.Set("rob", "email", "rob@example.org")
+		host = f.Text()
+		mustDo(t, settingsfile.Write(wk.ConfigPath(), host))
+	})
+	if _, err := wk.MakeGroupOp(access.AsUser("rob"), "build", ""); !errors.Is(err, errSettingsMoved) {
+		t.Errorf("said %v, want that the settings changed", err)
+	}
+	if now, _ := os.ReadFile(wk.ConfigPath()); string(now) != host {
+		t.Errorf("the host's edit was overwritten: %s", now)
+	}
+	twinsPeople(t, wk, "refused")
+}
+
+// A renamed group's entries get a twin only where the change ends the old
+// name and makes the new one: one that was a group's already would let that
+// group's people in, and an old one that stays keeps its entries as they are.
+func TestATwinOnlyOfANameMadeForOneEnded(t *testing.T) {
+	t.Parallel()
+	renamed := map[string]string{"dev": "build"}
+	for _, c := range []struct {
+		come, gone []string
+		want       string
+	}{
+		{[]string{"@build"}, []string{"@dev"}, "@build"},
+		{nil, []string{"@dev"}, ""},
+		{[]string{"@build"}, nil, ""},
+		{[]string{"build"}, []string{"dev"}, ""}, // users of those names
+	} {
+		if got := twinsOf(renamed, c.come, c.gone)["@dev"]; got != c.want {
+			t.Errorf("made %v, ended %v: the twin %q, want %q", c.come, c.gone, got, c.want)
+		}
+	}
+}
