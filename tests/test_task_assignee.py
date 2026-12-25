@@ -987,14 +987,14 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     # PUT, said yes to (the dialog, an assistant's update_task).
     t = own("By put")
     assert shared_put(alice, t, list="team").status_code == 200
-    assert get("By put")["assignee"] == "alice" and events("By put") == [("created", None), ("shared", None), ("assigned", "alice")]
+    assert get("By put")["assignee"] == "alice" and events("By put") == [("created", None), ("shared", None), ("assigned", "alice"), ("listed", None)]
     # … naming someone else, or no one.
     t = own("For bob")
     assert shared_put(alice, t, list="team", assignee="bob").status_code == 200
     assert get("For bob")["assignee"] == "bob"
     t = own("No one's")
     assert shared_put(alice, t, list="team", assignee=None).status_code == 200
-    assert "assignee" not in get("No one's") and events("No one's") == [("created", None), ("shared", None)]
+    assert "assignee" not in get("No one's") and events("No one's") == [("created", None), ("shared", None), ("listed", None)]
     # A batch.
     t = own("By batch")
     resp = batch_yes(alice, [{"id": t["id"], "list": "team"}])

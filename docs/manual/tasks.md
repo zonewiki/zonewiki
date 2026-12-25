@@ -393,7 +393,7 @@ The full rules: [Assigning tasks](../spec/users.md#assigning-tasks).
 
 ### News about your tasks
 
-You hear what happens on a task you are assigned, made, or follow: someone gave it to you, commented, mentioned you, closed or reopened it, changed its due date or description, or gave it to someone else.
+You hear what happens on a task you are assigned, made, or follow: someone gave it to you, commented, mentioned you, closed or reopened it, changed its due date or description, gave it to someone else, or took it.
 A start date someone else changes is news only to the assignee, since it moves the task in or out of their **Today**.
 Tags, the title and the order are not news.
 
@@ -405,6 +405,7 @@ Tags, the title and the order are not news.
   **Mark unread** makes one news again, and **Undo** beside the heading takes **Mark all read** back.
 - **Follow** in a shared task's ⋯ menu or details gives you its news without making it yours to do.
 - **Follow list** in a shared list's ⋯ menu gives you the news of every task in it, also those added later.
+  You hear of each task someone else adds: a new one, or one they move there from another list or their Inbox.
   **Unfollow** on one task stops that task's news; **Unfollow list** stops the rest.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
 - **Mail**: Zonewiki can mail you about your tasks, and send one mail each morning with your news and what is due.
@@ -420,7 +421,7 @@ It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
 A card shows a speech bubble with the number of comments; its details show the latest three.
 
-**History**, a folded section in the task's details, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
+**History**, a folded section in the task's details, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared, moved to another space, added to a list.
 Title and tag edits aren't listed; the wiki's git history keeps everything (see [History and undo](history.md)).
 A repeating task's history runs across the series; each occurrence keeps its own comments, and **The occurrence before →** leads to the previous one.
 

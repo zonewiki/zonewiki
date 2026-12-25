@@ -441,6 +441,30 @@ func TestCleanHistory(t *testing.T) {
 	}
 }
 
+// Moves between lists push no other entry out of a full history: the last
+// way into a list stays beside the cap, and those before it go first.
+func TestAWayIntoAListTakesNoEntrysPlaceInTheHistory(t *testing.T) {
+	t.Parallel()
+	entry := func(day, event string) taskmodel.HistoryEntry {
+		return taskmodel.HistoryEntry{At: "2026-01-" + day + "T10:00", Event: event, By: "anna"}
+	}
+	full := []taskmodel.HistoryEntry{entry("01", "created")}
+	for range historyLimit {
+		full = append(full, entry("02", "due"))
+	}
+	h := full
+	for _, day := range []string{"03", "04", "05"} {
+		h = CapHistory(append(slices.Clone(h), entry(day, "listed")))
+	}
+	if want := append(slices.Clone(full), entry("05", "listed")); !slices.Equal(h, want) {
+		t.Errorf("%d entries after three moves, want %d: %+v", len(h), len(want), h)
+	}
+	roomy := append(slices.Clone(full[:10]), entry("03", "listed"), entry("04", "listed"))
+	if got := CapHistory(roomy); !slices.Equal(got, roomy) {
+		t.Errorf("a history with room lost a way in: %+v", got)
+	}
+}
+
 // Comments from a request or snapshot: text needed, a time not (one written
 // by hand has none), an id kept only if it could be one and isn't taken
 // already, who by only a user's name.

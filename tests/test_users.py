@@ -784,10 +784,11 @@ class TestAuthors:
         [budget] = bring_in(client, snap)
         assert all("by" not in c for c in budget["comments"]), budget
         # The deleted task's id with other words: neither its comment nor its
-        # history is alice's.
+        # history is alice's; that he put it into the list is his.
         other = {**gone, "title": "Fire Sam"}
         [back] = bring_in(client, other)
-        assert "by" not in back["comments"][0] and all("by" not in e for e in back["history"]), back
+        assert "by" not in back["comments"][0] and [e.get("by") for e in back["history"]] == [None, "bob"], back
+        assert back["history"][-1]["event"] == "listed"
 
     def test_an_admins_import_keeps_the_files_names(self, client, users, monkeypatch):
         # A wiki moved or a backup put back: the admin's to do.

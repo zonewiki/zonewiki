@@ -311,7 +311,7 @@ def test_the_undo_of_a_save_that_shared_a_task_leaves_it_hers(alice):
     alice.get_by_role("button", name="Undo").click()
     wait_for_assignee(alice, "Shed", "alice")
     left = task(alice, "Shed")
-    assert left["list"] == "team" and [e["event"] for e in left["history"]] == ["created", "shared", "assigned"]
+    assert left["list"] == "team" and [e["event"] for e in left["history"]] == ["created", "shared", "assigned", "listed"]
 
 
 def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
@@ -1288,7 +1288,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     wait_for_assignee(alice, "My own", "bob")
     given = task(alice, "My own")
     assert given["private"] is False and given["list"] == "team"
-    assert [e["event"] for e in given["history"]] == ["created", "shared", "assigned"]      # to bob at once, never to her
+    assert [e["event"] for e in given["history"]] == ["created", "shared", "listed", "assigned"]      # to bob at once, never to her
     expect(alice.get_by_text("1 task shared in list “team” and assigned to bob")).to_be_visible()
     expect(alice.get_by_role("button", name="Undo")).to_have_count(0)       # shared is shared
     expect(card(alice, "My own")).to_have_count(0)          # bob's: no longer in her My tasks
@@ -1397,7 +1397,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     wait_for_assignee(page, "Ask Sam", "bob")
     given = task(page, "Ask Sam")
     assert given["private"] is False and given["list"] == "team"
-    assert [e["event"] for e in given["history"]] == ["created", "shared", "assigned"]
+    assert [e["event"] for e in given["history"]] == ["created", "shared", "listed", "assigned"]
 
     # Into a group's list, the note names the group, not everyone.
     modal = open_edit(page, "Ask Zed")
@@ -2010,6 +2010,13 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     alice.goto("/tasks?list=team&view=open&group=none")
     mark = card(alice, "Added by alice").locator(".task-update-mark")
     expect(mark).to_have_text("alice added it")
+    # One she took herself isn't given to someone else.
+    sign_in(alice, "alice")
+    new(alice, "Taken by alice")
+    assert alice.request.put(f"/api/tasks/{task(alice, 'Taken by alice')['id']}", data={"assignee": "alice"}).ok
+    sign_in(alice, "bob")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    expect(card(alice, "Taken by alice").locator(".task-update-mark")).to_have_text("alice took it")
     # The dialog says he follows it with the list.
     card(alice, "Added by alice").locator(".task-title").click(button="right")
     expect(alice.get_by_role("menuitem", name="Unfollow")).to_be_visible()

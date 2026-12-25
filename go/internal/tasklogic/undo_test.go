@@ -31,12 +31,13 @@ func undoWrite(t *testing.T, before, after, now *taskmodel.Task) (string, []stri
 // The write an undo becomes names the fields still as the undone write left
 // them, and the others are kept.
 func TestTakenBack(t *testing.T) {
-	alice, day := taskmodel.UserOwner("alice"), "2099-01-31"
+	alice, main, day := taskmodel.UserOwner("alice"), taskmodel.SharedOwner(), "2099-01-31"
 	weekly := &taskmodel.Recurrence{Type: "weekly", Interval: 1, From: "due"}
 	daily := &taskmodel.Recurrence{Type: "daily", Interval: 1, From: "due"}
 	monthly := &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}
 	on31 := &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31}
 	due := taskmodel.HistoryEntry{At: "2099-01-01T10:00", Event: "due", By: "alice", To: "2099-02-02"}
+	listed := taskmodel.HistoryEntry{At: "2099-01-01T10:00", Event: "listed", By: "alice"}
 	said := func(at string) taskmodel.HistoryEntry {
 		return taskmodel.HistoryEntry{At: at, Event: "described", By: "alice"}
 	}
@@ -72,6 +73,13 @@ func TestTakenBack(t *testing.T) {
 			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
 			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{{At: "2099-01-01T10:00", Event: "shared", By: "alice"}, due}},
 			`{"history":[{"at":"2099-01-01T10:00","event":"shared","by":"alice"}],"title":"A"}`, nil},
+		"shared, which stays, as its way into the list": {task{Title: "A", List: "mine", Owner: alice},
+			task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{listed}}, task{Title: "B", List: "team", History: []taskmodel.HistoryEntry{listed}},
+			`{"title":"A"}`, nil},
+		"moved to another list": {task{List: "a", Owner: main}, task{List: "b", Owner: main, History: []taskmodel.HistoryEntry{listed}}, task{List: "b", Owner: main, History: []taskmodel.HistoryEntry{listed}},
+			`{"history":[],"list":"a"}`, nil},
+		"moved, and on since": {task{List: "a", Owner: main}, task{List: "b", Owner: main, History: []taskmodel.HistoryEntry{listed}}, task{List: "c", Owner: main, History: []taskmodel.HistoryEntry{listed}},
+			`{"history":[{"at":"2099-01-01T10:00","event":"listed","by":"alice"}]}`, []string{"list"}},
 		"a day of the series its dates can't bring back": {task{DueDate: "2099-02-28", Recurrence: on31}, task{DueDate: "2099-02-20", Recurrence: monthly},
 			task{DueDate: "2099-02-20", StartDate: "2099-02-01", Recurrence: monthly}, `{"due_date":"2099-02-28"}`, []string{"recurrence"}},
 		"a day of the series its date says": {task{DueDate: day, Recurrence: on31}, task{DueDate: "2099-02-20", Recurrence: monthly},

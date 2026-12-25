@@ -263,10 +263,8 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		existing[strings.ToLower(t.ID)] = true
 		others[t.ID] = !known
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		// Its assignee as any write takes one: one of its list's members,
-		// unless it comes back as Zonewiki had it.
-		if !known && !t.Private() && tk.AssigneeGone(t) {
-			t.Assignee = ""
+		if !known {
+			tk.importedAnew(user, t)
 		}
 		// Imported as no one's, though the file names someone (who can't be
 		// given tasks here, or the task is private now), and said so: for
@@ -289,6 +287,16 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 	tk.forgetDeleted(others)
 	plan.active, plan.closed = active, closed
 	return plan, nil
+}
+
+// importedAnew: the task t, which doesn't come back as Zonewiki had it, comes
+// into its list by user's import: its assignee as any write takes one, one of
+// the list's members, and its history says so.
+func (tk *Tasks) importedAnew(user access.Asker, t *access.Task) {
+	if !t.Private() && tk.AssigneeGone(t) {
+		t.Assignee = ""
+	}
+	tk.logListed(t, user.Name)
 }
 
 // importSkips: the import leaves t out, counted in got: its id is one of

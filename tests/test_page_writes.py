@@ -974,7 +974,7 @@ def test_delete_list_closes_its_open_tasks_when_asked(client, shop):
     closed = {t["title"]: t for t in tasks_file(shop, "closed.json", list="general")}
     for title in ("Bread", "Jam"):
         t = closed[title]
-        assert t["wont_do"] is True and t["closed_at"] and t["list"] == "general" and t["history"][-1]["event"] == "wontdo"
+        assert t["wont_do"] is True and t["closed_at"] and t["list"] == "general" and [e["event"] for e in t["history"]][-2:] == ["wontdo", "listed"]
     assert closed["Done"]["wont_do"] is False and closed["Done"]["list"] == "general"
     # Reopened from Closed, as any task closed undone.
     assert client.put(f"/api/tasks/{closed['Bread']['id']}", json={"completed": False}, headers=HOST).status_code == 200

@@ -1051,13 +1051,16 @@ func (tk *Tasks) EnsureGeneralLocked(owner access.Owner) (string, error) {
 // moveListTasks puts the tasks of the list from (of those tasks holds)
 // into to (nil: no list, which for a private list's tasks is their user's
 // Inbox: they stay private); a task that leaves a private list for a shared
-// one is shared, and its history says so and gives it to user (sharedBy).
+// one is shared, and its history says so and gives it to user (sharedBy);
+// one that goes to another space is "moved" there (changesPlace). into: to is
+// another list than from, which the tasks come into (logListed); else it is
+// from itself, in its new place.
 // A shared list's never go to a private one: the callers refuse it
 // (listDeleteTarget) or take no private place (listPlaceFor).
 // The open ones that change their space go on top of its order there, in
 // their order (tasklogic.PutOnTop), the closed ones leave their old space's order
 // (tasklogic.LeftItsSpace). Returns how many moved.
-func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tasksyntax.ListInfo, to *tasksyntax.ListInfo) int {
+func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tasksyntax.ListInfo, to *tasksyntax.ListInfo, into bool) int {
 	n := 0
 	var open, arrived []*access.Task
 	defer func() { tasklogic.PutOnTop(open, arrived) }()
@@ -1074,15 +1077,15 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 			t.List, owner = to.Name, to.Owner
 		}
 		if t.Owner != owner {
-			if t.Owner.Personal() && !owner.Personal() {
-				tk.sharedBy(t, user.Name, true)
-			}
-			t.Owner = owner
+			tk.changesPlace(t, user.Name, owner, true)
 			if t.IsOpen() {
 				arrived = append(arrived, t)
 			} else {
 				tasklogic.LeftItsSpace(t)
 			}
+		}
+		if into {
+			tk.logListed(t, user.Name)
 		}
 	}
 	return n
@@ -1209,7 +1212,7 @@ func (tk *Tasks) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target
 		closed = append(closed, closing...)
 	}
 	plan.Active, plan.Closed = active, closed
-	plan.Moved = tk.moveListTasks(user, slices.Concat(active, closed), l, target)
+	plan.Moved = tk.moveListTasks(user, slices.Concat(active, closed), l, target, true)
 	for _, o := range owners {
 		gone := tasksyntax.DropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner(), o, l) }, tk.TaskFiles.ListsPath(o))
 		if o == l.Owner || gone {
@@ -1559,7 +1562,7 @@ func (p *listRenamePlan) movedInMemory(tk *Tasks, user access.Asker, beside []ta
 		}
 	}
 	p.ownTextMoved(tasks)
-	tk.moveListTasks(user, tasks, p.l, &tasksyntax.ListInfo{Name: p.l.Name, Owner: p.to})
+	tk.moveListTasks(user, tasks, p.l, &tasksyntax.ListInfo{Name: p.l.Name, Owner: p.to}, false)
 }
 
 // newMovePlan: newListPlan for the move of the list l to the place to,

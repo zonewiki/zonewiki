@@ -182,7 +182,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // not read yet has Mark read: the news seen without opening the task.
   const news = app.newsOf(task);
   const unread = !!task.news;
-  const NEWS = { comment: 'commented', mention: 'mentioned you', closed: 'closed it', reopened: 'reopened it', handed: 'gave it on', due: 'moved the date', described: 'changed it', added: 'added it', start: 'moved the start' };
+  const NEWS = { comment: 'commented', mention: 'mentioned you', closed: 'closed it', reopened: 'reopened it', handed: 'gave it on', taken: 'took it', due: 'moved the date', described: 'changed it', added: 'added it', start: 'moved the start' };
   const readCls = news && !unread ? ' task-news-read' : '';
   // In Updates the card says it all on a line of its own: everything since
   // you last looked, the oldest first ("bob commented twice · anna closed

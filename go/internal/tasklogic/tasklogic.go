@@ -65,7 +65,8 @@ type News struct{ Kind, By, At, Text string }
 // The kinds of news: a task given to the user (its card says "new"), a
 // comment, a mention of them, the task closed or reopened, its due date or
 // its description changed, for who made it that it was given to someone
-// else, and for who follows its list that someone added it.
+// else or that someone took it, and for who follows its list that someone
+// added it.
 const (
 	newsGiven     = "given"
 	NewsComment   = "comment"
@@ -77,6 +78,7 @@ const (
 	newsDescribed = "described"
 	newsStart     = "start"
 	newsAdded     = "added"
+	newsTaken     = "taken"
 )
 
 // CardNews: a task's news as its card says it, sent with the task to the one
@@ -151,7 +153,7 @@ func NewsText(all []News, you, sep string) string {
 	words := map[string]string{newsGiven: "gave it to YOU", NewsComment: "commented", newsMention: "mentioned YOU",
 		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else",
 		newsDue: "changed the due date", newsDescribed: "changed the description", newsAdded: "added it",
-		newsStart: "moved the start"}
+		newsStart: "moved the start", newsTaken: "took it"}
 	type said struct {
 		kind, by string
 		n        int
@@ -194,7 +196,7 @@ func NewsAllIn(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.A
 func NewsAllAs(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string, has, made bool) []News {
 	r := newsReaderOf(t, history, user, since)
 	r.has, r.made = has, made
-	all := withoutGivenParts(r.ofHistory(history))
+	all := r.withoutListedParts(withoutGivenParts(r.ofHistory(history)))
 	if r.has || r.made || r.since != "" {
 		all = append(all, r.ofComments()...)
 	}
@@ -220,6 +222,8 @@ type newsReader struct {
 	sawIt        bool   // it is their look at the task ("seen")
 	sawComment   string // the last comment that look saw (taskseen.go)
 	lastAssigned int    // the history's last "assigned" entry, -1 none
+	lastListed   int    // its last "listed" entry: the way into the list the task is in; -1 none
+	repeated     int    // its last "repeat" entry: what is before it was the occurrence's before; -1 none
 	myComment    int    // their last comment, -1 none
 	said         string // its minute
 }
@@ -228,16 +232,14 @@ type newsReader struct {
 // looks in it) and since, and what they last did on it; who they are to
 // it (has, made) NewsAllAs sets.
 func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user asker.Asker, since string) newsReader {
-	r := newsReader{t: t, user: user.Name, since: since, mine: -1, lastAssigned: -1, myComment: -1}
+	r := newsReader{t: t, user: user.Name, since: since, mine: -1, myComment: -1,
+		lastAssigned: lastEvent(history, "assigned"), lastListed: lastEvent(history, "listed"), repeated: lastEvent(history, "repeat")}
 	for i, e := range history {
 		if e.By == user.Name {
 			r.mine, r.myAct, r.sawIt, r.sawComment = i, minuteOf(e.At), e.Event == "seen", ""
 			if r.sawIt {
 				r.sawComment = e.To
 			}
-		}
-		if e.Event == "assigned" {
-			r.lastAssigned = i
 		}
 	}
 	for i, c := range t.Comments {
@@ -251,6 +253,22 @@ func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user aske
 // told: what happened at is told to who made it or follows it, to this
 // user, who has it, made it, follows it, or follows its list since then.
 func (r newsReader) told(at string) bool { return r.has || r.made || r.since != "" && at >= r.since }
+
+// added: the history's entry i, a "created" or a "listed" of the minute at, is
+// how the task came into the list it is in, since the user follows that: the
+// last "listed", as one before it was into another list, else "created". Not
+// a "listed" that a series' occurrence has from the one before it.
+func (r newsReader) added(i int, at string) bool {
+	return r.since != "" && at >= r.since && (r.lastListed < 0 || i == r.lastListed && i > r.repeated)
+}
+
+// givenOn: the news that by gave a task to someone else (to), or took it.
+func givenOn(to, by string) string {
+	if to == strings.ToLower(by) {
+		return newsTaken
+	}
+	return newsHandedOn
+}
 
 // ofHistory: the news in the history after the user's last entry, by
 // someone else and after the user's last comment, the oldest first.
@@ -270,12 +288,12 @@ func (r newsReader) ofHistory(history []taskmodel.HistoryEntry) []News {
 			if has && to == user && i == r.lastAssigned && t.IsOpen() {
 				take(newsGiven, e.By, at)
 			} else if (made || since != "" && at >= since) && to != "" && to != user {
-				take(newsHandedOn, e.By, at)
+				take(givenOn(to, e.By), e.By, at)
 			}
-		case "created":
-			if has && r.lastAssigned < 0 && t.IsOpen() {
+		case "created", "listed":
+			if e.Event == "created" && has && r.lastAssigned < 0 && t.IsOpen() {
 				take(newsGiven, e.By, at)
-			} else if since != "" && at >= since {
+			} else if r.added(i, at) {
 				take(newsAdded, e.By, at)
 			}
 		case "done", "wontdo":
@@ -325,6 +343,25 @@ func withoutGivenParts(all []News) []News {
 	})
 }
 
+// withoutListedParts: all, but of a task filed into the list and given to the
+// user in one go (by the same person, in the same minute) only that it was
+// given, and of one its filer took in one go only that it was added, as a new
+// task's "created" says both; who made or follows the task is told who has it.
+func (r newsReader) withoutListedParts(all []News) []News {
+	if r.lastListed < 0 {
+		return all
+	}
+	with := func(n News, kind string) bool { return slices.Contains(all, News{Kind: kind, By: n.By, At: n.At}) }
+	var out []News
+	for _, n := range all {
+		if n.Kind == newsAdded && with(n, newsGiven) || n.Kind == newsTaken && !r.made && with(n, newsAdded) {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 // ofComments: the comments that are news to the user, the oldest first:
 // someone else's, told to them, after their own last one and after their
 // last entry in the history (within its minute, unless that was a look).
@@ -372,44 +409,55 @@ func DaysBetween(a, b time.Time) int {
 // sends the old history back with the old fields, so an undone change
 // leaves no trace.
 var historyEvents = map[string]bool{"created": true, "start": true, "due": true, "done": true,
-	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true, "moved": true}
+	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true, "moved": true, "listed": true}
 
 const historyLimit = 30
 
 // CapHistory: h with at most historyLimit entries beside those a task is
 // read by for good: who made it ("created"), who has it (the last
-// "assigned") and who shared it (the last "shared"). The oldest of the rest
-// go: a task's dates moved forty times still says who made it, and its news
-// is still right (NewsFor).
+// "assigned"), who shared it (the last "shared") and who put it into its
+// list (the last "listed"). The oldest of the rest go, the ways into lists it
+// left first, so a task moved about loses nothing else for it: a task's dates
+// moved forty times still says who made it, and its news is still right
+// (NewsFor).
 func CapHistory(h []taskmodel.HistoryEntry) []taskmodel.HistoryEntry {
-	kept := map[int]bool{}
-	for i, e := range h {
-		if e.Event == "created" {
-			kept[i] = true
-			break
-		}
+	kept := map[int]bool{slices.IndexFunc(h, func(e taskmodel.HistoryEntry) bool { return e.Event == "created" }): true}
+	for _, event := range []string{"assigned", "shared", "listed"} {
+		kept[lastEvent(h, event)] = true
 	}
-	for _, event := range []string{"assigned", "shared"} {
-		for i := len(h) - 1; i >= 0; i-- {
-			if h[i].Event == event {
-				kept[i] = true
-				break
-			}
-		}
-	}
+	delete(kept, -1)
 	over := len(h) - len(kept) - historyLimit
 	if over <= 0 {
 		return h
 	}
+	var left, rest []int // the ways into lists it left, and the others
+	for i, e := range h {
+		switch {
+		case kept[i]:
+		case e.Event == "listed":
+			left = append(left, i)
+		default:
+			rest = append(rest, i)
+		}
+	}
+	gone := append(left, rest...)[:over]
 	out := make([]taskmodel.HistoryEntry, 0, len(h)-over)
 	for i, e := range h {
-		if !kept[i] && over > 0 {
-			over--
-			continue
+		if !slices.Contains(gone, i) {
+			out = append(out, e)
 		}
-		out = append(out, e)
 	}
 	return out
+}
+
+// lastEvent: where the last entry of event is in the history h, -1 for none.
+func lastEvent(h []taskmodel.HistoryEntry, event string) int {
+	for i, e := range slices.Backward(h) {
+		if e.Event == event {
+			return i
+		}
+	}
+	return -1
 }
 
 // CleanHistory validates a history list from a request or snapshot.

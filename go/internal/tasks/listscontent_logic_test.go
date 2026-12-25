@@ -249,7 +249,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Shared, and given to who shared it.
-	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 2 || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
+	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 2 || got.History[len(got.History)-3].Event != "shared" || got.Assignee != "alice" {
 		t.Errorf("bob sees %v; history %+v", listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))), got.History)
 	}
 	if _, err := cn.UpdateTask(access.AsUser("alice"), mine.ID, private, ""); err == nil {

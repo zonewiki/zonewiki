@@ -431,10 +431,12 @@ func (tk *Tasks) snapshotPrivate(user access.Asker, snap jsonobj.Obj) (bool, err
 //   - for its assignee: its start date was set, moved or taken away
 //     ("start"), by someone else (their Today moves), folded and kept
 //     below "given" as the due date is;
-//   - for who made it or follows it: it was given to someone else.
+//   - for who made it or follows it: it was given to someone else, or
+//     someone took it.
 //
 // Who follows the task's list (listfollow.go) is told what who follows the
-// task is told, and that someone else added it to the list ("added"), of
+// task is told, and that someone else added it to the list ("added": it was
+// made there, or came there since, "listed"), of
 // what came after they began to follow it (ListSince), unless they
 // unfollowed the task.
 //

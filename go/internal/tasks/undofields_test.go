@@ -207,9 +207,9 @@ func TestTheUndoOfASharingLeavesWhoItGaveTheTaskTo(t *testing.T) {
 		more, assignee string // what alice's save has besides; who has the task after its undo
 		history        []string
 	}{
-		"given by the sharing": {"", "alice", []string{"created", "shared", "assigned"}},
-		"named by the save":    {`, "assignee": "bob"`, "", []string{"created", "shared"}},
-		"herself, named":       {`, "assignee": "me"`, "", []string{"created", "shared"}},
+		"given by the sharing": {"", "alice", []string{"created", "shared", "assigned", "listed"}},
+		"named by the save":    {`, "assignee": "bob"`, "", []string{"created", "shared", "listed"}},
+		"herself, named":       {`, "assignee": "me"`, "", []string{"created", "shared", "listed"}},
 	} {
 		for _, several := range []bool{false, true} {
 			cn, _ := taskWrittenContent(t)

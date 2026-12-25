@@ -1674,7 +1674,8 @@ Only these events; title, tag or order edits are not logged.
 | `mentioned` | a comment or the description names a user with `@name`, on a shared task: a name the text didn't have before, not oneself, only one who sees the task's list (`logMentions`; Mentions) | who wrote the text | `to`: who was named |
 | `described` | a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
 | `shared` | a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
-| `moved` | a shared task goes to another space's list (Moving a task or a list to another space) | who moved it | neither space is named |
+| `moved` | a shared task goes to another space's list, alone, with its list, or as its list is deleted into one there (`changesPlace`; Moving a task or a list to another space) | who moved it | neither space is named |
+| `listed` | a task made before comes into a shared list, whatever way: filed from an Inbox or a private list, moved from another list or space, its list deleted into this one, imported (`logListed`); beside `shared` or `moved` where its space changes too. Not a new task (`created` says it), nor one whose list moved or was made shared with it, nor one imported that comes back as Zonewiki had it | who put it there | neither list nor space is named ("Added to a list") |
 | `private` | never now: older tasks may show it from when tasks could move the other way | | |
 | `seen` | a user opened the task while it had news for them: one a user, the latest; kept beside the tasks, in `.zone/seen/`, not in the task's file, and answered as part of the history (What you have seen) | who looked | `to`: the last comment the look saw (a comment's id, `-` for a task without one) |
 
@@ -1687,7 +1688,8 @@ There is no separate "Created:" line.
 ### What the history keeps
 
 Each entry is `{ at, event, by?, from?, to? }`: `at` is `YYYY-MM-DDTHH:MM`, `by` the user who did it, where there is one.
-The history is capped at 30 entries (`historyLimit`) beside the entries a task is read by for good, which are never dropped: `created`, the last `assigned` and the last `shared` (`capHistory`: who made it, who has it, who shared it).
+The history is capped at 30 entries (`historyLimit`) beside the entries a task is read by for good, which are never dropped: `created`, the last `assigned`, the last `shared` and the last `listed` (`CapHistory`: who made it, who has it, who shared it, who put it into its list).
+Of the others the earlier `listed` go first, then the oldest: a task moved from list to list loses no other entry for it.
 
 Each event records who did it (`by`, the user every write function is given; written only when there is one, so an entry from before the wiki was named stays by no one; an undo's snapshot keeps it, `cleanHistory`);
 a recurring task's `repeat` is by whoever completed the occurrence before it.
@@ -1714,7 +1716,7 @@ The answer names in `kept` the fields it left, never what is in them.
 - Tags go one by one: one spelled another way since stays, and is named as `tags`.
 - A series and its two dates go together: its `day` and `lead` go back only while both dates are as the step left them, else only how it repeats, if the step changed that.
   Where the due date goes back alone and can't say the `day` (31, on a February 28th), `recurrence` is named as left.
-- The list of a private task that the step shared isn't in it, nor its history's `shared`: a shared task stays shared.
+- The list of a private task that the step shared isn't in it, nor its history's `shared` and `listed`: a shared task stays shared.
   Nor is who the sharing gave it to (`sharedBy`; the dialog's Save leaves out the name its List field put there), or it would be no one's; an assignee the step itself named goes back.
 - An `undo` no write answers (empty, a field it doesn't know, a value left out) is refused (400), nothing written.
   Sent twice, it brings nothing back twice.
@@ -1841,8 +1843,8 @@ A task has news for you when the latest of these is someone else's and after the
 | Its due date was set, moved or taken away (`due`) | who has to do with it |
 | Its description changed (`described`) | who has to do with it |
 | Its start date was set, moved or taken away (`start`) | its assignee alone |
-| It was given to someone else | who made it or follows it |
-| Someone added it to a list you follow (`added`) | who follows the list (Following a list) |
+| It was given to someone else, or someone took it (an `assigned` entry whose `by` is its `to`) | who made it or follows it |
+| Someone added it to a list you follow (`added`: the last `listed` entry, or `created` where there is none) | who follows the list (Following a list) |
 
 A due date or a description that came with giving you the task (by the same person, in the same minute) is part of that: the task given, not three things.
 A start date is folded and kept below **new** as they are.
@@ -1856,7 +1858,7 @@ A look that names no comment (an older one), or one whose comment is gone, goes 
 
 ### Following a task
 
-**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/internal/tasks/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else.
+**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/internal/tasks/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else or taken.
 It is not yours to do for that: it is in no My tasks, and with news it is in Updates, as what you gave away is.
 At a team's size most of what matters to you is neither assigned to you nor made by you: a task your work waits for, one of your team's.
 The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskcomments.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
@@ -1878,7 +1880,12 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 
 ### Following a list
 
-**Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else), and also that someone else **added** a task to it ("bob added it").
+**Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else or taken), and also that someone else **added** a task to it ("bob added it").
+Every way in counts, once: a task made there, filed from an Inbox or a private list, moved from another list or space, put there as its list was deleted, or imported.
+It is told that it was added, never from where, and only to who sees the task now, as all news.
+A task filed and given to you in one go is only given to you, and one its filer took by filing it is only added; a series' next occurrence isn't added again.
+A list that moves to another space with its tasks tells its followers of none of them.
+A move from before Zonewiki logged `listed` is no news.
 It is opt-in: being one of a list's members follows nothing, since most of a team's list is someone else's work, and a badge that counts all of it stops meaning "something needs you".
 What happened in the list before you followed it is no news: following starts then, it reads nothing for you.
 A task you follow with its list says so in its dialog ("👁 Followed by you (with the list team)"), and its **Unfollow** (in its ⋯ menu or dialog) is of that task alone: the rest of the list stays followed, and **Follow** takes it back.
@@ -1927,7 +1934,7 @@ A task given to you is also in My tasks, as before, where it is ranked; Updates 
 
 **The line says everything, not only the latest**, so several things on one task need no sorting into kinds: a task is one card, and its line is as long as what happened.
 What one person did several times in a row is said once with how often ("bob commented twice", "bob commented 3 times"), and a comment that mentions you is "bob mentioned you" alone.
-The words: **gave it to you**, **commented**, **mentioned you**, **closed it**, **reopened it**, **gave it to someone else**, **changed the due date**, **moved the start**, **changed the description**, **added it** (to a list you follow).
+The words: **gave it to you**, **commented**, **mentioned you**, **closed it**, **reopened it**, **gave it to someone else**, **took it**, **changed the due date**, **moved the start**, **changed the description**, **added it** (to a list you follow).
 A card in Updates has no small mark beside your name (The marks and the counts): the line says it.
 
 **From My tasks a line leads there** while there is news, "2 updates for you →" (`.tasks-updates-note`, under the heading; kept current with the counts by `js/chrome.js`);
@@ -1948,7 +1955,7 @@ What `search_tasks` says of a task is the same two.
 
 ### The marks and the counts
 
-On its card a task with news says the latest of it (before your name), in every view but Updates, whose cards say all of it on a line (Updates): **new** for a task just given to you (`.task-new`; its tooltip says who gave it and when), and in words for anything else, **bob commented**, **bob mentioned you**, **anna closed it**, **anna reopened it**, **anna gave it on** (`.task-update-mark`).
+On its card a task with news says the latest of it (before your name), in every view but Updates, whose cards say all of it on a line (Updates): **new** for a task just given to you (`.task-new`; its tooltip says who gave it and when), and in words for anything else, **bob commented**, **bob mentioned you**, **anna closed it**, **anna reopened it**, **anna gave it on**, **anna took it** (`.task-update-mark`).
 
 Opening the task takes it away (`markSeen` in `js/taskdata.js`; `seen` in `PUT /api/tasks/<id>`, `updateTaskLocked`): when you open its dialog or its details, the browser says so and Zonewiki notes your look.
 So the mark goes when you have looked, and whoever gave you the task reads in its History that it arrived ("Seen · anna").
@@ -2172,7 +2179,7 @@ A list is private (yours alone), a space's, or the main space's: whoever sees a 
 A new task may start in any list.
 
 **A shared task never goes into a private list nor into an Inbox** ("A shared task stays shared": others have seen it), by any route or tool.
-**A private task leaves for a shared list** as any task leaves its space: asked first, who will see it (Moving a task or a list to another space); its History then says `shared`.
+**A private task leaves for a shared list** as any task leaves its space: asked first, who will see it (Moving a task or a list to another space); its History then says `shared` and `listed`.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.
 

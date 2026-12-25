@@ -917,9 +917,10 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
     # Into her Inbox nothing is shared: no event.
     inbox = alice.put(url, json={"list": "", "share": True}, headers=HOST).get_json()
     assert inbox["private"] is True and "shared" not in [e["event"] for e in inbox["history"]]
-    last, given = put_yes(alice, task["id"], {"list": "team"}).get_json()["history"][-2:]
+    last, given, listed = put_yes(alice, task["id"], {"list": "team"}).get_json()["history"][-3:]
     assert (given["event"], given["to"]) == ("assigned", "alice")              # and it stays hers to do
     assert (last["event"], last["by"]) == ("shared", "alice")
+    assert listed == {"at": listed["at"], "event": "listed", "by": "alice"}    # into a list, not which nor from where
     # Unchanged is no event, and a new private task has none to start with.
     again = alice.put(url, json={"list": "team"}, headers=HOST).get_json()["history"]
     assert [e["event"] for e in again].count("shared") == 1

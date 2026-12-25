@@ -138,7 +138,7 @@ var undoKeys = []string{"title", "description", "list", "assignee", "due_date", 
 // eventField: the field whose change logs the event: an entry stays in the
 // history while its field isn't put back. Any other event (done) is none's.
 var eventField = map[string]string{"due": "due_date", "start": "start_date", "assigned": "assignee",
-	"moved": "list", "shared": "list", "described": "description", "mentioned": "description"}
+	"moved": "list", "shared": "list", "listed": "list", "described": "description", "mentioned": "description"}
 
 // asTold: t's fields as the API has them, its list by its address.
 func asTold(t *taskmodel.Task) jsonobj.Obj {
@@ -165,7 +165,7 @@ func sameValue(a, b json.RawMessage) bool {
 
 // undoOf: what a write of data that made before into after changed of it, nil
 // for nothing. Not what sharing a private task did, nor that its history says
-// so, as a shared task stays shared: its list, and who the sharing gave it to
+// so, as a shared task stays shared: its list, its way into it, and who the sharing gave it to
 // where data names nobody (sharedBy in internal/tasks).
 func undoOf(before, after *taskmodel.Task, data jsonobj.Obj) *Undo {
 	was, is := asTold(before), asTold(after)
@@ -182,7 +182,7 @@ func undoOf(before, after *taskmodel.Task, data jsonobj.Obj) *Undo {
 	}
 	gone := lacking(after.History, before.History)
 	if before.Owner.Personal() && !after.Owner.Personal() {
-		stays := []string{"shared"}
+		stays := []string{"shared", "listed"}
 		delete(u.Fields, "list")
 		if !data.Has("assignee") {
 			stays = append(stays, "assigned")

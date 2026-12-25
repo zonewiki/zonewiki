@@ -347,16 +347,41 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 	if err := tk.mayFileTaskFiles(t, fresh, owner, name); err != nil {
 		return err
 	}
-	if !fresh && !toPrivate && fromPrivate {
-		t.Owner = owner
-		tk.sharedBy(t, user.Name, !data.Has("assignee"))
-	} else if !fresh && tk.otherSpace(t.Owner, owner) {
-		// Its history says the move, whatever else the write changes; not
-		// where from: who sees it now may not see the space it left.
-		tk.LogEvent(t, user.Name, "moved", "", "")
+	if fresh {
+		t.List, t.Owner = name, owner
+		return nil
 	}
-	t.List, t.Owner = name, owner
+	// Its history says the move, whatever else the write changes.
+	tk.changesPlace(t, user.Name, owner, !data.Has("assignee"))
+	t.List = name
+	tk.logListed(t, user.Name)
 	return nil
+}
+
+// changesPlace: the task t goes to a list of owner's, by user, alone or with
+// its list: where that changes its space, its history says so ("shared",
+// takes: sharedBy; "moved"), not where from: who sees it now may not see the
+// space it left.
+func (tk *Tasks) changesPlace(t *access.Task, user string, owner access.Owner, takes bool) {
+	from := t.Owner
+	t.Owner = owner
+	switch {
+	case from.Personal() && !owner.Personal():
+		tk.sharedBy(t, user, takes)
+	case tk.otherSpace(from, owner):
+		tk.LogEvent(t, user, "moved", "", "")
+	}
+}
+
+// logListed logs "listed": user put the task t, made before, into the shared
+// list it is in now, whatever way: news for who follows the list
+// (tasklogic.NewsAllIn). It names no list and no space, as "moved" doesn't.
+// Not for a task whose list moved with it, which came into none, nor for a
+// private one, whose list nobody follows.
+func (tk *Tasks) logListed(t *access.Task, user string) {
+	if !t.Owner.Personal() {
+		tk.LogEvent(t, user, "listed", "", "")
+	}
 }
 
 // writtenList: the list a write's list ref names among lists
