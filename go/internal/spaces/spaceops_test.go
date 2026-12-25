@@ -618,7 +618,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	})
 	file := layouttest.TasksFile(layouttest.Space("garden"), "chores")
 	before, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, file))
-	if !wk.CanSeeInHistoryAt(alice, file, "") || !wk.CanSeeTask(alice, task) {
+	if !wk.CanSeeInHistory(alice, file) || !wk.CanSeeTask(alice, task) {
 		t.Fatal("alice doesn't see the open space's list")
 	}
 	asked := func(user access.Asker) string {
@@ -643,7 +643,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	}
 	for _, who := range []string{"alice", "bob", "dana"} {
 		user := access.AsUser(who)
-		if spacesOpenByID(wk, who)[task.ID] != nil || wk.CanSeeTask(user, task) || wk.CanSeeInHistoryAt(user, file, "") {
+		if spacesOpenByID(wk, who)[task.ID] != nil || wk.CanSeeTask(user, task) || wk.CanSeeInHistory(user, file) {
 			t.Errorf("%s sees the closed list's task, or its file's past", who)
 		}
 	}
@@ -656,7 +656,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	if err := restoreLocked(wk, alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 		t.Fatal(err)
 	}
-	if got := spacesOpenByID(wk, "bob")[task.ID]; got == nil || got.Title != task.Title || !wk.CanSeeInHistoryAt(alice, file, "") {
+	if got := spacesOpenByID(wk, "bob")[task.ID]; got == nil || got.Title != task.Title || !wk.CanSeeInHistory(alice, file) {
 		t.Errorf("the task didn't come back: %+v", got)
 	}
 }

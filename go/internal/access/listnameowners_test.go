@@ -375,7 +375,6 @@ func TestTheListNamesOwnersAreTheMadeSpaces(t *testing.T) {
 func TestASourceNamingAListOfASpaceUnseenIsHidden(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
-	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
 	for _, c := range []struct {
 		who          Asker
 		source, want string
@@ -384,13 +383,13 @@ func TestASourceNamingAListOfASpaceUnseenIsHidden(t *testing.T) {
 		{AsUser("owner"), "the tasks of #newplan", "the tasks of #newplan"},
 		{AsUser("outsider"), "https://host/x#section", "https://host/x#section"},
 	} {
-		if got := ac.HideSourceNames(c.who, v, c.source); got != c.want {
+		if got := ac.HideSourceNames(c.who, c.source); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who.Name, c.source, got, c.want)
 		}
 	}
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
 	ac.TakeSpacesNow()
-	if got := ac.HideSourceNames(AsUser("owner"), v, "the tasks of #newplan"); got != "a private page" {
+	if got := ac.HideSourceNames(AsUser("owner"), "the tasks of #newplan"); got != "a private page" {
 		t.Errorf("the space's file gone: %q", got)
 	}
 }
@@ -482,7 +481,6 @@ func TestTheLogSaysWhyARegistryCantBeRead(t *testing.T) {
 func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
-	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
 	outsider, owner := AsUser("outsider"), AsUser("owner")
 	for text, named := range map[string]bool{
 		"see #NewPlan": true, "see %23newplan": true, "see &#35;newplan": true, "see &num;NEWPLAN.": true, "%2523newplan": true,
@@ -507,7 +505,7 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 		if got := ac.HideNames(outsider, text, nil); got != msg {
 			t.Errorf("message %q: %q", text, got)
 		}
-		if got := ac.HideSourceNames(outsider, v, text); got != source {
+		if got := ac.HideSourceNames(outsider, text); got != source {
 			t.Errorf("source %q: %q", text, got)
 		}
 		if got := ac.HideNames(owner, text, nil); got != text {
@@ -521,22 +519,21 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
-	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
 	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " /tasks?list=+newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl",
 		" /tasks?list=newpl%", " /tasks?list=newpl%6", " /tasks?list=newpl%C3", " /tasks?list=newpl%C3%A"} {
 		whole := strings.Repeat("ü", history.SourceMax-len(end)) + end
-		if got := ac.HideSourceNames(AsUser("outsider"), v, whole); got != "a private page" {
+		if got := ac.HideSourceNames(AsUser("outsider"), whole); got != "a private page" {
 			t.Errorf("cut off at %q: %q", end, got)
 		}
 		for who, source := range map[string]string{"owner": whole, "outsider": whole[len("ü"):]} {
-			if got := ac.HideSourceNames(AsUser(who), v, source); got != source {
+			if got := ac.HideSourceNames(AsUser(who), source); got != source {
 				t.Errorf("%s, %q: %q", who, source, got)
 			}
 		}
 	}
 	for _, end := range []string{" #news", " [[tasks: list=newpl]]"} { // no list's start; an embed not cut off
 		other := strings.Repeat("x", history.SourceMax-len(end)) + end
-		if got := ac.HideSourceNames(AsUser("outsider"), v, other); got != other {
+		if got := ac.HideSourceNames(AsUser("outsider"), other); got != other {
 			t.Errorf("the start of no list's name: %q", got)
 		}
 	}
@@ -598,7 +595,7 @@ func TestAMessageAndASourceNameNoUnseenSpaceOnSQLiteToo(t *testing.T) {
 	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
 	cut := strings.Repeat("x", history.SourceMax-len(" #newpl")) + " #newpl"
 	message := func(who Asker, text string) string { return ac.HideCommitNames(who, v, text, nil) }
-	source := func(who Asker, text string) string { return ac.HideSourceNames(who, v, text) }
+	source := func(who Asker, text string) string { return ac.HideSourceNames(who, text) }
 	for _, c := range []struct {
 		what       string
 		read       func(Asker, string) string

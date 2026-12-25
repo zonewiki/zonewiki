@@ -91,7 +91,7 @@ func TestAGitWikiWhoseStoresCantBeToldIsNotWhole(t *testing.T) {
 	if seen, err := ac.SeenFolders(alice); err == nil {
 		t.Errorf("alice sees %q, no error", seen)
 	}
-	if url := "https://en.example.org/wiki/Foo"; ac.HideSourceNames(alice, storage.VersionAt{}, url) == url {
+	if url := "https://en.example.org/wiki/Foo"; ac.HideSourceNames(alice, url) == url {
 		t.Error("a URL is shown, though which of its words are a store's can't be told")
 	}
 }

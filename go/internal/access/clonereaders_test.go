@@ -150,8 +150,8 @@ func cloneReadersCommits(t *testing.T, dir, tip string) map[string][]string {
 func cloneReadersPkt(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
 // cloneReadersRefused: of the commits (as the store key keeps them), the
-// first path user can't see in the history (CanSeeInHistoryAt, by its
-// wiki rel), its commit and why; "" where they see every path but those
+// first path user can't see in the history (CanSeeInHistory, by its
+// wiki rel) and its commit; "" where they see every path but those
 // in a hidden folder or file, which no one sees in Zonewiki (the store's
 // own ignore file).
 func cloneReadersRefused(ac *Access, user Asker, key storage.StoreKey, commits map[string][]string) string {
@@ -160,7 +160,7 @@ func cloneReadersRefused(ac *Access, user Asker, key storage.StoreKey, commits m
 			if strings.HasPrefix(p, ".") || strings.Contains(p, "/.") {
 				continue
 			}
-			if rel := place.StoreFolder(string(key)) + "/" + p; !ac.CanSeeInHistoryAt(user, rel, sha) {
+			if rel := place.StoreFolder(string(key)) + "/" + p; !ac.CanSeeInHistory(user, rel) {
 				return rel + " at " + sha[:8]
 			}
 		}
@@ -184,7 +184,7 @@ func cloneReadersAskers() map[string]Asker {
 }
 
 // Whoever the judge lets clone a store (clonesStore) may see in the
-// history (CanSeeInHistoryAt) every path of every commit a real clone
+// history (CanSeeInHistory) every path of every commit a real clone
 // gives them, and whoever can't see one of them doesn't clone; the other
 // way round too, but for paths in a hidden folder or file (no one sees
 // them in Zonewiki, every clone has the store's ignore file). A shared or
@@ -245,16 +245,15 @@ func TestHistoryTasksNeedAnAccount(t *testing.T) {
 	if u := ac.Settings().Users["carol"]; u == nil || !u.Disabled {
 		t.Fatalf("carol isn't disabled: %+v", u)
 	}
-	sha := cloneReadersGit(t, filepath.Join(ac.Cfg.Data, "main"), "", "rev-parse", "HEAD")
 	for _, user := range []Asker{AsUser(store.Visitor), AsUser("stranger"), {}, AsUser("carol")} {
 		for _, rel := range []string{"main/_tasks/open.md", "main/_tasks/files/t1/scan.png"} {
-			if ac.CanSeeInHistoryAt(user, rel, sha) || ac.CanSeeInHistory(user, rel) || ac.CanSeePath(user, rel) || ac.PastSeer(user).At(rel, sha) {
+			if ac.CanSeeInHistory(user, rel) || ac.CanSeePath(user, rel) || ac.PastSeer(user).At(rel) {
 				t.Errorf("%q sees %s", user.Name, rel)
 			}
 		}
 	}
 	for _, rel := range []string{"main/_tasks/open.md", "main/_tasks/files/t1/scan.png", "main/new.md"} {
-		if !ac.CanSeeInHistoryAt(AsUser("alice"), rel, sha) || !ac.PastSeer(AsUser("alice")).At(rel, sha) {
+		if !ac.CanSeeInHistory(AsUser("alice"), rel) || !ac.PastSeer(AsUser("alice")).At(rel) {
 			t.Errorf("alice doesn't see %s", rel)
 		}
 	}

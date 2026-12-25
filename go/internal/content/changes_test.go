@@ -578,7 +578,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 		seen := 0
 		for _, sha := range shas {
 			for _, c := range changes[sha] {
-				if got, want := past.At(c.Path, sha), cn.CanSeeInHistoryAt(a, c.Path, sha); got != want {
+				if got, want := past.At(c.Path), cn.CanSeeInHistory(a, c.Path); got != want {
 					t.Errorf("%s, %s at %.7s: %v, alone %v", name, c.Path, sha, got, want)
 				} else if got {
 					seen++

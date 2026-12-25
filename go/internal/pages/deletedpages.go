@@ -390,7 +390,7 @@ func (pg *Pages) deletedTextAt(ctx context.Context, p DeletedPage) (string, erro
 // ok false when git has none, for a name of no page (deletedPageName),
 // where the history couldn't say (also where one of the removals' moves
 // couldn't be read: then no older one answers in its place), and for user
-// where the history doesn't give them that last text (CanSeeInHistoryAt),
+// where the history doesn't give them that last text (CanSeeInHistory),
 // as for a name that never had a page. A log of the one file sees every
 // rename away as a deletion: each is asked what it renamed the file to,
 // newest first, until one left the place.
@@ -411,7 +411,8 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 	if err != nil || !ok {
 		return "", "", "", false
 	}
-	return string(found.Version), string(found.Parent), pg.FmtDate(found.At), pg.CanSeeInHistoryAt(user, rel, string(found.Parent))
+	// Asked again: the settings may have changed while the history was read.
+	return string(found.Version), string(found.Parent), pg.FmtDate(found.At), pg.CanSeeInHistory(user, rel)
 }
 
 // DeletedVersion: the page slug that the commit sha took out of its
@@ -420,7 +421,7 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 // commit before sha that changed its file) and that version's text. The
 // file at that name, read at the name, so a version of that place alone;
 // whatever the page's history (PageLog) follows to under another name.
-// Only a version user may read in the history (CanSeeInHistoryAt), as
+// Only a version user may read in the history (CanSeeInHistory), as
 // PageLog gives none other, asked of the path before git is: who writes
 // the name now may still not read every version git holds there. ok
 // false when sha took no page of that name out of its place, for a
@@ -438,7 +439,8 @@ func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version st
 	}
 	ctx := context.Background()
 	to, version, ok := removedBy(ctx, h, v.ID, rel)
-	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistoryAt(user, rel, string(version)) {
+	// Asked again: the settings may have changed while the history was read.
+	if !ok || !pg.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !pg.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
 	text, err := h.TextAt(ctx, version, rel)
@@ -475,10 +477,10 @@ func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel 
 }
 
 // DeletedTitle: a deleted page's title as its last version (at parent)
-// has it, read only where the history gives user that version
-// (CanSeeInHistoryAt); its name's otherwise, and where it couldn't be read.
+// has it, read only where the history gives user its versions
+// (CanSeeInHistory); its name's otherwise, and where it couldn't be read.
 func (pg *Pages) DeletedTitle(user access.Asker, parent, slug string) string {
-	if h, ok := pg.deletedHistory(slug + ".md"); ok && pg.CanSeeInHistoryAt(user, slug+".md", parent) {
+	if h, ok := pg.deletedHistory(slug + ".md"); ok && pg.CanSeeInHistory(user, slug+".md") {
 		if text, err := h.TextAt(context.Background(), storage.Version(parent), slug+".md"); err == nil {
 			return mdtext.PageTitle(text, slug)
 		}
@@ -539,8 +541,7 @@ func (pg *Pages) NoRestoreWhy(user access.Asker, slug string) string {
 }
 
 // readsDeleted: user may read the page p of Deleted Pages in the history
-// as it was last (CanSeeInHistoryAt of its last version, whose title the
-// list shows): the list shows no other.
+// as it was last (CanSeeInHistory; the list shows that version's title): the list shows no other.
 func (pg *Pages) readsDeleted(user access.Asker, p DeletedPage) bool {
-	return pg.CanSeeInHistoryAt(user, p.Slug+".md", string(p.parent))
+	return pg.CanSeeInHistory(user, p.Slug+".md")
 }

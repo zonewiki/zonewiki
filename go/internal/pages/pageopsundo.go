@@ -277,7 +277,7 @@ func windowOf(key storage.StoreKey) string {
 // disk: CanSeePath; a task's file that went with its task, CarriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there; but one whose every
-// such file they see in its past (CanSeeInHistoryAt: a task's files, of
+// such file they see in its past (CanSeeInHistory: a task's files, of
 // one not theirs to see there now) is refused in words, as Changes shows them
 // all of it. Then it may be no part of a move across stores
 // (movedPartRefusal), no upgrade's re-pointing
@@ -371,7 +371,7 @@ func (pg *Pages) undoSeen(user access.Asker, sha string, changes []history.FileC
 			if sees(c.Path) || pg.CarriedWith(user, c.Path, changes) {
 				continue
 			}
-			if !pg.CanSeeInHistoryAt(user, c.Path, sha) {
+			if !pg.CanSeeInHistory(user, c.Path) {
 				seen = false
 				return
 			}

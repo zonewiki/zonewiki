@@ -96,10 +96,9 @@ func TestCanManageListOfASpace(t *testing.T) {
 	decisionsCheck(t, "bob's private list", map[string]bool{"bob": true, "alice": false, "dana": false, "visitor": false}, manages(own))
 }
 
-// What the history shows of a file at a commit, and a PastSeer asked of
-// many files alike: the garden's page to who is in the garden, bob's own
-// file to bob; asked twice the same, the second from what it kept.
-func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
+// What the history shows of a file, and a PastSeer asked of many files
+// alike: the garden's page to who is in the garden, bob's own file to bob; asked twice the same, the second from what it kept.
+func TestCanSeeInHistoryAndThePastSeerAgree(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -114,25 +113,20 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 		"~/bob/home/x.md": {"bob": true, "alice": false, "dana": false, "gus": false, "visitor": false},
 		".zone/config":    {"alice": false, "dana": false},
 	} {
-		key, _, _ := place.StoreOf(rel)
-		if key == "" { // in no store: asked at main's
-			key = place.MainSpaceName
-		}
-		sha := movedHeadSHA(t, ac, key)
 		if rel == ".zone/config" {
 			want["bob"] = false // no row allowed: no one reads the settings file in the past
 			for who, w := range want {
-				if ac.CanSeeInHistoryAt(decisionsAskers()[who], rel, sha) != w || ac.PastSeer(decisionsAskers()[who]).At(rel, sha) != w {
+				if ac.CanSeeInHistory(decisionsAskers()[who], rel) != w || ac.PastSeer(decisionsAskers()[who]).At(rel) != w {
 					t.Errorf("%s reads %s in the past", who, rel)
 				}
 			}
 			continue
 		}
-		decisionsCheck(t, rel+" at HEAD", want, func(u Asker) bool { return ac.CanSeeInHistoryAt(u, rel, sha) })
+		decisionsCheck(t, rel+" in the past", want, func(u Asker) bool { return ac.CanSeeInHistory(u, rel) })
 		decisionsCheck(t, rel+" by a PastSeer", want, func(u Asker) bool {
 			ps := ac.PastSeer(u)
-			first := ps.At(rel, sha)
-			if again := ps.At(rel, sha); again != first {
+			first := ps.At(rel)
+			if again := ps.At(rel); again != first {
 				t.Errorf("%s: a PastSeer's second answer %v, its first %v", u.Name, again, first)
 			}
 			return first

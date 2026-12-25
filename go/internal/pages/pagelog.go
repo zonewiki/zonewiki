@@ -187,7 +187,7 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 		if unsaid.Source(m.Source, split.Seen, now) {
 			m.Source = place.HiddenAs("")
 		} else {
-			m.Source = pg.HideSourceNames(user, v, m.Source, seen...)
+			m.Source = pg.HideSourceNames(user, m.Source, seen...)
 		}
 		if !ownWords || len(across) == 0 {
 			said := pg.HideCommitNames(user, v, msg, unlisted, seen...)
@@ -373,13 +373,13 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 }
 
 // ShownAt: whether a door shows the reader of past the file at path in
-// the commit sha: one they see there (CanSeeInHistoryAt), in sharing mode
+// a commit, any alike: one they see there (CanSeeInHistory), in sharing mode
 // no page that isn't shared (as the page is now), both asked of one set of
 // settings (ShownTo).
 func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path string) bool {
-	return func(sha, path string) bool {
+	return func(_, path string) bool {
 		slug, isPage := strings.CutSuffix(path, ".md")
-		seen, hidden := pg.ShownTo(past.Seer, sharing && isPage, slug, func() bool { return past.At(path, sha) })
+		seen, hidden := pg.ShownTo(past.Seer, sharing && isPage, slug, func() bool { return past.At(path) })
 		return seen && !hidden
 	}
 }
@@ -397,7 +397,7 @@ func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author
 }
 
 // SplitSeen: the commit sha's files (changes) as the door shows them to
-// its reader (shows: CanSeeInHistoryAt, or ShownAt in sharing mode), but
+// its reader (shows: CanSeeInHistory, or ShownAt in sharing mode), but
 // where known says already. No files at all: unknown, as no commit a
 // door lists changed none. asWritten: AsWritten of it.
 func SplitSeen(shows func(sha, path string) bool, sha string, changes []history.FileChange, known map[string]bool, asWritten bool) history.CommitSplit {
@@ -523,7 +523,7 @@ func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.Vers
 	}
 }
 
-// PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
+// PageLog: a page's versions (GitLog) user may see (CanSeeInHistory):
 // those since it came into its space (a page's history doesn't cross
 // spaces), each saying what CommitSaid says to user (in Zonewiki's words
 // where they don't see all of its commit: a move's entry "Moved in from
@@ -567,7 +567,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	}
 	var seen []pageVersion
 	for _, v := range log {
-		if past.At(v.Path, string(v.Sha.ID)) {
+		if past.At(v.Path) {
 			seen = append(seen, v)
 		}
 	}

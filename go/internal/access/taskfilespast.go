@@ -15,9 +15,8 @@ import (
 // readers elsewhere neither: only that space's tasks' files are ever
 // committed there (a new task's dialog's wait in its uploader's own space,
 // taskFilesOwner). Only who has an account (hasAccount): never a
-// visitor, who sees no task, nor a name with none. The path and the
-// commit (seesPathIn's rel and at) don't change the answer.
-func (ac *Access) seesTaskFilesPast(user Asker, _, id string, p place.Place, _ string) bool {
+// visitor, who sees no task, nor a name with none.
+func (ac *Access) seesTaskFilesPast(user Asker, id string, p place.Place) bool {
 	if !place.TaskFolderRE.MatchString(id) || !ac.hasAccount(user) {
 		return false
 	}

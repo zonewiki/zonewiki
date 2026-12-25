@@ -2,7 +2,6 @@ package access
 
 import (
 	"testing"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -22,7 +21,7 @@ func TestOddNameOfAnotherSpaceReadPerReader(t *testing.T) {
 			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, msg, nil, "main/plans.md"); got != "Append to main/plans: Taken from a group's page" {
 				t.Errorf("%s: %q: %q", who.Name, msg, got)
 			}
-			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "a group's page" {
+			if got := ac.HideSourceNames(who, src); got != "a group's page" {
 				t.Errorf("%s: Source %q: %q", who.Name, src, got)
 			}
 		}
@@ -80,7 +79,7 @@ func TestOddNameOwnFilesReadWholeInASource(t *testing.T) {
 		{"bob", "~/alice/home/how to quit/plan (2nd part)", []string{hers}, "a private page"},
 		{"alice", "Dev/how to quit/plan (2nd part)", []string{"Dev/how to quit/plan.md"}, "Dev/how to a group's page"}, // no space's: ownFiles leaves it out
 	} {
-		if got := ac.HideSourceNames(AsUser(c.who), storage.VersionAt{}, c.source, c.seen...); got != c.want {
+		if got := ac.HideSourceNames(AsUser(c.who), c.source, c.seen...); got != c.want {
 			t.Errorf("%s, %q, seeing %q: %q, want %q", c.who, c.source, c.seen, got, c.want)
 		}
 	}

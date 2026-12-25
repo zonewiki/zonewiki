@@ -150,7 +150,7 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 	mainOnly := Less{Spaces: &[]string{"main"}}.Asker("alice")
 	for _, src := range []string{"https://en.wikipedia.org/wiki/Foo", "a mail from Bob", "http://example.com/a/b?c=d/e", "https://host/main/notes"} {
 		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor), mainOnly} {
-			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != src {
+			if got := ac.HideSourceNames(who, src); got != src {
 				t.Errorf("%s: %q: %q", who.Name, src, got)
 			}
 		}
@@ -162,10 +162,10 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 		"https://host/x/~/alice and dev/plan": "https://a private page",
 		"ops/plan":                            "a group's page",
 	} {
-		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != want {
+		if got := ac.HideSourceNames(AsUser("bob"), src); got != want {
 			t.Errorf("bob: %q: %q, want %q", src, got, want)
 		}
-		if got := ac.HideSourceNames(AsUser(store.Visitor), hidePrivateNamesCommit, src); got != want {
+		if got := ac.HideSourceNames(AsUser(store.Visitor), src); got != want {
 			t.Errorf("a visitor: %q: %q, want %q", src, got, want)
 		}
 	}
@@ -174,11 +174,11 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 		"see https://host/~/alice/journal/x":  "see https://host/~/alice/journal/x",
 		"https://host/x/~/alice and dev/plan": "https://host/x/~/alice and dev/plan",
 	} {
-		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got != want {
+		if got := ac.HideSourceNames(AsUser("alice"), src); got != want {
 			t.Errorf("alice: %q: %q, want %q", src, got, want)
 		}
 	}
-	if got := ac.HideSourceNames(mainOnly, hidePrivateNamesCommit, "https://host/dev/plan"); got != "https://a group's page" {
+	if got := ac.HideSourceNames(mainOnly, "https://host/dev/plan"); got != "https://a group's page" {
 		t.Errorf("alice narrowed to main: %q", got)
 	}
 }
@@ -232,18 +232,18 @@ func TestHideSourceNamesWikiAddressesInURLs(t *testing.T) {
 	} {
 		scheme, _, _ := strings.Cut(src, "://")
 		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
-			if got, want := ac.HideSourceNames(who, hidePrivateNamesCommit, src), scheme+"://"+as; got != want {
+			if got, want := ac.HideSourceNames(who, src), scheme+"://"+as; got != want {
 				t.Errorf("%s: Source %q: %q, want %q", who.Name, src, got, want)
 			}
 			if got, want := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+src, nil), "Edit "+scheme+"://"+as; got != want {
 				t.Errorf("%s: message %q: %q, want %q", who.Name, src, got, want)
 			}
 		}
-		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got != src {
+		if got := ac.HideSourceNames(AsUser("alice"), src); got != src {
 			t.Errorf("alice: %q: %q", src, got)
 		}
 	}
-	if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, "https://h/~bob/x"); got != "https://a private page" {
+	if got := ac.HideSourceNames(AsUser("alice"), "https://h/~bob/x"); got != "https://a private page" {
 		t.Errorf("alice: bob's folder: %q", got)
 	}
 }
@@ -256,7 +256,7 @@ func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	ac.SplitStores(nil)
 	for _, src := range []string{"https://h/dev/plan", "https://h/~/alice/journal/x", "https://en.wikipedia.org/wiki/Foo"} {
-		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, src); got == src || strings.Contains(got, "/wiki/") || strings.Contains(got, "plan") || strings.Contains(got, "journal") {
+		if got := ac.HideSourceNames(AsUser("alice"), src); got == src || strings.Contains(got, "/wiki/") || strings.Contains(got, "plan") || strings.Contains(got, "journal") {
 			t.Errorf("%q: %q", src, got)
 		}
 	}
@@ -278,7 +278,7 @@ func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 		{"bob", "1://dev/plan", "1://a group's page"},
 		{"bob", "see ://h/x/y", "see ://a group's page"},
 	} {
-		if got := ac.HideSourceNames(AsUser(c.who), hidePrivateNamesCommit, c.src); got != c.want {
+		if got := ac.HideSourceNames(AsUser(c.who), c.src); got != c.want {
 			t.Errorf("%s: %q: %q, want %q", c.who, c.src, got, c.want)
 		}
 	}
@@ -307,19 +307,19 @@ func TestHideSourceNamesURLSegmentsEndAtNoNameRune(t *testing.T) {
 		{"https://h/~alice).", "https://a private page"},
 	} {
 		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
-			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, c.src); got != c.want {
+			if got := ac.HideSourceNames(who, c.src); got != c.want {
 				t.Errorf("%s: Source %q: %q, want %q", who.Name, c.src, got, c.want)
 			}
 			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+c.src, nil); got != "Edit "+c.want {
 				t.Errorf("%s: message %q: %q, want %q", who.Name, c.src, got, "Edit "+c.want)
 			}
 		}
-		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, c.src); got != c.src {
+		if got := ac.HideSourceNames(AsUser("alice"), c.src); got != c.src {
 			t.Errorf("alice: %q: %q", c.src, got)
 		}
 	}
 	for _, src := range []string{"https://h/devx", "https://h/x-dev", "https://h/ｄｅｖ/plan"} {
-		if got := ac.HideSourceNames(AsUser("bob"), hidePrivateNamesCommit, src); got != src {
+		if got := ac.HideSourceNames(AsUser("bob"), src); got != src {
 			t.Errorf("bob: no space's name: %q: %q", src, got)
 		}
 	}
@@ -332,7 +332,7 @@ func TestHideSourceNamesURLSpaceWithoutStore(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for _, src := range []string{"https://h/ops/plan", "https://h/ops", "https://h/x?space=OPS"} {
 		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor)} {
-			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "https://a group's page" {
+			if got := ac.HideSourceNames(who, src); got != "https://a group's page" {
 				t.Errorf("%s: %q: %q", who.Name, src, got)
 			}
 		}
@@ -346,7 +346,7 @@ func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	src := "https://h/%25252525257E/alice/journal/secret"
 	for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser(store.Visitor)} {
-		if got := ac.HideSourceNames(who, hidePrivateNamesCommit, src); got != "https://a private page" {
+		if got := ac.HideSourceNames(who, src); got != "https://a private page" {
 			t.Errorf("%s: %q", who.Name, got)
 		}
 	}
@@ -371,11 +371,11 @@ func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
 		{"https://h/x?a=1&amp;b=2", "https://h/x?a=1&amp;b=2"},
 	} {
 		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
-			if got := ac.HideSourceNames(who, hidePrivateNamesCommit, c.src); got != c.want {
+			if got := ac.HideSourceNames(who, c.src); got != c.want {
 				t.Errorf("%s: %q: %q, want %q", who.Name, c.src, got, c.want)
 			}
 		}
-		if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, c.src); got != c.src {
+		if got := ac.HideSourceNames(AsUser("alice"), c.src); got != c.src {
 			t.Errorf("alice: %q: %q", c.src, got)
 		}
 	}

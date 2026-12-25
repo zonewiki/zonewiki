@@ -71,16 +71,16 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
 	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	past := ac.PastSeer(AsUser("alice"))
-	if !past.At("dev/plan.md", "") {
+	if !past.At("dev/plan.md") {
 		t.Fatal("alice, in dev, doesn't see dev/plan.md")
 	}
 	if err := ac.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
-	if ac.CanSeeInHistoryAt(AsUser("alice"), "dev/plan.md", "") {
+	if ac.CanSeeInHistory(AsUser("alice"), "dev/plan.md") {
 		t.Fatal("alice still in dev once its list names bob alone")
 	}
-	if past.At("dev/plan.md", "") {
+	if past.At("dev/plan.md") {
 		t.Error("the PastSeer still tells alice dev/plan.md, from the settings before")
 	}
 }

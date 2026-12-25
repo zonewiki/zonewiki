@@ -751,28 +751,22 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
 	// A folder with its "/" is in the place it is in without (PlaceOf
 	// takes a clean rel alone).
-	return ac.seesPathIn(user, rel, ac.PlaceOf(strings.TrimSuffix(rel, "/")), false, "", nil)
+	return ac.seesPathIn(user, rel, ac.PlaceOf(strings.TrimSuffix(rel, "/")), false, ac.findsOf(user))
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
 // the doors that read the past alone (a page's versions, a version's text,
 // a diff, Changes, Deleted Pages, the names in a commit's message, the news
 // of a watched page): CanSeePath, but of the place the history's path is
-// in (HistoryPlaceOf), a
-// connection's limits applied as for that place now. Never asked by a
-// door that shows or writes what lies on disk (CanSeePath).
+// in (HistoryPlaceOf), a connection's limits applied as for that place
+// now. The same answer for every version of rel, so no commit is asked
+// for. Never asked by a door that shows or writes what lies on disk
+// (CanSeePath).
 func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
-	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, "", nil)
+	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, ac.findsOf(user))
 }
 
-// CanSeeInHistoryAt: CanSeeInHistory of the version of rel the commit sha
-// left (a commit that changed it, as a log lists it; or a later one): the
-// same answer for every version.
-func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
-	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, sha, nil)
-}
-
-// PastSeer: CanSeeInHistoryAt of one reader for the many files of the
+// PastSeer: CanSeeInHistory of one reader for the many files of the
 // commits one door shows them (Changes, a page's History: an import's
 // commit or the upgrade's holds tens of thousands, asked again on every
 // page whose history holds it): each file asked as ever (seesPathIn), but
@@ -792,13 +786,13 @@ func (ac *Access) PastSeer(user Asker) *PastSeer {
 	return &PastSeer{Ac: ac, Seer: user, finds: map[place.Place]bool{}}
 }
 
-// At: CanSeeInHistoryAt(user, rel, sha).
-func (ps *PastSeer) At(rel, sha string) bool {
-	return ps.Ac.seesPathIn(ps.Seer, rel, ps.Ac.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
+// At: CanSeeInHistory(user, rel).
+func (ps *PastSeer) At(rel string) bool {
+	return ps.Ac.seesPathIn(ps.Seer, rel, ps.Ac.HistoryPlaceOf(rel), true, ps.placeFinds)
 }
 
 // placeFinds: p.Finds of the reader, asked once for the settings in
-// effect (without its map: every time, as CanSeeInHistoryAt asks it).
+// effect (without its map: every time, as CanSeeInHistory asks it).
 func (ps *PastSeer) placeFinds(p place.Place) bool {
 	if s := ps.Ac.Settings(); ps.finds != nil && s != ps.under {
 		ps.under, ps.finds = s, map[place.Place]bool{}
@@ -829,9 +823,9 @@ func (ps *PastSeer) ReadsStore(key storage.StoreKey) bool {
 }
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
-// the history holds it: past, at the commit at, "" for every version);
-// finds: p.Finds of user (nil: asked of p).
-func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, at string, finds func(place.Place) bool) bool {
+// the history holds it: past); finds: Finds of user (findsOf, a
+// PastSeer's placeFinds).
+func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, finds func(place.Place) bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
 	}
@@ -845,7 +839,7 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 	// in (seesTaskFilesAt); in the history who is in the space of the
 	// folder by its path (seesTaskFilesPast).
 	if id, ok := ac.taskFileIn(rel); ok && past {
-		return ac.seesTaskFilesPast(user, rel, id, p, at)
+		return ac.seesTaskFilesPast(user, id, p)
 	} else if ok {
 		return ac.seesTaskFilesAt(user, id, p)
 	}
@@ -853,10 +847,12 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 	// wiki's guide who is in the main space as well: Finds); and what is
 	// kept of tasks only who has an account (hasAccount): a visitor sees
 	// no task, so no task file's history either.
-	if finds == nil {
-		return ac.Finds(p, user) && (!ac.inTasksFolder(rel) || ac.hasAccount(user))
-	}
 	return finds(p) && (!ac.inTasksFolder(rel) || ac.hasAccount(user))
+}
+
+// findsOf: Finds of user, asked of each place anew.
+func (ac *Access) findsOf(user Asker) func(place.Place) bool {
+	return func(p place.Place) bool { return ac.Finds(p, user) }
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
@@ -1333,7 +1329,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hideStoreWords(user, v, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1417,7 +1413,7 @@ func replaceNames(msg string, names map[string]string) string {
 	return msg
 }
 
-// HideSourceNames: the Source trailer of the commit v (where an
+// HideSourceNames: the Source trailer of a commit (where an
 // assistant said its text is from, history.CommitMark) as user may read
 // it, at every door that shows it (CommitSaid): each store's word in it
 // hidden as in a message (hideStoreWords: a URL's own words of no store
@@ -1426,14 +1422,14 @@ func replaceNames(msg string, names map[string]string) string {
 // hidden (NamesListUnseen), or ends in the start of such a name where a
 // source's length cut it off (history.SourceMax). seen: the commit's files
 // user sees, read whole as in its message (HideCommitNames, ownFiles).
-func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string, seen ...string) string {
+func (ac *Access) HideSourceNames(user Asker, source string, seen ...string) string {
 	if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
 		return place.HiddenAs(source)
 	}
-	return ac.hideStoreWords(user, v, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
+	return ac.hideStoreWords(user, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 
-// hideStoreWords: msg with each name user may not see in the commit v
+// hideStoreWords: a commit's msg with each name user may not see
 // replaced, with the words it goes on in. Each word of msg that is a
 // store's rel (StoreWords, read by spelling alone) is shown only where
 // seesStoreWord says so, and a user's folder named alone only to who sees
@@ -1452,7 +1448,7 @@ func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string
 // a store's. own: words of msg known to be user's to see, one of another
 // store inside it hidden to its own end alone
 // (place.OwnWords).
-func (ac *Access) hideStoreWords(user Asker, v storage.VersionAt, msg string, own ...place.JudgedWord) string {
+func (ac *Access) hideStoreWords(user Asker, msg string, own ...place.JudgedWord) string {
 	stores, known := map[storage.StoreKey]bool{}, ac.KeptWhole()
 	for _, k := range ac.HistoryKeys() {
 		stores[k], known = true, known || k != ""
@@ -1462,12 +1458,12 @@ func (ac *Access) hideStoreWords(user Asker, v storage.VersionAt, msg string, ow
 	if known {
 		urls = place.URLSpans(msg)
 	}
-	found, words := place.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores, kept)...)
+	found, words := place.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, msg, urls, stores, kept)...)
 	if len(found) == 0 && len(words) == 0 {
 		return msg
 	}
 	for _, w := range found {
-		words = append(words, place.JudgedWord{Word: w, Hidden: !ac.seesStoreWord(user, v, w, stores)})
+		words = append(words, place.JudgedWord{Word: w, Hidden: !ac.seesStoreWord(user, w, stores)})
 	}
 	words = append(words, own...)
 	slices.SortStableFunc(words, func(a, b place.JudgedWord) int { return a.Word.At - b.Word.At })
@@ -1516,12 +1512,12 @@ func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
 // user they name; the words of a page in it are judged as anywhere too.
 // The main space with no store yet (its folder not written) is shown to
 // who reads main, any other space without one to no one.
-func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool, kept func(key string) bool) []place.JudgedWord {
+func (ac *Access) urlWords(user Asker, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool, kept func(key string) bool) []place.JudgedWord {
 	seesKey := func(key string) bool {
 		if key == place.MainSpaceName && !stores[storage.StoreKey(key)] {
 			return ac.Sees(place.Everyone(), user) // main with no store yet: its readers, as its pages
 		}
-		return ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
+		return ac.seesStoreWord(user, place.StoreWord{Store: key, Rel: key}, stores)
 	}
 	j := place.AddressJudge{Kept: kept, Sees: seesKey,
 		SeesUser: func(name string) bool { of, known := ac.userFolderPlace(name); return known && ac.Sees(of, user) }}
@@ -1552,17 +1548,16 @@ func (ac *Access) storeOrSpace(stores map[storage.StoreKey]bool) func(key string
 	}
 }
 
-// seesStoreWord: user may be shown the word w of the message of the
-// commit v: its store is one of the wiki's now (stores), user reads its
+// seesStoreWord: user may be shown the word w of a commit's message: its
+// store is one of the wiki's now (stores), user reads its
 // place now (Sees, the main space's too: a visitor and a narrowed
 // connection are asked), and sees the file it names in the history
-// (CanSeeInHistoryAt, at v in v's own store, as now in another's, which
-// has no version v). A store's key alone ("dev/") is asked as its home.
+// (CanSeeInHistory). A store's key alone ("dev/") is asked as its home.
 // Every failed step hides it: a store that isn't there, a rel of no
 // one's place, one that isn't clean. On a wiki kept whole on a space's
 // paths (SQLite's: stores holds "", which no store per space has) every
 // word's store is "", its place judged as anywhere.
-func (ac *Access) seesStoreWord(user Asker, v storage.VersionAt, w place.StoreWord, stores map[storage.StoreKey]bool) bool {
+func (ac *Access) seesStoreWord(user Asker, w place.StoreWord, stores map[storage.StoreKey]bool) bool {
 	key := storage.StoreKey(w.Store)
 	if stores[""] {
 		key = ""
@@ -1570,14 +1565,11 @@ func (ac *Access) seesStoreWord(user Asker, v storage.VersionAt, w place.StoreWo
 	if !stores[key] {
 		return false
 	}
-	rel, at := w.Rel, ""
+	rel := w.Rel
 	if rel == w.Store {
 		rel = place.IndexOf(w.Store)
 	}
-	if key == v.Store {
-		at = string(v.ID)
-	}
-	return ac.Sees(ac.PlaceOf(rel), user) && ac.CanSeeInHistoryAt(user, strings.TrimSuffix(rel, ".md"), at)
+	return ac.Sees(ac.PlaceOf(rel), user) && ac.CanSeeInHistory(user, strings.TrimSuffix(rel, ".md"))
 }
 
 // nextSlash: the place of the next "/" in s after the one at i, -1 for

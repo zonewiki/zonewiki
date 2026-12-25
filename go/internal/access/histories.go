@@ -15,7 +15,7 @@ import (
 // never asked for who doesn't see it. They are the parts user sees now
 // (seenStores), as nobody reads the past of a place they don't see: a
 // private space without its file is no one's, its user's neither. Each
-// file is still judged by itself (CanSeeInHistoryAt). The error where the parts, or which
+// file is still judged by itself (CanSeeInHistory). The error where the parts, or which
 // are user's, can't be told: never fewer folders.
 func (ac *Access) PastFolders(user Asker) ([]string, error) {
 	if err := ac.placesUnread(user); err != nil {

@@ -46,7 +46,7 @@ func TestOnSQLiteURLsAreJudgedByTheirPlace(t *testing.T) {
 		"https://en.wikipedia.org/wiki/Foo": "https://en.wikipedia.org/wiki/Foo",
 	} {
 		for who, want := range map[string]string{"alice": src, "bob": hidden, store.Visitor: hidden} {
-			if got := ac.HideSourceNames(AsUser(who), storage.VersionAt{}, src); got != want {
+			if got := ac.HideSourceNames(AsUser(who), src); got != want {
 				t.Errorf("%s: %q: %q, want %q", who, src, got, want)
 			}
 		}

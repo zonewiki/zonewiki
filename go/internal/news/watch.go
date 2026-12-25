@@ -164,7 +164,7 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 		oplog.Logf("what changed on %s since its watcher looked: %v", slug, err)
 	}
 	for _, e := range log {
-		if !nw.CanSeeInHistoryAt(user, e.Path, string(e.Sha.ID)) {
+		if !nw.CanSeeInHistory(user, e.Path) {
 			break
 		}
 		// The commit seen, or one from before the watch (a log's time is

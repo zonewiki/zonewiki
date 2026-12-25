@@ -43,7 +43,7 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	}
 	say("page", ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md"))
 	say("write", ac.CanWrite(user, page))
-	say("history", ac.CanSeeInHistory(user, page+".md") || ac.CanSeeInHistoryAt(user, page+".md", "x") || ac.PastSeer(user).At(page+".md", "x"))
+	say("history", ac.CanSeeInHistory(user, page+".md") || ac.PastSeer(user).At(page+".md"))
 	say("store", ac.PastSeer(user).ReadsStore("~/alice/journal"))
 	say("clone", ac.clonesStore(user, "~/alice/journal").Verdict != CloneAnswer{}.Verdict)
 	_, _, upload := ac.UploadAt("/uploads/~alice/journal/a.png")
@@ -538,7 +538,7 @@ func TestAHomeGoingIsOpenToNoOneItsSpacesStay(t *testing.T) {
 		const page = "~/alice/home/a"
 		for what, yes := range map[string]bool{
 			"page":    ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md") || ac.CanWrite(user, page),
-			"history": ac.CanSeeInHistory(user, page+".md") || ac.CanSeeInHistoryAt(user, page+".md", "x") || ac.PastSeer(user).At(page+".md", "x"),
+			"history": ac.CanSeeInHistory(user, page+".md") || ac.PastSeer(user).At(page+".md"),
 			"store":   ac.PastSeer(user).ReadsStore("~/alice/home"),
 			"folder":  ac.SeesIn(user, "~/alice/home"),
 			"private": user.Name == "alice" && (ac.HasPrivate(user) || ac.KeepsUnsaved(user)),

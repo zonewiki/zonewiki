@@ -35,7 +35,7 @@ func closedSharedOpen(ac *Access, user Asker) (open []string) {
 		"in it":     ac.Sees(garden, user) || ac.Finds(garden, user) || ac.OwnedBy(garden, user),
 		"page":      ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md"),
 		"write":     ac.CanWrite(user, page) || ac.Writes(garden, user),
-		"history":   ac.CanSeeInHistory(user, page+".md") || ac.CanSeeInHistoryAt(user, page+".md", "x"),
+		"history":   ac.CanSeeInHistory(user, page+".md"),
 		"upload":    ac.CanSeePath(user, file),
 		"tasks":     ac.SeesTasksAt(user, garden) || ac.MayWriteTasksAt(user, garden) == nil,
 		"list":      ac.MayPutAt(user, taskmodel.SpaceOwner("garden")) == nil,

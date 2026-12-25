@@ -32,7 +32,7 @@ import (
 
 // WikiChanges: the wiki's latest commits, newest first, as user sees them,
 // for every door that lists them (Changes in the browser, the MCP tool
-// history): of a commit only the files they may see (CanSeeInHistoryAt; of the
+// history): of a commit only the files they may see (CanSeeInHistory; of the
 // watched changes only the pages they watch), not a
 // commit that changed none of those, and its message without the names of
 // what they don't see (HideNames), which are taken from all the commit's
@@ -99,9 +99,9 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 }
 
 // seenAt: whether the reader of past sees the file at path in the
-// commit sha (CanSeeInHistoryAt), as SplitSeen asks it.
+// history (CanSeeInHistory, for every commit alike), as SplitSeen asks it.
 func seenAt(past *access.PastSeer) func(sha, path string) bool {
-	return func(sha, path string) bool { return past.At(path, sha) }
+	return func(_, path string) bool { return past.At(path) }
 }
 
 // watchedSee: of the files shown, the watched pages (w) alone.
@@ -175,7 +175,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 	// other the files outside aren't asked about.
 	if history.MayNameHidden(e.Msg) {
 		for _, c := range e.Outside {
-			if !past.At(c.Path, string(e.Sha.ID)) {
+			if !past.At(c.Path) {
 				hidden = append(hidden, c.Path)
 			}
 		}
