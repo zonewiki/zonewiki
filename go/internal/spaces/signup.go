@@ -126,16 +126,12 @@ func (c *hourlyCap) Take(sps *Spaces, key string) bool {
 var ErrTooManySignups = errors.New("too many sign-up links open")
 
 // MailSignup mails email its sign-up link; to an address that has an
-// account already, a reminder of its user name instead, so the form says
-// the same either way.
+// account already, a reminder of its user name instead. It has its link in
+// .zone/links all the same, whose token no one is told: so whether there is
+// room for one, whether the file can be written, and how many more fit
+// after it are the same either way, and the form tells no one who has an
+// account.
 func (sps *Spaces) MailSignup(s *people.Settings, email string) error {
-	app := store.AppName
-	if u := s.UserByEmail(email); u != nil {
-		return sps.SendMail(sps.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
-			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
-				"You have one already: your user name is %s. Sign in at %s/login\n\n%s"+
-				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, sps.forgotHint(s, u)))
-	}
 	token := store.NewToken()
 	err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" && people.SameEmail(l.Email, email) })
@@ -154,17 +150,30 @@ func (sps *Spaces) MailSignup(s *people.Settings, email string) error {
 	if err != nil {
 		return err
 	}
-	err = sps.SendMail(sps.Cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
-		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
-			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
-			"If it wasn't you, you can ignore this mail: no account is made.\n",
-		app, s.BaseURL, LinkURL(s.BaseURL, token)))
-	if err != nil {
+	subject, body := sps.signupMail(s, email, token)
+	if err = sps.SendMail(sps.Cfg.Mail, email, subject, body); err != nil {
 		_ = sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil
 		})
 	}
 	return err
+}
+
+// signupMail: what MailSignup mails email: the link of token, or, where it
+// has an account, its user name.
+func (sps *Spaces) signupMail(s *people.Settings, email, token string) (subject, body string) {
+	app := store.AppName
+	if u := s.UserByEmail(email); u != nil {
+		return "Your account on " + app, fmt.Sprintf(
+			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
+				"You have one already: your user name is %s. Sign in at %s/login\n\n%s"+
+				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, sps.forgotHint(s, u))
+	}
+	return "Confirm your account on " + app, fmt.Sprintf(
+		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
+			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
+			"If it wasn't you, you can ignore this mail: no account is made.\n",
+		app, s.BaseURL, LinkURL(s.BaseURL, token))
 }
 
 // OrList: "a.org", "a.org or b.org", "a.org, b.org or c.org".

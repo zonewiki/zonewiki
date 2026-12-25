@@ -1208,7 +1208,9 @@ It must be a bare address (`name@example.org`: no display name, no spaces or com
 Zonewiki then mails the address a link, and the page says "Check your mail".
 The name and password are chosen only after the address is confirmed, so this form tells no one which names exist.
 The link's page does say that a name is taken (The sign-up link, below), as a person choosing one must be told, but only to whoever confirmed an address, and slowly: each refusal there counts as a wrong try.
-An address that has an account gets a mail with its user name instead of a link (and, where its user may have one, the way to a reset link: Forgot your password, above), and the form says the same "Check your mail": the page tells no one who has an account.
+An address that has an account gets a mail with its user name instead of a link (and, where its user may have one, the way to a reset link: Forgot your password, above), and the form's status and page are the same for both, whatever they are: "Check your mail", or why no mail went out (The sign-up link and Sign-up's limits, below), so the page tells no one who has an account.
+A link is kept for such an address too, whose token nobody is told: it takes the same room (`MailSignup`).
+How long the answer takes isn't promised to be the same.
 
 ### The sign-up link
 
