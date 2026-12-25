@@ -191,6 +191,7 @@ func TestAConnectionsReach(t *testing.T) {
 		// It had only some: all ticked are those by name, never the spaces she
 		// joins later, whether one is new to it or (one she has left) none.
 		{"the one it lacked ticked again", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
+		{"it had no space, all ticked", access.Less{Spaces: spaces()}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 		{"all ticked, none new", access.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 	} {
 		_, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, c.had, c.form)

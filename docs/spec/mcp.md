@@ -273,7 +273,7 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
   Refused, the page comes back with the dialog open as chosen and why.
 - **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the spaces its user is in now are offered and taken (`see=space:<name>`, the main space's `space:main`).
   A form that names a space that isn't theirs, one they aren't in or one that isn't, is refused alike, here and on Allow, and nothing is changed or allowed (403, "That names a space that isn't one of yours.").
-  A connection that has every space keeps every space, also one its user joins later, while all stay ticked; with one unticked it has the ticked ones.
+  A connection that has every space keeps every space, also one its user joins later, while all stay ticked; with one unticked it has the ticked ones by name, and so it has with one that came up while the form was open, as on Allow.
   One that has only some has the ticked ones by name, also with all ticked, and never a space its user joins later: a space that is closed, or that they left, isn't on the form, so all ticked doesn't say it may be read once it is back.
   To give every space, also later ones, its user connects the assistant again: Allow makes a connection of its own, whatever others the same assistant has, and those stay as they are until they are ended.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
