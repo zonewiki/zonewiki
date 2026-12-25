@@ -110,7 +110,8 @@ func (m *historyMend) known() map[string]bool {
 // commit that no landing made, or may: one that a commit given up brought in
 // (broughtIn), one that stands where the branch may have stood (stoodOn) or
 // on what is lost, whatever its time, or one no older than the last landing
-// (than the commits given up, where the way didn't start at the note's). Not
+// (than the commits given up, where the way didn't start at the note's; by the
+// log alone, than the older of both). Not
 // one that the branch had left by then (left), nor one broken by itself, which
 // is named (broken); what stands on that counts. One without a parent, newer
 // than the torn file, was never the branch's: git can't write over that, so
@@ -243,6 +244,9 @@ func (m *historyMend) since() int64 {
 	if m.landed {
 		return m.last().At
 	}
+	if m.place != "" {
+		return m.placeAt
+	}
 	var at []int64
 	for _, s := range m.steps {
 		at = append(at, s.at)
@@ -330,11 +334,13 @@ func (m *historyMend) notedSince(id string) bool {
 // shows how the branch went on from there), those given up that
 // no landing made, and where neither the note nor the log says from where the
 // branch came to one given up, the one under that: an amend may have left it.
+// And the one the way by the log leads to (byHand).
 func (m *historyMend) stoodOn() map[string]bool {
 	on := map[string]bool{}
 	if m.landed || len(m.landings) > 0 && m.logShort() {
 		on[m.last().Head], on[m.last().Made], on[m.passed] = true, true, true
 	}
+	on[m.place] = true
 	for _, s := range m.steps {
 		if !m.made(s.from) {
 			on[s.from] = true

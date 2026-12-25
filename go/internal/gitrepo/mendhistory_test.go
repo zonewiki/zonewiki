@@ -498,7 +498,7 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 			}
 		}, "no folder"},
 		{"no saved note", loose, func(h *mendHist) { lose(h); h.landings = nil }, "isn't Zonewiki's"},
-		{"no saved note, the branch torn", loose, func(h *mendHist) { h.tear(h.now); h.landings = nil }, "(the branch's file is torn, and no line of a saved note can be read)"},
+		{"no saved note, no log, the branch torn", loose, func(h *mendHist) { h.remove(h.log()); h.tear(h.now); h.landings = nil }, "(the branch's file is torn, and no line of a saved note can be read)"},
 		{"a note in a circle", loose, func(h *mendHist) {
 			h.emptySince(2)
 			h.landings[4].Head = h.landings[5].Made
@@ -731,7 +731,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		back string // "": can't be told; "found", "made": the last landing's
 	}{
 		{"a commit, no log", func(h *mendHist) { own(h); noLog(h); tear(h) }, ""},
-		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, ""},
+		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, made(6)},
 		{"a commit lost, one on it whole, no log", func(h *mendHist) {
 			own(h)
 			own(h)
@@ -783,7 +783,17 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			mendIndexWrite(h.t, h.log(), append([]byte(line), mendIndexRead(h.t, h.log())...))
 			tear(h)
 		}, made(6)},
-		{"a pull, packed", func(h *mendHist) { own(h); h.pack(); tear(h) }, ""},
+		{"a commit by hand, packed", func(h *mendHist) {
+			own(h)
+			h.pack()
+			tear(h)
+		}, "log"},
+		{"a pull, packed", func(h *mendHist) {
+			h.now++
+			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "own"))
+			h.pack()
+			tear(h)
+		}, ""},
 		{"a reset to a landing's", func(h *mendHist) { h.person("reset", "-q", "--soft", made(4)); tear(h) }, ""},
 		{"an amended one, not in the log", func(h *mendHist) {
 			h.person("commit", "-q", "--amend", "-m", "amended")
@@ -1150,6 +1160,8 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 				h.back(h.last().Head)
 			case "made":
 				h.back(h.last().Made)
+			case "log": // where the branch's log ends
+				h.back(strings.Fields(lastLine(h))[1])
 			default:
 				h.back(c.back)
 			}
@@ -1401,25 +1413,26 @@ func TestMendHistoryAlarmsOnlyForALoss(t *testing.T) {
 // folder whose name a shell would take apart.
 func TestMendHistorySaysWhatHelps(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
+	torn := func(h *mendHist) { h.tear(h.now); h.remove(h.log()) }
 	for name, do := range map[string]func(h *mendHist){
 		"the commit lost":      func(h *mendHist) { h.empty("HEAD") },
-		"the branch torn":      func(h *mendHist) { h.tear(h.now) },
+		"the branch torn":      torn,
 		"the branch cut short": func(h *mendHist) { mendIndexWrite(t, h.ref(), []byte("abc123")) },
 		"the index empty too": func(h *mendHist) {
-			h.tear(h.now)
+			torn(h)
 			mendIndexWrite(t, h.path("index"), nil)
 		},
 		"the index zeros too": func(h *mendHist) {
-			h.tear(h.now)
+			torn(h)
 			mendIndexWrite(t, h.path("index"), make([]byte, 4096))
 		},
 		"the index cut short too": func(h *mendHist) {
-			h.tear(h.now)
+			torn(h)
 			b := mendIndexRead(t, h.path("index"))
 			mendIndexWrite(t, h.path("index"), b[:len(b)/2])
 		},
 		"the index half zeros too": func(h *mendHist) {
-			h.tear(h.now)
+			torn(h)
 			b := mendIndexRead(t, h.path("index"))
 			clear(b[len(b)/2:])
 			mendIndexWrite(t, h.path("index"), b)
@@ -1597,7 +1610,11 @@ func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 			h := whole.copied(t)
 			do(h)
 			h.empty("HEAD")
-			h.cantTell("isn't Zonewiki's")
+			if name == "commit" { // the branch's log says that it was made on the last save's
+				h.back(whole.landings[5].Made)
+			} else {
+				h.cantTell("isn't Zonewiki's")
+			}
 		})
 		for _, open := range []bool{false, true} {
 			between := func(t *testing.T) (h *mendHist, own string) {

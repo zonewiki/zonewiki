@@ -96,6 +96,8 @@ type historyMend struct {
 	lines    []logLine               // the branch's log, as ownCommit read it
 	steps    []backStep              // the way back's
 	landed   bool                    // the way back started at a commit of the note's
+	place    string                  // where the way by the branch's log leads (byHand); "": it wasn't taken
+	placeAt  int64                   // since when a commit beside place may be one the branch had
 
 	ref     string // refs/heads/…
 	id      string // the branch's, "" where its file is torn
@@ -592,8 +594,11 @@ func (m *historyMend) readBranch() error {
 // wayBack: the newest whole commit, a step (before) at a time from where the
 // way starts, and the ids given up ("": not known). An error where a step
 // isn't known, or the commits given up lie more than lostSpan apart: no
-// cut's.
+// cut's. The one way by the branch's log is byHand's.
 func (m *historyMend) wayBack() (to string, given []string, err error) {
+	if to, given, ok := m.byHand(); ok {
+		return to, given, nil
+	}
 	to, given, err = m.wayStart()
 	if err != nil {
 		return "", nil, err
@@ -731,13 +736,21 @@ func (m *historyMend) lastLanding() (to string, err error) {
 		return "", errors.New("HEAD was written since the last save, so the branch may be another")
 	case !before && (written < last.At || written > last.At+landingTakes):
 		return "", errors.New("the branch wasn't written by the last save")
-	case !before && last.Closed && last.Made == "":
+	case !before && last.Closed && last.Made == "" && !m.madeInLast(written):
 		return "", errors.New("the branch was written after the last save, which made no commit")
 	case to == "":
 		return "", errors.New("the last save doesn't say where the branch was")
 	}
 	m.landed = true
 	return to, m.othersInLog(last)
+}
+
+// madeInLast: whether the branch's file, written at written, is of a landing
+// that made the last one's Head in the last one's own second.
+func (m *historyMend) madeInLast(written int64) bool {
+	last := m.last()
+	return written == last.At && last.Head != "" &&
+		slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == last.Head && l.At == last.At })
 }
 
 // ownCommit finds the commit of the note's last line where that isn't
@@ -942,6 +955,10 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	}
 	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were%s",
 		m.Dir, m.ref, was, to, m.gaveUp(given), said)
+	if by := m.notNoted(given); len(by) > 0 {
+		said += "; not noted as Zonewiki's: " + strings.Join(by, " ") +
+			": if somebody committed that by hand, its changes are in the files as they lie; commit them again"
+	}
 	if len(m.begun) > 0 {
 		said += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
 	}
@@ -960,6 +977,14 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 		m.undone = true
 	}
 	return said, m.stop("ref")
+}
+
+// notNoted: those of the commits given up that no landing made, but for the one
+// passed over and the ones an earlier start gave up.
+func (m *historyMend) notNoted(given []string) []string {
+	return slices.DeleteFunc(slices.Clone(given), func(id string) bool {
+		return id == "" || id == m.passed || m.made(id) || slices.Contains(m.stale, id)
+	})
 }
 
 // gaveUp: how many commits, and those known by their ids: the branch's log
