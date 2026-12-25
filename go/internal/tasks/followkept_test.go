@@ -240,3 +240,47 @@ func TestAListsFollowNotKeptIsRefused(t *testing.T) {
 		t.Errorf("mended: %v", err)
 	}
 }
+
+// A look, or one taken back, that can't be written doesn't count: the looks
+// in memory, by user and by task, are as the file had them, and what counts
+// are kept by stays. Tried again once the file can be written, it is kept.
+func TestALookNotWrittenDoesNotCount(t *testing.T) {
+	for _, seen := range []string{"true", "false"} {
+		t.Run("seen "+seen, func(t *testing.T) {
+			tk, alice, id := followKeptWiki(t)
+			if _, err := tk.UpdateTask(alice, id, followKeptData(t, `{"seen": true}`), ""); err != nil {
+				t.Fatal(err)
+			}
+			if seen == "true" { // news again, to look at
+				if _, err := tk.AddComment(access.AsUser("bob"), id, "And the peas?", "Comment"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			data := followKeptData(t, `{"seen": `+seen+`}`)
+			looks := func() string {
+				b, err := json.Marshal([]any{tk.seenStore.by["alice"], tk.seenStore.byTask[id], tk.seenVersion("alice")})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			before, path := looks(), tk.SeenPath("alice")
+			blocks := filepath.Join(path, "x") // a folder in the file's place
+			if err := errors.Join(os.Remove(path), os.MkdirAll(blocks, 0o755)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tk.UpdateTask(alice, id, data, ""); (err != nil) != (seen == "false") {
+				t.Errorf("answered %v", err)
+			}
+			if got := looks(); got != before {
+				t.Errorf("it counts:\n%s, was\n%s", got, before)
+			}
+			if err := errors.Join(os.Remove(blocks), os.Remove(path)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tk.UpdateTask(alice, id, data, ""); err != nil || looks() == before {
+				t.Errorf("tried again: %v, %s", err, looks())
+			}
+		})
+	}
+}

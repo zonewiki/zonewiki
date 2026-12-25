@@ -174,9 +174,10 @@ func (tk *Tasks) unseeTask(user, id string) error {
 
 // setLook changes user's look at the task id: change is given the look
 // they have (ok: they have one) and answers the one they have from now on
-// (keep false: none). Their file is written. Where none of theirs were
-// loaded it is read first, and one that can't be read is left as it is, the
-// look not kept: kept false, as where it can't be written (both logged).
+// (keep false: none). A copy of their looks is changed and written, and
+// only then taken into memory. Where none of theirs were loaded the file is
+// read first, and one that can't be read is left as it is, the look not
+// kept: kept false, as where it can't be written (both logged).
 func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) (kept bool) {
 	path := tk.SeenPath(user)
 	if path == "" {
@@ -192,42 +193,42 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 			oplog.Logf("tasks: what %s has seen can't be read, and isn't written over: %v", user, err)
 			return false
 		}
+		tk.seenStore.version[user]++ // looks just read count, whether or not the change is kept
 	}
-	if tk.seenStore.by[user] == nil {
-		tk.seenStore.by[user] = map[string]Look{}
+	looks := maps.Clone(tk.seenStore.by[user])
+	tk.seenStore.Unlock() // seenWrite keeps them as they are meanwhile
+	if looks == nil {
+		looks = map[string]Look{}
 	}
-	had, ok := tk.seenStore.by[user][id]
+	had, ok := looks[id]
 	if at, keep := change(had, ok); keep {
-		tk.seenStore.by[user][id] = at
-		tk.noteSeen(id, user, at)
+		looks[id] = at
 	} else {
-		delete(tk.seenStore.by[user], id)
-		delete(tk.seenStore.byTask[id], user)
+		delete(looks, id)
 	}
-	tk.seenStore.version[user]++
-	many := len(tk.seenStore.by[user]) > seenKept
-	tk.seenStore.Unlock()
-	var keep map[string]bool
-	if many {
-		keep = tk.canHaveNews(user) // reads the tasks: not under seenStore's lock
+	if len(looks) > seenKept {
+		keep := tk.canHaveNews(user) // reads the tasks: not under seenStore's lock
+		maps.DeleteFunc(looks, func(id string, _ Look) bool { return !keep[id] })
 	}
-	tk.seenStore.Lock()
-	seen := tk.seenStore.by[user]
-	for id := range seen {
-		if keep != nil && !keep[id] {
-			delete(seen, id)
-			delete(tk.seenStore.byTask[id], user)
-		}
-	}
-	text, err := json.MarshalIndent(seen, "", "  ")
-	tk.seenStore.Unlock()
+	text, err := json.MarshalIndent(looks, "", "  ")
 	if err == nil {
 		err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 	}
 	if err != nil {
 		oplog.Logf("tasks: what %s has seen could not be written: %v", user, err)
+		return false
 	}
-	return err == nil
+	tk.seenStore.Lock()
+	defer tk.seenStore.Unlock()
+	for id := range tk.seenStore.by[user] {
+		delete(tk.seenStore.byTask[id], user)
+	}
+	for id, at := range looks {
+		tk.noteSeen(id, user, at)
+	}
+	tk.seenStore.by[user] = looks
+	tk.seenStore.version[user]++
+	return true
 }
 
 // DropSeenFile: user's file of tasks seen deleted, and their looks in memory
