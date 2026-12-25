@@ -30,7 +30,7 @@ An image or file you upload goes into an `_assets/` folder and the page links to
 Where a page is kept decides who sees it: `~/<you>/home/` is yours, `<name>/` is that space's, and `main/` is the main space's, at first everyone's (see [Teams](teams.md)).
 Who is in each space is kept in `.zone/spaces/`, outside the history.
 Each space is a git repository of its own, in its folder: the wiki's folder itself is not one, and a folder inside `main/` named `private` is not private.
-Zonewiki makes a space's repository when something is first written to the space.
+Zonewiki makes a space's repository together with the space.
 
 ### Tasks
 
@@ -137,7 +137,6 @@ If a push is refused after a power cut, which can take history entries you had p
 > A git remote has no `.zone/`: no users, no passwords, no settings.
 > A clone won't start without `.zone/config`, and without `.zone/spaces/` no one sees any space, so keep a copy of `.zone/` beside the remote.
 > Git and backup tools that follow `.gitignore` skip `.zone/` without saying so: copy it with a tool that doesn't.
-> A wiki begun on an early version still has `.zone/` files, password hashes among them, in its old commits (the log says how many): don't push it to a remote others can read.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 
 ### Restoring
