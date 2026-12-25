@@ -182,9 +182,12 @@ Delete the volume only when the wiki in the folder has everything.
 #### In a folder of yours
 
 1. Make a folder for the project, such as `/volume1/docker/zonewiki`, and in it one for the wiki, such as `/volume1/docker/zonewiki/wiki`.
+
 2. Find the numbers of the user who owns the wiki folder: turn on SSH on the NAS, log in as that user and run `id`.
    It shows them as `uid=` and `gid=`.
+
 3. Put [`compose.yaml`](https://raw.githubusercontent.com/zonewiki/zonewiki/main/compose.yaml) in the project folder.
+
 4. Beside it, make a text file named `.env`, with your own folder, numbers and timezone:
 
    ```bash
@@ -198,6 +201,7 @@ Delete the volume only when the wiki in the folder has everything.
    ```
 
 5. In the container app, create a project from that folder and start it.
+
 6. Open `http://<the NAS's address>:5080` and set the first user and password, right away here too.
 
 #### Commands and names on a NAS
