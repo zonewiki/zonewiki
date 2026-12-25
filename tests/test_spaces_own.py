@@ -22,7 +22,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, put_yes, wait_for_space_repo, write_page
+from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, put_yes, sign_in, wait_for_space_repo, write_page
 from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
@@ -49,12 +49,6 @@ def make_wiki(git_wiki_dir, monkeypatch):
     make_space_repo(w, layout.space("attic"))
     wait_for_space_repo(w, layout.page(layout.space("attic"), "diary"))
     return w
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def until(check):

@@ -12,9 +12,9 @@ import pytest
 
 from tests import layout, settings
 from tests import said as say
-from tests.conftest import HOST
+from tests.conftest import HOST, sign_in
 from tests.test_private_spaces_own import make as make_private
-from tests.test_spaces_own import USERS, body, confirmed_of, garden, make, page, set_members, sign_in, space_file, until, wiki, write_space  # noqa: F401
+from tests.test_spaces_own import USERS, body, confirmed_of, garden, make, page, set_members, space_file, until, wiki, write_space  # noqa: F401
 
 TITLE = "Quillwort"   # alice's journal's title: in no answer to anyone else
 SECRETS = (TITLE, "atticlist", "secretday")

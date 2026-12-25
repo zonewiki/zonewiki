@@ -9,16 +9,11 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, make_list, put_yes
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, make_list, put_yes, sign_in
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol", "dan", "eve")}
 USER_SETTINGS = {"alice": {"role": "admin"}, "carol": {"role": "viewer"}, "dan": {"disabled": "yes"},
                  "eve": {"disabled": "yes", "pending": "yes"}}
-
-
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST).status_code == 302
 
 
 @pytest.fixture()
@@ -27,7 +22,7 @@ def alice(client, wiki_dir, monkeypatch):
     disabled, eve waiting for approval."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", dict(USER_SETTINGS))
-    login(client, "alice")
+    sign_in(client, "alice")
     team(client)
     return client
 
@@ -87,7 +82,7 @@ class TestAssigning:
     def test_assign_reassign_unassign(self, alice, wiki_dir):
         task = new(alice)
         assert put(alice, task, assignee="bob").get_json()["assignee"] == "bob"
-        login(alice, "bob")
+        sign_in(alice, "bob")
         task = put(alice, task, assignee="alice").get_json()
         assert task["assignee"] == "alice" and stored(wiki_dir, task)["assignee"] == "alice"
         task = put(alice, task, assignee="").get_json()
@@ -212,7 +207,7 @@ class TestWhoCanBeAssigned:
         in go/assignee_test.go)."""
         monkeypatch.setattr(settings, "USERS", dict(USERS))
         monkeypatch.setattr(settings, "USER_SETTINGS", dict(USER_SETTINGS))
-        login(client, "alice")
+        sign_in(client, "alice")
         team(client)
         assert new(client, assignee="me")["assignee"] == "alice"
         assert "assignee" not in new(client, assignee="none")
@@ -245,7 +240,7 @@ class TestFormerAssignee:
     def test_a_removed_users_name_stays_too(self, alice, wiki_dir, bobs, monkeypatch):
         monkeypatch.setattr(settings, "USERS", {k: v for k, v in USERS.items() if k != "bob"})
         monkeypatch.setattr(settings, "USER_SETTINGS", dict(USER_SETTINGS))
-        login(alice, "alice")
+        sign_in(alice, "alice")
         [task] = alice.get("/api/tasks", headers=HOST).get_json()
         assert task["assignee"] == "bob"
         assert put(alice, task, assignee=None).status_code == 200
@@ -281,7 +276,7 @@ class TestNames:
         assert alice.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": ["alice", "bob"], "me": "alice"}
 
     def test_a_viewer_reads_them(self, alice):
-        login(alice, "carol")
+        sign_in(alice, "carol")
         assert alice.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": ["alice", "bob"], "me": "carol"}
 
     def test_none_in_sharing_mode(self, alice):
@@ -325,9 +320,9 @@ class TestEmbed:
 
     def test_the_counts_are_each_users_own(self, tasks, wiki_dir):
         assert self.today(tasks, wiki_dir, "assignee=me") == 2
-        login(tasks, "bob")
+        sign_in(tasks, "bob")
         assert self.today(tasks, wiki_dir, "assignee=me") == 1
-        login(tasks, "carol")                       # a viewer has none
+        sign_in(tasks, "carol")                       # a viewer has none
         assert self.today(tasks, wiki_dir, "assignee=me") == 0
 
     @pytest.mark.parametrize("params,count", [
@@ -400,9 +395,9 @@ class TestMyTasks:
                               ("N2", {"list": "side"}), ("P1", {"list": "private/own"}), ("S1", {"list": "private/someday"}),
                               ("I1", {"list": ""})):
             new(alice, title=title, due_date=today, **fields)
-        login(alice, "bob")
+        sign_in(alice, "bob")
         new(alice, title="BI", due_date=today, list="")
-        login(alice, "alice")
+        sign_in(alice, "alice")
         return alice
 
     pin = staticmethod(lambda client, name, how="1": client.post(
@@ -495,7 +490,7 @@ class TestMyTasks:
         assert self.titles(team) == ["A1", "A2", "I1", "P1", "S1"]
 
     def test_it_is_each_users_own(self, team):
-        login(team, "bob")
+        sign_in(team, "bob")
         # bob: his tasks wherever they are, and his own Inbox; nothing of alice's.
         assert self.titles(team) == ["B1", "BI"] and self.count(team) == 2
         html = self.page(team, "/tasks?list=mine")
@@ -504,7 +499,7 @@ class TestMyTasks:
         assert "#someday" not in html and "list=someday" not in html    # alice's private list is nothing he hears of
         self.pin(team, "side")
         assert self.titles(team) == ["B1", "BI"]
-        login(team, "alice")
+        sign_in(team, "alice")
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
 
     def test_a_viewer_has_no_my_tasks(self, team, wiki_dir):
@@ -514,7 +509,7 @@ class TestMyTasks:
         settings and tabs are not hers to save. alice's are as they were."""
         (wiki_dir / "main/board.md").write_text("# Board\n\n[[tasks: list=mine]]\n")
         assert self.home(team, "side", "off").status_code == 200
-        login(team, "carol")
+        sign_in(team, "carol")
         every = ["A1", "A2", "B1", "N1", "N2"]
         assert self.titles(team, "list=all") == every
         assert self.titles(team) == every and self.count(team) == 5
@@ -535,7 +530,7 @@ class TestMyTasks:
                          headers=HOST).status_code == 403
         assert self.home(team, "side", "").status_code == 403
         # alice, an admin: her My tasks, its link and its count, as before.
-        login(team, "alice")
+        sign_in(team, "alice")
         assert self.titles(team) == ["A1", "A2", "I1", "P1"] and self.count(team) == 4
         html = self.page(team, "/tasks?list=mine")
         assert "<h1>My tasks</h1>" in html and 'data-init-mine="1"' in html and 'data-place="mine"' in html
@@ -560,7 +555,7 @@ class TestMyTasks:
         assert '"mine": {"view": "open"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert '"mine"' not in (wiki_dir / layout.lists_file()).read_text()
         assert 'data-source-view="open"' in self.page(team, "/tasks?list=mine")
-        login(team, "bob")
+        sign_in(team, "bob")
         assert 'data-init-view=""' in self.page(team, "/tasks?list=mine")
 
     def test_the_assistants_new_task_is_in_the_inbox(self, team, wiki_dir, monkeypatch):
@@ -578,13 +573,13 @@ class TestMyTasks:
         assert "has to be in a shared list" in refused and "Pass list: side, team" in refused
         assert "own" not in refused.split("Pass list:", 1)[1] and "someday" not in refused
         assert "assigned to: bob" in mcp("create_task", title="Said so, in team", assignee="bob", list="team")
-        login(team, "alice")
+        sign_in(team, "alice")
         made = {t["title"]: t for t in team.get("/api/tasks", headers=HOST).get_json()}
         assert "Said so" not in made
         inbox = made["From the assistant"]
         assert "list" not in inbox and inbox["private"] is True and "assignee" not in inbox
         assert "From the assistant" in self.titles(team) and "Said so, in team" not in self.titles(team)
-        login(team, "bob")
+        sign_in(team, "bob")
         seen = [t["title"] for t in team.get("/api/tasks", headers=HOST).get_json()]
         assert "From the assistant" not in seen and "Said so, in team" in seen
 
@@ -650,9 +645,9 @@ class TestASharedTaskIsInAList:
         assert tasks["One"]["private"] is False
         closed = json.loads((wiki_dir / layout.closed_file(layout.MAIN, list="general")).read_text())
         assert [(t["title"], t["list"]) for t in closed] == [("Done", "general")]
-        login(alice, "bob")
+        sign_in(alice, "bob")
         assert self.tasks(alice)["One"]["list"] == "general"        # everyone's, as its tasks were
-        login(alice, "alice")
+        sign_in(alice, "alice")
         # #general itself, while it has tasks, needs a list named: the dialog offers none without.
         assert self.targets(alice, "general") == [("team", "#team")]
         assert "delete_to=" in self.delete(alice, "general") and "general" in (wiki_dir / layout.lists_file()).read_text()
@@ -689,7 +684,7 @@ class TestASharedTaskIsInAList:
         shared = (wiki_dir / layout.tasks_file()).read_text()
         assert "Gone" not in shared and "Stray" not in shared and "her list's" not in shared
         assert "Own gone" not in shared and '"Inbox"' not in shared and "Private, a shared" not in shared
-        login(alice, "bob")
+        sign_in(alice, "bob")
         assert sorted(self.tasks(alice)) == ["In team"]
 
     def test_an_imported_task(self, alice, wiki_dir):
@@ -713,7 +708,7 @@ class TestASharedTaskIsInAList:
         tasks = self.tasks(alice)
         assert tasks["Listed"]["list"] == "team" and tasks["Listed"]["assignee"] == "bob"
         assert tasks["Was private"]["private"] is True and "list" not in tasks["Was private"]
-        login(alice, "bob")
+        sign_in(alice, "bob")
         assert sorted(self.tasks(alice)) == ["Listed"]
 
     @pytest.mark.parametrize("fields", [
@@ -723,14 +718,14 @@ class TestASharedTaskIsInAList:
         """A task the import sent to its importer's Inbox is found by them,
         and by no one else, whatever they are: an admin, a member, a viewer."""
         make_list(alice, "own", private=True, headers=HOST)
-        login(alice, "bob")
+        sign_in(alice, "bob")
         out = alice.post("/api/tasks/import", json={"file": [{"title": "Quokkaflute", "description": "Quokkaflute", **fields}]}, headers=HOST).get_json()
         assert (out["added"], out["inbox"]) == (1, 1)
         doors = ("/api/tasks", "/api/tasks/export", "/tasks", "/tasks?list=team", "/changes", "/api/search?q=quokkaflute", "/search?q=quokkaflute")
         found = lambda: [d for d in doors if "Quokkaflute" in alice.get(d, headers=HOST).get_data(as_text=True)]  # noqa: E731
         assert {"/api/tasks", "/api/tasks/export"} <= set(found())
         for who in ("alice", "carol"):
-            login(alice, who)
+            sign_in(alice, who)
             assert found() == [], who
 
     def test_a_task_left_without_a_list_is_filed_when_zone_starts(self, alice, wiki_dir, monkeypatch):
@@ -903,11 +898,11 @@ class TestTheWordOfWhatAPageHolds:
         assert self.word(client, "team") != team and self.word(client, "side") != side
         # bob's Inbox is his: alice's page isn't told, whatever it holds; bob's is.
         everything, inbox = self.word(client), self.word(client, "inbox")
-        login(client, "bob")
+        sign_in(client, "bob")
         bobs = self.word(client)
         assert client.post("/api/tasks", json={"title": "Bob's own"}, headers=HOST).status_code == 201
         assert self.word(client) != bobs
-        login(client, "alice")
+        sign_in(client, "alice")
         assert self.word(client) == everything and self.word(client, "inbox") == inbox
         # A list made: every page's word, since its switcher shows it.
         team = self.word(client, "team")
@@ -960,7 +955,7 @@ class TestTheClosedViewsPage:
         # Without limit: the year's closed tasks, as ever.
         assert len(client.get("/api/tasks/closed", headers=HOST).get_json()) == 6
         # bob doesn't get her Inbox's.
-        login(client, "bob")
+        sign_in(client, "bob")
         assert self.closed(client)["total"] == 5
 
     def test_the_date_words(self, alice):
@@ -1021,7 +1016,7 @@ def test_an_imported_task_keeps_who_made_it(alice, wiki_dir):
     for t in (made, hers):
         assert alice.delete(f"/api/tasks/{t['id']}", headers=HOST).status_code == 204
     assert [t["created_by"] for t in bring_in(alice, made)] == ["alice"]
-    login(alice, "bob")
+    sign_in(alice, "bob")
     assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
     assert [t["created_by"] for t in bring_in(alice, hers)] == ["alice"]
     file = {"zone_tasks": 1, "tasks": [dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a12", title="Imported")]}
@@ -1035,7 +1030,7 @@ def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):
     closes it (Won't do), since others have seen it. One's own private task,
     and what one just imported (the import's undo), go too."""
     made = new(alice, title="Alice made it")
-    login(alice, "bob")
+    sign_in(alice, "bob")
     alice.in_team = True
     assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
     assert alice.post("/api/tasks/batch-delete", json={"ids": [made["id"]]}, headers=HOST).status_code == 403
@@ -1050,6 +1045,6 @@ def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):
     assert alice.post("/api/tasks/batch-delete", json={"ids": resp.get_json()["ids"]}, headers=HOST).status_code == 204
     # An owner of the main space deletes any: alice, an admin (admins:owns).
     theirs = new(alice, title="Bob's, for the admin")
-    login(alice, "alice")
+    sign_in(alice, "alice")
     assert alice.delete(f"/api/tasks/{theirs['id']}", headers=HOST).status_code == 204
     assert [t["title"] for t in alice.get("/api/tasks", headers=HOST).get_json()] == ["Alice made it"]

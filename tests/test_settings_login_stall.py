@@ -9,9 +9,9 @@ import time
 
 import pytest
 
-from tests.conftest import HOST
+from tests.conftest import HOST, sign_in
 from tests.test_config import config, login, signed_in, until, user, write  # noqa: F401
-from tests.test_group_lists import sign_in, wiki  # noqa: F401
+from tests.test_group_lists import wiki  # noqa: F401
 from tests.test_spaces_own import set_members
 
 

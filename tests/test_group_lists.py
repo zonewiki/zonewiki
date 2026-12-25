@@ -21,7 +21,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, sign_in, write_page
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS
 
@@ -32,12 +32,6 @@ LIST = "hiring"
 REF = f"hiring/{LIST}"         # its address: the space's list is named with its space
 LABEL = f"hiring / {LIST}"     # as the Tasks page shows it: with its space's title (its name)
 FOLDER = layout.list_dir(layout.space("hiring"), LIST)     # the list's folder, in the group's
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def mcp(client, who, tool, **args):

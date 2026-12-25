@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, git_in_each, write_page
+from tests.conftest import HOST, git_in_each, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 
@@ -23,16 +23,9 @@ def users(monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
 
 
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    resp = client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST)
-    assert resp.status_code == 302
-    return client
-
-
 @pytest.fixture()
 def admin(client, users):
-    return login(client, "alice")
+    return sign_in(client, "alice")
 
 
 def config(wiki):
@@ -65,7 +58,7 @@ class TestWhoSeesIt:
                                       "/admin/users/bob/remove", "/admin/users/bob/groups", "/groups/includes",
                                       "/admin/wiki/editor"])
     def test_anyone_else_gets_a_404_and_nothing_changes(self, client, users, git_wiki_dir, path):
-        login(client, "bob")
+        sign_in(client, "bob")
         before = config(git_wiki_dir)
         assert client.get("/admin/users", headers=HOST).status_code == 404
         assert client.get("/admin", headers=HOST).status_code == 404
@@ -194,7 +187,7 @@ class TestChanges:
         """shared = yes (zonewiki user shared): several people sign in to
         it, so the Users tab says so and none of them administers the wiki."""
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "bob": {"shared": "yes"}})
-        admin = login(client, "alice")
+        admin = sign_in(client, "alice")
         body = admin.get("/admin/users", headers=HOST).data.decode()
         assert body.count(">shared</span>") == body.count("Several people sign in to this account") == 1
         resp = post(admin, "/admin/users/bob/role", role="admin")
@@ -226,7 +219,7 @@ class TestChanges:
 
     def test_the_change_applies_at_once(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/carol/role", role="admin")
-        login(client, "carol")
+        sign_in(client, "carol")
         assert client.get("/admin/users", headers=HOST).status_code == 200
 
 
@@ -236,7 +229,7 @@ class TestEditor:
 
     def test_the_default_and_a_users_own_choice(self, admin, client, git_wiki_dir):
         def editor_of(name):
-            login(client, name)
+            sign_in(client, name)
             body = client.get("/edit/main/plans", headers=HOST).data.decode()
             return re.search(r'data-editor="(\w+)"', body).group(1)
 
@@ -247,7 +240,7 @@ class TestEditor:
         assert editor_of("bob") == "visual"
         assert post(client, "/api/editor-choice", editor="markdown").status_code == 204
         assert editor_of("bob") == "markdown" and editor_of("carol") == "visual"
-        login(client, "alice")
+        sign_in(client, "alice")
         assert post(client, "/admin/wiki/editor", editor="markdown").status_code == 303
         assert "editor =" not in config(git_wiki_dir)
         assert editor_of("carol") == "markdown"
@@ -285,7 +278,7 @@ class TestRefused:
 
     def test_another_admin_can_remove_you(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/bob/role", role="admin")
-        login(client, "bob")
+        sign_in(client, "bob")
         assert post(client, "/admin/users/alice/remove").status_code == 303
         assert section(git_wiki_dir, "alice") is None
 
@@ -360,7 +353,7 @@ class TestRefused:
         ("bob", "/assistant/revoke", {}),
     ])
     def test_a_users_own_settings_say_a_file_they_cant_read_without_the_path(self, client, users, git_wiki_dir, who, path, data):
-        login(client, who)
+        sign_in(client, who)
         with settings_file_unreadable(git_wiki_dir):
             resp = post(client, path, **data)
         body = resp.data.decode()
@@ -370,7 +363,7 @@ class TestRefused:
     def test_the_last_user_is_removed_only_on_the_host(self, client, monkeypatch, git_wiki_dir):
         monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
-        login(client, "alice")
+        sign_in(client, "alice")
         resp = post(client, "/admin/users/alice/remove")
         assert resp.status_code == 400 and "zonewiki user remove alice" in resp.data.decode()
         assert section(git_wiki_dir, "alice") is not None
@@ -451,7 +444,7 @@ class TestLinks:
 
     def test_a_reset_sets_a_new_password_and_ends_the_old_sessions(self, admin, client, git_wiki_dir):
         link = make_link(admin, "/admin/users/bob/reset")
-        login(client, "bob")
+        sign_in(client, "bob")
         assert client.get("/page/main/index", headers=HOST).status_code == 200
         old_session = client.cookies["session"]
         before = section(git_wiki_dir, "bob")
@@ -476,7 +469,7 @@ class TestLinks:
         assert "Revoked the link for dave" in admin.get(resp.headers["Location"], headers=HOST).data.decode()
         client.post("/logout", headers=HOST)
         assert client.get(link, headers=HOST).status_code == 404
-        login(client, "alice")
+        sign_in(client, "alice")
         assert post(admin, "/admin/users/dave/revoke").status_code == 404
 
     def test_the_page_says_a_reset_is_a_way_into_the_account(self, admin, client, git_wiki_dir):
@@ -510,9 +503,9 @@ class TestLinks:
         disabled or removed (on the Users tab, or in the settings file by
         hand), and stay ended when she is an admin again."""
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "carol": {"role": "admin"}})
-        login(client, "carol")
+        sign_in(client, "carol")
         links = [make_link(client, "/admin/users/invite", name="dave", role="admin"), make_link(client, "/admin/users/bob/reset")]
-        login(client, "alice")
+        sign_in(client, "alice")
         host = make_link(client, "/admin/users/invite", name="erin", role="editor")   # alice's stays
         kind, data = change
         if kind == "by hand":
@@ -527,7 +520,7 @@ class TestLinks:
         assert client.get(host, headers=HOST).status_code == 200
         assert '"by": "carol"' not in (git_wiki_dir / ".zone/links").read_text()
         if kind == "role":
-            login(client, "alice")
+            sign_in(client, "alice")
             assert post(client, "/admin/users/carol/role", role="admin").status_code == 303
             client.post("/logout", headers=HOST)
             assert all(client.get(link, headers=HOST).status_code == 404 for link in links)
@@ -538,7 +531,7 @@ class TestLinks:
         assert client.get("/welcome/" + "0" * 64, headers=HOST).status_code == 429
 
     def test_only_admins_make_links(self, client, users):
-        login(client, "bob")
+        sign_in(client, "bob")
         assert post(client, "/admin/users/invite", name="dave", role="admin").status_code == 404
         assert post(client, "/admin/users/carol/reset").status_code == 404
 

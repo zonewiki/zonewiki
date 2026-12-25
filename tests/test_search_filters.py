@@ -17,7 +17,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, sign_in, write_page
 
 WORD = "kestrel"
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol")}
@@ -29,12 +29,6 @@ PAGES = {
     "private-note": layout.own("alice", f"2026-10-28_09-00-00_{WORD}-mine"),
     "group": layout.space("dev", "spec"),
 }
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def mcp(client, who, tool, **args):

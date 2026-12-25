@@ -18,18 +18,12 @@ import pytest
 from tests import layout
 from tests import settings
 from tests.asked import AskedWiki, ask_all
-from tests.conftest import HOST, notes_zip, write_page
+from tests.conftest import HOST, notes_zip, sign_in, write_page
 
 REPO = Path(__file__).resolve().parent.parent
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
 READ_ONLY = "You can read this wiki but not change it"
 IDS: dict[str, str] = {}   # the wiki fixture's task ids and note
-
-
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]},
-                       headers=HOST).status_code == 302
 
 
 def mcp(client, tool, token="carol-token", **args):
@@ -82,7 +76,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     write_page(wiki, "main/folder/a", "# A\n")
     git(wiki / layout.MAIN, "add", "-A")
     git(wiki / layout.MAIN, "commit", "-qm", "Plans")
-    login(client, "alice")
+    sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
     task = client.post("/api/tasks", json={"title": "Shared task", "list": "team", "tags": ["work"]}, headers=HOST).get_json()
     assert task["private"] is False        # a task without a list would be alice's own
@@ -91,14 +85,14 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
     comment = client.get("/api/tasks", headers=HOST).get_json()
     comment = next(t for t in comment if t["id"] == task["id"])["comments"][0]["id"]
-    login(client, "carol")
+    sign_in(client, "carol")
     note = client.post("/api/notes", data={"title": "Carols"}, headers=HOST).get_json()["slug"]
     client.post("/tasks/new-list", data={"name": "carols-own", "private": "1"}, headers=HOST)
     mine = client.post("/api/tasks", json={"title": "Mine", "list": "private/carols-own"}, headers=HOST).get_json()
     inbox = client.post("/api/tasks", json={"title": "Captured"}, headers=HOST).get_json()
     assert inbox["private"] is True and "list" not in inbox
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, **carol})
-    login(client, "carol")
+    sign_in(client, "carol")
     write_page(wiki, "main/plans", "# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
     IDS.clear()
     IDS.update({"task": task["id"], "done": done["id"], "comment": comment, "note": note, "mine": mine["id"],
@@ -504,7 +498,7 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     kept = json.loads((wiki / ".zone/watch/carol.json").read_text())
     assert "team" in json.dumps(kept.get("lists")) and "plans" in json.dumps(kept.get("watch")), kept
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, heads) == []
-    login(client, "alice")
+    sign_in(client, "alice")
     assert client.post("/tell/main/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
     client.post("/edit/main/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
     assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"main/plans", "main/handbook"}
@@ -638,7 +632,7 @@ class TestWhatTheyAreTold:
         assert "<h1>Inbox" not in client.get("/tasks?list=inbox", headers=HOST).data.decode()
         mine = {t["id"] for t in client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]}
         assert {IDS["inbox"], IDS["mine"], IDS["task"]} <= mine
-        login(client, "alice")
+        sign_in(client, "alice")
         page = client.get("/tasks", headers=HOST).data.decode()
         assert 'data-place="inbox"' in page and "Captured" not in page
 
@@ -648,11 +642,11 @@ class TestWhatTheyAreTold:
         list=mine is All tasks; a remembered view naming My tasks or a list
         she doesn't see (alice's private one) opens All tasks too, and
         nothing of that list is shown."""
-        login(client, "alice")
+        sign_in(client, "alice")
         assert client.post("/tasks/new-list", data={"name": "alices-secret", "private": "1"}, headers=HOST).status_code == 302
         assert client.post("/api/tasks", json={"title": "Secret plan", "list": "private/alices-secret"}, headers=HOST).status_code in (200, 201)
         assert "Secret plan" in client.get("/tasks", headers=HOST).get_data(as_text=True)   # what she would see
-        login(client, "carol")
+        sign_in(client, "carol")
         links = lambda body: re.findall(r'<a href="([^"]*)" class="(?:action-module )?module-link" data-module="tasks"', body)
         for place in ("", "mine", "list:alice/alices-secret", "list:private/alices-secret", "list:alices-secret"):
             if place:
@@ -704,7 +698,7 @@ class TestTheInterface:
         assert "page-menu-btn" not in client.get("/tasks?list=nolist", headers=HOST).data.decode()
 
     def test_an_editor_sees_it_all(self, client, wiki):
-        login(client, "alice")
+        sign_in(client, "alice")
         body = client.get("/page/main/plans", headers=HOST).data.decode()
         assert "read-only" not in body and 'href="/edit/main/plans"' in body and "data-viewer" not in body
 
@@ -828,9 +822,9 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
     no file of the space changes nor is anything committed."""
     wiki = member
     assert client.post("/tasks/follow-list", data={"list": "team", "follow": "1"}, headers=HOST).status_code < 400
-    login(client, "alice")
+    sign_in(client, "alice")
     added = client.post("/api/tasks", json={"title": "Added", "list": "team"}, headers=HOST).get_json()
-    login(client, "carol")
+    sign_in(client, "carol")
     before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     resp = client.put(f"/api/tasks/{added['id']}", json={"seen": True}, headers=HOST)
     assert resp.status_code == 200, resp.data
@@ -853,7 +847,7 @@ def test_who_saves_which_tabs(client, member, who, body, status):
     conflict, a body that mixes tabs with set is refused, and neither
     writes. (Who else is refused: test_a_viewer_changes_nothing_shared, an
     outsider in test_places.py, the rest in content's Go tests.)"""
-    login(client, who)
+    sign_in(client, who)
     shared = layout.lists_file()
     own = layout.lists_file(layout.own(who))
     resp = client.post("/api/tasks/settings", json=TAB_BODIES[body], headers=HOST)
@@ -873,7 +867,7 @@ def test_own_tabs_of_a_list_never_replace_a_hand_edited_list_tabs(client, wiki):
     """alice's own tabs of the list team go into her registry's list_tabs,
     under its address; once a hand edit made list_tabs no object, a save is
     refused (503) and leaves the file and the history as they are."""
-    login(client, "alice")
+    sign_in(client, "alice")
     body = {"list": "team", "own": True, "was_tabs": [], "tabs": TABS[1:]}
     resp = client.post("/api/tasks/settings", json=body, headers=HOST)
     assert resp.status_code == 200, resp.get_json()

@@ -9,8 +9,8 @@ import re
 import pytest
 
 from tests import layout
-from tests.conftest import HOST, write_page
-from tests.test_group_pages import git, make_wiki, sign_in
+from tests.conftest import HOST, sign_in, write_page
+from tests.test_group_pages import git, make_wiki
 
 STANDUP = layout.space("dev", "standup")
 

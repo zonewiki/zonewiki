@@ -8,8 +8,8 @@ import re
 import pytest
 
 from tests import layout
-from tests.conftest import HOST
-from tests.test_group_pages import mcp, sign_in
+from tests.conftest import HOST, sign_in
+from tests.test_group_pages import mcp
 from tests.test_group_pages import wiki  # noqa: F401  (the fixture)
 
 DEV = layout.space("dev")

@@ -11,9 +11,9 @@ admin, vera a viewer."""
 import re
 
 from tests import layout
-from tests.conftest import HOST, notes_zip
+from tests.conftest import HOST, notes_zip, sign_in
 from tests.test_import import import_id, upload
-from tests.test_spaces_own import git, sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
+from tests.test_spaces_own import git, until, wiki  # noqa: F401  (wiki: the fixture)
 
 BOX = 'class="space-import"'
 

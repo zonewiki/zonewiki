@@ -10,8 +10,8 @@ vera reads it; carol and dana are outside it."""
 
 import pytest
 
-from tests.conftest import HOST
-from tests.test_spaces_own import body, page, sign_in, space_file, until, wiki, write_space  # noqa: F401 (wiki: the fixture)
+from tests.conftest import HOST, sign_in
+from tests.test_spaces_own import body, page, space_file, until, wiki, write_space  # noqa: F401 (wiki: the fixture)
 
 GARDEN = "title = Garden beds\nmembers = alice:owns, bob:writes, vera:reads\n"
 

@@ -18,7 +18,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, confirm_of, move_yes, put_yes, write_page
+from tests.conftest import HOST, confirm_of, move_yes, put_yes, sign_in, write_page
 from tests.test_narrowed import connect, errors
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "erin", "vera")}
@@ -40,12 +40,6 @@ def commit_all(wiki, message, space=layout.MAIN, *args):
     """Every change in the space's repository committed by hand (or as args say: FOR_ALICE)."""
     git(wiki, "add", "-A", space=space)
     git(wiki, "commit", "-qm", message, *args, space=space)
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def mcp(client, who, tool, **args):

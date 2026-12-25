@@ -22,7 +22,7 @@ import pytest
 from tests import said as say
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, make_space_repo, write_page
+from tests.conftest import HOST, make_space_repo, sign_in, write_page
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
@@ -49,12 +49,6 @@ def wiki(git_wiki_dir, monkeypatch):
     git(w, "add", "-A", space=layout.space("dev"))
     git(w, "commit", "-q", "-m", "The wiki", space=layout.space("dev"))
     return w
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def config(wiki):

@@ -20,9 +20,9 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests.asked import AskedWiki, ask_all, check_asked
-from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, write_page
+from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, sign_in, write_page
 from tests.test_oauth import asking, register
-from tests.test_spaces_own import USERS, body, garden, git, make, make_wiki, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
+from tests.test_spaces_own import USERS, body, garden, git, make, make_wiki, page, space_file, until, wiki, write_space  # noqa: F401
 
 GARDEN = layout.space("garden")
 BEDS = layout.space("garden", "beds")

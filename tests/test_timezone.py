@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, create_task, write_page
-from tests.test_admin import config, login, post, users, admin  # noqa: F401 (fixtures)
+from tests.conftest import HOST, create_task, sign_in, write_page
+from tests.test_admin import config, post, users, admin  # noqa: F401 (fixtures)
 
 # Two zones a day apart at every moment (UTC+14 and UTC-11): a date that is
 # today in one never is in the other.
@@ -99,7 +99,7 @@ class TestAdminSetsIt:
         assert config(git_wiki_dir) == before
 
     def test_anyone_else_gets_a_404_and_nothing_changes(self, client, users, git_wiki_dir):
-        login(client, "bob")
+        sign_in(client, "bob")
         before = config(git_wiki_dir)
         assert client.get("/admin/wiki", headers=HOST).status_code == 404
         assert post(client, "/admin/wiki/timezone", timezone=EAST).status_code == 404

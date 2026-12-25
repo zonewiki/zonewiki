@@ -15,7 +15,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "carol": ("carol-pw", "carol-token")}
 
@@ -50,11 +50,6 @@ def heads(wiki):
         out[str(folder.relative_to(wiki))] = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=folder, capture_output=True, text=True, check=True, env=settings.GIT_ENV).stdout.strip()
     return out
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST)
 
 
 def new_list_for(client, path):

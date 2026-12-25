@@ -14,7 +14,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip, write_page
+from tests.conftest import HOST, notes_zip, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
 HAND = layout.space("hand")
@@ -30,11 +30,6 @@ IDS: dict[str, str] = {}
 def git(wiki, *args):
     return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()
-
-
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
 
 
 def hand_state(wiki):
@@ -76,10 +71,10 @@ def make_wiki(client, git_wiki_dir, monkeypatch, members, carol):
     git(w / HAND, "commit", "-qm", "Delete hand/old")
     IDS["deleted"] = git(w / HAND, "rev-parse", "HEAD")
     IDS["first"] = git(w / HAND, "rev-parse", "HEAD~2")
-    login(client, "carol")
+    sign_in(client, "carol")
     IDS["note"] = client.post("/api/notes", data={"title": "Carols"}, headers=HOST).get_json()["slug"]
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, **carol})
-    login(client, "carol")
+    sign_in(client, "carol")
     write_page(w, f"{HAND}/rules", "# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n\nuncommitted\n")
     return w
 

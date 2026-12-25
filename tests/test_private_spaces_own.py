@@ -18,8 +18,8 @@ import pytest
 
 from tests import said as say
 from tests import layout
-from tests.conftest import HOST, write_page
-from tests.test_spaces_own import sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
+from tests.conftest import HOST, sign_in, write_page
+from tests.test_spaces_own import until, wiki  # noqa: F401  (wiki: the fixture)
 
 TITLE = "Quillwort"   # alice's journal's title: in no answer to anyone else
 

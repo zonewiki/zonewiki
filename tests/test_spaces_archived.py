@@ -14,8 +14,8 @@ writes a page there."""
 import re
 
 from tests import layout
-from tests.conftest import HOST
-from tests.test_spaces_own import USERS, body, garden, git, page, set_members, sign_in, space_file, until, wiki  # noqa: F401
+from tests.conftest import HOST, sign_in
+from tests.test_spaces_own import USERS, body, garden, git, page, set_members, space_file, until, wiki  # noqa: F401
 from tests.test_spaces_closed import tool
 
 BEDS = layout.space("garden", "beds")

@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from tests import layout, settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, sign_in, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -35,11 +35,6 @@ def team(wiki, monkeypatch):
 def git(wiki, *args):
     return subprocess.run(["git", *args], cwd=wiki / layout.MAIN, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
 
 
 def home(client):

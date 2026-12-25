@@ -19,7 +19,7 @@ import pytest
 from tests import goserver, layout
 from tests import said as say
 from tests import settings, test_privacy
-from tests.conftest import HOST, confirm_of, move_yes, promote_yes, make_space_repo, share_choice, space_of, write_page
+from tests.conftest import HOST, confirm_of, make_space_repo, move_yes, promote_yes, share_choice, sign_in, space_of, write_page
 from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
@@ -75,12 +75,6 @@ def make_wiki(git_wiki_dir, monkeypatch):
 @pytest.fixture()
 def wiki(git_wiki_dir, monkeypatch):
     return make_wiki(git_wiki_dir, monkeypatch)
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def mcp(client, who, tool, **args):

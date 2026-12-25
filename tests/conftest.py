@@ -213,6 +213,15 @@ def client(wiki_dir, tmp_path_factory):
         yield c
 
 
+def sign_in(client, name: str):
+    """The client signed in as name instead, with their password in
+    settings.USERS (as the test has set them)."""
+    client.post("/logout", headers=HOST)
+    resp = client.post("/login", data={"username": name, "password": settings.USERS[name][0]}, headers=HOST)
+    assert resp.status_code == 302, resp.data
+    return client
+
+
 def write_page(wiki_dir: Path, rel: str, content: str) -> Path:
     """The page at the wiki rel (layout.page: main/x, dev/x, ~/alice/home/x)
     written, not committed. A space other than main's has had the wiki's

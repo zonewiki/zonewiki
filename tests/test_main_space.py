@@ -24,7 +24,7 @@ import pytest
 from tests import said as say
 from tests import goserver, settings
 from tests import layout
-from tests.conftest import HOST, fresh_wiki, move_yes, write_page
+from tests.conftest import HOST, fresh_wiki, move_yes, sign_in, write_page
 from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
 
 FOLDER_IN_MAIN = "handbook"                     # as main's repository names it
@@ -179,11 +179,6 @@ def with_main(client, wiki, members):
 @pytest.fixture()
 def wiki(git_wiki_dir, monkeypatch):
     return make_wiki(git_wiki_dir, monkeypatch)
-
-
-def sign_in(client, who):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": who, "password": USERS[who][0]}, headers=HOST).status_code == 302
 
 
 def mcp(client, who, tool, **args):

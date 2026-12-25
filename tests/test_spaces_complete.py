@@ -11,8 +11,8 @@ import re
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
-from tests.test_spaces_own import USERS, page, sign_in
+from tests.conftest import HOST, sign_in
+from tests.test_spaces_own import USERS, page
 
 
 @pytest.fixture()

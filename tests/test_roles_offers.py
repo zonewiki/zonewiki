@@ -10,10 +10,10 @@ import re
 import pytest
 
 from tests import layout
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, sign_in, write_page
 from tests.test_group_lists import dialog_in
 from tests.test_list_owners import write_space
-from tests.test_roles import AS_MEMBER, IDS, login, make_wiki
+from tests.test_roles import AS_MEMBER, IDS, make_wiki
 
 
 @pytest.fixture()
@@ -25,10 +25,10 @@ def wiki(client, git_wiki_dir, monkeypatch):
     for name, members in (("dev", "alice:owns, carol:reads"), ("ops", "alice:owns, carol:owns"), ("hr", "alice:owns")):
         write_space(wiki, name, f"members = {members}\n")
         write_page(wiki, layout.space(name, "home"), f"# {name}\n")
-    login(client, "alice")
+    sign_in(client, "alice")
     for name in ("dev", "ops", "hr"):
         assert client.post("/tasks/new-list", data={"name": "todo", "for": f"group:{name}"}, headers=HOST).status_code == 302
-    login(client, "carol")
+    sign_in(client, "carol")
     return wiki
 
 

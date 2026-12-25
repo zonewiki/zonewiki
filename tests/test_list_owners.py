@@ -15,15 +15,9 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "dave": ("dave-pw", "dave-token")}
-
-
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def registry(wiki):
@@ -43,7 +37,7 @@ def wiki(client, git_wiki_dir, monkeypatch):
     """alice is an admin, bob and dave editors; bob made the shared list ops."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
-    login(client, "bob")
+    sign_in(client, "bob")
     assert client.post("/tasks/new-list", data={"name": "ops"}, headers=HOST).status_code == 302
     return git_wiki_dir
 
@@ -59,7 +53,7 @@ def test_a_shared_list_is_its_makers(client, wiki):
 
 
 def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
-    login(client, "dave")
+    sign_in(client, "dave")
     # Its tasks are his to make and change.
     made = client.post("/api/tasks", json={"title": "Rotate the keys", "list": "ops"}, headers=HOST)
     assert made.status_code == 201
@@ -84,7 +78,7 @@ def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
 
 @pytest.mark.parametrize("who", ["bob", "alice"])
 def test_its_owner_and_an_admin_manage_it(client, wiki, who):
-    login(client, who)
+    sign_in(client, who)
     html = page(client, "ops")
     assert 'id="list-rename-btn"' in html and 'id="list-delete-btn"' in html and 'data-settings-list="ops"' in html
     assert client.post("/api/tasks/settings", json={"list": "ops", "set": {"keep": "1"}}, headers=HOST).status_code == 200
@@ -99,7 +93,7 @@ def test_a_member_exports_and_imports_the_lists_tasks(client, wiki):
     # Export and Import… are no list settings: dave, who doesn't manage
     # the list, has them in the ⋯ menu (on /tasks the page's) all the same.
     client.post("/api/tasks", json={"title": "Rotate the keys", "list": "ops"}, headers=HOST)
-    login(client, "dave")
+    sign_in(client, "dave")
     html = page(client, "ops")
     assert 'id="task-more-btn"' in html and 'data-writes="1"' in html and 'id="task-import-modal"' in html
     assert 'data-tasks-action="export"' in html and 'data-tasks-action="import"' in html
@@ -113,11 +107,11 @@ def test_a_list_from_before_owners_is_its_spaces_owners(client, wiki):
     reg = registry(wiki)
     reg["lists"].append({"name": "old"})
     (wiki / layout.lists_file()).write_text(json.dumps(reg))
-    login(client, "bob")
+    sign_in(client, "bob")
     assert 'id="list-rename-btn"' not in page(client, "old")
     resp = client.post("/tasks/rename-list", data={"list": "old", "new_name": "older"}, headers=HOST)
     assert resp.status_code == 403 and "changed by the owners of its space" in resp.get_data(as_text=True)
-    login(client, "alice")
+    sign_in(client, "alice")
     assert client.post("/tasks/rename-list", data={"list": "old", "new_name": "older"}, headers=HOST).headers["Location"] == "/tasks?list=older"
 
 
@@ -126,14 +120,14 @@ def test_without_an_admin_a_writer_manages_only_what_they_made(client, git_wiki_
     # its lists are their makers' alone; the space is an admin's to hand on,
     # not everyone's to manage.
     monkeypatch.setattr(settings, "USERS", dict(USERS))
-    login(client, "bob")
+    sign_in(client, "bob")
     assert client.post("/tasks/new-list", data={"name": "ops"}, headers=HOST).status_code == 302
     made = client.post("/api/tasks", json={"title": "Rotate the keys", "list": "ops"}, headers=HOST).get_json()
-    login(client, "dave")
+    sign_in(client, "dave")
     assert 'id="list-rename-btn"' not in page(client, "ops")
     assert client.post("/tasks/rename-list", data={"list": "ops", "new_name": "daves"}, headers=HOST).status_code == 403
     assert client.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
-    login(client, "bob")
+    sign_in(client, "bob")
     assert client.post("/tasks/rename-list", data={"list": "ops", "new_name": "bobs"}, headers=HOST).headers["Location"] == "/tasks?list=bobs"
 
 
@@ -144,12 +138,6 @@ def test_without_an_admin_a_writer_manages_only_what_they_made(client, git_wiki_
 # a task in it and a comment on it.
 
 SPACE_USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dave", "erin")}
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": SPACE_USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def write_space(wiki, name, text):
@@ -481,12 +469,12 @@ def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     """The settings of All tasks are kept in the main space's registry: its
     owners change them (alice, an admin: admins:owns), whoever else writes
     there doesn't."""
-    login(client, "dave")
+    sign_in(client, "dave")
     before = (wiki / layout.lists_file()).read_text()
     resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"view": "open"}}, headers=HOST)
     assert resp.status_code == 403 and (wiki / layout.lists_file()).read_text() == before
     assert "data-settings-raw" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
-    login(client, "alice")
+    sign_in(client, "alice")
     assert "data-settings-raw" in client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"view": "open"}}, headers=HOST).status_code == 200
 

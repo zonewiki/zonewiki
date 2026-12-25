@@ -18,9 +18,9 @@ import time
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, sign_in
 from tests.test_spaces_listed import listed_section
-from tests.test_spaces_own import USERS, body, page, set_members, sign_in, until, wiki, write_space  # noqa: F401 (wiki: the fixture)
+from tests.test_spaces_own import USERS, body, page, set_members, until, wiki, write_space  # noqa: F401 (wiki: the fixture)
 from tests.test_task_notify import BASE, mails, smtp  # noqa: F401 (smtp: the fixture)
 
 GARDEN = "title = Garden beds\nmembers = alice:owns, bob:owns\nlisted = yes\n"

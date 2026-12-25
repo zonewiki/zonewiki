@@ -16,7 +16,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip, write_page
+from tests.conftest import HOST, notes_zip, sign_in, write_page
 from tests.test_git import git
 from tests.test_list_owners import write_space
 
@@ -33,12 +33,6 @@ def wiki(git_wiki_dir, monkeypatch):
                                                     "dana": {"role": "admin"}})
     write_space(git_wiki_dir, "dev", "members = alice:owns\n")
     return git_wiki_dir
-
-
-def sign_in(client, name):
-    client.post("/logout", headers=HOST)
-    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
-    return client
 
 
 def upload(client, zip_bytes=None, name="My Vault.zip", follow=True, **fields):

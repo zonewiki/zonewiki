@@ -13,9 +13,9 @@ import time
 import pytest
 
 from tests import layout, settings
-from tests.conftest import HOST
+from tests.conftest import HOST, sign_in
 from tests.test_config import until
-from tests.test_group_lists import IDS, USERS, sign_in, wiki  # noqa: F401
+from tests.test_group_lists import IDS, USERS, wiki  # noqa: F401
 from tests.test_narrowed import connect
 from tests.test_oauth import change, mcp_error
 

@@ -12,8 +12,8 @@ from urllib.parse import quote
 import pytest
 
 from tests import layout
-from tests.conftest import HOST, write_page
-from tests.test_group_pages import git, group_files, make_wiki, sign_in
+from tests.conftest import HOST, sign_in, write_page
+from tests.test_group_pages import git, group_files, make_wiki
 
 STANDUP = layout.space("dev", "standup")
 NEW = layout.space("dev", "brand-new")

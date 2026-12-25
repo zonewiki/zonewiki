@@ -10,7 +10,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 TOKEN = re.compile(r'id="assistant-token">([0-9a-f]{64})<')
@@ -22,16 +22,9 @@ def users(monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "carol": {"role": "viewer"}})
 
 
-def login(client, name):
-    client.post("/logout", headers=HOST)
-    resp = client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST)
-    assert resp.status_code == 302
-    return client
-
-
 @pytest.fixture()
 def bob(client, users):
-    return login(client, "bob")
+    return sign_in(client, "bob")
 
 
 def config(wiki):
@@ -118,7 +111,7 @@ class TestWithUsers:
         assert "mcp-token" not in section(wiki_dir, "bob")
 
     def test_a_new_token_replaces_the_old_one(self, client, users, wiki_dir):
-        alice = login(client, "alice")
+        alice = sign_in(client, "alice")
         assert mcp(alice, "alice-token")[0] == 200
         _, token = make(alice, "alice-pw")
         assert mcp(alice, "alice-token")[0] == 401 and mcp(alice, token)[0] == 200
@@ -139,7 +132,7 @@ class TestWithUsers:
         assert "Revoked the token" not in bob.get("/assistant?done=revoke", headers=HOST).data.decode()
 
     def test_a_viewer_makes_one_and_their_assistant_only_reads(self, client, users, wiki_dir):
-        carol = login(client, "carol")
+        carol = sign_in(client, "carol")
         assert "You are a viewer" in carol.get("/assistant", headers=HOST).data.decode()
         resp, token = make(carol, "carol-pw")
         assert resp.status_code == 200 and kept(token) in section(wiki_dir, "carol")
@@ -151,7 +144,7 @@ class TestWithUsers:
 
     def test_it_is_only_ones_own(self, client, users, wiki_dir):
         """No field names a user: a name sent along changes nothing of theirs."""
-        bob = login(client, "bob")
+        bob = sign_in(client, "bob")
         alices = section(wiki_dir, "alice")
         resp = bob.post("/assistant/token", data={"password": "bob-pw", "username": "alice", "name": "alice"}, headers=HOST)
         assert resp.status_code == 200 and section(wiki_dir, "alice") == alices

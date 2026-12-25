@@ -9,8 +9,8 @@ import html
 import re
 
 from tests import layout
-from tests.conftest import HOST, space_of
-from tests.test_space_moves import commit_all, confirm_of, git, mcp, query, sign_in, wiki  # noqa: F401
+from tests.conftest import HOST, sign_in, space_of
+from tests.test_space_moves import commit_all, confirm_of, git, mcp, query, wiki  # noqa: F401
 
 
 def move(client, folder, space, path, **more):
