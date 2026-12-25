@@ -3,6 +3,7 @@ package shared
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 )
 
@@ -13,8 +14,8 @@ import (
 // refused.
 func TestUploadNoPageIsTheMainSpaces(t *testing.T) {
 	sh := spacedCallersShared(t)
-	withGroups(t, sh, nil, "alice:dev", "bob")
-	writeSpace(t, sh, place.MainSpaceFile, "members = @dev, admins:owns\n")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev", "bob")
+	accesstest.WriteSpace(t, sh.Access, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		name  string

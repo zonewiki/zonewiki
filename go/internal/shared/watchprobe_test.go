@@ -6,6 +6,7 @@ package shared
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
@@ -27,7 +28,7 @@ func watchProbeShared(t *testing.T) (*Shared, *probetest.Probe) {
 	}
 	s.JoinGroups()
 	var keys []storage.StoreKey
-	for _, k := range probetest.Lay(t, sh.Cfg.Data, func(name, text string) { writeSpace(t, sh, name, text) }) {
+	for _, k := range probetest.Lay(t, sh.Cfg.Data, func(name, text string) { accesstest.WriteSpace(t, sh.Access, name, text) }) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	sh.SplitStores(keys)

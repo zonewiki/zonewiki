@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -69,7 +70,7 @@ func TestSpacedCallersClosedPrivateOwners(t *testing.T) {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"main/a": "# A\n"})
-	withUsers(t, sh, "alice")
+	accesstest.Users(t, sh.Access, "alice")
 	for _, f := range []string{"~/alice/home/_tasks/tasks.json", "~/alice/old/_tasks/tasks.json", "~/alice/old/a.md", "~/alice/bare/a.md"} {
 		abs := filepath.Join(sh.Cfg.Data, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
@@ -92,7 +93,7 @@ func TestSpacedCallersClosedPrivateOwners(t *testing.T) {
 // page another sees alone, of no one's (the top, another case).
 func TestSpacedCallersUploadPlaceAndPath(t *testing.T) {
 	sh := spacedCallersShared(t)
-	withGroups(t, sh, nil, "alice:dev", "bob")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev", "bob")
 	dev, alice := place.Place{Kind: place.OfSpace, Name: "dev"}, place.Place{Kind: place.OfUser, Name: "alice"}
 	for _, c := range []struct {
 		user, page string

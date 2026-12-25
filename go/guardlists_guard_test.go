@@ -57,6 +57,7 @@ var heldFoldersNot = map[string]string{
 	"internal/branchlocktest":    "the tests' lock of a repository's branch, so git refuses a commit, not the server's code; it imports nothing of Zonewiki",
 	"internal/plaintest":         "the tests' plain helpers, not the server's code; it imports nothing of Zonewiki",
 	"internal/store/storetest":   "the tests' store (its opener, git turned on, the doubles that fail) and settings helpers, not the server's code",
+	"internal/access/accesstest": "the layers' tests' helpers (pages, users, spaces' files and settings put in a test's wiki), not the server's code",
 	"internal/shared/sharedtest": "the tests' hold of the page writes' lock, not the server's code; it imports of Zonewiki only shared",
 	"internal/wikiarchive":       "the file a whole wiki moves in, read and written whole by the commands",
 
@@ -177,6 +178,9 @@ var heldFoldersNotReach = map[string]string{
 	"internal/store/storetest internal/asker":    "the tests' lists landed as Zonewiki's own asker, not the server's code",
 	"internal/store/storetest internal/people":   "the tests' settings files and their users, not the server's code",
 	"internal/store/storetest internal/place":    "the tests' git turned on, through store, not the server's code",
+	"internal/access/accesstest internal/asker":  "the layers' tests' helpers, through access, not the server's code",
+	"internal/access/accesstest internal/people": "the layers' tests' helpers: a test's users and settings, not the server's code",
+	"internal/access/accesstest internal/place":  "the layers' tests' helpers, through access, not the server's code",
 	"internal/shared/sharedtest internal/asker":  "the tests' hold of the page writes' lock, through shared, not the server's code",
 	"internal/shared/sharedtest internal/people": "the tests' hold of the page writes' lock, through shared, not the server's code",
 	"internal/shared/sharedtest internal/place":  "the tests' hold of the page writes' lock, through shared, not the server's code",

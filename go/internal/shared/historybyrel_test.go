@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -26,7 +27,7 @@ func historyByRelShared(t *testing.T) (sh *Shared, mainHead, devHead string) {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh = testShared(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n"})
-	withGroups(t, sh, nil, "alice:dev")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev")
 	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys() // the pages opened: a landing asks them
 	text := "- [ ] b\nmore\n"

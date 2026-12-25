@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 )
 
@@ -18,8 +19,8 @@ func TestAFoldersWatchIsMovedByItsPlaceNotByAPageInIt(t *testing.T) {
 	cn := testShared(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\n@plans/page.md\n", "main/plans/page": "# Page\n", "main/plans/hidden": "# H\n",
 	})
-	withGroups(t, cn, nil, "alice:dev", "bob:dev")
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob:dev")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	if !cn.CanSee(bob, "main/plans/page") || cn.CanSee(bob, "main/plans/hidden") {
@@ -50,8 +51,8 @@ func TestAFoldersWatchIsMovedByItsPlaceNotByAPageInIt(t *testing.T) {
 func TestAWatchOfAPrivateSpaceStaysWhenItsPagesMove(t *testing.T) {
 	for to, want := range map[string]string{"dev": "dev/a dev/trips/ ~/alice/journal/", "dev/j": "dev/j/a dev/j/trips/ ~/alice/journal/"} {
 		cn := testShared(t, map[string]string{"~/alice/journal/a": "# A\n", "~/alice/journal/trips/b": "# B\n"})
-		withGroups(t, cn, nil, "alice:dev")
-		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+		accesstest.Groups(t, cn.Access, nil, "alice:dev")
+		accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 		cn.ChangeWatches("alice", func(w *Watched) bool {
 			w.Watch = map[string]int64{"~/alice/journal/": 1, "~/alice/journal/a": 1, "~/alice/journal/trips/": 1}
 			return true

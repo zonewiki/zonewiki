@@ -3,6 +3,7 @@ package shared
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 )
 
@@ -12,8 +13,8 @@ import (
 // folder it is refused.
 func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	writeSpace(t, cn, "~alice/papers", "title = Papers\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/papers", "title = Papers\n")
 	for from, to := range map[string]string{layouttest.Own("alice", "x"): layouttest.Own("alice", "journal/x"), layouttest.Own("alice", "journal/x"): layouttest.Own("alice", "papers/x")} {
 		if ask := moveAskedOf(t, cn, map[string]string{from: to}, nil, nil); ask != nil {
 			t.Errorf("%s → %s asks %q", from, to, ask.Said)

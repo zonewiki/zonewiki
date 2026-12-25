@@ -23,9 +23,9 @@ import (
 // TestGitIsAskedThroughTheStore holds every call of git, one in a list (an
 // element of a literal) or handed to what runs git with an argument list
 // (gitArgsCallers). landOnlyToday lists today's, each function (or
-// constant) with how many; the list only gets shorter. Not seen: the tests
-// and wikitest, which TestTheStoreIsReachedThroughTheWiki holds to the
-// store's members they select (Land among them); a subcommand put
+// constant) with how many; the list only gets shorter. Not seen: the tests,
+// wikitest and accesstest, which TestTheStoreIsReachedThroughTheWiki holds
+// to the store's members they select (Land among them); a subcommand put
 // together from pieces ("com"+"mit").
 func TestContentIsCommittedByLandOnly(t *testing.T) {
 	s := readTypedSource(t)

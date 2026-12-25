@@ -2,6 +2,7 @@ package shared
 
 import (
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 )
@@ -19,7 +20,7 @@ func TestNoUploadReadReachesATaskFile(t *testing.T) {
 		layouttest.TasksFile(layouttest.Main, "_assets"):                  `[{"id":"l1","title":"list named _assets"}]`,
 		layouttest.ClosedFile(layouttest.Space("dev"), layouttest.Latest): `[]`,
 	} {
-		putFile(t, cn, rel, []byte(text))
+		accesstest.PutFile(t, cn.Access, rel, []byte(text))
 	}
 	odd := []place.Place{place.PlaceOfTask(".."), place.PlaceOfTask("../lists"), place.PlaceOfTask("x/../../lists")}
 	places := append([]place.Place{cn.PlaceOf("index"), cn.PlaceOf(layouttest.Tasks(layouttest.Main, "x")), cn.PlaceOf(layouttest.Tasks(layouttest.Own("alice"), "x")),

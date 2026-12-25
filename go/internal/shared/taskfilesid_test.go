@@ -2,6 +2,7 @@ package shared
 
 import (
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -12,7 +13,7 @@ import (
 // (R7k.)
 func TestR7kATaskIDNoFolderIsNamedCarriesNoFiles(t *testing.T) {
 	cn := moveWiki(t)
-	putFile(t, cn, "dev/_assets/a.png", []byte("dev's upload"))
+	accesstest.PutFile(t, cn.Access, "dev/_assets/a.png", []byte("dev's upload"))
 	for _, id := range []string{"../../dev", "../../x", "a/b", "", ".", ".."} {
 		for _, m := range []taskfiles.Moved{
 			{ID: id, From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("ops")},

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -25,7 +26,7 @@ func taskSwap4g1Shared(t *testing.T) *Shared {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh := spacedCallersShared(t, "main/_tasks/files/m1/_assets/a.png", "dev/_tasks/files/d1/_assets/b.png")
-	withGroups(t, sh, nil, "alice:dev")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev")
 	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys()
 	sh.TaskFiles.CatchUp = nil // nothing left uncommitted to catch up

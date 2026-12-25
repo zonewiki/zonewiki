@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 )
@@ -116,7 +117,7 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := headSHA(t, sh)
-	storeByHand(t, sh, "main/b.md", plaintest.TextPtr("# B\n"))
+	accesstest.ByHand(t, sh.Access, "main/b.md", plaintest.TextPtr("# B\n"))
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
 		if err := sh.CommitThere(ph, "alice", "Save b", false, filepath.Join(sh.Cfg.Data, "main", "b.md")); err == nil {
 			t.Errorf("%s: CommitThere committed", what)

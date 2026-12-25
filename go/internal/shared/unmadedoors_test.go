@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
@@ -36,7 +37,7 @@ func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	}
 	s.JoinGroups()
 	for name, text := range probetest.SpaceFiles() {
-		writeSpace(t, sh, name, text)
+		accesstest.WriteSpace(t, sh.Access, name, text)
 	}
 	storetest.StartUnmade(t, sh.Store, sh.Settings())
 	storetest.MadeAlone(t, sh.Store, probetest.Stores()...)

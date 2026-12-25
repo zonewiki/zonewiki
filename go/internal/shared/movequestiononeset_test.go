@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -28,8 +29,8 @@ func moveAskedOf(t *testing.T, cn *Shared, moves map[string]string, copied map[p
 // it; never answered that the move asks nothing, which would let it go on.
 func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
-	writeSpace(t, cn, "stays", "title = Stays\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "stays", "title = Stays\nmembers = alice:owns, bob:writes\n")
 	left, stays := layouttest.Space("left", "x"), layouttest.Space("stays", "x")
 	list := func(space string) tasksyntax.ListInfo {
 		owner := taskmodel.SpaceOwner(space)
@@ -68,11 +69,11 @@ func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 // and the words read of the new set go nowhere.
 func TestAMovesQuestionIsAskedAgainWhereTheSettingsChange(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "left", "title = Team\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "left", "title = Team\nmembers = alice:owns, bob:writes\n")
 	left, runs := access.SpacePlace("left"), 0
 	ask, err := cn.questionOfOneSet(access.AsUser("bob"), []place.Place{left}, func(*people.Settings) *AskError {
 		if runs++; runs == 1 {
-			writeSpace(t, cn, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
+			accesstest.WriteSpace(t, cn.Access, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
 		}
 		title, _, _ := cn.SpaceWords(left)
 		return &AskError{Said: msgMoveAskThen.With(title, "")}

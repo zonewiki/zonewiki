@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -20,10 +21,10 @@ func TestAFileBodyOutlivesTheStoresItWasPlannedOn(t *testing.T) {
 		t.Skip("the wiki kept in another store")
 	}
 	sh := testShared(t, map[string]string{"dev/x": "# X\n"})
-	withGroups(t, sh, nil, "alice:dev")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev")
 	storetest.GitOn(t, sh.Store)
-	writeSpace(t, sh, "later", "members = alice:owns\n") // listed since the stores were read: not made
-	sh.PageStore()                                       // opened, as a request before opens it
+	accesstest.WriteSpace(t, sh.Access, "later", "members = alice:owns\n") // listed since the stores were read: not made
+	sh.PageStore()                                                         // opened, as a request before opens it
 	body, text := sh.FileBody("dev/x.md"), "# First\n"
 	if _, err := sh.LandWrites(context.Background(), store.Landing{User: "alice", Message: "First", AsksNoRoom: true,
 		Writes: []storage.Write{{Rel: "later/first.md", Text: &text}}}); err != nil {

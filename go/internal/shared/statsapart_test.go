@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -38,11 +39,11 @@ func statsApartOnStores(t *testing.T, run func(t *testing.T, sh *Shared)) {
 func statsApartWiki(t *testing.T) *Shared {
 	t.Helper()
 	sh := testShared(t, nil)
-	withGroups(t, sh, nil, "alice:zeta", "bob:dev,zeta")
+	accesstest.Groups(t, sh.Access, nil, "alice:zeta", "bob:dev,zeta")
 	storetest.GitOn(t, sh.Store, "dev", "zeta", "~/alice/home")
 	sh.PageStore() // opened before the first landing
 	for _, slug := range []string{"main/a", "main/z", "dev/a", "dev/b", "zeta/a", "~/alice/home/a"} {
-		writersLand(t, sh, "", slug+".md", "# "+slug+"\n", false)
+		accesstest.LandEdit(t, sh.Access, "", slug+".md", "# "+slug+"\n", false)
 	}
 	return sh
 }

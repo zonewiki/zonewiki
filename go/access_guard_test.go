@@ -2535,6 +2535,11 @@ var layerMembersToday = map[string][]string{
 		// part of the wiki can be told.
 		"Store.StartUsage", "Store.StoreAsks", "Store.TakeFolder",
 	},
+	"internal/access/accesstest": {
+		// A layer's test's pages, users, spaces' files and settings, put in its
+		// wiki as Zonewiki, a hand or a start does. Only the layers' tests import it.
+		"Store.Cfg", "Store.ConfigPath", "Store.Land", "Store.LandWrites", "Store.Settings", "Store.StatePath",
+	},
 	"internal/store/storetest": {
 		// A test's wiki turned to what a start makes of it (GitOn, StartStores;
 		// Unmade takes a repository off its list again; which stores are not made:

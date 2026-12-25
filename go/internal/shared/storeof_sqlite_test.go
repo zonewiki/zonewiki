@@ -3,6 +3,7 @@ package shared
 import (
 	"slices"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -18,7 +19,7 @@ func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	writersLand(t, cn, "alice", "main/_assets/a.png", "png", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/_assets/a.png", "png", false)
 	e := storage.Entry{Rel: "main/_assets/a.png", Size: 3}
 	if writes, _, _ := cn.carriedUpload(e, "spaces/_assets/a.png", nil); len(writes) > 0 && writes[0].From != "" {
 		t.Errorf("carried to a rel in no store: %+v, a move within one store", writes)
@@ -30,7 +31,7 @@ func TestOnSQLiteAnUploadCarriedToNoStoreIsNoMove(t *testing.T) {
 	}
 	// Onto a file there: the free name still free, that file and the one
 	// that moves as they were looked at, else the landing refuses.
-	writersLand(t, cn, "alice", "dev/_assets/a.png", "other", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "dev/_assets/a.png", "other", false)
 	there, err := cn.FileStore().Stat(t.Context(), "dev/_assets/a.png")
 	if err != nil {
 		t.Fatal(err)

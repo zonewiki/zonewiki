@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -26,7 +27,7 @@ func keepPendingStoresWiki(t *testing.T, split bool, pages map[string]string) *S
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh := testShared(t, pages)
-	withGroups(t, sh, nil, "alice:dev")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev")
 	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys() // the pages opened: a landing asks them
 	return sh
@@ -76,10 +77,10 @@ func keepPendingStoresWriters(t *testing.T, sh *Shared, rel string) (ws []string
 // store, none refused as reaching two stores.
 func TestKeepPendingPagesPerStoreOnTwoRoots(t *testing.T) {
 	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "main/c": "# C\n", "dev/b": "# B\n", "dev/d": "# D\n"})
-	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
-	writersLand(t, sh, "alice", "dev/b.md", "# B\nalice's\n", true)
-	writersLand(t, sh, "bob", "main/c.md", "# C\nbob's\n", true)
-	writersLand(t, sh, "bob", "dev/d.md", "# D\nbob's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "main/a.md", "# A\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "dev/b.md", "# B\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "bob", "main/c.md", "# C\nbob's\n", true)
+	accesstest.LandEdit(t, sh.Access, "bob", "dev/d.md", "# D\nbob's\n", true)
 	n, err := keepPendingStoresKeep(sh, "main/a.md", "dev/b.md", "main/c.md", "dev/d.md")
 	if err != nil || n != 4 {
 		t.Fatalf("kept %d, %v; want 4, no error (ErrAcrossStores: %v)", n, err, errors.Is(err, storage.ErrAcrossStores))
@@ -108,9 +109,9 @@ func TestKeepPendingPagesPerStoreOnTwoRoots(t *testing.T) {
 // another author's another.
 func TestKeepPendingPagesOfOneSpaceByAuthor(t *testing.T) {
 	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "main/notes/b": "# B\n", "main/c": "# C\n"})
-	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
-	writersLand(t, sh, "alice", "main/notes/b.md", "# B\nalice's\n", true)
-	writersLand(t, sh, "bob", "main/c.md", "# C\nbob's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "main/a.md", "# A\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "main/notes/b.md", "# B\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "bob", "main/c.md", "# C\nbob's\n", true)
 	if n, err := keepPendingStoresKeep(sh, "main/a.md", "main/c.md", "main/notes/b.md"); err != nil || n != 3 {
 		t.Fatalf("kept %d, %v", n, err)
 	}
@@ -130,9 +131,9 @@ func TestKeepPendingPagesOfOneSpaceByAuthor(t *testing.T) {
 // dev; main's still drafts of their writers.
 func TestKeepPendingPagesFailedStoreLeavesOthersDrafts(t *testing.T) {
 	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "dev/d": "# D\n"})
-	writersLand(t, sh, "alice", "dev/b.md", "# B\nalice's\n", true)
-	writersLand(t, sh, "bob", "dev/d.md", "# D\nbob's\n", true)
-	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "dev/b.md", "# B\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "bob", "dev/d.md", "# D\nbob's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "main/a.md", "# A\nalice's\n", true)
 	_, before := keepPendingStoresLast(t, sh, "main/a.md")
 	lock := filepath.Join(sh.Cfg.Data, "main", ".git", "index.lock")
 	if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it
@@ -169,9 +170,9 @@ func TestKeepPendingPagesFailedStoreLeavesOthersDrafts(t *testing.T) {
 // committed and stay their writers' drafts.
 func TestKeepPendingPagesFirstStoreFailsOthersUntouched(t *testing.T) {
 	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "dev/b": "# B\n", "dev/d": "# D\n"})
-	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
-	writersLand(t, sh, "alice", "dev/b.md", "# B\nalice's\n", true)
-	writersLand(t, sh, "bob", "dev/d.md", "# D\nbob's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "main/a.md", "# A\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "alice", "dev/b.md", "# B\nalice's\n", true)
+	accesstest.LandEdit(t, sh.Access, "bob", "dev/d.md", "# D\nbob's\n", true)
 	before := map[string]storage.Version{}
 	for _, rel := range []string{"main/a.md", "dev/b.md", "dev/d.md"} {
 		_, c := keepPendingStoresLast(t, sh, rel)

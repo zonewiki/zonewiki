@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
@@ -27,7 +28,7 @@ func tasksInPart4g2Shared(t *testing.T) *Shared {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	sh := spacedCallersShared(t)
-	withGroups(t, sh, nil, "alice:dev")
+	accesstest.Groups(t, sh.Access, nil, "alice:dev")
 	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys()
 	sh.TaskFiles.CatchUp = nil

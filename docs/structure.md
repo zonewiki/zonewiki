@@ -121,7 +121,7 @@ web. Each imports of Zonewiki only what is below it
   connections); go/access_guard_test.go says what each alone may say.
 - **Test packages and helpers**: internal/wiki/wikitest: a wiki for each
   test of main, the tools, the web and the wiki's external tests (New,
-  NewWikiIn, Settle; copied for its internal ones, wiki/helpers_test.go);
+  NewWikiIn, Settle); access/accesstest (the setup shared's tests use);
   internal/modetest (files unreadable), plaintest (plain helpers),
   store/storetest (the tests' store: opener, git, doubles that fail).
   A package's tests name nothing above it; package x_test (x_test.go, or

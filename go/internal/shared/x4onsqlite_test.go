@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -14,9 +15,9 @@ func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
 	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "TestUncommittedDiffOfAPage and TestPageChangeOfAPage")
 	cn := importOpContent(t)
 	cn.PageStore()
-	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "main/b.md", "# B\n", false)
-	writersLand(t, cn, "alice", "main/a.md", "# A\nmore\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/a.md", "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/b.md", "# B\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/a.md", "# A\nmore\n", true)
 	a, b, ctx := filepath.Join(cn.Cfg.Data, "main", "a.md"), filepath.Join(cn.Cfg.Data, "main", "b.md"), t.Context()
 	if d, err := cn.UncommittedDiff(ctx, a); err != nil || !strings.Contains(d, "+more") {
 		t.Fatalf("the draft's diff: %q %v", d, err)

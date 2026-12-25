@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/taskmodel"
@@ -17,9 +18,9 @@ import (
 // found (ClosedPrivateOwners), so a page's move re-points their links.
 func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 	cn := testShared(t, map[string]string{"main/index": "# Home\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	cn.PageStore()
-	storeByHand(t, cn, layouttest.Private("alice", "old", "_tasks/tasks.json"), plaintest.TextPtr("[]\n"))
+	accesstest.ByHand(t, cn.Access, layouttest.Private("alice", "old", "_tasks/tasks.json"), plaintest.TextPtr("[]\n"))
 	foldersStoresSplit(t, cn)
 	locked := filepath.Join(cn.Cfg.Data, "~", "alice", "locked")
 	if err := os.MkdirAll(filepath.Join(locked, "deep"), 0o755); err != nil {

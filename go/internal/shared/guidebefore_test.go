@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -22,8 +23,8 @@ func TestLandFilesRefusesALineAnUnreadGuideWouldPullIn(t *testing.T) {
 		"main/wiki-guide": "# Guide\n\n@notes/between.md\n", "main/notes/between": "# Between\n\n@style.md\n",
 		"main/notes/style": style, "main/notes/secret": "# Secret\n",
 	})
-	withGroups(t, sh, nil, "alice", "bob")
-	writeSpace(t, sh, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.Groups(t, sh.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, sh.Access, place.MainSpaceFile, "members = alice:owns\n")
 	between := filepath.Join(sh.Cfg.Data, "main", "notes", "between.md")
 	if err := os.Remove(between); err != nil {
 		t.Fatal(err)

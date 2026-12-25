@@ -131,6 +131,7 @@ var doorsRules = []doorsRule{
 	{name: "Store", dir: "internal/store", forDoors: storeForDoors,
 		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
 			{list: "storeForStoretest", dir: "internal/store/storetest", names: storeForStoretest},
+			{list: "storeForAccesstest", dir: "internal/access/accesstest", names: storeForAccesstest},
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
 			{list: "storeForAdopt", dir: "internal/adopt", names: storeForAdopt},
