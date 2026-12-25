@@ -1210,60 +1210,79 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 ### Git's lists of files are read as they are
 
-Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/history/gitstore.go`), so a name comes as the file's own, whatever it holds.
-That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
-
+Where git lists the files of commits (Changes and the tool `history`, a page's history across a rename, the deleted pages, what Undo looks at), Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/history/gitstore.go`), so a name comes as the file's own, whatever it holds.
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"~/alice/home/_assets/K\303\274ndigung.pdf"`).
-That text, read as a path, starts with no private folder, so Changes would show other users' private files, groups' files and the folders of lists for some so named to everyone.
+Read as a path, that text starts with no private folder, so Changes would show other users' private files so named to everyone.
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
-- **A path's folders are read as spelled, as `PlaceOf` reads them** (`place.StoreOf`), the tasks' folder (`<key>/_tasks/`, `inTasksFolder`) among them.
-  A commit message's words are read in any case (`StoreWords`: `Dev/plan` is a word of dev), so one is hidden from who doesn't see that space however it is written, and one that names no store of the wiki is hidden from everyone (but inside a shown path or a URL: `hideStoreWords`).
+- **A path's folders are read as spelled**, as `PlaceOf` reads them (`place.StoreOf`), the tasks' folder (`<key>/_tasks/`, `inTasksFolder`) among them.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
-- **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideCommitNames`).
-  Not in a commit made by hand, in a wiki with a repository per space, to who reads that whole repository: they read it as written, as a clone gives it (What a commit says to whom, in `docs/spec/rendering.md`).
-  Zonewiki's own commits, those it makes for a user and any whose author isn't known are never by hand: Zonewiki's name (`CommitAuthor`) or its address `zonewiki@localhost` tells its own, a user's `alice <alice@zone>` those for a user; and a name with no account that isn't disabled reads no repository whole.
-  That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
-  the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
-  and any other path in such a folder, in any script's letters.
-  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written): a commit made in git by hand may say "moved ~/ALICE/home/how to quit into main/notes" (`TestHideNames` in `go/internal/access/access_test.go`).
-  What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is hidden with the rest of its line (`place.NameLineEnd`):
-  a page's name may hold anything but a control character ("Plan (wombat)", "Layoffs to 2027"), so no word or sign is sure to be past it, and the line's end is.
-  The message's first paragraph is one line, as git reads its subject; after it a line that starts with a space or a tab goes on with the one before, as a folded trailer's does, and any other is kept (the next trailer).
-  A word with a `/` that is no space's hides to the line's end too, from everyone ("fix and/or list", "open 24/7 from now on"): it may be a page of a space that was removed.
-  That is lost where the history is shown; what git holds stays whole.
-  Three such words are shown as written all the same: one inside a shown path ("gone/Plan" in "main/gone/Plan"); one after a shown name with nothing between that ends a name (a comma, "and", "to"), read as the words that name goes on in ("main/x gone/Plan", "main/x old - gone/Plan"); and one in a URL that names no place of the wiki ("https://h/gone/Plan").
-  So a page of a removed space is named there.
-  Where each space has its repository, so is one of a space the wiki still has whose repository is missing or can't be opened, but for the URL, which is hidden: "main/dev/Plan (x)" and "main/x dev/Plan (x)" are read whole by who isn't in dev.
-  That is so on reading alone: a message lands judged by the settings, which still name the space.
-  What stands before the name stays, also where it tells the page's title: `[Plan (wombat)](dev/plan)`, "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
-  Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, in the message and in its Source, through `CommitSaid`.
-  In such a name a word of another space ("dev/plan" in `main/dev/plan`, a page of the main space) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.
-  A folder reads as a page does, so the words tell nothing of what moved: "Move ~/alice/home/how to quit/ to main/notes/x/" reads "Move a private page to main/notes/x/", as "Rename ~/alice/home/how to quit to main/notes/plan" reads "Rename a private page to main/notes/plan".
-  A user's or a group's own folder (`dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
-  A commit that holds any file its reader doesn't see, a task's file too, or whose files git doesn't give, is not told in its own words at all (What a commit says to whom, in `docs/spec/rendering.md`): Zonewiki's words of what the reader sees stand for it, so no summary, folder name or source its committer wrote reaches them; the names this hides are those of the commits they read as written.
-  The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `GitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`WikiChanges`).
-  Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
-  Tests: `TestHideNames` in `go/internal/access/access_test.go` (the names, the folders, several in one message);
-  `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
-  `TestGitstoreHoldsTheHistorysContract` in `go/internal/gitstore/historycontract_test.go` (its cases `LogPicks`, a folder's log lists all of a commit's files, and `LogNoFileAndFoldersFile`, a file at a folder's name is not in the folder).
-- **Where a wiki is kept in a store per space, a message names no other place's page as it lands** (`otherStoresNamed` in `go/internal/store/land.go`, `place.HideOtherStores`).
-  A summary someone wrote, and an assistant's `Source` trailer, land with each path of a place the settings name other than the landing store (a space, one made but not written yet too, a user's private space or folder, `~/bob` alone too), and each URL holding an address of one, replaced as the read side shows it to a reader who sees that store alone ("a private page", "a group's page").
-  Each word is judged by itself and as its path reads cleaned, so `main/../dev/x` is dev's, and `dev/plan` in `main/dev/plan` or `~/alice/home/x` inside a path of main is hidden as anywhere.
-  The rest of the line goes with it, as on the read side, so nothing of an odd name lands ("Taken from ops/Plan (wombat) (MCP)" lands as "Taken from a group's page"); but for a word inside the name of a file the commit itself writes, moves or commits, or of a folder of one.
-  What judges a word is the one function the read side asks too (people's `Settings.Names`, through access's `storeOrSpace` and `userFolderPlace`), so a word of no place the settings name lands as written: "client/server", "and/or", `~/ghost` alone, a trailer's `claude/web` (trailers are not set apart: one holding such a path is replaced, any other stays); the read side still hides such a word per reader.
-  A space in the folder of a user the settings don't have (`~/ghost/journal`, a removed user's) is a place by its spelling alone, as no user's folder stands for it; one in a known user's folder is judged as the space, closed too, or else as that folder, shown to its user alone.
-  So a summary saying `~/bin/setup` or `~/src/tool`, meant as a path on someone's computer, lands as "a private page", for good, where the wiki has no user `bin` or `src`: it reads as a removed user's private space.
-  A URL naming a made space whose file is a link or can't be looked at, or is gone while the space still holds something, is hidden as well (`Settings.Names`; `storeOrSpace` asks `UnlistedSpaces`, on SQLite the folders of its one store).
-  Where the settings can't tell the places (their spaces' files not read) and a word needs judging, the commit is refused, never landed raw.
-  The log names the store whose path was replaced, not the words; the history, and anything that hands it out raw, names no page of another place, whatever the writer saw.
-  An error the server logs before the message is judged may quote it as it was typed.
-  A wiki a test splits refuses such a message instead (Zonewiki's own words never name another store); where the wiki is kept in one store nothing is replaced.
-  A list's name of another space is not replaced yet (piece 9h2).
-  Tests: `TestHideOtherStores` in `go/internal/place/hiddenwords_test.go`, the odd names in `oddnames_test.go` there and in `go/internal/access/`, and `test_a_summary_lands_without_any_of_another_spaces_odd_name` in `tests/test_space_moves.py`; `TestLandReplacesOtherStorePath`, `TestLandKeepsWordsOfNoPlace`, `TestLandPathsReplacesOtherStorePath` and `TestLandRefusesHidingWithoutSettings` in `go/internal/store/otherstoresnamed_test.go`; `TestHiddenAsOneRule` in `go/internal/access/hidestorewords_test.go` (both sides alike).
+- **A filtered history knows each commit's files whole**: asked for the watched pages or a folder, git still lists all files of each commit it picks (`--full-diff` in `GitLogAll`).
+  Those outside the filter aren't listed, and the message names none of them that the reader doesn't see (`WikiChanges`).
+  Which files the filter takes is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name).
 
-`tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
+### What a commit message names
+
+A message may name what its reader doesn't see: "Move ~/alice/home/plan to main/plan", or a summary someone wrote.
+Whether a reader is told a commit's own words at all is another question, asked first (What a commit says to whom in `docs/spec/rendering.md`):
+one holding any file they don't see, a task's file too, or whose files git doesn't give, is told in Zonewiki's words, and one made by hand reads as written to who reads its whole repository (nobody without an account, or with a disabled one).
+
+In every other message the names are hidden, in the text and in its Source, on Changes, a page's History and in the tool `history` alike (`HideCommitNames` in `CommitSaid`).
+What git holds stays as it landed; where each space has its repository, a message lands without other places' names too (What a message may name as it lands, below).
+
+| The message names | Who doesn't see it reads | It lands in another place's repository as |
+|---|---|---|
+| A page or file of a space or a user (`dev/plan`, `~/bob/home/x`) | "a group's page", "a private page" or "a task's file" (`HiddenAs`), without the rest of its line | the same |
+| A space's or a user's folder alone (`dev/`, `~/bob`) | likewise | the same |
+| A URL holding an address of one | likewise | the same |
+| A space of a user the wiki doesn't have (`~/ghost/journal`, a removed user's) | likewise, whoever they are | the same |
+| That user's folder alone (`~/ghost`) | likewise, whoever they are | written |
+| Any other word with a `/` that names no space ("and/or", "open 24/7", a page of a removed space) | likewise, whoever they are; what stays: below | written |
+| A list of a space whose tasks they don't see | "A list changed", for the whole message | written |
+
+- **A word is read in any case** (`StoreWords`: `Dev/plan` is a word of dev), so it is hidden however it is written.
+- **The commit's own files are hidden by their names**, whole whatever those hold (a space, a comma, a parenthesis, a quote), and the text after the name stays.
+  So are the folders such a file is in, below its user's or space's own, with a `/` after them or without, and to who isn't in the main space its files' folders written with their `/`.
+  They are found in any case (but for the few letters whose small form takes another number of bytes, as İ: those as they are written).
+- **Any other name is hidden with the rest of its line** (`place.NameLineEnd`): a page's name may hold anything but a control character ("Plan (wombat)", "Layoffs to 2027"), so no word or sign is sure to be past it, and the line's end is.
+  The message's first paragraph is one line, as git reads its subject; after it a line that starts with a space or a tab goes on with the one before, as a folded trailer's does, and any other is kept (the next trailer).
+- **Who sees every file of the commit reads those files' names and folders whole** (`ownFiles`, `place.OwnWords`).
+  In such a name a word of another space ("dev/plan" in `main/dev/plan`) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.
+- **A folder reads as a page does**, so the words don't tell which moved: "Move ~/alice/home/how to quit/ to main/notes/x/" reads "Move a private page to main/notes/x/".
+
+What is shown all the same, and accepted:
+
+- **What stands before the name**, also where it tells the page's title: `[Plan (wombat)](dev/plan)`, "dev: Plan (wombat)", "dev / Plan (wombat)".
+- **A word that names no space, in three places**, so a page of a removed space is named there: inside a shown path ("gone/Plan" in "main/gone/Plan");
+  after a shown name with nothing between that ends a name (a comma, "and", "to"), read as the words that name goes on in ("main/x gone/Plan", "main/x old - gone/Plan");
+  in a URL that names no place of the wiki ("https://h/gone/Plan").
+- **The same of a space whose repository is missing or can't be opened**, where each space has its own, but for the URL, which is hidden: who isn't in dev reads "main/dev/Plan (x)" and "main/x dev/Plan (x)" whole.
+  That is so on reading alone: a message lands judged by the settings, which still name the space.
+
+### What a message may name as it lands
+
+Where each space has its repository, a clone gives its messages as they are, so what names a page of another place is replaced before a message lands (`otherStoresNamed` in `go/internal/store/land.go`, `place.HideOtherStores`), whatever the writer saw.
+Where the wiki is kept in one store nothing is replaced.
+
+- **What is replaced**, for good: in a summary someone wrote and in an assistant's `Source` trailer, each path of a place the settings name other than the one it lands in (a space, one not written yet too, a user's private space or folder), and each URL holding an address of one.
+  It lands as who sees that one place alone would read it (the table above).
+- **Each word is judged by itself, and as its path reads cleaned**: `main/../dev/x` is dev's, and `dev/plan` in `main/dev/plan` or `~/alice/home/x` inside a path of main is hidden as anywhere.
+- **The rest of the line goes with it** ("Taken from ops/Plan (wombat) (MCP)" lands as "Taken from a group's page"), but for a word inside the name of a file the commit itself writes, moves or commits, or of a folder of one.
+- **One function judges a word, here and on reading** (`Settings.Names`).
+  A word of no place it names lands as written: "client/server", "and/or", `~/ghost` alone, a trailer's `claude/web` (trailers are not set apart: one holding another place's path is replaced).
+- **A space of a user the settings don't have is a place by its spelling alone**, as no user's folder stands for it.
+  One of a user they have is judged as that space, closed too, or else as the user's folder, shown to that user alone.
+- **A space that can't be read is a place too**: one whose file is a link or can't be looked at, and on reading one whose file is gone while its folder is there (`UnlistedSpaces`; where one store keeps the wiki, while the folder holds something).
+- **Where the settings can't tell the places** (their spaces' files not read) and a word needs judging, the commit is refused, never landed raw.
+- **The log names the place whose path was replaced**, not the words.
+- **Zonewiki's own words never name another place's page**; a wiki a test splits refuses such a message instead.
+
+What isn't covered, and accepted:
+
+- **A list's name of another space lands as written**; it is hidden on reading alone.
+- **A path on someone's computer** that reads as a private space (`~/bin/setup`, `~/src/tool`) lands as "a private page" where the wiki has no user `bin` or `src`.
+- **An error the server logs before the message is judged** may quote it as it was typed.
 
 ### A task snapshot's ids and times
 

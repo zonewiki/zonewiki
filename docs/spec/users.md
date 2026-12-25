@@ -1514,7 +1514,7 @@ create_task's tag hints.
 `history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out; those from before `spaces/` as History from before spaces/ says, a page whose past alone is yours with its versions, which `restore_page` doesn't bring back);
 recent changes (`history` without a slug) show of each commit only the files you may see and leave out a commit with none of them, asking git for more until `limit` are found (`GitLogAll(…, see)`);
 the uncommitted files likewise.
-A commit message naming another user's private page (`Promote ~/alice/home/…_idea to main/idea`) names it "a private page" (`HideCommitNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list changed"; a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
+A commit message naming another user's private page (`Promote ~/alice/home/…_idea to main/idea`) names it "a private page" (`HideCommitNames`), here and in the browser's history, whole whatever its name holds (What a commit message names in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list changed"; a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
 `restore_page` takes only versions `PageLog` lists.
 
 ### An assistant's notes and guides
