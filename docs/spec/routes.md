@@ -516,7 +516,7 @@ The row says "— uncommitted" as before where:
 A section at the bottom lists all pages that link to the current page (`FindBacklinks`, `PageLinkTargets`).
 With no backlinks the section is left out.
 While a page the reader finds, or a folder in a place they see, can't be read, the line "The pages linked with this one couldn’t all be read just now, so some may be missing here." stands above the section, or alone where there is none, on every page and list that shows backlinks (`ShownWith`):
-it names no page and gives no number, and who doesn't see the page or folder gets no line.
+it names no page and gives no number, and who doesn't see the page or folder gets no line, nor does sharing mode for a page not known to be for sharing (`IsNoshare`).
 A link is a `[[wikilink]]`, or a markdown link that is relative (`page`, `../dir/page`, `page.md`) or absolute (`/page/<slug>`), with or without an `#anchor` or a title;
 the forms a rename re-points.
 A link in code or math (`mdtext.MaskCode`) shows as text, so it is none, as a rename leaves it too.
