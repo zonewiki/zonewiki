@@ -125,16 +125,17 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 
 **Test narrowly while building, fully before landing.**
 While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, every package's guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
-The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed; a change lands only after they pass.
+The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed.
 A break of export, format or adopt from a lower package shows there, not in `quick`.
 Don't run the full suite before starting (main passed it) or after every edit.
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor**: `./run.sh test` fails when the keyword ranking finds less, or more, than `tests/retrieval/floors.json` says; raise the floor with a gain in the same commit, never tune the sample wiki to a question (The retrieval floor in `docs/spec/testing.md`).
 
-**Always add tests as part of the same change**: a feature or a fix is complete only with tests of what it does (a fix's fails without it); a package's own tests keep its coverage (`go/owncoverage.txt`, raised with `./run.sh owncoverage` in the commit that adds them).
+**Always add tests as part of the same change**: a feature or a fix is complete only with tests of what it does (a fix's seen failing without it); a package's own tests keep its coverage (`go/owncoverage.txt`, raised with `./run.sh owncoverage` in the commit that adds them).
+A fix's test is a row or a check in a test that reaches the place, else one small new test; where the code touches access, privacy, kept data or a crash, whatever the severity, as many as it needs.
 
-**Do not accept flaky tests** — a test that fails once and passes on a rerun has failed: a second green run doesn't count.
-Don't merge, publish or deploy on it, whatever the test is about or the change touches.
+**Do not accept flaky tests** — a test that fails once and passes on a rerun has failed.
+Never merge, publish or deploy on it.
 Find why it fails now and then (`./run.sh flaky`) and fix the test or the code first, or stop and say so.
 
 Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (the reviewer's, as is changing every copy of a test helper); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
@@ -206,7 +207,7 @@ Build so the next change is cheap.
 
 - **Remove before adding**: when fixing something, first ask whether a mechanism can go instead; no new journal, mark, stored file, cache or start-time repair unless the commit message says why nothing existing serves.
 - **One function behind every door**: a rule about who sees or writes what is decided in one function of the access code that every door asks; extend it, never re-check beside it.
-- **Fix where every door passes**: in what all doors share, not at the door the bug showed at, with a test seen failing first.
+- **Fix where every door passes**: in what all doors share, not at the door the bug showed at.
 - **A failed or empty answer never grants**: a git error, an unreadable file or member list refuses, or tells the user in Zonewiki's words (the refusal catalog); it is never read as "nothing there, go ahead".
-- **Tests use what is shared**: they assert sentences and paths through the shared helpers and fixtures where there are any (`tests/conftest.py`, `wikitest`), not copies of them, and don't repeat what another test already asserts.
+- **Tests use what is shared**: they assert sentences and paths through the shared helpers and fixtures where there are any (`tests/conftest.py`, `wikitest`), not copies of them.
 - **Say what a change cost** when you report it to whoever asked for it: lines added and removed, the new mechanisms (files, stored state, exported functions) or none, the longest function added, and what was left to clean up.
