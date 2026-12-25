@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"zonewiki/internal/atomicfile"
 )
 
@@ -148,16 +149,33 @@ func (p *landPlan) undoPut(path, aside string, before fs.FileInfo) error {
 		return fmt.Errorf("%q was changed by someone else since it was placed: left as it is", p.rel(path))
 	case !same && aside == "": // gone already
 	default:
+		own := p.ownCopy(aside, before)
 		copied, err := p.aside.putBack(path, aside, p.backSynced())
-		if err != nil {
+		switch {
+		case err != nil:
 			return err
-		}
-		if copied != nil && before != nil {
+		case own != nil && copied != nil:
 			before = copied
+		case own != nil:
+			before = own
 		}
 	}
 	p.put[path] = before
 	return nil
+}
+
+// ownCopy: the aside, where it is a copy of what the landing had put there
+// before (its mtime and size): another file, which its put-back leaves at
+// the path. Nil where it is no copy, or one of a person's edit made since.
+func (p *landPlan) ownCopy(aside string, before fs.FileInfo) fs.FileInfo {
+	if before == nil || !slices.Contains(p.aside.copies, aside) {
+		return nil
+	}
+	st, err := os.Lstat(aside)
+	if err != nil || !st.ModTime().Equal(before.ModTime()) || st.Size() != before.Size() {
+		return nil
+	}
+	return st
 }
 
 // moveBack: the take-back of a move: the file at to under its old name from

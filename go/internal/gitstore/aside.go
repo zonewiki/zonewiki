@@ -28,11 +28,12 @@ import (
 
 // asides: a Landing's set-aside files.
 type asides struct {
-	root string            // the wiki's folder
-	top  string            // where the Landing's folders go (Options.Aside); "": root/.zone/aside
-	dir  string            // .zone/aside/<n>, "" until a file is set aside
-	made []string          // the folders made for dir above it (.zone, .zone/aside), the deepest first
-	at   map[string]string // each path set aside: its first aside (what it held before the Landing)
+	root   string            // the wiki's folder
+	top    string            // where the Landing's folders go (Options.Aside); "": root/.zone/aside
+	dir    string            // .zone/aside/<n>, "" until a file is set aside
+	made   []string          // the folders made for dir above it (.zone, .zone/aside), the deepest first
+	at     map[string]string // each path set aside: its first aside (what it held before the Landing)
+	copies []string          // the asides copied, not linked or moved: other files than those they stand for, with their mtimes
 }
 
 // folder: the Landing's aside folder, made (O_EXCL, a random name) the
@@ -70,7 +71,7 @@ func (a *asides) keep(path string, n int, move bool) (string, error) {
 		err = os.Link(path, to)
 	}
 	if errors.Is(err, syscall.EXDEV) || !move && errors.Is(err, syscall.EPERM) {
-		if err = asideCopy(path, to); err == nil && move {
+		if err = a.copyAside(path, to); err == nil && move {
 			if err = atomicfile.Remove(path); err != nil {
 				os.Remove(to)
 			}
@@ -80,6 +81,12 @@ func (a *asides) keep(path string, n int, move bool) (string, error) {
 		return "", fmt.Errorf("what it holds can't be set aside to take it back: %w", err)
 	}
 	return to, nil
+}
+
+// copyAside: asideCopy of path to its aside to, noted in a.copies.
+func (a *asides) copyAside(path, to string) error {
+	a.copies = append(a.copies, to)
+	return asideCopy(path, to)
 }
 
 // putBack: path as it was before its write: its aside from renamed back
@@ -99,7 +106,7 @@ func (a *asides) putBack(path, from string, synced bool) (copied fs.FileInfo, er
 }
 
 // asideCopy: the file or link at from copied to the new name to, a file
-// as a stream.
+// as a stream, with its mtime (undoPut's: is it the landing's own text).
 func asideCopy(from, to string) error {
 	info, err := os.Lstat(from)
 	switch {
@@ -124,7 +131,13 @@ func asideCopy(from, to string) error {
 		return err
 	}
 	_, err = io.Copy(dst, src)
-	return errors.Join(err, dst.Close())
+	if err = errors.Join(err, dst.Close()); err != nil {
+		return err
+	}
+	if info, err := src.Stat(); err == nil { // as it is once read: an edit made meanwhile tells
+		_ = os.Chtimes(to, info.ModTime(), info.ModTime()) // else taken for an edit: nothing lost
+	}
+	return nil
 }
 
 // asideCopyBack: the aside from copied back to path, in place of what is
@@ -206,10 +219,15 @@ func asideSameStream(a, b io.Reader) bool {
 // old file's only copy), the aside folder renamed kept-<n> (the name is
 // the mark: content's sweepAsides leaves it, said in the log at every
 // start), and a clause for ErrTakeBack naming it; "" where nothing was
-// set aside. A rename that fails leaves it as it is, named so. synced: on
+// set aside, or all of it is back in its place (the folder then taken
+// away). A rename that fails leaves it as it is, named so. synced: on
 // disk under that name before it is said, or the clause says it may not be.
 func (a *asides) keptFolder(synced bool) string {
 	if a.dir == "" {
+		return ""
+	}
+	if os.Remove(a.dir) == nil { // only where it is empty
+		a.drop(false)
 		return ""
 	}
 	kept := filepath.Join(filepath.Dir(a.dir), "kept-"+filepath.Base(a.dir))

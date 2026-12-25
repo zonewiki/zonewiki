@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,7 +49,7 @@ func takeBackLand(t *testing.T, st *Store, why error, hand func(disturbedHand, s
 }
 
 // takeBackKept: the texts in st's kept-<n> folders, sorted; any other folder
-// of a landing left fails the test.
+// of a landing left, or one kept with nothing in it, fails the test.
 func takeBackKept(t *testing.T, st *Store) []string {
 	t.Helper()
 	var texts []string
@@ -57,6 +58,9 @@ func takeBackKept(t *testing.T, st *Store) []string {
 			t.Errorf(".zone/aside/%s is left", name)
 		}
 		files, _ := filepath.Glob(filepath.Join(st.root, ".zone", "aside", name, "*"))
+		if len(files) == 0 {
+			t.Errorf(".zone/aside/%s is kept, though it holds nothing", name)
+		}
 		for _, f := range files {
 			b, err := os.ReadFile(f)
 			if err != nil {
@@ -239,6 +243,76 @@ func TestGitstoreATakeBackAcrossFileSystemsKnowsItsOwn(t *testing.T) {
 		}
 		if to, err := os.Readlink(link); hand == nil && (err != nil || to != "a.md") {
 			t.Errorf("the link: %q, %v", to, err)
+		}
+	}
+}
+
+// The same with the old files copied aside: an edit between two writes of a
+// file, put back as a copy, is still the person's to the first write's undo.
+func TestGitstoreATakeBackAcrossFileSystemsKeepsAnEditBetweenTwoWrites(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+	other, err := os.MkdirTemp("/dev/shm", "zone-aside-")
+	if err != nil {
+		t.Skip("no /dev/shm here:", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(other) })
+	var x, y syscall.Stat_t
+	if syscall.Stat(other, &x) != nil || syscall.Stat(st.root, &y) != nil || x.Dev == y.Dev {
+		t.Skip("/dev/shm is the wiki's file system here")
+	}
+	st.opts.Aside = other
+	writes := 0
+	st.failAt = func(what, path string) error {
+		if what != "write" {
+			return nil
+		}
+		switch writes++; writes {
+		case 2:
+			disturbedHand{t}.replaces(path)
+		case 3:
+			return errTakeBackDisk
+		}
+		return nil
+	}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: []storage.Write{
+		{Rel: "main/a.md", Text: storagetest.Text("one\n"), Durable: true}, {Rel: "main/a.md", Text: storagetest.Text("two\n")}, {Rel: "main/fails.md", Text: storagetest.Text("F")}}})
+	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"main/a.md"}) {
+		t.Errorf("%+v, %v; want a.md left", d, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(st.root, "main/a.md")); string(b) != "# Hand!\n" {
+		t.Errorf("a.md holds %q", b)
+	}
+}
+
+// Where the file system takes no link (EPERM) the old file is copied aside
+// beside the wiki and the copy renamed back: the landing's own text to the
+// undo of its first write, a person's edit none.
+func TestGitstoreATakeBackKnowsItsOwnCopyWithoutLinks(t *testing.T) {
+	t.Parallel()
+	for _, edited := range []bool{false, true} {
+		st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "one\n"})
+		path, aside := filepath.Join(st.root, "main/a.md"), filepath.Join(st.root, "main", "0")
+		first, err := os.Lstat(path) // as the first write put it
+		if err != nil {
+			t.Fatal(err)
+		}
+		if edited {
+			disturbedHand{t}.replaces(path)
+		}
+		p := &landPlan{s: st, put: map[string]fs.FileInfo{}, aside: &asides{root: st.root}}
+		if err := p.aside.copyAside(path, aside); err != nil {
+			t.Fatal(err)
+		}
+		disturbedHand{t}.replaces(path) // the second write
+		if p.put[path], err = os.Lstat(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.undoPut(path, aside, first); err != nil {
+			t.Fatal(err)
+		}
+		if _, same, err := p.asPut(path); err != nil || same == edited {
+			t.Errorf("edited between %v: the landing's own %v, %v", edited, same, err)
 		}
 	}
 }
