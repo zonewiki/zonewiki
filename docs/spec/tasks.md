@@ -374,7 +374,7 @@ The server hands the embed's own `view=` (`data-init-view`) and the source's Ope
 - `open` is the Open tab, whatever its name, and `closed` the Closed view, which has no tab; also where a filter tab has that name, and in an embed or a setting in any case.
 - Any other word (in an embed or a setting 1 to 30 characters, `_` for a space) is the first filter tab of that name among those the box draws, any case, `_` and a space alike and a run of them as one: `view=next_2_days` opens **Next 2 days** (`OpenedTab`; for a link `TasksCore.tabNamed`).
 - A word no tab has (a tab renamed or deleted since) is passed over, as if it weren't there; the server logs an embed's or a setting's (`OpenedTab`), but not for a set the reader isn't shown.
-- `focus` and `plan`, views until 2026-11, are no tab's in an embed or a setting.
+- `focus` and `plan`, views until 2026-11, count in an embed or a setting as no `view=`, a tab of that name or not, and aren't logged; a link's names a tab as any other word does.
 
 **A source opens where its Opens on says** (`view` in its settings: Settings): a list's for everyone who sees it, All tasks' for everyone, My tasks' and the Inbox's for you alone.
 Without one it opens on its leftmost tab, Open where nothing moved it.
@@ -415,7 +415,7 @@ What the page offers is what `data-tabs-whose` names, which is where the save wo
 
 **Your own tabs of All tasks or of a list are shown after everyone's** (`MergeTabs`).
 One named as one of everyone's filter tabs (in any case) takes its place, for you: later changes to everyone's don't reach you.
-One named as everyone's Open entry is left out, though it is saved (on All tasks the save can't check it: that would read the shared registry).
+One named as everyone's Open entry is left out, though it is saved: no save checks it (on All tasks that would read the shared registry).
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
 In the field it is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
@@ -429,7 +429,7 @@ There is a choice where you may save both the shared set and your own (`data-tab
 **Just me** puts the tab into your own tabs, shown to you alone; **Everyone** into the shared set, for everyone who sees the list or All tasks.
 So nothing goes to everyone unasked, and what is shared is a choice made on the screen.
 Neither chosen (no value the page knows) is no set: nothing is sent, never everyone's.
-**Just me** with the name of one of everyone's tabs (not Open): the dialog says, before the save, that yours takes its place (Saving and editing tabs); a preset of such a name opens the dialog with it first, where the name can be changed, rather than being added at once.
+**Just me** with the name of one of everyone's tabs (not Open): the dialog says, before the save, that yours takes its place and later changes to everyone's don't reach you; a preset of such a name opens the dialog with it first, where the name can be changed, rather than being added at once.
 **Rename…** of a tab of your own says the same as the new name is typed, when it is one of everyone's.
 Where there is no choice the tab goes where it can and the dialog says where: your own, to who may not change the shared set; My tasks' and the Inbox's, which are yours; a private list's, whose set is yours alone; the shared set, to one who may change it but has no private folder (Zonewiki's own account).
 
@@ -626,7 +626,7 @@ The filter carries over into Closed, so a click shows the closed tasks it matche
 
 **Closed shows a page, which the server answers** (`GET /api/tasks/closed?limit=`, `Store.ClosedPage` in `go/internal/taskfiles/closed.go`, `loadClosed` in `js/taskdata.js`): of the year's closed tasks of the list's scope that the filter field's words take, the latest closed first, the first 50, and how many there are (`{tasks, total}`).
 **Show more (N remaining)** asks for 50 more, a change of the filter asks again (a moment after the last key: `closedStale`), and a link to a closed task (`?task=`) gets that task among them however far down.
-The server reads the filter as the browser does (`ParseTaskFilter`, `taskFilter.matches` in `go/internal/tasks/tasksyntax.go`: every word of Filtering), and looks through the year's tasks without copying them, so it copies and sends the page alone (at most 2,000 at once, `closedPageMax`): a team's year of closed tasks is too much for one answer.
+The server reads the filter as the browser does (`ParseTaskFilter`, `taskFilter.Matches` in `go/internal/tasks/tasksyntax.go`: every word of Filtering), and looks through the year's tasks without copying them, so it copies and sends the page alone (at most 2,000 at once, `closedPageMax`): a team's year of closed tasks is too much for one answer.
 Without `?limit=` the route still answers every closed task of the year the user sees.
 `/api/tasks` returns open tasks only, so closed tasks are fetched only when Closed is opened (`fetchClosed`, one request at a time); `tasksGen` refetches if `fetchTasks` replaced the list meanwhile.
 
@@ -714,7 +714,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 | Shows only the tasks of (on request: Filter by person; with someone to assign to) | `assignee` | the page's embed | `me` whoever looks, a user's name, `a\|b` either, `none` no one's, `-a` not theirs |
 
 **Opens on** offers the tabs every viewer of the setting has, by their names: Open, written as `open`, and the filter tabs, written as their names (`view=Next_2_days`).
-Your own are offered only on My tasks and the Inbox: a `list=mine` or `list=inbox` embed, which draws each reader's own, offers Open alone.
+Your own are offered only on My tasks and the Inbox themselves; a `list=mine` or `list=inbox` embed offers Open alone, as it draws each reader's own tabs, which the page's other readers don't have.
 Closed is offered only where the page says `view=closed`.
 On a page, a `view=` naming none of these (a `list=mine` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed.
 Empty it reads **The leftmost tab**, on a page **Default** (the source's Opens on).

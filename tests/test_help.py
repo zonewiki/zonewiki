@@ -104,28 +104,33 @@ FILE = r"`([\w./-]+\.(?:go|js|py))`"
 NAMED_WITH_FILE = re.compile(rf"{NAMES},? in {FILE}|\({NAMES}, {FILE}\)")
 FUNCTIONS = {
     ".go": r"^func (?:\([^)\n]*\) )?(\w+)",
-    ".js": r"\bfunction\*? (\w+)|^[ \t]+(?:async |static )*(?!if|for|while|switch|catch)(\w+)\([^\n]*\) \{$",
+    ".js": r"\bfunction\*? (\w+)|^[ \t]+(?:async |static )*(?!if|for|while|switch|catch)(\w+)\([^\n]*\) \{$"
+           r"|\b(?:const|let) (\w+) = (?:async )?(?:\([^\n]*\)|\w+) =>",
     ".py": r"^[ \t]*(?:async )?def (\w+)",
 }
 OTHERS = {   # what else a file declares: types, variables, fields
-    ".go": r"^\t*(?:type |var |const )?(\w+)(?:, \w+)* ",
-    ".js": r"\b(?:const|let|var|class) (\w+)|[\s.](\w+)(?: =|:) ",
+    ".go": r"^\t*(?:type |var |const )?(\w+)(?:, \w+)* (?!:=)",
+    ".js": r"(?:\b(?:const|let|var|class)|@typedef \{\w+\}) (\w+)|[\s.](\w+)(?: =|:) ",
     ".py": r"^(?:class )?(\w+)(?: =|:|\()",
 }
 
 
-def names_found(patterns, path):
-    return set(re.findall(r"\w+", " ".join(
-        " ".join(m.groups("")) for m in re.finditer(patterns[path.suffix], path.read_text(), re.M))))
+COMMENT = re.compile(r"^\s*(?://|/?\*|#).*$", re.M)
+
+
+def names_found(patterns, suffix, text):
+    return {name for m in re.finditer(patterns[suffix], text, re.M) for name in m.groups() if name}
 
 
 @pytest.mark.guard
 def test_the_spec_names_a_function_with_the_file_it_is_in():
     """A name the spec gives with its file is in that file, and where it is a
-    function of the code's, that file is one that declares it."""
+    function of the code's, that file is one that declares it. A comment that
+    still says a name is no sign of it."""
     files = [p for top in ("go", "public", "tests", "scripts") for p in (REPO / top).rglob("*")
              if p.suffix in FUNCTIONS and "vendor" not in p.parts]
-    functions = {p: names_found(FUNCTIONS, p) for p in files}
+    texts = {p: p.read_text() for p in files}
+    functions = {p: names_found(FUNCTIONS, p.suffix, texts[p]) for p in files}
     code = {(name, p.suffix) for p in files if "test" not in p.name for name in functions[p]}
     checked, wrong = 0, []
     for spec in sorted((REPO / "docs" / "spec").glob("*.md")):
@@ -135,9 +140,9 @@ def test_the_spec_names_a_function_with_the_file_it_is_in():
                 at = [p for p in files if p.as_posix().endswith("/" + file)]
                 for name in re.findall(r"`(?:\w+\.)*(?!(?:go|js|py)`)([A-Za-z_]\w*)(?:\(\))?`", names):
                     checked += 1
-                    there = any(name in functions[p] | names_found(OTHERS, p) for p in at) or (
+                    there = any(name in functions[p] or name in names_found(OTHERS, p.suffix, texts[p]) for p in at) or (
                         (name, "." + file.rsplit(".", 1)[1]) not in code
-                        and any(re.search(rf"\b{name}\b", p.read_text()) for p in at))
+                        and any(re.search(rf"\b{name}\b", COMMENT.sub("", texts[p])) for p in at))
                     if not there:
                         wrong.append(f"{spec.name}:{number}: {name} isn't in {file}")
     assert checked > 500   # the patterns still find them

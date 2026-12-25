@@ -1365,7 +1365,7 @@ A new address takes the place of the one you had at once, also before you confir
 | A shared account | Its address is set on the host, as its password (Shared accounts, above) |
 | How many links | A wiki mails at most 3 confirmation links a user a day and 10 an hour in all, whoever asks; the page then says none was sent, and **Send the link again** works later |
 
-No mail of any kind goes to an address that isn't confirmed (`mails` in `go/internal/news/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
+No mail of any kind goes to an address that isn't confirmed (`Mails` in `go/internal/news/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
 So a mistyped address, or one typed for someone, gets one mail with a text nobody chose: "Someone, maybe you, gave this address as the mail address of the user bob on Zonewiki …".
 
 #### How an address is kept and confirmed
