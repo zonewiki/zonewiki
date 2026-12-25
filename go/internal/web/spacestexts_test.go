@@ -5,10 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -329,5 +332,32 @@ func TestARefusedTitleStaysInItsField(t *testing.T) {
 	w = d.do("alice", "POST", "/spaces", url.Values{"name": {"shed"}, "title": {typed}})
 	if page = html.UnescapeString(w.Body.String()); w.Code != 400 || !strings.Contains(page, `name="title" value="`+typed+`"`) {
 		t.Errorf("New space refused: %d", w.Code)
+	}
+}
+
+// Why a change of a space is refused is told without the server's path to
+// the file that can't be read, which the log has: the settings file's here,
+// asked whom an entry names, told to an admin.
+func TestSpacesSaysAnUnreadableFileWithoutThePath(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	d := &linksDoors{t: t, wk: wk, h: web(wk).NewHandler()}
+	config := wk.Store.StatePath("config")
+	if err := os.WriteFile(config, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modetest.Unreadable(t, config)
+	var w *httptest.ResponseRecorder
+	log := plaintest.StderrOf(t, func() {
+		w = d.do("alice", "POST", "/spaces", url.Values{"name": {"shed"}, "title": {"Shed"}, "members": {"alice:owns, bob:writes"}, "who": {"others"}})
+	})
+	page := html.UnescapeString(w.Body.String())
+	if w.Code != http.StatusConflict || !strings.Contains(page, ".zone/config") || !strings.Contains(page, "permission denied") || strings.Contains(page, wk.Store.Cfg.Data) {
+		at := strings.Index(page, "permission denied")
+		t.Errorf("answered %d: %q", w.Code, page[max(0, at-200):max(0, at)])
+	}
+	if !strings.Contains(log, config) {
+		t.Errorf("the log says %q", log)
 	}
 }

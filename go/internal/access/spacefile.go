@@ -260,10 +260,7 @@ func spaceFileUnread(path string, err error) string {
 	if lerr == nil && !st.Mode().IsRegular() {
 		return people.MsgSpaceNoFile
 	}
-	if at := (*os.PathError)(nil); errors.As(err, &at) {
-		err = at.Err // without the path on the host: a user is told this
-	}
-	return err.Error()
+	return atomicfile.WithoutPath(err).Error() // a user is told this
 }
 
 // LockSpaceFile: the path of the space's file (a made space's name, or

@@ -668,3 +668,29 @@ func TestASpaceFileThatCantBeReadIsNotMissing(t *testing.T) {
 		})
 	}
 }
+
+// A space's file that turns unreadable between the two reads of a change
+// is refused with why, never where the wiki lies on the host, and is left
+// as it was; so is a private space's.
+func TestASpaceFileUnreadableBetweenTwoReadsNamesNoPath(t *testing.T) {
+	t.Parallel()
+	for file, read := range map[string]func(path string) people.Space{
+		"attic":          func(path string) people.Space { return people.ReadSpace(path, "attic") },
+		"~alice/journal": func(path string) people.Space { return people.ReadPrivateSpace(path, "alice", "journal") },
+	} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			ac := spacesWiki(t)
+			writeSpace(t, ac, file, "title = Was\n")
+			asked := false
+			err := ac.WriteSpaceFile(file, func(path string) people.Space {
+				modetest.Unreadable(t, path)
+				return read(path)
+			}, func(*settingsfile.File, people.Space) error { asked = true; return nil }, nil)
+			want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), "permission denied")
+			if asked || err == nil || err.Error() != want.Error() {
+				t.Errorf("edit asked %v, answered %v", asked, err)
+			}
+		})
+	}
+}

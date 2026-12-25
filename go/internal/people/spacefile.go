@@ -25,6 +25,7 @@ package people
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -40,6 +41,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
@@ -167,7 +169,8 @@ type Space struct {
 	// through the names, an export and an import ask this.
 	MayBeErased bool
 	// Broken: why the file can't be read, "" when it can: a space whose
-	// file can't be read is no one's, whatever the file says.
+	// file can't be read is no one's, whatever the file says. A user may be
+	// told it, so it never has the server's path (atomicfile.WithoutPath).
 	Broken string
 }
 
@@ -185,13 +188,23 @@ var noNameRE = regexp.MustCompile(`$.`)
 func SpaceFileName(name string) string { return StateDirName + "/" + SpaceFilesDir + "/" + name }
 
 // ReadSpace: the space name as the file at path says it; what can't be read
-// is said in Broken and Unread.
+// is said in Broken and Unread, an error of the disk whole in the log.
 func ReadSpace(path, name string) Space {
+	sp, err := readSpace(path, name)
+	if err != nil {
+		oplog.Logf("%s can't be read (%v)", SpaceFileName(name), err)
+	}
+	return sp
+}
+
+// readSpace: ReadSpace, nothing logged: err is why the file couldn't be
+// read, whole, where Broken says it without the server's path.
+func readSpace(path, name string) (sp Space, err error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error(), MayBeErased: true}
+		return Space{Name: name, Title: DefaultTitle(name), Broken: atomicfile.WithoutPath(err).Error(), MayBeErased: true}, err
 	}
-	return ParseSpace(name, string(b))
+	return ParseSpace(name, string(b)), nil
 }
 
 // MsgSpaceFileEmpty: why an empty space's file can't be read: Zonewiki
@@ -513,8 +526,8 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 		k := was
 		if was == nil || fileChanged(was.stat, st) {
 			same = false
-			sp := ReadSpace(filepath.Join(dir, name), name)
-			logUnread(sp)
+			sp, err := readSpace(filepath.Join(dir, name), name)
+			logUnread(sp, err)
 			k = &keptSpace{Space: sp, stat: st, list: ListOf(sp)}
 		}
 		if name == place.MainSpaceFile {
@@ -582,18 +595,18 @@ func (b *spaceBook) spaceFileInfo(e fs.DirEntry, old *spaceBook) (fs.FileInfo, b
 		return nil, false
 	}
 	st, err := e.Info()
-	why := MsgSpaceNoFile
+	why, whole := MsgSpaceNoFile, errors.New(MsgSpaceNoFile) // whole: the log's, with the path
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false
 	case err != nil:
-		why = err.Error()
+		why, whole = atomicfile.WithoutPath(err).Error(), err
 	case st.Mode().IsRegular():
 		return st, true
 	}
 	b.unread.spaces[name] = why
 	if old == nil || old.unread.spaces[name] != why {
-		oplog.Logf("%s can't be read (%s): the space %s is no one's until it can", SpaceFileName(name), why, name)
+		oplog.Logf("%s can't be read (%v): the space %s is no one's until it can", SpaceFileName(name), whole, name)
 	}
 	return nil, false
 }
@@ -654,7 +667,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 // would stay for as long as the file can't be looked at.
 func keepPrivate(sp Space, st fs.FileInfo, err error) *keptSpace {
 	if st == nil && sp.Broken == "" {
-		sp = Space{Name: sp.Name, Title: sp.Name, Broken: err.Error()}
+		sp = Space{Name: sp.Name, Title: sp.Name, Broken: atomicfile.WithoutPath(err).Error()}
 	}
 	return &keptSpace{Space: sp, stat: st}
 }
@@ -691,14 +704,14 @@ func ReadPrivateSpace(path, user, name string) Space {
 	}
 	switch {
 	case err != nil:
-		sp.Broken = err.Error()
+		sp.Broken = atomicfile.WithoutPath(err).Error()
 	case !regular:
 		sp.Broken = MsgSpaceNoFile
 	default:
 		sp = ParsePrivateSpace(user, name, string(b))
 	}
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%s): the private space is no one's until it can", privateSpaceFileName(user, name), sp.Broken)
+		oplog.Logf("%s can't be read (%v): the private space is no one's until it can", privateSpaceFileName(user, name), cmp.Or(err, errors.New(sp.Broken)))
 	}
 	return sp
 }
@@ -791,10 +804,11 @@ func (b *spaceBook) privateCount() int {
 	return n
 }
 
-// logUnread: what of sp can't be read, in the log.
-func logUnread(sp Space) {
+// logUnread: what of sp can't be read, in the log; an error of the disk
+// (err, readSpace's) whole.
+func logUnread(sp Space, err error) {
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%s): the space %s is no one's until it can", SpaceFileName(sp.Name), sp.Broken, sp.Name)
+		oplog.Logf("%s can't be read (%v): the space %s is no one's until it can", SpaceFileName(sp.Name), cmp.Or(err, errors.New(sp.Broken)), sp.Name)
 	}
 	if len(sp.Unread) > 0 {
 		oplog.Logf("%s: %s can't be read (no user's or group's name, a role Zonewiki doesn't know, everyone:owns, "+

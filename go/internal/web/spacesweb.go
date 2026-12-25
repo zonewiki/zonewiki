@@ -327,7 +327,7 @@ func keepTitle(r *http.Request, lists ...[]spaceRow) {
 
 // spaceAnswer: what a space's route answers for err: a question (the page
 // again, asking, with the form that says yes), a 404 for a space that
-// isn't there for the asker, or the page again saying why.
+// isn't there for the asker, or the page again saying why (withoutDataPath).
 func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask *shared.AskError) *spaceAsk) {
 	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", yes(ask))
@@ -346,7 +346,7 @@ func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error,
 		serverError(w, r, err)
 		return
 	}
-	sv.showSpaces(w, r, status, "", err.Error(), nil)
+	sv.showSpaces(w, r, status, "", sv.withoutDataPath(err), nil)
 }
 
 // newSpaceRoute: POST /spaces: a new space, its name, title and the other

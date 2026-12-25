@@ -991,6 +991,7 @@ Done, it answers with a redirect to `/admin/users?done=…&user=…`, and the pa
 Refused, the page comes back saying why (`refuseChange`): 409 for what the settings file refuses (`SaveConfig`), 400 for what the page itself refuses (disabling or removing yourself, a name in the Groups field that is no group's).
 A file it can't read or write (`.zone/config`, and `.zone/links` for a link not made) is named by its name in the wiki's folder, never by the server's path to it; the log has the whole error (`withoutDataPath`).
 So is it on every other page that changes the settings file: the Wiki tab, `/groups` for a group's owners, a user's own password, address and assistant token, and the welcome page of an invite, reset or sign-up link, whose holder isn't signed in.
+On `/spaces` too; and why a space's file can't be read (`Broken`) has no path from the start, at every door (`atomicfile.WithoutPath`).
 An admin who demoted themselves is sent to the home page.
 
 The page keeps the commands' rules: it edits the settings file with `go/internal/settingsfile` and saves it with `SaveConfig` (checked, locked, only onto the file as read: a change made meanwhile by hand or a command is never overwritten),

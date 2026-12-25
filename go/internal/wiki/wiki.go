@@ -28,11 +28,10 @@ package wiki
 
 import (
 	"errors"
-	"io/fs"
-	"os"
 	"sync"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
@@ -282,7 +281,7 @@ func (wk *Wiki) Settle() {
 func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
 	why := func(err error) error { // in the log whole
 		oplog.Logf("%s isn't removed: %v", name, err)
-		return reasonAlone(err)
+		return atomicfile.WithoutPath(err)
 	}
 	if _, err := wk.Access.ReadGrants(); err != nil {
 		return "", errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
@@ -310,19 +309,4 @@ func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
 		return ended, errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
 	}
 	return ended, nil
-}
-
-// reasonAlone: err without the server's path to the file, which a file's or
-// a link's error names: for the answer to a removal BeginRemoval refuses,
-// which names the file as it lies in the wiki's folder.
-func reasonAlone(err error) error {
-	var path *fs.PathError
-	var link *os.LinkError
-	switch {
-	case errors.As(err, &path):
-		return path.Err
-	case errors.As(err, &link):
-		return link.Err
-	}
-	return err
 }
