@@ -53,6 +53,25 @@ func TestUnlistedSpaces(t *testing.T) {
 	}
 }
 
+// SpaceFolderThere: a folder of exactly the name, listed or not and empty
+// too; no link, no file, none in another case; an error where the top
+// can't be listed.
+func TestSpaceFolderThere(t *testing.T) {
+	st := unlistedStore(t)
+	if err := os.Mkdir(filepath.Join(st.Cfg.Data, "bare"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"dev": true, "lone": true, "bare": true, "linked": false, "stray": false, "loud": false, "nowhere": false} {
+		if got, err := st.SpaceFolderThere(name); got != want || err != nil {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+	}
+	modetest.Unreadable(t, st.Cfg.Data)
+	if got, err := st.SpaceFolderThere("dev"); got || err == nil {
+		t.Errorf("the top can't be listed: %v, %v", got, err)
+	}
+}
+
 // UnlistedFiles reads a folder the table lacks, by its own rels, and
 // leaves nothing of it in the process; a listed store, a link at the
 // folder or on its way and a file are refused, never "not there", which

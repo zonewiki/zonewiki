@@ -1,7 +1,7 @@
 // The spaces' folders on disk that the table of the wiki's stores lacks
 // (storeListed: no file lists the space, or its user is gone), read for
 // one question: which lists' names no reader may be told (access's
-// spaceListNames). Asked of the disk, as the router answers "not there"
+// spaceListNames); and whether a space has its folder (SpaceFolderThere). Asked of the disk, as the router answers "not there"
 // for a store it lacks, which would read as "no lists". Nothing here is
 // served to a reader, and nothing is written.
 
@@ -44,6 +44,20 @@ func (st *Store) UnlistedSpaces() ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// SpaceFolderThere: the made space name has its folder: one of exactly that
+// name at the wiki's top, whatever is in it and whether the table lists it
+// (no link, no file), or, where one store that is no folder keeps the wiki
+// (openStore), one that holds something in it. An error where the top can't
+// be listed, never read as none.
+func (st *Store) SpaceFolderThere(name string) (bool, error) {
+	if openStore != nil {
+		names, err := st.spacesInStore()
+		return slices.Contains(names, name), err
+	}
+	top, err := os.ReadDir(st.dataDir())
+	return err == nil && slices.ContainsFunc(top, func(e os.DirEntry) bool { return e.IsDir() && e.Name() == name }), err
 }
 
 // spacesInStore: the made spaces' names among the folders at the top of

@@ -421,15 +421,26 @@ func TestAdoptPrivateMakerListedFolder(t *testing.T) {
 }
 
 // Adopt's last write is refused where the space's file is there, which stays
-// as it is: a made space's and a private space's; a personal space has none,
-// and nothing is written.
+// as it is, an empty one too: a made space's and a private space's; a
+// personal space has none, and nothing is written.
 func TestAdoptSpaceFileNeverWrittenOver(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
 	adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Mine\n")
+	adoptPut(t, wk, ".zone/spaces/attic", "")
+	adoptPut(t, wk, ".zone/spaces/~alice/attic", "")
 	h, err := wk.LockSettings()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, key := range []string{"attic", "~/alice/attic"} {
+		var given []people.SpaceEntry
+		if key == "attic" {
+			given = entries(t, wk, "alice:owns")
+		}
+		if err := wk.AdoptSpaceFileOnHost(h, key, "Attic", given); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("%s, its file empty: %v", key, err)
+		}
 	}
 	errMade := wk.AdoptSpaceFileOnHost(h, "garden", "", entries(t, wk, "alice:owns"))
 	errPrivate := wk.AdoptSpaceFileOnHost(h, "~/alice/journal", "Journal", nil)

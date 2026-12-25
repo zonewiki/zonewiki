@@ -782,17 +782,17 @@ func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Spac
 // mendedByList: the space was, as its file is read under its lock, for a
 // change of its list: an emptied file no longer Broken, as the list mends
 // it. Left Broken, for thereAndOpen to refuse, where the file may have been a
-// deleted space's (MayBeErased): the space has no folder, by which the names
-// such a file keeps are hidden too (KeptLists), or it can't be told.
+// deleted space's (MayBeErased): the space has no folder (SpaceFolderThere:
+// one without a page yet is one), or it can't be told.
 func (sps *Spaces) mendedByList(was people.Space) people.Space {
 	if was.MayBeErased {
-		spaces, err := sps.SpacesWithFolder()
+		there, err := sps.SpaceFolderThere(was.Name)
 		if err != nil {
 			oplog.Logf("the list of the space %s isn't changed, as its file is empty and its folder can't be told: %v", was.Name, err)
 			was.Broken = msgSpaceEmptiedFolderUnread.With(place.SpaceFolder(was.Name)).String()
 			return was
 		}
-		if !slices.Contains(spaces, was.Name) {
+		if !there {
 			return was
 		}
 	}

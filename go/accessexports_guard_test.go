@@ -48,7 +48,7 @@ var accessExports = []string{
 	"Access.PlaceLeftRefused", "Access.PlaceOnDisk", "Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
 	"Access.RoleChanges",
 	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenPartsScope", "Access.PastFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
-	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff", "Access.SpacesWithFolder",
+	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.PagesUnopened", "Access.SpaceListNames", "Access.SpaceFileNow", "Access.SpaceWords", "Access.RemoveHeldSpaceFile", "Access.LogSpaceDeleted", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.ListedStatsAround", // the doors take Shared.StatsAround, which logs a page that can't be looked at once
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnderOneSet",

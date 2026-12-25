@@ -258,6 +258,45 @@ func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 	}
 }
 
+// A folder there that holds no page, a space's made just now or one the
+// host made by hand for it, is its folder: a list set mends its emptied
+// file. A link or a file at its name, or its folder in another case, is none.
+func TestAnEmptiedSpacesFolderCountsWithoutAPage(t *testing.T) {
+	t.Parallel()
+	if storetest.KeptWhole() {
+		t.Skip("a database keeps the folders, none that is empty")
+	}
+	for name, c := range map[string]struct {
+		lay   func(t *testing.T, wk *spacesTestWiki, dir string)
+		mends bool
+	}{
+		"made just now": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "attic", "members = alice:owns\n")
+		}, true},
+		"by hand": {func(t *testing.T, _ *spacesTestWiki, dir string) { mustDo(t, os.Mkdir(dir, 0o755)) }, true},
+		"a link":  {func(t *testing.T, _ *spacesTestWiki, dir string) { mustDo(t, os.Symlink(t.TempDir(), dir)) }, false},
+		"a file":  {func(t *testing.T, _ *spacesTestWiki, dir string) { mustDo(t, os.WriteFile(dir, nil, 0o600)) }, false},
+		"in another case": {func(t *testing.T, _ *spacesTestWiki, dir string) {
+			mustDo(t, os.Mkdir(filepath.Join(filepath.Dir(dir), "Attic"), 0o755))
+		}, false},
+	} {
+		for _, what := range []string{"members", "members, on host"} {
+			t.Run(name+", "+what, func(t *testing.T) {
+				t.Parallel()
+				wk, path := spaceGoneWiki(t, "main")
+				c.lay(t, wk, filepath.Join(wk.Cfg.Data, "attic"))
+				mustDo(t, os.WriteFile(filepath.Join(filepath.Dir(path), "attic"), nil, 0o600))
+				wk.TakeSpacesNow()
+				err := spaceGoneDo(spaceGoneOps(wk, "attic")[what])
+				want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName("attic"), people.MsgSpaceFileEmpty)
+				if c.mends && err != nil || !c.mends && (err == nil || err.Error() != want.Error()) {
+					t.Errorf("answered %v", err)
+				}
+			})
+		}
+	}
+}
+
 // Who isn't in the space is told of a list set on its emptied file what
 // they are told of a space that never was.
 func TestAnEmptiedSpaceWithoutFolderIsNoneToAStranger(t *testing.T) {
