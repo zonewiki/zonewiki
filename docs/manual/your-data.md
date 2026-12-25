@@ -10,13 +10,12 @@ In it:
 
 | What | Where | Format |
 |------|-------|--------|
-| Pages | In the folder of their space, `main/garden/roses.md` is the page `main/garden/roses` | Markdown |
-| Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
-| Notes | `2026-03-24_18-50-08_call-anna.md` at the top of your personal folder, `~/<you>/home/` | Markdown |
+| A space's pages | `<name>/`, the main space's in `main/`: `main/garden/roses.md` is the page `main/garden/roses` | Markdown |
 | Private pages | `~/<you>/home/` (a private space of yours is `~/<you>/<name>/`) | Markdown |
-| A space's pages | `<name>/` (the main space's are in `main/`) | Markdown |
-| Uploads | `_assets/` in the space's folder (the main space's in `main/_assets/`, a space's in `<name>/_assets/`, yours in `~/<you>/home/_assets/`) | The files as uploaded |
-| Tasks | `_tasks/` in the space's folder (your private ones in `~/<you>/home/_tasks/`, a space's lists in `<name>/_tasks/`) | JSON |
+| Notes | At the top of `~/<you>/home/`, such as `2026-03-24_18-50-08_call-anna.md` | Markdown |
+| Folders | A page's folder is the part of its name before the last `/` | Ordinary folders |
+| Uploads | `_assets/` in the space's folder, such as `main/_assets/` or `~/<you>/home/_assets/` | The files as uploaded |
+| Tasks | `_tasks/` in the space's folder, such as `main/_tasks/` or `~/<you>/home/_tasks/` | JSON |
 | History | `.git/` in each space's folder | One git repository per space |
 | The data format | `.zone/format`, and `.zone-format` at the top | A number, kept out of git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
@@ -27,17 +26,16 @@ A page is a `.md` file and nothing more.
 Its first `# Heading` is its title, and links between pages are `[[wikilinks]]` in the text.
 An image or file you upload goes into an `_assets/` folder and the page links to it by name.
 
-Where a page is kept decides who sees it: `~/<you>/home/` is yours, `<name>/` is that space's, and `main/` is the main space's, at first everyone's (see [Teams](teams.md)).
+The folder a page is in decides who sees it; the main space's pages are at first everyone's (see [Teams](teams.md)).
 Who is in each space is kept in `.zone/spaces/`, outside the history.
-Each space is a git repository of its own, in its folder: the wiki's folder itself is not one, and a folder inside `main/` named `private` is not private.
-Zonewiki makes a space's repository together with the space.
+Each space's folder is a git repository of its own, which Zonewiki makes together with the space (`main/` when it first starts on a new wiki folder).
+The wiki folder itself is not a repository, and a folder inside `main/` named `private` is not private.
 
 ### Tasks
 
 Tasks are the one thing that isn't Markdown, because they have fields (dates, a list, an assignee, comments) that Markdown can't hold safely.
-They are JSON files in `_tasks/`: open tasks in `tasks.json`, closed ones in `closed.json` and one file per earlier month (`closed-2026-10.json`).
+They are JSON files in `_tasks/`, plain text and in git like the pages: open tasks in `tasks.json`, closed ones in `closed.json` and one file per earlier month (`closed-2026-10.json`).
 Each list has its own folder, `_tasks/lists/<name>/`, and `_tasks/lists.json` holds the lists and their settings.
-They are plain text, in git like the pages.
 
 ### The .zone folder
 
@@ -70,21 +68,19 @@ The full rules: [The data format](../spec/deployment.md#the-data-format).
 
 ## Every change is a commit
 
-When the wiki folder is new to it, Zonewiki makes `main/` in it, a git repository for the main space.
-From then on every change made through Zonewiki is a commit: clicking **Done** in the editor, a new page, a rename or move, a delete, an upload, a change to a task.
+Every change made through Zonewiki becomes a commit in its space's repository: clicking **Done** in the editor, a new page, a rename or move, a delete, an upload, a change to a task.
 Each commit is in the name of whoever made the change.
 An assistant's commits are marked: **assistant** or **through Claude** in Zonewiki, and in git a message ending in `(MCP)` with a line `Assistant: Claude` (or `Assistant: MCP token`) below it.
 
-While you type, the editor saves your text every couple of seconds without committing it.
-**Done** (or `Ctrl+S`) makes the commit.
+Text you type and checkboxes you tick on a page are saved first and committed later: with **Done** (or `Ctrl+S`), or once the page has been left alone for some minutes ([Uncommitted changes](history.md#uncommitted-changes)).
 That's why the history has one version per editing session, not one per pause.
 
 This history is what [History and undo](history.md) is built on: every version of every page, Changes for the whole wiki, and deleted pages brought back.
 
 ## Editing the files with another editor
 
-You can edit the files directly, with any text editor, a script or a sync tool, while Zonewiki runs.
-Zonewiki reads the files from disk each time, so:
+You can change the files with any text editor, a script or a sync tool while Zonewiki runs.
+It reads them from disk each time, so:
 
 - a changed page shows its new text the next time you open it;
 - a new `.md` file is a new page, and shows in the page list and search;
@@ -102,8 +98,7 @@ A broken task file stops changes to its tasks until it is fixed, so no task is l
 
 ## Backups
 
-The wiki folder is the whole wiki; nothing of it is kept anywhere else.
-Back up the whole folder, including each space's `.git/` and `.zone/`.
+Back up the whole wiki folder, including each space's `.git/` and `.zone/`: nothing of the wiki is kept anywhere else.
 
 | How | What you get |
 |-----|--------------|
@@ -111,7 +106,7 @@ Back up the whole folder, including each space's `.git/` and `.zone/`.
 | A snapshot of the disk (a NAS's snapshots, ZFS, btrfs) | Everything, consistent, without stopping Zonewiki |
 | `git push` of each space to a remote | Its pages, uploads and tasks with all their history, but not `.zone/` |
 
-A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway, so stop Zonewiki first or use a snapshot.
+A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway.
 A snapshot taken while Zonewiki runs is like a [power cut](#after-a-power-cut): its newest history entries may be missing or damaged.
 Zonewiki repairs that when it first starts on the copy in another place, or after the machine was restarted.
 
@@ -119,8 +114,8 @@ A backup may leave out `.zone/index/`: Zonewiki builds the search indexes again,
 
 ### Pushing to a git remote
 
-Each space is a git repository of its own in the wiki folder: `main/`, `garden/`, `~/anna/home/`.
-To push one elsewhere, give it a remote with git, as the user Zonewiki runs as:
+Each space is pushed by itself, to a remote of its own.
+In the space's folder (`main/`, `garden/`, `~/anna/home/`), as the user Zonewiki runs as:
 
 ```bash
 cd main
@@ -128,8 +123,7 @@ git remote add origin git@github.com:anna/wiki.git
 git push origin HEAD
 ```
 
-Do the same in each space you want to push, each to a remote of its own.
-The push copies everything committed; changes not committed yet aren't in it.
+The push copies only what is committed.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
 If a push is refused after a power cut, which can take history entries you had pushed already, fetch and merge, then push again.
 
@@ -207,7 +201,7 @@ Afterwards:
 - The **Usage** page counts from nothing.
 - Open invite and reset links are void: make new ones.
 
-Only saved text moves: the export tells you if pages hold changes not yet in the history; open them, choose **Done**, and export again.
+Only text in the history moves: if pages hold changes not committed yet, the export says so; open them, choose **Done**, and export again.
 If the export stops, it says what to do.
 
 > [!WARNING]
@@ -245,7 +239,6 @@ A personal or team wiki is far below any limit you'd notice.
 Zonewiki stays quick up to several thousand pages and open tasks; past about ten thousand of either, page views get noticeably slower, sooner on a NAS.
 Closed tasks cost nothing until you look at them.
 Page saves are committed one at a time, so a wiki isn't made for many people saving at the same moment.
-
 The measured numbers: [How big a wiki can be](../spec/deployment.md#how-big-a-wiki-can-be).
 
 ## Leaving Zonewiki
