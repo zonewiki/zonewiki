@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -93,6 +94,40 @@ func TestOnSQLiteAReplacePassesOverAPageGoneWhileItSearched(t *testing.T) {
 		} else if !unlisted && (err != nil || !strings.Contains(got, "replace 1 occurrence on 1 page") || strings.Contains(got, "dev/a")) {
 			t.Errorf("%q, %v; want her own page alone", got, err)
 		}
+	}
+}
+
+// A guide that can't be read by the time the search comes to a page keeps
+// alice from it: the whole is refused, never her own page alone found and
+// the answer called whole.
+func TestOnSQLiteAReplaceRefusesAGuideUnreadWhileItSearched(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"dev/a": "Nothing.\n", "dev/b": "BUG-1\n",
+		"dev/notes/AGENTS": "@style.md\n", "dev/notes/style": "# Style\n", "~/alice/home/c": "BUG-2\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
+	searching, shut := false, false
+	storetest.WrapOpened(t, wk.Store, func(s storage.Store) storage.Store {
+		return replacelockStore{s, func(slug string) error {
+			if searching && slug == "dev/a" { // the first page searched
+				searching, shut = false, true
+				time.Sleep(time.Second) // the guides are read anew after a second
+			}
+			if shut && slug == "dev/notes/style" {
+				return errors.New("the page can't be read now")
+			}
+			return nil
+		}, new(bool)}
+	})
+	alice := access.AsUser("alice")
+	if !wk.Access.CanWrite(alice, "dev/b") {
+		t.Fatal("alice doesn't write dev/b to begin with")
+	}
+	searching = true
+	got, _, err := tl.replaceInPages(storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
+	if !shut || wk.Access.CanWrite(alice, "dev/b") {
+		t.Fatal("alice still writes dev/b")
+	}
+	if err == nil || err.Error() != pagesUnlisted {
+		t.Errorf("%q, %v; want refused as unlisted", got, err)
 	}
 }
 

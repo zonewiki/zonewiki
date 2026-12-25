@@ -244,10 +244,14 @@ func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.A
 	if err != nil {
 		return nil, err
 	}
+	listed = slices.DeleteFunc(listed, func(p pagefiles.PageFile) bool {
+		return !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug)
+	})
 	var hits []replaceHit
 	gone := false
 	for _, p := range pagefiles.SortPages(listed) {
-		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
+		if !wk.Access.CanWrite(user, p.Slug) { // not any more, since the listing
+			gone = true
 			continue
 		}
 		h, err := spec.hit(ctx, wk, p.Slug, nil)
