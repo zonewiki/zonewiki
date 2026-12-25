@@ -254,11 +254,14 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	if !ok {
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
-	// A tool that writes pages is entered with Write, which is called only
-	// with the value of the lock taken here; an entry whose Write and
+	// A tool that writes pages is entered with Write or Look, and writes only
+	// with the value of the lock taken here; an entry whose functions and
 	// Writes disagree is refused, never run without the lock.
-	if (tool.Write != nil) != (tool.Writes == mcp.ToolWritesPages) {
-		return nil, errors.New("MCP " + name + ": the tool table's Write and Writes disagree")
+	if (tool.Write != nil || tool.Look != nil) != (tool.Writes == mcp.ToolWritesPages) || tool.Write != nil && tool.Look != nil {
+		return nil, errors.New("MCP " + name + ": the tool table's functions and Writes disagree")
+	}
+	if tool.Look != nil {
+		return sv.runMCPTool(r, name, true, nil, sv.lookThenWrite(tool.Look), args, base)
 	}
 	if tool.Write == nil {
 		return sv.runMCPTool(r, name, tool.Writes != mcp.ToolWritesNothing, tool.Content, tool.Run, args, base)
@@ -274,9 +277,22 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	return out, err
 }
 
-// mcpRun: a tool's function as callMCPTool runs it (ToolTable's Run, or
-// its Write with the lock's value bound).
+// mcpRun: a tool's function as callMCPTool runs it (ToolTable's Run, its
+// Write with the lock's value bound, or its Look: lookThenWrite).
 type mcpRun = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+
+// lookThenWrite: a tool's Look run without the page lock, then what it is
+// to write, where there is something, under it.
+func (sv *Server) lookThenWrite(look func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld) (string, error), error)) mcpRun {
+	return func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+		answer, write, err := look(tl, args, base, user)
+		if err != nil || write == nil {
+			return answer, err
+		}
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { answer, err = write(ph) })
+		return answer, err
+	}
+}
 
 // runMCPTool: the rest of callMCPTool, for the tool of that name, which
 // writes something where writes says so, answers with content where it

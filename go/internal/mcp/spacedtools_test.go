@@ -185,6 +185,8 @@ func spacedToolsCall(t *testing.T, wk *wiki.Wiki, tool string, args map[string]a
 	switch {
 	case entry.Write != nil:
 		text, err = writeHeld(tl, entry.Write, obj, base, who)
+	case entry.Look != nil:
+		text, err = replaceNow(tl, obj, base, who)
 	case entry.Content != nil:
 		var out []ToolContent
 		out, err = entry.Content(tl, obj, base, who)

@@ -40,7 +40,7 @@ type Shared struct {
 	// one of them. The doors take it, not the operations, as a route's
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
-	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
+	// (ToolWritesPages in ToolTable; one with a Look only once it has searched), an upload's store (saveUpload), a
 	// task import (tasksRoutes), so none lands in a space while
 	// it is ended (EndSpaceOp). Taken only through WithPagesLocked, which
 	// hands its callback a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:

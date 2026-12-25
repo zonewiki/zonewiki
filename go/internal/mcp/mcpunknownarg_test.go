@@ -6,7 +6,6 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -100,10 +99,8 @@ func TestReplaceFindsNothingInPagesTheUserMayChange(t *testing.T) {
 		args := jsonobj.Obj{}
 		args.Set("find", c.find)
 		args.Set("replace", "new")
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			if got, err := toolsFor(wk).replaceInPages(ph, args, "", c.user); err != nil || got != c.want {
-				t.Errorf("%+v: %q, %v; want %q", c.user, got, err, c.want)
-			}
-		})
+		if got, err := replaceNow(toolsFor(wk), args, "", c.user); err != nil || got != c.want {
+			t.Errorf("%+v: %q, %v; want %q", c.user, got, err, c.want)
+		}
 	}
 }

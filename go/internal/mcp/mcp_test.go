@@ -37,6 +37,16 @@ func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, stri
 	return text, err
 }
 
+// replaceNow: replace_in_pages called by a test as the door calls it: its
+// Look without the page lock, then what it writes under it.
+func replaceNow(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+	text, write, err := tl.replaceInPages(args, base, user)
+	if err == nil && write != nil {
+		tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph) })
+	}
+	return text, err
+}
+
 // replyText: the reply to msg as JSON text ("null" for none).
 func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, jsonobj.Obj) ([]ToolContent, error)) string {
 	t.Helper()
@@ -108,12 +118,12 @@ func TestMCPProtocol(t *testing.T) {
 }
 
 // A tool that writes pages is entered with Write, which takes the page
-// lock's value, and with no Run, so the door can't call it without the
-// lock; every other tool has no Write.
+// lock's value, or Look, whose write does, and with no Run, so the door
+// can't have it write without the lock; every other tool has neither.
 func TestToolsThatWritePagesTakeTheLock(t *testing.T) {
 	for name, row := range ToolTable {
-		if pages := row.Writes == ToolWritesPages; pages != (row.Write != nil) || pages && (row.Run != nil || row.Content != nil) {
-			t.Errorf("%s: Writes %d, Write set %v, Run set %v", name, row.Writes, row.Write != nil, row.Run != nil)
+		if pages := row.Writes == ToolWritesPages; pages != ((row.Write != nil) != (row.Look != nil)) || pages && (row.Run != nil || row.Content != nil) {
+			t.Errorf("%s: Writes %d, Write set %v, Look set %v, Run set %v", name, row.Writes, row.Write != nil, row.Look != nil, row.Run != nil)
 		}
 	}
 }
@@ -124,7 +134,7 @@ func TestMCPToolDefinitions(t *testing.T) {
 		name, _ := tool["name"].(string)
 		names = append(names, name)
 		row, ok := ToolTable[name]
-		if !ok || row.Run == nil && row.Write == nil && row.Content == nil {
+		if !ok || row.Run == nil && row.Write == nil && row.Look == nil && row.Content == nil {
 			t.Errorf("%s has no function", name)
 		}
 		// What the definition tells the client and what Zonewiki does with the
@@ -227,7 +237,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
+	out, err := replaceNow(toolsFor(wk), args, "", asker.Asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
 	}
@@ -279,7 +289,7 @@ func TestReplaceKeepsADollar(t *testing.T) {
 	for _, regex := range []string{"false", "true"} {
 		wk := wikitest.New(t, map[string]string{"main/d": "# D\n\ncost: PRICE\n"})
 		args, _ := jsonobj.Parse([]byte(`{"find": "PRICE", "replace": "$5 ${x} $1 $0", "dry_run": false, "regex": ` + regex + `}`))
-		if out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{}); err != nil {
+		if out, err := replaceNow(toolsFor(wk), args, "", asker.Asker{}); err != nil {
 			t.Fatalf("regex %s: %q, %v", regex, out, err)
 		}
 		content, _, err := wk.Access.PageStore().Read(context.Background(), "main/d")
@@ -289,7 +299,7 @@ func TestReplaceKeepsADollar(t *testing.T) {
 	}
 	wk := wikitest.New(t, map[string]string{"main/d": "# D\n\ncost: PRICE\n"})
 	args, _ := jsonobj.Parse([]byte(`{"find": "PRICE", "replace": "\\a", "regex": true}`))
-	if out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{}); err == nil || !strings.HasPrefix(err.Error(), `replace: bad escape \a (`) {
+	if out, err := replaceNow(toolsFor(wk), args, "", asker.Asker{}); err == nil || !strings.HasPrefix(err.Error(), `replace: bad escape \a (`) {
 		t.Errorf("a bad escape: %q, %v", out, err)
 	}
 }
@@ -487,7 +497,7 @@ func TestReplaceInPagesRefusesAMissingReplace(t *testing.T) {
 	} {
 		wk := wikitest.New(t, map[string]string{"main/a": before})
 		args, _ := jsonobj.Parse([]byte(`{"find": "BUG", ` + c.replace + `"dry_run": false}`))
-		_, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
+		_, err := replaceNow(toolsFor(wk), args, "", asker.Asker{})
 		if refused := err != nil && strings.Contains(err.Error(), "replace is missing"); refused != (c.want == before) {
 			t.Errorf("%q: %v", c.replace, err)
 		}
@@ -508,7 +518,7 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hits, _, err := spec.hits(t.Context(), wk, asker.Asker{})
+	hits, err := spec.search(t.Context(), wk, asker.Asker{})
 	if err != nil || len(hits) != 2 || hits[1].Slug != "main/b" {
 		t.Fatalf("hits %v %v", hits, err)
 	}

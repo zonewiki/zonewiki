@@ -236,6 +236,8 @@ func pagesHeldInFolders(p string, folders []string) bool {
 var pagesHeldFuncValues = map[string]string{
 	"internal/mcp field mcpTool.Write": "a writing tool's function, set only in mcp's own tool table to unexported methods of Tools; " +
 		"web calls it inside WithPagesLocked, and each hands ph to the layers' exported takers, which check first",
+	"internal/mcp field mcpTool.Look": "a tool's search without the lock, set only in mcp's own tool table; web calls the function it " +
+		"returns inside WithPagesLocked, and that hands ph to the layers' exported takers, which check first",
 }
 
 // pagesHeldTakersToday: how many exported takers below the doors the

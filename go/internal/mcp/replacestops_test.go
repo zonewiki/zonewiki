@@ -51,14 +51,14 @@ func (c *replaceStopsContext) Err() error {
 func TestReplaceInPagesRefusesTooLargeARegex(t *testing.T) {
 	long := strings.Repeat("x.", 10_000)
 	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": long + "\n"})
-	_, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs("old|(?:abcdefghijk){1000}", true), "", asker.Asker{})
+	_, err := replaceNow(toolsFor(wk), replaceStopsArgs("old|(?:abcdefghijk){1000}", true), "", asker.Asker{})
 	if te := (*toolError)(nil); !errors.As(err, &te) || !strings.HasPrefix(err.Error(), "find can't be searched for, so nothing was done: the pattern is too large") {
 		t.Errorf("%v; want a tool error", err)
 	}
 	if got := replaceStopsText(t, wk, "main/a"); got != "old\n" {
 		t.Errorf("the page is now %q", got)
 	}
-	if _, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs(long, false), "", asker.Asker{}); err != nil {
+	if _, err := replaceNow(toolsFor(wk), replaceStopsArgs(long, false), "", asker.Asker{}); err != nil {
 		t.Errorf("a long text: %v", err)
 	}
 	if got := replaceStopsText(t, wk, "main/b"); got != "new\n" {
@@ -73,7 +73,7 @@ func TestReplaceInPagesStoppedWritesNothing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": strings.Repeat("old\n", 100)})
 	run := func(name string, tl *Tools) {
 		t.Helper()
-		out, err := writeHeld(tl, (*Tools).replaceInPages, replaceStopsArgs("old", false), "", asker.Asker{})
+		out, err := replaceNow(tl, replaceStopsArgs("old", false), "", asker.Asker{})
 		if te := (*toolError)(nil); out != "" || !errors.As(err, &te) || !strings.HasPrefix(err.Error(), "Nothing was replaced: ") {
 			t.Errorf("%s: %q, %v; want a tool error", name, out, err)
 		}
@@ -97,7 +97,7 @@ func TestReplaceInPagesStoppedInALaterPage(t *testing.T) {
 	long := strings.Repeat("a", 200_000) + "\n"
 	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": long})
 	wikitest.Set(t, &clientregex.Timeout, 300*time.Millisecond)
-	out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs("old|a*b|a", true), "", asker.Asker{})
+	out, err := replaceNow(toolsFor(wk), replaceStopsArgs("old|a*b|a", true), "", asker.Asker{})
 	if te := (*toolError)(nil); out != "" || !errors.As(err, &te) || !strings.HasPrefix(err.Error(), "Nothing was replaced: ") {
 		t.Errorf("%q, %v; want a tool error", out, err)
 	}

@@ -36,10 +36,10 @@ func unlistedAsks(tl *Tools) map[string]func() (string, error) {
 		"replace_in_pages": func() (string, error) {
 			args := storeReadsArgs("find", "BUG", "replace", "ISSUE")
 			args["dry_run"] = []byte("false")
-			return writeHeld(tl, (*Tools).replaceInPages, args, "", alice)
+			return replaceNow(tl, args, "", alice)
 		},
 		"replace_in_pages under": func() (string, error) {
-			return writeHeld(tl, (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", "main/shut"), "", alice)
+			return replaceNow(tl, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", "main/shut"), "", alice)
 		},
 		"search_wiki under": func() (string, error) {
 			return tl.searchWiki(storeReadsArgs("query", "bug", "under", "main/shut"), "", alice)
@@ -138,7 +138,7 @@ func unlistedAdminOutsideMain(t *testing.T, pages map[string]string) (*wiki.Wiki
 // they write though no list of theirs has it, and in no other page there.
 func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
 	wk, alice := unlistedAdminOutsideMain(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "main/a": "# A\n\nBUG-2\n"})
-	got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
+	got, err := replaceNow(toolsFor(wk), storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
 	if err != nil || !strings.Contains(got, "main/wiki-guide") || strings.Contains(got, "main/a") {
 		t.Errorf("replace_in_pages, dry: %q, %v", got, err)
 	}
@@ -167,7 +167,7 @@ func TestReplaceOfAnAdminOutsideMainPastAnUnlistedFolderNotSeen(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder that can't be read")
 	wk, alice := unlistedAdminOutsideMain(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "~/bob/home/shut/b": "# B\n\nBUG-2\n"})
 	unlistedShut(t, wk, "~/bob/home/shut")
-	got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
+	got, err := replaceNow(toolsFor(wk), storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
 	if err != nil || !strings.Contains(got, "main/wiki-guide") {
 		t.Errorf("replace_in_pages, dry: %q, %v", got, err)
 	}
@@ -207,7 +207,7 @@ func TestUnlistedFolderRefusesItsOwnSpaceAlone(t *testing.T) {
 	unlistedShut(t, wk, "main/shut")
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	for under, whole := range map[string]bool{"~/alice/home": true, "main/open": false, "main/shut": false, "Main": false, "": false} {
-		got, err := writeHeld(tl, (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", under), "", alice)
+		got, err := replaceNow(tl, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", under), "", alice)
 		if (err == nil) != whole || whole && !strings.Contains(got, "ISSUE-3") || !whole && !strings.Contains(err.Error(), "couldn't all be listed") {
 			t.Errorf("replace under %q: %q, %v; want done %v", under, got, err, whole)
 		}
@@ -249,7 +249,7 @@ func unreadGuideReplaces(t *testing.T, held bool, broken func(wk *wiki.Wiki), wa
 	for _, under := range []string{"", "~/alice/home"} {
 		args := storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", under)
 		args["dry_run"] = []byte("false")
-		got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", alice)
+		got, err := replaceNow(toolsFor(wk), args, "", alice)
 		own, _, rerr := wk.Access.PageStore().Read(context.Background(), "~/alice/home/c")
 		if refused := want[under] == "BUG-2"; (err != nil) != refused || rerr != nil || !strings.Contains(own, want[under]) {
 			t.Errorf("under %q: %q, %v; her page %q, %v; want %s in it", under, got, err, own, rerr, want[under])

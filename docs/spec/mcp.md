@@ -569,12 +569,25 @@ A write changing more than `max_pages` pages (at most 1000) is refused, with not
 
 A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`KeepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
 **Over several spaces** (each a store of its own, `docs/spec/spaces.md`) it lands once per space, in the order of the spaces' keys, each landing its own `Save …` and `Replace "<find>"` commit with the same message, so no space's history tells of another's pages (`Pages.ReplacePagesOp`); the answer says "in N commits, one per space" ("in one commit" for one space).
-All its pages or none, checked before the first space lands: a page the writer may not write, or changed after it was read (by hand, by another writer), or whose text a guide would pull in for a reader who doesn't see it, refuses the whole write, with nothing written in any space; call again to replace in the page as it is now.
+All its pages or none, checked before the first space lands: a page the writer may not write, or changed by hand after it was read under the page lock, or whose text a guide would pull in for a reader who doesn't see it, refuses the whole write, with nothing written in any space; call again to replace in the page as it is now.
 A landing that fails after others landed (a page changed in between, git failing) leaves those spaces replaced and committed and the rest untouched, every page whole, and says so: "Replaced in main and committed there; in ~/bob/home nothing was written: …"; the same call again replaces in the spaces where nothing was written. Where a space's commit failed after its pages were written (a stale `index.lock`), the answer says so: those pages are kept as the writer's drafts, committed under the writer's name by the next save of them (a call again finds nothing to replace in them). Not one landing over all spaces (a `store.Sequence`): a replace has no pair of writes that must land together, as a move has.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
 **A regex can't hang the server**: RE2 never backtracks, so even `(a+)+$` runs in the server, under the limits in Regexes from AI clients (`docs/spec/security.md`).
 A search they stop writes nothing, no page and no part of one, and is a tool error that says so.
+
+**The search holds nobody up**: it reads without the page lock, as grep_wiki does, so pages are saved meanwhile, and a dry run never takes the lock.
+Only what is to be written takes it, and looks at the pages found once more (`searchAgain`), so what is written follows from the pages as they are then:
+
+| Since the search, a page found | Under the lock |
+|---|---|
+| is as it was | gets the replacement the search made; nothing is matched again |
+| was changed | is matched again (within the same time limit), so the change stays; left alone where nothing matches any more |
+| may no longer be written by the user | is neither written, counted nor named |
+| was deleted, or moved away | is passed over; it isn't followed to its new address |
+| can't be read, or a guide that decides who writes it can't | refuses the whole, nothing written, as in the search |
+
+A page that came, or began to match, after the search read it is left as one made after the replace: the same call again takes it.
 
 #### `append_to_page`
 
@@ -969,7 +982,7 @@ Tasks have none.
 Protocol in `go/internal/mcp/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/internal/mcp/mcp_tools.json`),
 route `mcpEndpoint` (`go/internal/web/mcpweb.go`),
 tools in `go/internal/mcp/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
-each with what it writes in one table (`ToolTable`: nothing, tasks, or pages, which puts it under the page lock (`WithPagesLocked`): such a tool is entered as `Write`, not `Run`, and is handed the lock's value; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
+each with what it writes in one table (`ToolTable`: nothing, tasks, or pages, which puts it under the page lock (`WithPagesLocked`): such a tool is entered as `Write`, not `Run`, and is handed the lock's value, or, where it searches long first (`replace_in_pages`), as `Look`, which runs without the lock and gives what to run under it; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
 A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `ProtocolVersions`), for a method it doesn't answer (`Answers`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
 That is the probe of a client of MCP 2026-07-28, which has no `initialize`: it calls `server/discover` first, and a 400 whose error is none of 2026-07-28's has it fall back to `initialize` (that version's backward compatibility, which ChatGPT and Claude's connector follow: What the clients send).

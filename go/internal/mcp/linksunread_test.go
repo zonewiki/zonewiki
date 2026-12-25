@@ -124,7 +124,7 @@ func linksUnreadSay(t *testing.T, tl *Tools, who string) string {
 	user := access.AsUser(who)
 	args := storeReadsArgs("find", "WORD", "replace", "[[/main/m]] [[/dev/b]] [[/main/none]]", "under", "main")
 	args["dry_run"] = []byte("false")
-	got, err := writeHeld(tl, (*Tools).replaceInPages, args, "", user)
+	got, err := replaceNow(tl, args, "", user)
 	_, dead, _ := strings.Cut(got, "pages that don't exist (yet): ")
 	if dead, _, _ = strings.Cut(dead, "\n"); err != nil || dead != "[[/main/none]]" || strings.HasSuffix(got, partUnread) != (who == "bob") {
 		t.Errorf("replace_in_pages: %q, %v; want /main/none alone called new and dead", got, err)

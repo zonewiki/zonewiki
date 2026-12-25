@@ -20,7 +20,7 @@ func TestReplaceSpacedSaysItsCommits(t *testing.T) {
 		wikitest.OnStores(t, wk, "main", "dev")
 		wikitest.WithGroups(t, wk, nil, "alice:dev")
 		args, _ := jsonobj.Parse([]byte(`{"find": "BUG", "replace": "ISSUE", "dry_run": false, "under": "` + c.under + `"}`))
-		out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.User("alice"))
+		out, err := replaceNow(toolsFor(wk), args, "", asker.User("alice"))
 		if err != nil || !strings.Contains(out, c.want) {
 			t.Errorf("under %q: told %q %v, want %q", c.under, out, err, c.want)
 		}

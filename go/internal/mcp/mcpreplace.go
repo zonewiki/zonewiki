@@ -154,6 +154,8 @@ type replaceSpec struct {
 	under                string
 	maxPages, limit      int
 	re                   *clientregex.Regex
+	template             string // replace as goTemplate gives it, for a regex
+	badTemplate          error  // what goTemplate refuses in it
 }
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
@@ -205,6 +207,7 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 		}
 		return nil, ToolErr(msg)
 	}
+	spec.readTemplate()
 	if spec.under, err = underArg(args); err != nil {
 		return nil, err
 	}
@@ -220,53 +223,117 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	return spec, nil
 }
 
-// hits: the pages under spec.under that user may write and the replacement
-// changes, each with its new text, and how many occurrences in all; none
-// and an error where clientregex.Timeout or ctx ended first.
-func (spec *replaceSpec) hits(ctx context.Context, wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
-	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
-	defer cancel()
-	tmpl, bad := goTemplate(spec.replace, spec.re.Std())
+// readTemplate: replace read as a regex's replacement (goTemplate).
+func (spec *replaceSpec) readTemplate() {
+	template, bad := goTemplate(spec.replace, spec.re.Std())
 	if bad != nil {
 		bad = ToolErr("replace: " + bad.Error() + ` (groups are \1 or \g<name>, the whole match \g<0>; a literal backslash is \\)`)
 	}
-	repl := func(body string, m []int) (string, error) {
-		if !spec.isRegex {
-			return spec.replace, nil
-		}
-		return string(spec.re.Std().ExpandString(nil, tmpl, body, m)), bad
-	}
-	var hits []replaceHit
-	total := 0
+	spec.template, spec.badTemplate = template, bad
+}
+
+// search: the pages under spec.under that user may write and the
+// replacement changes, each with its new text; none and an error where
+// clientregex.Timeout or ctx ended first. It holds no lock, so that nobody's
+// save waits for it: what is written is looked at again under the lock
+// (searchAgain).
+func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.Asker) ([]replaceHit, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
+	defer cancel()
 	listed, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under))
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
+	var hits []replaceHit
 	for _, p := range pagefiles.SortPages(listed) {
 		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, at, err := wk.Access.PageStore().Read(ctx, p.Slug)
-		var text string
-		var changed []changedLine
-		if err == nil {
-			text, changed, err = replaceLines(ctx, content, spec.re, repl, spec.includeCode)
-		}
-		if ctx.Err() != nil {
-			return nil, 0, ToolErr(fmt.Sprintf("Nothing was replaced: the search took longer than %ds, or the call was given up. "+
-				"Try a simpler find, or narrow under.", int(clientregex.Timeout.Seconds())))
-		}
+		h, err := spec.hit(ctx, wk, p.Slug, nil)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		if len(changed) > 0 {
-			hits = append(hits, replaceHit{pages.PageNewText{Slug: p.Slug, Text: text, At: at}, content, changed})
-			for _, c := range changed {
-				total += c.matches
-			}
+		if len(h.changed) > 0 {
+			hits = append(hits, h)
 		}
 	}
-	return hits, total, nil
+	return spec.stillWritable(wk, user, hits)
+}
+
+// searchAgain: hits, which search found, as the pages are now, asked under
+// the page lock: without those user may no longer write and those gone or
+// moved away, and each changed since matched anew, so that its change
+// stays. A page that came, or began to match, after search read it isn't
+// among them, as one that did after the write isn't.
+func (spec *replaceSpec) searchAgain(ctx context.Context, wk *wiki.Wiki, user asker.Asker, hits []replaceHit) ([]replaceHit, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
+	defer cancel()
+	hits, err := spec.stillWritable(wk, user, hits)
+	if err != nil {
+		return nil, err
+	}
+	var now []replaceHit
+	for _, before := range hits {
+		h, err := spec.hit(ctx, wk, before.Slug, &before)
+		if err != nil {
+			return nil, err
+		}
+		if len(h.changed) > 0 {
+			now = append(now, h)
+		}
+	}
+	return now, nil
+}
+
+// stillWritable: those of hits that user may write now, their rights asked
+// once the pages were read. Where one isn't any more, the pages are listed
+// again for the error of a guide or folder that can't be read by now, which
+// says nothing of the page.
+func (spec *replaceSpec) stillWritable(wk *wiki.Wiki, user asker.Asker, hits []replaceHit) ([]replaceHit, error) {
+	var writable []replaceHit
+	for _, h := range hits {
+		if wk.Access.CanWrite(user, h.Slug) {
+			writable = append(writable, h)
+		}
+	}
+	if len(writable) < len(hits) {
+		if _, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under)); err != nil {
+			return nil, err
+		}
+	}
+	return writable, nil
+}
+
+// hit: the page slug as it is now with the replacement made, nothing
+// changed where it is gone; before's replacement, not matched again, where
+// the page still holds the text that was made from (nil: none was).
+func (spec *replaceSpec) hit(ctx context.Context, wk *wiki.Wiki, slug string, before *replaceHit) (replaceHit, error) {
+	content, at, err := wk.Access.PageStore().Read(ctx, slug)
+	h := replaceHit{PageNewText: pages.PageNewText{Slug: slug, At: at}, old: content}
+	switch {
+	case err != nil:
+	case before != nil && before.old == content:
+		h.Text, h.changed = before.Text, before.changed
+	default:
+		h.Text, h.changed, err = replaceLines(ctx, content, spec.re, spec.replacement, spec.includeCode)
+	}
+	if ctx.Err() != nil {
+		return replaceHit{}, ToolErr(fmt.Sprintf("Nothing was replaced: the search took longer than %ds, or the call was given up. "+
+			"Try a simpler find, or narrow under.", int(clientregex.Timeout.Seconds())))
+	}
+	if pages.IsNoPage(err) {
+		return replaceHit{}, nil
+	}
+	return h, err
+}
+
+// replacement: what is put in place of the match m of body; the error of
+// what goTemplate refuses, so only once something matches.
+func (spec *replaceSpec) replacement(body string, m []int) (string, error) {
+	if !spec.isRegex {
+		return spec.replace, nil
+	}
+	return string(spec.re.Std().ExpandString(nil, spec.template, body, m)), spec.badTemplate
 }
 
 // inPagesYouMayChange: " in pages you may change" where user reads a page
@@ -322,30 +389,69 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+// counted: what hits come to as every answer says it: "<n> occurrences on
+// <n> pages<where><code>".
+func (spec *replaceSpec) counted(hits []replaceHit) string {
+	total := 0
+	for _, h := range hits {
+		for _, c := range h.changed {
+			total += c.matches
+		}
+	}
+	return fmt.Sprintf("%d %s on %d %s", total, history.Plural(total, "occurrence"), len(hits), history.Plural(len(hits), "page")) +
+		underWhere(spec.under) + spec.outsideCode()
+}
+
+// outsideCode: " outside code" where code is left alone.
+func (spec *replaceSpec) outsideCode() string {
+	if spec.includeCode {
+		return ""
+	}
+	return " outside code"
+}
+
+// nothingMatches: the answer where no page is to be changed.
+func (tl *Tools) nothingMatches(spec *replaceSpec, user asker.Asker) string {
+	return "Nothing" + underWhere(spec.under) + " matches " + strconv.Quote(spec.find) + spec.outsideCode() +
+		tl.inPagesYouMayChange(user, spec.under) + "."
+}
+
+// replaceInPages is replace_in_pages' Look: it searches without the page
+// lock, which a dry run never takes, and hands on what writes the pages
+// found, as they are under the lock (searchAgain).
+func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker) (string, func(ph shared.PagesHeld) (string, error), error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	hits, total, err := spec.hits(tl.Ctx, tl.wk, user)
+	hits, err := spec.search(tl.Ctx, tl.wk, user)
 	if err != nil {
-		return "", err
-	}
-	where, code := underWhere(spec.under), ""
-	if !spec.includeCode {
-		code = " outside code"
+		return "", nil, err
 	}
 	if len(hits) == 0 {
-		return "Nothing" + where + " matches " + strconv.Quote(spec.find) + code + tl.inPagesYouMayChange(user, spec.under) + ".", nil
+		return tl.nothingMatches(spec, user), nil, nil
 	}
-	counted := fmt.Sprintf("%d %s on %d %s", total, history.Plural(total, "occurrence"), len(hits), history.Plural(len(hits), "page"))
 	if spec.dryRun {
-		return spec.dryRunReport(hits, counted+where+code), nil
+		return spec.dryRunReport(hits, spec.counted(hits)), nil, nil
 	}
 	if len(hits) > spec.maxPages {
-		return "", ToolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
+		return "", nil, ToolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
 			"written. Check with dry_run, then raise max_pages, or narrow find or under.", strconv.Quote(spec.find), len(hits), spec.maxPages))
 	}
+	return "", func(ph shared.PagesHeld) (string, error) {
+		hits, err := spec.searchAgain(tl.Ctx, tl.wk, user, hits)
+		if err != nil {
+			return "", err
+		}
+		if len(hits) == 0 {
+			return tl.nothingMatches(spec, user), nil
+		}
+		return tl.replaceHits(ph, spec, hits, args, user)
+	}, nil
+}
+
+// replaceHits writes hits, looked at under ph's lock, and says what it did.
+func (tl *Tools) replaceHits(ph shared.PagesHeld, spec *replaceSpec, hits []replaceHit, args jsonobj.Obj, user asker.Asker) (string, error) {
 	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)
@@ -376,7 +482,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if replaced.Stores > 1 {
 		commits = fmt.Sprintf(", in %d commits, one per space", replaced.Stores)
 	}
-	out := "Replaced " + counted + where + code + unversioned.commits(commits) + ": " + strings.Join(slugs, ", ")
+	out := "Replaced " + spec.counted(hits) + unversioned.commits(commits) + ": " + strings.Join(slugs, ", ")
 	return out + pending + unversioned.note() + listed.newNote(added), nil
 }
 

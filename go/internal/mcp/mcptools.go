@@ -1049,7 +1049,7 @@ const (
 	// connection that only reads may call.
 	ToolWritesNothing toolWrites = iota
 	toolWritesTasks              // tasks only: no pages, so not under the page lock
-	ToolWritesPages              // pages (and maybe tasks): run under the page lock (WithPagesLocked), as the routes that do are (writesPages)
+	ToolWritesPages              // pages (and maybe tasks): run under the page lock (WithPagesLocked), as the routes that do are (writesPages); a Look's search before it
 	toolWritesOwn                // what is the user's alone beside the wiki (what they watch): no page, no task, no lock
 )
 
@@ -1059,7 +1059,12 @@ type mcpTool struct {
 	Run func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
 	// In place of Run, for a tool whose Writes is ToolWritesPages: run under
 	// the page lock, whose value (ph) the door hands it.
-	Write  func(tl *Tools, ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+	Write func(tl *Tools, ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+	// In place of Write, for a tool that searches long before it writes: run
+	// without the lock. Its answer where nothing is to be written (write
+	// nil), else what the door runs under the lock for the answer, which
+	// looks again at whatever it writes: anything may have changed since.
+	Look   func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (answer string, write func(ph shared.PagesHeld) (string, error), err error)
 	Writes toolWrites
 	// In place of run, for a tool whose answer isn't text alone (read_file: an image).
 	Content func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) ([]ToolContent, error)
@@ -1080,7 +1085,7 @@ var ToolTable = map[string]mcpTool{
 	"read_file":        {Content: (*Tools).readFileTool},
 	"write_page":       {Write: (*Tools).writePage, Writes: ToolWritesPages},
 	"edit_page":        {Write: (*Tools).editPageTool, Writes: ToolWritesPages},
-	"replace_in_pages": {Write: (*Tools).replaceInPages, Writes: ToolWritesPages},
+	"replace_in_pages": {Look: (*Tools).replaceInPages, Writes: ToolWritesPages},
 	"append_to_page":   {Write: (*Tools).appendToPage, Writes: ToolWritesPages},
 	"file_note":        {Write: (*Tools).fileNote, Writes: ToolWritesPages},
 	"upload_file":      {Write: (*Tools).uploadFileTool, Writes: ToolWritesPages}, // a file and its commit, as a page's
