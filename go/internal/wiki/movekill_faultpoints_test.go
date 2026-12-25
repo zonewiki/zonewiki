@@ -673,10 +673,15 @@ func TestMoveKilledDeletingAListLeavesNoTaskWithoutOne(t *testing.T) {
 				_, held, _ := strings.Cut(out, "dev holds: ")
 				held, _, _ = strings.Cut(held, "\n")
 				before := held == "board:"+tasks+" next: ;" || do == "delete list " && held == "board:"+tasks+" general: ; next: ;"
-				if !before && held != after || !reached && held != after {
+				// Stopped with the tasks in both lists' files: their copy on the new
+				// list is the newer, its history says it came there ("listed"), and
+				// the list to delete is left, empty.
+				_, across := moveKillFiles[do]
+				left := !across && held == "board: ; "+after
+				if !before && !left && held != after || !reached && held != after {
 					t.Errorf("%s (%v): dev holds %q", when, reached, held)
 				}
-				if _, across := moveKillFiles[do]; across {
+				if across {
 					moveKillLook(t, dir, do, when)
 				}
 				if !reached {
