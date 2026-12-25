@@ -758,8 +758,8 @@ func TestSavedNoteOfAGitFolderNotLookedAt(t *testing.T) {
 }
 
 // A noted file lies as saved where any line has it as it is, one that is
-// gone where the last line has it so; not where it was changed, or is no
-// file, and one that can't be looked at is an error. The note goes with
+// gone where the last line has it so, those after it that aren't closed and
+// have it there passed over; not where it was changed, or is no file, and one that can't be looked at is an error. The note goes with
 // its .old, and one that isn't there is no error.
 func TestLieAsSaved(t *testing.T) {
 	root := t.TempDir()
@@ -798,7 +798,7 @@ func TestLieAsSaved(t *testing.T) {
 	} {
 		var lines []SavedLine
 		for _, was := range c.lines {
-			lines = append(lines, SavedLine{Files: map[string]*[2]int64{c.rel: was}})
+			lines = append(lines, SavedLine{Closed: true, Files: map[string]*[2]int64{c.rel: was}})
 		}
 		if lie, unseen := LieAsSaved(root, lines); len(unseen) != 0 || fmt.Sprint(lie) != c.want {
 			t.Errorf("%s: %v, not seen %q; want %s", name, lie, unseen, c.want)
@@ -817,7 +817,27 @@ func TestLieAsSaved(t *testing.T) {
 		"a removal lost, saved again":        {"b.md", nil, at, 1, "map[]"},
 		"a removal lost":                     {"b.md", at, nil, 0, "map[b.md:true]"},
 	} {
-		lines := []SavedLine{{There: c.there != 1, Files: map[string]*[2]int64{c.rel: c.first}}, {There: c.there != 0, Files: map[string]*[2]int64{c.rel: c.last}}}
+		lines := []SavedLine{{Closed: true, There: c.there != 1, Files: map[string]*[2]int64{c.rel: c.first}}, {Closed: true, There: c.there != 0, Files: map[string]*[2]int64{c.rel: c.last}}}
+		if lie, unseen := LieAsSaved(root, lines); len(unseen) != 0 || fmt.Sprint(lie) != c.want {
+			t.Errorf("%s: %v, not seen %q; want %s", name, lie, unseen, c.want)
+		}
+	}
+	const file, made = `"files":{"b.md":[7,3]}}`, `{"made":""}`
+	for name, c := range map[string]struct {
+		note  string
+		there bool // the first line's commit is there
+		want  string
+	}{
+		"a restore cut short":             {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file, false, "map[b.md:true]"},
+		"two cut short":                   {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file + "\n{" + file, false, "map[b.md:true]"},
+		"another's save after it":         {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file + "\n" + `{"files":{"c.md":[7,3]}}` + "\n" + made, false, "map[b.md:true]"},
+		"restored, then removed by hand":  {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file + "\n" + made, false, "map[]"},
+		"restored, then a save cut short": {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file + "\n" + made + "\n{" + file, false, "map[]"},
+		"no removal, a save cut short":    {"{" + file, false, "map[]"},
+		"a removal there, a restore cut":  {`{"files":{"b.md":null}}` + "\n" + made + "\n{" + file, true, "map[]"},
+	} {
+		lines := parseSaved([]byte(c.note))
+		lines[0].There = c.there
 		if lie, unseen := LieAsSaved(root, lines); len(unseen) != 0 || fmt.Sprint(lie) != c.want {
 			t.Errorf("%s: %v, not seen %q; want %s", name, lie, unseen, c.want)
 		}

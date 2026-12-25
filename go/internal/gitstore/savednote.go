@@ -296,18 +296,14 @@ func MadeSince(lines []SavedLine, head, known string) bool {
 // LieAsSaved: the files of root's lines that lie as the note says, by their
 // rels, and whether they are gone: one there as any of its lines has it (a
 // save cut short leaves its line, not its text), one not there where the
-// last line has it so. A line whose commit is There tells nothing: no cut
-// took anything of it. Anything else at a rel (changed since, a folder, a
-// link) is left out; unseen: those that can't be looked at.
+// last line that counts has it so (removalLost). A line whose commit is There
+// tells nothing: no cut took anything of it. Anything else at a rel (changed
+// since, a folder, a link) is left out; unseen: those that can't be looked at.
 func LieAsSaved(root string, lines []SavedLine) (lie map[string]bool, unseen []string) {
-	type noted struct {
-		as   *[2]int64
-		lost bool
-	}
 	files := map[string][]noted{}
 	for _, l := range lines {
 		for rel, as := range l.Files {
-			files[rel] = append(files[rel], noted{as, !l.There})
+			files[rel] = append(files[rel], noted{as, !l.There, l.Closed})
 		}
 	}
 	lie = map[string]bool{}
@@ -317,7 +313,7 @@ func LieAsSaved(root string, lines []SavedLine) (lie map[string]bool, unseen []s
 		}
 		switch st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); {
 		case notThere(err):
-			if last := was[len(was)-1]; last.lost && last.as == nil {
+			if removalLost(was) {
 				lie[rel] = true
 			}
 		case err != nil:
@@ -329,6 +325,27 @@ func LieAsSaved(root string, lines []SavedLine) (lie map[string]bool, unseen []s
 		}
 	}
 	return lie, unseen
+}
+
+// noted: a file as one line of the note has it (SavedLine), lost where that
+// line's commit isn't There.
+type noted struct {
+	as           *[2]int64
+	lost, closed bool
+}
+
+// removalLost: whether the lines of a file that isn't there, the oldest
+// first, say that a landing took it away whose commit is lost: the last one
+// does, but for those after it that aren't Closed and have the file there, as
+// a cut may have taken their text. A closed one's was on disk before its
+// commit, so somebody removed the file since.
+func removalLost(was []noted) bool {
+	for _, n := range slices.Backward(was) {
+		if n.as == nil || n.closed {
+			return n.as == nil && n.lost
+		}
+	}
+	return false
 }
 
 // DropSaved: the saved note of the store in root removed, its .old too,
