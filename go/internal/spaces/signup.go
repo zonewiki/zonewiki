@@ -371,9 +371,7 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 	if err != nil {
 		return "", false, err
 	}
-	if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-		return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }), nil
-	}); err != nil {
+	if err := sps.dropLink(link.Hash); err != nil {
 		oplog.Logf("removing the sign-up link for %s: %v", link.Email, err)
 	}
 	return hash, pending, nil

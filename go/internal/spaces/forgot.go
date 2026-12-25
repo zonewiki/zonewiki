@@ -8,7 +8,6 @@ package spaces
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -53,9 +52,7 @@ func (sps *Spaces) MailReset(s *people.Settings, u *people.User) error {
 			"If it wasn't you, you can ignore this mail: nothing has changed, and your password stays as it is.\n",
 		u.Name, store.AppName, s.BaseURL, LinkURL(s.BaseURL, token)))
 	if err != nil {
-		if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
-			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil
-		}); err != nil {
+		if err := sps.dropLink(people.HashToken(token)); err != nil {
 			oplog.Logf("taking back the reset link for %s: %v", u.Name, err)
 		}
 	}

@@ -157,6 +157,13 @@ func (sps *Spaces) RevokeLink(name string) (found bool, err error) {
 	return found, err
 }
 
+// dropLink removes the link of that hash, and no other of its user's.
+func (sps *Spaces) dropLink(hash string) error {
+	return sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+		return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == hash }), nil
+	})
+}
+
 // MadeByAdmin: the link is as good as who made it: an admin still, or the
 // host (By "": zonewiki user invite or reset, and a sign-up's or a
 // mailed reset's, which Zonewiki made). A link gives what its maker may give, so one whose maker
