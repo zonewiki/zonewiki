@@ -1922,7 +1922,10 @@ Zonewiki 0.8's move into `spaces/` is one commit that names every file it moves 
 A page's history, a link to a deleted page and the deleted pages in a long history (100,000 commits) are measured by the bench's `test_a_long_history` (The bench in `docs/spec/testing.md`), against the budgets in `tests/bench_tasks.py`: a page's history in some 0.1 s, as it is in a short one, with the commit-graph (above).
 Page writes run one at a time (the page lock, `WithPagesLocked`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
 Closed tasks cost nothing until they are looked at: a page view doesn't read their files.
-What would lift the ceiling, when it is needed: the pages' mtimes taken from the walk instead of a `stat` each (`ListedStats`).
+Most of what grows in a page view is the walk (`ListedStats`), which reads every folder and takes each page's mtime with a `stat`, since a folder listing has none.
+What would lift the ceiling, when it is needed: a kept listing of the pages and an index of who links to whom, so a view asks only for its own page's backlinks.
+That needs a sure sign of a file changed by hand or by git, which the walk sees at the next view, and backlinks still filtered for each reader.
+A cheaper walk would only make each page cost less.
 The task files are already parsed once and kept until a file's time, size or inode changes (`parsedFile` in `go/internal/taskfiles`).
 
 ## From Zonewiki 1 (or Leaf)
