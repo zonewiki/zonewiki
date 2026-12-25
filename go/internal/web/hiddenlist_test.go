@@ -103,3 +103,104 @@ func TestTheSettingsRouteNamesNoListInSharingMode(t *testing.T) {
 		}
 	}
 }
+
+// unnamedLists: brokenPastWeb with four lists of bob's: herbs and layoffs
+// (set to Hide when sharing) in the main space, his own diary, dev's plum.
+func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
+	t.Helper()
+	wk, do := brokenPastWeb(t)
+	bob := access.AsUser("bob")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		for name, group := range map[string]string{"herbs": "", "layoffs": "", "diary": "", "plum": "dev"} {
+			if _, err := wk.Tasks.CreateListOp(ph, bob, name, name == "diary", false, group, ""); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+	})
+	for ref, set := range map[string]map[string]string{"layoffs": {"noshare": "1"}, "private/diary": {"home": "off"}} {
+		if err := wk.Tasks.SetListSettingsOp(bob, ref, set); err != nil {
+			t.Fatal(ref, err)
+		}
+	}
+	return wk, func(user, target string) string {
+		w := do(user, "GET", target, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%q, %s: %d", user, target, w.Code)
+		}
+		return w.Body.String()
+	}
+}
+
+// In sharing mode the browser is told of each list of a private or made
+// space, and of one set to Hide when sharing, that it isn't named unasked:
+// the rule the list switcher goes by. Asked without a request all are named.
+func TestTheBrowserIsToldWhichListsAreNotNamedUnasked(t *testing.T) {
+	wk, _ := unnamedLists(t)
+	sv, bob := web(wk), access.AsUser("bob")
+	lists := wk.Tasks.TaskLists(bob)
+	for ref, unnamed := range map[string]bool{"herbs": false, "layoffs": true, "private/diary": true, "dev/plum": true} {
+		l, ok := lists[ref]
+		if !ok {
+			t.Fatalf("no list %s", ref)
+		}
+		for _, sharing := range []bool{false, true} {
+			rq := &shared.Req{User: bob, Sharing: sharing}
+			c := sv.listChoiceOf(rq, l, "")
+			if c.Unnamed != (sharing && unnamed) || c.Unnamed == namesUnasked(rq, l) || c.Hidden != (sharing && ref == "layoffs") {
+				t.Errorf("%s, sharing %v: unnamed %v, hidden %v", ref, sharing, c.Unnamed, c.Hidden)
+			}
+		}
+		if sv.listChoiceOf(nil, l, "").Unnamed {
+			t.Errorf("%s, without a request: unnamed", ref)
+		}
+	}
+}
+
+// My tasks links to the lists left out of it, but in sharing mode, where the
+// line reads as with none left out.
+func TestMyTasksNamesNoListLeftOutWhileSharing(t *testing.T) {
+	_, get := unnamedLists(t)
+	line := func(who string) string {
+		t.Helper()
+		_, after, ok := strings.Cut(get(who, "/tasks?list=mine"), `tasks-mine-line">Your own tasks and what is assigned to you`)
+		if !ok {
+			t.Fatalf("%q: no line", who)
+		}
+		said, _, _ := strings.Cut(after, "</p>")
+		return said
+	}
+	if got := line("bob"); !strings.Contains(got, `href="/tasks?list=private/diary"`) {
+		t.Errorf("the list left out isn't linked: %s", got)
+	}
+	if got := strings.TrimSpace(line("bob, sharing")); got != "." {
+		t.Errorf("sharing: the line goes on with %q", got)
+	}
+}
+
+// Beside a page's tasks (a [[task:]] chip, Linked tasks, a section's) a list
+// of a private or made space is named in sharing mode neither in words nor in
+// a link; the main space's is.
+func TestAPageNamesNoSpacesListBesideItsTaskWhileSharing(t *testing.T) {
+	wk, _ := unnamedLists(t)
+	sv, bob := web(wk), access.AsUser("bob")
+	for ref, named := range map[string]bool{"herbs": true, "layoffs": false, "private/diary": false, "dev/plum": false} {
+		var task *access.Task
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			task = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", ref)
+		})
+		links := []wiki.TaskLink{{ID: task.ID, Title: task.Title, List: task.List, Owner: task.Owner, Anchor: "plan"}}
+		for _, sharing := range []bool{false, true} {
+			rq := &shared.Req{User: bob, Sharing: sharing}
+			for view, got := range map[string]string{
+				"chip":         sv.renderNotes(rq, []noteText{{"See [[task:" + task.ID + "]]", place.FromNowhere()}}, false)[0],
+				"linked tasks": sv.linkSections(rq, nil, links)[0].Links[0].Href,
+				"section":      sv.sectionTaskChips(rq, links)["plan"],
+			} {
+				name := ref[strings.LastIndex(ref, "/")+1:]
+				if !strings.Contains(got, "task="+task.ID) || strings.Contains(got, name) != (named || !sharing) {
+					t.Errorf("%s of a task in %s, sharing %v: %s", view, ref, sharing, got)
+				}
+			}
+		}
+	}
+}

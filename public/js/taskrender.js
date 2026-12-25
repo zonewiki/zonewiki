@@ -85,11 +85,12 @@ function renderEmpty() {
   }
 }
 
-// The list ref on a card: a link to it, but for one that sharing mode hides,
-// since the browser shows a link's address.
+// The list ref on a card: a link to it. One that sharing mode doesn't name
+// is a word alone: a link's address, the tooltip and the sign of a shared
+// list would tell of it.
 function listTag(ref) {
+  if (app.listUnnamed(ref)) return html`<span class="task-tag task-tag-list">${app.unaskedLabel(ref)}</span>`;
   const text = html`${app.listMembers(ref) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(ref)}`;
-  if (app.listHidden(ref)) return html`<span class="task-tag task-tag-list" title="${app.listTooltip(ref)}">${text}</span>`;
   return html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(ref).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(ref)}">${text}</a>`;
 }
 
@@ -293,8 +294,9 @@ function planHTML(filtered) {
     const overIcon = over
       ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">${named('warning', 'Over the limit')}</span>`
       : '';
+    const key = app.masked(s.key, s.list);
     const dropAttr = attrs(s.droppable
-      ? { 'data-drop-bucket': s.key, 'data-drop-day': s.date || '', 'data-drop-person': s.person, 'data-drop-list': s.list, 'data-ordered': s.ordered ? '1' : null }
+      ? { 'data-drop-bucket': key, 'data-drop-day': s.date || '', 'data-drop-person': s.person, 'data-drop-list': app.masked(s.list, s.list), 'data-ordered': s.ordered ? '1' : null }
       : { 'data-ordered': s.ordered ? '1' : null });
     const emptyCls = (s.tasks.length ? '' : ' board-day--empty') + (isFolded ? ' board-day--folded' : '');
     // The deadlines on this day, wherever their cards sit, Unplanned's
@@ -302,16 +304,17 @@ function planHTML(filtered) {
     // even folded): a click lists them (headerTasksMenu), the tooltip
     // names them.
     const listBtn = (list, which, title, cls = '') => list?.length
-      ? html`<button type="button" class="board-day-due${cls}" data-header-tasks="${s.key}" data-header-list="${which}" title="${title + ': ' + list.map(t => plainTitle(t.title)).join(', ')}">${list.length} ${which}</button>`
+      ? html`<button type="button" class="board-day-due${cls}" data-header-tasks="${key}" data-header-list="${which}" title="${title + ': ' + list.map(t => plainTitle(t.title)).join(', ')}">${list.length} ${which}</button>`
       : '';
     const dueBtn = [listBtn(s.carried, 'carried', 'Carried over, on Today since an earlier day', ' board-day-carried'),
       listBtn(s.due, 'due', `Due ${s.label}`),
       listBtn(s.overdue, 'overdue', 'Overdue', ' board-day-overdue')];
     // The whole header folds the section (the label is its button, for
     // the keyboard and screen readers); only the due/overdue count does its own.
-    const foldAttr = attrs({ 'data-fold': foldable ? fid : null });
+    const foldKey = app.masked(fid, s.list);
+    const foldAttr = attrs({ 'data-fold': foldable ? foldKey : null });
     const label = foldable
-      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${placeLabel(s.sign, s.label)}</button>`
+      ? html`<button type="button" class="board-day-fold" data-fold="${foldKey}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${placeLabel(s.sign, s.label)}</button>`
       : placeLabel(s.sign, s.label);
     const header = html`<li class="board-day-divider${overCls}${emptyCls}${foldable ? ' board-day--foldable' : ''}"${dropAttr}${foldAttr}><span class="board-day-label">${label}${dueBtn}</span>${overIcon}<span class="board-day-count">${count}</span></li>`;
     // An empty section is just its header row, which is itself the drop

@@ -284,6 +284,14 @@ export function listHidden(ref, lists = people.lists || []) {
   return l ? !!l.hidden : sharingOn();
 }
 export const HIDDEN_LIST = '(hidden)';
+// Nor is a private or made space's list named unasked in sharing mode (its
+// unnamed: namesUnasked in go/internal/web/tasksembed.go): on a card, a By
+// list heading or a page's box. What the user opens names it (listHidden).
+/** @param {string} ref @param {{ref: string, unnamed?: boolean}[]} lists */
+export function listUnnamed(ref, lists) {
+  const l = lists.find(c => c.ref === ref);
+  return l ? !!l.unnamed : sharingOn();
+}
 export function setPeople(d) {
   people.me = d.me || '';
   people.users = new Set(d.users || []);

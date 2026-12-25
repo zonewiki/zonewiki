@@ -143,12 +143,14 @@ const pageWords = [...new Set([
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
 ])];
 // One that sharing mode hides is named nowhere: no chip, nothing on the line
-// (the box shows its tasks alone without the word: inScope, scopeQuery).
-const listWord = app.initList && (app.inboxView || !app.listHidden(app.initList)) ? TasksCore.listWordAt(app.initList, app.listHome) : '';
+// (the box shows its tasks alone without the word: inScope, scopeQuery). Nor
+// is a private or made space's in a page's box; on /tasks it was opened.
+const onTasks = location.pathname === '/tasks';
+const listWord = app.initList && (app.inboxView || !(onTasks ? app.listHidden : app.listUnnamed)(app.initList)) ? TasksCore.listWordAt(app.initList, app.listHome) : '';
 const embedFilterWords = [...(listWord ? ['list:' + listWord] : []), ...pageWords];
 // The list a box on a page shows, by the name its chip has; the Tasks page's
 // own heading names the one it shows.
-const boxList = location.pathname === '/tasks' ? '' : app.inboxView ? 'Inbox' : listWord;
+const boxList = onTasks ? '' : app.inboxView ? 'Inbox' : listWord;
 // A chip that names a list (list:groceries) is marked as a list.
 const filterChips = app.filterSearch && app.chipField(app.filterSearch, {
   onChange: () => app.render(), locked: embedFilterWords,

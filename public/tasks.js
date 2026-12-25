@@ -18,7 +18,8 @@ import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
-import { HIDDEN_LIST, listHidden as hiddenAmong, people } from './js/taskutil.js';
+import { sharingOn } from './js/actions.js';
+import { HIDDEN_LIST, listHidden as hiddenAmong, listUnnamed as unnamedAmong, people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';
 import { initTaskView } from './js/taskview.js';
@@ -164,7 +165,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listHidden, listLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listHidden, listUnnamed, listLabel, unaskedLabel, masked, unmasked, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
 
   flashTask,
 
@@ -252,7 +253,7 @@ listEl.addEventListener('drop', e => {
 // user a drop there assigns the task to ('' no one), the list it moves it
 // to ('' the Inbox); undefined on the board by day.
 const dropPerson = div => div.dataset.dropPerson;
-const dropList = div => div.dataset.dropList;
+const dropList = div => unmasked(div.dataset.dropList);
 // Why the section doesn't take the task, '' when it does: a private task
 // is its user's (never no one's), and a shared task stays shared.
 function refusesDrop(task, div) {
@@ -404,7 +405,7 @@ listEl.addEventListener('click', e => {
   const listBtn = e.target.closest('[data-header-tasks]');
   if (listBtn) { headerTasksMenu(listBtn); return; }
   const fold = e.target.closest('[data-fold]');
-  if (fold) toggleFold(fold.dataset.fold);
+  if (fold) toggleFold(unmasked(fold.dataset.fold));
 });
 // Selection mode: a tap or click anywhere on a card (its checkbox, a link,
 // a date chip too) adds or drops the card, and does nothing else.
@@ -554,7 +555,7 @@ people.listSince = t => {
 document.addEventListener('zone:list-made', e => {
   const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members } = e.detail || {};
   if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}) });
+  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, unnamed: sharingOn(), ...(group ? { group, members } : {}) });
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
   if (members) people.members = { ...people.members, [ref]: members };
   listSet.add(ref);
@@ -617,6 +618,7 @@ function assignableIn(ref) {
 // private space's list private/<space>/<name> too).
 function listName(ref) { return TasksCore.listParts(ref).name; }
 function listHidden(ref) { return hiddenAmong(ref, listChoices); }
+function listUnnamed(ref) { return unnamedAmong(ref, listChoices); }
 // A list as a person reads it (its chip, the List field, the dialogs, the
 // notices): its name, and for every list but the main space's its space's
 // title before it ("Recipes / todo", one's own "Private / todo"), so two
@@ -631,6 +633,20 @@ function listLabel(ref) {
   const { space } = TasksCore.listParts(ref);
   if (!space || space === 'main') return listName(ref);
   return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
+}
+// The list where the user didn't ask for it: a card, a By list heading.
+function unaskedLabel(ref) { return listUnnamed(ref) ? HIDDEN_LIST : listLabel(ref); }
+// A word that has the list ref in it, as an attribute of what shows
+// unaskedLabel: for a list not named there a number, which only this page
+// can read back (unmasked).
+const maskedWords = [];
+function masked(word, ref) {
+  if (!ref || !listUnnamed(ref)) return word;
+  if (!maskedWords.includes(word)) maskedWords.push(word);
+  return `${HIDDEN_LIST} ${maskedWords.indexOf(word)}`;
+}
+function unmasked(word) {
+  return word?.startsWith(HIDDEN_LIST) ? maskedWords[Number(word.slice(HIDDEN_LIST.length))] : word;
 }
 // The order the pickers offer lists in: the main space's first, then the
 // others by space and name, as listLabel reads them.
@@ -810,10 +826,10 @@ function cutBuckets(list) {
     // The user's own lists before the shared ones, each A–Z.
     const lists = [...listChoices].sort((a, b) => b.private - a.private
       || byListLabel(a.ref, b.ref))
-      .map(l => ({ ref: l.ref, label: listLabel(l.ref) }));
+      .map(l => ({ ref: l.ref, label: unaskedLabel(l.ref) }));
     // A task's own list, known here or not (one made or renamed since the
     // page got its lists is a section of its name, not the Inbox).
-    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, listLabel)
+    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, unaskedLabel)
       .map(b => b.list ? b : { ...b, sign: inboxPrivate ? 'private' : '' });
   }
   return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);

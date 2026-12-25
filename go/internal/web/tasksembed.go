@@ -407,6 +407,11 @@ type listChoice struct {
 	// Hidden: sharing mode hides the list (Req.ListHidden): the task app
 	// shows its tasks and says its name nowhere (tasks.js listLabel).
 	Hidden bool `json:"hidden,omitempty"`
+	// Unnamed: sharing mode says the list's name nowhere unasked (not
+	// namesUnasked: Hidden, or a private or made space's): on no card, By
+	// list heading or page's box; what the user opens names it (tasks.js
+	// unaskedLabel).
+	Unnamed bool `json:"unnamed,omitempty"`
 }
 
 // listChoicesJSON: the lists rq's user sees, by their refs in order, as JSON
@@ -424,7 +429,7 @@ func (sv *Server) listChoicesJSON(rq *shared.Req, lists map[string]wiki.ListInfo
 // rq's user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(rq *shared.Req, l wiki.ListInfo, following string) listChoice {
 	user := rq.Who()
-	return listChoice{Hidden: rq.ListHidden(l), Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
+	return listChoice{Hidden: rq.ListHidden(l), Unnamed: !namesUnasked(rq, l), Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(l.Owner)}
@@ -1018,12 +1023,13 @@ var mineScopeParams = wiki.TasksParams{}.With("list", tasksyntax.MineRef)
 type listLink struct{ Href, Label string }
 
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
-// as that counts for them: their own (private ones), A–Z.
+// as that counts for them: their own (private ones), A–Z; none in sharing
+// mode (namesUnasked).
 func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
 	var links []listLink
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		if l := lists[ref]; l.LeftOut() && l.Private() && !rq.ListHidden(l) {
+		if l := lists[ref]; l.LeftOut() && l.Private() && namesUnasked(rq, l) {
 			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(rq.Who(), l)})
 		}
 	}
@@ -1082,11 +1088,22 @@ type TaskPlace struct {
 	Counts                   wiki.TaskCounts
 }
 
-// switcherNames: the list switcher has the list l by its name: in sharing
-// mode only a list of the main space, unless that one is not for sharing. One
-// line stands for the lists of private and made spaces (TasksMore.Folded).
-func switcherNames(rq *shared.Req, l wiki.ListInfo) bool {
-	return !rq.Sharing || l.Owner.Shared() && !rq.ListHidden(l)
+// namesUnasked: the list l is named where the user didn't ask for it (the
+// list switcher, a card, a By list heading, a page's box or [[task:]] chip):
+// in sharing mode only a list of the main space, unless that one is not for
+// sharing. In the switcher one line stands for the lists of private and made
+// spaces (TasksMore.Folded).
+func namesUnasked(rq *shared.Req, l wiki.ListInfo) bool {
+	return rq == nil || !rq.Sharing || l.Owner.Shared() && !rq.ListHidden(l)
+}
+
+// listsNamedUnasked: the lists rq's user sees that a page may name beside
+// their tasks (namesUnasked); one not among them is linked to and named
+// nowhere there (tasksyntax.TaskListRef is "").
+func (sv *Server) listsNamedUnasked(rq *shared.Req) map[string]wiki.ListInfo {
+	lists := sv.wk.Tasks.NamedListsFor(rq) // a copy
+	maps.DeleteFunc(lists, func(_ string, l wiki.ListInfo) bool { return !namesUnasked(rq, l) })
+	return lists
 }
 
 // taskPlaces: the pills of the list switcher: My tasks for who has it
@@ -1095,7 +1112,7 @@ func switcherNames(rq *shared.Req, l wiki.ListInfo) bool {
 // place of Tasks), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
 // /tasks?list=, each with its counts; in sharing mode only those it names
-// (switcherNames), and no user's Inbox. What isn't pinned is under More
+// (namesUnasked), and no user's Inbox. What isn't pinned is under More
 // (taskMore).
 func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	user := rq.Who()
@@ -1115,7 +1132,7 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		out = append(out, p)
 	}
 	for _, l := range pinned {
-		if !switcherNames(rq, l) {
+		if !namesUnasked(rq, l) {
 			continue
 		}
 		p := sv.listPlace(user, l)
@@ -1183,7 +1200,7 @@ type TasksMore struct {
 	Others []TaskPlace
 	Filter bool
 	// Folded: sharing mode is on, and the line All your lists stands for the
-	// lists switcherNames leaves out: always, as a missing line would say
+	// lists namesUnasked leaves out: always, as a missing line would say
 	// that there is none.
 	Folded bool
 }
@@ -1205,7 +1222,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	any := more.Folded
 	rest := make([]wiki.ListInfo, 0, len(lists))
 	for _, l := range lists {
-		if !switcherNames(rq, l) {
+		if !namesUnasked(rq, l) {
 			continue
 		}
 		any = true

@@ -268,8 +268,12 @@ The page you're on stays as it is, but what would show *other* pages is hidden:
 - the search dialog's lists (it shows nothing until you type);
 - the names of your spaces, in the sidebar, in search's **Where** and in the ⋯ menu, which has no **Move to space…** then.
   **All your spaces** opens the list of your spaces, without a menu;
-- on the Tasks page, the names of your private lists and your spaces' lists in the row of lists and in the sidebar.
-  One line, **All your lists**, stands for them; to switch to one, turn Sharing mode off.
+- the names of your private lists and your spaces' lists.
+  In the row of lists and in the sidebar, one line, **All your lists**, stands for them; to switch to one, turn Sharing mode off.
+  On a task's card and in **By list** they read "(hidden)".
+
+The tasks themselves still show, also those of private lists.
+A list's own page, a task's dialog and the lists you can move a task to still name them.
 
 Press `S` (Shift+s) to turn it on.
 A thin amber bar then runs across the top, with an amber **Sharing** button at the top right.

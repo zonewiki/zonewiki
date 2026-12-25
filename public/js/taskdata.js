@@ -15,7 +15,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
 /** @typedef {import('../tasks-core.js').News} News */
 // A list the user sees (the task app's data-lists: listChoice in
 // go/internal/web/tasksembed.go).
-/** @typedef {{ref: string, name: string, private: boolean, space: string, space_title: string, group?: string, members?: string[], following?: string, owns?: boolean, reads?: boolean, hidden?: boolean}} ListChoice */
+/** @typedef {{ref: string, name: string, private: boolean, space: string, space_title: string, group?: string, members?: string[], following?: string, owns?: boolean, reads?: boolean, hidden?: boolean, unnamed?: boolean}} ListChoice */
 // What this file uses of the app's state and of the app, by name: one more
 // of either is added here, and a misspelled one is found by tsc.
 /**

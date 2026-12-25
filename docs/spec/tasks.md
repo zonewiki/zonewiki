@@ -959,7 +959,7 @@ While the list is filtered the button is shaded and its sign in the accent colou
 Closed opened from a filter tab keeps the tab's tags, lists and people, and says so only by its "← Back to" that tab.
 Only the viewer's words mark the button (`viewerFilter`), and **Save as tab** saves the same.
 A page's own (`boxList`, `pageWords`: an embed's `list=`, `tag=` and `assignee=`) are said on the line alone, also where the page's heading says the list's name: it need not, and one rule is easier to read; a screen reader hears "Set by the page" before them, the tooltip says it too.
-In sharing mode a box whose list hides when sharing (`data-list-hidden`, set by `buildTasksEmbed`) shows its tasks but names the list nowhere: not on the line nor as a chip, and the task dialog and the list pickers call it "(hidden)" (`listLabel`).
+In sharing mode a page's box whose list hides when sharing, or is a private or made space's, shows its tasks but names the list neither on the line nor as a chip (`listUnnamed`); the task dialog and the list pickers call one that hides when sharing "(hidden)" (`listLabel`) and name the others.
 A filter tab's words are said by the marked tab, and on `/tasks` the list's name by the heading: neither is on the line.
 The page's are locked chips in the field once it is open, and one typed again isn't said twice, as it narrows nothing.
 
@@ -2444,7 +2444,7 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 **My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/tasklists.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
-Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`).
+Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`); in sharing mode it leaves those out, as only private lists are ever there.
 
 An unassigned shared task is its list's, not yours: it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
@@ -2538,7 +2538,7 @@ and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: l
 With no list there is no switcher (but in sharing mode, below).
 Another user's private list is not in it.
 
-**In sharing mode it names the main space's lists alone**, and one line, **All your lists**, stands for every list of a private or made space (`switcherNames`, `TasksMore.Folded`): the last of the lists under More, and the last line in the sidebar.
+**In sharing mode it names the main space's lists alone**, and one line, **All your lists**, stands for every list of a private or made space (`namesUnasked`, `TasksMore.Folded`): the last of the lists under More, and the last line in the sidebar.
 It is always there then, also with no such list and in a wiki without lists, which has a switcher in sharing mode alone, so neither the line nor the switcher tells that you have some.
 It is words, no link (tooltip "While you share your screen, private lists and those of your spaces aren’t named here"), as no page of lists leaves their names out: to switch to one, turn sharing mode off.
 Such a list's own address works as ever and its heading names it; no pill is the current one then, and More reads "More".
@@ -2547,7 +2547,11 @@ A page in sharing mode that asks for its switcher again (a list made there) keep
 
 In sharing mode a list of the main space that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
 The tasks of a list that hides when sharing still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
-In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave such a list out (`NamedListsFor`), the `[[task:` completion reads "(hidden)", and a refusal of the tasks' API says "(hidden)" for any list, but for a new list's, which answers with the name just typed ("There is a list #recipes already").
+**A list of a private or made space** reads "(hidden)" in sharing mode too where nobody asked for its name: on a card, with no link, tooltip or sign of a shared list, and as a heading By list (`listChoice`'s `unnamed`, by the switcher's rule `namesUnasked`; `unaskedLabel` in `public/tasks.js`).
+By list keeps a section for each, so several may read "(hidden)"; they fold and take drops as ever, and their attributes have a number in place of the list's address (`masked`).
+What you open names such a list as always: its own page, a task's dialog, the lists a task can go to, a message about a move.
+A list made on the open page reads "(hidden)" on cards and headings until the page is loaded again, the main space's too.
+In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave out a list that hides when sharing and one of a private or made space (`listsNamedUnasked`), the `[[task:` completion reads "(hidden)" for one that hides when sharing, and a refusal of the tasks' API says "(hidden)" for any list, but for a new list's, which answers with the name just typed ("There is a list #recipes already").
 
 **The row is one line**: with more pills than fit, it scrolls sideways, the current pill brought into view (`js/listsrow.js`),
 and an end with pills out of sight that way fades into the capsule (`.more-before`, `.more-after` on `.tasks-places`, set by `fadeEnds`; overlays, since a mask on the scrolling line would hide More's panel too), so the row says it goes on.
