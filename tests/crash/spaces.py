@@ -153,15 +153,16 @@ class Rights:
         """All that may have lain anywhere up to the cut, what the base brought
         along aside: a thing, its value (None: it went), and whether it surely
         did. What a kill left was read from the disk before the next operation;
-        what the start after it took back, nobody was ever served."""
+        nobody was served it before a start had answered, nor what that start
+        took back."""
         for (kind, name), values in (*self.ledger.base.items(), *self.there.items()):
             yield from ((kind, name, value, True) for value in values)
         begun = self.ledger.begun_by(self.k)
-        last = max((i for i, _ in begun if self.ledger.is_answered(i, self.k)), default=-1)
+        starts = [i for i, m in begun if m["name"] == "start" and self.ledger.is_answered(i, self.k)]
         for i, mark in begun:
             answered, killed, back = self.ledger.is_answered(i, self.k), False, set()
-            if not answered and i <= last and not self.ledger.outcomes_at(i, self.k):
-                killed, then = True, next((j for j, m in begun if j > i and m["name"] == "start" and self.ledger.is_answered(j, self.k)), last)
+            if not answered and (then := next((j for j in starts if j > i), None)) is not None and not self.ledger.outcomes_at(i, self.k):
+                killed = True
                 back = {(kind, name) for j, m in begun if i < j <= then for kind, name, _ in m["did"]}
             for kind, name, value in mark["did"]:
                 took = mark["name"] == "start" and value is None      # that alone doesn't say it was ever served

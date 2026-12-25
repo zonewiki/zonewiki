@@ -260,6 +260,19 @@ def test_what_a_start_took_back_of_a_killed_move_never_lay_there(settled, past, 
         assert v.unasked.total() == (not wrong and "x.bin" in shown)
 
 
+@pytest.mark.parametrize("started", [False, True])
+def test_what_a_killed_move_left_was_served_only_once_a_start_had_answered(started):
+    """A person wrote after the kill, and the cut is before or in the next start, or after it."""
+    there = wiki(WITHOUT_BOB)
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {CAME: "1 a"}}
+    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"], ["page", "main/w.md", "zqt-1-7."]], move=move, sent=1),
+                           ("edit by hand", PLACE, 2, 3, [["page", "main/p.md", "zqt-1-6."]]), ("start", "", 4, 6, []), base=there)
+    k = 7 if started else 5
+    for shown, what in (("added x.bin", "an upload's name"), ("zqt-1-7.", "a text")):
+        o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), Rights(ledger, k, ledger.allowed(k), there), {}, v := oracles.Verdict())
+        assert [f.lost for f in v.findings] == [f"one who was never a member reads again: {what} is shown"] * (not started)
+
+
 def test_the_name_of_an_upload_known_only_as_a_moves_target_is_secret():
     there = wiki(WITHOUT_BOB) | {("upload", "main/_assets/y.bin"): ["1 a"]}
     move = {**MOVE, "pages": {MAIN_PAGE: "dev/w.md"}, "texts": {"dev/w.md": "zqt-1-8."}, "uploads": {"dev/_assets/y.bin": "1 a"}}
