@@ -238,7 +238,11 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			if len(byHand) > 0 {
 				accessByHandAll(t, ac, byHand)
 			}
-			return ac.readGuideImports()
+			files := map[string]bool{}
+			for f := range ac.spaceGuidesReading().steps {
+				files[f] = true
+			}
+			return files
 		}
 		all := pulls("", "", 0)
 		if len(all) > 0 {

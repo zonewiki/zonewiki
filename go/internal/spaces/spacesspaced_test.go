@@ -35,9 +35,7 @@ func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.S
 		}
 	}
 	w.Content.SplitStores(keys)
-	w.Content.GuidePulls.Lock()
-	w.Content.GuidePulls.Slugs = nil
-	w.Content.GuidePulls.Unlock()
+	w.Content.ForgetGuideReadings([]string{filepath.Join(w.Content.WikiRoot(), "main", "wiki-guide.md")})
 	return w
 }
 

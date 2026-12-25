@@ -309,9 +309,7 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 		t.Fatal("main/notes/x is the guide's before a line pulls it in")
 	}
 	accessByHand(t, ac, "main/wiki-guide.md", ptr("# Guide\n\n@notes/style.md\n@notes/x.md\n"))
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.Slugs = nil // the guide's pulls read anew, what the guides pull in not yet
-	ac.GuidePulls.Unlock()
+	ac.wikiPulls.forget() // the guide's pulls read anew, what the guides pull in not yet
 	if !ac.PlaceOf("main/notes/x").WikiGuide() {
 		t.Fatal("main/notes/x isn't the guide's once a line pulls it in")
 	}

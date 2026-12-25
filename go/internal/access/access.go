@@ -31,7 +31,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -357,14 +356,8 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	file := slug + ".md" // as spelled: no rel is cleaned
-	ac.GuidePulls.Lock()
-	ac.keepGuidePulls()
-	wikiFailed := ac.GuidePulls.reading.unreadAny()
-	ac.GuidePulls.Unlock()
-	ac.imports.Lock()
-	ac.keepImports()
-	spacesFailed := ac.imports.reading.unread(p)
-	ac.imports.Unlock()
+	wikiFailed := ac.WikiGuideReading().unreadAny()
+	spacesFailed := ac.SpaceGuidesReading().unread(p)
 	switch {
 	case wikiFailed && mayBeMains(file, p) && !ac.writesGuide(ac.PlaceOf(place.MainFolder()+"/"+GuideSlug), user):
 		return false
@@ -378,7 +371,7 @@ func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 // (AGENTS.md, CLAUDE.md), or a page one of those pulls in with a line
 // "@other.md" (guideText), there or not yet: what the wiki's guide pulls
 // in by its place (PlaceOf: WikiGuidePulls, the one reading of it), what a
-// space's guide pulls in by guideImports.
+// space's guide pulls in by the spaces' reading (SpaceGuidesReading).
 func (ac *Access) GuidePage(slug string) bool {
 	clean := path.Clean(slug)
 	// In any case: where file names don't tell case apart, Wiki-Guide is wiki-guide.
@@ -388,7 +381,7 @@ func (ac *Access) GuidePage(slug string) bool {
 	// By the page's key, on a store that keeps no file as on git: the
 	// pulls are read through the store, so they are there on both.
 	p := ac.PagePathKey(slug)
-	return p != "" && ac.guideImports()[p]
+	return p != "" && ac.SpaceGuidesReading().Counts(p)
 }
 
 // othersFollow: a guide kept at p steers an assistant: the wiki's guide's,
@@ -399,43 +392,21 @@ func othersFollow(p place.Place) bool {
 	return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal()
 }
 
-// guideImports: the files the spaces' guides pull in (a folder's AGENTS.md
-// or CLAUDE.md but those at the top, which are the wiki's guide's:
-// WikiGuidePulls reads what that pulls in), pages of the guide's own
-// place, looked up at most once a second.
-func (ac *Access) guideImports() map[string]bool {
-	ac.imports.Lock()
-	defer ac.imports.Unlock()
-	ac.keepImports()
-	return ac.imports.files
-}
-
-// SpaceGuidesReading: how the spaces' guides are read (GuideReading), as
-// guideImports was last read: what the check counts as theirs.
+// SpaceGuidesReading: how the spaces' guides are read (GuideReading): what
+// they pull in (a folder's AGENTS.md or CLAUDE.md but those at the top,
+// which are the wiki's guide's: WikiGuideReading), pages of the guide's own
+// place, as the check counts them; kept a second (spacePulls). What the
+// listing of the guides left out, and why, is said in the log when it
+// changes or ends, not at each reading.
 func (ac *Access) SpaceGuidesReading() GuideReading {
-	ac.imports.Lock()
-	defer ac.imports.Unlock()
-	ac.keepImports()
-	return ac.imports.reading
+	return ac.spacePulls.get(func(last GuideReading) GuideReading {
+		r := ac.spaceGuidesReading()
+		if r.missed != last.missed {
+			oplog.Logf("%s", cmp.Or(r.missed, "the guides can all be listed again"))
+		}
+		return r
+	})
 }
-
-// keepImports: imports read anew where they are older than a second or
-// forgotten (ForgetGuideReadings); under imports' lock. What the listing
-// of the guides left out, and why, is said in the log when it changes or
-// ends, not at each reading.
-func (ac *Access) keepImports() {
-	if ac.imports.files != nil && time.Since(ac.imports.at) < time.Second {
-		return
-	}
-	r := ac.spaceGuidesReading()
-	if was := ac.imports.reading.missed; r.missed != was {
-		oplog.Logf("%s", cmp.Or(r.missed, "the guides can all be listed again"))
-	}
-	ac.imports.files, ac.imports.reading, ac.imports.at = r.pulled(), r, time.Now()
-}
-
-// readGuideImports: guideImports read now, not kept.
-func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesReading().pulled() }
 
 // spaceGuidesReading: SpaceGuidesReading read now. Read nearest first
 // (PullsNearestFirst), from every space's guides at once: a guide pulls in

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -52,54 +53,59 @@ const ImportDepth = 3
 // pulls in (ForgetGuideReadings); the one reading of them, which PlaceOf,
 // the write check (guidePage) and what an assistant is given of the
 // wiki's guide (WikiGuideReading) all ask.
-func (ac *Access) WikiGuidePulls() map[string]bool {
-	ac.GuidePulls.Lock()
-	defer ac.GuidePulls.Unlock()
-	ac.keepGuidePulls()
-	return ac.GuidePulls.Slugs
+func (ac *Access) WikiGuidePulls() map[string]bool { return ac.WikiGuideReading().slugs }
+
+// keptReading: a reading of what guides pull in, kept for a second, a
+// failed one too, or until it is forgotten; its own lock.
+type keptReading struct {
+	mu      sync.Mutex
+	at      time.Time // when it was read; zero: never, or forgotten
+	reading GuideReading
 }
 
-// keepGuidePulls: guidePulls read anew where they are older than a second
-// or forgotten; under guidePulls' lock.
-func (ac *Access) keepGuidePulls() {
-	if ac.GuidePulls.Slugs != nil && time.Since(ac.GuidePulls.at) < time.Second {
-		return
+// get: the reading kept, or where it is older than a second or forgotten
+// what read gives, handed the last one, under the lock.
+func (k *keptReading) get(read func(last GuideReading) GuideReading) GuideReading {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.at.IsZero() || time.Since(k.at) >= time.Second {
+		k.reading = read(k.reading)
+		k.at = time.Now()
 	}
-	r := ac.wikiGuideReading(nil)
-	ac.GuidePulls.Slugs, ac.GuidePulls.reading, ac.GuidePulls.at = r.pulledSlugs(ac), r, time.Now()
+	return k.reading
+}
+
+// last: the last reading, however old, forgotten or not.
+func (k *keptReading) last() GuideReading {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.reading
+}
+
+// forget: the next get reads anew; last still gives the reading.
+func (k *keptReading) forget() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.at = time.Time{}
 }
 
 // ForgetGuideReadings: the readings of what the guides pull in, the
-// wiki's (guidePulls) and the spaces' (imports), read anew at their next
+// wiki's (wikiPulls) and the spaces' (spacePulls), read anew at their next
 // ask where one of the files written (paths, absolute, resolved) is a
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
 func (ac *Access) ForgetGuideReadings(paths []string) {
 	root := guideRootOf(ac.WikiRoot())
-	ac.GuidePulls.Lock()
-	wikiReading := ac.GuidePulls.reading
-	ac.GuidePulls.Unlock()
-	ac.imports.Lock()
-	spacesReading := ac.imports.reading
-	ac.imports.Unlock()
-	touched := false
+	wikiReading, spacesReading := ac.wikiPulls.last(), ac.spacePulls.last()
 	for _, p := range paths {
 		name := filepath.Base(p)
 		if GuideFiles[strings.ToLower(name)] || filepath.Dir(p) == root && GuideAtTop(name) ||
 			wikiReading.Counts(p) || spacesReading.Counts(p) {
-			touched = true
-			break
+			ac.wikiPulls.forget()
+			ac.spacePulls.forget()
+			return
 		}
 	}
-	if !touched {
-		return
-	}
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.Slugs = nil
-	ac.GuidePulls.Unlock()
-	ac.imports.Lock()
-	ac.imports.files = nil
-	ac.imports.Unlock()
 }
 
 // ReadGuidePulls: WikiGuidePulls read now, not kept, as they would be with
@@ -107,30 +113,21 @@ func (ac *Access) ForgetGuideReadings(paths []string) {
 // text over gives (nil: not there): what a write would make the wiki's
 // guide pull in (GuidePullsRefused).
 func (ac *Access) ReadGuidePulls(over map[string]*string) map[string]bool {
-	return ac.wikiGuideReading(over).pulledSlugs(ac)
-}
-
-// pulledSlugs: the pages pulled in, by their paths from the wiki without
-// .md.
-func (r GuideReading) pulledSlugs(ac *Access) map[string]bool {
-	root := ac.WikiRoot()
-	slugs := map[string]bool{}
-	for file := range r.steps {
-		rel, _ := pagefiles.RelInside(root, file)
-		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
-	}
-	return slugs
+	return ac.wikiGuideReading(over).slugs
 }
 
 // GuideReading: one reading of what guides pull in (PullsNearestFirst):
 // from which files, what each pulls in, at which step. What the write
-// check counts as the guides' (readGuidePulls, readGuideImports) and what
+// check counts as the guides' (ReadGuidePulls, SpaceGuidesReading) and what
 // an assistant is given of them (mcpguides.go's guideText), so the two
 // are the same pages.
 type GuideReading struct {
 	starts map[string]bool
 	steps  map[string]int
 	pulls  func(from, target string) bool
+	// slugs: the pages the wiki's guide pulls in, by their paths from the
+	// wiki without .md, as PlaceOf asks them; nil in the spaces' reading.
+	slugs map[string]bool
 	// unlisted, failedIn: the reading may have missed what a guide pulls
 	// in: where the guides' listing failed, every place's (unlisted, its
 	// error); where a file a guide pulls in couldn't be read, its place's
@@ -170,15 +167,6 @@ func (r GuideReading) Reads(file string) bool {
 	return r.starts[file] || ok && step < ImportDepth
 }
 
-// pulled: the files pulled in (absolute, resolved).
-func (r GuideReading) pulled() map[string]bool {
-	files := map[string]bool{}
-	for file := range r.steps {
-		files[file] = true
-	}
-	return files
-}
-
 // Counts: target (absolute, resolved) is pulled in, one of the guides'
 // pages as the check counts them: what an assistant is given in a guide's
 // place (guideText) is only that.
@@ -193,18 +181,15 @@ func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, tar
 
 // WikiGuideReading: how the wiki's guide is read (GuideReading): from its
 // files at the top all at once, pulling in pages of the main space's
-// folder; as WikiGuidePulls was last read, what the check counts as its.
+// folder; what the check counts as its, kept a second (wikiPulls).
 func (ac *Access) WikiGuideReading() GuideReading {
-	ac.GuidePulls.Lock()
-	defer ac.GuidePulls.Unlock()
-	ac.keepGuidePulls()
-	return ac.GuidePulls.reading
+	return ac.wikiPulls.get(func(GuideReading) GuideReading { return ac.wikiGuideReading(nil) })
 }
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
-// over holding the text over gives (readGuidePulls): its files at the top of the main space's folder (guideRootOf),
+// over holding the text over gives (ReadGuidePulls): its files at the top of the main space's folder (guideRootOf),
 // its pulls inside that folder (guidePullable). The pulled pages are kept
-// by their paths from the wiki (pulledSlugs), as PlaceOf asks them.
+// by their paths from the wiki (slugs), as PlaceOf asks them.
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	// Its pulls are of the main space's folder alone; PlaceOf would ask
 	// this reading (WikiGuidePulls).
@@ -237,7 +222,13 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return inside && guidePullable(place.MainFolder()+"/"+filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
-	return r.reading(tops, steps, pulls)
+	reading := r.reading(tops, steps, pulls)
+	reading.slugs = map[string]bool{}
+	for file := range steps {
+		rel, _ := pagefiles.RelInside(wiki, file)
+		reading.slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+	}
+	return reading
 }
 
 // guideRootOf: the folder of the wiki's guide (absolute, wiki resolved):
@@ -283,7 +274,8 @@ type guideReader struct {
 // reading: the reading of starts, the steps they pull in at and pulls,
 // with what r couldn't read: both readings and their tests build it here.
 func (r *guideReader) reading(starts map[string]bool, steps map[string]int, pulls func(from, target string) bool) GuideReading {
-	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.missed}
+	return GuideReading{starts: starts, steps: steps, pulls: pulls,
+		unlisted: r.unlisted, failedIn: r.failedIn, unlistedIn: r.unlistedIn, missed: r.missed}
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in
@@ -406,8 +398,8 @@ func (r *guideReader) failed(p place.Place) {
 // is as near as before or farther. text: a file's text, false when it
 // isn't there; pulls: whether the line of the file from may pull in target
 // (a guide pulls in only pages of its own place). The one reading of what
-// a guide pulls in: the wiki's guide's (readGuidePulls), the spaces'
-// (readGuideImports), and what an assistant is given of them.
+// a guide pulls in: the wiki's guide's (ReadGuidePulls), the spaces'
+// (SpaceGuidesReading), and what an assistant is given of them.
 func PullsNearestFirst(root string, starts []string, text func(file string) (string, bool), pulls func(from, target string) bool) map[string]int {
 	steps := map[string]int{}
 	start := map[string]bool{}
@@ -503,7 +495,7 @@ func Deref(text *string) string {
 // GuidePullsRefused: why user may not write the files over (each by its
 // path as SafePath gives it, with the text it is to hold; nil: gone), if
 // not: the write would have the wiki's guide pull in a page it doesn't pull
-// in now (readGuidePulls) that user doesn't see and write where the page is
+// in now (ReadGuidePulls) that user doesn't see and write where the page is
 // without it (placeApart: the main space's, for a page of its folder). A
 // page the guide pulls in becomes the guide's, which every user reads, so
 // an admin outside the main space would read any of its pages by a line in
@@ -539,7 +531,7 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if reading.unreadAny() {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
 	}
-	after := reading.pulledSlugs(ac)
+	after := reading.slugs
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
 		if p := ac.placeApart(slug); !before[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
 			return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, slug)

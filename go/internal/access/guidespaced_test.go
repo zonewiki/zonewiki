@@ -40,9 +40,7 @@ func guideSpacedAccess(t *testing.T) *Access {
 	}
 	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "~", "alice", "home"), 0o777)) // each store's folder there
 	ac.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.Slugs = nil // read anew of these files
-	ac.GuidePulls.Unlock()
+	ac.wikiPulls.forget() // read anew of these files
 	return ac
 }
 
@@ -123,9 +121,7 @@ func guideSpacedUnread(t *testing.T, ac *Access) {
 	guideFile := filepath.Join(ac.WikiRoot(), "main", "wiki-guide.md")
 	mustDo(t, os.WriteFile(guideFile, []byte(guideSpacedText+"@notes/loop.md\n"), 0o666))
 	unreadGuideLoop(t, ac, "main/notes/loop.md")
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.at = time.Now() // so only ForgetGuideReadings reads it anew
-	ac.GuidePulls.Unlock()
+	guideKeptPut(&ac.wikiPulls, ac.wikiPulls.last(), time.Now()) // so only ForgetGuideReadings reads it anew
 	ac.ForgetGuideReadings([]string{guideFile})
 	if !ac.WikiGuideReading().unreadAny() {
 		t.Fatal("the guide's reading didn't fail")
@@ -217,11 +213,7 @@ func TestGuideSpacedUnreadRefusesUncleanSpellings(t *testing.T) {
 func TestAnUnreadGuideJudgesASlugAsSpelledOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
-	ac.GuidePulls.Lock()
-	ac.GuidePulls.Slugs = map[string]bool{}
-	ac.GuidePulls.reading = GuideReading{unlisted: errors.New("not listed")}
-	ac.GuidePulls.at = time.Now().Add(time.Hour) // kept, not read anew
-	ac.GuidePulls.Unlock()
+	guideKeptPut(&ac.wikiPulls, GuideReading{unlisted: errors.New("not listed")}, time.Now().Add(time.Hour)) // kept, not read anew
 	alice, dev := AsUser("alice"), SpacePlace("dev")
 	for slug, want := range map[string]bool{"dev/x": true, "dev//x": false, "dev/./x": false, "main/../dev/x": false, "main/x": false} {
 		if got := ac.writesUnread(slug, dev, alice); got != want {

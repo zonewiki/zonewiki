@@ -1764,9 +1764,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	before := placeOf()
 	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n"
 	searchByHand(t, wk, "main/wiki-guide.md", &guide)
-	wk.GuidePulls.Lock()
-	wk.GuidePulls.Slugs = nil
-	wk.GuidePulls.Unlock()
+	wk.ForgetGuideReadings([]string{filepath.Join(wk.WikiRoot(), "main", "wiki-guide.md")})
 	if pulled := placeOf(); before != place.Everyone() || pulled != (place.Place{Kind: place.OfGuide}) {
 		t.Errorf("main/notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
 	}

@@ -9,26 +9,11 @@ import (
 	"zonewiki/internal/plaintest"
 )
 
-// guideKeptPut: r kept as read at at, as the wiki's guide's reading or, not
-// wikis, as the spaces' guides'.
-func guideKeptPut(ac *Access, wikis bool, r GuideReading, at time.Time) {
-	if wikis {
-		ac.GuidePulls.Lock()
-		defer ac.GuidePulls.Unlock()
-		ac.GuidePulls.Slugs, ac.GuidePulls.reading, ac.GuidePulls.at = map[string]bool{}, r, at
-		return
-	}
-	ac.imports.Lock()
-	defer ac.imports.Unlock()
-	ac.imports.files, ac.imports.reading, ac.imports.at = map[string]bool{}, r, at
-}
-
-// guideKeptAt: when the reading guideKeptPut puts was read.
-func guideKeptAt(ac *Access, wikis bool) time.Time {
-	if wikis {
-		return ac.GuidePulls.at
-	}
-	return ac.imports.at
+// guideKeptPut: r kept in k as read at at.
+func guideKeptPut(k *keptReading, r GuideReading, at time.Time) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.reading, k.at = r, at
 }
 
 // Both readings of the guides are kept alike: one of the last second is
@@ -44,13 +29,13 @@ func TestAGuideReadingIsKeptASecondFailedOrNot(t *testing.T) {
 	failed, later := GuideReading{unlisted: errors.New("not listed")}, time.Now().Add(time.Hour)
 	for _, c := range []struct {
 		name  string
-		wikis bool
+		kept  *keptReading
 		read  func() GuideReading
 		pulls string // a page it pulls in
 		guide func() bool
 	}{
-		{"the wiki's", true, ac.WikiGuideReading, "main/notes/z", func() bool { return ac.PlaceOf("main/notes/z").WikiGuide() }},
-		{"the spaces'", false, ac.SpaceGuidesReading, "dev/style", func() bool { return ac.GuidePage("dev/style") }},
+		{"the wiki's", &ac.wikiPulls, ac.WikiGuideReading, "main/notes/z", func() bool { return ac.PlaceOf("main/notes/z").WikiGuide() }},
+		{"the spaces'", &ac.spacePulls, ac.SpaceGuidesReading, "dev/style", func() bool { return ac.GuidePage("dev/style") }},
 	} {
 		asked := func(when string, unread bool) {
 			t.Helper()
@@ -59,23 +44,23 @@ func TestAGuideReadingIsKeptASecondFailedOrNot(t *testing.T) {
 				t.Errorf("%s reading, %s: unread %v, counts %s %v, a guide's page %v; want unread %v", c.name, when, r.unreadAny(), c.pulls, r.Counts(file(c.pulls+".md")), c.guide(), unread)
 			}
 		}
-		guideKeptPut(ac, c.wikis, failed, time.Now().Add(-time.Second))
+		guideKeptPut(c.kept, failed, time.Now().Add(-time.Second))
 		asked("a failed one a second old", false)
-		if at := guideKeptAt(ac, c.wikis); time.Since(at) > time.Minute || time.Until(at) > 0 {
+		if at := c.kept.at; time.Since(at) > time.Minute || time.Until(at) > 0 {
 			t.Errorf("%s reading, read anew, is kept as of %v", c.name, at)
 		}
 		good := c.read()
 		for _, touched := range []string{"dev/AGENTS.md", "main/wiki-guide.md", "main/notes/z.md", "dev/style.md"} {
 			// Both kept for good, so that only the forgetting reads anew.
-			guideKeptPut(ac, true, ac.WikiGuideReading(), later)
-			guideKeptPut(ac, false, ac.SpaceGuidesReading(), later)
+			guideKeptPut(&ac.wikiPulls, ac.WikiGuideReading(), later)
+			guideKeptPut(&ac.spacePulls, ac.SpaceGuidesReading(), later)
 			ac.ForgetGuideReadings([]string{file("dev/b.md"), file(touched)})
 			_ = c.read()
-			if at := guideKeptAt(ac, c.wikis); !at.Before(later) {
+			if at := c.kept.at; !at.Before(later) {
 				t.Errorf("%s reading isn't forgotten by a write of %s", c.name, touched)
 			}
 		}
-		guideKeptPut(ac, c.wikis, failed, later)
+		guideKeptPut(c.kept, failed, later)
 		asked("a failed one kept", true)
 		ac.ForgetGuideReadings([]string{file("dev/b.md")})
 		asked("a failed one, another page written", true)
@@ -93,9 +78,9 @@ func TestAGuideReadingIsKeptASecondFailedOrNot(t *testing.T) {
 func TestAGuideReadingThatFailsIsKept(t *testing.T) {
 	ac := guidePartsWiki(t)
 	guidePartsUnlisted(t, ac, "main")
-	for name, wikis := range map[string]bool{"the wiki's": true, "the spaces'": false} {
+	for name, kept := range map[string]*keptReading{"the wiki's": &ac.wikiPulls, "the spaces'": &ac.spacePulls} {
 		read := ac.SpaceGuidesReading
-		if wikis {
+		if kept == &ac.wikiPulls {
 			read = ac.WikiGuideReading
 		}
 		before := time.Now()
@@ -104,15 +89,15 @@ func TestAGuideReadingThatFailsIsKept(t *testing.T) {
 		if !r.unreadAny() {
 			t.Fatalf("%s reading of a main space that can't be listed didn't fail", name)
 		}
-		if logged := strings.Contains(said, "the guides "); logged != (!wikis) {
+		if logged := strings.Contains(said, "the guides "); logged != (kept == &ac.spacePulls) {
 			t.Errorf("%s failed reading, in the log %v: %q", name, logged, said)
 		}
-		at := guideKeptAt(ac, wikis)
+		at := kept.at
 		if at.Before(before) {
 			t.Errorf("%s failed reading isn't kept: as of %v", name, at)
 		}
-		guideKeptPut(ac, wikis, read(), before.Add(time.Hour))
-		if !read().unreadAny() || !guideKeptAt(ac, wikis).Equal(before.Add(time.Hour)) {
+		guideKeptPut(kept, read(), before.Add(time.Hour))
+		if !read().unreadAny() || !kept.at.Equal(before.Add(time.Hour)) {
 			t.Errorf("%s failed reading, kept, isn't what is asked", name)
 		}
 	}

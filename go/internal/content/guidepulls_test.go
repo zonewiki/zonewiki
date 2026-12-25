@@ -40,9 +40,7 @@ func pullsWiki(t *testing.T, files map[string]string) *Content {
 // pullsDiary: the wiki's guide pulls in the diary now, read anew, or dana
 // (outside the main space) reads it.
 func pullsDiary(cn *Content) bool {
-	cn.GuidePulls.Lock()
-	cn.GuidePulls.Slugs = nil
-	cn.GuidePulls.Unlock()
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	return cn.ReadGuidePulls(nil)["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
 }
 

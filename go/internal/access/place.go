@@ -369,7 +369,7 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
 	}
-	if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (pulledSlugs)
+	if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (GuideReading.slugs)
 		return place.Place{Kind: place.OfGuide}
 	}
 	return p

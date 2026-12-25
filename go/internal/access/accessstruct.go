@@ -58,31 +58,20 @@ type Access struct {
 	// the server's and a command's.
 	grantsMu sync.Mutex
 
-	// imports: the files the shared guides pull in, looked up at most once
-	// a second (a walk of the wiki's folders): CanWrite asks for every page
-	// of a list. Its own lock.
-	imports struct {
-		sync.Mutex
-		at      time.Time
-		files   map[string]bool
-		reading GuideReading
-	}
+	// spacePulls: what the spaces' guides pull in (SpaceGuidesReading: a
+	// walk of the wiki's folders), which CanWrite asks for every page of a
+	// list. Its reading asks PlaceOf, and so wikiPulls, under its lock:
+	// never the other way round.
+	spacePulls keptReading
 
 	// partsSaid: the parts of the wiki that couldn't be listed (ByParts),
 	// as the log has them.
 	partsSaid oplog.Said
 
-	// GuidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
-	// which are its place: looked up at most once a second (the guide's
-	// files at the top and what they import, no walk), as PlaceOf asks for
-	// every page of the main space. Its own lock, apart from imports', whose
-	// walk asks PlaceOf.
-	GuidePulls struct {
-		sync.Mutex
-		at      time.Time
-		Slugs   map[string]bool
-		reading GuideReading
-	}
+	// wikiPulls: what the wiki's guide pulls in (WikiGuideReading: the
+	// guide's files at the top and what they import, no walk), which are
+	// its place: PlaceOf asks for every page of the main space.
+	wikiPulls keptReading
 
 	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
 	// from the start, but a test may set another), which SafePath finds
