@@ -33,6 +33,11 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Store.Settings()
 	errorText, status := "", http.StatusOK
 	if r.Method == "POST" {
+		// Read whole before the try, which needs the name it is for: a form
+		// that isn't has no password checked, so it is no try.
+		if !formRead(w, r) {
+			return
+		}
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *wiki.User // the user the form names, whose password it has

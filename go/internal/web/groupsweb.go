@@ -309,7 +309,7 @@ func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
 // name, and its owners (GroupPeopleOp).
 func (sv *Server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) || !formRead(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r, "people", "owners") {
 		return
 	}
 	group := r.PathValue("group")
@@ -346,6 +346,9 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	group, err := access.OneGroupName(r.PostFormValue("group"))
 	if !sv.wk.Access.AdminWrites(userOf(r)) { // the body is read
 		http.NotFound(w, r)
+		return
+	}
+	if !formRead(w, r, "includes") {
 		return
 	}
 	if err != nil {

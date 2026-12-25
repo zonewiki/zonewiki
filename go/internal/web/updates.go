@@ -179,6 +179,9 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 // no page (a task's text) who a task can be given to. No names in sharing
 // mode, for a page the asker doesn't see, for an asker of no name or a visitor.
 func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
 	slug := r.URL.Query().Get("page")
 	names := []string{}
 	if !sharingOn(r) && (slug == "" || sv.wk.Access.NameFor(userOf(r), slug) == access.NameKept) {

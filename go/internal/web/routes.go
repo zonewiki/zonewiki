@@ -992,6 +992,9 @@ func notesOf(texts []string, tasks []*access.Task, lists []*place.From) []noteTe
 // apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:
 // notes only, for the Notes page's filter).
 func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
 	args := r.URL.Query()
 	q := strings.TrimSpace(args.Get("q"))
 	if q == "" {
@@ -1021,6 +1024,9 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 // searchPage: /search, up to SearchPageLimit results (the modal's "All
 // results").
 func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
 	rq := sv.newReq(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	unlinked := r.URL.Query().Get("unlinked") == "1"

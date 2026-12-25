@@ -48,7 +48,10 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &forgotView{}
 	if r.Method == http.MethodPost {
-		// Counted for every ask, whoever it names, before anything is
+		if !formRead(w, r) { // asks for no one: not counted
+			return
+		}
+		// Counted for every ask read, whoever it names, before anything is
 		// looked up: the answer and its time are the same either way.
 		v.Sent = true
 		if sv.wk.Spaces.ResetsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) {

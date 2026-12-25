@@ -23,6 +23,9 @@ import (
 // before (bookmarks, mails sent), redirects to ?list=mine, the rest kept. Every link to "the tasks" goes here; [[tasks: …]] embeds are
 // for views on ordinary pages.
 func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
 	rq := sv.newReq(r)
 	q := r.URL.Query()
 	c, status := tasksCase{}, http.StatusOK

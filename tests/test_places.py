@@ -1692,7 +1692,7 @@ NO_ONES_NAMED = [
     ("POST", "/spaces/{name}/delete", {"data": {"confirmed": "1", "typed": "{name}"}}),
     ("POST", "/spaces/{name}/listed", {"data": {"listed": "1"}}),
     ("POST", "/spaces/{name}/ask", {}),
-    ("POST", "/groups/{bare}/people", {"data": {"add": "bob"}}),
+    ("POST", "/groups/{bare}/people", {"data": {"people": "bob", "owners": "bob"}}),
     ("POST", "/groups/{bare}/rename", {"data": {"new_name": "stolen"}}),
     ("POST", "/groups/{bare}/leave", {}),
     ("POST", "/groups/{bare}/remove", {}),

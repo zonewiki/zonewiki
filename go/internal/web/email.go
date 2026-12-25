@@ -411,7 +411,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 // own too: the address gets the link, and its owner confirms.
 func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
-	if u == nil {
+	if u == nil || !formRead(w, r, "email") {
 		return
 	}
 	email := cleanEmail(r.PostFormValue("email"))

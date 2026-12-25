@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -931,8 +932,13 @@ func bodyAgain(read []byte, rest io.ReadCloser) io.ReadCloser {
 // the body's limit 413, any other that can't be read whole 400. For a route
 // where a field left out means something (none, off, the default, everyone):
 // PostFormValue alone drops the error, and a field not read reads as left out,
-// even beside others that were. writesPages asks it for its routes.
-func formRead(w http.ResponseWriter, r *http.Request) bool {
+// even beside others that were. writesPages asks it for its routes. always: the
+// fields the browser sends even when empty, where empty takes away what was
+// set: a form without one isn't the browser's (400), and none is read as empty.
+// A field sent as a file is in no form that comes here, and reads as left out
+// too (400). Of a GET it reads the query, whose garbled filter r.URL.Query
+// drops, for a route that would answer with more then.
+func formRead(w http.ResponseWriter, r *http.Request, always ...string) bool {
 	err := r.ParseForm()
 	if err == nil {
 		if err = r.ParseMultipartForm(32 << 20); errors.Is(err, http.ErrNotMultipart) {
@@ -942,10 +948,13 @@ func formRead(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case tooLarge(err):
 		tooLargeError(w, bodyMax)
-	case err != nil:
+	case err != nil, r.MultipartForm != nil && len(r.MultipartForm.File) > 0,
+		slices.ContainsFunc(always, func(field string) bool { return !r.PostForm.Has(field) }):
 		badRequestPage(w)
+	default:
+		return true
 	}
-	return err == nil
+	return false
 }
 
 // dotSegments: a path with a "." or ".." segment.

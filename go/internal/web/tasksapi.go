@@ -314,6 +314,9 @@ func (sv *Server) queryScope(r *http.Request, lists map[string]wiki.ListInfo) (w
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
 // task list asks for them.
 func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
+	if !formRead(w, r) {
+		return nil
+	}
 	// Zone-Tasks: the word of the tasks the page holds (TasksWord of ?held=, read
 	// before them: a write in between only shows as one more change).
 	w.Header().Set("Zone-Tasks", sv.wk.Tasks.TasksWord(userOf(r), heldScopes(r)...))
@@ -352,6 +355,9 @@ func (sv *Server) apiAssignable(w http.ResponseWriter, r *http.Request) error {
 // apiClosed answers GET /api/tasks/closed: the closed tasks of a year
 // (?year=: yearArg).
 func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
+	if !formRead(w, r) {
+		return nil
+	}
 	year, err := sv.yearArg(r)
 	if err != nil {
 		return err
@@ -387,6 +393,9 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 // apiClosedYears answers GET /api/tasks/closed-years: the years that have
 // closed tasks of the scope the request names.
 func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
+	if !formRead(w, r) {
+		return nil
+	}
 	who, scope := sv.queryScope(r, sv.wk.Tasks.TaskLists(userOf(r)))
 	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(who, scope)})
 	return nil
@@ -395,6 +404,9 @@ func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 // apiClosedCount answers GET /api/tasks/closed-count: how many tasks of the
 // scope the request names were closed this year.
 func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
+	if !formRead(w, r) {
+		return nil
+	}
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
 	who, scope := sv.queryScope(r, lists)
 	in := sv.wk.Tasks.ScopeFilter(who, scope, lists)
@@ -668,6 +680,9 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
 func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
+	if !formRead(w, r) {
+		return nil
+	}
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
 	who, list := sv.queryScope(r, lists)
 	tag, assignee := strings.TrimSpace(r.URL.Query().Get("tag")), r.URL.Query().Get("assignee")

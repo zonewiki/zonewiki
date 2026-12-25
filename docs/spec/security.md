@@ -1518,7 +1518,13 @@ Go answers it without reading the rest, and closes the connection, so a browser 
 One sent without a length (chunked) is cut at the limit (`http.MaxBytesReader`, `tooLarge`), and the routes that read whole bodies (the page writes, `/mcp`, the preview, the tasks API) answer that with 413 too.
 Go itself reads a form sent urlencoded only up to 10 MB, unless its body is an `http.MaxBytesReader`: a route's body put back after it was read stays one (`bodyAgain`), so a form too is read up to the 16 MB.
 A form that can't be read whole (over the limit: 413; broken off or garbled: 400) is never taken for one whose fields are empty where that means something, as no groups, not listed or the default (`formRead`: every page write's form (`writesPages`), every admin's, a new group or space and its settings, a password's or address's change, a token's making and end, what an assistant is allowed, a watch, the pins).
+Nor is a form read whole that lacks a field the browser sends even when it is empty, where empty takes away what was set: a user's groups or address, a group's people, owners or included groups, a space's members or title, the wiki's timezone (400, `formRead` with the field's name).
+A checkbox not ticked is sent by no browser, so **Listed** left out still means not listed.
+A field sent as a file is refused too (400), in every form `formRead` reads.
 OAuth's `/oauth/token` and `/oauth/revoke` answer such a form as JSON (`invalid_request`, `oauthFormUnread`), before a code is taken or a try counted.
+One order holds for a form that is a try, at a password or a token, or an ask for a reset link: the body's limit, the form read, the throttle or cap, and only then what it says is checked.
+So a form that can't be read whole is no try and is told nothing (`/login`, `/password/forgot`, `/password`, `/oauth/token` …), while every wrong password or token that is checked counts, and every ask; the form comes before the throttle because it names the account a try is for.
+A garbled query of a GET is refused (400) where the filter lost from it would have narrowed the answer: the tasks a scope names and their export (`/api/tasks`, `/closed`, `/closed-years`, `/closed-count`, `/export`), `/tasks`, `/changes`, `/search`, `/api/search`, `/api/mentionable`.
 What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users.md`).
 
 ### Search queries

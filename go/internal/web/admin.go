@@ -371,7 +371,7 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 // new group is made on /groups.
 func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
-	if u == nil {
+	if u == nil || !formRead(w, r, "groups") {
 		return
 	}
 	groups, err := access.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.Store.Settings()))
@@ -564,6 +564,9 @@ func (sv *Server) setAdminWiki(w http.ResponseWriter, r *http.Request, name, typ
 // timezoneRoute: POST /admin/wiki/timezone: the wiki's timezone from now
 // (timezone = Europe/Vienna; empty: the server's again).
 func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r, "timezone") {
+		return
+	}
 	name := strings.TrimSpace(r.PostFormValue("timezone"))
 	if name != "" {
 		if _, err := people.LoadZone(name); err != nil || len(name) > 64 {

@@ -50,6 +50,9 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !formRead(w, r) {
+		return
+	}
 	q := r.URL.Query()
 	of, users := sv.changesOfQuery(rq, q)
 	limit := changesLimit(q.Get("n"))

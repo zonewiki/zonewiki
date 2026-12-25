@@ -1227,6 +1227,7 @@ The link in the mail is always on `base-url`, never on the address the request c
 
 `/password/forgot` (signed out; someone signed in is sent home) asks for "Name or mail address", read as the login reads it: with an `@` the user whose confirmed address it is (`UserByEmail`), else a user name, in lower case without surrounding spaces.
 Whatever was typed, the page says the same, with the same status (200): "If an account has that name or address, Zonewiki mailed it a link to set a new password."
+Only a form that can't be read whole is answered otherwise (400), and doesn't count as an ask.
 So the page tells no one who has an account, which accounts are shared or disabled, who has an address, or that a limit was reached.
 
 Only these get a link (`ResetMailable`): a user with a confirmed address (`email`; an address waiting to be confirmed, `email-pending`, gets nothing), not a shared account (a new password would lock the others out: theirs is set on the host), not disabled and not waiting for approval.

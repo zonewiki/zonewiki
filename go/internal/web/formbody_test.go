@@ -2,6 +2,7 @@ package web
 
 import (
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -258,5 +259,184 @@ func TestOAuthAnswersAFormNotReadInItsOwnWords(t *testing.T) {
 	}
 	if w := oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.1", nil, whole); w.Code != http.StatusOK {
 		t.Errorf("the code after them: %d %s", w.Code, w.Body)
+	}
+}
+
+// formDoorsWiki: a wiki with an admin, alice, and what the forms of people,
+// groups and spaces set, all of it set; kept gives the settings and team's file.
+func formDoorsWiki(t *testing.T) (sv *Server, cookie *http.Cookie, kept func() string) {
+	t.Helper()
+	hash := people.HashPassword("pw")
+	wk, path := wikitest.ConfigWikiSpaces(t, "timezone = Europe/Vienna\n[user alice]\npassword = "+hash+"\nrole = admin\ngroups = dev\n"+
+		"[user bob]\npassword = "+hash+"\ngroups = dev\nemail = bob@example.org\n[group dev]\nowners = alice\nincludes = design\n[group design]\nowners = alice\n",
+		map[string]string{"team": "title = Team\nlisted = yes\nmembers = alice:owns, bob\n", "~alice/diary": "title = Diary\nmembers = alice:owns\n"})
+	return web(wk), gateSession(t, wk, "alice"), func() string {
+		var all strings.Builder
+		for _, p := range []string{path, filepath.Join(filepath.Dir(path), people.SpaceFilesDir, "team")} {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			all.Write(b)
+		}
+		return all.String()
+	}
+}
+
+// A form read whole that lacks a field the browser always sends, or has it as
+// a file, is refused: only the field sent empty empties what it sets.
+func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
+	t.Parallel()
+	sv, cookie, kept := formDoorsWiki(t)
+	h, was := sv.NewHandler(), kept()
+	refused := func(what, target, body, kind string) {
+		t.Helper()
+		r := httptest.NewRequest("POST", target, strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", kind)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" {
+			t.Errorf("%s %s: %d %.100s", target, what, w.Code, w.Body)
+		}
+		if now := kept(); now != was {
+			t.Errorf("%s %s changed the settings:\n%s", target, what, now)
+			was = now
+		}
+	}
+	for _, c := range []struct{ target, field, others string }{
+		{"/admin/users/bob/groups", "groups", "x=1"},
+		{"/admin/users/bob/email", "email", "x=1"},
+		{"/admin/wiki/timezone", "timezone", "x=1"},
+		{"/groups/includes", "includes", "group=dev"},
+		{"/groups/dev/people", "people", "owners=alice"},
+		{"/groups/dev/people", "owners", "people=alice,+bob"},
+		{"/spaces/team/members", "members", "x=1"},
+		{"/spaces/team/title", "title", "x=1"},
+		{"/spaces/private/diary/title", "title", "x=1"},
+	} {
+		refused("without "+c.field, c.target, c.others, formBodyKind)
+		others, err := url.ParseQuery(c.others)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		m := multipart.NewWriter(&b)
+		for name := range others {
+			if err := m.WriteField(name, others.Get(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		part, err := m.CreateFormFile(c.field, "f.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(part, "dev"); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatal(err)
+		}
+		refused(c.field+" as a file", c.target, b.String(), m.FormDataContentType())
+	}
+	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups="), true)
+	if w.Code != http.StatusSeeOther || len(sv.wk.Store.Settings().Users["bob"].Groups) != 0 {
+		t.Errorf("sent empty: %d, bob is in %v", w.Code, sv.wk.Store.Settings().Users["bob"].Groups)
+	}
+}
+
+// A field sent as a file isn't one left out either, where a form may leave it
+// out: a page asked for as private isn't made for everyone.
+func TestAFieldSentAsAFileIsNotLeftOut(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	m := multipart.NewWriter(&b)
+	if _, err := m.CreateFormFile("private", "f.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", strings.NewReader(b.String()))
+	r.Header.Set("Content-Type", m.FormDataContentType())
+	if w := httptest.NewRecorder(); formRead(w, r) || w.Code != http.StatusBadRequest {
+		t.Errorf("read, %d", w.Code)
+	}
+}
+
+// A form that can't be read whole is no try at a password or a reset link: it
+// is refused before the count, and nothing it says is checked, the right
+// password neither. One read whole counts, and once a client waits it waits.
+func TestABrokenFormIsNoTry(t *testing.T) {
+	t.Parallel()
+	sv, _, _ := formDoorsWiki(t)
+	s := sv.wk.Store.Settings()
+	s.BaseURL = "https://wiki.example.org"
+	wikitest.Set(t, &sv.wk.Spaces.Cfg.Mail.Spool, true)
+	h := sv.NewHandler()
+	post := func(target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", target, strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", formBodyKind)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for range 30 { // past what either count lets through
+		for target, body := range map[string]string{
+			"/login":           "username=alice&password=pw&x=%zz",
+			"/password/forgot": "who=nobody&x=%zz",
+		} {
+			if w := post(target, body); w.Code != http.StatusBadRequest || w.Header().Get("Set-Cookie") != "" {
+				t.Fatalf("%s: %d %.100s", target, w.Code, w.Body)
+			}
+		}
+	}
+	client := sv.clientKey(httptest.NewRequest("GET", "/", nil))
+	if !sv.wk.Spaces.ResetsByClient.Take(sv.wk.Spaces, client) {
+		t.Error("broken asks for a reset link used the client's up")
+	}
+	for range 10 {
+		post("/password/forgot", "who=nobody")
+	}
+	if sv.wk.Spaces.ResetsByClient.Take(sv.wk.Spaces, client) {
+		t.Error("whole asks for a reset link aren't counted")
+	}
+	if w := post("/login", "username=alice&password=pw"); w.Code != http.StatusFound {
+		t.Errorf("signing in after broken forms: %d", w.Code)
+	}
+	for range 5 {
+		post("/login", "username=alice&password=wrong")
+	}
+	if w := post("/login", "username=alice&password=pw"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("after five wrong passwords: %d", w.Code)
+	}
+}
+
+// A garbled query is refused where the filter dropped from it would have
+// narrowed the answer: an export of one list never comes out as all of them.
+func TestAGarbledFilterIsNotDropped(t *testing.T) {
+	t.Parallel()
+	sv, cookie, _ := formDoorsWiki(t)
+	h := sv.NewHandler()
+	for _, target := range []string{
+		"/api/tasks/export?list=", "/api/tasks?list=", "/api/tasks/closed?limit=5&q=", "/api/tasks/closed-years?list=", "/api/tasks/closed-count?list=",
+		"/tasks?list=", "/api/search?q=zebra&notes=", "/search?q=zebra&unlinked=", "/api/mentionable?page=",
+	} {
+		for query, status := range map[string]int{"%zz": http.StatusBadRequest, "a;b": http.StatusBadRequest, "": http.StatusOK} {
+			r := httptest.NewRequest("GET", target+query, nil)
+			r.Host = "localhost"
+			r.AddCookie(cookie)
+			w := httptest.NewRecorder()
+			if h.ServeHTTP(w, r); w.Code != status {
+				t.Errorf("%s%s: %d %.100s, want %d", target, query, w.Code, w.Body, status)
+			}
+		}
+	}
+	_, do := brokenPastWeb(t) // its past in git, which /changes needs
+	for query, status := range map[string]int{"user=%zz": http.StatusBadRequest, "user=bob": http.StatusOK} {
+		if w := do("alice", "GET", "/changes?"+query, nil); w.Code != status {
+			t.Errorf("/changes?%s: %d, want %d", query, w.Code, status)
+		}
 	}
 }
