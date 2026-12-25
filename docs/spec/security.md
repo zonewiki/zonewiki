@@ -211,7 +211,7 @@ How it works:
 - An id is kept for a session's lifetime (30 days, by when every cookie of it has expired), then dropped at the next sign-out.
 - A session without an id is refused (`readSession`), since it couldn't be signed out: its user signs in again.
 
-While `.zone/signed-out` can't be read (damaged, no permission, a link that leads nowhere), no one can say whether a session was signed out, so none is let in:
+While `.zone/signed-out` can't be read (damaged, no permission, a link that leads nowhere, an entry without its time), no one can say whether a session was signed out, so none is let in:
 
 - A request with a session that would hold otherwise gets a 503 that points to Zonewiki's log and says no more (`sessionUntold`); a public wiki's pages too, rather than the visitor's view, which would read as signed out.
   The log says why once, and again when the reason is another.
@@ -219,6 +219,7 @@ While `.zone/signed-out` can't be read (damaged, no permission, a link that lead
 - The sign-in page shows, and signing in leads to the 503.
 - A sign-out holds in this process, and still does once the file can be read; the log says that it wasn't written, and a restart before the next sign-out that is written forgets it. The unread file is never written over.
 - Each request reads the file again until it can be read, so mending it needs no restart. Removing it instead lets every signed-out session's cookie work again until it runs out.
+- The list once read stays in memory: a file damaged after that keeps no one out before the next restart, only a sign-out isn't written.
 - With no file, no one has signed out yet.
 
 The user's other sessions, on other devices, go on; a new password ends them all.

@@ -22,12 +22,16 @@ import (
 func (sv *Server) signedOutPath() string { return sv.wk.Store.StatePath("signed-out") }
 
 // readSignedOut reads the file: none is an empty list, an unreadable one
-// an error, and so is a link that leads nowhere (a disk not mounted).
+// an error, and so is a link that leads nowhere (a disk not mounted), the
+// file or its folder.
 func readSignedOut(path string) (map[string]time.Time, error) {
 	until := map[string]time.Time{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		if _, lerr := os.Lstat(path); errors.Is(lerr, os.ErrNotExist) {
+		_, file := os.Lstat(path)
+		_, link := os.Readlink(filepath.Dir(path))
+		_, folder := os.Stat(filepath.Dir(path))
+		if errors.Is(file, os.ErrNotExist) && (link != nil || folder == nil) {
 			return until, nil
 		}
 	}
@@ -36,6 +40,11 @@ func readSignedOut(path string) (map[string]time.Time, error) {
 	}
 	if err == nil && until == nil {
 		err = errors.New("null is no list")
+	}
+	for _, t := range until {
+		if t.IsZero() && err == nil { // null, which JSON leaves as it was
+			err = errors.New("a session without its time")
+		}
 	}
 	if err != nil {
 		return nil, err

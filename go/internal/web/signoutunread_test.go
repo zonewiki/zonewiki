@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -133,6 +134,34 @@ func TestASignOutsLinkThatLeadsNowhereIsUnread(t *testing.T) {
 	if w := d.do("GET", "/page/main/index", d.active, nil); w.Code != http.StatusOK {
 		t.Errorf("a session with no file: %d", w.Code)
 	}
+}
+
+// A file no sign-out can have left, and a .zone that is a link to nowhere,
+// say nothing about who signed out.
+func TestAnOddSignOutsFileIsUnread(t *testing.T) {
+	d := newUnreadSignOuts(t)
+	serverStateStderr(t, func() {
+		for _, text := range []string{"", "{", "[]", `{"an-id": 1}`, `{"an-id": null}`} {
+			d.damage(text)
+			d.refused("a file that says "+text, d.do("GET", "/page/main/index", d.active, nil))
+		}
+		if err := os.Remove(d.path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(d.path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		d.refused("a folder in its place", d.do("GET", "/page/main/index", d.active, nil))
+
+		zone := filepath.Dir(d.path)
+		if err := os.Rename(zone, zone+"-away"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(zone+"-gone", zone); err != nil {
+			t.Fatal(err)
+		}
+		d.refused("a .zone that leads nowhere", d.do("GET", "/page/main/index", d.active, nil))
+	})
 }
 
 // On a public wiki a cookie that can't be judged is refused as well, not
