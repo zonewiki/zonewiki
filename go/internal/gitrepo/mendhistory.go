@@ -68,6 +68,7 @@ type HistoryState int
 const (
 	HistoryWhole    HistoryState = iota // nothing to do
 	HistoryMended                       // the branch is as it was; torn objects it doesn't need set aside, or an index naming a lost one built anew
+	HistoryForward                      // the branch, whole but its file an older one, put at the newer commit its log ends at
 	HistoryBack                         // the branch taken back to its newest whole commit
 	HistoryCantTell                     // not whole, or that can't be told: the branch, the packs and the index are as they were
 )
@@ -110,6 +111,7 @@ type historyMend struct {
 	written time.Time // the branch's file; zero where only packed-refs has it
 	loss    bool      // something is shown to be lost
 	undone  bool      // something of the repair is left, as its words say
+	forward bool      // the branch goes forward (goForward), not back
 }
 
 // commit: a commit's parents and its committer's time, 0 where it has none
@@ -121,7 +123,8 @@ type commit struct {
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
 // where a power cut broke its history, by the saved note's landings (the
-// oldest first; none: only by the commits' own parents), and says what it
+// oldest first; none: only by the commits' own parents), a whole one forward
+// where its file is an older one (goForward), and says what it
 // did, or why it left it ("" where all is whole). done: nothing is left to
 // look at again, as it is where the state can't be told, or where the index
 // couldn't be built anew, the commit-graph removed, the branch synced or
@@ -141,12 +144,20 @@ func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings [
 			return HistoryCantTell, false, m.cantTell(err)
 		}
 	}
-	if logs := m.mendLogs(); said != "" && logs != "" {
-		said += "; " + logs
-	} else {
-		said += logs
+	if state == HistoryWhole || state == HistoryMended {
+		moved, ahead := m.goForward()
+		if moved {
+			state = HistoryForward
+		}
+		said = joined(said, ahead)
 	}
+	said = joined(said, m.mendLogs())
 	return state, !m.undone, said
+}
+
+// joined: those of said that say something, as one.
+func joined(said ...string) string {
+	return strings.Join(slices.DeleteFunc(said, func(s string) bool { return s == "" }), "; ")
 }
 
 // cantTell: the log's words for err, and what helps.
@@ -887,16 +898,45 @@ func (m *historyMend) othersCut(l logLine, last SavedLanding) error {
 	return nil
 }
 
-// goBack puts the branch at to, giving the commits given up, on disk before
-// it returns: torn by a second cut its file would have this run's time,
-// which lastLanding refuses. The commit-graph, which may name a lost
-// commit, goes first, so that a stop between them leaves none; then the
-// index, which any start builds anew where it is missing, but which none would
-// know for that of the commits given up. Put back where the branch can't be
-// written.
+// goBack puts the branch at to, giving the commits given up (moveBranch).
 func (m *historyMend) goBack(to string, given []string) (said string, err error) {
+	went := fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were",
+		m.Dir, m.ref, cmp.Or(m.id, "a torn file"), to, m.gaveUp(given))
+	more := ""
+	if by := m.notNoted(given); len(by) > 0 {
+		more += "; not noted as Zonewiki's: " + strings.Join(by, " ") +
+			": if somebody committed that by hand, its changes are in the files as they lie; commit them again"
+	}
+	if m.unknown {
+		more += "; the branch's log may have lost its end: what else was lost there isn't known"
+	}
+	if len(m.begun) > 0 {
+		more += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
+	}
+	if len(m.leftBy) > 0 {
+		short := ""
+		if m.logShort() {
+			short = ", but may have lost its end"
+		}
+		more += "; left out, as the branch's log goes back from them" + short + ": " + strings.Join(m.leftBy, " ")
+	}
+	if len(m.broken) > 0 {
+		more += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")
+	}
+	return m.moveBranch(to, went, more, "of the commits given up")
+}
+
+// moveBranch puts the branch at to, on disk before it returns: torn by a second
+// cut its file would have this run's time, which lastLanding refuses. The
+// commit-graph, which may name a lost commit, goes first, so that a stop
+// between them leaves none; then the index, which was was and which any start
+// builds anew where it is missing, but which none would know for an old one.
+// Put back where the branch can't be written. said: went, what was done with
+// the graph, more, and with the index.
+func (m *historyMend) moveBranch(to, went, more, was string) (said string, err error) {
+	graph := ""
 	if m.HasGraph() {
-		said = m.removeGraph()
+		graph = m.removeGraph()
 		m.undone = m.HasGraph()
 	}
 	if err := m.stop("graph"); err != nil {
@@ -909,32 +949,11 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	if err := m.stop("index"); err != nil {
 		return "", err
 	}
-	file, was := m.path(m.ref), cmp.Or(m.id, "a torn file")
+	file := m.path(m.ref)
 	if err := m.writeBranch(to); err != nil {
 		return "", errors.Join(err, m.indexBack(kept))
 	}
-	said = fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were%s",
-		m.Dir, m.ref, was, to, m.gaveUp(given), said)
-	if by := m.notNoted(given); len(by) > 0 {
-		said += "; not noted as Zonewiki's: " + strings.Join(by, " ") +
-			": if somebody committed that by hand, its changes are in the files as they lie; commit them again"
-	}
-	if m.unknown {
-		said += "; the branch's log may have lost its end: what else was lost there isn't known"
-	}
-	if len(m.begun) > 0 {
-		said += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
-	}
-	if len(m.leftBy) > 0 {
-		short := ""
-		if m.logShort() {
-			short = ", but may have lost its end"
-		}
-		said += "; left out, as the branch's log goes back from them" + short + ": " + strings.Join(m.leftBy, " ")
-	}
-	if len(m.broken) > 0 {
-		said += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")
-	}
+	said = went + graph + more
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
 		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
 		m.undone = true
@@ -942,7 +961,7 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	if err := m.stop("ref"); err != nil || kept == "" { // a missing one is MendIndex's
 		return said, err
 	}
-	return said + "; " + m.indexAnew("of the commits given up", kept), nil
+	return said + "; " + m.indexAnew(was, kept), nil
 }
 
 // writeBranch: setBranch; no error where that failed only once the branch was
@@ -956,18 +975,20 @@ func (m *historyMend) writeBranch(to string) error {
 	return err
 }
 
-// setBranch: the branch's file set to to, on disk.
+// setBranch: the branch's file set to to, on disk; going forward without a line
+// in its log, which has the commit's own.
 func (m *historyMend) setBranch(to string) error {
-	if !m.torn {
+	if !m.torn && !m.forward {
 		m.syncRefs = true
 		if res := m.ask("update-ref", "-m", wentBack, m.ref, to, m.id); res.Code != 0 {
 			return fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}
 		return nil
 	}
+	was := m.id
 	if err := m.readBranch(); err != nil { // git can't write over a torn one
 		return err
-	} else if !m.torn {
+	} else if m.id != was {
 		return errors.New("another git wrote the branch meanwhile")
 	}
 	return atomicfile.WriteDurable(m.path(m.ref), to+"\n", 0)

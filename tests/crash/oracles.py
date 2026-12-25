@@ -387,11 +387,16 @@ def o5_persons(space: str, repo: Path, said: str, ledger: Ledger, k: int, whole:
     """Where the start took the space's branch back: no commit a person made is
     off it that was whole (whole: persons_whole of the image), and one lost that
     the image's branch file (head), branch log or note names is named in the
-    start's line on it. No limit is asked."""
+    start's line on it. Where it didn't: one whole that the image's branch log
+    names is on the branch now, or a line of the start's on the space names it.
+    No limit is asked."""
+    there = {sha for sha, _ in after.line}
     went = re.search(rf"a power cut broke the history in {re.escape(str(repo))}: \S+ went back from .*", said)
     if not went:
-        return []
-    named, there = set(re.findall(r"[0-9a-f]{40,64}", went[0])), {sha for sha, _ in after.line}
+        told = " ".join(line for line in said.splitlines() if re.search(rf"{re.escape(str(repo))}(?![\w-])", line))
+        return [Finding("O5", "none", "a person's whole commit is neither on the branch nor named", f"{space}: {sha}, which the branch's log named after the cut")
+                for sha in sorted(whole - there) if sha.encode() in tells.logged and sha not in told]
+    named = set(re.findall(r"[0-9a-f]{40,64}", went[0]))
     files = " ".join([head, tells.logged.decode(errors="replace"), json.dumps(tells.note)])
     out = []
     for _, mark in ledger.begun_by(k):

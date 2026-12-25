@@ -922,6 +922,21 @@ def test_a_start_that_goes_back_keeps_a_persons_whole_commit_and_names_a_lost_on
     assert found() == ["O5 a person's lost commit isn't named"]
 
 
+def test_a_persons_whole_commit_ahead_of_an_older_branch_file_is_put_back_or_named(judged):
+    repo, sha = judged.repo, judged.sha
+    branch, log, under = repo.repo / ".git/refs/heads/main", repo.repo / ".git/logs/refs/heads/main", repo.git("rev-parse", f"{judged.sha}~1")
+    lost = "O5 a person's whole commit is neither on the branch nor named"
+    old = lambda: branch.write_text(f"{under}\n")
+
+    def forward(folder, log):
+        branch.write_text(f"{sha}\n")
+    assert lost in judged(old)[1] and lost not in judged(old, did=forward)[1]
+    assert lost not in judged(old, "the log of refs/heads/main in {repo} leads to commits that the branch hasn't got: {sha}; it was left as it is\n")[1]
+    assert lost in judged(old, "the log of refs/heads/main in {repo}-2 leads to commits that the branch hasn't got: {sha}; it was left as it is\n")[1]
+    log.write_bytes(b"".join(log.read_bytes().splitlines(True)[:-2]))
+    assert lost not in judged(old)[1]       # nothing there names it
+
+
 @pytest.mark.parametrize("what", ["", "^{tree}", ":h.md"])
 @pytest.mark.parametrize("how", ["missing", "empty", "no object"])
 def test_a_persons_commit_git_shows_to_lack_something_isnt_whole(repo, how, what):

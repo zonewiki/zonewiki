@@ -1,0 +1,265 @@
+package gitrepo
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// cutBehind: the branch's file as it was when it was last written at at, at id.
+func (h *mendHist) cutBehind(id string, at int64) {
+	h.t.Helper()
+	mendIndexWrite(h.t, h.ref(), []byte(id+"\n"))
+	h.wrote(at)
+}
+
+// typedBehind: a person's commit a hundred seconds after the last save, of
+// which the cut took the branch's file; its id.
+func (h *mendHist) typedBehind(more ...string) string {
+	h.t.Helper()
+	at, was := h.now, h.git("rev-parse", "HEAD")
+	h.now += 100
+	own := h.typed("a", more...)
+	h.cutBehind(was, at)
+	return own
+}
+
+// A branch's file older than the person's commit its log ends at goes forward
+// to it, and the index with it.
+func TestMendHistoryGoesForwardToAPersonsCommit(t *testing.T) {
+	whole, sha256 := mendHistRepo(t, 0, 1), mendSha256(t)
+	for _, c := range []struct {
+		name string
+		of   *mendHist
+		do   func(h *mendHist) (own string)
+	}{
+		{"on a save's", whole, func(h *mendHist) string { return h.typedBehind() }},
+		{"SHA-256", sha256, func(h *mendHist) string { return h.typedBehind() }},
+		{"no note", whole, func(h *mendHist) string { h.noNote(); return h.typedBehind() }},
+		{"the last save's line open", whole, func(h *mendHist) string { h.open(); return h.typedBehind() }},
+		{"amended", whole, func(h *mendHist) string {
+			h.now += 5
+			h.typed("b")
+			return h.typedBehind("--amend")
+		}},
+		{"the index from before", whole, func(h *mendHist) string {
+			index := mendIndexRead(h.t, h.path("index"))
+			own := h.typedBehind()
+			mendIndexWrite(h.t, h.path("index"), index)
+			return own
+		}},
+		{"the index damaged", whole, func(h *mendHist) string {
+			own := h.typedBehind()
+			mendIndexWrite(h.t, h.path("index"), mendIndexRead(h.t, h.path("index"))[:90])
+			return own
+		}},
+		{"a torn object no branch needs", whole, func(h *mendHist) string {
+			h.empty(h.aside(1, "HEAD~2", "HEAD~3"))
+			return h.typedBehind()
+		}},
+		{"a save on it lost, its log line too", whole, func(h *mendHist) string {
+			at, was := h.now, h.git("rev-parse", "HEAD")
+			h.now += 100
+			own := h.typed("a")
+			h.save(7)
+			h.emptySince(1)
+			h.logCut(1)
+			mendIndexWrite(h.t, h.path("logs/HEAD"), mendIndexRead(h.t, h.log()))
+			h.cutBehind(was, at)
+			return own
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := c.of.copied(t)
+			own := c.do(h)
+			was := h.git("rev-parse", "HEAD")
+			state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings)
+			if _, id := HeadID(h.path("")); state != HistoryForward || !done || id != own || !strings.Contains(said, "went forward from "+was+" to "+own) {
+				t.Errorf("state %d, done %v, at %s, want forward from %s to %s: %s", state, done, id, was, own, said)
+			}
+			if staged := h.git("diff", "--cached", "--name-only", "HEAD"); staged != "" {
+				t.Errorf("the index differs from the commit in %s", staged)
+			}
+			if state, said := h.mend(); state != HistoryWhole || said != "" {
+				t.Errorf("the next run: state %d: %s", state, said)
+			}
+		})
+	}
+}
+
+// One stopped on the way forward is finished by the next start.
+func TestMendHistoryGoesForwardAfterAStop(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, step := range []string{"graph", "index", "ref"} {
+		h := whole.copied(t)
+		own := h.typedBehind()
+		_, done, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(at string) error {
+			if at == step {
+				return errors.New("the power went")
+			}
+			return nil
+		})
+		if done || !strings.Contains(said, own) {
+			t.Errorf("stopped at %s: done %v: %s", step, done, said)
+		}
+		h.mend()
+		h.r.MendIndex(context.Background(), time.Minute)
+		if _, id := HeadID(h.path("")); id != own || h.git("status", "--porcelain") != "" {
+			t.Errorf("stopped at %s: at %s, want %s; status %q", step, id, own, h.git("status", "--porcelain"))
+		}
+	}
+}
+
+// Where a reset, or anything but the cut, may have left the older id in the
+// branch's file, the branch stays, and Zonewiki's log names what it hasn't got.
+func TestMendHistoryNamesWhatItDoesntGoForwardTo(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist) (left []string)
+		why  string
+	}{
+		{"the file written in the commit's second", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.wrote(h.now)
+			return []string{own}
+		}, "isn't known to be older"},
+		{"the commit dated later than it was made", func(h *mendHist) []string {
+			own := h.typedBehind()
+			at := time.Unix(h.now-101, 0)
+			if err := os.Chtimes(h.object(own), at, at); err != nil {
+				h.t.Fatal(err)
+			}
+			return []string{own}
+		}, "isn't known to be older"},
+		{"the branch only in packed-refs", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.git("pack-refs", "--all")
+			return []string{own}
+		}, "isn't known to be older"},
+		{"packed", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.git("update-ref", "refs/heads/x", own)
+			h.pack()
+			return []string{own}
+		}, "not a loose object"},
+		{"reset, ORIG_HEAD left", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.put("ORIG_HEAD", own+"\n")
+			return []string{own}
+		}, "a reset may"},
+		{"ORIG_HEAD torn", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.put("ORIG_HEAD", "")
+			return []string{own}
+		}, "a reset may"},
+		{"reset, by HEAD's log", func(h *mendHist) []string {
+			own := h.typedBehind()
+			head := string(mendIndexRead(h.t, h.path("logs/HEAD")))
+			h.put("logs/HEAD", head+own+" "+h.landings[5].Made+" a <a@example.org> 1790000200 +0000\treset: moving to HEAD~1\n")
+			return []string{own}
+		}, "a reset may"},
+		{"HEAD's log not read", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.unread(h.path("logs/HEAD"))
+			return []string{own}
+		}, "a reset may"},
+		{"a save since that found it elsewhere", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.last().Made, Files: map[string]*[2]int64{"z": {1, 1}}})
+			return []string{own}
+		}, "didn't find the branch there"},
+		{"two of them", func(h *mendHist) []string {
+			at := h.now
+			h.now += 100
+			own := []string{h.typed("a"), h.typed("b")}
+			h.cutBehind(h.last().Made, at)
+			return own
+		}, "isn't of a commit made by hand on the branch's"},
+		{"a merge", func(h *mendHist) []string {
+			at, side := h.now, h.aside(1, "HEAD~2", "HEAD~3")
+			h.now += 100
+			h.merge(side)
+			own := h.git("rev-parse", "HEAD")
+			h.cutBehind(h.last().Made, at)
+			return []string{own, side}
+		}, "isn't of a commit made by hand"},
+		{"the log's end torn", func(h *mendHist) []string {
+			own := h.typedBehind()
+			mendIndexWrite(h.t, h.log(), append(mendIndexRead(h.t, h.log()), make([]byte, 40)...))
+			return []string{own}
+		}, "its last line isn't whole"},
+		{"under a whole save", func(h *mendHist) []string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.save(7)
+			h.cutBehind(was, at)
+			return []string{own}
+		}, "is a save's"},
+		{"under a lost save", func(h *mendHist) []string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.save(7)
+			h.remove(h.object("HEAD"))
+			h.cutBehind(was, at)
+			h.git("read-tree", "HEAD")
+			return []string{own}
+		}, "its last line isn't whole"},
+		{"a git at work", func(h *mendHist) []string {
+			own := h.typedBehind()
+			h.put("index.lock", "")
+			return []string{own}
+		}, "index.lock"},
+		{"git doesn't say what it stands on", func(h *mendHist) []string {
+			own := h.typedBehind()
+			mendIndexGitScript(h.t, `case " $* " in *" rev-list "*|*" fsck "*" `+own+` "*) exit 1;; esac`)
+			return []string{own}
+		}, "that can't be told"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			left := c.do(h)
+			was := h.kept()
+			state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings)
+			if state != HistoryWhole || !done || h.kept() != was || !strings.Contains(said, c.why) {
+				t.Errorf("state %d, done %v, want it whole and kept as %q: %s", state, done, c.why, said)
+			}
+			_, ids, _ := strings.Cut(said, "hasn't got: ")
+			ids, _, _ = strings.Cut(ids, ";")
+			if named := strings.Fields(ids); !slices.Equal(slices.Sorted(slices.Values(named)), slices.Sorted(slices.Values(left))) {
+				t.Errorf("it names %v, want %v: %s", named, left, said)
+			}
+		})
+	}
+}
+
+// A log not read is said; one that leads to nothing but a save's, or to
+// nothing the branch hasn't got, isn't.
+func TestMendHistoryAndALogThatEndsElsewhere(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, do := range map[string]func(h *mendHist){
+		"an older one of its own": func(h *mendHist) { h.logCut(2) },
+		"a save's":                func(h *mendHist) { h.cutBehind(h.landings[4].Made, h.now-1) },
+		"no log":                  func(h *mendHist) { h.typedBehind(); h.remove(h.log()) },
+	} {
+		h := whole.copied(t)
+		do(h)
+		was := h.kept()
+		if state, said := h.mend(); state != HistoryWhole || said != "" || h.kept() != was {
+			t.Errorf("%s: state %d: %s", name, state, said)
+		}
+	}
+	h := whole.copied(t)
+	h.typedBehind()
+	h.unread(h.log())
+	if state, said := h.mend(); state != HistoryWhole || !strings.Contains(said, "its log can't be read") {
+		t.Errorf("state %d: %s", state, said)
+	}
+}
