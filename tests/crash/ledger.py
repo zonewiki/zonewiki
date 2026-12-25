@@ -298,9 +298,11 @@ class Brought:
 
 
 def given_up_in(log: str) -> set[str]:
-    """The commits the starts in a server's log name as given up."""
-    said = re.findall(r"a power cut broke the history in [^\n]*?; commits given up: [a-z ]*\d+: ([0-9a-f ]+)", log)
-    return {sha for its in said for sha in its.split()}
+    """The commits the starts in a server's log name as given up, but for those
+    that, by the same line, may be a person's."""
+    said = re.findall(r"a power cut broke the history in [^\n]*?; commits given up: [a-z ]*\d+: ([0-9a-f ]+)([^\n]*)", log)
+    not_noted = [re.search(r"; not noted as Zonewiki's: ([0-9a-f ]+)", rest) for _, rest in said]
+    return {sha for (its, _), others in zip(said, not_noted) for sha in its.split() if not others or sha not in others[1].split()}
 
 
 class Ledger:

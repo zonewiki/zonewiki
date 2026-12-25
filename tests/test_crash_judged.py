@@ -1135,6 +1135,8 @@ def test_design_a_commit_given_up_before_lies_beside():
 def test_the_commits_a_start_gave_up_are_read_from_its_line():
     line = "Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a torn file to %s, its newest whole commit; %s; the files are as they were\n"
     assert given_up_in(line % (FROM, f"commits given up: 1: {SHA}") + line % (FROM, f"commits given up: at most 2: {OTHER}")) == {SHA, OTHER}
+    by_hand = f"commits given up: 2: {SHA} {OTHER}; the files are as they were; not noted as Zonewiki's: {SHA}: if somebody committed that by hand, its changes"
+    assert given_up_in(line % (FROM, by_hand)) == {OTHER}       # maybe a person's
     assert given_up_in(line % (FROM, "commits given up: at most 1") + line % (FROM, f"left out: {SHA}") + f"commits given up: 1: {SHA}\n") == set()
 
 
