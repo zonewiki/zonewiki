@@ -148,14 +148,18 @@ func TestLinkToolsSayAPageTheyCouldntReadOnSQLite(t *testing.T) {
 	wikitest.ByHand(t, wk, "dev/b.md", &text)
 	*fail = "Read dev/b"
 	logged := privateToldLog(t, func() {
-		for who, told := range map[string]bool{"alice": false, "bob": true} {
-			read, err := tl.readPage(storeReadsArgs("slug", "main/m"), "", access.AsUser(who))
+		for who, told := range map[string]bool{"alice": false, "bob": true, "bob's connection without dev": false} {
+			user := access.AsUser(who)
+			if strings.HasSuffix(who, "without dev") {
+				user = access.AsUser("bob").WithSpaces([]string{"main"})
+			}
+			read, err := tl.readPage(storeReadsArgs("slug", "main/m"), "", user)
 			if err != nil || !strings.Contains(read, "main/n") || strings.HasSuffix(read, partUnread) != told {
 				t.Errorf("read_page, %s: %q, %v; want a page unread said %v", who, read, err, told)
 			}
 			x := "# X\n"
 			wikitest.LandTexts(t, wk, "", "Add x", map[string]*string{"main/x.md": &x})
-			gone, err := writeHeld(tl, (*Tools).deletePageTool, storeReadsArgs("slug", "main/x"), "", access.AsUser(who))
+			gone, err := writeHeld(tl, (*Tools).deletePageTool, storeReadsArgs("slug", "main/x"), "", user)
 			if err != nil || strings.HasSuffix(gone, partUnread) != told {
 				t.Errorf("delete_page, %s: %q, %v; want a page unread said %v", who, gone, err, told)
 			}
