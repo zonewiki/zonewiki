@@ -193,16 +193,16 @@ def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: se
     return o1_holds and named is not None and named[1] in standing
 
 
-def given_up_beside(reason: str, ledger: Ledger, k: int, line: list[tuple[str, int]], o1_holds: bool) -> bool:
+def given_up_beside(reason: str, ledger: Ledger, k: int, heads: dict[str, str], line: list[tuple[str, int]], o1_holds: bool) -> bool:
     """The commit the reason names, in the words for one that only lies there, is
-    no person's. A start before the cut, before op k, named it as given up; or
-    the recording has the note's line of the save that made it, and the
+    no person's. A start before the cut, before op k, named it as given up
+    (heads: as Ledger.given_up has them); or the recording has the note's line of the save that made it, and the
     history with nothing lost (line) hasn't it. No mark of a person's alone
     doesn't say whose it is: the marks are of this run."""
     named = _BESIDE.fullmatch(reason)
     if not o1_holds or not named or named[2] != _STOOD or not _zonewikis(ledger, sha := named[1]):
         return False
-    return sha in ledger.given_up(k) or _closed(ledger, sha) and sha not in {its for its, _ in line}
+    return sha in ledger.given_up(k, heads) or _closed(ledger, sha) and sha not in {its for its, _ in line}
 
 
 def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,

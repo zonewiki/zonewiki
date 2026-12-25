@@ -1264,14 +1264,19 @@ STOOD = f"someone else's commit {SHA} stood on the branch, or beside it, and isn
 
 
 def test_design_a_commit_given_up_before_lies_beside():
-    def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE):
+    def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE, said=2, heads={}):
         ledger = judged_ledger((SAFE, 1, start, [], {"name": "start"}), (how, 4, 5, [], {"sha": SHA}), written={4: ("q.md", '{"made":"%s"}' % closes)})
-        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), [(2, GaveUp("/w/main", FROM, set(gave_up)))]
-        return limits.given_up_beside(reason, ledger, k, list(line), o1)
+        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), [(said, "main", GaveUp("/w/main", FROM, set(gave_up)))]
+        return limits.given_up_beside(reason, ledger, k, heads, list(line), o1)
 
     assert met(brought=[SHA]) and met(gave_up=[SHA]) and met(closes=SHA)
     assert not met() and not met(brought=[OTHER])                       # nothing says whose it is
-    assert not met(gave_up=[SHA], k=2)                                  # the start that gave it up came after the cut
+    assert not met(gave_up=[SHA], k=2)                                  # the start that gave it up wasn't answered at the cut
+    there = {"gave_up": [SHA], "start": 5, "k": 3, "heads": {"main": FROM}}
+    assert met(**there) and met(**{**there, "said": 3})                 # but it had put the branch back, and said so
+    assert not met(**{**there, "said": 4})                              # it said so only later
+    for heads in ({"main": THIRD}, {"main": ""}, {"dev": FROM}, {}):    # the cut took the branch it wrote
+        assert not met(**{**there, "heads": heads})
     assert not met(closes=SHA, line=[(SHA, 2), (OTHER, 1)])             # a save's that the branch has
     for its in ({"brought": [SHA]}, {"gave_up": [SHA]}, {"closes": SHA}):
         assert not met(**its, how=PERSONS) and not met(**its, o1=False)
@@ -1292,7 +1297,7 @@ def test_the_commits_a_start_gave_up_are_read_from_its_line():
 def test_a_commit_given_up_before_is_counted_where_the_history_is_left(judged, monkeypatch):
     log = STANDS.replace("is newer than the last save", "stood on the branch, or beside it, and isn't on the way back").replace("{sha}", OTHER)
     assert judged(log=log)[0].met[limits.GIVEN_UP] == 0
-    monkeypatch.setattr(limits.Ledger, "given_up", lambda self, k: {OTHER})
+    monkeypatch.setattr(limits.Ledger, "given_up", lambda self, k, heads: {OTHER} if heads["main"] else set())
     verdict, found = judged(log=log)
     assert verdict.met[limits.GIVEN_UP] == 1 and found == []
 

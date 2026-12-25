@@ -326,7 +326,7 @@ class Ledger:
     def __init__(self, base: dict[Thing, list[str]], marks: list[dict], log: Log, brought: Brought | None = Brought()):
         """brought: None where it isn't known."""
         self.base, self.marks, self.log, self.brought = base, marks, log, brought
-        self.gave_up: list[tuple[int, GaveUp]] = []     # what the run's own starts say, each with the op it was said before
+        self.gave_up: list[tuple[int, str, GaveUp]] = []    # what the run's own starts say: the op it was said before, and the space
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
         # The pages a mark took to another space, by its number: the move, or
@@ -471,11 +471,14 @@ class Ledger:
         wrote = {name for _, name, _ in first["did"]}
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
 
-    def given_up(self, k: int) -> set[str]:
-        """The commits a start answered before op k named as given up, in the run
-        or an epoch before it."""
+    def given_up(self, k: int, heads: dict[str, str]) -> set[str]:
+        """The commits a start named as given up before op k, in the run or an
+        epoch before it. One not answered by then counts only for a space whose
+        branch, in what the cut left (heads: each space's), is where the start
+        said it went back to: the cut may have taken that write."""
         started = max((self.answered[i] for i, m in enumerate(self.marks) if m["name"] == "start" and self.is_answered(i, k)), default=-1)
-        return set(self.brought.given_up if self.brought else ()).union(*(its.commits for at, its in self.gave_up if at <= started))
+        return set(self.brought.given_up if self.brought else ()).union(*(its.commits for at, space, its in self.gave_up
+                                                                               if at <= started or at <= k and its.to and heads.get(space) == its.to))
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
                 uploads: dict | None = None, lain: dict | None = None, texts: dict | None = None) -> Brought:

@@ -17,7 +17,7 @@ from tests import test_crash_asked, test_crash_judged
 from tests import test_crash_spaces as made
 from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, look
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Brought, GaveUp, look
 from tests.crash.oracles import REPAIRED, History
 from tests.crash.putback import settings_put_back  # noqa: F401
 
@@ -281,6 +281,18 @@ def test_the_commits_given_up_go_along(onward, monkeypatch):
     start_alone = epoch.start_alone
     monkeypatch.setattr(epoch, "start_alone", lambda *a: replace(start_alone(*a), log=line))
     assert Brought.of(onward(ledger, as_left=False)[0]["brought"]).given_up == {"a", "b" * 40}      # a start of its own came between
+
+
+def test_the_commits_a_start_cut_short_gave_up_go_along_where_the_branch_went_back(onward):
+    """The next epoch's start finds that history whole, and names nothing."""
+    left = test_crash_judged.JudgedRepo(onward.next.parent / "image-0")
+    to = left.save("whole")
+    ledger = made.spaces_ledger(("start", "", 1, 9, []))
+    ledger.gave_up = [(4, "main", GaveUp("/w/main", to, {"b" * 40}))]
+    given_up = lambda k: Brought.of(onward(ledger, k)[0]["brought"]).given_up
+    assert given_up(5) == given_up(4) == {"b" * 40} and given_up(3) == set()
+    left.save("the branch as it was before that start")
+    assert given_up(5) == set() and given_up(9) == {"b" * 40}
 
 
 def test_one_with_something_wrong_is_no_base(onward):
@@ -939,6 +951,6 @@ def test_a_folder_is_judged_again_with_what_the_runs_own_starts_gave_up(tmp_path
     monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(**{**vars(rec), "folder": folder}))
     monkeypatch.setattr(epoch, "_starts", lambda *args: [])
     seen = []
-    monkeypatch.setattr(epoch, "judge", lambda folder, ledger, *args: seen.extend(ledger.given_up(k) for k in (2, 5, 9)) or oracles.Verdict())
+    monkeypatch.setattr(epoch, "judge", lambda folder, ledger, *args: seen.extend(ledger.given_up(k, {}) for k in (2, 5, 9)) or oracles.Verdict())
     epoch.judge_again(to, tmp_path / "work")
     assert seen == [set(), {"a" * 40}, {"a" * 40, "b" * 40}]        # none of a start answered, or begun, after the cut

@@ -18,7 +18,7 @@ from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, d
 from tests.crash.image import age_locks, image
 from tests.crash.ledger import Brought, Ledger, gave_up_in, given_up_in, look
 from tests.crash.ops import Epoch, GitFault, set_up, uncommitted
-from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, uploads_in, where
+from tests.crash.oracles import SPEC, Verdict, history, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, uploads_in, where
 from tests.crash.record import Recording, load, record
 from tests.crash.spaces import Rights, records
 from tests.crash.trace import HarnessError
@@ -251,6 +251,7 @@ class Onward:
         begun = ledger.begun_by(k)
         started = max((i for i, m in begun if m["name"] == "start" and ledger.is_answered(i, k)), default=-1)     # settled what was cut before
         as_left = self.as_left and not records(self.folder) and not any("move" in m and not ledger.is_answered(i, k) for i, m in begun if i > started)
+        gave_up = ledger.given_up(k, {space: history(self.folder / space, check=False).head for space in spaces(self.folder)})
         if not as_left:
             again = start_alone(self.folder, self.log)
             if not again.mended:
@@ -261,7 +262,7 @@ class Onward:
         before = self.spec.get("begins")
         return {"base": str(self.folder), "begins": begins + (f"; that one began with {before}" if before else ""),
                 "same_boot": killed and as_left, "brought": replace(self.brought(ledger, k, killed), passed=verdict.passed if as_left else {},
-                                                                              given_up=ledger.given_up(k) | (set() if as_left else given_up_in(again.log))).said(),
+                                                                              given_up=gave_up | (set() if as_left else given_up_in(again.log))).said(),
                 "given": {space: [line, *given.get(space, [])] for space, line in lines.items()} if as_left else {}}
 
 
@@ -284,7 +285,7 @@ BROUGHT = "brought.json"    # in a recording's folder: what its base brought alo
 def ledger_of(rec: Recording) -> Ledger:
     said = rec.folder / BROUGHT
     ledger = Ledger(look(rec.folder / "base"), rec.marks, rec.log, Brought.of(json.loads(said.read_text(encoding="utf-8"))) if said.exists() else None)
-    ledger.gave_up = [(rec.log.at_line(end), its) for end, line in rec.said for its in gave_up_in(line)]
+    ledger.gave_up = [(rec.log.at_line(end), its.repo.removeprefix(f"{rec.top}/"), its) for end, line in rec.said for its in gave_up_in(line)]
     return ledger
 
 
