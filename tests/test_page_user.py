@@ -292,7 +292,7 @@ def test_undo_is_offered_once_the_write_is_answered_well(tmp_path, act, done):
 # said, and the same Undo offered again, until it goes through.
 @pytest.mark.parametrize("act, done, answer", [
     ("app.markWontDo('a')", "Marked won't do", "() => Response.json({ id: 'a', title: 'A' })"),
-    ("app.setImportance(['a', 'b'], 'high')", "2 tasks of high importance", "() => new Response(null, { status: 204 })"),
+    ("app.setImportance(['a', 'b'], 'high')", "2 tasks of high importance", "() => Response.json(['a', 'b'].map(id => ({ id, undo: { importance: 'normal' } })))"),
     ("app.completeMany(['a', 'b'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
     ("app.completeMany(['a', 'k'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
     ("app.completeMany(['k'])", "1 tasks completed", "() => new Response(null, { status: 204 })")])
