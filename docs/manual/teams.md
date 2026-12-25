@@ -313,6 +313,7 @@ Change them and click **Save**.
 - Taking someone out asks first ("Yes, take out bob"): they leave the spaces they were in only through the group, at once.
 - A group always keeps an owner: to step down, name another owner first.
 - An owner doesn't have to be in the group.
+- If the group changed after you opened the page, Zonewiki saves nothing, says so and shows the group as it is now: make your change again.
 
 ### Leaving a group
 

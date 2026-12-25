@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, git_in_each, sign_in, write_page
+from tests.conftest import HOST, git_in_each, post_group, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 
@@ -39,6 +39,8 @@ def section(wiki, name):
 
 
 def post(client, path, **data):
+    if path.endswith("/groups") or path == "/groups/includes":
+        return post_group(client, path, data)
     return client.post(path, data=data, headers=HOST)
 
 
@@ -118,7 +120,7 @@ class TestChanges:
         assert post(admin, "/groups", name="dev", people="bob").status_code == 303
         assert post(admin, "/groups", name="design", people="carol").status_code == 303
         post(admin, "/admin/users/alice/groups", groups="")
-        resp = post(admin, "/groups/includes", group="@Product", includes="Dev, @design")
+        resp = post(admin, "/groups/includes", group="@Product", includes="Dev, @design", new="1")
         assert resp.status_code == 303 and resp.headers["Location"].startswith("/groups?done=includes&group=product")
         assert "\n[group product]\nincludes = design, dev\n" in config(git_wiki_dir)
         assert oct((git_wiki_dir / ".zone" / "config").stat().st_mode & 0o777) == "0o600"
@@ -159,7 +161,7 @@ class TestChanges:
             resp = post(admin, "/groups/includes", group=name, includes="design", new="1")
             assert resp.status_code in (400, 409) and why in resp.data.decode(), name
             assert config(git_wiki_dir) == before
-        # Nor a name no group may have, by either form (Manage…'s would make a group that isn't there all the same).
+        # Nor a name no group may have, by either form.
         for new in ("1", ""):
             resp = post(admin, "/groups/includes", group="main", includes="dev", new=new)
             assert resp.status_code == 400 and "can&#39;t be a group&#39;s name" in resp.data.decode() and config(git_wiki_dir) == before

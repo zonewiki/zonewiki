@@ -166,16 +166,16 @@ func TestARenamedGroupAndANewOwnerManageAtOnce(t *testing.T) {
 		userSection("carol", "groups = cooks\n")+userSection("dana", "role = admin\n")+"[group cooks]\nowners = carol\n")
 	carol, bob := access.AsUser("carol"), access.AsUser("bob")
 	carol.Since = wk.Settings()
-	name, err := wk.RenameGroupOp(carol, "cooks", "chefs")
+	name, err := wk.RenameGroupOp(carol, "cooks", "", "chefs")
 	if err != nil {
 		t.Fatal(err)
 	}
 	carol.Since = wk.Settings()
-	if _, err := wk.GroupPeopleOp(carol, name, "bob, carol", "bob, carol"); err != nil {
+	if _, err := wk.GroupPeopleOp(carol, name, ShownGroup(wk.Settings(), name), "bob, carol", "bob, carol"); err != nil {
 		t.Errorf("carol, who renamed the group: %v", err)
 	}
 	bob.Since = wk.Settings()
-	if _, err := wk.GroupPeopleOp(bob, name, "alice, bob, carol", "bob"); err != nil {
+	if _, err := wk.GroupPeopleOp(bob, name, ShownGroup(wk.Settings(), name), "alice, bob, carol", "bob"); err != nil {
 		t.Errorf("bob, just made its owner: %v", err)
 	}
 }

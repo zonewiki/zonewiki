@@ -19,7 +19,7 @@ import pytest
 from tests import goserver, layout
 from tests import said as say
 from tests import settings, test_privacy
-from tests.conftest import HOST, confirm_of, make_space_repo, move_yes, promote_yes, share_choice, sign_in, space_of, write_page
+from tests.conftest import HOST, confirm_of, make_space_repo, move_yes, post_group, promote_yes, share_choice, sign_in, space_of, write_page
 from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
@@ -1097,7 +1097,7 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     assert "group-spaces" not in dev and "pages" not in dev and SECRET not in body
     # Emptying a group leaves the space that names it to no one.
     for who in ("alice", "carol", "vera"):
-        client.post(f"/admin/users/{who}/groups", data={"groups": ""}, headers=HOST)
+        post_group(client, f"/admin/users/{who}/groups", {"groups": ""})
     assert "<code>dev</code>" in client.get("/groups", headers=HOST).get_data(as_text=True)
 
 

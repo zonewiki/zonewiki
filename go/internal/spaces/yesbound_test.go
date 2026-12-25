@@ -108,7 +108,7 @@ func TestReopensYesIsToThePeopleItShowsTheSpaceTo(t *testing.T) {
 	if err := restoreLocked(wk, alice, "garden", ""); !errors.As(err, &before) {
 		t.Fatalf("no question: %v", err)
 	}
-	if _, err := wk.GroupPeopleOp(alice, "design", team+", frank", "alice"); err != nil { // frank for u0
+	if _, err := wk.GroupPeopleOp(alice, "design", ShownGroup(wk.Settings(), "design"), team+", frank", "alice"); err != nil { // frank for u0
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()

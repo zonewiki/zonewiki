@@ -122,9 +122,9 @@ func TestAGroupsChangeSavedOverLeavesTheLists(t *testing.T) {
 		return func(_, now string) string { return edit(now) }
 	}
 	rename := twinsRename
-	end := func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev") }
+	end := func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev", "") }
 	lastOut := func(wk *spacesTestWiki) error {
-		return wk.ChangeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
+		return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
 			SetGroups(f, "ann", nil)
 			SetGroups(f, "ben", nil)
 			SetOwners(f, "dev", nil)
@@ -183,7 +183,7 @@ func TestOneTakenOutBeforeTheirGroupWasInEffectIsLookedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := groupsHoldOver(t, wk, func(old, _ string) string { return old + "# a note\n" }, func() error {
-		return wk.ChangeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { SetGroups(f, "ben", nil); return nil })
+		return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { SetGroups(f, "ben", nil); return nil })
 	})
 	if err == nil || !strings.Contains(err.Error(), "not changed") || !wk.Settings().MemberOf("ben", "dev") {
 		t.Errorf("said %v, ben in dev %v", err, wk.Settings().MemberOf("ben", "dev"))

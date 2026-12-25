@@ -210,6 +210,19 @@ const (
 	msgPagesUncounted message = "pages"
 )
 
+// Changing a group by a form opened when it was another, or other than it is
+// (stillShown), and a user's groups by one opened when they were others
+// (UserGroupsOp).
+const (
+	msgGroupChanged      message = "Nothing was changed: the group %s isn't as it was when you opened the form, or is another group by now. Look at it as it is now and make your change again."
+	msgUserGroupsChanged message = "Nothing was changed: the groups of %s aren't those they were in when you opened the form. Look at them as they are now and make your change again."
+)
+
+// Making a group of groups (GroupIncludesOp).
+const (
+	msgGroupExists message = "There is a group %s already. What it includes is under its Manage…."
+)
+
 // Changing who is in a group (GroupPeopleOp).
 const (
 	msgGroupKeepsOwner message = "A group keeps an owner: name who takes it over before you take yourself out."

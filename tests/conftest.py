@@ -485,6 +485,24 @@ def section_fields(client, slug: str, section_idx: int) -> dict:
     return {k: html.unescape(v) for k, v in fields.items()}
 
 
+def group_fields(page: str, path: str, group: str = "") -> dict:
+    """The hidden fields of the page's form for path that changes a group or
+    a user's groups (what it was opened for), of several (/groups/includes)
+    group's; empty ones where the page has none, as for who may not."""
+    for form in re.findall(rf'<form method="post" action="{re.escape(path)}"[^>]*>(.*?)</form>', page, re.S):
+        fields = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', form)}
+        if "new" not in fields and fields.pop("group", group) == group:
+            return fields
+    return {"id": "", "was": "", "was-owners": ""}
+
+
+def post_group(client, path: str, data: dict):
+    """POST a form that changes a group, or a user's groups, as its page has
+    it now, with data typed in."""
+    page = client.get("/admin/users" if path.startswith("/admin/") else "/groups", headers=HOST).get_data(as_text=True)
+    return client.post(path, data={**group_fields(page, path, data.get("group", "")), **data}, headers=HOST)
+
+
 def rendered(client, wiki_dir: Path, content: str, slug: str = "main/render-test") -> str:
     """The HTML of a page with this text, its article only."""
     write_page(wiki_dir, slug, content)

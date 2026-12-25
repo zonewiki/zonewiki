@@ -89,7 +89,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	spacesWriteSpace(t, wk, "team", "members = @old:writes, other:owns\n")
 	spacesWriteSpace(t, wk, "lead", "members = @old:owns\n")
 	spacesWriteSpace(t, wk, "stale", "members = @new:writes, other:owns\n")
-	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -148,7 +148,7 @@ func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = ops\n")+spacesEntriesUser("member", "")+"[group ops]\nowners = owner\n")
 	spacesWritePages(t, wk, layouttest.Space("run", "x"))
 	spacesWriteSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
-	if err := wk.RemoveGroupOp(access.AsUser("owner"), "ops"); err != nil {
+	if err := wk.RemoveGroupOp(access.AsUser("owner"), "ops", ""); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -211,7 +211,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 		if _, err := wk.MakeGroupOp(owner, name, ""); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
 			t.Errorf("MakeGroupOp(%s): %v", name, err)
 		}
-		if _, err := wk.RenameGroupOp(owner, "dev", name); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
+		if _, err := wk.RenameGroupOp(owner, "dev", "", name); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
 			t.Errorf("RenameGroupOp(dev, %s): %v", name, err)
 		}
 	}
@@ -508,7 +508,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	spacesWriteSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
 	member := access.AsUser("member")
-	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -523,7 +523,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if wk.CanSee(member, layouttest.Space("s", "x")) {
 		t.Fatal("member in s by an entry that can't be read")
 	}
-	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "new", "newer"); err != nil {
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "new", wk.Settings().GroupIDs["new"], "newer"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -607,14 +607,14 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	if wk.Sees(access.SpacePlace("garden"), access.AsUser("dana")) {
 		t.Fatal("dana is in garden")
 	}
-	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
+	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", ShownGroup(wk.Settings(), "family"), "alice, dana", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
 	if !wk.Sees(access.SpacePlace("garden"), access.AsUser("dana")) || !wk.Sees(access.SpacePlace("barn"), access.AsUser("dana")) {
 		t.Fatal("dana isn't in garden and barn through family")
 	}
-	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", "alice", "alice"); err != nil {
+	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", ShownGroup(wk.Settings(), "family"), "alice", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -649,7 +649,7 @@ func TestWhoComesIntoAClosedSpaceByAGroupIsSeenToOnceItIsReopened(t *testing.T) 
 	spacesWriteSpace(t, wk, "garden", "ended = yes\nmembers = @family:writes, bob:owns\n")
 	spacesWriteSpace(t, wk, "shed", "ended = private\nmembers = @family:writes, bob:owns\n")
 	dana, bob := access.AsUser("dana"), access.AsUser("bob")
-	if _, err := wk.GroupPeopleOp(dana, "family", "alice, dana", "alice"); err != nil {
+	if _, err := wk.GroupPeopleOp(dana, "family", ShownGroup(wk.Settings(), "family"), "alice, dana", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()

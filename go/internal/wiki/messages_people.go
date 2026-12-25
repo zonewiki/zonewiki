@@ -1,12 +1,7 @@
-// Messages of people the web says: a group of groups (groupsweb.go) and
-// the admin's users page (admin.go), in the order of their calls.
+// Messages of people the web says: the admin's users page (admin.go), in
+// the order of their calls.
 
 package wiki
-
-// Making a group of groups (groupIncludesRoute).
-const (
-	MsgGroupExists message = "There is a group %s already. What it includes is under its Manage…."
-)
 
 // Disabling a user (userDisableRoute, admin.go).
 const (

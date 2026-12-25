@@ -19,7 +19,6 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -82,9 +81,10 @@ type groupLink struct {
 	// Remove…, for who manages it: why it can't be removed yet ("": it can:
 	// a group includes it and the user is no admin).
 	KeptBy string
-	// The fields: who is in it by name (not by way of a group it includes),
-	// its owners, and (an admin's) the groups it includes.
-	PeopleText, OwnersText, IncludesText string
+	// Shown, for who manages it: the fields' values (who is in it by name,
+	// its owners and, an admin's field, the groups it includes), and what
+	// their forms say they were opened for, its id with them.
+	Shown spaces.GroupShown
 }
 
 // groupVia: a group another includes, and who is in it now.
@@ -237,8 +237,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 			if err := sv.wk.Access.GroupKept(s, user, g); err != nil {
 				link.KeptBy = err.Error()
 			}
-			link.PeopleText, link.OwnersText = strings.Join(s.DirectMembers(g), ", "), strings.Join(s.Owners[g], ", ")
-			link.IncludesText = strings.Join(s.Includes[g], ", ")
+			link.Shown = spaces.ShownGroup(s, g)
 		}
 		out = append(out, link)
 	}
@@ -262,11 +261,11 @@ func (sv *Server) refuseGroups(w http.ResponseWriter, r *http.Request, err error
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its
 // entries leave every space's member list (RemoveGroupOp).
 func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r, "id") {
 		return
 	}
 	group := r.PathValue("group")
-	if err := sv.wk.Spaces.RemoveGroupOp(userOf(r), group); err != nil {
+	if err := sv.wk.Spaces.RemoveGroupOp(userOf(r), group, r.PostFormValue("id")); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
@@ -307,13 +306,15 @@ func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
-// name, and its owners (GroupPeopleOp).
+// name, and its owners, where the group and both are what the form was
+// opened with (id, was, was-owners; GroupPeopleOp).
 func (sv *Server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) || !formRead(w, r, "people", "owners") {
+	if sv.noGroupsHere(w, r) || !formRead(w, r, "people", "owners", "id", "was", "was-owners") {
 		return
 	}
 	group := r.PathValue("group")
-	left, err := sv.wk.Spaces.GroupPeopleOp(userOf(r), group, r.PostFormValue("people"), r.PostFormValue("owners"))
+	was := spaces.GroupShown{ID: r.PostFormValue("id"), People: r.PostFormValue("was"), Owners: r.PostFormValue("was-owners")}
+	left, err := sv.wk.Spaces.GroupPeopleOp(userOf(r), group, was, r.PostFormValue("people"), r.PostFormValue("owners"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
@@ -339,61 +340,41 @@ func (sv *Server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // groupIncludesRoute: POST /groups/includes, an admin's: the groups the
 // group `group` is made of from now, as the field names them (dev, design;
 // empty: none, the group is its name on users again), each a group there
-// is. `group` may be a new name: a group made of groups. Who is in one of
-// them is in it (Groups in docs/spec/users.md). The answer says who is in
-// it now, and who no longer is.
+// is, where it is the group Manage… was opened for (id, was). With new=1
+// `group` is a new name: a group made of groups (GroupIncludesOp). Who is in
+// one of them is in it (Groups in docs/spec/users.md). The answer says who
+// is in it now, and who no longer is.
 func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
-	group, err := access.OneGroupName(r.PostFormValue("group"))
-	if !sv.wk.Access.AdminWrites(userOf(r)) { // the body is read
+	_ = r.PostFormValue("group") // reads the body, however slowly it comes
+	if !sv.wk.Access.AdminWrites(userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
 	if !formRead(w, r, "includes") {
 		return
 	}
-	if err != nil {
-		sv.refuseGroups(w, r, err, "", "")
+	var was *spaces.GroupShown // none: the form that makes a group of groups
+	if r.PostFormValue("new") != "1" {
+		if !formRead(w, r, "id", "was") {
+			return
+		}
+		was = &spaces.GroupShown{ID: r.PostFormValue("id"), Includes: r.PostFormValue("was")}
+	}
+	group, left, err := sv.wk.Spaces.GroupIncludesOp(userOf(r), r.PostFormValue("group"), r.PostFormValue("includes"), was)
+	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) { sv.refuseGroups(w, r, err, "", "") }, err) {
 		return
 	}
-	before := sv.wk.Store.Settings()
-	known := slices.Contains(access.KnownGroups(before), group)
-	// new: the form that makes a group of groups. It makes one, and never
-	// changes what a group there is includes (Manage… does).
-	if r.PostFormValue("new") == "1" && known {
-		sv.refuseGroups(w, r, refusal.RefuseAs(refusal.RefusedExists, wiki.MsgGroupExists, group), "", "")
-		return
-	}
-	// A group that isn't there is made, by either form (Manage… of one that
-	// went meanwhile too), and takes no name something goes by, as no new
-	// group does.
-	if !known && access.GroupNameTaken(before, group) {
-		sv.refuseGroups(w, r, refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(group)), "", "")
-		return
-	}
-	includes, err := access.GroupsNamed(r.PostFormValue("includes"), access.KnownGroups(before))
-	if err != nil {
-		sv.refuseGroups(w, r, err, "", "")
-		return
-	}
-	if !sv.adminMade(w, r, func(w http.ResponseWriter, r *http.Request, err error) { sv.refuseGroups(w, r, err, "", "") }, sv.wk.Spaces.ChangeGroupsAsAdmin(userOf(r), func(f *settingsfile.File) error {
-		spaces.SetIncludes(f, group, includes)
-		return nil
-	})) {
-		return
-	}
-	// Who left it, by name.
-	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+
-		"&left="+url.QueryEscape(strings.Join(spaces.LeftGroup(before, sv.wk.Store.Settings(), group), ",")), http.StatusSeeOther)
+	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+"&left="+url.QueryEscape(strings.Join(left, ",")), http.StatusSeeOther)
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name
 // (RenameGroupOp); one that is made but lost some lists is answered as made
 // (spaces.ErrRenamedLost), the page after it saying so.
 func (sv *Server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r, "id") {
 		return
 	}
-	name, err := sv.wk.Spaces.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
+	name, err := sv.wk.Spaces.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("id"), r.PostFormValue("name"))
 	done := "renamed"
 	if errors.Is(err, spaces.ErrRenamedLost) {
 		done, err = "renamed-lost", nil

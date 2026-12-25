@@ -54,13 +54,16 @@ func TestAWriteOfTheSettingsGivesGroupsIDs(t *testing.T) {
 		"made by a user's line": {"", "", change(func(f *settingsfile.File) { SetGroups(f, "rob", []string{"qa"}) }), map[string]string{"qa": "new", "dev": ""}},
 		"made by an include":    {"", "", change(func(f *settingsfile.File) { SetIncludes(f, "all", []string{"dev", "qa"}) }), map[string]string{"all": "new", "qa": "new", "dev": ""}},
 		"another change":        {"", ops + "\n", another, map[string]string{"dev": "", "ops": ""}},
-		"its people changed":    {own, "", func(wk *spacesTestWiki) error { _, err := wk.GroupPeopleOp(root, "dev", "rob", ""); return err }, map[string]string{"dev": groupIDsOne}},
-		"renamed":               {own, "", rename, map[string]string{"build": groupIDsOne}},
-		"renamed without one":   {"", "", rename, map[string]string{"build": "new"}},
-		"malformed":             {"id = mine\n", ops + groupIDsTwo + "\n", another, map[string]string{"dev": "new", "ops": groupIDsTwo}},
-		"copied":                {own, ops + groupIDsOne + "\n", another, map[string]string{"dev": "new", "ops": "new"}},
-		"copied, then renamed":  {own, ops + groupIDsOne + "\n", rename, map[string]string{"build": "new", "ops": "new"}},
-		"copied, the copy removed": {own, ops + groupIDsOne + "\n", func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(root, "ops") },
+		"its people changed": {own, "", func(wk *spacesTestWiki) error {
+			_, err := wk.GroupPeopleOp(root, "dev", ShownGroup(wk.Settings(), "dev"), "rob", "")
+			return err
+		}, map[string]string{"dev": groupIDsOne}},
+		"renamed":              {own, "", rename, map[string]string{"build": groupIDsOne}},
+		"renamed without one":  {"", "", rename, map[string]string{"build": "new"}},
+		"malformed":            {"id = mine\n", ops + groupIDsTwo + "\n", another, map[string]string{"dev": "new", "ops": groupIDsTwo}},
+		"copied":               {own, ops + groupIDsOne + "\n", another, map[string]string{"dev": "new", "ops": "new"}},
+		"copied, then renamed": {own, ops + groupIDsOne + "\n", rename, map[string]string{"build": "new", "ops": "new"}},
+		"copied, the copy removed": {own, ops + groupIDsOne + "\n", func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(root, "ops", "") },
 			map[string]string{"dev": "new"}},
 	} {
 		wk := groupIDsWiki(t, c.dev, c.rest)
@@ -108,7 +111,7 @@ func TestAGroupEndsWithItsLastPersonNotItsLastOwner(t *testing.T) {
 			t.Errorf("%s: barn's list is %q", when, got)
 		}
 	}
-	_, err := wk.GroupPeopleOp(root, "dev", "ann, ben", "")
+	_, err := wk.GroupPeopleOp(root, "dev", ShownGroup(wk.Settings(), "dev"), "ann, ben", "")
 	mustDo(t, err)
 	stays("without an owner", "ann", "ben")
 	mustDo(t, wk.ChangeSettings("root", func(f *settingsfile.File) error { SetIncludes(f, "all", []string{"dev"}); return nil }))
@@ -139,7 +142,7 @@ func TestAGroupRemovedAndMadeAgainHasAnotherID(t *testing.T) {
 	t.Parallel()
 	wk := groupIDsWiki(t, "id = "+groupIDsOne+"\n", "")
 	ann := access.AsUser("ann")
-	mustDo(t, wk.RemoveGroupOp(ann, "dev"))
+	mustDo(t, wk.RemoveGroupOp(ann, "dev", groupIDsOne))
 	_, err := wk.MakeGroupOp(ann, "dev", "")
 	mustDo(t, err)
 	if id := wk.Settings().GroupIDs["dev"]; id == "" || id == groupIDsOne {
@@ -187,7 +190,7 @@ func TestAnIDLeftByHandKeepsNoGroup(t *testing.T) {
 			return wk.ChangeSettings("root", func(f *settingsfile.File) error { SetGroups(f, "rob", []string{"qa"}); return nil })
 		},
 		"a group renamed to it": func(wk *spacesTestWiki) error {
-			_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", "qa")
+			_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", "", "qa")
 			return err
 		},
 	} {

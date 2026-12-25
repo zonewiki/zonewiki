@@ -22,7 +22,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, put_yes, sign_in, wait_for_space_repo, write_page
+from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, post_group, put_yes, sign_in, wait_for_space_repo, write_page
 from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
@@ -488,7 +488,7 @@ def test_an_admin_who_comes_in_by_a_group_is_seen_to(client, wiki):
     write_space(wiki, "garden", "members = bob:writes, alice:owns, @dev:writes\n")
     sign_in(client, "dana")
     for people in ("carol, dana", "carol"):
-        resp = client.post("/groups/dev/people", data={"people": people, "owners": ""}, headers=HOST)
+        resp = post_group(client, "/groups/dev/people", {"people": people, "owners": ""})
         assert resp.status_code == 303, body(resp)[:300]
     sign_in(client, "bob")
     row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]

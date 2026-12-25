@@ -109,8 +109,8 @@ type usersView struct {
 	Done  string // what the last change did ("" none), said above the list
 	Error string // why the last change was refused
 	Roles []string
-	// Groups: every group there is, and the folders in spaces/ no one sees,
-	// for the Groups fields to choose from (they take nothing else).
+	// Groups: every group there is, for the Groups fields to choose from
+	// (they take nothing else: UserGroupsOp).
 	Groups []string
 	// Stray: what lies in spaces/ as a user's folder that no one sees (the
 	// folder of a user who is gone), by its path alone. The rest of what no
@@ -267,6 +267,9 @@ func (v *usersView) openRow(r *http.Request) {
 	for i := range v.Users {
 		if u := &v.Users[i]; u.Name == r.PathValue("name") {
 			u.Refused, u.Typed, v.RowOpen = form, r.PostFormValue(form), true
+			if form == "groups" && r.PostFormValue("was") != u.Groups {
+				u.Typed = u.Groups // what was typed was for others: the groups as they are now
+			}
 		}
 	}
 }
@@ -274,7 +277,7 @@ func (v *usersView) openRow(r *http.Request) {
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.Store.Settings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: sv.groupChoices(s), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
+	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: access.KnownGroups(s), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	v.Links, v.LinksUnreadable = sv.openLinks()
@@ -298,13 +301,6 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		v.Users = append(v.Users, row)
 	}
 	return v
-}
-
-// groupChoices: what a user's Groups field takes: every group there is. A
-// group is made on Groups; a folder in spaces/ is a space's, never a
-// group's to take by its name.
-func (sv *Server) groupChoices(s *wiki.Settings) []string {
-	return access.KnownGroups(s)
 }
 
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none
@@ -367,22 +363,14 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 
 // userGroupsRoute: POST /admin/users/{name}/groups: the groups the user is
 // in from now, as the field names them (groups = dev, hiring; empty: none):
-// groups there are, or a folder in spaces/ no one sees (groupChoices). A
-// new group is made on /groups.
+// groups there are (a new one is made on /groups), where they are in those
+// the form was opened with, was (UserGroupsOp).
 func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
-	if u == nil || !formRead(w, r, "groups") {
+	if u == nil || !formRead(w, r, "groups", "was") {
 		return
 	}
-	groups, err := access.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.Store.Settings()))
-	if err != nil {
-		sv.refuseChange(w, r, err)
-		return
-	}
-	if !sv.adminMade(w, r, sv.refuseChange, sv.wk.Spaces.ChangeGroupsAsAdmin(userOf(r), func(f *settingsfile.File) error {
-		spaces.SetGroups(f, u.Name, groups)
-		return nil
-	})) {
+	if !sv.adminMade(w, r, sv.refuseChange, sv.wk.Spaces.UserGroupsOp(userOf(r), u.Name, r.PostFormValue("was"), r.PostFormValue("groups"))) {
 		return
 	}
 	sv.afterChange(w, r, "groups", u.Name)

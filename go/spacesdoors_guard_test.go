@@ -11,13 +11,13 @@ package main
 // wiki's own Spaces (wk.Spaces.X), as it reached them as wk.X before.
 var spacesForDoors = []string{
 	// Types a door is handed by the wiki's operations, or shows.
-	"ListedSpace", "MemberNames", "PrivateClosed", "SettingsRefused", "ShareTarget", "ShownAsk", "SpaceChange", "SpaceShown", "WelcomeLink",
+	"GroupShown", "ListedSpace", "MemberNames", "PrivateClosed", "SettingsRefused", "ShareTarget", "ShownAsk", "SpaceChange", "SpaceShown", "WelcomeLink",
 	// Errors a door tells apart (ErrRenamedLost since), constants a door spells (a log's file,
 	// a space's folder, what ending a space does with its pages, a limit).
 	"ErrRenamedLost", "ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacesLogFile",
 	// Pure functions of the settings and their file a door reads or edits
 	// with (the admin page, the commands, sign-up and the reset mail).
-	"DomainAllowed", "DropOwner", "GroupLine", "LeftGroup", "OrList", "ParseSpaceEntries", "ResetTarget",
+	"DomainAllowed", "DropOwner", "GroupLine", "LeftGroup", "OrList", "ParseSpaceEntries", "ResetTarget", "ShownGroup",
 	"SetGroups", "SetIncludes", "SetOwners", "SetUserDisabled", "SetUserRole", "SettingsOf", "SignupWho",
 	"SpaceEntriesText", "SpaceNameOf",
 	// The file a private space's Close and Reopen name it by (EndSpaceOp).

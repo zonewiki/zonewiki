@@ -238,7 +238,7 @@ func TestARefusedSaveComesBackInItsRow(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	sv := web(wk)
 	post := func(user, field, value string, h http.HandlerFunc) (page, row string) {
-		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/"+user+"/"+field, strings.NewReader(url.Values{field: {value}}.Encode()))
+		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/"+user+"/"+field, strings.NewReader(url.Values{field: {value}, "was": {""}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("name", user)
 		w := httptest.NewRecorder()

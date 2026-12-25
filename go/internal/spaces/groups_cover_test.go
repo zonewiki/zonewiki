@@ -54,13 +54,19 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 		{"make two names", func() error { _, err := wk.MakeGroupOp(owner, "dev2, ops", ""); return err }, refusal.RefusedInvalid, "isn't a group's name"},
 		{"make with no user", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, ghost"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
 		{"make with no name", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, a b!"); return err }, refusal.RefusedInvalid, "is not a user"},
-		{"people by a member", func() error { _, err := wk.GroupPeopleOp(member, "dev", "member", "member"); return err }, refusal.RefusedNotFound, ""},
-		{"people by a viewer owner", func() error { _, err := wk.GroupPeopleOp(viewer, "seen", "viewer", "viewer"); return err }, refusal.RefusedNotFound, ""},
-		{"people of no group", func() error { _, err := wk.GroupPeopleOp(root, "nogroup", "root", "root"); return err }, refusal.RefusedNotFound, ""},
-		{"people of no name", func() error { _, err := wk.GroupPeopleOp(root, "Bad!", "root", "root"); return err }, refusal.RefusedNotFound, ""},
-		{"people no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, ghost", "owner"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
-		{"owners no user", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member", "owner, ghost"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
-		{"no owner left", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, owner", ""); return err }, refusal.RefusedInvalid, "keeps an owner"},
+		{"people by a member", func() error { _, err := wk.GroupPeopleOp(member, "dev", GroupShown{}, "member", "member"); return err }, refusal.RefusedNotFound, ""},
+		{"people by a viewer owner", func() error { _, err := wk.GroupPeopleOp(viewer, "seen", GroupShown{}, "viewer", "viewer"); return err }, refusal.RefusedNotFound, ""},
+		{"people of no group", func() error { _, err := wk.GroupPeopleOp(root, "nogroup", GroupShown{}, "root", "root"); return err }, refusal.RefusedNotFound, ""},
+		{"people of no name", func() error { _, err := wk.GroupPeopleOp(root, "Bad!", GroupShown{}, "root", "root"); return err }, refusal.RefusedNotFound, ""},
+		{"people no user", func() error {
+			_, err := wk.GroupPeopleOp(owner, "dev", GroupShown{}, "member, ghost", "owner")
+			return err
+		}, refusal.RefusedInvalid, `"ghost" is not a user`},
+		{"owners no user", func() error {
+			_, err := wk.GroupPeopleOp(owner, "dev", GroupShown{}, "member", "owner, ghost")
+			return err
+		}, refusal.RefusedInvalid, `"ghost" is not a user`},
+		{"no owner left", func() error { _, err := wk.GroupPeopleOp(owner, "dev", GroupShown{}, "member, owner", ""); return err }, refusal.RefusedInvalid, "keeps an owner"},
 		{"leave as its owner", func() error { return wk.LeaveGroupOp(owner, "dev") }, refusal.RefusedNotFound, ""},
 		{"leave as an admin owner", func() error { return wk.LeaveGroupOp(root, "all") }, refusal.RefusedNotFound, ""},
 		{"leave not in it", func() error { return wk.LeaveGroupOp(access.AsUser("other"), "dev") }, refusal.RefusedNotFound, ""},
@@ -70,14 +76,14 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 		{"leave one without owners", func() error { return wk.LeaveGroupOp(member, "lone") }, refusal.RefusedNotFound, ""},
 		{"leave one in by another", func() error { return wk.LeaveGroupOp(member, "all") }, refusal.RefusedNotFound, ""},
 		{"leave no name", func() error { return wk.LeaveGroupOp(member, "Bad!") }, refusal.RefusedNotFound, ""},
-		{"rename by a member", func() error { _, err := wk.RenameGroupOp(member, "dev", "ops"); return err }, refusal.RefusedNotFound, ""},
-		{"rename by a viewer owner", func() error { _, err := wk.RenameGroupOp(viewer, "seen", "ops"); return err }, refusal.RefusedNotFound, ""},
-		{"rename no group", func() error { _, err := wk.RenameGroupOp(root, "nogroup", "ops"); return err }, refusal.RefusedNotFound, ""},
-		{"rename to itself", func() error { _, err := wk.RenameGroupOp(owner, "dev", "dev"); return err }, refusal.RefusedUnchanged, "called dev already"},
-		{"remove by a member", func() error { return wk.RemoveGroupOp(member, "dev") }, refusal.RefusedNotFound, ""},
-		{"remove by a viewer owner", func() error { return wk.RemoveGroupOp(viewer, "seen") }, refusal.RefusedNotFound, ""},
-		{"remove no group", func() error { return wk.RemoveGroupOp(root, "nogroup") }, refusal.RefusedNotFound, ""},
-		{"remove one included", func() error { return wk.RemoveGroupOp(owner, "dev") }, refusal.RefusedConflict, "made of dev"},
+		{"rename by a member", func() error { _, err := wk.RenameGroupOp(member, "dev", "", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename by a viewer owner", func() error { _, err := wk.RenameGroupOp(viewer, "seen", "", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename no group", func() error { _, err := wk.RenameGroupOp(root, "nogroup", "", "ops"); return err }, refusal.RefusedNotFound, ""},
+		{"rename to itself", func() error { _, err := wk.RenameGroupOp(owner, "dev", "", "dev"); return err }, refusal.RefusedUnchanged, "called dev already"},
+		{"remove by a member", func() error { return wk.RemoveGroupOp(member, "dev", "") }, refusal.RefusedNotFound, ""},
+		{"remove by a viewer owner", func() error { return wk.RemoveGroupOp(viewer, "seen", "") }, refusal.RefusedNotFound, ""},
+		{"remove no group", func() error { return wk.RemoveGroupOp(root, "nogroup", "") }, refusal.RefusedNotFound, ""},
+		{"remove one included", func() error { return wk.RemoveGroupOp(owner, "dev", "") }, refusal.RefusedConflict, "made of dev"},
 	} {
 		before := groupCoverSettingsText(t, wk)
 		err := c.op()
@@ -134,7 +140,7 @@ func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	if err := wk.GroupKept(wk.Settings(), access.AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
 		t.Fatalf("GroupKept for its owner: %v", err)
 	}
-	if err := wk.RemoveGroupOp(access.AsUser("root"), "dev"); err != nil {
+	if err := wk.RemoveGroupOp(access.AsUser("root"), "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := wk.Settings()

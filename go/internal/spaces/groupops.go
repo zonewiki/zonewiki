@@ -1,14 +1,15 @@
 // The group operations (docs/spec/users.md, Groups), which the Groups page
 // (groupsweb.go) asks: a group made, its people and owners set, left,
-// renamed, ended, and an owner dropped with a removed user. Who may do
-// each, and which names are taken, is asked of groups.go first; each
-// change is written to the settings file and looked at again there
-// (changeGroups).
+// renamed, ended, what it includes and which groups a user is in, and an
+// owner dropped with a removed user. Who may do each, and which names are
+// taken, is asked of groups.go first; each change is written to the settings
+// file and looked at again there (changeGroups).
 
 package spaces
 
 import (
 	"slices"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -16,6 +17,34 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/tasksyntax"
 )
+
+// GroupShown: a group as the Groups page shows it to who manages it, and as
+// its forms send it back to say what they were opened for: its id ("": it
+// has none) and, as its fields have them, who is in it by name, its owners
+// and the groups it includes. A name can be another group's by the time a
+// form is sent; an id can't (A form open while
+// its group changes in docs/spec/users.md).
+type GroupShown struct{ ID, People, Owners, Includes string }
+
+// ShownGroup: group as the settings s have it.
+func ShownGroup(s *people.Settings, group string) GroupShown {
+	return GroupShown{s.GroupIDs[group], namesShown(s.DirectMembers(group)), namesShown(s.Owners[group]), namesShown(s.Includes[group])}
+}
+
+// namesShown: names as a field shows them.
+func namesShown(names []string) string { return strings.Join(names, ", ") }
+
+// stillShown: why a form of group, opened when its id was id, changes
+// nothing, nil where it may: now, the settings in the file being changed,
+// have the group, it is that one (or has no id still), and alike: what else
+// the form showed is so too. Asked after who manages the group, to whom
+// alone it says anything.
+func stillShown(now *people.Settings, group, id string, alike bool) error {
+	if !slices.Contains(access.KnownGroups(now), group) || now.GroupIDs[group] != id || !alike {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgGroupChanged, group)
+	}
+	return nil
+}
 
 // setMembers writes who is in group by name, in the file f whose settings
 // are s: each user's groups gain or lose that one name, and nothing else of
@@ -36,9 +65,9 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 	}
 }
 
-// ChangeGroupsAsAdmin: ChangeAsAdmin of who is in which group, or of what
+// changeGroupsAsAdmin: ChangeAsAdmin of who is in which group, or of what
 // a group includes, said done only where it is in effect (changeGroups).
-func (sps *Spaces) ChangeGroupsAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
+func (sps *Spaces) changeGroupsAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
 	return sps.changeGroups(user.Name, nil, sps.asAdmin(user, edit))
 }
 
@@ -163,8 +192,10 @@ func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (stri
 // manages it (an owner, an admin); to anyone else there is no such group.
 // Who is in it by way of a group it includes is not this field's. A group
 // keeps an owner unless an admin takes the last out (it is an admin's
-// then, as a group made on the host). Returns who is no longer in it.
-func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
+// then, as a group made on the host). was: the group as the form showed it;
+// where it is another by now, or its people or owners are, nothing is done.
+// Returns who is no longer in it.
+func (sps *Spaces) GroupPeopleOp(user access.Asker, group string, was GroupShown, people, owners string) (left []string, err error) {
 	before := sps.Settings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !sps.managesGroup(user, group) {
 		return nil, refusal.ErrNotFound
@@ -184,6 +215,10 @@ func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
+		}
+		is := ShownGroup(now, group)
+		if err := stillShown(now, group, was.ID, is.People == was.People && is.Owners == was.Owners); err != nil {
+			return err
 		}
 		if len(own) == 0 && !now.IsAdmin(user.Name) {
 			return refusal.Refuse(msgGroupKeepsOwner)
@@ -258,8 +293,9 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // other, and nobody else is let in, as a group made later by the name left
 // has such entries taken out first. A connection's limit names spaces, not
 // groups, so it stays as it is. ErrRenamedLost with the new name: it is
-// made, but some lists lost that name.
-func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
+// made, but some lists lost that name. id: the group's as the form had it;
+// another group that is called old by now stays as it is.
+func (sps *Spaces) RenameGroupOp(user access.Asker, old, id, nameText string) (string, error) {
 	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {
 		return "", refusal.ErrNotFound
@@ -276,10 +312,69 @@ func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (strin
 		if !sps.ManagesGroup(now, user.Name, old) {
 			return refusal.ErrNotFound
 		}
+		if err := stillShown(now, old, id, true); err != nil {
+			return err
+		}
 		if access.GroupNameTaken(now, name) {
 			return refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(name))
 		}
 		RenameGroupInFile(f, now, old, name)
+		return nil
+	})
+}
+
+// GroupIncludesOp sets which groups the group nameText names is made of,
+// those includes names, for an admin. was: that group as Manage… showed it;
+// where it has gone, is another by now or includes others, nothing is done.
+// Without was (nil) it makes the group, and changes none there is. Returns
+// the group's name, and who is no longer in it.
+func (sps *Spaces) GroupIncludesOp(user access.Asker, nameText, includes string, was *GroupShown) (group string, left []string, err error) {
+	if group, err = access.OneGroupName(nameText); err != nil {
+		return "", nil, err
+	}
+	before := sps.Settings()
+	err = sps.changeGroupsAsAdmin(user, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if was == nil && access.GroupNameTaken(now, group) {
+			return refusal.RefuseAs(refusal.RefusedExists, msgGroupExists, group)
+		}
+		if was != nil {
+			if err := stillShown(now, group, was.ID, ShownGroup(now, group).Includes == was.Includes); err != nil {
+				return err
+			}
+		}
+		in, err := access.GroupsNamed(includes, access.KnownGroups(now))
+		if err != nil {
+			return err
+		}
+		SetIncludes(f, group, in)
+		return nil
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	return group, LeftGroup(before, sps.Settings(), group), nil
+}
+
+// UserGroupsOp sets the groups the user name is in by name, those groups
+// names, for an admin. was: their groups as the form showed them
+// (namesShown); where they are others by now nothing is done, as a name in
+// it may be another group's. No such user: refusal.ErrNotFound.
+func (sps *Spaces) UserGroupsOp(user access.Asker, name, was, groups string) error {
+	return sps.changeGroupsAsAdmin(user, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		u := now.Users[name]
+		if u == nil {
+			return refusal.ErrNotFound
+		}
+		if namesShown(u.Groups) != was {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUserGroupsChanged, name)
+		}
+		in, err := access.GroupsNamed(groups, access.KnownGroups(now))
+		if err != nil {
+			return err
+		}
+		SetGroups(f, name, in)
 		return nil
 	})
 }
@@ -312,8 +407,8 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 // it is. Should that last step stop, the entries left name no group, count
 // for no one, and are taken out when a group of the name is made. A group
 // has no pages, so nothing else is asked; a group another includes is an
-// admin's to end (GroupKept).
-func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
+// admin's to end (GroupKept). id: as RenameGroupOp's.
+func (sps *Spaces) RemoveGroupOp(user access.Asker, group, id string) error {
 	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !sps.managesGroup(user, group) {
 		return refusal.ErrNotFound
@@ -325,6 +420,9 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
 		now := SettingsOf(f.Text())
 		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
+		}
+		if err := stillShown(now, group, id, true); err != nil {
+			return err
 		}
 		if err := sps.GroupKept(now, user, group); err != nil {
 			return err

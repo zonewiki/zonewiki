@@ -49,21 +49,22 @@
     <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
       {{- template "group_facts" .G}}
-      <form method="post" action="/groups/{{.G.Name}}/people" class="group-form">
-        <label>People <input type="text" name="people" value="{{.G.PeopleText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
-        <label>Owners <input type="text" name="owners" value="{{.G.OwnersText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="who says who is in it"></label>
+      <form method="post" action="/groups/{{.G.Name}}/people" class="group-form"><input type="hidden" name="id" value="{{.G.Shown.ID}}">
+        <input type="hidden" name="was" value="{{.G.Shown.People}}"><input type="hidden" name="was-owners" value="{{.G.Shown.Owners}}">
+        <label>People <input type="text" name="people" value="{{.G.Shown.People}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
+        <label>Owners <input type="text" name="owners" value="{{.G.Shown.Owners}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="who says who is in it"></label>
         <button type="submit" class="btn">Save</button>
         <p class="users-help">Whoever you take out leaves the spaces they are in only by it, at once.</p>
       </form>
       {{- if .Admin}}
       <form method="post" action="/groups/includes" class="group-form">
-        <input type="hidden" name="group" value="{{.G.Name}}">
+        <input type="hidden" name="group" value="{{.G.Name}}"><input type="hidden" name="id" value="{{.G.Shown.ID}}"><input type="hidden" name="was" value="{{.G.Shown.Includes}}">
         <span class="group-label"><label for="includes-{{.G.Name}}">Everyone in</label>{{template "help_tip" (dict "ID" (print "help-includes-" .G.Name) "About" "Everyone in" "Text" "Groups. Whoever is in one of them is in this group too, also who joins one later.")}}</span>
-        <input type="text" id="includes-{{.G.Name}}" name="includes" value="{{.G.IncludesText}}" list="all-groups" data-pick="groups" data-pick-not="{{.G.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dev, design">
+        <input type="text" id="includes-{{.G.Name}}" name="includes" value="{{.G.Shown.Includes}}" list="all-groups" data-pick="groups" data-pick-not="{{.G.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dev, design">
         <button type="submit" class="btn">Save</button>
       </form>
       {{- end}}
-      <form method="post" action="/groups/{{.G.Name}}/rename" class="group-form">
+      <form method="post" action="/groups/{{.G.Name}}/rename" class="group-form"><input type="hidden" name="id" value="{{.G.Shown.ID}}">
         <span class="group-label"><label for="name-{{.G.Name}}">Name</label>{{template "help_tip" (dict "ID" (print "help-name-" .G.Name) "About" "Name" "Text" "Every space's member list that names the group names the new name instead. Nothing moves.")}}</span>
         <input type="text" id="name-{{.G.Name}}" name="name" value="{{.G.Name}}" required pattern="@?[A-Za-z0-9][A-Za-z0-9\-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false">
         <button type="submit" class="btn">Rename</button>
@@ -74,7 +75,7 @@
       {{- if .G.KeptBy}}
       <p class="users-help" role="note"><strong>Remove the group:</strong> {{.G.KeptBy}}</p>
       {{- else}}
-      <form method="post" action="/groups/{{.G.Name}}/remove" class="group-form">
+      <form method="post" action="/groups/{{.G.Name}}/remove" class="group-form"><input type="hidden" name="id" value="{{.G.Shown.ID}}">
         <p class="users-help">Removed, no space's member list names it any more: its people leave the spaces they are in only by it, and a space it alone owned is left without an owner.</p>
         <button type="submit" class="btn btn-danger">Remove {{.G.Name}}</button>
       </form>

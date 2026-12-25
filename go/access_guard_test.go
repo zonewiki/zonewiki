@@ -1008,7 +1008,8 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
 		"internal/spaces/settingsedit.go GroupLine":    1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
 		"internal/spaces/settingsedit.go LeftGroup":    2, // who a change to a group takes out: between the settings before and after
-		"internal/web/groupsweb.go Server.groupLinks":  4, // the Groups page: each group's people (those its line names too), and whether the person in the browser is one, as the settings in effect have it
+		"internal/spaces/groupops.go ShownGroup":       1, // a group as its forms were opened with, for who manages it: its page, and the edit, asked after ManagesGroup
+		"internal/web/groupsweb.go Server.groupLinks":  3, // the Groups page: each group's people (those its line names too), and whether the person in the browser is one, as the settings in effect have it
 		"internal/web/groupsweb.go Server.groupsDone":  3, // the Groups page's messages: to who is in the group or owns it by the settings in effect, and who of those named left it
 		"internal/web/groupsweb.go Server.groupsRoute": 1, // the same, after leaving: no longer in it by the settings in effect
 		"internal/web/groupsweb.go Server.showGroups":  2, // the Groups page: the groups of the person in the browser first, and those they own, by the settings in effect

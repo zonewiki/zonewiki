@@ -118,10 +118,10 @@ func TestTheListsFollowWhatTheFileHas(t *testing.T) {
 			followHand(t, wk, func(f *settingsfile.File) { f.Set("rob", "groups", "build") })
 		}, renameBoth, barn, shed},
 		"renamed, then ended": {rename, func(t *testing.T, wk *spacesTestWiki, _ string) {
-			mustDo(t, wk.RemoveGroupOp(access.AsUser("root"), "build"))
+			mustDo(t, wk.RemoveGroupOp(access.AsUser("root"), "build", wk.Settings().GroupIDs["build"]))
 		}, renameNot, "root:owns, ben:reads", ""},
 		"renamed back since": {rename, func(t *testing.T, wk *spacesTestWiki, _ string) {
-			_, err := wk.RenameGroupOp(access.AsUser("root"), "build", "dev")
+			_, err := wk.RenameGroupOp(access.AsUser("root"), "build", wk.Settings().GroupIDs["build"], "dev")
 			mustDo(t, err)
 		}, renameNot, barn, shed},
 		"ended": {end, nil, renameNot, "root:owns, ben:reads", ""},
@@ -462,7 +462,7 @@ func TestWhoCameInIsLoggedWithoutTheLock(t *testing.T) { // not beside others: i
 	}
 	wk.FormatRefusal = nil
 	err := groupsHoldOver(t, wk, func(_, now string) string { return now + "nonsense\n" }, func() error {
-		return wk.ChangeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { SetGroups(f, "rob", nil); return nil })
+		return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { SetGroups(f, "rob", nil); return nil })
 	})
 	if log := followLog(t, wk); err == nil || strings.Count(log, `"space":"barn","left":["rob"]`) != 1 {
 		t.Errorf("the file unreadable at the look (%v): rob's leaving barn isn't logged once: %s", err, log)

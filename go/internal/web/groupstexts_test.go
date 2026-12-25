@@ -47,10 +47,8 @@ func TestAGroupsRowUnfoldsWhoIsInIt(t *testing.T) {
 // in it once and the fields as sent, for a group and a group of groups; the
 // refusal of another change stands on the page, and leaves it folded.
 func TestARefusedNewGroupComesBackOpen(t *testing.T) {
-	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
-	wikitest.WithGroups(t, d.wk, nil, "alice:dev", "bob")
-	d.wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
-	if page := d.do("alice", "GET", "/groups", nil).Body.String(); !strings.Contains(page, `<details class="settings-new">`) {
+	_, do := groupFormsWiki(t)
+	if page := do("alice", "/groups", nil).Body.String(); !strings.Contains(page, `<details class="settings-new">`) {
 		t.Error("New group isn't folded")
 	}
 	for _, c := range []struct {
@@ -61,9 +59,9 @@ func TestARefusedNewGroupComesBackOpen(t *testing.T) {
 	}{
 		{"/groups", url.Values{"name": {"dev"}, "people": {"bob"}}, true, `name="people" value="bob" placeholder`},
 		{"/groups/includes", url.Values{"new": {"1"}, "group": {"dev"}, "includes": {"dev"}}, true, `name="includes" value="dev" placeholder="everyone in`},
-		{"/groups/includes", url.Values{"group": {"dev"}, "includes": {"nothere"}}, false, ""},
+		{"/groups/includes", url.Values{"group": {"dev"}, "id": {""}, "was": {""}, "includes": {"nothere"}}, false, ""},
 	} {
-		w := d.do("alice", "POST", c.target, c.form)
+		w := do("alice", c.target, c.form)
 		page := w.Body.String()
 		_, form, open := strings.Cut(page, `<details class="settings-new" open>`)
 		form, _, _ = strings.Cut(form, "</details>")

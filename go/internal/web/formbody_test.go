@@ -301,12 +301,20 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ target, field, others string }{
-		{"/admin/users/bob/groups", "groups", "x=1"},
+		{"/admin/users/bob/groups", "groups", "was=dev"},
+		{"/admin/users/bob/groups", "was", "groups="},
 		{"/admin/users/bob/email", "email", "x=1"},
 		{"/admin/wiki/timezone", "timezone", "x=1"},
-		{"/groups/includes", "includes", "group=dev"},
-		{"/groups/dev/people", "people", "owners=alice"},
-		{"/groups/dev/people", "owners", "people=alice,+bob"},
+		{"/groups/includes", "includes", "group=dev&id=&was="},
+		{"/groups/includes", "id", "group=dev&includes=design&was="},
+		{"/groups/includes", "was", "group=dev&includes=design&id="},
+		{"/groups/dev/people", "people", "owners=alice&id=&was=alice,+bob&was-owners=alice"},
+		{"/groups/dev/people", "owners", "people=alice,+bob&id=&was=alice,+bob&was-owners=alice"},
+		{"/groups/dev/people", "id", "people=alice&owners=alice&was=alice,+bob&was-owners=alice"},
+		{"/groups/dev/people", "was", "people=alice&owners=alice&id=&was-owners=alice"},
+		{"/groups/dev/people", "was-owners", "people=alice&owners=alice&id=&was=alice,+bob"},
+		{"/groups/dev/rename", "id", "name=crew"},
+		{"/groups/dev/remove", "id", "x=1"},
 		{"/spaces/team/members", "members", "was=alice:owns"},
 		{"/spaces/team/members", "was", "members=alice:owns,+bob"},
 		{"/spaces/team/title", "title", "x=1"},
@@ -336,7 +344,7 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 		}
 		refused(c.field+" as a file", c.target, b.String(), m.FormDataContentType())
 	}
-	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups="), true)
+	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups=&was=dev"), true)
 	if w.Code != http.StatusSeeOther || len(sv.wk.Store.Settings().Users["bob"].Groups) != 0 {
 		t.Errorf("sent empty: %d, bob is in %v", w.Code, sv.wk.Store.Settings().Users["bob"].Groups)
 	}

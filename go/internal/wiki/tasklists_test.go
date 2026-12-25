@@ -37,7 +37,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if got := wk.Access.HideCommitNames(outsider, storage.VersionAt{}, msg, nil); got == msg {
 		t.Fatalf("not hidden even before: %q", got)
 	}
-	if _, err := wk.Spaces.RenameGroupOp(owner, "dev", "core"); err != nil {
+	if _, err := wk.Spaces.RenameGroupOp(owner, "dev", "", "core"); err != nil {
 		t.Fatal(err)
 	}
 	wk.Spaces.ReloadSettings()

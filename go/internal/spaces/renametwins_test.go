@@ -28,7 +28,7 @@ func twinsWiki(t *testing.T) *spacesTestWiki {
 
 // twinsRename: dev renamed to build, by ann.
 func twinsRename(wk *spacesTestWiki) error {
-	_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", "build")
+	_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", wk.Settings().GroupIDs["dev"], "build")
 	return err
 }
 
@@ -135,7 +135,7 @@ func TestARenameWhoseTwinCantBeWrittenIsRefused(t *testing.T) { // not beside ot
 			mustDo(t, os.Rename(shed, shed+"~"))
 			mustDo(t, os.Mkdir(shed, 0o700))
 		})
-		log := plaintest.StderrOf(t, func() { _, err = wk.RenameGroupOp(access.AsUser(who), "dev", "build") })
+		log := plaintest.StderrOf(t, func() { _, err = wk.RenameGroupOp(access.AsUser(who), "dev", "", "build") })
 		if err == nil || !strings.HasPrefix(err.Error(), "not changed: ") || strings.Contains(err.Error(), people.SpaceFileName("shed")) != named {
 			t.Errorf("%s is told %v; want it refused, the file named %v", who, err, named)
 		}

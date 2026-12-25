@@ -528,7 +528,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			}
 		}, func(wk *spacesTestWiki) bool { return sees(wk, place.Everyone(), "zed") }},
 		{"a group renamed", nil, func(t *testing.T, wk *spacesTestWiki) {
-			if _, err := wk.RenameGroupOp(access.AsUser("root"), "dev", "build"); err != nil {
+			if _, err := wk.RenameGroupOp(access.AsUser("root"), "dev", "", "build"); err != nil {
 				t.Fatal(err)
 			}
 		}, func(wk *spacesTestWiki) bool {

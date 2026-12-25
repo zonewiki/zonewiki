@@ -729,6 +729,28 @@ The next write by Zonewiki gives each of them a new one, the group it was copied
 **Going back to an older Zonewiki**: one from before ids refuses a settings file with an `id` line, as any key it doesn't know, naming the line.
 Take the `id` lines out of `.zone/config` by hand first, and with them each `[group NAME]` section that says nothing else; the groups stay, as their names on users.
 
+### A form open while its group changes
+
+Every form that changes a group says what it was opened for, and is saved only while that is so: else a form of dev, opened before the name went to another group, would act on that one.
+It is asked in the change itself, of the settings file being changed under its lock (`stillShown` in `go/internal/spaces/groupops.go`), so nothing comes between the look and the write.
+
+| Form | Says | Refused where |
+|------|------|---------------|
+| **People**, **Owners** | `id`, `was`, `was-owners` | the group is another by now or has gone, or its people or owners aren't those shown: an owner's older form doesn't put back who another owner took out |
+| **Name**, **Remove** | `id` | the group is another by now |
+| **Everyone in** (Manage…) | `id`, `was` | the group is another by now or has gone (no group is made by this form), or includes others |
+| A group of groups | `new=1` | a group goes by the name |
+| A user's **Groups** (the admin's Users tab) | `was` | the user is in others by now |
+
+Then nothing is written, no list either, and the page comes back as it is now, saying "Nothing was changed: the group dev isn't as it was when you opened the form, or is another group by now." (409; a user's Groups field has their groups of now, not what was typed).
+A group without an id has the empty one in its forms, which is right only while it still has none.
+A form without one of these fields (a page open since before an update) is refused as any form that lacks a field (400).
+A name typed into a field means the group that has it when it is saved.
+
+The id is on the page of who manages the group alone, and who doesn't gets the 404 whatever id they send, so it tells nobody whether there is a group.
+**Leave…** sends no id: it takes only the asker out, and is shown to members who don't manage the group.
+A move of names made by hand in the file, between groups without ids, isn't noticed.
+
 ### A group made of groups
 
 When two teams share something, don't name everyone twice.
@@ -844,7 +866,7 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 
 The admin sees who is in the other groups, and nothing of a space they aren't in.
 
-**Everyone in** saves with `POST /groups/includes` (`group`, `includes`; `groupIncludesRoute`, admins only, 404 for anyone else), **Make a group of groups** with the same route and `new=1`.
+**Everyone in** saves with `POST /groups/includes` (`group`, `includes`, and `id` and `was`: A form open while its group changes, above; `GroupIncludesOp`, `groupIncludesRoute`, admins only, 404 for anyone else), **Make a group of groups** with the same route and `new=1`.
 It makes a group and changes none: a name a group has is refused ("There is a group product already. What it includes is under its Manage….").
 Either form that would make a group (`new=1`, or **Everyone in** for a group that went meanwhile) refuses a name that is taken (`GroupNameTaken`), as every new group does.
 A group that would include itself, or a name that is no group's, is refused and nothing changes.
@@ -991,8 +1013,8 @@ it writes `email-pending`, takes `email` out, and mails the address its link; th
 The address as it is changes nothing, and what is no address is refused (400).
 Without mail in the deployment the Users tab shows a confirmed address as text, and has no field.
 
-The Groups field posts to `POST /admin/users/{name}/groups` (`userGroupsRoute`), the field `groups` as the file writes them, `dev, hiring`;
-it takes the groups there are (`groupChoices`), never the name of a folder at the wiki's top, which is a space's;
+The Groups field posts to `POST /admin/users/{name}/groups` (`userGroupsRoute`), the field `groups` as the file writes them, `dev, hiring`, and `was`, those they were in when the page was opened (A form open while its group changes, above; `UserGroupsOp`);
+it takes the groups there are (`KnownGroups`), never the name of a folder at the wiki's top, which is a space's;
 any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:

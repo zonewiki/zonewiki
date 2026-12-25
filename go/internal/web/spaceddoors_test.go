@@ -113,10 +113,10 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /spaces/{space}/title":                  spacedDoorsSpace("/spaces/", "/title", url.Values{"title": {"Sneaked"}}),
 	"POST /tell/{slug...}":                        spacedDoorsAt("/tell/", url.Values{"note": {"look"}}),
 	"GET /groups/{group}":                         spacedDoorsSpace("/groups/", "", nil),
-	"POST /groups/{group}/people":                 spacedDoorsSpace("/groups/", "/people", url.Values{"people": {"bob"}, "owners": {"bob"}}),
-	"POST /groups/{group}/rename":                 spacedDoorsSpace("/groups/", "/rename", url.Values{"name": {"stolen"}}),
+	"POST /groups/{group}/people":                 spacedDoorsSpace("/groups/", "/people", url.Values{"people": {"bob"}, "owners": {"bob"}, "id": {""}, "was": {""}, "was-owners": {""}}),
+	"POST /groups/{group}/rename":                 spacedDoorsSpace("/groups/", "/rename", url.Values{"name": {"stolen"}, "id": {""}}),
 	"POST /groups/{group}/leave":                  spacedDoorsSpace("/groups/", "/leave", url.Values{}),
-	"POST /groups/{group}/remove":                 spacedDoorsSpace("/groups/", "/remove", url.Values{"pages": {"delete"}, "confirmed": {"1"}}),
+	"POST /groups/{group}/remove":                 spacedDoorsSpace("/groups/", "/remove", url.Values{"id": {""}}),
 
 	// The doors that take a page, a folder, an upload or a version in
 	// their query or form.

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -90,7 +91,7 @@ func savedOverChanges() map[string]savedOverChange {
 		"take the last of groups": {"bob", "/admin/users/alice/groups", url.Values{"groups": {""}},
 			func(f *settingsfile.File) { f.Set("alice", "groups", "dev, ops") }, has(),
 			notChanged, mayHold},
-		"include a group": {"bob", "/groups/includes", url.Values{"group": {"all"}, "includes": {"dev"}}, in, has("all", "dev"), notChanged, mayHold},
+		"include a group": {"bob", "/groups/includes", url.Values{"group": {"all"}, "includes": {"dev"}, "new": {"1"}}, in, has("all", "dev"), notChanged, mayHold},
 		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
 			hasNew, "you aren't in effect: send the form again.", "so the wiki may not be named"},
 	}
@@ -110,6 +111,15 @@ func savedOverWiki(t *testing.T, c savedOverChange) (*wiki.Wiki, func() *httptes
 	}
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	sv, path := web(wk), c.path
+	if u := wk.Store.Settings().Users["alice"]; strings.Contains(path, "group") && u != nil { // the form as the page shows it now
+		dev := spaces.ShownGroup(wk.Store.Settings(), "dev")
+		c.form.Set("id", dev.ID)
+		c.form.Set("was", dev.People)
+		c.form.Set("was-owners", dev.Owners)
+		if strings.HasPrefix(path, "/admin/") {
+			c.form.Set("was", strings.Join(u.Groups, ", "))
+		}
+	}
 	if strings.HasSuffix(path, "/confirm/") {
 		path += sv.confirmToken("alice", "alice@example.org", wk.Store.Now().Add(confirmLifetime))
 	}

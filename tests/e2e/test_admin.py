@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from conftest import PHONE, TOUCH_PHONE, box_of, page_fits
 from tests import settings
+from tests.conftest import group_fields
 
 
 @pytest.fixture()
@@ -268,6 +269,12 @@ def test_a_rows_buttons_never_cover_each_other(new_page, wiki, monkeypatch, widt
     assert page_fits(page)
 
 
+def remove_group(admin, group):
+    """The group removed in another tab."""
+    path = f"/groups/{group}/remove"
+    assert admin.request.post(path, form=group_fields(admin.request.get("/groups").text(), path)).ok
+
+
 def test_a_refused_save_opens_its_row_at_the_field(admin):
     """Groups refused (dev was removed meanwhile): bob's row is open, why in
     it, and the field that takes groups has what was chosen and the focus."""
@@ -276,7 +283,7 @@ def test_a_refused_save_opens_its_row_at_the_field(admin):
     bob = manage(row_of(admin, "bob"))
     bob.get_by_role("combobox", name="Groups of bob").fill("dev ")
     expect(bob.locator(".pick-pill")).to_have_attribute("data-name", "dev")
-    assert admin.request.post("/groups/dev/remove").ok
+    remove_group(admin, "dev")
     bob.get_by_role("button", name="Save the groups of bob").click()
     expect(bob.locator(".users-error")).to_contain_text("dev")
     expect(admin.locator(".users-error:visible")).to_have_count(1)
@@ -297,7 +304,7 @@ def test_after_a_refused_save_the_question_names_what_is_lost(admin, wiki):
     bob.get_by_role("combobox", name="Groups of bob").fill("gone ")
     bob.get_by_role("button", name="Take out dev").click()
     save = bob.locator(".user-groups-form [type=submit]")
-    assert admin.request.post("/groups/gone/remove").ok
+    remove_group(admin, "gone")
     save.click()
     expect(save).to_have_text("Yes, take bob out of dev")
     save.click()

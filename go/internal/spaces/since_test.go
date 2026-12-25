@@ -39,22 +39,22 @@ func TestGroupsAndSpacesAreMadeAndManagedInTheNextRequest(t *testing.T) {
 			return err
 		}},
 		"say who is in one": {sinceGroups("", ""), sinceGroups("", ", zed"), func(wk *spacesTestWiki, zed access.Asker) error {
-			_, err := wk.GroupPeopleOp(zed, "dev", "mia", "zed")
+			_, err := wk.GroupPeopleOp(zed, "dev", ShownGroup(wk.Settings(), "dev"), "mia", "zed")
 			return err
 		}},
 		"take its last owner": {sinceGroups("", ", zed"), sinceGroups("role = admin\n", ", zed"), func(wk *spacesTestWiki, zed access.Asker) error {
-			_, err := wk.GroupPeopleOp(zed, "dev", "mia", "")
+			_, err := wk.GroupPeopleOp(zed, "dev", ShownGroup(wk.Settings(), "dev"), "mia", "")
 			return err
 		}},
 		"rename one": {sinceGroups("", ""), sinceGroups("", ", zed"), func(wk *spacesTestWiki, zed access.Asker) error {
-			_, err := wk.RenameGroupOp(zed, "dev", "devs")
+			_, err := wk.RenameGroupOp(zed, "dev", "", "devs")
 			return err
 		}},
 		"remove one": {sinceGroups("", ""), sinceGroups("role = admin\n", ""), func(wk *spacesTestWiki, zed access.Asker) error {
-			return wk.RemoveGroupOp(zed, "dev")
+			return wk.RemoveGroupOp(zed, "dev", "")
 		}},
 		"remove one included": {sinceGroups("", ", zed"), sinceGroups("role = admin\n", ", zed"), func(wk *spacesTestWiki, zed access.Asker) error {
-			return wk.RemoveGroupOp(zed, "dev")
+			return wk.RemoveGroupOp(zed, "dev", "")
 		}},
 		"leave one": {sinceGroups("", ""), sinceGroups("groups = dev\n", ""), func(wk *spacesTestWiki, zed access.Asker) error {
 			return wk.LeaveGroupOp(zed, "dev")
@@ -90,7 +90,7 @@ func TestAGroupsChangeAsksTheFileItChanges(t *testing.T) {
 		return err
 	}
 	takesOut := func(wk *spacesTestWiki, zed access.Asker) error {
-		_, err := wk.GroupPeopleOp(zed, "dev", "mia", "")
+		_, err := wk.GroupPeopleOp(zed, "dev", ShownGroup(wk.Settings(), "dev"), "mia", "")
 		return err
 	}
 	const gone = "Your account was disabled or removed"

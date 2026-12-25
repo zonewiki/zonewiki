@@ -1,0 +1,287 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+const (
+	groupFormsBuildID = "00112233445566aa"
+	groupFormsRefused = "Nothing was changed: "
+)
+
+// groupFormsWiki: ann's groups dev and ops, from before ids, bob's design,
+// build, which has an id and which carl is in, and product, made of dev;
+// alice is an admin. do asks as the user named, w's page where form is nil.
+func groupFormsWiki(t *testing.T) (*wiki.Wiki, func(who, target string, form url.Values) *httptest.ResponseRecorder) {
+	t.Helper()
+	hash := people.HashPassword("pw")
+	user := func(name, more string) string { return "[user " + name + "]\npassword = " + hash + "\n" + more }
+	wk, _ := wikitest.ConfigWikiSpaces(t, user("alice", "role = admin\n")+user("ann", "groups = dev\n")+user("bob", "")+
+		user("carl", "groups = build\n")+user("rob", "")+
+		"[group dev]\nowners = ann\n[group ops]\nowners = ann\n[group design]\nowners = bob\n[group build]\nowners = ann\nid = "+
+		groupFormsBuildID+"\n[group product]\nincludes = dev\n", map[string]string{"team": "title = Team\nmembers = alice:owns, @dev:writes\n"})
+	h := web(wk).NewHandler()
+	return wk, func(who, target string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", target, nil)
+		if form != nil {
+			r = httptest.NewRequest("POST", target, strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", formBodyKind)
+			r.Header.Set(pageUserHeader, who)
+		}
+		r.Host = "localhost"
+		r.AddCookie(gateSession(t, wk, who))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+}
+
+var (
+	groupFormsForm  = regexp.MustCompile(`(?s)<form method="post" action="([^"]+)"[^>]*>(.*?)</form>`)
+	groupFormsInput = regexp.MustCompile(`<input [^>]*?name="([^"]+)" value="([^"]*)"`)
+)
+
+// groupFormsOf: the form page has for action, as the browser would send it:
+// of several (Manage…'s of what a group includes) the one of group.
+func groupFormsOf(t *testing.T, page, action, group string) url.Values {
+	t.Helper()
+	for _, f := range groupFormsForm.FindAllStringSubmatch(page, -1) {
+		form := url.Values{}
+		for _, in := range groupFormsInput.FindAllStringSubmatch(f[2], -1) {
+			form.Set(in[1], html.UnescapeString(in[2]))
+		}
+		if f[1] == action && (!form.Has("group") || form.Get("group") == group) {
+			return form
+		}
+	}
+	t.Fatalf("no form %s of %s on the page", action, group)
+	return nil
+}
+
+// groupFormsKept: the settings and the lists, which a refused form leaves.
+func groupFormsKept(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
+	all := ""
+	for _, p := range []string{wk.Store.StatePath("config"), wk.Store.StatePath("spaces", "team")} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all += string(b)
+	}
+	return all
+}
+
+// groupFormsAll: each form that says what it was opened for, and what the
+// admin alice makes of it.
+var groupFormsAll = map[string]struct {
+	page, action, group string
+	set                 url.Values
+}{
+	"people":   {"/groups", "/groups/dev/people", "dev", url.Values{"people": {"ann, bob"}}},
+	"rename":   {"/groups", "/groups/dev/rename", "dev", url.Values{"name": {"crew"}}},
+	"remove":   {"/groups", "/groups/dev/remove", "dev", nil},
+	"includes": {"/groups", "/groups/includes", "dev", url.Values{"includes": {"design"}}},
+	"included": {"/groups", "/groups/includes", "product", url.Values{"includes": {"dev, design"}}},
+	"user":     {"/admin/users", "/admin/users/ann/groups", "", url.Values{"groups": {"dev, design"}}},
+}
+
+// A form saves what it was opened for, and nothing once dev is another
+// group, whoever made that and even where it is alike in all it says, or
+// once its people, owners or groups are others: then the page says so, as
+// it is now, and neither the settings nor a list changes.
+func TestAFormOfAGroupActsOnWhatItWasOpenedFor(t *testing.T) {
+	t.Parallel()
+	type step struct {
+		who, target string
+		form        url.Values
+	}
+	rename := func(from, to string) step {
+		return step{"ann", "/groups/" + from + "/rename", url.Values{"name": {to}}}
+	}
+	made := func(who string) step { return step{who, "/groups", url.Values{"name": {"dev"}, "people": {""}}} }
+	for since, c := range map[string]struct {
+		steps  []step
+		passes []string // the forms it doesn't concern
+	}{
+		"nothing":                          {nil, []string{"people", "rename", "remove", "includes", "included", "user"}},
+		"renamed, and rob's dev":           {[]step{rename("dev", "crewed"), made("rob")}, nil},
+		"renamed, and ann's, alike":        {[]step{rename("dev", "crewed"), made("ann")}, nil},
+		"two groups from before ids moved": {[]step{rename("dev", "crewed"), rename("ops", "dev")}, nil},
+		"its people changed": {[]step{{"ann", "/groups/dev/people", url.Values{"people": {"ann, carl"}, "owners": {"ann"}}}},
+			[]string{"rename", "remove", "includes", "included", "user"}},
+		"its owners changed": {[]step{{"ann", "/groups/dev/people", url.Values{"people": {"ann"}, "owners": {"ann, carl"}}}},
+			[]string{"rename", "remove", "includes", "included", "user"}},
+		"what it includes changed": {[]step{{"alice", "/groups/includes", url.Values{"group": {"dev"}, "includes": {"ops"}}}},
+			[]string{"people", "rename", "remove", "included", "user"}},
+	} {
+		for name, f := range groupFormsAll {
+			t.Run(since+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				wk, do := groupFormsWiki(t)
+				form := groupFormsOf(t, do("alice", f.page, nil).Body.String(), f.action, f.group)
+				for _, s := range c.steps {
+					sent := s.form
+					if s.target != "/groups" { // by the form as it is then
+						sent = groupFormsOf(t, do(s.who, "/groups", nil).Body.String(), s.target, s.form.Get("group"))
+						for k, v := range s.form {
+							sent[k] = v
+						}
+					}
+					if w := do(s.who, s.target, sent); w.Code != http.StatusSeeOther {
+						t.Fatalf("%s: %d", s.target, w.Code)
+					}
+				}
+				for k, v := range f.set {
+					form[k] = v
+				}
+				was := groupFormsKept(t, wk)
+				w := do("alice", f.action, form)
+				if slices.Contains(c.passes, name) {
+					if w.Code != http.StatusSeeOther || groupFormsKept(t, wk) == was {
+						t.Errorf("not saved: %d", w.Code)
+					}
+					return
+				}
+				if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), groupFormsRefused) {
+					t.Errorf("answered %d", w.Code)
+				}
+				if now := groupFormsKept(t, wk); now != was {
+					t.Errorf("changed:\n%s\nfrom:\n%s", now, was)
+				}
+				// The page is as it is now: its form, saved unchanged, changes nothing.
+				if again := groupFormsOf(t, w.Body.String(), f.action, f.group); name != "rename" && name != "remove" {
+					if w := do("alice", f.action, again); w.Code != http.StatusSeeOther || groupFormsKept(t, wk) != was {
+						t.Errorf("the page's own form: %d, or it had what was refused", w.Code)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Manage… of a group that has gone makes none, whatever id its form has: "no
+// id" isn't the id of a group that isn't there.
+func TestAFormOfAGroupThatHasGoneMakesNone(t *testing.T) {
+	t.Parallel()
+	wk, do := groupFormsWiki(t)
+	form := groupFormsOf(t, do("alice", "/groups", nil).Body.String(), "/groups/includes", "ops")
+	if w := do("ann", "/groups/ops/remove", groupFormsOf(t, do("ann", "/groups", nil).Body.String(), "/groups/ops/remove", "")); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	form.Set("includes", "design")
+	was := groupFormsKept(t, wk)
+	for _, id := range []string{"", groupFormsBuildID} {
+		form.Set("id", id)
+		if w := do("alice", "/groups/includes", form); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), groupFormsRefused) || groupFormsKept(t, wk) != was {
+			t.Errorf("id %q: %d, or a group was made", id, w.Code)
+		}
+	}
+}
+
+// What changes between a form being let in and its edit is judged
+// too, though only the file has it yet: a group made by the name of a new
+// one keeps what it includes, a name that ended isn't made again, and a
+// user who went isn't either.
+func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
+	t.Parallel()
+	another := func(f *settingsfile.File) { f.SetGroup("dev", "id", "8899aabbccddeeff") }
+	for name, c := range map[string]struct {
+		target string
+		form   url.Values
+		since  func(f *settingsfile.File)
+		code   int
+		says   string
+	}{
+		"a group of groups' name taken": {"/groups/includes", url.Values{"new": {"1"}, "group": {"all"}, "includes": {"dev"}},
+			func(f *settingsfile.File) { f.SetGroup("all", "includes", "design") }, 400, "There is a group all already."},
+		"an included group ended": {"/groups/includes", url.Values{"new": {"1"}, "group": {"all"}, "includes": {"ops"}},
+			func(f *settingsfile.File) { f.RemoveGroup("ops") }, 400, "There is no group called ops"},
+		"the group another": {"/groups/includes", url.Values{"group": {"dev"}, "id": {""}, "was": {""}, "includes": {"ops"}},
+			another, 409, groupFormsRefused},
+		"the group another, people": {"/groups/dev/people", url.Values{"id": {""}, "was": {"ann"}, "was-owners": {"ann"}, "people": {"bob"}, "owners": {"bob"}},
+			another, 409, groupFormsRefused},
+		"the group another, renamed": {"/groups/dev/rename", url.Values{"id": {""}, "name": {"crew"}}, another, 409, groupFormsRefused},
+		"the group another, removed": {"/groups/dev/remove", url.Values{"id": {""}}, another, 409, groupFormsRefused},
+		"a user's new group ended": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
+			func(f *settingsfile.File) { f.RemoveGroup("ops") }, 400, "There is no group called ops"},
+		"the user in others": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
+			func(f *settingsfile.File) { f.Set("bob", "groups", "design") }, 409, groupFormsRefused},
+		"the user gone": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
+			func(f *settingsfile.File) { f.RemoveUser("bob") }, 404, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, _ := groupFormsWiki(t)
+			was := ""
+			body := &swapBody{r: strings.NewReader(c.form.Encode()), swap: func() {
+				f, err := people.ReadConfigFile(wk.Store.StatePath("config"))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				c.since(f)
+				wikitest.Rewrite(t, wk.Store.StatePath("config"), f.Text())
+				was = groupFormsKept(t, wk)
+			}}
+			w := formBodyPost(web(wk).NewHandler(), gateSession(t, wk, "alice"), c.target, body, true)
+			if w.Code != c.code || !strings.Contains(html.UnescapeString(w.Body.String()), c.says) {
+				t.Errorf("answered %d, want %d and %q", w.Code, c.code, c.says)
+			}
+			if now := groupFormsKept(t, wk); was == "" || now != was {
+				t.Errorf("changed:\n%s\nfrom:\n%s", now, was)
+			}
+		})
+	}
+}
+
+// Who doesn't manage a group is answered alike whatever id they send, right,
+// wrong or none, and as for a group there isn't; and no page of theirs has
+// the id, though they are in the group.
+func TestAGroupsIDIsSaidToWhoManagesItAlone(t *testing.T) {
+	t.Parallel()
+	wk, do := groupFormsWiki(t)
+	was := groupFormsKept(t, wk)
+	for action, fields := range map[string]url.Values{
+		"/people": {"people": {"carl"}, "owners": {"carl"}, "was": {"carl"}, "was-owners": {"ann"}},
+		"/rename": {"name": {"mine"}},
+		"/remove": {},
+	} {
+		for _, group := range []string{"build", "nosuch"} {
+			for _, id := range []string{groupFormsBuildID, "8899aabbccddeeff", ""} {
+				fields.Set("id", id)
+				if w := do("carl", "/groups/"+group+action, fields); w.Code != http.StatusNotFound || w.Body.String() != "404 page not found\n" {
+					t.Errorf("carl's %s of %s by the id %q: %d %.80s", action, group, id, w.Code, w.Body)
+				}
+			}
+		}
+	}
+	if groupFormsKept(t, wk) != was {
+		t.Error("carl changed the settings")
+	}
+	for who, want := range map[string]bool{"alice": true, "ann": true, "carl": false, "bob": false} {
+		if got := strings.Contains(do(who, "/groups", nil).Body.String(), groupFormsBuildID); got != want {
+			t.Errorf("%s's Groups page has build's id: %v", who, got)
+		}
+	}
+	if strings.Contains(do("alice", "/admin/users", nil).Body.String(), groupFormsBuildID) {
+		t.Error("the Users tab has build's id")
+	}
+	if !slices.Contains(access.KnownGroups(wk.Store.Settings()), "build") {
+		t.Error("build is gone")
+	}
+}

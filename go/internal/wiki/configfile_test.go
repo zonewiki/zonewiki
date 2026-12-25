@@ -195,7 +195,7 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 	before := wikitest.FileText(t, path)
 	_, err = wk.Spaces.MakeGroupOp(access.AsUser("alice"), "Everyone", "")
 	cantBe("MakeGroupOp", err)
-	_, err = wk.Spaces.RenameGroupOp(access.AsUser("alice"), "dev", "@everyone")
+	_, err = wk.Spaces.RenameGroupOp(access.AsUser("alice"), "dev", "", "@everyone")
 	cantBe("RenameGroupOp", err)
 	if wikitest.FileText(t, path) != before {
 		t.Errorf("a refused name changed the settings:\n%s", wikitest.FileText(t, path))

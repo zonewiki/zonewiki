@@ -19,7 +19,7 @@ from tests import said as say
 from tests import layout
 from tests import settings, test_group_lists, test_group_pages, test_main_space, test_oauth, test_places, test_privacy
 from tests.asked import ask_all
-from tests.conftest import HOST, confirm_of, write_page
+from tests.conftest import HOST, confirm_of, post_group, write_page
 from tests.test_oauth import asking, allow, exchange, register
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -610,11 +610,11 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["main", "apollo"])
     assert "wombatquill" in call(client, only_apollo, "read_page", slug=layout.space("apollo", "plan"))
     signed_in()
-    assert until(lambda: client.post("/groups/apollo/rename", data={"name": "zeus"}, headers=HOST).status_code == 303)
+    assert until(lambda: post_group(client, "/groups/apollo/rename", {"name": "zeus"}).status_code == 303)
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["main", "apollo"])
     assert until(lambda: "wombatquill" in call(client, only_apollo, "read_page", slug=layout.space("apollo", "plan")))
     signed_in()
-    assert until(lambda: client.post("/groups/zeus/remove", headers=HOST).status_code == 303)
+    assert until(lambda: post_group(client, "/groups/zeus/remove", {}).status_code == 303)
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["main", "apollo"])
     assert until(lambda: "wombatquill" not in call(client, only_apollo, "read_page", slug=layout.space("apollo", "plan")))
     # apollo again: a group, in no space by its name.

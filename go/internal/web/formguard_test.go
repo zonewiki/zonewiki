@@ -14,9 +14,9 @@ import (
 // of its reading, by why a field read as left out does no harm there.
 var formsNotAsked = map[string][]string{
 	"reads no form": {"POST /assistant/connections/{id}/revoke", "POST /email/resend", "POST /email/confirm/{token}", "POST /groups/{group}/leave",
-		"POST /groups/{group}/remove", "POST /spaces/{space}/ask", "POST /spaces/{space}/leave", "POST /api/page-hash/{slug...}", "POST /api/preview"},
+		"POST /spaces/{space}/ask", "POST /spaces/{space}/leave", "POST /api/page-hash/{slug...}", "POST /api/preview"},
 	"asks formRead once the connection is found":                  {"POST /assistant/connections/{id}/change"},
-	"an empty name, id or path is refused":                        {"POST /groups/{group}/rename", "POST /import/cancel", "POST /api/commit-file"},
+	"an empty name, id or path is refused":                        {"POST /import/cancel", "POST /api/commit-file"},
 	"asks ParseForm, its 404 the page's; no one named, none told": {"POST /tell/{slug...}"},
 	"its one field is where it goes back to":                      {"POST /watch/read"},
 	"off here; reads its parts itself and answers one it can't":   {"POST /api/report"},
