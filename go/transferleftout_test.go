@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 	"zonewiki/internal/wikiarchive"
@@ -140,6 +142,59 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 			code = exportMain(wiki.NewWiki(), []string{"--output", "-"}, transferSpacesEnv(data), &out, &errs)
 			if code != c.code || out.Len() == 0 || !strings.HasSuffix(errs.String(), fmt.Sprintf("(exit code %d).\n", c.code)) {
 				t.Errorf("to stdout: exit code %d, %d bytes, stderr %q", code, out.Len(), errs.String())
+			}
+		})
+	}
+}
+
+// Settings that can't be read when the export copies them, and can again a
+// moment later (a slip of someone editing them by hand): what hangs on them,
+// such as a user's own files, stays out and an import refuses the archive, so
+// it says so and ends with 4, never 0. Left broken, they stop the export
+// (ListedRepos). Only the main space here: the export refuses any other
+// space's repository then.
+func TestExportSaysWhenTheSettingsCopiedCantBeRead(t *testing.T) {
+	for name, text := range map[string]string{"no settings file": "[user alice\n", "a setting it doesn't take": "[user alice]\nrole = king\n"} {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, nil)
+			for _, gone := range []string{"dev", "~", ".zone/" + store.ReposListName, people.SpaceFileName("dev")} {
+				if err := os.RemoveAll(filepath.Join(data, filepath.FromSlash(gone))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			transferReposListed(t, data, "main")
+			transferSpacesWrite(t, data, map[string]string{".zone/watch/alice.json": "{}"})
+			_, stderr, _, told := leftOutExport(t, data)
+			if told {
+				t.Fatalf("before the edit: %q", stderr)
+			}
+			config, kept := filepath.Join(data, ".zone", "config"), t.TempDir()
+			good, err := os.ReadFile(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transferSpacesWrite(t, kept, map[string]string{"good": string(good), "slip": text})
+			// Copied between the last clone and the first look at a commit.
+			cutGit(t, fmt.Sprintf(`case " $* " in *" clone "*) cp '%[1]s/slip' '%[2]s' || exit 1;; *HEAD^{commit}*) cp '%[1]s/good' '%[2]s' || exit 1;; esac`, kept, config))
+			file := filepath.Join(t.TempDir(), "w.tar.gz")
+			log, err := os.Create(filepath.Join(kept, "log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			was := os.Stderr
+			os.Stderr = log // the log, where a user's file that can't be read is said too
+			code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), io.Discard, log)
+			os.Stderr = was
+			log.Close()
+			if said, err := os.ReadFile(log.Name()); err != nil || code != 4 || !strings.Contains(string(said), "export: the settings can't be read as they were copied") || !strings.Contains(string(said), ".zone/config line 1") {
+				t.Errorf("exit code %d, want 4; stderr: %q %v", code, said, err)
+			}
+			_, _, list, _ := leftOutExport(t, data)
+			if !strings.Contains(list, ".zone/config") {
+				t.Errorf("the list doesn't name the settings: %q", list)
+			}
+			if err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w")); err == nil {
+				t.Error("an import takes the archive: the message says it doesn't")
 			}
 		})
 	}

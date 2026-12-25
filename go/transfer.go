@@ -171,7 +171,7 @@ type exportRun struct {
 	spaces    int              // how many spaces' files came along
 	closed    int              // how many of the spaces that came along are closed
 	tooBig    []string         // the spaces' and the users' files left out for their size
-	usersOut  []string         // what the log said of the users' files that can't be read (exportUserFiles)
+	usersOut  []string         // what the log said of the users' files that can't be read (exportUserFiles), or of the settings (addUserFiles)
 	leftOut   []leftOutKind    // what the archive is without (addLeftOut)
 	size      int64            // the size of the file written; 0 for stdout
 	format    int              // of the wiki's files, which the archive says (readFormat)
@@ -541,22 +541,32 @@ func (r *exportRun) archivedRepos() []string {
 
 // addUserFiles: what the users of the settings copied keep beside the wiki
 // into the clone, and, once the copy is checked (checkSpaces: of what an
-// import finds), the last-change table.
+// import finds), the last-change table. Settings copied that can't be read
+// are said as a user's file is (usersOut).
 func (r *exportRun) addUserFiles(wk *wiki.Wiki) error {
 	// Of users the file doesn't name (one removed since) nothing. The
 	// archive keeps them a repository, at its folder
 	// (wiki/<folder>/.zone/): today the top's, from where Zonewiki keeps
 	// them.
 	var names []string
-	if f, err := people.ParseConfig(r.config); err == nil {
+	f, unread := people.ParseConfig(r.config)
+	if unread == nil {
+		_, unread = people.LoadSettings(f)
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
 		var tooBig []string
+		var err error
 		if r.withFiles, r.usersOut, tooBig, err = exportUserFiles(wk, r.clone, names); err != nil {
 			return err
 		}
 		r.tooBig = append(r.tooBig, tooBig...)
+	}
+	if unread != nil {
+		said := fmt.Sprintf("export: the settings can't be read as they were copied, so what hangs on them may not be in the archive, "+
+			"and an import may refuse it. Correct them and export again: %v", unread)
+		oplog.Logf("%s", said)
+		r.usersOut = append(r.usersOut, said)
 	}
 	if err := r.checkSpaces(wk, names); err != nil {
 		return err
