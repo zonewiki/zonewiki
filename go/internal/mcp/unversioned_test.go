@@ -205,6 +205,29 @@ func TestATaskWriteGitIgnoresSaysSo(t *testing.T) {
 	}
 }
 
+// A tag's rename names the ignored files it changed, a page and a task file
+// alike, none it only read; where it changed none, it says its commit.
+func TestATagRenameNamesTheIgnoredFilesItChangedAlone(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "drafts/\n_tasks/lists/\n")
+	for _, list := range []string{"chores", "errands"} {
+		unversionedCall(t, wk, "create_task_list", map[string]any{"name": list, "space": "main"})
+		unversionedCall(t, wk, "create_task", map[string]any{"title": "Go", "list": "main/" + list, "tags": []string{list}})
+	}
+	unversionedCall(t, wk, "create_task", map[string]any{"title": "Rest", "tags": []string{"own"}})
+	unversionedCall(t, wk, "write_page", map[string]any{"slug": "main/drafts/a", "content": "# A\n\n[[tasks: tag=chores]]\n", "overwrite": true})
+	got := unversionedCall(t, wk, "rename_task_tag", map[string]any{"tag": "chores", "new_tag": "jobs"})
+	tasks := func(list string) string { return layouttest.Tasks(layouttest.Main, "lists", list, "tasks.json") }
+	for file, named := range map[string]bool{tasks("chores"): true, "main/drafts/a.md": true, tasks("errands"): false} {
+		if strings.Contains(got, file) != named {
+			t.Errorf("%s named %v, want %v: %s", file, !named, named, got)
+		}
+	}
+	if got := unversionedCall(t, wk, "rename_task_tag", map[string]any{"tag": "own", "new_tag": "mine"}); strings.Contains(got, "ignores") || !strings.Contains(got, "in one commit") {
+		t.Errorf("no ignored file changed: %s", got)
+	}
+}
+
 // In a group's and a private space, each a repository of its own, as in
 // the main one; a page of theirs that is not ignored says nothing.
 func TestAWriteGitIgnoresInEachSpaceSaysSo(t *testing.T) {

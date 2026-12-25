@@ -5,11 +5,9 @@
 package tasks
 
 import (
-	"context"
 	"path/filepath"
 	"slices"
 	"zonewiki/internal/access"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -42,29 +40,6 @@ func (tk *Tasks) GitIgnoredList(user access.Asker, ref string) ([]string, error)
 // tasks (ReorderMine).
 func (tk *Tasks) GitIgnoredOrder(user access.Asker) ([]string, error) {
 	return tk.gitIgnored(tk.TaskFiles.ListsPath(tk.MineOwner(user)))
-}
-
-// GitIgnoredWritable: as GitIgnoredTasks, every task file in the places
-// user writes tasks in: for a change of many tasks (a tag's rename), whose
-// files aren't told.
-func (tk *Tasks) GitIgnoredWritable(user access.Asker) ([]string, error) {
-	var dirs []string
-	for _, owner := range tk.TaskFiles.Owners(user) {
-		if rel, ok := tk.WikiRel(tk.TaskFiles.Dir(owner)); ok {
-			dirs = append(dirs, filepath.ToSlash(rel))
-		}
-	}
-	files, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(dirs...), Ignored: true})
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, f := range files {
-		if _, is := tk.TaskFiles.FileOwner(f.Rel); is && f.How == storage.Ignored {
-			out = append(out, f.Rel)
-		}
-	}
-	return out, nil
 }
 
 // gitIgnored: Shared.GitIgnored of the files at paths, each asked once.

@@ -620,7 +620,7 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 	if done.Merged {
 		verb = "Merged tag #" + plan.Old + " into #" + done.Name
 	}
-	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept), tl.unversionedTags(done.Tasks, done.Pages, user)), nil
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
 }
 
 // tagRenameAnswer: rename_task_tag's answer: what it did (verb), the

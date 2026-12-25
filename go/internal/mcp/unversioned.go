@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 )
 
@@ -52,16 +51,6 @@ func (tl *Tools) unversionedMoves(moves [][2]string) unversioned {
 // and: what u or v tells.
 func (u unversioned) and(v unversioned) unversioned {
 	return unversioned{files: append(slices.Clone(u.files), v.files...), unknown: u.unknown || v.unknown}
-}
-
-// unversionedTags: what a tag's rename wrote that git ignores: the pages
-// slugs and, where it changed tasks, the task files user writes in.
-func (tl *Tools) unversionedTags(tasks int, slugs []string, user asker.Asker) unversioned {
-	u := tl.unversionedPages(slugs...)
-	if tasks > 0 {
-		u = u.and(unversionedOf(tl.wk.Tasks.GitIgnoredWritable(user)))
-	}
-	return u
 }
 
 // none: every file is in a version, so far as the wiki keeps any.

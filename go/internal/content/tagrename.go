@@ -319,6 +319,8 @@ type tagRename struct {
 	// Commits: the commits it made, one per store it reached (a sequence's
 	// parts landed); 1 where it landed as one.
 	Commits int
+	// Written: the files it wrote that its user sees (seenWritten).
+	Written []string
 }
 
 // RenameTagOp renames a tag: on tasks (open, closed, archived), in
@@ -427,7 +429,7 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	done.Commits = max(len(landed.Sequence.Parts), 1)
+	done.Commits, done.Written = max(len(landed.Sequence.Parts), 1), cn.seenWritten(user, landed.D)
 	if done.InPart = tagInPart(landed.Sequence, err); done.InPart != "" {
 		oplog.Logf("rename of tag #%s made in part: %v", plan.Old, err)
 		return nil
