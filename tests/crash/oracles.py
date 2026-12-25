@@ -218,8 +218,8 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
     of Zonewiki's it lost, or on such a one of a person's; and those under them,
     down to the lost. Whole: the commit and the pages it committed (of a
     deletion: that it has them no more); another file's text may have gone with
-    the save that brought it. It stands on a lost one also over saves that are
-    there without all their texts, never over one that is whole."""
+    the save that brought it. Lost is a save too that is there without all its
+    trees and texts: no history through it is whole. Never one under a whole one."""
     out: set[str] = set()
     persons = {m["sha"]: i for i, m in ledger.begun_by(k) if m["how"] == PERSONS and m.get("space", "main") == space and m.get("sha")}
 
@@ -240,12 +240,13 @@ def on_lost(repo: Path, ledger: Ledger, k: int, space: str) -> set[str]:
         while parents:
             under.append(at := parents[0])
             if at in persons:
-                lost = at in out
+                lost = lost or at in out
+                under = under if at in out else under[:-1]
                 break
-            if (parents := _parents(repo, at)) is None:
-                lost = True
-            elif not reachable(repo, "--no-walk", at)[1]:
+            if (parents := _parents(repo, at)) is not None and not reachable(repo, "--no-walk", at)[1]:
+                under.pop()
                 break
+            lost = True
         if lost:
             out |= {sha, *under}
     return out
@@ -417,7 +418,7 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
             if left is None or began <= left:
                 out.append(Finding("O6", before, f"{kind} uncommitted", f"{path} lies as {before} was answered an epoch before, and is in no version"))
         elif name.startswith("_tasks/") and kind != "upload":       # a start commits no file of a task's (tasks.md "A task's files")
-            if not may_lack((i, m) for i, m in ledger.begun_by(k) if any(d[0] == "task" for d in m["did"])):
+            if (left is None or began <= left) and not may_lack((i, m) for i, m in ledger.begun_by(k) if any(d[0] == "task" for d in m["did"])):
                 out.append(Finding("O6", "none", "task file uncommitted", f"{path} is in no version"))
         elif not killed and left is None and name in notes:
             try:

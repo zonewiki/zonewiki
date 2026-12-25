@@ -41,7 +41,7 @@ SAID = {
     ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last save, and lost no commit: whether theirs is the "
              "branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
     ON_PERSONS: "a person committed between a save's line in the note and its commit, and the cut lost that commit, its closing line and the "
-                "log's: whose it is can't be told, and the history is left to the admin, with what follows as above",
+                "log's, or the branch's file: whose it is can't be told, and the history is left to the admin, with what follows as above",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
@@ -196,13 +196,14 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
 def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
                     o1_holds: bool) -> bool:
     """The lost commit the reason names is Zonewiki's, at most AGE old at the
-    cut before op k, and the branch's file (head) names it. It stands on a
-    person's whole commit, made in this space on the Head of the note's last
-    line, which is open; and the branch's log ends with the person's whole
-    line. No other commit made before the cut is lost (line: the history with
-    nothing lost)."""
+    cut before op k. It stands on a person's whole commit, made in this space
+    on the Head of the note's last line, which is open. The branch's file
+    (head) names it, and the branch's log ends with the person's whole line; or
+    the file gives no commit, and the log ends with that line and its own. No
+    other commit made before the cut is lost (line: the history with nothing
+    lost)."""
     named, shas = _LOST.fullmatch(reason), [sha for sha, _ in line]
-    if not named or not (sha := named[1]) or not o1_holds or head != sha or sha not in shas or not _zonewikis(ledger, sha):
+    if not named or not (sha := named[1] or named[3]) or not o1_holds or head != (named[1] or "") or sha not in shas or not _zonewikis(ledger, sha):
         return False
     n, now = shas.index(sha), ledger.time(k)
     under, at = shas[n + 1:n + 3], line[n][1]
@@ -212,9 +213,10 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     if not (at + 1 <= now or _made(ledger, k, space, sha)) or now - at > AGE + 1:
         return False
     persons = {mark["sha"] for _, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("space", "main") == space}
-    last = told.note[-1] if told.note else {}
+    last, ends = told.note[-1] if told.note else {}, [f"{under[1]} {under[0]} ".encode()] + ([] if named[1] else [f"{under[0]} {sha} ".encode()])
+    lines = told.logged.splitlines()[-len(ends):]
     return (under[0] in persons and under[1] not in persons and "at" in last and last.get("head") == under[1]
-            and told.logged.endswith(b"\n") and told.logged.splitlines()[-1].startswith(f"{under[1]} {under[0]} ".encode()))
+            and told.logged.endswith(b"\n") and len(lines) == len(ends) and all(its.startswith(begins) for its, begins in zip(lines, ends)))
 
 
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:

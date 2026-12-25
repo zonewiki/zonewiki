@@ -304,6 +304,16 @@ def test_o6_task_files_and_uploads_are_never_left(repo):
         assert sorted(f.lost for f in oracles.o6(ledger, k, repo.wiki, "main", {}, there, set())) == found
 
 
+def test_o6_a_task_file_of_an_epoch_before_may_wait_where_the_history_was_left(repo):
+    """As a page of then: its entry may be the first start's, which the cut fell into."""
+    (repo.repo / "_tasks").mkdir()
+    repo.save("[]", "_tasks/tasks.json")
+    (repo.repo / "_tasks/tasks.json").write_text("[ ]")
+    asked = lambda left, k=9: [f.lost for f in oracles.o6(judged_ledger(("", 1, 2, [], {"name": "start"}), times=[5.0] * STEPS), k, repo.wiki, "main", {}, look(repo.wiki), set(), left=left)]
+    assert asked(4.9) == asked(4.9, 1) == []                            # the run began, or was still to begin, after that moment
+    assert asked(5.0) == asked(None) == ["task file uncommitted"]       # an older run had the time; the history wasn't left
+
+
 def test_o6_a_tasks_own_file_is_owed_once_its_upload_was_answered(repo):
     """No start commits one a kill left: it is no task file (tasks.md)."""
     repo.save("old")
@@ -538,6 +548,36 @@ def test_design_save_on_a_persons_commit_in_between(monkeypatch):
     assert not met(note=()) and not met(note=({"at": 1, "head": OTHER},)) and not met(note=({"at": 1, "head": FROM}, {"made": SHA, "parent": OTHER}))      # the note tells whose it is
     assert not met(logged=BETWEEN[:-5]) and not met(logged=b"") and not met(logged=BETWEEN + f"{OTHER} {SHA} Zonewiki <z> 2 +0000\tcommit: b\n".encode())
     assert not met(reason=LOST.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save")
+
+
+def test_design_save_on_a_persons_commit_in_between_the_branchs_file_torn(monkeypatch):
+    """The other half of the same: the log has the save's line, the branch's file is empty."""
+    ends, full = f"the branch's log ends at {SHA}, which isn't Zonewiki's", BETWEEN + f"{OTHER} {SHA} Zonewiki <z> 2 +0000\tcommit: b\n".encode()
+
+    def met(reason=ends, head="", logged=full, o1=True, note=({"at": 1, "head": FROM},), torn=((SHA, 1),), later=2.0, **mark):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: False)
+        ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+        line = [[SHA, 1], [OTHER, 1], [FROM, 0]]
+        return limits.save_on_persons(reason, "main", ledger, 5, head, list(torn), line, limits.Told(list(note), LOG, logged), o1)
+
+    assert met()
+    assert not met(head=SHA) and not met(head=OTHER)                    # the branch's file isn't torn
+    assert not met(reason=LOST) and not met(reason=ends.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save")
+    assert not met(logged=BETWEEN) and not met(logged=full[:-5]) and not met(logged=full.splitlines(True)[-1])
+    assert not met(logged=BETWEEN.splitlines(True)[-1]) and not met(logged=b"")
+    assert not met(logged=full.replace(f"{FROM} {OTHER} ".encode(), f"{SHA} {OTHER} ".encode()))        # theirs isn't on the note's Head
+    assert not met(logged=full.replace(f"{OTHER} {SHA} ".encode(), f"{FROM} {SHA} ".encode()))          # the save's isn't on theirs
+    assert not met(o1=False) and not met(torn=()) and not met(later=AGE + 2.1) and not met(sha=SHA) and not met(space="dev")
+    assert not met(note=({"at": 1, "head": FROM}, {"made": SHA, "parent": OTHER}))      # the note tells whose it is
+
+
+def test_a_save_lost_on_a_persons_commit_with_the_branchs_file_is_counted(judged):
+    repo, sha = judged.repo, judged.repo.git("rev-parse", "HEAD")
+    repo.torn("HEAD")
+    (repo.repo / ".git/zonewiki-saved").write_text(f'{{"at":1700000009,"head":"{repo.git("rev-parse", f"{judged.sha}~1")}","files":{{}}}}\n')
+    said = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", f"the branch's log ends at {sha}, which isn't Zonewiki's")
+    verdict, found = judged(lambda: (repo.repo / ".git/refs/heads/main").write_text(""), said)
+    assert found == [] and verdict.met[limits.ON_PERSONS] == 1
 
 
 def test_a_save_lost_on_a_persons_commit_made_beside_it_is_counted(judged):
@@ -907,6 +947,24 @@ def test_a_commit_stands_on_a_lost_one_over_saves_without_their_texts_only(repo)
     assert asked(*marks) == set()
 
 
+@pytest.mark.parametrize("what", ["", ":a.md"])
+def test_a_commit_stands_on_a_save_that_is_there_and_not_whole(repo, what):
+    """what: the save's tree, or a text of it, which the person's commit has otherwise."""
+    old, save = repo.save("one"), repo.save("two", "a.md")
+    lose = repo.git("rev-parse", f"{save}{what or '^{tree}'}")
+    repo.save("three", "a.md")
+    under, sha = repo.git("rev-parse", "HEAD"), repo.save("hand", "h.md")
+    commit = (PERSONS, 3, 4, [], {"sha": sha})
+    asked = lambda *more: oracles.on_lost(repo.repo, judged_ledger((SAFE, 1, 2, [], {"open": ["main/h.md"]}), commit, *more), 9, "main")
+    repo.torn(lose)
+    assert asked() == set()                                             # the save right under it is whole
+    repo.torn(f"{under}^{{tree}}")
+    assert asked() == {sha, under, save}                                # not the whole one the way ends at
+    assert asked((PERSONS, 5, 6, [], {"sha": under})) == set()          # a person's own, not a save
+    assert asked((PERSONS, 5, 6, [], {"sha": save})) == {sha, under}    # nor is that one named
+    assert old not in asked()
+
+
 def test_a_persons_commit_of_a_deletion_is_whole_where_its_tree_says_so(repo):
     (repo.repo / "deep").mkdir()
     repo.save("q", name="deep/q.md")
@@ -936,7 +994,7 @@ def test_a_task_file_an_old_version_has_is_not_uncommitted(repo):
     (repo.repo / ".git/refs/heads/main").unlink()
     for text, found in (("[]", 0), ("[ ]", 1)):
         (repo.repo / "_tasks/tasks.json").write_text(text)
-        assert len(oracles.o6(judged_ledger(), 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=0.0)) == found
+        assert len(oracles.o6(judged_ledger(), 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=float("inf"))) == found
 
 
 def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
