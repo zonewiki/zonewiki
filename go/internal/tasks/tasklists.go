@@ -1447,7 +1447,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	err = tk.landListPlace(ph, user, plan, own, theirs, message, suffix, both)
 	inPart := errors.Is(err, shared.ErrTasksMadeInPart) // not saved, but in its new place: followed and pointed to there
 	if inPart {
-		err = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
+		err = ErrListMoveInPart
 	}
 	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
 		return err

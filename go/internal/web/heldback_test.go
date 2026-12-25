@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/store/storetest"
@@ -214,4 +219,54 @@ func TestDoorsSayRecordsThatCantBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.doorsSay(heldBackUnread)
+}
+
+// A list renamed whose old name stays in another space, held back there, is
+// said to be saved in part, never sent back to a dialog of a list that is
+// no more; so is any list operation made and refused elsewhere, or made
+// and not committed.
+func TestAListOpMadeInPartIsNotSentBackToItsDialog(t *testing.T) {
+	d := newHeldBackWiki(t)
+	if w := d.json("/api/tasks/lists", `{"name": "porch"}`); w.Code != http.StatusCreated {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	text := "# Q\n\n[[tasks: list=main/porch]]\n"
+	wikitest.LandTexts(t, d.wk, "alice", "Embed", map[string]*string{"dev/q.md": &text})
+	d.heldBack(heldBackIntents["erasing"][0])
+	w := d.form("/tasks/rename-list", url.Values{"list": {"porch"}, "new_name": {"shed"}})
+	if _, made := d.wk.Tasks.TaskLists(access.AsUser("alice"))["shed"]; !made {
+		t.Fatalf("not renamed: %d %s %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	if w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != savedInPart {
+		t.Errorf("rename: %d to %q: %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	refused := pagefiles.SpaceErasing(storage.ErrSpaceErasing)
+	for err, want := range map[error]string{
+		pagefiles.MadeInPart("made", pagefiles.WriteFailed("not saved", refused)): savedInPart,
+		pagefiles.NotCommitted(errors.Join(storage.ErrNotCommitted, refused)):     savedNotCommitted,
+	} {
+		w := httptest.NewRecorder()
+		listRefused(w, httptest.NewRequest("POST", "/tasks/delete-list", nil), err, "porch", "delete_to", "")
+		if w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != want {
+			t.Errorf("%v: %d to %q: %s", err, w.Code, w.Header().Get("Location"), w.Body)
+		}
+	}
+}
+
+// A list's move across stores left in part goes back to its dialog by its
+// code, and the dialog says so beside what the names refuse: the list is in
+// both places, and there taken.
+func TestAListMoveLeftInPartIsSaidInItsDialog(t *testing.T) {
+	d := newHeldBackWiki(t)
+	for _, body := range []string{`{"name": "porch"}`, `{"name": "porch", "for": "group:dev"}`} {
+		if w := d.json("/api/tasks/lists", body); w.Code != http.StatusCreated {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	w := httptest.NewRecorder()
+	listRefused(w, httptest.NewRequest("POST", "/tasks/list-for", nil), tasks.ErrListMoveInPart, "porch", "for_to", "group:dev")
+	back := w.Header().Get("Location")
+	if body := html.UnescapeString(d.form(back, nil).Body.String()); !strings.Contains(body, tasks.ErrListMoveInPart.Error()) {
+		t.Errorf("%s doesn't say it", back)
+	}
 }

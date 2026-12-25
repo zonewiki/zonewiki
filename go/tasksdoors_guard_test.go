@@ -11,9 +11,9 @@ package main
 var tasksForDoors = []string{
 	// Types a door is handed by the wiki's tasks, or reads.
 	"APITask", "AssignedBefore", "Imported", "Look", "Recurrence",
-	// The errors a door tells apart (ErrListsChanged: its dialog says it from
-	// a code, landingRefusals).
-	"ErrListsChanged", "ErrNotYourComment",
+	// The errors a door tells apart (ErrListsChanged, ErrListMoveInPart: the
+	// dialog says it from a code, landingRefusals).
+	"ErrListMoveInPart", "ErrListsChanged", "ErrNotYourComment",
 }
 
 // tasksNotForDoors: the rest of package tasks' exported top-level names,

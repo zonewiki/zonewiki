@@ -202,8 +202,8 @@ func (sv *Server) listDeleteBack(rq *shared.Req, q url.Values, v *tasksPageView,
 // redirect carried: the refusal or the question, and the yes to a question
 // the form sends (AskError.Confirm of name, what it is a yes to, and the
 // question). A refusal only the landing knew comes back as its code (code,
-// the request's refused: landingRefusedSaid), said before a question, or
-// where the names refuse nothing now. A change that changes nothing, a list
+// the request's refused: landingRefusedSaid), said before a question or a
+// refusal of the names, or alone where they refuse nothing now. A change that changes nothing, a list
 // that isn't there or isn't theirs (never sent back to the dialog) say
 // nothing.
 func listAsk(err error, name, code string) (said, confirm string) {
@@ -214,7 +214,7 @@ func listAsk(err error, name, code string) (said, confirm string) {
 		return landingRefusedSaid(code), ""
 	}
 	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind != refusal.RefusedUnchanged && pe.Kind != refusal.RefusedNotFound && pe.Kind != refusal.RefusedReadOnly {
-		return pe.Text(), ""
+		return strings.TrimSpace(landingRefusedSaid(code) + " " + pe.Text()), ""
 	}
 	return "", ""
 }
@@ -418,13 +418,29 @@ func (sv *Server) tagRenameAsk(user access.Asker, tag, name string) (refused, me
 	return pe.Text(), ""
 }
 
+// saidSaved: err is of a write that was saved, in part or not committed
+// (landingSaid), and is answered as such, a 500, the error in the log: asked
+// before a refusal, which may be of what else failed.
+func saidSaved(w http.ResponseWriter, r *http.Request, err error) bool {
+	said, ok := landingSaid(err)
+	if ok {
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		http.Error(w, said, http.StatusInternalServerError)
+	}
+	return ok
+}
+
 // listRefused answers a list operation's refusal or question: one the
 // dialog can say goes back to the list's view with what it was of (params:
 // the dialog's names and values, with the code of one its landing alone
 // knows, landingRefusals; never the message, which the view says again from
 // them, listMenuOf), a list that isn't there is a 404, a
-// viewer's a 403; anything else failed.
+// viewer's a 403; anything else failed. An operation that was saved is said
+// so first (saidSaved): its dialog may be of a list that is no more.
 func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
+	if saidSaved(w, r, err) {
+		return
+	}
 	pe, ok := refusal.RefusalOf(err)
 	switch {
 	case errors.As(err, new(*shared.AskError)):
@@ -459,9 +475,7 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	}
 	private, group, known := newListPlace(place)
 	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "")
-	if said, ok := landingSaid(err); ok {
-		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		http.Error(w, said, http.StatusInternalServerError)
+	if saidSaved(w, r, err) {
 		return
 	}
 	if err != nil {

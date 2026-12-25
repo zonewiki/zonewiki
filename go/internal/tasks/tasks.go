@@ -1345,6 +1345,11 @@ func (tk *Tasks) undoCrossesSpaces(from, to access.Owner) bool {
 // dialog can't tell it from the names.
 var ErrListsChanged = refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 
+// ErrListMoveInPart: a list's move across stores made in part
+// (msgListMoveInPart), told apart by its dialog, which can't tell it from
+// the names.
+var ErrListMoveInPart = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
+
 // listsLanded: the error of the landing of a list op's registries,
 // pending till then (CommitFilesLocked), as its user is told: placed
 // and not committed (storage.ErrNotCommitted, ErrTakeBack too) is
