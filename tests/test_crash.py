@@ -8,6 +8,7 @@ import random
 import re
 import signal
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -501,7 +502,15 @@ def test_who_held_the_index_as_the_server_refused():
              "1 <... vfork resumed>) = 3"]
     out = trace.held_out(lines(*begun, make(4, got=exists), log()))
     ends = [sum(map(len, lines(*begun, make(4, got=exists), log())[:n])) for n in (5, 6)]
-    assert out == [trace.HeldOut(ends[1], "/edit/main/p", lock, ends[0])]
+    assert [replace(o, held=0) for o in out] == [trace.HeldOut(ends[1], "/edit/main/p", lock, ends[0], 0)]
+    held = lambda *said: [round(o.held, 3) for o in trace.held_out(lines(*begun, *said))]
+    met, wait = make(4, got=exists), "2 umask(077) = 022"           # a line a millisecond
+    assert held(met, wait, log()) == [0.003 + 0.001]                # there to the refusal
+    for gone in (f'3 rename("‹{lock}›", "‹/w/main/.git/index›") = 0', f'3 unlink("‹{lock}›") = 0', '3 unlink("‹.git/index.lock›") = 0',
+                 '3 unlinkat(AT_FDCWD<‹/w/main›>, "‹.git/index.lock›", 0) = 0', f'3 renameat2(AT_FDCWD<‹/›>, "‹{lock}›", AT_FDCWD<‹/›>, "‹x›", 0) = 0'):
+        assert held(met, gone, wait, log()) == [0.003]              # let go before it
+    assert held(met, f'3 unlink("‹{lock}›") = -1 ENOENT (No such file)', '3 unlink("‹/w/dev/.git/index.lock›") = 0', log()) == [0.005]
+    assert held(f'3 unlink("‹{lock}›") = 0', make(3), met, log()) == [0.002]                # made anew: the last one's time
     none = lambda *said: trace.held_out(lines(*said)) == []
     assert none(*begun[:2], begun[2], begun[4], make(4), make(5, got=exists), log())        # a git of the server's own had it
     assert none(*begun, make(5), make(4, got=exists), log())                                # and made it after the person's

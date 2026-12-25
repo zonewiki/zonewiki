@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -122,7 +123,7 @@ func TestAMoveOrAnAppendIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
 					x1LandDraft(t, cn, slug+".md", who, text)
 				}
 				lock := filepath.Join(cn.Cfg.Data, locked, ".git", "index.lock")
-				if err := os.WriteFile(lock, nil, 0o644); err != nil {
+				if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it
 					t.Fatal(err)
 				}
 				err := do(cn, ph, note)

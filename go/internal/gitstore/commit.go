@@ -51,12 +51,12 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 
 // landPlaced: Land's steps once its writes are placed, under the commit
 // lock: synced with the saved note's line (synced), its step commit,
-// committed (commitRels), told (committed). The lock is held from the line
+// committed (commitWaiting), told (committed). The lock is held from the line
 // to the commit, so no other landing's line or commit comes between them.
 // One that ends before it is known committed (or to have nothing to
 // commit), also by a panic, leaves rels l.User's drafts (keepDrafts) and
 // no line; a line that can't be taken out is an error too. disturbed (nil:
-// l placed nothing) is syncDue's.
+// l placed nothing) is syncDue's and stillLies'.
 func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() bool) (d storage.Landed, err error) {
 	var note *savedNote
 	good := false
@@ -66,6 +66,7 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 			err = errors.Join(err, note.cutBack())
 		}
 	}()
+	still := stillLies(root, l, disturbed) // before the sync, which may take long
 	if note, err = synced(o, root, l, rels); err != nil {
 		return d, err
 	}
@@ -80,7 +81,7 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	if err = o.step(storage.StepCommit, l); err != nil {
 		return d, err
 	}
-	d, err = commitRels(o, rules, root, l, rels)
+	d, err = commitWaiting(o, rules, root, l, rels, still)
 	if err != nil || len(d.Changed) > 0 { // one that failed may be made all the same
 		o.syncDue(l, disturbed)
 	}
@@ -177,13 +178,18 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit); nothing to commit is no error and no version.
-func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string) (storage.Landed, error) {
+// this commit); nothing to commit is no error and no version. still, asked
+// once git has read the files, also where nothing is to commit: its error
+// ends it, nothing committed.
+func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	candidates, lost, err := commitCandidates(o.Git, rules, root, l.Message, rels)
-	if err != nil || len(candidates)+len(lost) == 0 {
-		return storage.Landed{}, err
+	var changed []string
+	if err == nil && len(candidates)+len(lost) > 0 {
+		changed, err = stageCandidates(o.Git, l.Message, candidates, lost)
 	}
-	changed, err := stageCandidates(o.Git, l.Message, candidates, lost)
+	if err == nil {
+		err = still()
+	}
 	if err != nil || len(changed) == 0 {
 		return storage.Landed{}, err
 	}
@@ -287,9 +293,14 @@ func named(git Git, message string, rels []string, args ...string) (has, rest []
 	return has, rest, nil
 }
 
-// commitFailed: git's what for message failed, as r says.
+// commitFailed: git's what for message failed, as r says; a lockMetError
+// where another git held the index.
 func commitFailed(message, what string, r gitrepo.Result) error {
-	return fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	if metLock(r) {
+		return lockMetError{err}
+	}
+	return err
 }
 
 // stageCandidates stages the candidates (git add) and says which of them

@@ -2,12 +2,14 @@ package tasks
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
@@ -195,7 +197,7 @@ func brokenListLocked(t *testing.T, ref, locked string, op func(cn *Tasks, ph sh
 	}
 	was := registries()
 	lock := filepath.Join(cn.Cfg.Data, locked, ".git", "index.lock")
-	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+	if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it
 		t.Fatal(err)
 	}
 	var err error

@@ -70,6 +70,11 @@ type Options struct {
 	// no version, so Log answers none, no error; an error where it can't
 	// be told. Nil: a .git that isn't there is an error of every read.
 	NoRepository func() (bool, error)
+	// Space: what the log calls the repository (commitWaiting).
+	Space string
+	// now, pause: a test's clock for commitWaiting; nil: the system's.
+	now   func() time.Time
+	pause func(time.Duration)
 }
 
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,

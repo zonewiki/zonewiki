@@ -822,7 +822,7 @@ def refused_beside(name="save", **more):
              "wrong": f"{name} by bob was answered 500: {limits.NOTHING_CHANGED}\n", **group(1), **more}]
 
 
-HELD = HeldOut(22, "/edit/main/p6", "/w/main/.git/index.lock", 20)
+HELD = HeldOut(22, "/edit/main/p6", "/w/main/.git/index.lock", 20, 1.2)
 
 
 def test_design_persons_git_held():
@@ -832,6 +832,7 @@ def test_design_persons_git_held():
         return limits.git_held(marks[1], marks, "/w", list(outs)) is not None
 
     assert met() and met(name="move page", outs=[replace(HELD, path="/rename/main/p6")]) and met(persons={"ended": None})
+    assert not met(outs=[replace(HELD, held=1.0)]) and not met(outs=[replace(HELD, held=0.2)])        # Zonewiki was to wait for it
     said = refused_beside()[1]["wrong"]
     assert not met(wrong=said + "; and more") and not met(wrong=said.replace("Try again", "Wait")) and not met(wrong=said.replace("500", "503"))
     assert not met(refused=False) and not met(did=[["page", P, "x"]]) and not met(ended=None)

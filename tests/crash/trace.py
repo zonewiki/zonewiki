@@ -166,6 +166,14 @@ class HeldOut:
     path: str       # the request's
     lock: str
     met: int        # where in the trace its git met the lock
+    held: float     # seconds from its making to its going, or to the refusal where it was still there
+
+
+@dataclass(slots=True)
+class _Held:
+    by: int
+    made: float
+    gone: float | None = None
 
 
 def held_out(text) -> list[HeldOut]:
@@ -177,29 +185,42 @@ def held_out(text) -> list[HeldOut]:
     hands = events[0][1] if events else 0
     child: dict[int, int] = {}          # a process or thread: the hands' child it comes from
     servers = {0}
-    maker: dict[str, int] = {}          # a lock: who made it last
-    met: dict[str, tuple[int, int]] = {}    # a lock: where a git met it last, and who had made it
+    maker: dict[str, _Held] = {}        # a lock: who made it last
+    met: dict[str, tuple[int, _Held]] = {}  # a lock: where a git met it last, and who had made it
     for kind, pid, call in events:
         if kind not in ("end", "both") or call.ret is None:
             continue
         if call.name in _CLONES and call.ret > 0:
             child[call.ret] = call.ret if pid == hands else child.get(pid, 0)
         elif call.name == "openat" and b"O_EXCL" in call.args:
-            at, name, *_ = _split(call.args)
-            its = os.path.join(os.fsdecode(_unhex(_FD.fullmatch(at)[2] or b"")), os.fsdecode(_string(name)))
+            its = _named(*_split(call.args)[:2])
             if not call.failed:
-                maker[its] = pid
+                maker[its] = _Held(pid, call.t)
             elif child.get(pid) != pid:
-                met[its] = call.start, maker.get(its, 0)
+                met[its] = call.start, maker.get(its, _Held(0, call.t))
+        elif call.name in _TAKES and not call.failed:
+            args = _split(call.args)
+            its = _named(*args[:2]) if call.name not in ("rename", "unlink") else os.fsdecode(_string(args[0]))
+            for name in [its] if its.startswith("/") else [n for n in maker if n.endswith(f"/{its}")]:      # its folder isn't said: any it may be
+                if name in maker and maker[name].gone is None:
+                    maker[name].gone = call.t
         elif call.name == "write" and (told := _string(_split(call.args)[1])).startswith(b"Zonewiki: "):
             servers.add(child.get(pid, 0))
             if not (said := _REFUSED.match(told)):
                 continue
             lock = os.fsdecode(said[2])
-            began, by = met.get(lock, (0, 0))
-            if child.get(by) == by and by not in servers:
-                out.append(HeldOut(call.start, os.fsdecode(said[1]), lock, began))
+            began, its = met.get(lock, (0, _Held(0, call.t)))
+            if child.get(its.by) == its.by and its.by not in servers:
+                out.append(HeldOut(call.start, os.fsdecode(said[1]), lock, began, (call.t if its.gone is None else its.gone) - its.made))
     return out
+
+
+_TAKES = {"rename", "renameat", "renameat2", "unlink", "unlinkat"}      # what takes a lock away
+
+
+def _named(at: bytes, name: bytes) -> str:
+    """The file a call names, in the folder at."""
+    return os.path.join(os.fsdecode(_unhex(_FD.fullmatch(at)[2] or b"")), os.fsdecode(_string(name)))
 
 
 def _split(args: bytes) -> list[bytes]:

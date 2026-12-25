@@ -26,6 +26,7 @@ ON_SAVE = "design-persons-whole-on-save"
 ON_PERSONS = "design-save-lost-on-persons"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
+LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound in go/internal/gitstore/lockwait.go)
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
@@ -48,7 +49,7 @@ SAID = {
                 "log's, or the branch's file: whose it is can't be told, and the history is left to the admin, with what follows as above",
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",
-    GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index while a text there had to be committed first",
+    GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
@@ -360,13 +361,14 @@ def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> He
     several writers. It was answered 500 in these words alone and changed
     nothing, as far as what lies there shows; the server's log said while it
     ran that this kind of request met a space's index lock, one a person's git
-    had made; and that git's commit in the space, which it made, ran then."""
+    had made and held for longer than a save waits; and that git's commit in the
+    space, which it made, ran then."""
     if mark.get("wrong", "").rstrip("\n") != f"{mark['name']} by {mark.get('user')} was answered 500: {NOTHING_CHANGED}" or mark["ended"] is None:
         return None
     if not mark.get("refused") or mark["did"] or any(" leaves what is there: " in its.get("wrong", "") for its in group):
         return None
     for out in outs:
-        if (mark["name"] in _ASKS and out.path.startswith(_ASKS[mark["name"]]) and mark["begun"] <= out.met and out.at < mark["ended"]
+        if (out.held > LOCK_BOUND and mark["name"] in _ASKS and out.path.startswith(_ASKS[mark["name"]]) and mark["begun"] <= out.met and out.at < mark["ended"]
                 and any(its["how"] == PERSONS and its.get("sha") and its["begun"] <= out.met and (its["ended"] is None or out.met < its["ended"])
                         and out.lock == f"{top}/{its['space']}/.git/index.lock" for its in group)):
             return out

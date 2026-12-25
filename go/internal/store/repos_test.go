@@ -143,7 +143,7 @@ func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
 // in dev and leaves main's young one, whose commits keep failing.
 func TestPerRepoStaleIndexLock(t *testing.T) {
 	st, main, dev := perRepoStore(t, true)
-	for r, age := range map[*repo]time.Duration{main: 0, dev: 2 * time.Minute} {
+	for r, age := range map[*repo]time.Duration{main: 10 * time.Second, dev: 2 * time.Minute} {
 		lock := filepath.Join(r.dir(), ".git", "index.lock")
 		if err := os.WriteFile(lock, nil, 0o666); err != nil {
 			t.Fatal(err)

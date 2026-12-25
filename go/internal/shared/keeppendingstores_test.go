@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -134,7 +135,7 @@ func TestKeepPendingPagesFailedStoreLeavesOthersDrafts(t *testing.T) {
 	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
 	_, before := keepPendingStoresLast(t, sh, "main/a.md")
 	lock := filepath.Join(sh.Cfg.Data, "main", ".git", "index.lock")
-	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+	if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it
 		t.Fatal(err)
 	}
 	if _, err := keepPendingStoresKeep(sh, "dev/b.md", "dev/d.md", "main/a.md"); err == nil {
@@ -177,7 +178,7 @@ func TestKeepPendingPagesFirstStoreFailsOthersUntouched(t *testing.T) {
 		before[rel] = c.ID
 	}
 	lock := filepath.Join(sh.Cfg.Data, "main", ".git", "index.lock")
-	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+	if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it
 		t.Fatal(err)
 	}
 	if _, err := keepPendingStoresKeep(sh, "main/a.md", "dev/b.md", "dev/d.md"); err == nil {

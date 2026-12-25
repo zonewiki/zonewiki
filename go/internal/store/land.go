@@ -514,7 +514,7 @@ func (st *Store) pathRels(message string, paths []string) ([]string, error) {
 func (st *Store) gitOptions(l *Landing, key router.Key) gitstore.Options {
 	r := st.repoOf(key)
 	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &r.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
-		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(),
+		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(), Space: string(key),
 		SyncWhole: func() error { return r.gitRepo().SyncWhole() }, KeptUnsynced: &r.keptUnsynced,
 		Hooks: router.RelsOf(key).Hooks(storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(r, asStore(l, sl), d) },

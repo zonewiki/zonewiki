@@ -1,0 +1,113 @@
+// A commit beside another git: a person's `git commit` in the same space
+// holds the repository's index.lock for a moment, and a commit of Zonewiki's
+// fails meanwhile. It is tried again while that lock is young.
+
+package gitstore
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
+)
+
+const (
+	lockBound = time.Second            // a commit's waits together, and the age from which a lock is not waited for
+	lockPause = 100 * time.Millisecond // between two tries
+)
+
+// lockMetError: a git that failed as another held the index's lock.
+type lockMetError struct{ error }
+
+func (e lockMetError) Unwrap() error { return e.error }
+
+// metLock: r is git's end where it can't take the index's lock: 128, as it
+// dies, and the lock's path, the same in every language. A hook that
+// refuses, or that met a lock itself, ends git commit with 1: it has run,
+// and isn't to run again.
+func metLock(r gitrepo.Result) bool {
+	return r.Code == 128 && strings.Contains(r.Stderr, ".git/index.lock")
+}
+
+// commitWaiting: commitRels, run again as a whole while it meets a young
+// index.lock (the commit that held it may have taken rels in: nothing is
+// left to commit then), for lockBound in all; one that waited is a line in
+// the log: the space and how long, no page's name. A try after the first
+// commits only what still lies as l left it (still: stillLies). A lock
+// gone when looked at gets one more try at once; one of lockBound's age, one
+// from the future (a wrong clock), one that can't be looked at and any
+// other error fail at once.
+func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
+	d, err := commitRels(o, rules, root, l, rels, func() error { return nil })
+	if _, met := err.(lockMetError); !met {
+		return d, err
+	}
+	now, pause := o.now, o.pause
+	if now == nil {
+		now, pause = time.Now, time.Sleep
+	}
+	began := now()
+	waited, gone := false, false
+	for met := true; met; _, met = err.(lockMetError) {
+		st, unseen := os.Lstat(filepath.Join(root, ".git", "index.lock"))
+		if unseen != nil {
+			if gone || !notThere(unseen) {
+				break
+			}
+			gone = true
+		} else {
+			age, rest := now().Sub(st.ModTime()), lockBound-now().Sub(began)
+			if age < 0 || age >= lockBound || rest <= 0 {
+				break
+			}
+			pause(min(lockPause, rest))
+			waited, gone = true, false
+		}
+		d, err = commitRels(o, rules, root, l, rels, still)
+	}
+	if waited {
+		end := "then committed"
+		if err != nil {
+			end = "not committed"
+		}
+		oplog.Logf("a commit waited %v for another git at work in the space %q, %s", now().Sub(began).Round(time.Millisecond), o.Space, end)
+	}
+	return d, err
+}
+
+// stillLies: a look, for after a wait, whether l's files lie as they did
+// before it: what l placed or took away (disturbed; nil: l placed nothing)
+// and what lay there already (l.Also, looked at now). The git waited for may
+// have put old files back (reset --hard, stash), or a hand have edited one:
+// neither is l's change. An error where one differs or can't be told, as a
+// folder can't; a file made anew with the same text differs too.
+func stillLies(root string, l storage.Landing, disturbed func() bool) func() error {
+	look := func(rel string) (at storage.Stamp, told bool) {
+		st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return at, notThere(err)
+		}
+		return storage.FileStamp(st), !st.IsDir()
+	}
+	lay := make(map[string]storage.Stamp, len(l.Also))
+	untold := false
+	for _, rel := range l.Also {
+		at, told := look(rel)
+		lay[rel], untold = at, untold || !told
+	}
+	return func() error {
+		differs := untold || disturbed != nil && disturbed()
+		for rel, was := range lay {
+			at, told := look(rel)
+			differs = differs || !told || at != was
+		}
+		if differs {
+			return fmt.Errorf("commit %q: its files don't lie as they did before it waited for another git, or that can't be told", l.Message)
+		}
+		return nil
+	}
+}

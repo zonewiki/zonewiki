@@ -4,6 +4,7 @@ yet in git, whichever door it came through (go/internal/content/pageops*.go)."""
 
 import html
 import json
+import os
 import re
 import socket
 import subprocess
@@ -52,6 +53,14 @@ def commit(wiki, slug, text, message=None):
 
 def subjects(wiki, space=layout.MAIN):
     return git(wiki, "log", "--format=%s", space=space).splitlines()
+
+
+def stale_lock(wiki):
+    """The main space's index.lock as a stopped git left it: no save waits for it."""
+    lock = wiki / "main/.git" / "index.lock"
+    lock.write_text("")
+    os.utime(lock, (1, 1))
+    return lock
 
 
 def in_history(wiki, text):
@@ -490,7 +499,7 @@ class TestCommits:
     def test_a_failed_commit_is_reported(self, client, wiki, door):
         """git can't commit (a stale index.lock): the write says so."""
         commit(wiki, "main/p", "# P\n")
-        (wiki / "main/.git" / "index.lock").write_text("")
+        stale_lock(wiki)
         if door == "browser":
             resp = client.post("/new", data={"slug": "main/fresh"}, headers=HOST)
             assert resp.status_code == 500
@@ -503,7 +512,7 @@ class TestCommits:
         """Deleting it would lose it: nothing is deleted."""
         commit(wiki, "main/p", "# P\n\nCommitted.\n")
         write_page(wiki, "main/p", "# P\n\nOnly on disk.\n")
-        (wiki / "main/.git" / "index.lock").write_text("")
+        stale_lock(wiki)
         assert not delete(client, door, "main/p")
         assert (wiki / "main/p.md").read_text() == "# P\n\nOnly on disk.\n"
 
@@ -516,8 +525,7 @@ class TestCommits:
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         saved = client.post("/api/save/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST)
         assert saved.status_code == 200
-        lock = wiki / "main/.git" / "index.lock"
-        lock.write_text("")
+        lock = stale_lock(wiki)
         assert client.post("/edit/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST).status_code == 500
         lock.unlink()
         client.post("/logout", headers=HOST)
