@@ -765,6 +765,8 @@ def test_a_page_opens_on_its_view_then_the_tab_remembered_then_opens_on(page, wi
     fresh = page.context.new_page()
     fresh.goto("/tasks?list=shop")
     expect(fresh.locator("#tasks-tabs .active")).to_have_text(["Later"])     # Opens on, not the leftmost
+    fresh.goto("/tasks?list=shop&view=Open")
+    expect(fresh.locator("#tasks-tabs .active")).to_have_text(["Open"])      # a link's view, in any case
     fresh.close()
     page.goto("/tasks?list=shop")
     page.locator("#tasks-tabs [data-tab='0']").click()                        # Soon, remembered

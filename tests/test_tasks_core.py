@@ -998,6 +998,15 @@ class TestTabNamed:
         assert got == [1, 1, 0, 2, -1, -1, 1, 3]   # runs of spaces (a no-break one too) count as one
 
 
+class TestViewNamed:
+    """open and closed name their views in any case, spaces around them
+    aside, as in an embed (viewWord in go/internal/tasksyntax/tasksyntax.go)."""
+
+    def test_a_views_name_counts_in_any_case(self):
+        got = run_core("['open', 'Open', 'CLOSED', ' closed ', 'today', 'opened', '', null].map(w => TasksCore.viewNamed(w))")
+        assert got == ["open", "open", "closed", "closed", "", "", "", ""]
+
+
 SET = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today", "limit": "5"},
        {"name": "Work", "filter": "#work", "group": "none"}]
 

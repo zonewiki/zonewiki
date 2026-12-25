@@ -901,8 +901,8 @@ if (filterSearch) {
 // it showed, whatever the URL or the embed say, so the tab it showed comes
 // first. A name that is no tab's is passed over.
 const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
-// open and closed by those words, the Open tab drawn as group= says.
-const namedView = (name, group) => name === 'closed' ? 'closed' : name !== 'open' ? ''
+// open and closed by those words (viewNamed), the Open tab drawn as group= says.
+const namedView = (name, group) => TasksCore.viewNamed(name) !== 'open' ? TasksCore.viewNamed(name)
   : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
 // A link's view names a filter tab too, and so does an embed's (the
 // server gives it the tab's name, "" for one no tab has); an unknown name

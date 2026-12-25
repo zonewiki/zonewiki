@@ -367,6 +367,13 @@ function tabEmptyWords(days, today, fmt) {
 // reads them): a tab's tags, lists and people, which Closed takes over.
 const undatedWords = q => (q || '').trim().split(/\s+/).filter(w => w && !/^(by|start|due):/i.test(w)).join(' ');
 
+// The view a view= names beside the tabs, open or closed, in any case; ''
+// for any other word (viewWord in go/internal/tasksyntax/tasksyntax.go).
+function viewNamed(word) {
+  const w = String(word || '').trim().toLowerCase();
+  return w === 'open' || w === 'closed' ? w : '';
+}
+
 // The filter tab a link's ?view=<name> names, of the tabs' names in order:
 // its index, -1 none. `_` stands for a space, a run of them for one, the
 // case doesn't count (OpenedTab in go/internal/tasksyntax/tasksyntax.go).
@@ -1137,7 +1144,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, tabsAfter,
+  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, viewNamed, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
   formOf, sameField, mergeOpened, commentTooLong,
 };

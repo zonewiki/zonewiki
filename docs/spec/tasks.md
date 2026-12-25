@@ -374,7 +374,7 @@ The server hands the embed's own `view=` (`data-init-view`) and the source's Ope
 
 **What `view=` names**, in a link, an embed or Opens on:
 
-- `open` is the Open tab, whatever its name, and `closed` the Closed view, which has no tab; also where a filter tab has that name, and in an embed or a setting in any case.
+- `open` is the Open tab, whatever its name, and `closed` the Closed view, which has no tab; also where a filter tab has that name, and in any case (`view=Open`; `viewWord` in `tasksyntax.go`, for a link `TasksCore.viewNamed`).
 - Any other word (in an embed or a setting 1 to 30 characters, `_` for a space) is the first filter tab of that name among those the box draws, any case, `_` and a space alike and a run of them as one: `view=next_2_days` opens **Next 2 days** (`OpenedTab`; for a link `TasksCore.tabNamed`).
 - A word no tab has (a tab renamed or deleted since) is passed over, as if it weren't there; the server logs an embed's or a setting's (`OpenedTab`), but not for a set the reader isn't shown.
 - `focus` and `plan`, views until 2026-11, count in an embed or a setting as no `view=`, a tab of that name or not, and aren't logged; a link's names a tab as any other word does.
