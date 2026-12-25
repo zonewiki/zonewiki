@@ -177,7 +177,8 @@ The lines they changed (in the visual editor, the paragraphs) are tinted for a f
 
 `Ctrl+Z` takes back only what you typed, never their change, however often you press it.
 Where their change went into something you typed, that step can no longer be undone.
-In the markdown editor, nothing you typed before **Merge by hand** can be undone, nor before **Keep mine** for changes you [left in a clash](#when-changes-clash).
+In the markdown editor you can't undo what you typed before **Merge by hand**.
+The same goes for **Keep mine** when you come back to a [clash you left open](#when-changes-clash).
 
 Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute after Ben leaves the editor or stops using it.
