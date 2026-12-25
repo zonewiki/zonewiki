@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 )
@@ -57,8 +58,8 @@ func TestUsageCommitsByKind(t *testing.T) {
 	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Main)})
 	st.usageCommit("Update task", []string{layouttest.TasksFile(layouttest.Own("ana")), layouttest.TasksFile(layouttest.Space("dev"), "x")})
 	st.usageCommit("Rename a page", []string{"main/a.md", layouttest.TasksFile(layouttest.Main)}) // a rename re-points tasks: a page's change
-	st.usageCommit("Update index (MCP)"+history.CommitTrailers("Claude", ""), []string{"main/index.md"})
-	st.usageCommit("Update task (MCP)"+history.CommitTrailers("", ""), []string{layouttest.TasksFile(layouttest.Main)})
+	st.usageCommit(commitwords.Subject("Update index (MCP)"+history.CommitTrailers("Claude", "")), []string{"main/index.md"})
+	st.usageCommit(commitwords.Subject("Update task (MCP)"+history.CommitTrailers("", "")), []string{layouttest.TasksFile(layouttest.Main)})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
 	st.usageCommit("Update Assistant: notes", []string{"main/assistant-notes.md"})
 	st.FlushUsage()

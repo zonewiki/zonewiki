@@ -78,7 +78,7 @@ func (pg *Pages) landPageAs(ph shared.PagesHeld, user access.Asker, slug string,
 // assistant where it carries the assistant's trailer (mcp's msgSuffix,
 // history.AssistantWrote), else a person in the browser.
 func doorOf(suffix commitwords.Subject) writeDoor {
-	if history.AssistantWrote(suffix) {
+	if history.AssistantWrote(string(suffix)) {
 		return doorAssistant
 	}
 	return doorBrowser
@@ -752,7 +752,7 @@ func maskedTop(text string) (string, []string) { return mdtext.MaskTopLinks(mdte
 // text (pointedText). Where it leaves none but masked one to slug (from
 // the top), the refusal says so, not that there is no link.
 func (pg *Pages) pointUnmaskedOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, mask func(text string) (string, []string)) error {
-	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(on, target), "", func(old string) (string, error) {
+	_, _, _, err := pg.ChangePageOp(ph, user, on, string(linkToSaid(on, target)), "", func(old string) (string, error) {
 		text := pg.pointedText(old, on, slug, target, mask)
 		switch {
 		case text != old:
@@ -963,7 +963,7 @@ func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, acti
 			return old, "", kept, err
 		}
 		page := shared.FileLand{Path: file, Text: &text, At: at}
-		_, _, err = pg.LandFiles(ph, user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})
+		_, _, err = pg.LandFiles(ph, user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix})
 		switch {
 		case !pg.ChangedMeanwhile(err):
 			return old, text, kept, err

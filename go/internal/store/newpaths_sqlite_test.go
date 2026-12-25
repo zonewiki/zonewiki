@@ -21,7 +21,7 @@ func newPathsSQLiteLand(t *testing.T, st *Store, rel, text string) storage.Lande
 // newPathsSQLiteLandBy: newPathsSQLiteLand by user ("": Zonewiki).
 func newPathsSQLiteLandBy(t *testing.T, st *Store, user, rel, text string) storage.Landed {
 	t.Helper()
-	d, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Edit " + rel,
+	d, err := st.LandWrites(context.Background(), Landing{User: user, Message: subjectMadeUp("Edit " + rel),
 		Writes: []storage.Write{{Rel: rel, Text: &text}}, Expect: []storage.Expect{{Rel: rel}}})
 	if err != nil || d.Version == "" {
 		t.Fatalf("landing %s: %+v, %v", rel, d, err)

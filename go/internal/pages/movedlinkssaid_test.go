@@ -91,7 +91,7 @@ func movedLinksSaidOwnNames(t *testing.T, pg *Pages, pointed ...storage.StoreKey
 		for _, w := range place.OtherStoresWords(log, string(key)) {
 			t.Errorf("a commit of %s names %q, a rel of %s:\n%s", key, w.Word, w.Store, log)
 		}
-		if slices.Contains(pointed, key) && !strings.Contains(log, commitwords.MovedLinksPointed.Say()) {
+		if slices.Contains(pointed, key) && !strings.Contains(log, commitwords.MovedLinksPointed.Words()) {
 			t.Errorf("%s's commits say no %q:\n%s", key, commitwords.MovedLinksPointed.Say(), log)
 		}
 	}
@@ -132,7 +132,7 @@ func TestRepointedSaidByStore(t *testing.T) {
 	named, none := commitwords.LinksRepointed.Say, commitwords.MovedLinksPointed.Say()
 	for _, c := range []struct {
 		rel, to string
-		want    string
+		want    commitwords.Subject
 	}{
 		{"dev/p.md", "dev/new", named("dev/new")},
 		{"dev/p.md", "dev/recipes/", named("dev/recipes/")},

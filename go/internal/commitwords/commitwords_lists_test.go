@@ -18,7 +18,7 @@ var hostileNames = []string{
 func TestListAndTaskSubjectsAreSpelledAsBefore(t *testing.T) {
 	for _, a := range hostileNames {
 		for _, b := range hostileNames {
-			for old, said := range map[string]string{
+			for old, said := range map[string]Subject{
 				"Create list #" + a:                                    ListCreated.Say(a),
 				"Delete list #" + a:                                    ListDeleted.Say(a),
 				"Share list #" + a:                                     ListShared.Say(a),
@@ -35,7 +35,7 @@ func TestListAndTaskSubjectsAreSpelledAsBefore(t *testing.T) {
 				"Put the shared tasks without a list in #" + a:         GeneralFilled.Say(a),
 				"Import " + a + " tasks":                               TasksImported.Say(a),
 			} {
-				if old != said {
+				if old != string(said) {
 					t.Errorf("said %q, was %q", said, old)
 				}
 			}
@@ -63,24 +63,24 @@ func TestEveryListSlotFollowsTheMark(t *testing.T) {
 func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 	for _, a := range hostileNames {
 		for _, b := range hostileNames {
-			for old, said := range map[string]string{
+			for old, said := range map[string]Subject{
 				"Remove the space " + a + ": its pages":                SpacePagesDeleted.Say(a),
 				"Remove the space " + a + ": the files no page showed": SpaceLeftRemoved.Say(a),
-				"Upload " + a + b:                                             FileUploaded.Say(a) + b,
+				"Upload " + a + b:                                             FileUploaded.Say(a) + Subject(b),
 				"Rename tag #" + a + " to #" + b:                              TagRenamed.Say(a, b),
 				"Merge tag #" + a + " into #" + b:                             TagMerged.Say(a, b),
 				"Re-point links to " + a:                                      LinksRepointed.Say(a),
-				"Replace " + a + b:                                            PagesReplaced.Say(a) + b,
+				"Replace " + a + b:                                            PagesReplaced.Say(a) + Subject(b),
 				"Save " + a + " files in " + b:                                FilesSaved.Say(a, b),
 				"Save " + a + " files before moving the folders into spaces/": SavedBeforeMove.Say(a),
 			} {
-				if old != said {
+				if old != string(said) {
 					t.Errorf("said %q, was %q", said, old)
 				}
 			}
 		}
 	}
-	for old, said := range map[string]string{
+	for old, said := range map[string]Subject{
 		"Move pages in from another space":                              SpacePagesMovedIn.Say(),
 		"Re-point links and pins to a renamed list":                     RenamedListPointed.Say(),
 		"Re-point links and pins to a moved list":                       MovedListPointed.Say(),
@@ -92,7 +92,7 @@ func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 		"Move the users' and the groups' folders into spaces/":          FoldersMoved.Say(),
 		"Re-point links, list names and pins to the folders in spaces/": FoldersRepointed.Say(),
 	} {
-		if old != said {
+		if old != string(said) {
 			t.Errorf("said %q, was %q", said, old)
 		}
 	}
@@ -101,12 +101,12 @@ func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 // SaysList: each wording that names a list, with a summary after it too;
 // no other, whatever it holds.
 func TestSaysListOfAListsWordings(t *testing.T) {
-	for _, subject := range []string{ListCreated.Say("a"), ListRenamed.Say("a", "b"), ListSettingsChanged.Say("a") + ": why", ListMovedTo.Say("a", "dev"), GeneralFilled.Say("general")} {
+	for _, subject := range []string{ListCreated.Words("a"), ListRenamed.Words("a", "b"), ListSettingsChanged.Words("a") + ": why", ListMovedTo.Words("a", "dev"), GeneralFilled.Words("general")} {
 		if !SaysList(subject) {
 			t.Errorf("%q isn't a list's", subject)
 		}
 	}
-	for _, subject := range []string{PageUpdated.Say("main/a") + ": for #a", TagRenamed.Say("a", "b"), ChangeUndone.Say("1234567", ListCreated.Say("a")), TaskUpdated.Say(), PinsReordered.Say()} {
+	for _, subject := range []string{PageUpdated.Words("main/a") + ": for #a", TagRenamed.Words("a", "b"), ChangeUndone.Words("1234567", ListCreated.Words("a")), TaskUpdated.Words(), PinsReordered.Words()} {
 		if SaysList(subject) {
 			t.Errorf("%q is a list's", subject)
 		}

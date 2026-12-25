@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -35,7 +36,7 @@ type crossReadLander struct {
 	ended            func()
 }
 
-func (c *crossReadLander) Land(_, message string, _ PartWords, _ Touches, l storage.Landing) (storage.Landed, error) {
+func (c *crossReadLander) Land(_ string, message commitwords.Subject, _ PartWords, _ Touches, l storage.Landing) (storage.Landed, error) {
 	var written []string
 	stop := func() (storage.Landed, error) {
 		if len(written) == 0 {
@@ -65,7 +66,7 @@ func (c *crossReadLander) Land(_, message string, _ PartWords, _ Touches, l stor
 				before[w.Rel] = nil
 			}
 		}
-		d, err := c.f.lander.Land(context.Background(), storage.Landing{User: "alice", Message: message, Writes: part})
+		d, err := c.f.lander.Land(context.Background(), storage.Landing{User: "alice", Message: string(message), Writes: part})
 		if k == c.takeBack {
 			for rel, text := range before {
 				_ = TasksFilesByHand(c.f.lander, c.f.root, rel, text)

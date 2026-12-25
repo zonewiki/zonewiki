@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
@@ -55,7 +56,7 @@ func ProbeWiki(t *testing.T) (*wiki.Wiki, *probetest.Probe) {
 	wk.Access.PageStore() // opened, as the server's first request opens it
 	for _, k := range probetest.Stores() {
 		rel, text := k+"/"+probetest.Page+".md", "# Quillon\n"
-		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: "Write " + rel,
+		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: commitwords.Subject("Write " + rel),
 			AsksNoRoom: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatalf("the page of %s: %v", rel, err)
 		}

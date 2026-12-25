@@ -89,7 +89,7 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	pastContentGitIn(t, cn, "commit", "-q", "-am", "ours")
-	msg := commitwords.ListMovedTo.Say("secretplan", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
+	msg := commitwords.ListMovedTo.Words("secretplan", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
 	pastContentGitIn(t, cn, "merge", "-q", "--no-ff", "-m", msg, "side")
 	merge := headSHA(t, cn, "main")
 	if ps := pastContentGitIn(t, cn, "rev-list", "--parents", "-n", "1", merge); len(ps) < 3*40 {

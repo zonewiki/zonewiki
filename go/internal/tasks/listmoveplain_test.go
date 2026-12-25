@@ -24,7 +24,7 @@ func TestListMoveThirdStorePartSaysItsOwnWords(t *testing.T) {
 	plan := &listRenamePlan{l: tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SharedOwner()}, to: taskmodel.SpaceOwner("dev")}
 	message := commitwords.ListMovedTo.Say("board", "the space dev")
 	seq := tk.listMoveSequence(plan, message)
-	for key, want := range map[storage.StoreKey]string{
+	for key, want := range map[storage.StoreKey]commitwords.Subject{
 		"main": commitwords.ListMovedAway.Say("board"),
 		"dev":  message,
 		"ops":  commitwords.MovedListPointed.Say(),
@@ -33,7 +33,7 @@ func TestListMoveThirdStorePartSaysItsOwnWords(t *testing.T) {
 		if got != want {
 			t.Errorf("the part in %s says %q, want %q", key, got, want)
 		}
-		if key == "ops" && strings.Contains(got, "dev") {
+		if key == "ops" && strings.Contains(string(got), "dev") {
 			t.Errorf("ops's part names dev: %q", got)
 		}
 	}

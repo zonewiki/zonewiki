@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -23,8 +24,8 @@ func changeTaskData(raw string) jsonobj.Obj {
 func changeTaskCommits(cn *Tasks) *[]string {
 	var got []string
 	land := cn.TaskFiles.Land
-	cn.TaskFiles.Land = func(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
-		got = append(got, message)
+	cn.TaskFiles.Land = func(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+		got = append(got, string(message))
 		return land(user, message, in, tasks, l)
 	}
 	return &got

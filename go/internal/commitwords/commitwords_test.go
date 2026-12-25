@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestEveryCommitWordingReadsBack(t *testing.T) {
 		for _, s := range w.slots {
 			slots = append(slots, sampleSlots[s])
 		}
-		subject := w.Say(slots...)
+		subject := w.Words(slots...)
 		if got := w.read(subject); !slices.Equal(got, slots) {
 			t.Errorf("%q reads back as %q, want %q", subject, got, slots)
 		}
@@ -65,22 +66,31 @@ func TestASubjectSaidWithTheWrongSlotsFails(t *testing.T) {
 	}
 }
 
-// TestEveryCommitWordingIsInTheTable: each entry made in commitwords.go
-// is in commitWordings or saidWordings, once.
+// TestEveryCommitWordingIsInTheTable: each entry the package makes, in
+// any file but a test's, is in commitWordings or saidWordings, once.
 func TestEveryCommitWordingIsInTheTable(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "commitwords.go", nil, 0)
+	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	made := 0
-	ast.Inspect(f, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "commitWords" {
-				made++
-			}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
 		}
-		return true
-	})
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "commitWords" {
+					made++
+				}
+			}
+			return true
+		})
+	}
 	seen := map[string]bool{}
 	for _, w := range allWordings {
 		if seen[w.words] {
@@ -89,7 +99,7 @@ func TestEveryCommitWordingIsInTheTable(t *testing.T) {
 		seen[w.words] = true
 	}
 	if made != len(seen) {
-		t.Errorf("commitwords.go makes %d entries, the tables hold %d", made, len(seen))
+		t.Errorf("the package makes %d entries, the tables hold %d", made, len(seen))
 	}
 }
 
@@ -150,13 +160,13 @@ func TestAMoveAcrossStoresReadsBack(t *testing.T) {
 			t.Errorf("HistoryLabel(%q) = %q, %v; want %q", subject, label, ok, want)
 		}
 	}
-	if got := FolderMovedAway.read(FolderMovedAway.Say("dev/recipes")); !slices.Equal(got, []string{"dev/recipes"}) {
+	if got := FolderMovedAway.read(FolderMovedAway.Words("dev/recipes")); !slices.Equal(got, []string{"dev/recipes"}) {
 		t.Errorf("a folder's part reads back as %q", got)
 	}
-	if PageMovedAway.read(FolderMovedAway.Say("dev/recipes")) != nil || PageMovedHere.read(FolderMovedHere.Say("dev/recipes")) != nil {
+	if PageMovedAway.read(FolderMovedAway.Words("dev/recipes")) != nil || PageMovedHere.read(FolderMovedHere.Words("dev/recipes")) != nil {
 		t.Error("a folder's part is read as a page's")
 	}
-	if LinksRepointed.read(MovedLinksPointed.Say()) != nil || SpacePagesDeleted.read(SpacePagesMovedOut.Say("dev")) != nil {
+	if LinksRepointed.read(MovedLinksPointed.Words()) != nil || SpacePagesDeleted.read(SpacePagesMovedOut.Words("dev")) != nil {
 		t.Error("a part across stores is read as naming what the old entry names")
 	}
 }
@@ -168,12 +178,12 @@ func TestMovedAcrossRest(t *testing.T) {
 		msg, rest string
 		ok        bool
 	}{
-		{PageMovedAway.Say("main/a"), "", true},
-		{PageMovedHere.Say("dev/a") + ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", true},
-		{FolderMovedAway.Say("main/f") + "\n\nZone-Move: 0123456789abcdef", "\n\nZone-Move: 0123456789abcdef", true},
-		{FolderMovedHere.Say("dev/f"), "", true},
-		{PageRenamed.Say("main/a", "dev/a"), "", false},
-		{"Fix: " + PageMovedAway.Say("main/a"), "", false},
+		{PageMovedAway.Words("main/a"), "", true},
+		{PageMovedHere.Words("dev/a") + ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", ": tidy (MCP)\n\nZone-Move: 0123456789abcdef", true},
+		{FolderMovedAway.Words("main/f") + "\n\nZone-Move: 0123456789abcdef", "\n\nZone-Move: 0123456789abcdef", true},
+		{FolderMovedHere.Words("dev/f"), "", true},
+		{PageRenamed.Words("main/a", "dev/a"), "", false},
+		{"Fix: " + PageMovedAway.Words("main/a"), "", false},
 	} {
 		if rest, ok := MovedAcrossRest(c.msg); rest != c.rest || ok != c.ok {
 			t.Errorf("MovedAcrossRest(%q) = %q, %v; want %q, %v", c.msg, rest, ok, c.rest, c.ok)

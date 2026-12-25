@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -36,7 +37,7 @@ func scannedStore(t *testing.T, history bool, dirs ...string) *Store {
 // landText: rel written with text by alice (LandWrites).
 func landText(t *testing.T, st *Store, rel, text string) (storage.Landed, error) {
 	t.Helper()
-	return st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true,
+	return st.LandWrites(t.Context(), Landing{User: "alice", Message: commitwords.Subject("Write " + rel), AsksNoRoom: true,
 		Writes: []storage.Write{routedText(rel, text)}})
 }
 

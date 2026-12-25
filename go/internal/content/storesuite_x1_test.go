@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -76,7 +77,7 @@ func x1ReadAll(files storage.Files, rel string) ([]byte, error) {
 func x1LandDraft(t *testing.T, cn *Content, rel, user, text string) {
 	t.Helper()
 	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: "Save " + rel, Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
 }

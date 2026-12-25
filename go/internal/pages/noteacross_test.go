@@ -61,7 +61,7 @@ func TestNoteAcrossFiledIntoAnotherStore(t *testing.T) {
 	if storePage(pg, "dev/idea.md") == "" || storePage(pg, noteAcrossNote+".md") != "" {
 		t.Errorf("dev/idea %q, the note %q: want the page in dev alone", storePage(pg, "dev/idea.md"), storePage(pg, noteAcrossNote+".md"))
 	}
-	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.PageMovedAway.Say(noteAcrossNote), commitwords.PageMovedHere.Say("dev/idea"))
+	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.PageMovedAway.Words(noteAcrossNote), commitwords.PageMovedHere.Words("dev/idea"))
 	if head := movedAcrossHead(t, pg, "dev"); strings.Contains(head, "idea_") || strings.Contains(head, "2026-01-02") {
 		t.Errorf("dev's commit names the note: %q", head)
 	}
@@ -91,7 +91,7 @@ func TestNoteAcrossStopBetweenPartsThenStart(t *testing.T) {
 	if storePage(pg, "dev/idea.md") == "" || storePage(pg, "dev/idea-2.md") != "" {
 		t.Error("the page is not in dev once")
 	}
-	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.PageMovedAway.Say(noteAcrossNote), commitwords.PageMovedHere.Say("dev/idea"))
+	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.PageMovedAway.Words(noteAcrossNote), commitwords.PageMovedHere.Words("dev/idea"))
 }
 
 // A note changed by hand between the gain and the loss is left (the
@@ -134,7 +134,7 @@ func TestNoteAcrossWithinOneStoreSaysPromote(t *testing.T) {
 	if err != nil || moved != "~/alice/home/notes/idea" {
 		t.Fatalf("filed as %q, %v", moved, err)
 	}
-	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NotePromoted.Say(noteAcrossNote, moved); got != want {
+	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NotePromoted.Words(noteAcrossNote, moved); got != want {
 		t.Errorf("the commit says %q, want %q", got, want)
 	}
 }
@@ -179,7 +179,7 @@ func TestNoteAcrossAppendAsksThenLands(t *testing.T) {
 	if got := storePage(pg, "dev/x.md"); !strings.Contains(got, "## Idea") || storePage(pg, noteAcrossNote+".md") != "" {
 		t.Errorf("dev/x %q, the note %q: want the section on the page, the note gone", got, storePage(pg, noteAcrossNote+".md"))
 	}
-	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.NoteAppendedAway.Say(noteAcrossNote), commitwords.NoteAppendedHere.Say("dev/x"))
+	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.NoteAppendedAway.Words(noteAcrossNote), commitwords.NoteAppendedHere.Words("dev/x"))
 	if head := movedAcrossHead(t, pg, "dev"); strings.Contains(head, "idea") || strings.Contains(head, "2026-01-02") || strings.Contains(head, "alice") {
 		t.Errorf("dev's commit names the note: %q", head)
 	}
@@ -248,7 +248,7 @@ func TestNoteAcrossAppendWithinOnePlaceSaysAppend(t *testing.T) {
 	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NoteAppended.Say(noteAcrossNote, "~/alice/home/x"); got != want {
+	if got, want := movedAcrossHead(t, pg, "~/alice/home"), commitwords.NoteAppended.Words(noteAcrossNote, "~/alice/home/x"); got != want {
 		t.Errorf("the commit says %q, want %q", got, want)
 	}
 }

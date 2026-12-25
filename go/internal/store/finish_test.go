@@ -123,7 +123,7 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 		{"part 1 landed, not noted", true, func(t *testing.T, st *Store, snap *map[string][]byte) func(Step, Landing) error {
 			return func(step Step, l Landing) error {
 				switch {
-				case step == StepTell && strings.HasPrefix(l.Message, "dev gains"):
+				case step == StepTell && strings.HasPrefix(string(l.Message), "dev gains"):
 					*snap = finishSnapshot(t, st)
 				case step == StepPart:
 					return killed
@@ -141,7 +141,7 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 		}},
 		{"part 2 landed, not noted", true, func(t *testing.T, st *Store, snap *map[string][]byte) func(Step, Landing) error {
 			return func(step Step, l Landing) error {
-				if step == StepTell && strings.HasPrefix(l.Message, "main loses") {
+				if step == StepTell && strings.HasPrefix(string(l.Message), "main loses") {
 					*snap = finishSnapshot(t, st)
 				}
 				return nil
@@ -149,7 +149,7 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 		}},
 		{"all noted, folder kept", true, func(t *testing.T, st *Store, snap *map[string][]byte) func(Step, Landing) error {
 			return func(step Step, l Landing) error {
-				if step == StepPart && strings.HasPrefix(l.Message, "main loses") {
+				if step == StepPart && strings.HasPrefix(string(l.Message), "main loses") {
 					*snap = finishSnapshot(t, st)
 				}
 				return nil
@@ -208,7 +208,7 @@ func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
 	st, main, _, _ := routedStore(t)
 	var snap map[string][]byte
 	st.Steps = func(step Step, l Landing) error {
-		if step == StepCommit && strings.HasPrefix(l.Message, "main loses") {
+		if step == StepCommit && strings.HasPrefix(string(l.Message), "main loses") {
 			snap = finishSnapshot(t, st)
 			return errors.New("stopped at commit")
 		}
@@ -673,7 +673,7 @@ func TestFinishSequencesMoveWithUploadCopyFinished(t *testing.T) {
 			var snap map[string][]byte
 			st.Steps = func(step Step, l Landing) error {
 				switch {
-				case step == StepTell && !noted && strings.HasPrefix(l.Message, "dev gains"):
+				case step == StepTell && !noted && strings.HasPrefix(string(l.Message), "dev gains"):
 					snap = finishSnapshot(t, st)
 				case step == StepPart:
 					return errors.New("killed")
@@ -734,7 +734,7 @@ func finishLossUncommitted(t *testing.T, st *Store, more ...storage.Write) strin
 	t.Helper()
 	var snap map[string][]byte
 	st.Steps = func(step Step, l Landing) error {
-		if step == StepCommit && strings.HasPrefix(l.Message, "main loses") {
+		if step == StepCommit && strings.HasPrefix(string(l.Message), "main loses") {
 			snap = finishSnapshot(t, st)
 			return errors.New("killed")
 		}
@@ -824,7 +824,7 @@ func TestFinishSequencesPlacedPartKeepsUnjudgedDrafts(t *testing.T) {
 	}
 	var snap map[string][]byte
 	st.Steps = func(step Step, l Landing) error {
-		if step == StepCommit && strings.HasPrefix(l.Message, "main loses") {
+		if step == StepCommit && strings.HasPrefix(string(l.Message), "main loses") {
 			snap = finishSnapshot(t, st)
 			return errors.New("killed")
 		}
@@ -918,9 +918,9 @@ func TestFinishSequencesLeftLossThenPendingLands(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, l Landing) error {
 		switch {
-		case step == StepPart && strings.HasPrefix(l.Message, "main loses"):
+		case step == StepPart && strings.HasPrefix(string(l.Message), "main loses"):
 			return errors.New("killed")
-		case step == StepPart && strings.HasPrefix(l.Message, "dev gains"):
+		case step == StepPart && strings.HasPrefix(string(l.Message), "dev gains"):
 			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
 		}
 		return nil
@@ -952,7 +952,7 @@ func TestFinishSequencesLeftLossKeepsIntent(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, l Landing) error {
 		switch {
-		case step == StepPart && strings.HasPrefix(l.Message, "main loses"):
+		case step == StepPart && strings.HasPrefix(string(l.Message), "main loses"):
 			return errors.New("killed")
 		case step == StepPart && sequenceFile(main, "main/index.md") == "# main\n":
 			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)

@@ -28,7 +28,7 @@ func TestSQLiteAStartCommitsALeftTaskFileFirst(t *testing.T) {
 		rel, text string
 		draft     bool
 	}{{"main/b.md", "# B\n", false}, {tasks, `[{"id": "2026-12-22_left", "title": "Left behind"}]` + "\n", true}, {page, "# A draft\n", true}} {
-		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save " + w.rel, Draft: w.draft, Writes: []storage.Write{{Rel: w.rel, Text: &w.text}}}); err != nil {
+		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: commitwords.Subject("Save " + w.rel), Draft: w.draft, Writes: []storage.Write{{Rel: w.rel, Text: &w.text}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -53,7 +53,7 @@ func TestSQLiteAStartCommitsALeftTaskFileFirst(t *testing.T) {
 		t.Fatalf("the versions: %+v", versions)
 	}
 	first := versions[len(versions)-2]
-	if first.Author != "" || !strings.HasPrefix(first.Message, commitwords.TasksUncommittedSaved.Say()) ||
+	if first.Author != "" || !strings.HasPrefix(first.Message, commitwords.TasksUncommittedSaved.Words()) ||
 		!strings.Contains(first.Message, "Task: 2026-12-22_left") || !strings.Contains(first.Message, "Co-authored-by: alice") {
 		t.Errorf("the start's first version: by %q, %q", first.Author, first.Message)
 	}

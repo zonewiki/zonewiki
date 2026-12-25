@@ -812,7 +812,7 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	}
 	tl.takes = s.takingLists(regs)
 	writes, expect := tl.with(carried, carriedExpect)
-	d, err := s.landBack(tl, user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
+	d, err := s.landBack(tl, user.Name, message, touched, storage.Landing{User: user.Name, Message: string(message),
 		Writes: s.withRegistries(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
@@ -868,19 +868,19 @@ func (s *Store) landBack(tl *taskLanding, user string, message commitwords.Subje
 		return storage.Landed{}, err
 	}
 	d, err := s.Land(user, message, tl.in, touched, l)
-	s.backRefused(tl, message, d, err)
+	s.backRefused(tl, string(message), d, err)
 	if placedSome(err) {
 		s.closeGivenBack(l)
 	}
 	return d, err
 }
 
-// backRefused: where tl's landing (its message) was refused whole
+// backRefused: where tl's landing (what, to the log) was refused whole
 // (err, nothing placed), the tasks it was to put back (giveBack) noted
 // no longer given back: they are where they were, the old copies hidden
 // again; logged where that fails. Of one taken back in part
 // (storage.ErrTakeBack) those whose files aren't left changed (d's Written).
-func (s *Store) backRefused(tl *taskLanding, message commitwords.Subject, d storage.Landed, err error) {
+func (s *Store) backRefused(tl *taskLanding, what string, d storage.Landed, err error) {
 	back := tl.back
 	switch {
 	case errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0:
@@ -889,7 +889,7 @@ func (s *Store) backRefused(tl *taskLanding, message commitwords.Subject, d stor
 		return
 	}
 	if err := s.giveBack(back, false); err != nil {
-		oplog.Logf("%s: refused, %v", message, err)
+		oplog.Logf("%s: refused, %v", what, err)
 	}
 }
 

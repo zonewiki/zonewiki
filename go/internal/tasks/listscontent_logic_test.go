@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -282,7 +283,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	for _, c := range []struct {
 		data    string
 		didSkip bool
-		want    string
+		want    commitwords.Subject
 	}{
 		{`{"title": "Mow"}`, false, "Update task"},
 		{`{"skip": true}`, true, "Skip task"},

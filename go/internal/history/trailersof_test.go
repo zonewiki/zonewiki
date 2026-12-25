@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
@@ -30,8 +31,8 @@ func trailersOfCases() []string {
 	return []string{
 		"", "Update notes", "Update notes\n", mcp, mcp + "\n",
 		mcp + CommitTrailers("", ""), mcp + CommitTrailers("Claude", "a mail\n\nAssistant: Gemini"),
-		WithTrailers("Update task", []string{"Task: a"}),
-		WithTrailers(mcp+CommitTrailers("claude", "https://x.example/a"), TaskTrailers(trailersOfIDs(TaskTrailersMost+5))),
+		string(WithTrailers("Update task", []string{"Task: a"})),
+		string(WithTrailers(commitwords.Subject(mcp+CommitTrailers("claude", "https://x.example/a")), TaskTrailers(trailersOfIDs(TaskTrailersMost+5)))),
 		"Update notes: Assistant: me",
 		"Assistant: Claude",
 		"Update notes\n\nA body.\nNote: a colon line\nand one without",
@@ -182,8 +183,8 @@ func trailersOfKinds() []string {
 	for subject := range oldSubjectLabels {
 		mcp := subject + " " + AssistantMark
 		msgs = append(msgs, subject, mcp+CommitTrailers("", ""), mcp+CommitTrailers("Claude", "https://x.example/a"),
-			WithTrailers(subject, TaskTrailers([]string{"a1", "b2"})),
-			WithTrailers(mcp+CommitTrailers("Claude", ""), many))
+			string(WithTrailers(commitwords.Subject(subject), TaskTrailers([]string{"a1", "b2"}))),
+			string(WithTrailers(commitwords.Subject(mcp+CommitTrailers("Claude", "")), many)))
 	}
 	slices.Sort(msgs)
 	return msgs
@@ -276,8 +277,8 @@ func TestCommitMarkReadsZoneMoveAndZoneStep(t *testing.T) {
 		msg string
 		want
 	}{
-		{WithTrailers("Move a", []string{MoveTrailerKey + ": " + id}), want{move: id}},
-		{WithTrailers("Rename tag"+CommitTrailers("Claude", ""), []string{StepTrailerKey + ": " + id}), want{step: id}},
+		{string(WithTrailers("Move a", []string{MoveTrailerKey + ": " + id})), want{move: id}},
+		{string(WithTrailers(commitwords.Subject("Rename tag"+CommitTrailers("Claude", "")), []string{StepTrailerKey + ": " + id})), want{step: id}},
 		{"Move a\n\nzone-move: " + id + "\nTask: a", want{move: id}},
 		{"Move a\n\nZone-Move: " + id + "\nZone-Move: " + id, want{unreadable: true}},
 		{"Move a\n\nZone-Move: " + id + "\nZone-Step: " + id, want{unreadable: true}},
@@ -341,7 +342,7 @@ func TestCoWritersOfAMessage(t *testing.T) {
 			t.Errorf("With of %q: %q, want %q", msg, got, want)
 		}
 	}
-	if got := CommitMarkOfMessage(WithTrailers("Update a", []string{storage.CoWriterTrailer("bob")})).With; !slices.Equal(got, []string{"bob"}) {
+	if got := CommitMarkOfMessage(string(WithTrailers("Update a", []string{storage.CoWriterTrailer("bob")}))).With; !slices.Equal(got, []string{"bob"}) {
 		t.Errorf("the trailer LandWrites writes for bob reads as %q", got)
 	}
 	if m := CommitMarkOfMessage("Update a\n\nAssistant: Claude\nCo-authored-by: bob <bob@zone>"); m.Assistant != "Claude" {

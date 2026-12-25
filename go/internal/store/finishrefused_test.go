@@ -150,7 +150,7 @@ func TestFinishSequencesCannotTellKeepsIntent(t *testing.T) {
 			var snap map[string][]byte
 			st.Steps = func(step Step, l Landing) error {
 				switch {
-				case step == StepTell && strings.HasPrefix(l.Message, "dev gains"):
+				case step == StepTell && strings.HasPrefix(string(l.Message), "dev gains"):
 					snap = finishSnapshot(t, st)
 				case step == StepPart:
 					return errors.New("killed")
@@ -234,7 +234,7 @@ func TestFinishSequencesPairingWrittenThenStopDone(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	var snap map[string][]byte
 	st.Steps = func(step Step, l Landing) error {
-		if step == StepPart && strings.HasPrefix(l.Message, "main loses") {
+		if step == StepPart && strings.HasPrefix(string(l.Message), "main loses") {
 			snap = finishSnapshot(t, st)
 		}
 		return nil

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -17,7 +18,7 @@ import (
 // r5SplitLand: lands text at rel as user, a commit of rel's store.
 func r5SplitLand(t *testing.T, cn *Content, user, rel, text string) {
 	t.Helper()
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: "Edit " + rel,
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: commitwords.Subject("Edit " + rel),
 		Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestR5SplitAnAssistantsRunIsOneStores(t *testing.T) {
 	trailers := history.CommitTrailers("Claude", "")
 	for i, rel := range []string{"main/a.md", "dev/b.md", "main/a.md", "dev/b.md"} {
 		text := "# X\n\n" + strings.Repeat("y", i+1) + "\n"
-		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit " + rel + trailers,
+		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject("Edit " + rel + trailers),
 			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}

@@ -43,7 +43,7 @@ func (st *Store) eraseSpaceRows(in *sequenceIntent) (storage.SpaceEraser, error)
 	if in.space.Erase.Head == nil {
 		return nil, fmt.Errorf("the space's intent %s doesn't say at which version it began: nothing deleted", in.space.ID)
 	}
-	e := storage.SpaceErasure{Key: in.space.Key, Head: *in.space.Erase.Head, Said: commitwords.OthersErased.Say()}
+	e := storage.SpaceErasure{Key: in.space.Key, Head: *in.space.Erase.Head, Said: string(commitwords.OthersErased.Say())}
 	s, _ := st.pagesOpened()
 	er, ok := storage.SpaceEraserOf(s)
 	if !ok {

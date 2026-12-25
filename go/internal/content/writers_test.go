@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -65,7 +66,7 @@ func (u writersUnreadable) Unversioned(ctx context.Context, ask storage.Unversio
 // writersLand: rel's text landed by user, as a draft or as a version.
 func writersLand(t *testing.T, cn *Content, user, rel, text string, draft bool) {
 	t.Helper()
-	l := store.Landing{User: user, Message: "Edit " + rel, Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
+	l := store.Landing{User: user, Message: commitwords.Subject("Edit " + rel), Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
 	if _, err := cn.LandWrites(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}

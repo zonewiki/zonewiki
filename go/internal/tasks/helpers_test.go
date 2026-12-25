@@ -614,7 +614,7 @@ func newGeneralTask(cn *Tasks, user access.Asker, title, ref string) (*access.Ta
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	data.Set("list", ref)
-	return cn.CreateTask(user, data, "Add task "+title)
+	return cn.CreateTask(user, data, commitwords.Subject("Add task "+title))
 }
 
 // newTestTask creates a task as user through the API's path; private asks
@@ -843,7 +843,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 			byKey[key] = append(byKey[key], p)
 		}
 		for _, key := range keys {
-			if _, err := cn.Land(store.Landing{User: user, Message: message, Paths: byKey[key]}); err != nil {
+			if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: byKey[key]}); err != nil {
 				return err
 			}
 		}
@@ -885,7 +885,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 		return nil
 	}
 	cn.PageStore()
-	_, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	return err
 }
 
@@ -995,7 +995,7 @@ func storeLand[S string | *string](t testing.TB, cn *Tasks, user, message string
 		writes = append(writes, w)
 	}
 	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1335,7 +1335,7 @@ func x1InTheWay(t *testing.T, cn *Tasks, rel string) {
 func x1LandDraft(t *testing.T, cn *Tasks, rel, user, text string) {
 	t.Helper()
 	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: "Save " + rel, Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1430,7 +1430,7 @@ func x1RefuseCommit(cn *Tasks, prefix string) {
 		return
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && strings.HasPrefix(l.Message, prefix) {
+		if step == store.StepCommit && strings.HasPrefix(string(l.Message), prefix) {
 			return errors.New("the commit refused")
 		}
 		return nil

@@ -196,7 +196,7 @@ func (r *adoptRun) commitAdopted(repo store.StagedRepo) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	msg := commitwords.SpaceAdopted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + r.key
+	msg := history.WithTrailers(commitwords.SpaceAdopted.Say(), []string{history.SpaceTrailerKey + ": " + r.key})
 	return repo.CommitAdopted(msg, time.Now().Unix(), add...)
 }
 

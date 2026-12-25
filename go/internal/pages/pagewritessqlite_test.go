@@ -100,7 +100,7 @@ func TestOnSQLiteANewPageIsNotWrittenOverAPageMadeMeanwhile(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	hand := "# Fresh\n\nMade meanwhile.\n"
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && strings.HasPrefix(l.Message, "Create main/fresh") {
+		if step == store.StepCommit && strings.HasPrefix(string(l.Message), "Create main/fresh") {
 			_, err := (*inner).Land(context.Background(), storage.Landing{User: "bob", Message: "Create main/fresh", Writes: []storage.Write{{Rel: "main/fresh.md", Text: &hand}}})
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
@@ -30,7 +31,7 @@ func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
 	land := func(msg string, ws ...storage.Write) {
 		t.Helper()
-		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: msg, Writes: ws}); err != nil {
+		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject(msg), Writes: ws}); err != nil {
 			t.Fatal(err)
 		}
 	}

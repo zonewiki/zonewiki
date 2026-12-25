@@ -53,7 +53,7 @@ func TestAStartCommitsWhatAPowerCutTook(t *testing.T) {
 		t.Fatalf("the start after it: %v\n%s", err, out)
 	}
 	subjects := strings.Split(git("log", "--reverse", "--format=%an %s", base+"..HEAD"), "\n")
-	if subjects[0] != "Zonewiki "+commitwords.SavedRepaired.Say() || len(subjects) < 2 || strings.Contains(strings.Join(subjects[1:], "\n"), commitwords.SavedRepaired.Say()) {
+	if subjects[0] != "Zonewiki "+commitwords.SavedRepaired.Words() || len(subjects) < 2 || strings.Contains(strings.Join(subjects[1:], "\n"), commitwords.SavedRepaired.Words()) {
 		t.Fatalf("the start's commits, the oldest first: %q", subjects)
 	}
 	first := strings.Fields(git("rev-list", "--reverse", base+"..HEAD"))[0]
@@ -77,7 +77,7 @@ func TestARepairsEntryShowsOnlyToItsSpacesReaders(t *testing.T) {
 	places := []string{probetest.Spaces.Made, probetest.Private.Made, probetest.Homes.Made}
 	for _, k := range places {
 		rel, text := k+"/"+probetest.Page+".md", "# Quillon again\n"
-		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: "Update " + k + "/" + probetest.Page, AsksNoRoom: true,
+		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: commitwords.Subject("Update " + k + "/" + probetest.Page), AsksNoRoom: true,
 			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestARepairsEntryShowsOnlyToItsSpacesReaders(t *testing.T) {
 	}
 	repaired := func(es []history.LogEntry) (n int) {
 		for _, e := range es {
-			if strings.Contains(e.Msg, commitwords.SavedRepaired.Say()) {
+			if strings.Contains(e.Msg, commitwords.SavedRepaired.Words()) {
 				if n++; e.Author != "" { // Zonewiki itself
 					t.Errorf("the entry is by %q", e.Author)
 				}

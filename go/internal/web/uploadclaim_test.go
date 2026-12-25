@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -102,7 +103,7 @@ func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
 		}
 		w := httptest.NewRecorder()
-		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via string) error {
+		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via commitwords.Subject) error {
 			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
 		})
 		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) || sharing && strings.Contains(said, "secretlab") {

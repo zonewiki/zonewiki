@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -145,11 +146,16 @@ func oneWaySetUp(t testing.TB, st *Store) {
 	}
 }
 
+// subjectMadeUp: a message of a test's own words, for the tests under the
+// tag sqlitestore, which may not import commitwords
+// (TestOnlyTheWikiAsksTheAccessLayer).
+func subjectMadeUp(message string) commitwords.Subject { return commitwords.Subject(message) }
+
 // commitFiles: the files at paths, as they lie on disk, landed by user
 // (storetest.Commit, which imports this package).
 func commitFiles(t testing.TB, st *Store, user, message string, paths ...string) {
 	t.Helper()
-	if _, err := st.Land(Landing{User: user, Message: message, Paths: paths}); err != nil {
+	if _, err := st.Land(Landing{User: user, Message: commitwords.Subject(message), Paths: paths}); err != nil {
 		t.Fatal(err)
 	}
 }

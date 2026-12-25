@@ -72,7 +72,7 @@ func TestListTabsSaveCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
-	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.ListTabsChanged.Say("shop") {
+	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.ListTabsChanged.Words("shop") {
 		t.Errorf("the commit: %q", got)
 	}
 	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeHead(t, cn) != head {

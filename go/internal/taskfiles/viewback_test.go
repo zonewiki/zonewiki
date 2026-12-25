@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -23,7 +24,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f.now = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 	var free, placing bool
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if free = f.view.TryRLock(); free {
 			f.view.RUnlock()
 		}

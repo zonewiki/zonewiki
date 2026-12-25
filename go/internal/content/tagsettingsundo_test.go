@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -31,7 +32,7 @@ func tagSettingsUndoAt(t *testing.T, cn *Content, rel string) storage.VersionAt 
 // version made.
 func tagSettingsUndoLand(t *testing.T, cn *Content, rel, text, message string) storage.VersionAt {
 	t.Helper()
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "bob", Message: message,
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "bob", Message: commitwords.Subject(message),
 		Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}

@@ -75,7 +75,7 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
 	got := taskDraftLog(t, cn, "%an%n%B", rel)
-	if !strings.HasPrefix(got, "alice\n") || !strings.Contains(got, "Task: "+beans) || strings.Contains(got, history.CommitMessage(rel)) {
+	if !strings.HasPrefix(got, "alice\n") || !strings.Contains(got, "Task: "+beans) || strings.Contains(got, string(history.CommitMessage(rel))) {
 		t.Errorf("committed otherwise than as alice's task write naming %s:\n%s", beans, got)
 	}
 	peas, err := taskDraftCreate(cn, "bob", "Plant the peas")

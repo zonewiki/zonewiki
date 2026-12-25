@@ -46,9 +46,9 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 	}
 	// The move is a version of each space's own repository, main's part in
 	// its words; in a wiki kept in one store it is one, told in part.
-	out, in := commitwords.PageMovedAway.Say("main/plan"), commitwords.PageMovedHere.Say("main/idea")
+	out, in := commitwords.PageMovedAway.Words("main/plan"), commitwords.PageMovedHere.Words("main/idea")
 	if storetest.KeptWhole() {
-		out, in = commitwords.PageMovedOut.Say("main/plan"), commitwords.MovedInMessage
+		out, in = commitwords.PageMovedOut.Words("main/plan"), commitwords.MovedInMessage
 	}
 	move("main/plan", layouttest.Own("alice", "plan"))
 	told(out)

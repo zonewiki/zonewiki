@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
@@ -1044,7 +1045,7 @@ func moveKillSeed(t *testing.T, wk *Wiki, alice access.Asker) {
 		}
 	}
 	land := func(rel, text string) {
-		if _, err := wk.Store.LandWrites(t.Context(), store.Landing{User: "alice", Message: "Seed " + filepath.Base(rel), Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+		if _, err := wk.Store.LandWrites(t.Context(), store.Landing{User: "alice", Message: commitwords.Subject("Seed " + filepath.Base(rel)), Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

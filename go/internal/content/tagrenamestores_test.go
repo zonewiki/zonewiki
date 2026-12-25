@@ -82,7 +82,7 @@ func tagRenameStoresMarked(t *testing.T, cn *Content) {
 	ids := map[string]bool{}
 	for key, task := range map[storage.StoreKey][2]string{"main": {"t-main", "t-dev"}, "dev": {"t-dev", "t-main"}} {
 		got := tagRenameStoresHead(t, cn, key)
-		if !strings.HasPrefix(got, "alice|"+commitwords.TagRenamed.Say("old", "new")) ||
+		if !strings.HasPrefix(got, "alice|"+commitwords.TagRenamed.Words("old", "new")) ||
 			!strings.Contains(got, "Task: "+task[0]) || strings.Contains(got, task[1]) ||
 			strings.Contains(got, "main/") || strings.Contains(got, "dev/") {
 			t.Errorf("the change of %s:\n%s", key, got)
@@ -217,7 +217,7 @@ func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 	if err != nil || len(open) != 1 {
 		t.Fatalf("alice's tasks: %v, %v", open, err)
 	}
-	if want := history.WithTrailers(commitwords.TagRenamed.Say("old", "new"), history.TaskTrailers([]string{open[0].ID})); strings.TrimSuffix(c.Message, "\n") != want { // git ends a message with a line break
+	if want := history.WithTrailers(commitwords.TagRenamed.Say("old", "new"), history.TaskTrailers([]string{open[0].ID})); strings.TrimSuffix(c.Message, "\n") != string(want) { // git ends a message with a line break
 		t.Errorf("the rename's message: %q, not %q", c.Message, want)
 	}
 	if _, err := os.Stat(cn.StatePath("sequences")); !errors.Is(err, os.ErrNotExist) {

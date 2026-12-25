@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -33,7 +34,7 @@ func (l landingOpenFails) Open(ctx context.Context, rel string) (storage.File, e
 func landingCaught(f *fixture) *[]storage.Landing {
 	var got []storage.Landing
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		got = append(got, l)
 		return land(user, message, in, tasks, l)
 	}
@@ -129,7 +130,7 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	}
 	f.CatchUp = nil
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		time.Sleep(10 * time.Millisecond) // a stamp of another tick
 		f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand again"}]`+"\n")
 		return land(user, message, in, tasks, l)
@@ -154,7 +155,7 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	land := f.Land
 	var gap []string
 	var placed bool
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		read := make(chan []string)
 		go func() { read <- ids(f.All(asker.User("alice"))) }()
 		select {
@@ -249,8 +250,8 @@ func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 	land := f.Land
 	var landed [][]string
 	var messages []string
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-		landed, messages = append(landed, landedRels(l)), append(messages, message)
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		landed, messages = append(landed, landedRels(l)), append(messages, string(message))
 		return land(user, message, in, tasks, l)
 	}
 	f.Lock()
@@ -279,7 +280,7 @@ func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 	f.put(t, "main/_tasks/lists.json", "[]\n")
 	land := f.Land
 	var landed [][]string
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		landed = append(landed, landedRels(l))
 		return land(user, message, in, tasks, l)
 	}
@@ -345,7 +346,7 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	f.put(t, "main/_tasks/lists.json", "[]\n")
 	land := f.Land
 	var landed [][]string
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if len(l.Writes) > 0 {
 			time.Sleep(10 * time.Millisecond) // a stamp of another tick
 			f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
@@ -382,7 +383,7 @@ func TestARefusedTaskLandingMakesNoPendingRegistry(t *testing.T) {
 	}{
 		{"the landing", func(_ *testing.T, f *fixture) {
 			land := f.Land
-			f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+			f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 				if slices.Contains(landedRels(l), "main/_tasks/tasks.json") {
 					return storage.Landed{}, refused
 				}

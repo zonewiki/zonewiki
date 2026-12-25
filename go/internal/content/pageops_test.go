@@ -172,7 +172,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if !slices.Equal(plan.Done.Back, []string{"main/index"}) || !slices.Equal(plan.Done.Gone, []string{"main/made"}) {
 		t.Errorf("what it will say: %+v", plan.Done)
 	}
-	if want := "Undo " + sha[:min(7, len(sha))] + ": Change the home, make a page"; plan.Message() != want {
+	if want := "Undo " + sha[:min(7, len(sha))] + ": Change the home, make a page"; string(plan.Message()) != want {
 		t.Errorf("message %q, want %q", plan.Message(), want)
 	}
 	// Nothing is written yet.
@@ -197,7 +197,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if _, there := moveDataFile(t, cn, "main/made.md"); there {
 		t.Error("the page the change made is still there")
 	}
-	if subject, files := moveHeadCommit(t, cn); subject != plan.Message()+" (test)" || !slices.Equal(files, []string{"main/index.md", "main/made.md"}) {
+	if subject, files := moveHeadCommit(t, cn); subject != string(plan.Message())+" (test)" || !slices.Equal(files, []string{"main/index.md", "main/made.md"}) {
 		t.Errorf("the undo's commit: %q %v", subject, files)
 	}
 	// Asked again, the change is still the user's to undo, and has no plan:

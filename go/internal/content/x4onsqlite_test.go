@@ -230,7 +230,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if err != nil || !slices.Equal(authors, []string{"bob", "alice", "alice"}) {
 		t.Errorf("her task file's versions by %q (%v); want bob's rename after her draft, landed as hers, after her task's creation", authors, err)
 	}
-	if len(log) > 1 && log[1].Msg != commitwords.TasksUncommittedSaved.Say() {
+	if len(log) > 1 && log[1].Msg != commitwords.TasksUncommittedSaved.Words() {
 		t.Errorf("her draft's version: %q; want the task store's catch-up (%q)", log[1].Msg, commitwords.TasksUncommittedSaved.Say())
 	}
 	left, err := cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: files["carol"]})

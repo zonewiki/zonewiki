@@ -13,7 +13,7 @@ import (
 // the version it made.
 func x5Land(t *testing.T, st *Store, message string, writes ...storage.Write) string {
 	t.Helper()
-	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: message, Writes: writes})
+	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: subjectMadeUp(message), Writes: writes})
 	if err != nil || d.Version == "" {
 		t.Fatalf("%s: %+v, %v", message, d, err)
 	}

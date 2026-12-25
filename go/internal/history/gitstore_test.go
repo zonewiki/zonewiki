@@ -14,7 +14,7 @@ func TestCommitMessage(t *testing.T) {
 	for path, want := range map[string]string{
 		"notes.md": "Save notes", "journal/day.md": "Save journal/day", "_assets/a.png": "Update _assets/a.png",
 	} {
-		if got := CommitMessage(path); got != want {
+		if got := string(CommitMessage(path)); got != want {
 			t.Errorf("CommitMessage(%q) = %q, want %q", path, got, want)
 		}
 	}

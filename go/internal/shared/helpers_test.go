@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -289,7 +290,7 @@ func storeLand[S string | *string](t testing.TB, cn *Shared, user, message strin
 		writes = append(writes, w)
 	}
 	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func writeTestPage(t *testing.T, cn *Shared, rel string) {
 // writersLand: rel's text landed by user, as a draft or as a version.
 func writersLand(t *testing.T, cn *Shared, user, rel, text string, draft bool) {
 	t.Helper()
-	l := store.Landing{User: user, Message: "Edit " + rel, Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
+	l := store.Landing{User: user, Message: commitwords.Subject("Edit " + rel), Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
 	if _, err := cn.LandWrites(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}

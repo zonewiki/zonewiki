@@ -210,9 +210,9 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 	for i := range parts {
 		say := seq.Say(parts[i].SequencePart)
 		switch {
-		case strings.TrimSpace(say) == "":
+		case strings.TrimSpace(string(say)) == "":
 			return fmt.Errorf("a sequence's part in the store %q without a message: refused, nothing written", parts[i].Key)
-		case strings.ContainsAny(say, "\r\n"):
+		case strings.ContainsAny(string(say), "\r\n"):
 			return fmt.Errorf("a sequence's part in the store %q said in more than a line: refused, nothing written", parts[i].Key)
 		}
 		lines := []string{key + ": " + id}
@@ -220,7 +220,7 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 			lines = append(lines, history.TaskTrailers(seq.Tasks(partRels(parts[i].l.Writes)))...)
 		}
 		parts[i].l.Message = history.WithTrailers(say+mark, lines)
-		m := history.CommitMarkOfMessage(parts[i].l.Message)
+		m := history.CommitMarkOfMessage(string(parts[i].l.Message))
 		if read := map[string]string{history.MoveTrailerKey: m.Move, history.StepTrailerKey: m.Step}[key]; read != id {
 			return fmt.Errorf("a sequence's part in the store %q whose message git wouldn't read as marked %s: refused, nothing written", parts[i].Key, id)
 		}

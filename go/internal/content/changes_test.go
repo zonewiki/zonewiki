@@ -47,7 +47,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	commit("main/notes (MCP).md", "Update notes (MCP)")
 	commit("main/p.md", "Update p (MCP)"+history.CommitTrailers("", ""))
 	commit("main/p.md", "Append to p: from the mail (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"))
-	commit(layouttest.TasksFile(layouttest.Main), history.WithTrailers("Update task", []string{"Task: 1"}))
+	commit(layouttest.TasksFile(layouttest.Main), string(history.WithTrailers("Update task", []string{"Task: 1"})))
 	type seen struct {
 		what, assistant, via, source string
 		by                           bool

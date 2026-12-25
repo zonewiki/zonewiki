@@ -73,8 +73,8 @@ func TestMoveRowPerReader(t *testing.T) {
 	e := mainLog[0]
 	split := history.CommitSplit{Seen: []history.FileChange{{Path: "main/a.md", Kind: 'D'}}, Hidden: []history.FileChange{{Path: "main/hidden.md", Kind: 'M'}}}
 	for user, want := range map[string]string{
-		"alice": commitwords.PageMovedTo.Say("dev/a"),
-		"bob":   commitwords.PageMovedOut.Say("main/a"),
+		"alice": commitwords.PageMovedTo.Words("dev/a"),
+		"bob":   commitwords.PageMovedOut.Words("main/a"),
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "main", e.Sha))
 		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}, pg.ListsUnsaid(access.AsUser(user), false)); !strings.HasPrefix(got, want) || m.Move == "" {
@@ -93,7 +93,7 @@ func TestMoveRowSummaryInSharingMode(t *testing.T) {
 	if err != nil || len(log) == 0 {
 		t.Fatalf("dev/a's history: %v, %v", log, err)
 	}
-	e, moved := log[0], commitwords.PageMovedFrom.Say("main/a")
+	e, moved := log[0], commitwords.PageMovedFrom.Words("main/a")
 	split := history.CommitSplit{Seen: []history.FileChange{{Path: "dev/a.md", Kind: 'A'}}}
 	for _, c := range []struct {
 		summary, want string
@@ -104,7 +104,7 @@ func TestMoveRowSummaryInSharingMode(t *testing.T) {
 		{": for the team", moved + ": for the team", true},
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "dev", e.Sha))
-		msg := commitwords.PageMovedHere.Say("dev/a") + c.summary
+		msg := commitwords.PageMovedHere.Words("dev/a") + c.summary
 		if got := pg.CommitSaid(alice, pg.ShownAt(pg.PastSeer(alice), c.sharing), e.Sha, msg, &m, split, nil, &Renames{}, pg.ListsUnsaid(alice, c.sharing)); got != c.want {
 			t.Errorf("sharing %v: %q reads %q, want %q", c.sharing, msg, got, c.want)
 		}
@@ -193,7 +193,7 @@ func TestMoveRowLaterCommitWithTheIDIsAnEdit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dev, "a.md"), []byte("# A\n\nmore\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("git", "-C", dev, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", commitwords.PageMovedHere.Say("dev/a")+"\n\nZone-Move: "+id).CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "-C", dev, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", commitwords.PageMovedHere.Words("dev/a")+"\n\nZone-Move: "+id).CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v %s", err, out)
 	}
 	log, err := pg.PageLog(access.AsUser("alice"), false, filepath.Join(dev, "a.md"))

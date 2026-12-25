@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
@@ -273,7 +274,7 @@ func gitOnMakeRepos(t testing.TB, st *store.Store, dirs map[storage.StoreKey]str
 // fails where Land does.
 func Commit(t testing.TB, st *store.Store, user, message string, paths ...string) {
 	t.Helper()
-	if _, err := st.Land(store.Landing{User: user, Message: message, Paths: paths}); err != nil {
+	if _, err := st.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths}); err != nil {
 		t.Fatal(err)
 	}
 }

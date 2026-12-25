@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
@@ -42,7 +43,7 @@ func unmadeDoorsShared(t *testing.T) (*Shared, *probetest.Probe) {
 	sh.PageStore() // opened, as the server's first request opens it
 	for _, k := range probetest.Stores() {
 		rel, text := k+"/"+probetest.Page+".md", "# P\n"
-		if _, err := sh.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true,
+		if _, err := sh.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject("Write " + rel), AsksNoRoom: true,
 			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatalf("the write of %s: %v", rel, err)
 		}

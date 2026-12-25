@@ -45,7 +45,7 @@ func TestMakeSpaceRepoFirstCommitTrailer(t *testing.T) {
 		t.Fatalf("first commit: %q", body)
 	}
 	if got, want := makeRepoGit(t, dir, "log", "-1", "--format=%cn|%ce|%cd|%s", "--date=raw"),
-		AppName+"|zonewiki@localhost|1700000000 +0000|"+commitwords.SpaceHistoryStarted.Say(); got != want {
+		AppName+"|zonewiki@localhost|1700000000 +0000|"+commitwords.SpaceHistoryStarted.Words(); got != want {
 		t.Errorf("committer and subject %q, want %q", got, want)
 	}
 }

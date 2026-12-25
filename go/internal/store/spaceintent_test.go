@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -29,7 +30,7 @@ func spaceIntentOfDev(t *testing.T, st *Store) SpaceIntent {
 // spaceIntentLand: text written to rel by alice (LandWrites).
 func spaceIntentLand(t *testing.T, st *Store, rel string) error {
 	t.Helper()
-	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true, Writes: []storage.Write{routedText(rel, "# x\n")}})
+	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: commitwords.Subject("Write " + rel), AsksNoRoom: true, Writes: []storage.Write{routedText(rel, "# x\n")}})
 	return err
 }
 

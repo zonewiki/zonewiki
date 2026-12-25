@@ -59,7 +59,7 @@ func TestMoveAcrossStoresPartsSayNoSummary(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	movePlainParts(t, pg, "dev", "main", commitwords.PageMovedAway.Say("dev/a"), commitwords.PageMovedHere.Say("main/a"))
+	movePlainParts(t, pg, "dev", "main", commitwords.PageMovedAway.Words("dev/a"), commitwords.PageMovedHere.Words("main/a"))
 	for _, key := range []storage.StoreKey{"dev", "main"} {
 		v, err := undoMovedPartAsked(t, pg, "alice", key)
 		if want := MsgUndoMovedPage.With(v.Short()).String(); err == nil || err.Error() != want {
@@ -81,7 +81,7 @@ func TestMoveFolderAcrossStoresPartsSayNoSummary(t *testing.T) {
 	if _, _, _, err := pg.MoveFolderOp(sharedtest.HoldPages(t, pg), alice, "main/notes", "dev/notes", movePlainSuffix, folderYes(pg, alice, "main/notes", "dev/notes")); err != nil {
 		t.Fatal(err)
 	}
-	movePlainParts(t, pg, "main", "dev", commitwords.FolderMovedAway.Say("main/notes"), commitwords.FolderMovedHere.Say("dev/notes"))
+	movePlainParts(t, pg, "main", "dev", commitwords.FolderMovedAway.Words("main/notes"), commitwords.FolderMovedHere.Words("dev/notes"))
 }
 
 // A rename within one store keeps the assistant's summary and source.
@@ -92,7 +92,7 @@ func TestMoveInOneStoreKeepsItsSummary(t *testing.T) {
 	if _, _, err := pg.RenamePageOp(sharedtest.HoldPages(t, pg), alice, "main/a", "main/b", suffix, yesTo(pg, alice, "main/a", "main/b")); err != nil {
 		t.Fatal(err)
 	}
-	if head, want := movedAcrossHead(t, pg, "main"), commitwords.PageRenamed.Say("main/a", "main/b")+suffix; head != want {
+	if head, want := movedAcrossHead(t, pg, "main"), commitwords.PageRenamed.Words("main/a", "main/b")+suffix; head != want {
 		t.Errorf("main's commit says %q, want %q", head, want)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -32,10 +33,10 @@ func sayLandedWiki(t *testing.T, at *string, fail error) (wk *wiki.Wiki, tl *Too
 	}
 	tried = &[]string{}
 	land := wk.Access.TaskFiles.Land
-	wk.Access.TaskFiles.Land = func(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
-		subject, _, _ := strings.Cut(message, " (MCP)")
+	wk.Access.TaskFiles.Land = func(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+		subject, _, _ := strings.Cut(string(message), " (MCP)")
 		*tried = append(*tried, subject)
-		fails := *at != "" && strings.HasPrefix(message, *at)
+		fails := *at != "" && strings.HasPrefix(string(message), *at)
 		if fails && !errors.Is(fail, storage.ErrNotCommitted) && !errors.Is(fail, storage.ErrTakeBack) {
 			return storage.Landed{}, fail
 		}

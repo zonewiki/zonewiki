@@ -16,7 +16,7 @@ import (
 func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 	t.Helper()
 	text := "# P\n"
-	if _, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Add " + rel,
+	if _, err := st.LandWrites(context.Background(), Landing{User: user, Message: subjectMadeUp("Add " + rel),
 		Writes: []storage.Write{{Rel: rel, Text: &text}}, Expect: []storage.Expect{{Rel: rel}}}); err != nil {
 		t.Fatal(err)
 	}

@@ -72,7 +72,7 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	if err := history.KeepFilesAsStored(dir, run.Sync); err != nil {
 		return "", &RepoMakeError{"git", fmt.Errorf("the attributes of the repository of %s can't be written: %w", key, err), nil}
 	}
-	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
+	msg := string(history.WithTrailers(commitwords.SpaceHistoryStarted.Say(), []string{history.SpaceTrailerKey + ": " + key}))
 	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."},
 		{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 		if res := run.Git(zonewikiCommitter(at), args...); res.Code != 0 {

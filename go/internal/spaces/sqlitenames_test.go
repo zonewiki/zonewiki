@@ -6,6 +6,7 @@ package spaces
 import (
 	"context"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -37,7 +38,7 @@ func spacesOnSQLite(t *testing.T) *spacesTestWiki {
 // spacesSQLiteLand: a version by user of rel with text (nil: rel removed).
 func spacesSQLiteLand(t *testing.T, wk *spacesTestWiki, user, rel string, text *string) {
 	t.Helper()
-	l := store.Landing{User: user, Message: "Change " + rel, Writes: []storage.Write{{Rel: rel, Text: text}}}
+	l := store.Landing{User: user, Message: commitwords.Subject("Change " + rel), Writes: []storage.Write{{Rel: rel, Text: text}}}
 	if text != nil {
 		l.Expect = []storage.Expect{{Rel: rel}}
 	}

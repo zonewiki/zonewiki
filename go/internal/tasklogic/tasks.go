@@ -400,7 +400,7 @@ func MovedMessage(msg commitwords.Subject, tasks bool) commitwords.Subject {
 	if msg == commitwords.TaskUpdated.Say() || msg == commitwords.TasksUpdated.Say() {
 		return moved.Say()
 	}
-	return and.Say(strings.ToLower(msg[:1]) + msg[1:])
+	return and.Say(strings.ToLower(string(msg[:1])) + string(msg[1:]))
 }
 
 // StatusMessage: the commit message of a task's update, by the status st

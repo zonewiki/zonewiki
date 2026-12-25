@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -118,7 +119,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 // files written, the time.
 func BenchmarkAnOrdinaryChange(b *testing.B) {
 	f, id := benchWiki(b)
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		b.ReportMetric(float64(len(l.Writes)), "files-written")
 		return f.lander.Land(context.Background(), l)
 	}

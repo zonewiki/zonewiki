@@ -365,11 +365,11 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 	}
 	switch {
 	case len(said) > 1:
-		return moves, gone, added, []string{commitwords.PagesMoved.Say(history.MovedSaid(pages, len(said)-pages))}
+		return moves, gone, added, []string{commitwords.PagesMoved.Words(history.MovedSaid(pages, len(said)-pages))}
 	case len(said) == 1 && mv.away:
-		return moves, gone, added, []string{commitwords.PageMovedTo.Say(history.OnOneLine(said[0], len(said[0])))}
+		return moves, gone, added, []string{commitwords.PageMovedTo.Words(history.OnOneLine(said[0], len(said[0])))}
 	case len(said) == 1:
-		return moves, gone, added, []string{commitwords.PageMovedFrom.Say(history.OnOneLine(said[0], len(said[0])))}
+		return moves, gone, added, []string{commitwords.PageMovedFrom.Words(history.OnOneLine(said[0], len(said[0])))}
 	}
 	return moves, gone, added, nil
 }
@@ -458,10 +458,10 @@ func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Re
 	phrases = append(phrases, history.SomeSaid(commitwords.PageCreated, commitwords.SomeCreated, m.Created)...)
 	phrases = append(phrases, history.SomeSaid(commitwords.PageUpdated, commitwords.SomeUpdated, changed)...)
 	if tasks {
-		phrases = append(phrases, commitwords.TasksChanged.Say())
+		phrases = append(phrases, commitwords.TasksChanged.Words())
 	}
 	if len(phrases) == 0 {
-		return commitwords.NoneSeen.Say()
+		return commitwords.NoneSeen.Words()
 	}
 	return strings.Join(phrases, "; ")
 }
@@ -593,7 +593,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		e := &seen[i].GitEntry
 		e.Created = e.Created && i < hidden && seen[i].from == ""
 		if i >= hidden {
-			e.Msg, e.MovedFrom, e.Gone = commitwords.PageUpdated.Say(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), "", false
+			e.Msg, e.MovedFrom, e.Gone = commitwords.PageUpdated.Words(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), "", false
 			e.CommitMark = untold(e.CommitMark)
 		} else {
 			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn, unsaid)

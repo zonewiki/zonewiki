@@ -56,19 +56,19 @@ func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
 			t.Fatal(raw, err)
 		}
 		for _, skip := range []bool{false, true} {
-			if got, want := StatusMessage(d, st, skip), oldStatusMessage(d, skip); got != want {
+			if got, want := string(StatusMessage(d, st, skip)), oldStatusMessage(d, skip); got != want {
 				t.Errorf("StatusMessage(%s, %v, %v) = %q, was %q", raw, st, skip, got, want)
 			}
-			said = append(said, StatusMessage(d, st, skip))
+			said = append(said, string(StatusMessage(d, st, skip)))
 		}
 	}
 	for _, w := range []commitwords.Word{commitwords.TasksUpdated, commitwords.TasksReopened, commitwords.TasksClosedWontDo, commitwords.TasksCompleted} {
-		said = append(said, w.Say())
+		said = append(said, w.Words())
 	}
 	for _, msg := range said {
 		for _, tasks := range []bool{false, true} {
 			for _, suffix := range hostileNames {
-				if got, want := MovedMessage(msg, tasks)+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
+				if got, want := string(MovedMessage(commitwords.Subject(msg), tasks))+suffix, oldMovedMessage(msg, tasks)+suffix; got != want {
 					t.Errorf("MovedMessage(%q, %v)+%q = %q, was %q", msg, tasks, suffix, got, want)
 				}
 			}

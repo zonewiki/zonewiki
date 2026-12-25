@@ -191,7 +191,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
 					storeCommitByStore(t, cn, "alice", "Break", bad)
 				} else {
-					gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
+					gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 				}
 				err := moveLandingPageAs(ph, cn, mover, "main/x", "main/x2", func() {})
 				l := (*LinksLeft)(nil)

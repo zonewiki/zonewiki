@@ -26,7 +26,7 @@ import (
 // store's own; that store's newest version, it.
 func undoAcrossLand(t *testing.T, cn *Content, rel, text, message string) storage.VersionAt {
 	t.Helper()
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: message,
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject(message),
 		Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestUndoChangesAcrossStores(t *testing.T) {
 	for key, c := range map[storage.StoreKey]storage.VersionAt{"dev": devEdit, "main": mainEdit} {
 		msg := undoAcrossLog(t, cn, key)
 		subject := map[storage.StoreKey]string{"dev": "Edit b", "main": "Edit a"}[key]
-		if want := commitwords.ChangeUndone.Say(c.ID.Short(), subject); !strings.HasPrefix(msg, want+"\n") {
+		if want := commitwords.ChangeUndone.Say(c.ID.Short(), subject); !strings.HasPrefix(msg, string(want+"\n")) {
 			t.Errorf("%s's undo says %q; want %q", key, msg, want)
 		}
 		m := history.CommitMarkOfMessage(msg)
@@ -302,7 +302,7 @@ func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
 	withGroups(t, cn, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == storage.StepSync && strings.Contains(l.Message, "Edit a") {
+		if step == storage.StepSync && strings.Contains(string(l.Message), "Edit a") {
 			return errors.New("the disk is full")
 		}
 		return nil
@@ -353,7 +353,7 @@ func TestUndoAcrossStoresLeftPartNamedNotUndone(t *testing.T) {
 	withGroups(t, cn, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepPart && strings.Contains(l.Message, "Edit b") {
+		if step == store.StepPart && strings.Contains(string(l.Message), "Edit b") {
 			return os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "a.md"), []byte("# A\n\nchanged meanwhile\n"), 0o644)
 		}
 		return nil

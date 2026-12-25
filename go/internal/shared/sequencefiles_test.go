@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -20,7 +21,7 @@ import (
 // and tree as a twin's with a nil Sequence; Say is never asked, and no
 // .zone/sequences folder is made.
 func TestLandFilesWithSequenceInOneSpace(t *testing.T) {
-	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(store.SequencePart) string { t.Error("Say asked for one store"); return "x" }}
+	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(store.SequencePart) commitwords.Subject { t.Error("Say asked for one store"); return "x" }}
 	land := func(sh *Shared, seq *store.Sequence) []string {
 		var written []string
 		var err error

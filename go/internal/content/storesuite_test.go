@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -54,7 +55,7 @@ func storeLand[S string | *string](t testing.TB, cn *Content, user, message stri
 		writes = append(writes, w)
 	}
 	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Content, user, message string, paths ...string) error {
 	if !storetest.KeptWhole() {
-		_, err := cn.Land(store.Landing{User: user, Message: message, Paths: paths})
+		_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths})
 		return err
 	}
 	var writes []storage.Write
@@ -289,6 +290,6 @@ func storeCommit(t testing.TB, cn *Content, user, message string, paths ...strin
 		return nil
 	}
 	cn.PageStore()
-	_, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	return err
 }

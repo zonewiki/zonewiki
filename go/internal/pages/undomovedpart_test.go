@@ -96,7 +96,7 @@ func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 // list's words by its subject, as a folder's is (join 16, 4f3 with 4g2).
 func TestUndoListMovedAwayPartSaysList(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{})
-	undoMovedPartCommitSaying(t, pg, "dev", "dev/_tasks/lists/board/tasks.json", "{}\n", commitwords.ListMovedAway.Say("board"), "Zone-Move: 0123456789abcdef")
+	undoMovedPartCommitSaying(t, pg, "dev", "dev/_tasks/lists/board/tasks.json", "{}\n", commitwords.ListMovedAway.Words("board"), "Zone-Move: 0123456789abcdef")
 	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
 	if want := msgUndoMovedList.With(v.Short()).String(); err == nil || err.Error() != want {
 		t.Errorf("undo of a list's moved-away part: %v; want %q", err, want)
@@ -142,7 +142,7 @@ func TestUndoMovedFolderPartSaysFolder(t *testing.T) {
 			t.Errorf("undo of %s's part of the folder's move: %v; want %q", key, err, want)
 		}
 	}
-	undoMovedPartCommitSaying(t, pg, "dev", "dev/_assets/p.png", "png", commitwords.FolderMovedHere.Say("dev/files"), "Zone-Move: 0123456789abcdef")
+	undoMovedPartCommitSaying(t, pg, "dev", "dev/_assets/p.png", "png", commitwords.FolderMovedHere.Words("dev/files"), "Zone-Move: 0123456789abcdef")
 	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
 	if want := msgUndoMovedFolder.With(v.Short()).String(); err == nil || err.Error() != want {
 		t.Errorf("undo of a folder's part holding an upload alone: %v; want %q", err, want)

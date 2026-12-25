@@ -54,13 +54,13 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	second, _ := catchUpLeftover(t, ph, cn)
 	third := newTestTask(t, ph, cn, "bob", "third", false)
-	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Words()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
 	if diff := storetest.GitIn(t, cn.Store, "main", "show", "HEAD~1").Stdout; !strings.Contains(diff, "second") || strings.Contains(diff, "third") {
 		t.Errorf("the catch-up commit's change:\n%s", diff)
 	}
-	if got, want := catchUpCommit(cn, "HEAD"), "bob\n"+commitwords.TaskCreated.Say()+"\n"+third.ID; got != want {
+	if got, want := catchUpCommit(cn, "HEAD"), "bob\n"+commitwords.TaskCreated.Words()+"\n"+third.ID; got != want {
 		t.Errorf("the write's own commit: %q, want %q", got, want)
 	}
 	if left := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
@@ -175,7 +175,7 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "--format=%s", head+"..HEAD").Stdout), "\n")
 	// The move across spaces lands as a sequence: a commit of main's per
 	// round, all after the catch-up's.
-	if n := len(log); n < 2 || log[n-1] != commitwords.TasksUncommittedSaved.Say() || slices.Contains(log[:n-1], log[n-1]) {
+	if n := len(log); n < 2 || log[n-1] != commitwords.TasksUncommittedSaved.Words() || slices.Contains(log[:n-1], log[n-1]) {
 		t.Errorf("the move's commits, newest first: %q", log)
 	}
 	if left := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
@@ -204,7 +204,7 @@ func TestAStartCommitsATaskFileLeftUncommitted(t *testing.T) {
 		}
 	}
 	cn.CommitLeftTaskFiles()
-	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Words()+"\n"+second.ID; got != want {
 		t.Errorf("the start's commit: %q, want %q", got, want)
 	}
 	var left []string
@@ -235,7 +235,7 @@ func TestAStartCommitsAListsFileLeftUncommitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	cn.CommitLeftTaskFiles()
-	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Say(); got != want {
+	if got, want := catchUpCommit(cn, "HEAD"), "Zonewiki\n"+commitwords.TasksUncommittedSaved.Words(); got != want {
 		t.Errorf("the start's commit: %q, want %q", got, want)
 	}
 	if left := plaintest.Must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {

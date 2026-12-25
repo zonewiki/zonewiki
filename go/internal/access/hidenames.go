@@ -200,13 +200,13 @@ func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user As
 // name moved to owner's place (SetListPlaceOp) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
 func SaysListCameTo(msg, name string, owner Owner) bool {
-	if msg == commitwords.ListMovedTo.Say(name, tasksyntax.PlaceWords(owner).String()) {
+	if msg == commitwords.ListMovedTo.Words(name, tasksyntax.PlaceWords(owner).String()) {
 		return true
 	}
 	if g, ok := owner.Group(); ok {
-		return msg == commitwords.ListSharedWith.Say(name, g)
+		return msg == commitwords.ListSharedWith.Words(name, g)
 	}
-	return owner.Shared() && msg == commitwords.ListShared.Say(name)
+	return owner.Shared() && msg == commitwords.ListShared.Words(name)
 }
 
 // registryAt: the names of the lists in owner's registry as the version

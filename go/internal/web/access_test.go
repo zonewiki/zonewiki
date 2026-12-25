@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -212,7 +213,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 	code := endsDuring(t, wk, func() int {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
-		web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via string) error {
+		web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via commitwords.Subject) error {
 			return wk.Pages.StoreUpload(ph, userOf(r), wk.Access.PlaceOf(layouttest.Space("garden", "beds")), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
 		})
 		return w.Code

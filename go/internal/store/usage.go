@@ -173,7 +173,7 @@ func (st *Store) UsageActive(user string) {
 func (st *Store) usageCommit(message commitwords.Subject, changed []string) {
 	st.CountUsage(func(d *UsageDay) {
 		switch {
-		case history.AssistantWrote(message):
+		case history.AssistantWrote(string(message)):
 			d.AssistantEdits++
 		case !slices.ContainsFunc(changed, func(rel string) bool { return !tasksyntax.IsTaskFile(rel) }):
 			d.TaskEdits++

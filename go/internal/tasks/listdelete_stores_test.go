@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -91,7 +92,7 @@ func TestListMoveFromAStoreThatCantBeToldSaysTheMoveOnlyWhereItGoes(t *testing.T
 		return storage.StoreKey(key), inner, ok
 	}
 	say := listMoveSays(storeOf, "_tasks/lists.json", "dev/_tasks/lists.json", "board", "Move list #board to the space dev")
-	for key, want := range map[storage.StoreKey]string{"dev": "Move list #board to the space dev", "main": "Change tasks", "ops": "Change tasks"} {
+	for key, want := range map[storage.StoreKey]commitwords.Subject{"dev": "Move list #board to the space dev", "main": "Change tasks", "ops": "Change tasks"} {
 		if got := say(store.SequencePart{Key: key}); got != want {
 			t.Errorf("%s's part says %q, want %q", key, got, want)
 		}

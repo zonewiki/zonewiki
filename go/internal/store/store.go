@@ -366,6 +366,6 @@ func pagesInStore(dir string, pages map[string]string) error {
 	for slug, text := range pages {
 		writes = append(writes, storage.Write{Rel: slug + ".md", Text: &text})
 	}
-	_, err = s.Land(context.Background(), storage.Landing{Message: commitwords.InitialImport.Say(), Writes: writes})
+	_, err = s.Land(context.Background(), storage.Landing{Message: string(commitwords.InitialImport.Say()), Writes: writes})
 	return err
 }

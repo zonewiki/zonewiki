@@ -113,7 +113,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		if err := complete(cn, "bob", first.ID); err != nil {
 			t.Fatalf("%s: bob's write: %v", kind, err)
 		}
-		if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+		if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Words()+"\n"+second.ID; got != want {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
 		sha := strings.TrimSpace(r5Git(t, cn, "rev-parse", "HEAD~1").Stdout)
@@ -159,7 +159,7 @@ func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+	if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Words()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
 	if author := strings.Split(catchUpCommit(t, cn, "HEAD"), "\n")[0]; author != "bob" || strings.Contains(r5Git(t, cn, "show", "HEAD").Stdout, "second") {

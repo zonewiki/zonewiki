@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -112,7 +113,7 @@ func TestLandReplacesOtherStorePath(t *testing.T) {
 		{"Edit plans/a: ask ~/carol", "Edit plans/a: ask a private page", "~/carol"},
 		{"Edit plans/a: see https://zone.example/dev/salary", "Edit plans/a: see https://a group's page", "dev"},
 	} {
-		got, logged := landHideSubject(t, st, Landing{User: "alice", Message: c.message, Writes: []storage.Write{routedText("plans/a.md", c.message)}})
+		got, logged := landHideSubject(t, st, Landing{User: "alice", Message: commitwords.Subject(c.message), Writes: []storage.Write{routedText("plans/a.md", c.message)}})
 		if got != c.want {
 			t.Errorf("%q landed as %q, want %q", c.message, got, c.want)
 		}
@@ -140,7 +141,7 @@ func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
 		{Landing{Message: "Edit plans/dev/x: fixed (a)", Writes: []storage.Write{routedText("plans/a.md", "a\n")}}, "Edit a group's page"},
 		{Landing{Message: "Rename plans/dev/x (3 links)", Writes: []storage.Write{{Rel: "plans/y.md", From: "plans/dev/x.md"}}}, "Rename a group's page (3 links)"},
 		{Landing{Message: "Add plans/dev/disk: by hand", Paths: []string{disk}}, "Add a group's page: by hand"},
-		{Landing{Message: "Edit plans/a: from dev/Plan (wombat) (MCP)\n\nSource: dev/Big plan (wombat)" + co,
+		{Landing{Message: commitwords.Subject("Edit plans/a: from dev/Plan (wombat) (MCP)\n\nSource: dev/Big plan (wombat)" + co),
 			Writes: []storage.Write{routedText("plans/a.md", "b\n")}}, "Edit plans/a: from a group's page\n\nSource: a group's page" + co},
 	} {
 		c.l.User = "alice"
@@ -159,7 +160,7 @@ func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
 func TestLandReplacesSourceTrailer(t *testing.T) {
 	st := landHideStore(t)
 	message := "Edit plans/a" + history.CommitTrailers("claude", "https://zone.example/dev/plan")
-	got, _ := landHideSubject(t, st, Landing{User: "alice", Message: message, Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
+	got, _ := landHideSubject(t, st, Landing{User: "alice", Message: commitwords.Subject(message), Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
 	if source := history.CommitMarkOfMessage(got).Source; source != "https://a group's page" {
 		t.Errorf("Source %q in %q", source, got)
 	}
@@ -176,7 +177,7 @@ func TestLandKeepsWordsOfNoPlace(t *testing.T) {
 		"Fix client/server bug and/or TCP/IP", "Edit ops/plan, ask ~/ghost",
 		"Edit plans/a\n\nAssistant: claude/web\nCo-authored-by: Bob <bob@example.com>",
 	} {
-		got, logged := landHideSubject(t, st, Landing{User: "alice", Message: message, Writes: []storage.Write{routedText("plans/a.md", message)}})
+		got, logged := landHideSubject(t, st, Landing{User: "alice", Message: commitwords.Subject(message), Writes: []storage.Write{routedText("plans/a.md", message)}})
 		if got != message || logged != "" {
 			t.Errorf("%q landed as %q, logged %q", message, got, logged)
 		}
@@ -236,7 +237,7 @@ func TestLandSequenceRefusesOtherStoresNameBeforeAnyPart(t *testing.T) {
 	st, main, dev := otherStoresNamedSplit(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	seq := sequenceSays(SequenceMove)
-	seq.Say = func(p SequencePart) string { // dev's gain first, clean; main's loss names dev's
+	seq.Say = func(p SequencePart) commitwords.Subject { // dev's gain first, clean; main's loss names dev's
 		if p.Loses() {
 			return "Move main/index to dev/x"
 		}

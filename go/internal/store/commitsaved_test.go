@@ -365,7 +365,7 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 	killed := errors.New("killed")
 	at := func(step Step, says string) func(Step, Landing) error {
 		return func(s Step, l Landing) error {
-			if s == step && strings.HasPrefix(l.Message, says) {
+			if s == step && strings.HasPrefix(string(l.Message), says) {
 				return killed
 			}
 			return nil

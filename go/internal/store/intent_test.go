@@ -327,7 +327,7 @@ func TestSequencePartNotCommittedCountsWritten(t *testing.T) {
 	var states []string
 	st.Steps = func(step Step, l Landing) error {
 		switch {
-		case step == StepCommit && strings.HasPrefix(l.Message, "dev gains"):
+		case step == StepCommit && strings.HasPrefix(string(l.Message), "dev gains"):
 			return errors.New("stopped at commit")
 		case step == StepPart && states == nil:
 			_, f := sequenceIntentOf(t, st)

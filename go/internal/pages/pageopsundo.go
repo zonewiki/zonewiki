@@ -270,7 +270,7 @@ var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
 // moved into spaces/: no undo takes it back, which would point them where
 // no page is. By its subject alone: one of a user's own that says just
 // that can't be undone either, which loses nothing.
-func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMessage }
+func repointedAtUpgrade(subject string) bool { return subject == string(SpacesLinksMessage) }
 
 // windowOf: whose latest commits the undo window of the store key is,
 // as MsgUndoTooOld says it: the wiki's for the store "" (the wiki kept
@@ -616,7 +616,7 @@ func (p *UndoPlan) Message() commitwords.Subject { return undoMessage(p.Commits)
 // how many (another space's hashes, subjects and count are none of this
 // one's history).
 func (p *UndoPlan) MessageIn(key storage.StoreKey) commitwords.Subject {
-	var in []undoCommit // a loop, not a func: the commitwords guard reads every return in a sayer as its message
+	var in []undoCommit
 	for _, c := range p.Commits {
 		if c.Sha.Store == key {
 			in = append(in, c)

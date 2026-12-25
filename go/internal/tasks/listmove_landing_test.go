@@ -174,7 +174,7 @@ func TestOnSQLiteADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 // aDeleteWithAFailedUnpinLetsGoOfTheList: TestADeleteWithAFailedUnpinLetsGoOfTheList, on the store in use.
 func aDeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
-	gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Unpin") })
+	gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Unpin") })
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
 	registry := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	before := storeFile(t, cn, registry)

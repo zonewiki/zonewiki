@@ -292,7 +292,7 @@ func LandTexts(t testing.TB, wk *wiki.Wiki, user, message string, texts map[stri
 		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
 	}
 	wk.Access.PageStore() // opens the pages, which a Landing of Writes lands in
-	if _, err := wk.Store.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+	if _, err := wk.Store.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
 }

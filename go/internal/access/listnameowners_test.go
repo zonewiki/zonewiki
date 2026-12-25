@@ -626,7 +626,7 @@ func TestAMergeSaysNoListCameOnSQLiteToo(t *testing.T) {
 	ac := spaceListsWiki(t)
 	storetest.GitOn(t, ac.Store)
 	frsh := taskmodel.SpaceOwner("frsh")
-	msg := commitwords.ListMovedTo.Say("hiring", tasksyntax.PlaceWords(frsh).String())
+	msg := commitwords.ListMovedTo.Words("hiring", tasksyntax.PlaceWords(frsh).String())
 	text := `{"lists": [{"name": "newplan"}, {"name": "hiring"}]}` + "\n"
 	accessLandTexts(t, ac, "owner", msg, map[string]*string{"frsh/_tasks/lists.json": &text})
 	at := movedHeadAt(t, ac, "frsh")

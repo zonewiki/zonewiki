@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
@@ -25,13 +26,13 @@ import (
 // "<key> gains" (SequencePart.Loses), " in round <n>" after it in a
 // round after the first.
 func sequenceSays(kind string) Sequence {
-	return Sequence{Kind: kind, Say: func(p SequencePart) string {
-		say := string(p.Key) + " gains"
+	return Sequence{Kind: kind, Say: func(p SequencePart) commitwords.Subject {
+		say := commitwords.Subject(p.Key) + " gains"
 		if p.Loses() {
-			say = string(p.Key) + " loses"
+			say = commitwords.Subject(p.Key) + " loses"
 		}
 		if p.Round > 0 {
-			say += fmt.Sprintf(" in round %d", p.Round+1)
+			say += commitwords.Subject(fmt.Sprintf(" in round %d", p.Round+1))
 		}
 		return say
 	}}
@@ -70,7 +71,7 @@ func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
 	if openStore != nil {
 		t.Skip("the wiki kept in another store")
 	}
-	noSay := Sequence{Kind: SequenceMove, Say: func(SequencePart) string { t.Error("Say called for one store"); return "x" }}
+	noSay := Sequence{Kind: SequenceMove, Say: func(SequencePart) commitwords.Subject { t.Error("Say called for one store"); return "x" }}
 	landing := func(prefix string) Landing {
 		text := "# moved\n"
 		return Landing{User: "alice", Message: "Rename index to moved", Writes: []storage.Write{
@@ -324,7 +325,9 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 	draft := l
 	draft.Draft = true
 	silent := sequenceSays(SequenceTag)
-	silent.Say = func(p SequencePart) string { return map[storage.StoreKey]string{"main": "main"}[p.Key] }
+	silent.Say = func(p SequencePart) commitwords.Subject {
+		return map[storage.StoreKey]commitwords.Subject{"main": "main"}[p.Key]
+	}
 	for name, c := range map[string]struct {
 		l   Landing
 		seq Sequence
@@ -456,13 +459,13 @@ func TestSequenceMarkReadBack(t *testing.T) {
 		}
 	}
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	for name, say := range map[string]string{
+	for name, say := range map[string]commitwords.Subject{
 		"a note":           "x\n\nA note",
 		"another mark":     "x\n\nZone-Move: 00000000000000aa",
 		"after a cut line": "x\n\n# ------------------------ >8 ------------------------\nZone-Step: 00000000000000aa",
 	} {
 		marked := sequenceSays(SequenceMove)
-		marked.Say = func(SequencePart) string { return say }
+		marked.Say = func(SequencePart) commitwords.Subject { return say }
 		if s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 			routedText("main/b.md", "b"), routedText("dev/b.md", "b"),
 		}}, marked); err == nil || len(s.Parts) > 0 {
@@ -615,7 +618,7 @@ func TestSequenceMoveOnlyPart(t *testing.T) {
 	var told []SequencePart
 	seq := sequenceSays(SequenceMove)
 	say := seq.Say
-	seq.Say = func(p SequencePart) string { told = append(told, p); return say(p) }
+	seq.Say = func(p SequencePart) commitwords.Subject { told = append(told, p); return say(p) }
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "main/moved.md", From: "main/index.md"}, routedText("dev/a.md", "a\n"),
 	}}, seq)
@@ -646,7 +649,7 @@ func TestSequenceRemovalAfterEveryGain(t *testing.T) {
 	var told []SequencePart
 	seq := sequenceSays(SequenceMove)
 	say := seq.Say
-	seq.Say = func(p SequencePart) string { told = append(told, p); return say(p) }
+	seq.Say = func(p SequencePart) commitwords.Subject { told = append(told, p); return say(p) }
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 		routedText("main/a.md", "a\n"), {Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
 	}, Expect: []storage.Expect{{Rel: "dev/moved.md"}}}, seq)
@@ -742,7 +745,7 @@ func TestSequenceGainsBehindARegistryGain(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	var told []SequencePart
 	seq := sequenceSays(SequenceTasks)
-	seq.Say = func(p SequencePart) string { told = append(told, p); return "part" }
+	seq.Say = func(p SequencePart) commitwords.Subject { told = append(told, p); return "part" }
 	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 		sequenceBarrier(routedText("main/_lists.json", "{}")), routedText("main/_tasks/tasks.json", `["t1","t2"]`),
 		sequenceBarrier(routedText("dev/_tasks/tasks.json", `["t2","t1"]`)), routedText("main/_tasks/tasks.json", `["t2"]`),

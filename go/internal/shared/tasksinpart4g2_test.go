@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/branchlocktest"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -72,7 +73,7 @@ func tasksInPart4g2Land(t *testing.T, kind string) {
 		return true
 	})
 	if err == nil {
-		seq := &store.Sequence{Kind: kind, Say: func(store.SequencePart) string { return "Move tasks to another space" }}
+		seq := &store.Sequence{Kind: kind, Say: func(store.SequencePart) commitwords.Subject { return "Move tasks to another space" }}
 		var landed filesLanded
 		sh.WithPagesLocked(func(ph PagesHeld) {
 			_, landed, err = sh.LandFiles(ph, access.AsUser("alice"), nil, FileWrites{Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: "alice", Message: "Move tasks to another space"})
@@ -108,7 +109,7 @@ func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
 		return true
 	})
 	if err == nil {
-		seq := &store.Sequence{Kind: store.SequenceTasks, Say: func(store.SequencePart) string { return "Move tasks to another space" }}
+		seq := &store.Sequence{Kind: store.SequenceTasks, Say: func(store.SequencePart) commitwords.Subject { return "Move tasks to another space" }}
 		var landed filesLanded
 		sh.WithPagesLocked(func(ph PagesHeld) {
 			_, landed, err = sh.LandFiles(ph, access.AsUser("alice"), nil, FileWrites{Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: "alice", Message: "Move tasks to another space"})

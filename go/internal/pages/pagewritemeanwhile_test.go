@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -58,11 +59,11 @@ func TestADeletionOrRestoreRefusesAPageChangedMeanwhile(t *testing.T) {
 	t.Parallel()
 	for what, op := range map[string]func(ph shared.PagesHeld, cn *Pages, first, suffix string) error{
 		"delete": func(ph shared.PagesHeld, cn *Pages, _, suffix string) error {
-			_, err := cn.DeletePageOp(ph, access.AsUser("alice"), "main/notes", suffix)
+			_, err := cn.DeletePageOp(ph, access.AsUser("alice"), "main/notes", commitwords.Subject(suffix))
 			return err
 		},
 		"restore": func(ph shared.PagesHeld, cn *Pages, first, suffix string) error {
-			_, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "main/notes", first, suffix)
+			_, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "main/notes", first, commitwords.Subject(suffix))
 			return err
 		},
 	} {
@@ -93,7 +94,7 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 			cn, _ := meanwhileContent(t)
 			ph := sharedtest.HoldPages(t, cn)
 			calls := 0
-			_, text, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Update", meanwhileByAssistant, func(old string) (string, error) {
+			_, text, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Update", commitwords.Subject(meanwhileByAssistant), func(old string) (string, error) {
 				if calls++; calls <= times {
 					landFilesWrite(t, cn, "main/notes.md", meanwhileHand)
 				}

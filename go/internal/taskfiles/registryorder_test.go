@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -90,7 +91,7 @@ func TestARegistryLandsSoThatEveryTaskKeepsAList(t *testing.T) {
 		f := registryOrderStore(t, c.was)
 		var got []string
 		land := f.Land
-		f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 			got = registryOrderSaid(l.Writes)
 			return land(user, message, in, tasks, l)
 		}
@@ -121,7 +122,7 @@ func TestADeleteWhoseRegistryFailedSaysTheListIsStillThere(t *testing.T) {
 			var moves []OpenMove
 			f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
 			land := f.Land
-			f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+			f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 				if len(moves) > 0 {
 					return storage.Landed{}, failed // the registry alone
 				}

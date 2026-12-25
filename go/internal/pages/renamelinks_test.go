@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -170,7 +171,7 @@ func TestLinkToSaidByStore(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		on, target string
-		want       string
+		want       commitwords.Subject
 	}{
 		{"dev/notes", "dev/real", "Link to dev/real on"},
 		{"dev/notes", "ops/real", "Link to a page of another space on"},

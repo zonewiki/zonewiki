@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -40,7 +41,7 @@ func r5SplitPages(t *testing.T) *Pages {
 // rel's store.
 func r5SplitLand(t *testing.T, pg *Pages, user, rel string, text *string) {
 	t.Helper()
-	if _, err := pg.LandWrites(context.Background(), store.Landing{User: user, Message: "Change " + rel,
+	if _, err := pg.LandWrites(context.Background(), store.Landing{User: user, Message: commitwords.Subject("Change " + rel),
 		Writes: []storage.Write{{Rel: rel, Text: text}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestR5SplitCommitsRenamesAskEachStore(t *testing.T) {
 	pg := r5SplitPages(t)
 	moved := func(key storage.StoreKey, from, to string) storage.VersionAt {
 		t.Helper()
-		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Rename " + from,
+		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject("Rename " + from),
 			Writes: []storage.Write{{Rel: to, From: from}}})
 		if err != nil {
 			t.Fatal(err)
@@ -260,7 +261,7 @@ func TestR5SplitCommitsRenamesNoneWhereAStoreFails(t *testing.T) {
 	pg := r5SplitPages(t)
 	moved := func(key storage.StoreKey, from, to string) storage.VersionAt {
 		t.Helper()
-		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Rename " + from,
+		landed, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject("Rename " + from),
 			Writes: []storage.Write{{Rel: to, From: from}}})
 		if err != nil {
 			t.Fatal(err)

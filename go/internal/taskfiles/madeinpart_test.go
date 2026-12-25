@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -218,7 +219,7 @@ func TestMadeInPartWriteAcrossStoresSavedWhereTheOldCopyIsHidden(t *testing.T) {
 		var moves []OpenMove
 		f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
 		land := f.Land
-		f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 			gains := slices.DeleteFunc(slices.Clone(l.Writes), func(w storage.Write) bool { return !strings.HasPrefix(w.Rel, "~/alice/home/") })
 			left := slices.DeleteFunc(landedRels(l), func(rel string) bool { return strings.HasPrefix(rel, "~/alice/home/") })
 			l.Writes = gains

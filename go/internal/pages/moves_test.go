@@ -913,9 +913,9 @@ func aFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		cn, files := gitMoveWiki(t, places...)
 		ph := sharedtest.HoldPages(t, cn)
 		if storetest.KeptWhole() {
-			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
+			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 		} else {
-			gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
+			gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 		}
 		_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", "")
 		said[place] = fmt.Sprint(err)

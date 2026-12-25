@@ -92,8 +92,8 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["a task file changed by hand"] = commit("", "Update "+strings.TrimPrefix(team, place.MainSpaceName+"/"), team, strings.Replace(string(b), `"Mow"`, `"Mow the lawn"`, 1))
 	rows["a page change"] = commit("alice", "Update garden", "main/garden.md", "# Garden\n")
 	rows["another user's change"] = commit("bob", "Update shed", "main/shed.md", "# Shed\n")
-	rows["the upgrade's links (by its subject)"] = commit("", pages.SpacesLinksMessage, "main/notes/l.md", "# L\n")
-	rows["the upgrade's links, with an assistant's mark"] = commit("", pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "main/notes/k.md", "# K\n")
+	rows["the upgrade's links (by its subject)"] = commit("", string(pages.SpacesLinksMessage), "main/notes/l.md", "# L\n")
+	rows["the upgrade's links, with an assistant's mark"] = commit("", string(pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude"), "main/notes/k.md", "# K\n")
 	if mow == nil {
 		t.Fatal("no task")
 	}

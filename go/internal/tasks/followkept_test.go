@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
@@ -86,7 +87,7 @@ func TestAWriteNotMadeKeepsNoFollowAndNoLook(t *testing.T) {
 			t.Run(c.name+" "+how, func(t *testing.T) {
 				tk, alice, id := followKeptWiki(t)
 				if how == "not placed" {
-					tk.TaskFiles.Land = func(string, string, taskfiles.PartWords, taskfiles.Touches, storage.Landing) (storage.Landed, error) {
+					tk.TaskFiles.Land = func(string, commitwords.Subject, taskfiles.PartWords, taskfiles.Touches, storage.Landing) (storage.Landed, error) {
 						return storage.Landed{}, errors.New("disk full")
 					}
 				}
@@ -114,7 +115,7 @@ func TestAWriteNotMadeKeepsNoFollowAndNoLook(t *testing.T) {
 func TestAWriteNotCommittedKeepsTheFollowAndTheLook(t *testing.T) {
 	tk, alice, id := followKeptWiki(t)
 	land := tk.TaskFiles.Land
-	tk.TaskFiles.Land = func(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+	tk.TaskFiles.Land = func(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 		d, err := land(user, message, in, tasks, l)
 		return d, errors.Join(err, storage.ErrNotCommitted)
 	}

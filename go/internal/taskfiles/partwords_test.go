@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
 // partWordsSay: a write's PartWords as a list's delete has them: the
 // list's words in its own store ("own"), neutral ones in every other.
-func partWordsSay(key storage.StoreKey) string {
+func partWordsSay(key storage.StoreKey) commitwords.Subject {
 	if key == "own" {
 		return "Delete list #secret"
 	}
@@ -26,7 +27,7 @@ func partWordsSay(key storage.StoreKey) string {
 func partWordsHeard(f *fixture, landing func(l storage.Landing)) map[string]PartWords {
 	heard := map[string]PartWords{}
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		heard[strings.Join(landedRels(l), "|")] = in
 		if landing != nil {
 			landing(l)

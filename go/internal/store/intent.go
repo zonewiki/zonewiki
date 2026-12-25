@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -336,7 +337,7 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 // puts only those bytes).
 func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart, first bool) (partFile, error) {
 	_, email := versionAuthor(p.l.User)
-	f := partFile{Store: p.Key, User: p.l.User, Email: email, Message: p.l.Message, Quiet: p.l.Quiet}
+	f := partFile{Store: p.Key, User: p.l.User, Email: email, Message: string(p.l.Message), Quiet: p.l.Quiet}
 	for _, e := range p.l.Expect {
 		now, err := sequenceRead(ctx, pages, e.Rel)
 		switch {
@@ -1210,7 +1211,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 			}
 		}
 	}
-	l := Landing{User: f.User, Message: f.Message, Quiet: f.Quiet, Expect: j.expect}
+	l := Landing{User: f.User, Message: commitwords.Subject(f.Message), Quiet: f.Quiet, Expect: j.expect}
 	for _, rel := range also {
 		l.Also = append(l.Also, filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))) // Landing's Also: paths
 	}

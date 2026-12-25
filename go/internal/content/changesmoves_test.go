@@ -95,8 +95,8 @@ func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
 		t.Errorf("in sharing mode:\n%s", said)
 	}
-	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Say("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
-	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Say("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
+	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Words("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
+	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Words("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
 	said := changesMovesSaid(cn, history.ChangesOf{Sharing: true})
 	for _, folder := range []string{"main/edited", "main/uploads"} {
 		if !strings.Contains(said, folder) {

@@ -140,7 +140,7 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 	if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole(), Max: 1}, func(c storage.Change) bool { last = c; return false }); err != nil {
 		t.Fatal(err)
 	}
-	if last.Author != "" || !strings.HasPrefix(last.Message, commitwords.TasksUncommittedSaved.Say()) ||
+	if last.Author != "" || !strings.HasPrefix(last.Message, commitwords.TasksUncommittedSaved.Words()) ||
 		!strings.Contains(last.Message, "Task: 2026-12-22_aaaa") || !strings.Contains(last.Message, "Co-authored-by: alice") {
 		t.Errorf("the version: by %q, %q", last.Author, last.Message)
 	}

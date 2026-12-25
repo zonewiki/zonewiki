@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -75,9 +76,9 @@ func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 			}
 			return nil
 		},
-		Land: func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		Land: func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 			f.touched = append(f.touched, tasks.IDs())
-			f.commits = append(f.commits, user+"|"+message+"|"+strings.Join(landedRels(l), " "))
+			f.commits = append(f.commits, user+"|"+string(message)+"|"+strings.Join(landedRels(l), " "))
 			return st.Land(context.Background(), l)
 		},
 		Now: func() time.Time { return f.now },
@@ -275,7 +276,7 @@ func (f *fixture) write(t *testing.T, user string, active, closed []*Task, messa
 	t.Helper()
 	f.lockRead(user)
 	defer f.Unlock()
-	if err := f.WriteBothLocked(asker.User(user), active, closed, message); err != nil {
+	if err := f.WriteBothLocked(asker.User(user), active, closed, commitwords.Subject(message)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -291,7 +292,7 @@ func (f *fixture) rewrite(t *testing.T, user, message string, change func(active
 		t.Fatal(err)
 	}
 	active, closed = change(active, closed)
-	if err := f.WriteBothLocked(asker.User(user), active, closed, message); err != nil {
+	if err := f.WriteBothLocked(asker.User(user), active, closed, commitwords.Subject(message)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -727,7 +728,7 @@ func (f *fixture) one(t *testing.T, user, id, message string, change func(active
 		t.Fatal(err)
 	}
 	active, closed = change(active, closed)
-	if err := f.WriteBothLocked(asker.User(user), active, closed, message); err != nil {
+	if err := f.WriteBothLocked(asker.User(user), active, closed, commitwords.Subject(message)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -737,7 +738,7 @@ func (f *fixture) one(t *testing.T, user, id, message string, change func(active
 func TestAReadDoesntWaitForACommit(t *testing.T) {
 	f := newStore(t)
 	committing, done := make(chan bool), make(chan bool)
-	f.Store.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Store.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		d, err := f.lander.Land(context.Background(), l)
 		committing <- true
 		<-done

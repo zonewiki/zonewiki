@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -32,7 +33,7 @@ func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 	wikitest.WithUsers(t, wk, "alice")
 	kept := filepath.Join(wk.Store.Cfg.Data, ".zone", "aside", "kept-7")
 	land := wk.Access.TaskFiles.Land
-	wk.Access.TaskFiles.Land = func(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+	wk.Access.TaskFiles.Land = func(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 		d, err := land(user, message, in, tasks, l)
 		if err == nil {
 			err = fmt.Errorf("%w: disk full; taking back: denied; the old files set aside are kept in %s", fail, kept)

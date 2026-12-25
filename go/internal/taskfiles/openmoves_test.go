@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -300,7 +301,7 @@ func TestOpenMovesAPlannedMoveBackNotMadeForAnothersCommitIsTakenBack(t *testing
 // landed; with no one to note it, refused too.
 func TestOpenMovesAMoveBackRefusedIsTakenBack(t *testing.T) {
 	f, calls, closed := openMovesBackStore(t, false, "")
-	f.Land = func(string, string, PartWords, Touches, storage.Landing) (storage.Landed, error) {
+	f.Land = func(string, commitwords.Subject, PartWords, Touches, storage.Landing) (storage.Landed, error) {
 		return storage.Landed{}, errors.New("the disk is full")
 	}
 	if err := openMovesBackWrite(f); err == nil {
@@ -340,7 +341,7 @@ func TestOpenMovesAMoveBackTakenBackInPartIsGivenBackOnlyWherePlaced(t *testing.
 		"main/_tasks/tasks.json":    {"s1 x true"},
 	} {
 		f, calls, closed := openMovesBackStore(t, false, "")
-		f.Land = func(string, string, PartWords, Touches, storage.Landing) (storage.Landed, error) {
+		f.Land = func(string, commitwords.Subject, PartWords, Touches, storage.Landing) (storage.Landed, error) {
 			return storage.Landed{Written: []string{left}}, takeBack
 		}
 		if err := openMovesBackWrite(f); !errors.Is(err, storage.ErrTakeBack) {

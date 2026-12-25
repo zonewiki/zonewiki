@@ -28,7 +28,7 @@ func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 				t.Fatal(err)
 			}
 			cn.Steps = func(s store.Step, l store.Landing) error {
-				if s == step && strings.HasPrefix(l.Message, "Rename list #board") {
+				if s == step && strings.HasPrefix(string(l.Message), "Rename list #board") {
 					return errors.New("the filing fails")
 				}
 				return nil

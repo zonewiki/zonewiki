@@ -74,7 +74,7 @@ func changesLogWiki(t *testing.T) *Content {
 	commit("", "Create top", "top.md", "x/a.md")
 	commit("2020-01-02T23:30:00+09:00", "Update a\nfrom a remote", "x/a.md", "secret/s.md")
 	commit("", "Update b (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "x/b.md")
-	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), strings.TrimPrefix(layouttest.TasksFile(layouttest.Main), "main/"), "top.md")
+	commit("", string(history.WithTrailers("Update task", []string{"Task: 1"})), strings.TrimPrefix(layouttest.TasksFile(layouttest.Main), "main/"), "top.md")
 	commit("", "Save state", ".zone/state.json")
 	git("", "rm", "-q", "--cached", ".zone/state.json")
 	git("", "commit", "-q", "-m", "Stop keeping .zone")

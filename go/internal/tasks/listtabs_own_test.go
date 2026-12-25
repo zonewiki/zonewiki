@@ -225,7 +225,7 @@ func TestOwnListTabsSaveCommits(t *testing.T) {
 	}
 	// Her own tabs are in her registry, in her own store.
 	c := storeChangeIn(t, cn, "~/alice/home", 0)
-	if subject, _, _ := strings.Cut(c.Message, "\n"); c.Author+"\n"+subject != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
+	if subject, _, _ := strings.Cut(c.Message, "\n"); c.Author+"\n"+subject != "alice\n"+commitwords.OwnListTabsChanged.Words("shop") {
 		t.Errorf("the commit: %q %q", c.Author, subject)
 	}
 	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || storeChangeIn(t, cn, "~/alice/home", 0).ID != c.ID {

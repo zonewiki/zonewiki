@@ -229,9 +229,9 @@ func TestPinSaysWhatItDidInItsCommit(t *testing.T) {
 		list, pin, says string
 		pins            []string
 	}{
-		{"shop", "1", commitwords.ListPinned.Say("shop"), []string{"shop"}},
-		{"work", "first", commitwords.ListPinnedFirst.Say("work"), []string{"work", "shop"}},
-		{"work", "0", commitwords.ListUnpinned.Say("work"), []string{"shop"}},
+		{"shop", "1", commitwords.ListPinned.Words("shop"), []string{"shop"}},
+		{"work", "first", commitwords.ListPinnedFirst.Words("work"), []string{"work", "shop"}},
+		{"work", "0", commitwords.ListUnpinned.Words("work"), []string{"shop"}},
 	} {
 		if err := cn.PinListOp(alice, step.list, step.pin); err != nil {
 			t.Fatal(err)

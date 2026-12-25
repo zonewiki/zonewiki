@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 )
 
@@ -180,7 +181,7 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 	before := coWritersVersions(t, st)
 	for _, message := range []string{"", " \n"} {
 		saved := "# Saved\n"
-		if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: message, Writes: []storage.Write{{Rel: "main/a.md", Text: &saved}}}); err == nil {
+		if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: commitwords.Subject(message), Writes: []storage.Write{{Rel: "main/a.md", Text: &saved}}}); err == nil {
 			t.Errorf("landed with the message %q; want refused", message)
 		}
 	}

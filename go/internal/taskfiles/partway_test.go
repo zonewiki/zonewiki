@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -298,7 +299,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 		return writes, nil, nil
 	}
 	lander := partLander{f: f, k: k, stop: stop, writes: &r.writes}
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if len(l.Writes) == 0 { // a start's commit of its files
 			r.commits++
 			r.touched = tasks.IDs()

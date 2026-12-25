@@ -155,7 +155,7 @@ func TestMovePageAcrossStores(t *testing.T) {
 	if got := storePage(pg, "main/c.md"); !strings.Contains(got, "[[/main/a]]") {
 		t.Errorf("main/c holds %q, its link not re-pointed", got)
 	}
-	movedAcrossSaid(t, pg, "dev", "main", commitwords.PageMovedAway.Say("dev/a"), commitwords.PageMovedHere.Say("main/a"))
+	movedAcrossSaid(t, pg, "dev", "main", commitwords.PageMovedAway.Words("dev/a"), commitwords.PageMovedHere.Words("main/a"))
 }
 
 // A folder moved from main to dev is in dev, every page of it, and gone
@@ -175,7 +175,7 @@ func TestMoveFolderAcrossStores(t *testing.T) {
 			t.Errorf("main/notes/%s is still there: %q", n, got)
 		}
 	}
-	movedAcrossSaid(t, pg, "main", "dev", commitwords.FolderMovedAway.Say("main/notes"), commitwords.FolderMovedHere.Say("dev/notes"))
+	movedAcrossSaid(t, pg, "main", "dev", commitwords.FolderMovedAway.Words("main/notes"), commitwords.FolderMovedHere.Words("dev/notes"))
 }
 
 // A loss stopped as a write beside the new copies failed (Stopped: the
@@ -385,7 +385,7 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 							return
 						}
 						holds("after the start", 0, map[string]string{old: "", now: moved, second: ""})
-						movedAcrossSaid(t, pg, way[0], way[1], k.away.Say(old), k.here.Say(now))
+						movedAcrossSaid(t, pg, way[0], way[1], k.away.Words(old), k.here.Words(now))
 						moveOther("after the start", 0)
 					})
 				}

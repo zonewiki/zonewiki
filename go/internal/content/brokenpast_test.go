@@ -273,7 +273,7 @@ func TestAnUndoMadeByHandInAnothersNameIsNotTheirs(t *testing.T) {
 	cn := testContent(t, map[string]string{"main/index": "# M\n"})
 	withGroups(t, cn, nil, "bob")
 	storetest.GitOn(t, cn.Store)
-	undo := commitwords.ChangeUndone.Say("abc1234", "Update main/p")
+	undo := commitwords.ChangeUndone.Words("abc1234", "Update main/p")
 	for address, bobs := range map[string]bool{"other@x": false, history.AuthorEmail("bob"): true} {
 		if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "--allow-empty", "--author", "bob <"+address+">", "-m", undo); r.Code != 0 {
 			t.Fatal(r.Stderr)
@@ -291,7 +291,7 @@ func TestAnOwnUndoIsItsMakersAloneOnSQLiteToo(t *testing.T) {
 	cn := testContent(t, map[string]string{"main/index": "# M\n"})
 	withGroups(t, cn, nil, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
-	bob, undo := access.AsUser("bob"), commitwords.ChangeUndone.Say("abc1234", "Update main/p")
+	bob, undo := access.AsUser("bob"), commitwords.ChangeUndone.Words("abc1234", "Update main/p")
 	for i, c := range []struct {
 		author, message string
 		bobs            bool

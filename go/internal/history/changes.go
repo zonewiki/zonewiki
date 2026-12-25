@@ -71,6 +71,12 @@ func CommitTrailers(via, source string) string {
 	return "\n\n" + strings.Join(lines, "\n")
 }
 
+// AssistantSuffix: what ends the message of a commit an assistant makes:
+// " (MCP)" and its trailers (CommitTrailers).
+func AssistantSuffix(via, source string) commitwords.Subject {
+	return commitwords.Subject(" " + AssistantMark + CommitTrailers(via, source))
+}
+
 // PartMark: what a part of a change across stores (store.LandSequence)
 // keeps of the change's whole message: where an assistant wrote it,
 // AssistantMark and the Assistant trailer naming its connection, so
@@ -78,11 +84,11 @@ func CommitTrailers(via, source string) string {
 // Never the summary or the Source: they say what the whole change did,
 // which a reader of one store's part may not see.
 func PartMark(message commitwords.Subject) commitwords.Subject {
-	m := CommitMarkOfMessage(message)
+	m := CommitMarkOfMessage(string(message))
 	if !m.ByAssistant() {
 		return ""
 	}
-	return " " + AssistantMark + "\n\n" + ViaTrailerKey + ": " + m.Assistant
+	return commitwords.Subject(" " + AssistantMark + "\n\n" + ViaTrailerKey + ": " + m.Assistant)
 }
 
 // WithTrailers: a commit message with these trailer lines added to the ones
@@ -94,10 +100,11 @@ func WithTrailers(message commitwords.Subject, lines []string) commitwords.Subje
 	if len(lines) == 0 {
 		return message
 	}
-	if len(TrailersOf(message)) > 0 {
-		return message + "\n" + strings.Join(lines, "\n")
+	sep := "\n\n"
+	if len(TrailersOf(string(message))) > 0 {
+		sep = "\n"
 	}
-	return message + "\n\n" + strings.Join(lines, "\n")
+	return message + commitwords.Subject(sep+strings.Join(lines, "\n"))
 }
 
 // SourceMax: how long a write's source may be, in characters: a longer one
@@ -529,7 +536,7 @@ func SortMoves(gone, added []string, moves map[string]string, seen map[string]bo
 	for _, p := range gone {
 		switch n, ok := moves[p]; {
 		case ok && seen[n]:
-			m.renamed = append(m.renamed, commitwords.PageRenamed.Say(saidName(p), saidName(n)))
+			m.renamed = append(m.renamed, commitwords.PageRenamed.Words(saidName(p), saidName(n)))
 			if saidIsPage(p) {
 				m.movedPages++
 			}
@@ -559,16 +566,16 @@ func (m PartMoves) Said() []string {
 	case len(m.renamed) == 1:
 		phrases = append(phrases, m.renamed[0])
 	case len(m.renamed) > 1:
-		phrases = append(phrases, commitwords.PagesMoved.Say(MovedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
+		phrases = append(phrases, commitwords.PagesMoved.Words(MovedSaid(m.movedPages, len(m.renamed)-m.movedPages)))
 	}
 	switch {
 	case len(m.movedOut) == 1:
-		phrases = append(phrases, commitwords.PageMovedOut.Say(m.movedOut[0]))
+		phrases = append(phrases, commitwords.PageMovedOut.Words(m.movedOut[0]))
 	case len(m.movedOut) > 1:
-		phrases = append(phrases, commitwords.PageMovedOut.Say(commonFolder(m.movedOut)))
+		phrases = append(phrases, commitwords.PageMovedOut.Words(commonFolder(m.movedOut)))
 	}
 	if m.movedIn {
-		phrases = append(phrases, commitwords.PageMovedIn.Say())
+		phrases = append(phrases, commitwords.PageMovedIn.Words())
 	}
 	return phrases
 }
@@ -578,13 +585,13 @@ func (m PartMoves) Said() []string {
 func SomeSaid(one, many commitwords.Word, paths []string) []string {
 	switch {
 	case len(paths) == 1:
-		return []string{one.Say(saidName(paths[0]))}
+		return []string{one.Words(saidName(paths[0]))}
 	case len(paths) > 1:
 		what := "pages"
 		if slices.ContainsFunc(paths, func(p string) bool { return !saidIsPage(p) }) {
 			what = "files"
 		}
-		return []string{many.Say(strconv.Itoa(len(paths)), what)}
+		return []string{many.Words(strconv.Itoa(len(paths)), what)}
 	}
 	return nil
 }

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
@@ -65,7 +66,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 	}
 	for _, rel := range rels {
 		text := "# P\n"
-		if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true,
+		if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject("Write " + rel), AsksNoRoom: true,
 			Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatalf("the page %s: %v", rel, err)
 		}

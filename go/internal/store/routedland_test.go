@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -80,7 +81,7 @@ func TestRoutedLandingReachesItsStore(t *testing.T) {
 		rel      string
 	}{{main, dev, "main/notes/a.md"}, {dev, main, "dev/b.md"}} {
 		before := routedRepoState(t, c.other)
-		d, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write " + c.rel,
+		d, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: commitwords.Subject("Write " + c.rel),
 			Writes: []storage.Write{routedText(c.rel, "# x\n")}, Expect: []storage.Expect{{Rel: c.rel}}})
 		if err != nil {
 			t.Fatalf("%s: %v", c.rel, err)
@@ -130,7 +131,7 @@ func TestRoutedLandingAcrossStoresWritesNothing(t *testing.T) {
 		"a draft":         {Draft: true, Writes: []storage.Write{routedText("main/index.md", "m\n"), routedText("dev/index.md", "d\n")}},
 		"files on disk":   {Paths: []string{filepath.Join(main.dir(), "index.md"), loose}},
 	} {
-		l.User, l.Message = "alice", "Write "+name
+		l.User, l.Message = "alice", commitwords.Subject("Write "+name)
 		_, err := st.LandWrites(t.Context(), l)
 		if !errors.Is(err, storage.ErrAcrossStores) {
 			t.Errorf("%s: %v, want ErrAcrossStores", name, err)
@@ -238,7 +239,7 @@ func TestRoutedFilesOnDiskLandInTheirStore(t *testing.T) {
 		{Landing{Writes: []storage.Write{routedText("dev/c.md", "c\n")}, Also: []string{filepath.Join(dev.dir(), "also.md")}},
 			[]string{"also.md", "c.md"}, []string{"dev/also.md", "dev/c.md"}},
 	} {
-		c.l.User, c.l.Message = "alice", fmt.Sprintf("Land %d", i)
+		c.l.User, c.l.Message = "alice", commitwords.Subject(fmt.Sprintf("Land %d", i))
 		d, err := st.LandWrites(t.Context(), c.l)
 		if err != nil {
 			t.Fatalf("%d: %v", i, err)

@@ -138,7 +138,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	into, out := storetest.HeadSHA(t, wk.Store, "main"), storetest.HeadSHA(t, wk.Store, "dev")
-	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
+	msg := commitwords.ListMovedTo.Words("moving", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
 	main := accessCoverRegistry(t, wk, taskmodel.SharedOwner())
 	accessCoverSays(t, wk, "main", into, msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
@@ -153,7 +153,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	if _, err := wk.RenameListOp(ph, alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
-	msg = commitwords.ListMovedTo.Say("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
+	msg = commitwords.ListMovedTo.Words("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
 	accessCoverSays(t, wk, "dev", in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 

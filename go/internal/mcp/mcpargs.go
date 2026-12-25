@@ -913,7 +913,7 @@ const ViaArg = "\x00via"
 func mcpMark(args jsonobj.Obj) (commitwords.Subject, error) {
 	via, _ := jsonobj.As[string](args[ViaArg])
 	source, err := strArg(args, "source", false)
-	return " " + history.AssistantMark + history.CommitTrailers(via, source), err
+	return history.AssistantSuffix(via, source), err
 }
 
 func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
@@ -926,7 +926,7 @@ func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
 		return "", err
 	}
 	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
-		return ": " + s + mark, nil
+		return commitwords.Subject(": "+s) + mark, nil
 	}
 	return mark, nil
 }

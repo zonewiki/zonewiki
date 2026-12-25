@@ -19,7 +19,7 @@
 // A new wording is a new entry here, in commitWordings when a page's
 // history reads it, else in saidWordings; written with Say and read with
 // read. TestEveryCommitWordingReadsBack writes each with sample slots and
-// reads it back; TestCommitSubjectsAreSaidWithTheTable finds a writer that
+// reads it back; TestSubjectsAreSaid (package main) finds a writer that
 // says a subject of its own words.
 package commitwords
 
@@ -89,14 +89,18 @@ func (w Word) labelled(label func(m []string, path string, timeOf func(sha strin
 
 // Subject: a commit's message, or a part of one put on its end (who wrote
 // it through what: a suffix), said with this table's words. What reads a
-// commit back holds a string: git hands over any text. An alias of string
-// for now: the compiler takes a string for one, and
-// TestCommitSubjectsAreSaidWithTheTable refuses it.
-type Subject = string
+// commit back holds a string: git hands over any text. The compiler
+// refuses a string for one, TestSubjectsAreSaid a constant or a conversion
+// outside the functions it lists.
+type Subject string
 
-// Say: the subject of w with these slots, in order: one for each of its
-// slots, or it fails as a wrong entry does (commitWords).
-func (w Word) Say(slots ...string) Subject {
+// Say: the subject of w with these slots (Words), for a commit.
+func (w Word) Say(slots ...string) Subject { return Subject(w.Words(slots...)) }
+
+// Words: w's words with these slots, in order, for a reader or to compare
+// with a commit read back: one for each of its slots, or it fails as a
+// wrong entry does (commitWords).
+func (w Word) Words(slots ...string) string {
 	if len(slots) != len(w.slots) {
 		panic("commit wording " + w.words + ": said with " + strconv.Itoa(len(slots)) + " slots")
 	}
@@ -108,7 +112,7 @@ func (w Word) Say(slots ...string) Subject {
 			b.WriteString(slots[i])
 		}
 	}
-	return Subject(b.String())
+	return b.String()
 }
 
 // read: the slots of subject, a commit's first line, when it is in w's

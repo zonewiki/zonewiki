@@ -217,7 +217,7 @@ func (st *Store) coWriterLines(l Landing) ([]string, error) {
 	if l.Draft {
 		return nil, nil
 	}
-	if strings.TrimSpace(l.Message) == "" {
+	if strings.TrimSpace(string(l.Message)) == "" {
 		return nil, errors.New("a version without a message: refused, nothing written")
 	}
 	rels, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
@@ -294,7 +294,7 @@ func addedBytes(l Landing) int64 {
 // (versionAuthor).
 func (l Landing) storage() storage.Landing {
 	_, email := versionAuthor(l.User)
-	return storage.Landing{User: l.User, Email: email, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Keep: l.Keep, Placing: l.Placing}
+	return storage.Landing{User: l.User, Email: email, Message: string(l.Message), Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Keep: l.Keep, Placing: l.Placing}
 }
 
 // lander: the store key of the wiki's pages (OpenPages' router),
@@ -424,7 +424,7 @@ func (st *Store) otherStoresNamed(message commitwords.Subject, key router.Key, f
 	s := st.Settings()
 	unjudged := registryError(s)
 	names := func(k string) bool { return unjudged != nil || s.Names(k) }
-	landed, hidden := place.HideOtherStores(message, string(key), files, names)
+	landed, hidden := place.HideOtherStores(string(message), string(key), files, names)
 	if len(hidden) > 0 && unjudged != nil {
 		// Not the message: it may name the very paths it can't judge.
 		return "", fmt.Errorf("a commit in the store %q: %w, so whether its message names another's path can't be told: nothing written", key, unjudged)
@@ -432,7 +432,7 @@ func (st *Store) otherStoresNamed(message commitwords.Subject, key router.Key, f
 	for _, at := range hidden {
 		oplog.Logf("commit in the store %q: a path of %q replaced", key, at)
 	}
-	return landed, nil
+	return commitwords.Subject(landed), nil
 }
 
 // otherStoresRefused: the error where the wiki refuses message, landing
@@ -446,7 +446,7 @@ func (st *Store) otherStoresRefused(message commitwords.Subject, key router.Key)
 	if !several || !refused {
 		return nil
 	}
-	words := place.OtherStoresWords(message, string(key))
+	words := place.OtherStoresWords(string(message), string(key))
 	if len(words) == 0 {
 		return nil
 	}
@@ -472,7 +472,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	}
 	key := router.Key("")
 	if len(rels) > 0 {
-		if key, err = st.landingStore(&l, storage.Landing{Message: l.Message, Also: rels}); err != nil {
+		if key, err = st.landingStore(&l, storage.Landing{Message: string(l.Message), Also: rels}); err != nil {
 			return storage.Landed{}, err
 		}
 	}
@@ -534,7 +534,7 @@ func asStore(l *Landing, sl storage.Landing) Landing {
 	if l != nil {
 		return *l
 	}
-	return Landing{User: sl.User, Message: sl.Message, Quiet: sl.Quiet, Writes: sl.Writes, Expect: sl.Expect, Draft: sl.Draft}
+	return Landing{User: sl.User, Message: commitwords.Subject(sl.Message), Quiet: sl.Quiet, Writes: sl.Writes, Expect: sl.Expect, Draft: sl.Draft}
 }
 
 // commitAuthor: git's --author for user (versionAuthor). For Zonewiki
@@ -596,7 +596,7 @@ func (st *Store) landed(r *repo, l Landing, d storage.Landed) {
 // (atomicfile.Fault), then the test's stop (Steps), says of l at step; nil
 // without either.
 func (st *Store) landStep(step Step, l Landing) error {
-	if err := atomicfile.Fault(string(step), l.Message); err != nil {
+	if err := atomicfile.Fault(string(step), string(l.Message)); err != nil {
 		return err
 	}
 	if st.Steps == nil {

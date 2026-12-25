@@ -35,7 +35,7 @@ func historyWiki(t *testing.T) *Wiki {
 func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 	t.Helper()
 	wk.Access.PageStore() // opened, as a door's read opens it before a write
-	sha, err := wk.Store.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
+	sha, err := wk.Store.Land(store.Landing{User: user, Message: commitwords.Subject(msg), Writes: []storage.Write{{Rel: rel, Text: &text}}})
 	if err != nil {
 		t.Fatal(err)
 	}

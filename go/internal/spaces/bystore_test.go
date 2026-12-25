@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -154,7 +155,7 @@ func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*
 func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, paths ...string) error {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		_, err := wk.Land(store.Landing{User: user, Message: message, Paths: paths})
+		_, err := wk.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths})
 		return err
 	}
 	var writes []storage.Write
@@ -176,7 +177,7 @@ func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, path
 		}
 	}
 	wk.PageStore()
-	_, err := wk.LandWrites(context.Background(), store.Landing{User: user, Message: message, Writes: writes})
+	_, err := wk.LandWrites(context.Background(), store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	return err
 }
 

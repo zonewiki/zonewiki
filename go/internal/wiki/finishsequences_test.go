@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -50,7 +51,7 @@ func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 		}
 		return nil
 	}
-	say := func(p store.SequencePart) string { return string(p.Key) + " moves p" }
+	say := func(p store.SequencePart) commitwords.Subject { return commitwords.Subject(p.Key) + " moves p" }
 	if _, err := wk.Store.LandSequence(t.Context(), store.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/p.md"}, {Rel: "dev/p.md", Text: &text}}},
 		store.Sequence{Kind: store.SequenceMove, Say: say}); err == nil || !strings.Contains(err.Error(), "killed") {
 		t.Fatalf("%v, want the stop's error", err)

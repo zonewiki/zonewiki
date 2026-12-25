@@ -88,7 +88,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	commit("", "Update a (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "a.md", "other.md")
 	move("a.md", "b.md", "Rename a to b")
 	commit("1999-12-31T23:59:00-05:00", "Update b\n\n# ------------------------ >8 ------------------------\r\nAssistant: Claude", "b.md")
-	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", "_tasks/tasks.json")
+	commit("", string(history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:"), "b.md", "_tasks/tasks.json")
 	move("b.md", "c.md", "Rename b to c")
 	commit("", "Nothing changed")
 	commit("", "Make s", "in/s.md")

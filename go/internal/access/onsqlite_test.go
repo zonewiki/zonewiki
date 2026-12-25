@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -70,7 +71,7 @@ func accessLandTexts(t testing.TB, ac *Access, user, message string, texts map[s
 		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
 	}
 	ac.PageStore()
-	if _, err := ac.Store.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+	if _, err := ac.Store.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -66,7 +67,7 @@ func durableMovesWrite(f *fixture, open, closed []*Task) error {
 func durableMovesLandings(f *fixture) func() [][]string {
 	var got [][]string
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		var ws []string
 		for _, w := range l.Writes {
 			s := w.Rel

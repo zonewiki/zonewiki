@@ -49,7 +49,7 @@ func TestTagRenameAcrossStoresPartsSayNoSummary(t *testing.T) {
 	}
 	for _, key := range []storage.StoreKey{"main", "dev"} {
 		_, msg, _ := strings.Cut(tagRenameStoresHead(t, cn, key), "|")
-		sequencePlainPart(t, key, msg, commitwords.TagRenamed.Say("old", "new"))
+		sequencePlainPart(t, key, msg, commitwords.TagRenamed.Words("old", "new"))
 	}
 }
 
@@ -67,7 +67,7 @@ func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := commitwords.TagRenamed.Say("old", "new") + suffix; !strings.HasPrefix(c.Message, want) {
+	if want := commitwords.TagRenamed.Say("old", "new") + suffix; !strings.HasPrefix(c.Message, string(want)) {
 		t.Errorf("the rename's message %q, want it to start %q", c.Message, want)
 	}
 }
@@ -85,6 +85,6 @@ func TestUndoAcrossStoresPartsSayNoSummary(t *testing.T) {
 	}
 	for key, c := range map[storage.StoreKey]storage.VersionAt{"dev": devEdit, "main": mainEdit} {
 		subject := map[storage.StoreKey]string{"dev": "Edit b", "main": "Edit a"}[key]
-		sequencePlainPart(t, key, undoAcrossLog(t, cn, key), commitwords.ChangeUndone.Say(c.ID.Short(), subject))
+		sequencePlainPart(t, key, undoAcrossLog(t, cn, key), commitwords.ChangeUndone.Words(c.ID.Short(), subject))
 	}
 }

@@ -24,7 +24,7 @@ func TestAStartCommitsALeftTaskFileFirst(t *testing.T) {
 	putFile(t, wk, layouttest.TasksFile(layouttest.Main), []byte(`[{"id": "left1", "title": "Left behind", "list": "shop"}]`))
 	mineSeedStart(t, wk)
 	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, wk.Store, layouttest.Main, "log", "--reverse", "--format=%an %s", head+"..HEAD").Stdout), "\n")
-	if len(log) < 2 || log[0] != "Zonewiki "+commitwords.TasksUncommittedSaved.Say() {
+	if len(log) < 2 || log[0] != "Zonewiki "+commitwords.TasksUncommittedSaved.Words() {
 		t.Fatalf("the start's commits, oldest first: %q", log)
 	}
 	first := strings.TrimSpace(storetest.GitIn(t, wk.Store, layouttest.Main, "rev-list", "--reverse", head+"..HEAD").Stdout)

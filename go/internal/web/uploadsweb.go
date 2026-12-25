@@ -368,7 +368,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via commitwords.Subject) error) bool {
 	var via commitwords.Subject
 	if byToken(r) {
-		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
+		via = history.AssistantSuffix(viaOf(r), "")
 	}
 	var err error
 	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = store(ph, via) })

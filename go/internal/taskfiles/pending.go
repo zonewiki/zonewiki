@@ -259,7 +259,7 @@ func (s *Store) CommitFilesLocked(user asker.Asker, message commitwords.Subject,
 	if err != nil || len(writes)+len(also) == 0 {
 		return err
 	}
-	d, err := s.Land(user.Name, message, nil, nil, storage.Landing{User: user.Name, Message: message, Quiet: quiet,
+	d, err := s.Land(user.Name, message, nil, nil, storage.Landing{User: user.Name, Message: string(message), Quiet: quiet,
 		Writes: writes, Expect: expect, Also: also, Placing: s.placing(&taskLanding{})})
 	s.landedRegistries(regs, d, err)
 	return err

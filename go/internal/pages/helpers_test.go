@@ -22,6 +22,7 @@ import (
 	"testing/fstest"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
@@ -1120,7 +1121,7 @@ func storeByHandAt(t testing.TB, cn *Pages, path, text string) {
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string) error {
 	if !storetest.KeptWhole() {
-		_, err := cn.Land(store.Landing{User: user, Message: message, Paths: paths})
+		_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths})
 		return err
 	}
 	var writes []storage.Write
@@ -1159,7 +1160,7 @@ func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string)
 		return nil
 	}
 	cn.PageStore()
-	_, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	return err
 }
 
@@ -1228,7 +1229,7 @@ func storeLand[S string | *string](t testing.TB, cn *Pages, user, message string
 		writes = append(writes, w)
 	}
 	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: message, Writes: writes})
+	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1521,7 +1522,7 @@ func writeTestPage(t *testing.T, cn *Pages, rel string) {
 // writersLand: rel's text landed by user, as a draft or as a version.
 func writersLand(t *testing.T, cn *Pages, user, rel, text string, draft bool) {
 	t.Helper()
-	l := store.Landing{User: user, Message: "Edit " + rel, Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
+	l := store.Landing{User: user, Message: commitwords.Subject("Edit " + rel), Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
 	if _, err := cn.LandWrites(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}
@@ -1996,7 +1997,7 @@ func (u writersUnreadable) Close() error { return u.Store.(interface{ Close() er
 func x1LandDraft(t *testing.T, cn *Pages, rel, user, text string) {
 	t.Helper()
 	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: "Save " + rel, Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
 }

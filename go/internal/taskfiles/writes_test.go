@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -320,7 +321,7 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 			t.Errorf("%s: closed tasks read %v, want %v", message, got, want)
 		}
 		active, closed = change(active, closed)
-		if err := f.WriteBothLocked(asker.User("alice"), active, closed, message); err != nil {
+		if err := f.WriteBothLocked(asker.User("alice"), active, closed, commitwords.Subject(message)); err != nil {
 			t.Fatal(err)
 		}
 	}

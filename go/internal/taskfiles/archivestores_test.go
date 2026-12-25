@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -33,7 +34,7 @@ func archiveStoresFixture(t *testing.T) (f *fixture, events *[]string) {
 		return nil, nil
 	}
 	land := f.Land
-	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		*events = append(*events, "land")
 		return land(user, message, in, tasks, l)
 	}

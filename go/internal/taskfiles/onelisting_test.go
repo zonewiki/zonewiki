@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -268,7 +269,7 @@ func TestASecondWriteFromOneReadIsRefused(t *testing.T) {
 		f.write(t, "alice", open[:3], closed[:2], "Make")
 		if !lands {
 			land := f.Land
-			f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+			f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 				f.Land = land
 				return storage.Landed{}, storage.ErrChanged
 			}
