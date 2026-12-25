@@ -1221,7 +1221,11 @@ def test_a_plants_place_is_there_once(name, tmp_path):
 
 
 def test_a_plant_is_caught_by_its_own_finding_alone():
-    p4, p5 = plants.PLANTS["P4"], plants.PLANTS["P5"]
+    p4, p5, p8 = (plants.PLANTS[name] for name in ("P4", "P5", "P8"))
+    torn = "the pack .git/objects/pack/pack-N or its index isn't whole (<nil>)"
+    for how in ("history broken", "a whole history left as broken"):
+        assert [name for name, p in plants.PLANTS.items() if p.names(f"O5 | none | {how}: {torn}")] == ["P8"]
+    assert not p8.names("O5 | none | history broken: the log doesn't say")
     assert p5.names("O6 | autosave | noted file uncommitted") and not p5.names("O6 | save | page uncommitted")      # as an unchanged server had it once
     assert p4.names("O5 | none | history broken: the log doesn't say")
     for main in ("history broken: the branch's log ends at N, which isn't Zonewiki's", "a whole commit given up", "old commits gone"):

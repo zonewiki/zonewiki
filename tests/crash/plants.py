@@ -55,6 +55,11 @@ PLANTS = {
     "P7": Plant("a move's intent isn't synced", "go/internal/store/intent.go",
                 "return atomicfile.WriteDurable(path, string(b)+\"\\n\", 0o600)", "return atomicfile.WriteOwnerOnly(path, string(b)+\"\\n\")",
                 (("O4", "page in both spaces, no record"), ("O4", "task in both spaces, no record"))),
+    # Not the sync of the packs' folder (SyncPacks): that one guards against file
+    # systems that forget a synced file's name, which the model hasn't (fsmodel.py).
+    "P8": Plant("packs aren't synced before the loose objects go", "go/internal/gitrepo/gitrepo.go",
+                '{{"core.fsync", "pack,derived-metadata,-loose-object,-reference"}}', '{{"core.fsync", "-pack,derived-metadata,-loose-object,-reference"}}',
+                (("O5", "history broken: the pack "), ("O5", "a whole history left as broken: the pack "))),
 }
 
 
