@@ -101,6 +101,15 @@ func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	storetest.StartStores(t, wk.Store, s)
 }
 
+// FileSettings: the settings wk has, as a test put them together in memory,
+// written as its settings file too (storetest.FileSettings), and Zonewiki
+// started on them, so no request takes the file for a change.
+func FileSettings(t testing.TB, wk *wiki.Wiki) {
+	t.Helper()
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
+	storetest.StartStores(t, wk.Store, wk.Store.Settings())
+}
+
 // RestartedWith: wk's folder with the file name of its .zone as put writes
 // it, then taken and its stores read again as a start does, under the
 // settings it has.

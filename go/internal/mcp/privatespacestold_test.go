@@ -243,6 +243,7 @@ func TestTheFoldersNamedAreCapped(t *testing.T) {
 func TestTheFoldersNotNamedAreFound(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
+	wikitest.FileSettings(t, wk)
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	for i := range 11 {
 		if _, err := wk.Spaces.MakeSpaceOnHost(fmt.Sprintf("g%02d", i), []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {

@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // yesBoundSpaces: the spaces shed and barn, both titled Store, alice
@@ -14,6 +15,7 @@ import (
 func yesBoundSpaces(t *testing.T, lists bool) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacesWiki(t)
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
 	for _, name := range []string{"shed", "barn"} {
 		spacesWriteSpace(t, wk, name, "title = Store\nmembers = alice:owns\n")
 		if !lists {

@@ -50,6 +50,9 @@ const (
 	// A name place.ReservedSpaceNames keeps from new made spaces.
 	msgSpaceNameReserved message = "\"%s\" can't be a space's name: Zonewiki keeps it for folders of its own."
 	msgSpaceNoOne        message = "%s names no user or group of this wiki."
+	// Why no member list is written while the settings file doesn't say who
+	// is there, to an owner; the host and admins: msgSettingsUnknown.
+	msgNamesNotNow       message = "This can't be done now: the wiki's settings file has to be mended by an admin first. Try again later."
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."

@@ -57,6 +57,7 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 func TestTheNewAndImportPagesNameTheFoldersOfTheWikisLayout(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.FileSettings(t, wk)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "Journal"); err != nil {
 			t.Fatal(err)
@@ -89,6 +90,7 @@ func TestTheNewAndImportPagesNameTheFoldersOfTheWikisLayout(t *testing.T) {
 func TestTheNewAndImportPagesNameWhereThePagesLand(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice")
+	wikitest.FileSettings(t, wk)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "Journal"); err != nil {
 			t.Fatal(err)
@@ -201,6 +203,7 @@ func newPageDoors(t *testing.T) *twoRootsDoors {
 	t.Helper()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.FileSettings(t, wk)
 	if _, err := wk.Spaces.MakeSpaceOp(access.AsUser("alice"), "dev", "Dev", nil); err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ import (
 func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.FileSettings(t, wk)
 	alice := access.AsUser("alice")
 	for _, name := range []string{"garden", "yard", "barn"} {
 		entries := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}

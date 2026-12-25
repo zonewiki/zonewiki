@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -118,20 +119,32 @@ func homeUser(key storage.StoreKey) (user string, ok bool) {
 }
 
 // userThere: there is a user of the name, by the settings in effect or by
-// the settings file as it is now, whose lock the caller holds. A file that
-// isn't there or names no user (emptied, a write of it cut off) is an error,
-// not a wiki without users: whose names it had isn't known, and a running
-// wiki doesn't take such a file either (loginTakenAway).
+// the settings file as it is now (settingsInFile), whose lock the caller
+// holds.
 func (sps *Spaces) userThere(user string) (bool, error) {
 	if sps.Settings().Users[user] != nil {
 		return true, nil
 	}
-	s, err := store.SettingsIn(sps.Cfg.Data)
+	s, err := sps.settingsInFile()
 	if err != nil {
 		return false, err
 	}
-	if len(s.Users) == 0 {
-		return false, errors.New("the settings file isn't there or names no user")
-	}
 	return s.Users[user] != nil, nil
+}
+
+// settingsInFile: the settings the settings file makes as it is now,
+// whatever is in effect, for who holds its lock, shared or alone. A file
+// that isn't there or names no user (emptied, a write of it cut off) is an
+// error, as one that can't be read is, not a wiki without users: whose
+// names it had isn't known, and a running wiki doesn't take such a file
+// either (loginTakenAway).
+func (sps *Spaces) settingsInFile() (*people.Settings, error) {
+	s, err := store.SettingsIn(sps.Cfg.Data)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.Users) == 0 {
+		return nil, errors.New("the settings file isn't there or names no user")
+	}
+	return s, nil
 }

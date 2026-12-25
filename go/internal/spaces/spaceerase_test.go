@@ -46,6 +46,7 @@ func deleteWiki(t *testing.T, sqlite bool, file string) (wk *spacesTestWiki, fol
 		wk = testSpaces(t, nil)
 	}
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}, "dana": {Name: "dana", Role: "admin"}}
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
 	folder, text := file, "title = The shed\nmembers = alice:owns\n"
 	if private, ok := strings.CutPrefix(file, "~"); ok {
 		folder, text = "~/"+private, "title = Quillwort\n"

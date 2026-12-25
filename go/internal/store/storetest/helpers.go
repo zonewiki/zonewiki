@@ -2,9 +2,11 @@ package storetest
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"zonewiki/internal/asker"
@@ -28,6 +30,34 @@ func MustParse(t *testing.T, text string) *settingsfile.File {
 // EntriesUser: a user's section of a settings file, with more lines.
 func EntriesUser(name, more string) string {
 	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+}
+
+// FileSettings: the settings s a test put together in memory written as the
+// settings file path, their users (a password each) and groups, for the
+// doors that read the file too (a space's member list written).
+func FileSettings(t testing.TB, path string, s *people.Settings) {
+	t.Helper()
+	text := ""
+	for _, name := range slices.Sorted(maps.Keys(s.Users)) {
+		u := s.Users[name]
+		text += EntriesUser(name, "groups = "+strings.Join(u.Groups, ", ")+"\n")
+		if u.Role != "" {
+			text += "role = " + u.Role + "\n"
+		}
+	}
+	for _, group := range slices.Sorted(maps.Keys(s.Includes)) {
+		text += "[group " + group + "]\nincludes = " + strings.Join(s.Includes[group], ", ") + "\n"
+	}
+	f, err := people.ParseConfig(text)
+	if err == nil {
+		_, err = people.LoadSettings(f)
+	}
+	if err == nil {
+		err = settingsfile.Write(path, text)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // SyncsRecorded: atomicfile.SyncFile swapped, till the test

@@ -170,6 +170,30 @@ func CheckSpaceEntries(s *people.Settings, entries []people.SpaceEntry) error {
 	return nil
 }
 
+// namedInFile: CheckSpaceEntries of the entries a change by by brings into
+// a space's list, against the settings file as it is now. The settings in
+// effect may be older for a moment and still know a group or user the file
+// has renamed or ended, whose entry would name no one once they follow, or
+// whoever is given the name later. Asked under the settings lock, held
+// shared by every writer of a space's file (LockSpaceFile): no Zonewiki
+// changes the file, nor what the lists name for it (saveConfig), before the
+// list is written. It takes no lock. Where the file doesn't say who is there
+// (settingsInFile's error) it refuses, the settings in effect never taken
+// in its place (settingsBefore): the host and an admin are told why, anyone
+// else only that it can't be done now, as the error may name users and
+// their addresses.
+func (sps *Spaces) namedInFile(by string, entries []people.SpaceEntry) error {
+	s, err := sps.settingsInFile()
+	if err == nil {
+		return CheckSpaceEntries(s, entries)
+	}
+	if by == "" || sps.Settings().IsAdmin(by) {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSettingsUnknown, err)
+	}
+	oplog.Logf("a space's member list isn't written for %s, as who the settings file names can't be told: %v", by, err)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgNamesNotNow)
+}
+
 // ParseSpaceEntries: the entries text writes, commas or spaces between
 // them ("@family, bob:owns"; writes where no role is said), checked
 // (CheckSpaceEntries) against the settings s.
@@ -305,6 +329,8 @@ func (sps *Spaces) spaceFilesUnread() bool {
 // settings lock from its last check to its file, so a maker that checked
 // before it sees one of the two here (design-8 S6). may (nil for the
 // host) is asked under the lock first; its error is why nothing is written.
+// Then the entries are checked against the settings file (namedInFile;
+// adopt, which holds the settings lock, has checked them under it itself).
 func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry, may func() error) error {
 	return sps.writeNewSpaceFile(name, title, entries, func() error {
 		if may != nil {
@@ -315,7 +341,7 @@ func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceE
 		if sps.keyHeld(name) != nil {
 			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 		}
-		return nil
+		return sps.namedInFile(by, entries)
 	}, func(edit people.SpaceEdit) error { return sps.ChangeSpaceFile(by, name, edit) })
 }
 
@@ -559,7 +585,8 @@ func (ss sentences) String() string {
 // It holds at the people's next request. That user manages the space is
 // asked again under that lock (as for its title, listed and archived), of
 // that list too (spaceToEdit): they may have been lowered while this
-// waited for it.
+// waited for it. The names are checked there once more, against the
+// settings file (namedInFile), before anything is asked.
 func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
@@ -572,6 +599,9 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 	}
 	return sps.editSpaceMembers(user.Name, name, func(was people.Space) ([]people.SpaceEntry, error) {
 		if err := sps.spaceToEdit(user, was); err != nil {
+			return nil, err
+		}
+		if err := sps.namedInFile(user.Name, entries); err != nil {
 			return nil, err
 		}
 		if asked := sps.membersAsked(was, entries); asked != nil && confirmed != asked.Digest() {
@@ -967,6 +997,9 @@ func (sps *Spaces) SpaceMembersOnHost(name string, add []people.SpaceEntry, remo
 		return err
 	}
 	return sps.editSpaceMembers("", name, func(was people.Space) ([]people.SpaceEntry, error) {
+		if err := sps.namedInFile("", add); err != nil { // add alone: an entry left over naming no one is in no one's way
+			return nil, err
+		}
 		out := slices.DeleteFunc(slices.Clone(was.Entries), func(e people.SpaceEntry) bool {
 			return slices.Contains(remove, e.Who) || slices.ContainsFunc(add, func(a people.SpaceEntry) bool { return a.Who == e.Who })
 		})

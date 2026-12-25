@@ -84,6 +84,7 @@ func TestAnUploadForANewTaskClaimsItsId(t *testing.T) {
 func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
 	t.Parallel()
 	wk, _ := unreadSpaceTasks(t)
+	wikitest.FileSettings(t, wk)
 	alice := access.AsUser("alice")
 	if _, err := wk.Spaces.MakeSpaceOp(access.AsUser("bob"), "secretlab", "", []people.SpaceEntry{{Who: "alice", Role: people.SpaceReads}}); err != nil {
 		t.Fatal(err)

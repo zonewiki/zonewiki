@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // The main space never ends: an ended = yes written into its file by hand
@@ -14,6 +15,7 @@ import (
 func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	t.Parallel()
 	wk := spacesWiki(t)
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\nended = yes\n")
 	dana := access.AsUser("dana")
 	if !wk.Spaces.ManagesSpace(dana, place.MainSpaceFile) {

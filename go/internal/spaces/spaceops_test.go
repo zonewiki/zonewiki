@@ -32,6 +32,7 @@ func spacesOpsWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesMembersWiki(t)
 	wk.Settings().Users["frank"] = &people.User{Name: "frank"}
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	spacesWriteTestPage(t, wk, layouttest.Space("garden", "beds.md"))
 	return wk

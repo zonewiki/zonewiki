@@ -261,6 +261,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
+	wikitest.FileSettings(t, wk)
 	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}

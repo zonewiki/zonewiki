@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store/storetest"
 )
 
 // addStrayWiki: wk, on format 4 (a store per space), with the user alice,
@@ -16,6 +17,7 @@ func addStrayWiki(t *testing.T, wk *spacesTestWiki) *spacesTestWiki {
 	t.Helper()
 	wk.PageStore()
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	storetest.FileSettings(t, wk.Store.ConfigPath(), wk.Store.Settings())
 	return wk
 }
 
