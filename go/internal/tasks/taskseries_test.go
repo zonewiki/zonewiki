@@ -2,12 +2,14 @@ package tasks
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
 )
 
 // seriesContent: a content whose today is Friday 2026-12-11, at noon,
@@ -296,6 +298,63 @@ func TestReopeningAnOccurrence(t *testing.T) {
 	for _, o := range seriesOpen(cn) {
 		if o.SpawnedFrom == skipped.ID {
 			t.Errorf("the skip's next is still open: %+v", o)
+		}
+	}
+}
+
+// A skip reopened and skipped again (what the undo of its reopening sends:
+// closedAs in js/taskdata.js) leaves the one next occurrence the first skip
+// made: as it was, but for its id and the log, or, where someone changed it
+// meanwhile, that one itself with their change. (A place they
+// gave it in the manual order is lost: tasklogic.UntouchedSpawn.)
+func TestASkipAgainGivesBackTheSameNextOccurrence(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"", "comment", `{"due_date": "2099-01-01"}`, `{"tags": ["x"]}`, `{"description": "Theirs"}`,
+		`{"assignee": "alice"}`, `{"assignee": null}`, `{"rec_type": "weekly"}`, `{"rec_type": null}`, `{"follow": true}`, `{"start_date": "2026-12-12"}`, `{"keep": true}`} {
+		cn := seriesContent(t)
+		withUsers(t, cn, "alice", "bob")
+		cn.WithPagesLocked(func(ph shared.PagesHeld) { teamList(t, ph, cn, "alice") })
+		alice := access.AsUser("alice")
+		seriesTask(t, cn, `{"title": "Below"}`)
+		task := seriesTask(t, cn, `{"title": "Water", "description": "The plants", "tags": ["home"], "importance": "high", "list": "team", "assignee": "bob", "due_date": "2026-12-08", "rec_type": "daily"}`)
+		seriesTask(t, cn, `{"title": "Above"}`)
+		if _, err := cn.AddComment(alice, task.ID, "called Bob", "Comment"); err != nil {
+			t.Fatal(err)
+		}
+		next := seriesNext(t, cn, task.ID, `{"skip": true}`)
+		switch change {
+		case "":
+		case "comment":
+			if _, err := cn.AddComment(alice, next.ID, "theirs", "Comment"); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			seriesWrite(t, cn, next.ID, change)
+		}
+		want := *seriesOpen(cn)[next.ID]
+		seriesWrite(t, cn, task.ID, `{"completed": false}`)
+		for range 2 { // the undo, and tried again
+			seriesWrite(t, cn, task.ID, `{"skip": true}`)
+		}
+		var nexts []*access.Task
+		for _, o := range seriesOpen(cn) {
+			if o.SpawnedFrom == task.ID {
+				nexts = append(nexts, o)
+			}
+		}
+		if len(nexts) != 1 || len(seriesOpen(cn)) != 3 {
+			t.Errorf("%s: %d next occurrences of %d open, want 1 of 3", change, len(nexts), len(seriesOpen(cn)))
+			continue
+		}
+		got := *nexts[0]
+		if change == "" {
+			if !reflect.DeepEqual(got.Tags, task.Tags) || got.DueDate != "2026-12-12" || !reflect.DeepEqual(got.SortOrder, task.SortOrder) || got.Assignee != "bob" {
+				t.Errorf("the next occurrence is %+v", got)
+			}
+			got.ID, got.History, want.ID, want.History = "", nil, "", nil
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the next occurrence is\n%+v, want\n%+v", change, got, want)
 		}
 	}
 }

@@ -489,16 +489,22 @@ func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 }
 
 // UntouchedSpawn: the occurrence task spawned is still as the spawn made it
-// (its history ends with the "repeat", its title, notes, tags and comments
-// are task's); only such a spawn may go when task is reopened.
+// (its history ends with the "repeat", its title, notes, tags, importance,
+// comments and repetition are task's, and no one follows it who doesn't
+// follow task); only such a spawn may go when task is reopened.
 func UntouchedSpawn(spawn, task *taskmodel.Task) bool {
 	h := spawn.History
 	if len(h) == 0 || h[len(h)-1].Event != "repeat" || spawn.Keep {
 		return false
 	}
 	if spawn.Title != task.Title || spawn.Description != task.Description || !slices.Equal(spawn.Tags, task.Tags) ||
-		spawn.Importance != task.Importance {
+		spawn.Importance != task.Importance || !sameRepetition(spawn.Recurrence, task.Recurrence) {
 		return false
+	}
+	for _, name := range spawn.Followers {
+		if !slices.Contains(task.Followers, name) {
+			return false
+		}
 	}
 	for _, c := range spawn.Comments {
 		if !slices.Contains(task.Comments, c) {
@@ -506,6 +512,15 @@ func UntouchedSpawn(spawn, task *taskmodel.Task) bool {
 		}
 	}
 	return true
+}
+
+// sameRepetition: a and b repeat alike. Not their day of month and lead,
+// which a spawn sets by itself.
+func sameRepetition(a, b *taskmodel.Recurrence) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Type == b.Type && a.Interval == b.Interval && a.From == b.From
 }
 
 // RenamedTags: tags with old (lowercase) as name, first spelling kept if the

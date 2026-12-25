@@ -119,7 +119,8 @@ func TestDaysBetween(t *testing.T) {
 func TestUntouchedSpawn(t *testing.T) {
 	t.Parallel()
 	c1 := taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hi"}
-	task := taskmodel.Task{Title: "Water", Description: "the plants", Tags: []string{"home"}, Importance: "high", Comments: []taskmodel.Comment{c1}}
+	task := taskmodel.Task{Title: "Water", Description: "the plants", Tags: []string{"home"}, Importance: "high", Comments: []taskmodel.Comment{c1},
+		Recurrence: &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, Followers: []string{"anna"}}
 	spawned := func(change func(*taskmodel.Task)) *taskmodel.Task {
 		s := task
 		s.Tags = slices.Clone(task.Tags)
@@ -141,6 +142,21 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"notes", func(s *taskmodel.Task) { s.Description = "" }, false},
 		{"tags", func(s *taskmodel.Task) { s.Tags = append(s.Tags, "x") }, false},
 		{"importance", func(s *taskmodel.Task) { s.Importance = "" }, false},
+		{"its day of month and lead", func(s *taskmodel.Task) {
+			s.Recurrence = &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31, Lead: new(int)}
+		}, true},
+		{"repeats otherwise", func(s *taskmodel.Task) {
+			s.Recurrence = &taskmodel.Recurrence{Type: "weekly", Interval: 1, From: "due"}
+		}, false},
+		{"repeats less", func(s *taskmodel.Task) {
+			s.Recurrence = &taskmodel.Recurrence{Type: "monthly", Interval: 2, From: "due"}
+		}, false},
+		{"repeats from its completion", func(s *taskmodel.Task) {
+			s.Recurrence = &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "completion"}
+		}, false},
+		{"repeats no more", func(s *taskmodel.Task) { s.Recurrence = nil }, false},
+		{"followed", func(s *taskmodel.Task) { s.Followers = []string{"anna", "bob"} }, false},
+		{"the task followed since", func(s *taskmodel.Task) { s.Followers = nil }, true},
 		{"a new comment", func(s *taskmodel.Task) { s.Comments = append(s.Comments, taskmodel.Comment{ID: "c2", Text: "new"}) }, false},
 	} {
 		if got := UntouchedSpawn(spawned(c.change), &task); got != c.want {

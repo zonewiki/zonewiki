@@ -288,7 +288,7 @@ A series without any date (only the API makes one) gets a due date.
 The next occurrence stays in its list (so a private one stays private), keeps the title, description, tags, place in the order, assignee, followers, importance and maker, and carries the series' history on (History); it starts without comments (Comments of a series).
 The one write that moves the task into another space and closes it (completed or skipped) puts the next occurrence on top of the new space's order instead (`PutOnTop`): the place it had was the old space's.
 
-Un-completing removes the spawned occurrence while it is untouched (`untouchedSpawn`: its history ends with the `repeat`, and title, description, tags and comments are the reopened task's);
+Un-completing removes the spawned occurrence while it is untouched (`untouchedSpawn`: its history ends with the `repeat`, title, description, tags, importance, comments and repetition are the reopened task's, and no one follows it who doesn't follow that one; a place given to it in the manual order alone doesn't count);
 one you changed since stays, and completing the reopened task again then spawns no second one (`spawnRecurring` skips a task whose open spawn is still there).
 
 ## Views
