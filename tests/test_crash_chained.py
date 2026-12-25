@@ -307,7 +307,8 @@ def test_an_epoch_goes_on_with_what_it_brings_along(onward):
     ledger.brought = Brought(held={"main": {"zqt-6-1."}})
     for as_left in (True, False):
         got = Brought.of(onward(ledger, as_left=as_left)[0]["brought"])
-        assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}})
+        assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}},
+                              names={"main": {"main/a", "main/b"}})
     (left / "main/.git/index").write_bytes(b"no index")
     assert onward(ledger)[0]["brought"]["open"] == {"main": None}
 
@@ -479,6 +480,19 @@ def moved_before(asked, monkeypatch, brought):
     return asked(shown={("bob", "/changes"): (200, test_crash_asked.FILES["dev/a.md"])})
 
 
+def test_the_name_of_a_page_gone_an_epoch_earlier_is_still_secret():
+    said = lambda names: json.loads(json.dumps(Brought(names=names).said()))
+    for names, found, counted in (({made.HOME: {f"{made.HOME}/gone"}}, [made.READS_IT + "a page's name is shown"], 0), ({}, [], 0), (None, [], 1)):
+        ledger, there, v = made.spaces_ledger(base=made.wiki()), made.wiki(), oracles.Verdict()
+        ledger.brought = Brought.of(said(names))
+        assert ledger.brought.names == names
+        rights = made.Rights(ledger, 1, ledger.allowed(1), there)
+        made.o3_reads("bob", made.serving(there, "bob", shown={"/changes": f"deleted {made.HOME}/gone"}), rights, {}, v)
+        assert [f.lost for f in v.findings] == found and sum(n for why, n in v.unasked.items() if "gone before" in why) == counted
+        if names is not None:
+            assert ledger.hand_on(1, there, False, {}, {}, rights.names()).names == {**names, "main": {"main/p"}, "dev": {"dev/p"}}
+
+
 def test_a_text_that_moved_away_an_epoch_earlier_is_no_leak(asked, monkeypatch):
     assert test_crash_asked.keys(moved_before(asked, monkeypatch, Brought(held={"main": {"zqt-1-2."}}))) == []
 
@@ -494,7 +508,7 @@ def test_a_text_that_went_from_a_space_an_epoch_earlier_is_still_secret(asked, m
 
 def test_what_an_older_folder_doesnt_say_is_counted_as_not_asked(asked, repo, monkeypatch):
     verdict = moved_before(asked, monkeypatch, None)
-    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked if said != test_crash_asked.NO_TOKEN] == ["O3"]
+    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked if said != test_crash_asked.NO_TOKEN] == ["O3", "O3"]
     monkeypatch.undo()
     # O2 and O6: only where the text is in no version.
     ledger, unasked = made.spaces_ledger(SAVE, base={("page", A): ["mine"]}), Counter()

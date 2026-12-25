@@ -164,7 +164,7 @@ class Rights:
 
     def names(self) -> dict[str, set[str]]:
         """The addresses of the pages that may ever have lain in each space."""
-        out: dict[str, set[str]] = {}
+        out = {space: set(names) for space, names in ((self.ledger.brought and self.ledger.brought.names) or {}).items()}
         moved = [thing for _, m in self.ledger.begun_by(self.k) if "move" in m for thing in gives(m["move"])]
         did = [(kind, name) for _, m in self.ledger.begun_by(self.k) for kind, name, _ in m["did"]]
         for kind, name in (*self.ledger.base, *self.there, *did, *moved):
@@ -219,6 +219,9 @@ def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], No
     secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
     untold = rights.of_base()
     hidden = {name: space for space, names in rights.names().items() if not rights.ever(user, space) for name in names}
+
+    if not rights.ledger.brought or rights.ledger.brought.names is None:
+        v.skip("O3", f"whether the name of a page gone before is shown, {OLDER}")
 
     def shown(path: str, text: str) -> None:
         told = secret.keys() & set(TOKEN.findall(text))
