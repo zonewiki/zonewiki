@@ -97,7 +97,7 @@ func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
 func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
 	const old = "alice-pw-1"
 	oldHash, setHash := people.HashPassword(old), people.HashPassword("set-meanwhile-1")
-	wider := url.Values{"may": {"write"}, "password": {old}}
+	wider := url.Values{"may": {"write"}, "see-spaces": {"all"}, "see": {"private"}, "password": {old}}
 	for name, c := range map[string]struct {
 		had    access.Less
 		form   url.Values
@@ -108,7 +108,7 @@ func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
 		"left alone":           {access.Less{ReadOnly: true}, wider, nil, http.StatusSeeOther, false},
 		"a new password":       {access.Less{ReadOnly: true}, wider, func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusForbidden, true},
 		"disabled":             {access.Less{ReadOnly: true}, wider, func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") }, http.StatusForbidden, true},
-		"less, a new password": {access.Less{}, url.Values{"may": {"read"}}, func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusSeeOther, true},
+		"less, a new password": {access.Less{}, url.Values{"may": {"read"}, "see-spaces": {"all"}, "see": {"private"}}, func(f *settingsfile.File) { f.Set("alice", "password", setHash) }, http.StatusSeeOther, true},
 	} {
 		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+oldHash+"\n[user bob]\npassword = "+oldHash+"\nrole = admin\n")
 		_, id, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", c.had, func(string) bool { return true })

@@ -160,8 +160,8 @@ var accessForDoors = []string{
 	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a
 	// grant's or a narrowing's asker and comparison (Grant has Less's), and
 	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.
-	"Grant.Asker", "Grant.Beyond", "Grant.UnmarshalJSON", "GuideReading.Counts", "GuideReading.Pulls",
-	"GuideReading.Reads", "Less.Asker", "Less.Beyond",
+	"Grant.Asker", "Grant.Beyond", "Grant.Same", "Grant.UnmarshalJSON", "GuideReading.Counts", "GuideReading.Pulls",
+	"GuideReading.Reads", "Less.Asker", "Less.Beyond", "Less.Same",
 	// The fields of the types wiki forwards: data the doors are handed and
 	// fill (a grant's, a code's, a mark's), Grant's own and its Less's.
 	"AuthCode.Again", "AuthCode.Challenge", "AuthCode.Client", "AuthCode.ClientHash", "AuthCode.Expires", "AuthCode.Grant",

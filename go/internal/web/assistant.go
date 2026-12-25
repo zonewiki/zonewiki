@@ -67,6 +67,7 @@ type grantRow struct {
 	Reach                            reach       // Change…'s choices (assistantData)
 	Open                             bool        // Change… comes back open: a change was refused (Error)
 	Error                            string      // why
+	Changed                          bool        // just changed: its row says so
 	Changes                          string      // what it changed, on Changes (assistantData); "" without git
 }
 
@@ -187,7 +188,10 @@ func (sv *Server) assistantPage(w http.ResponseWriter, r *http.Request) {
 	case done == "disconnect":
 		v.Done = "Ended the connection: that assistant is refused from now on."
 	case done == "change":
-		v.Done = "Changed what that assistant may do and see, from its next call on."
+		for i := range v.Connections { // said at its row
+			c := &v.Connections[i]
+			c.Changed = c.ID == r.URL.Query().Get("connection")
+		}
 	}
 	sv.showAssistant(w, r, http.StatusOK, v)
 }
@@ -382,7 +386,7 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !formRead(w, r) {
+	if !formRead(w, r, "see-spaces") { // always sent; without it, what it sees isn't said
 		return
 	}
 	chosen, to, yours := sv.chooseReach(s, userOf(r), g.Less, r.PostForm)
@@ -403,6 +407,14 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if !yours {
 		refuse(http.StatusForbidden, notYourSpace+" Nothing was changed.", true)
+		return
+	}
+	// back: the page, at the connection's row.
+	back := func(done string) {
+		http.Redirect(w, r, "/assistant"+done+"#connection-"+id, http.StatusSeeOther)
+	}
+	if to.Same(g.Less) { // as it is: nothing changed, and none is said to be
+		back("")
 		return
 	}
 	if to.Beyond(g.Less) {
@@ -426,5 +438,5 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Redirect(w, r, "/assistant?done=change", http.StatusSeeOther)
+	back("?done=change&connection=" + id)
 }

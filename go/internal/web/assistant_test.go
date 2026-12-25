@@ -111,3 +111,44 @@ func TestARefusedTokenFormComesBackInItsRow(t *testing.T) {
 		}
 	}
 }
+
+// Change… answers with the page at the connection's row: which says it is
+// saved where something changed, and nothing where it is as it was. A form
+// that doesn't say which spaces (one from before it asked so) changes
+// nothing.
+func TestAChangeIsSaidAtItsRow(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\n")
+	_, id, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "alice")
+	row := "/assistant?done=change&connection=" + id + "#connection-" + id
+	for _, c := range []struct {
+		name, form string
+		status     int
+		to         string
+		reads      bool
+	}{
+		{"without see-spaces", "may=read&choose=1&see=private", http.StatusBadRequest, "", false},
+		{"as it is", "may=write&see-spaces=all&see=private", http.StatusSeeOther, "/assistant#connection-" + id, false},
+		{"only read", "may=read&see-spaces=all&see=private", http.StatusSeeOther, row, true},
+	} {
+		w := formBodyPost(h, cookie, "/assistant/connections/"+id+"/change", strings.NewReader(c.form), true)
+		g, _ := wk.Access.UserGrant("alice", id)
+		if w.Code != c.status || w.Header().Get("Location") != c.to || g.Less.ReadOnly != c.reads {
+			t.Errorf("%s: %d to %q, only reads %v", c.name, w.Code, w.Header().Get("Location"), g.Less.ReadOnly)
+		}
+	}
+	for query, said := range map[string]bool{"?done=change&connection=" + id: true, "?done=change&connection=other": false, "?done=change": false, "": false} {
+		r := httptest.NewRequest("GET", "/assistant"+query, nil)
+		r.Host = "localhost"
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Saved: Claude is held to this") != said {
+			t.Errorf("%q: %d, said saved: %v", query, w.Code, !said)
+		}
+	}
+}

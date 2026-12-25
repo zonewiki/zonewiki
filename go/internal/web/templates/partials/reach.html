@@ -5,26 +5,29 @@
     do: theirs only reads. On Change… data-had marks a choice the connection
     has now, so the page knows which choice gives it more and asks for the
     password only then (js/assistant.js); the server decides all the same.
-    offered says which spaces the form asks about: all ticked is every space
-    only when nothing it offered was left out (oauth.go allTicked). */ -}}
+    Every space, also one joined later, is a choice of its own; the spaces
+    to tick show only without it, and what nothing ticked means only then
+    (style.css). */ -}}
 {{define "reach"}}
 {{- if not .Viewer}}
 <fieldset class="oauth-may">
   <legend>What may it do?</legend>
-  <label><input type="radio" name="may" value="write"{{if not .ReadOnly}} checked{{end}}{{if and .Change .HadWrite}} data-had{{end}}> <span><strong>Read and change</strong>: it sees and changes what you do, no more. What it changes is listed under Changes, where you can undo it.</span></label>
-  <label><input type="radio" name="may" value="read"{{if .ReadOnly}} checked{{end}}> <span><strong>Only read</strong>: it searches and reads what you see, and changes nothing.</span></label>
+  <label><input type="radio" name="may" value="write"{{if not .ReadOnly}} checked{{end}}{{if and .Change .HadWrite}} data-had{{end}}> <span><strong>Read and change</strong> what it sees, as far as you may. You find its changes under Changes, and can undo them there.</span></label>
+  <label><input type="radio" name="may" value="read"{{if .ReadOnly}} checked{{end}}> <span><strong>Only read</strong> what it sees, and change nothing.</span></label>
 </fieldset>
 {{- end}}
 <fieldset class="oauth-may oauth-sees">
   <legend>What may it see?</legend>
-  <input type="hidden" name="choose" value="1">
-  {{- range .Offered}}
-  <input type="hidden" name="offered" value="{{.}}">
-  {{- end}}
-  {{- range .Spaces}}
-  <label><input type="checkbox" name="see" value="space:{{.Name}}"{{if .Given}} checked{{end}}{{if and $.Change .Had}} data-had{{end}}> <span>The space <strong>{{.Title}}</strong>{{if .Main}}, the main space{{end}}: its pages and its lists.</span></label>
-  {{- end}}
-  <label><input type="checkbox" name="see" value="private"{{if .Private}} checked{{end}}{{if and .Change .HadOwn}} data-had{{end}}> <span><strong>Your private pages, notes and tasks</strong>, your Inbox among them.</span></label>
-  <p class="users-help">With nothing ticked it reads the wiki's guide alone.</p>
+  <label><input type="radio" name="see-spaces" value="all"{{if .Every}} checked{{end}}{{if and .Change .HadEvery}} data-had{{end}}> <span><strong>All your spaces</strong>, also ones you join later</span></label>
+  <label><input type="radio" name="see-spaces" value="some"{{if not .Every}} checked{{end}}> <span><strong>Only these spaces</strong></span></label>
+  <div class="oauth-spaces" role="group" aria-label="The spaces it may see">
+    {{- range .Spaces}}
+    <label><input type="checkbox" name="see" value="space:{{.Name}}"{{if .Given}} checked{{end}}{{if and $.Change .Had}} data-had{{end}}> <span>{{.Title}}{{if .Main}} <span class="oauth-main">(main space)</span>{{end}}</span></label>
+    {{- else}}
+    <p class="users-help">You are in no space.</p>
+    {{- end}}
+  </div>
+  <label class="oauth-private"><input type="checkbox" name="see" value="private"{{if .Private}} checked{{end}}{{if and .Change .HadOwn}} data-had{{end}}> <span><strong>Your private pages, notes and tasks</strong>, your Inbox among them</span></label>
+  <p class="users-help oauth-nothing">With nothing ticked it reads the wiki's guide alone.</p>
 </fieldset>
 {{- end}}

@@ -64,20 +64,15 @@ def answer_of(resp):
     return to, {k: v[0] for k, v in parse_qs(urlsplit(to).query).items()}
 
 
-# The question's choices as the browser sends them, all ticked, where the user is in the main space alone.
-ALL_TICKED = {"may": "write", "choose": "1", "see": ["space:main", "private"], "offered": ["space:main"]}
-
-
-def offered(see):
-    """The spaces a form offered whose ticked choices are see: those alone."""
-    return [choice for choice in see if choice.startswith("space:")]
+# The question's choices as the browser sends them, as they come chosen, where the user is in the main space alone.
+AS_CHOSEN = {"may": "write", "see-spaces": "all", "see": ["space:main", "private"]}
 
 
 def allow(client, params, password):
-    """The user's Allow, with everything ticked unless params say else: the
-    response, and the code the client gets (None: none)."""
-    data = {**ALL_TICKED, **params, "answer": "allow", "password": password}
-    resp = client.post("/oauth/authorize", headers=HOST, data={**data, "offered": offered(data["see"])})
+    """The user's Allow, as the question comes chosen unless params say else (see
+    alone: only those spaces): the response, and the code the client gets (None: none)."""
+    some = {"see-spaces": "some"} if "see" in params else {}
+    resp = client.post("/oauth/authorize", headers=HOST, data={**AS_CHOSEN, **some, **params, "answer": "allow", "password": password})
     if "Refresh" not in resp.headers:
         return resp, None
     return resp, answer_of(resp)[1].get("code")
@@ -269,7 +264,7 @@ class TestAllowing:
 
     def test_deny_says_so_to_the_client(self, bob, wiki_dir):
         client_id = register(bob)
-        resp = bob.post("/oauth/authorize", headers=HOST, data={**ALL_TICKED, **asking(client_id), "answer": "deny"})
+        resp = bob.post("/oauth/authorize", headers=HOST, data={**AS_CHOSEN, **asking(client_id), "answer": "deny"})
         to, query = answer_of(resp)
         assert query == {"error": "access_denied", "state": "s-123", "iss": BASE} and to.startswith(CALLBACK)
         assert "<h2>Not connected</h2>" in resp.data.decode() and grants(wiki_dir) == []
@@ -305,13 +300,13 @@ class TestAllowing:
     def test_another_sites_post_is_refused(self, bob, wiki_dir):
         client_id = register(bob)
         resp = bob.post("/oauth/authorize", headers={**HOST, "Origin": "https://evil.example"},
-                        data={**ALL_TICKED, **asking(client_id), "answer": "allow", "password": "bob-pw"})
+                        data={**AS_CHOSEN, **asking(client_id), "answer": "allow", "password": "bob-pw"})
         assert resp.status_code == 403 and "Refresh" not in resp.headers
 
     def test_signed_out_nothing_is_allowed(self, client, users, wiki_dir):
         client_id = register(client)
         resp = client.post("/oauth/authorize", headers=HOST,
-                           data={**ALL_TICKED, **asking(client_id), "answer": "allow", "password": "bob-pw", "username": "bob"})
+                           data={**AS_CHOSEN, **asking(client_id), "answer": "allow", "password": "bob-pw", "username": "bob"})
         assert resp.status_code == 302 and "Refresh" not in resp.headers
 
 
@@ -490,7 +485,7 @@ class TestConnections:
         _, one = connect(bob, "bob-pw", name="Claude")
         _, two = connect(bob, "bob-pw", "http://localhost:3118/callback", "Claude Code")
         body = bob.get("/assistant", headers=HOST).data.decode()
-        rows = re.findall(r"<tr>\s*<td>([^<]*)</td><td>([^<]*)</td>", body)
+        rows = re.findall(r"<tr[^>]*>\s*<td>([^<]*)</td><td>([^<]*)</td>", body)
         assert rows == [("Claude Code", "localhost:3118"), ("Claude", "claude.ai")]   # newest first
         ids = re.findall(r'action="/assistant/connections/([0-9a-f]{16})/revoke"', body)
         assert len(ids) == 2
@@ -608,7 +603,7 @@ class TestReadOnly:
         client_id = register(bob)
         body = bob.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
         assert 'name="may" value="write" checked' in body and 'name="may" value="read">' in body
-        assert "it sees and changes what you do, no more" in body and "and changes nothing" in body
+        assert "what it sees, as far as you may" in body and "and change nothing" in body
         # A wrong password keeps what was chosen.
         resp, code = allow(bob, {**asking(client_id), "may": "read"}, "wrong")
         assert code is None and 'name="may" value="read" checked' in resp.data.decode()
@@ -677,11 +672,9 @@ class TestReadOnly:
 
 def change(client, gid, may="write", see=None, password=None):
     """Change… of the connection gid: what it may do (may) and see (see:
-    "private", "space:dev", "space:main"; None sends no choice of places), and the
-    password when given."""
-    form = {"may": may}
-    if see is not None:
-        form.update(choose="1", see=see, offered=offered([see] if isinstance(see, str) else see))
+    "private", "space:dev", "space:main", those spaces alone; None: every space
+    and the private place), and the password when given."""
+    form = {"may": may, "see-spaces": "all", "see": "private"} if see is None else {"may": may, "see-spaces": "some", "see": see}
     if password is not None:
         form["password"] = password
     return client.post(f"/assistant/connections/{gid}/change", headers=HOST, data=form)
@@ -707,7 +700,7 @@ class TestChange:
         reader, writer = forms[0][1], forms[1][1]
         assert 'data-client="Reader"' in reader and 'data-client="Writer"' in writer
         for form in (reader, writer):
-            assert "What may it do?" in form and "What may it see?" in form and 'name="choose" value="1"' in form
+            assert "What may it do?" in form and "What may it see?" in form and 'name="see-spaces" value="all" checked data-had' in form
             assert 'name="see" value="private" checked data-had' in form and 'name="password"' in form
         # What it has now is ticked, and marked as had: the page asks for the password only to give more.
         assert 'name="may" value="read" checked' in reader and 'name="may" value="write">' in reader
@@ -722,9 +715,9 @@ class TestChange:
         access = tokens["access_token"]
         assert "quillwort" in mcp(bob, access, "read_page", slug=layout.own("bob", "diary"))[1]
         resp = change(bob, gid, may="read", see=["space:main"])
-        assert resp.status_code == 303 and resp.headers["Location"] == "/assistant?done=change"
-        assert "Changed what that assistant may do and see" in bob.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert reach(wiki_dir, gid) == (True, True, None)
+        assert resp.status_code == 303 and resp.headers["Location"] == f"/assistant?done=change&connection={gid}#connection-{gid}"
+        assert "Saved: Claude is held to this from its next call on." in bob.get(resp.headers["Location"], headers=HOST).data.decode()
+        assert reach(wiki_dir, gid) == (True, True, ["main"])
         # The token it has is asked with what was chosen, from its next call.
         text, refused = mcp_error(bob, access, "write_page", slug="main/x", content="x")
         assert refused and "only reads" in text and not (wiki_dir / "main/x.md").exists()
@@ -741,14 +734,14 @@ class TestChange:
         for password, says in ((None, "enter your password"), ("", "enter your password"),
                                ("wrong", "Incorrect password: nothing was changed."),
                                ("alice-pw", "Incorrect password: nothing was changed.")):
-            resp = change(bob, gid, may="write", see=["private", "space:main"], password=password)
+            resp = change(bob, gid, may="write", password=password)
             body = resp.data.decode()
             assert resp.status_code == 403 and says in body, (password, body[:300])
             # The form comes back open, as chosen, with why.
             assert '<details class="assistant-change" open>' in body and 'name="may" value="write" checked' in body
             assert reach(wiki_dir, gid) == (True, False, None)
         assert mcp_error(bob, tokens["access_token"], "write_page", slug="main/x", content="x")[1]
-        resp = change(bob, gid, may="write", see=["private", "space:main"], password="bob-pw")
+        resp = change(bob, gid, may="write", password="bob-pw")
         assert resp.status_code == 303 and reach(wiki_dir, gid) == (False, False, None)
         text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="main/x", content="# X\n")
         assert not refused and (wiki_dir / "main/x.md").exists(), text
@@ -838,15 +831,15 @@ class TestChange:
 
     def test_a_mixed_change_counts_as_giving_more(self, bob, wiki_dir):
         client_id = register(bob)
-        resp, code = allow(bob, {**asking(client_id), "choose": "1", "see": ["space:main"]}, "bob-pw")
+        resp, code = allow(bob, {**asking(client_id), "see": ["space:main"]}, "bob-pw")
         exchange(bob, client_id, code)
         gid = grants(wiki_dir)[0]["id"]
-        assert reach(wiki_dir, gid) == (False, True, None)
+        assert reach(wiki_dir, gid) == (False, True, ["main"])
         # Only read (less), with the private place (more): the password.
         assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 403
-        assert reach(wiki_dir, gid) == (False, True, None)
+        assert reach(wiki_dir, gid) == (False, True, ["main"])
         assert change(bob, gid, may="read", see=["private", "space:main"], password="bob-pw").status_code == 303
-        assert reach(wiki_dir, gid) == (True, False, None)
+        assert reach(wiki_dir, gid) == (True, False, ["main"])
 
     def test_wrong_passwords_are_throttled_as_at_the_login(self, bob, wiki_dir):
         connect_to_read(bob, "bob-pw")
@@ -874,22 +867,22 @@ class TestChange:
         client_id = register(client)
         body = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
         assert "What may it do?" not in body and "What may it see?" in body     # what it sees is hers to choose
-        _, code = allow(client, {**asking(client_id), "choose": "1", "see": ["space:main"]}, "carol-pw")
+        _, code = allow(client, {**asking(client_id), "see": ["space:main"]}, "carol-pw")
         tokens = exchange(client, client_id, code).get_json()
         gid = grants(wiki_dir)[0]["id"]
-        assert reach(wiki_dir, gid) == (True, True, None)
+        assert reach(wiki_dir, gid) == (True, True, ["main"])
         page = client.get("/assistant", headers=HOST).data.decode()
         assert "What may it see?" in page and "What may it do?" not in page
         # Read and change, with her password: still only reads; the private place she may give back.
         assert change(client, gid, may="write", see=["private", "space:main"], password="carol-pw").status_code == 303
-        assert reach(wiki_dir, gid) == (True, False, None)
+        assert reach(wiki_dir, gid) == (True, False, ["main"])
         assert mcp_error(client, tokens["access_token"], "write_page", slug="main/carols", content="x")[1]
         # Made an editor, she may give it more, with her password.
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
         login(client, "carol")
         assert change(client, gid, may="write", see=["private", "space:main"]).status_code == 403
         assert change(client, gid, may="write", see=["private", "space:main"], password="carol-pw").status_code == 303
-        assert reach(wiki_dir, gid) == (False, False, None)
+        assert reach(wiki_dir, gid) == (False, False, ["main"])
 
     def test_it_is_judged_by_what_it_has_when_posted(self, bob, wiki_dir):
         """Two tabs: one makes it read-only; the other, still showing Read
@@ -897,7 +890,7 @@ class TestChange:
         ticked: that gives it more than it has now, so it takes the password."""
         connect(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
-        assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 303
+        assert change(bob, gid, may="read").status_code == 303
         assert change(bob, gid, may="write", see=["space:main"]).status_code == 403
         assert reach(wiki_dir, gid) == (True, False, None)
 

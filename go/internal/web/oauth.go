@@ -297,10 +297,11 @@ type reach struct {
 	ReadOnly bool // chosen: it reads and changes nothing
 	Private  bool // chosen: the user's private place
 	Spaces   []reachSpace
-	Offered  []string // the spaces it offers, as posted (space:<name>; offeredNow)
-	Change   bool     // Change…: the Had fields say what it has now
-	HadWrite bool     // it reads and changes now
-	HadOwn   bool     // it has the user's private place now
+	Every    bool // chosen: every space of the user's, also one they join later
+	Change   bool // Change…: the Had fields say what it has now
+	HadWrite bool // it reads and changes now
+	HadOwn   bool // it has the user's private place now
+	HadEvery bool // it has every space now
 }
 
 // reachSpace: one of the user's spaces on the form, the main space among
@@ -335,87 +336,39 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 
 // chooseReach: what a connection of user's may do and see. had is what it
 // has (on Allow, before it has anything: everything, less{}); form, when
-// there is one, the choices posted (may, see with choose: "private",
-// "space:<name>"), else had stays. It never goes further than the user: a
+// there is one, the choices posted (may; see-spaces: "all" or "some"; see:
+// "private", "space:<name>"), else had stays. It never goes further than the user: a
 // viewer's only reads, and only the spaces they are in now are offered, or
 // taken from the form; a form that names another (one they aren't in, or
-// none at all) is refused (ok false: notYourSpace). Every space ticked is every
-// space of theirs, also one they join later, where the form offered them all
-// and nothing it offered was left out (allTicked); a connection that had only
-// some gets the ticked ones by name, however many (givenReach).
+// none at all) is refused (ok false: notYourSpace). Every space of theirs, also
+// one they join later, is what see-spaces=all alone says: the ticks then count for
+// nothing (the page hides them), and all of them ticked is those by name.
 func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Less, form url.Values) (f reach, given access.Less, ok bool) {
 	f = reach{Viewer: sv.wk.Access.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
-		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
+		Every: had.Spaces == nil, HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate, HadEvery: had.Spaces == nil}
 	if form != nil {
-		f.ReadOnly = form.Get("may") != "write" // left out (a viewer's form, sent once they are an editor): no more than was asked
+		f.ReadOnly = form.Get("may") != "write"   // left out (a viewer's form, sent once they are an editor): no more than was asked
+		f.Every = form.Get("see-spaces") == "all" // anything else, or left out: the ticked ones
+		f.Private = slices.Contains(form["see"], "private")
 	}
 	// A viewer's reads only, and is kept so (the question says it changes
 	// nothing): made an editor later, they don't find it writing.
 	f.ReadOnly = f.ReadOnly || f.Viewer
-	chosen := form.Has("choose")
-	if chosen {
-		f.Private = slices.Contains(form["see"], "private")
-	}
 	names, titles := sv.reachableSpaces(user)
-	spaces := reachSpaces(&f, names, titles, had, form, chosen)
-	f.Offered = offeredNow(names, form, chosen)
-	ok, every := true, true
-	if chosen {
-		ok, every = seesOffered(form["see"], names), allTicked(names, form)
+	spaces := reachSpaces(&f, names, titles, had, form)
+	if form == nil {
+		return f, had, true
 	}
-	return f, givenReach(f, had, spaces, every), ok
-}
-
-// allTicked: names (the user's spaces now) are some, each among what the
-// form offered, and everything it offered is ticked: also a space that is
-// none of theirs by now, which is left out all the same if it is theirs
-// again. A form that doesn't say what it offered offered none of names.
-func allTicked(names []string, form url.Values) bool {
-	offered, ticked := form["offered"], asSet(form["see"])
-	return len(names) > 0 &&
-		allOf(offered, func(choice string) bool { return ticked[choice] }) &&
-		allOf(names, func(name string) bool { return slices.Contains(offered, "space:"+name) })
-}
-
-// asSet: choices as a set: a form's can be as many as its body holds, so
-// they aren't looked for one in the other's list.
-func asSet(choices []string) map[string]bool {
-	set := make(map[string]bool, len(choices))
-	for _, choice := range choices {
-		set[choice] = true
-	}
-	return set
-}
-
-// offeredNow: what the form says it offers: the spaces of names, and, asked
-// again after a refusal, what the one posted offered and got back unticked
-// that is none of them now (as it was posted, whatever it names), so it
-// stays left out. Nothing where the one posted didn't say.
-func offeredNow(names []string, form url.Values, chosen bool) (offered []string) {
-	posted := form["offered"]
-	if chosen && len(posted) == 0 {
-		return nil
-	}
-	for _, name := range names {
-		offered = append(offered, "space:"+name)
-	}
-	told := asSet(append(slices.Clone(offered), form["see"]...))
-	for _, choice := range posted {
-		if !told[choice] {
-			told[choice] = true
-			offered = append(offered, choice)
-		}
-	}
-	return offered
+	return f, givenReach(f, spaces), f.Every || seesOffered(form["see"], names)
 }
 
 // reachSpaces: the spaces of names (titles: theirs) in f, each as had has
-// it and as the form gives it where chosen; spaces: those given.
-func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values, chosen bool) (spaces []string) {
+// it, or as form ticks it where there is one; spaces: those given.
+func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values) (spaces []string) {
 	for i, name := range names {
 		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
-		if chosen {
+		if form != nil {
 			in = slices.Contains(form["see"], "space:"+name)
 		}
 		f.Spaces = append(f.Spaces, reachSpace{Name: name, Title: titles[i], Main: name == place.MainSpaceName, Given: in, Had: has})
@@ -437,15 +390,12 @@ func seesOffered(see, names []string) bool {
 	return ok
 }
 
-// givenReach: what the connection is given of f: the spaces given alone, by
-// name, where it had only some, whatever is ticked (one closed or left isn't
-// on the form, so all ticked doesn't say it may have that one; connected
-// again, it can be given every space), or where a form's choices aren't
-// every space (every; allTicked): also of none offered (a user in no space
-// now), or it would have every space they join later.
-func givenReach(f reach, had access.Less, spaces []string, every bool) access.Less {
+// givenReach: what the connection is given of f: every space, also one its
+// user joins later, only where that was chosen in so many words (f.Every),
+// else the spaces ticked by name, none ticked (or none to tick) being none.
+func givenReach(f reach, spaces []string) access.Less {
 	given := access.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
-	if had.Spaces != nil || !every {
+	if !f.Every {
 		if spaces == nil {
 			spaces = []string{}
 		}
@@ -561,11 +511,11 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 
 // authorizeField: how /oauth/authorize's fields are read: from the query, or a
 // POST's form; ok false: the form can't be read whole, and is refused
-// (formRead), as is one without choose, which the question always sends: what
-// it sees would be read as not asked, so everything.
+// (formRead), as is one without see-spaces, which the question always sends: one
+// from before it asked so, or not the page's.
 func authorizeField(w http.ResponseWriter, r *http.Request) (get func(name string) string, ok bool) {
 	if r.Method == http.MethodPost {
-		return r.PostFormValue, formRead(w, r, "choose")
+		return r.PostFormValue, formRead(w, r, "see-spaces")
 	}
 	return r.URL.Query().Get, true
 }

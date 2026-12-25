@@ -26,11 +26,11 @@ var (
 	jsWindowRE   = regexp.MustCompile(`\bwindow\.([a-z][a-z0-9_]*)\b`)
 	hexColorRE   = regexp.MustCompile(`^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	// rowIDRE: a field in a row of rowTemplates, by the row's name
-	// (role-anna). Those pages show no page of the wiki, so no heading
+	// (role-anna) or a connection's id. Those pages show no page of the wiki, so no heading
 	// stands beside it; listed, "groups" or "name" would take the id of
 	// every heading so called.
-	rowIDRE       = regexp.MustCompile(`^[a-z]+-\{\{(\$u|\$s|\.G)\.Name\}\}$`)
-	rowTemplates  = []string{"users.html", "groups.html", "spaces.html"}
+	rowIDRE       = regexp.MustCompile(`^[a-z]+-\{\{((\$u|\$s|\.G)\.Name|\.ID)\}\}$`)
+	rowTemplates  = []string{"users.html", "groups.html", "spaces.html", "assistant.html"}
 	headingFormRE = regexp.MustCompile(`^[\p{Ll}\p{Lo}\p{N}_-]+$`)
 )
 

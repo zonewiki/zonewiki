@@ -2663,6 +2663,13 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .oauth-may label { display: flex; gap: .5rem; align-items: baseline; min-width: 0; font-size: var(--text-s); line-height: 1.45; }
 .oauth-may label span { flex: 1; min-width: 0; }
 .oauth-may + .oauth-may { margin-top: .25rem; }
+/* The spaces to tick, under Only these spaces and only with it; what nothing
+   ticked means, only then. */
+.oauth-spaces { display: grid; gap: .35rem; margin-left: 1.4rem; }
+.oauth-sees:has(input[value=all]:checked) .oauth-spaces { display: none; }
+.oauth-main { color: var(--muted); }
+.oauth-private { margin-top: .35rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.oauth-sees:is(:has(input[value=all]:checked), :has(input[type=checkbox]:checked)) .oauth-nothing { display: none; }
 
 .oauth-answers { display: flex; gap: .5rem; }
 .oauth-answers .btn { flex: 1; }
@@ -2710,12 +2717,23 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 /* Taller than most dialogs (a group a line): it scrolls inside the screen. */
 .assistant-change-dialog { width: min(440px, 92vw); max-height: calc(100dvh - 2rem); margin: 12vh auto auto; overflow-y: auto; overscroll-behavior: contain; }
 @media (max-height: 760px) { .assistant-change-dialog { margin: auto; } }
-.assistant .assistant-change-dialog .modal-label { margin: 0; }
+/* A sentence with the assistant's own name in it: not in capitals. */
+.assistant .assistant-change-dialog .modal-label { margin: 0; font-size: var(--text-m); font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--fg); overflow-wrap: anywhere; }
+/* The password, why it was refused and the buttons stay in sight while the
+   choices scroll: the foot covers the dialog's own padding below. */
+.assistant-change-dialog { padding-bottom: 0; }
+.assistant-change-foot { display: flex; flex-direction: column; gap: .6rem; }
+.assistant-change-dialog .assistant-change-foot { position: sticky; bottom: 0; padding: .75rem 0 1.25rem; background: var(--surface); }
+/* The row just changed says so; brought to it, it stands clear of the top. */
+.assistant-changed { display: block; font-size: var(--text-xs); color: var(--accent); }
+.assistant-connections tr { scroll-margin-top: 6rem; }
 .assistant .assistant-change-form p { margin: 0; }
 .assistant-change-form .oauth-may input { flex: none; width: auto; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
+.assistant-change-form .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }   /* Save, before anything differs */
 .assistant-change-password { display: flex; flex-direction: column; gap: .4rem; }
 .assistant-change-password[hidden] { display: none; }
 .assistant-change-password input { font: inherit; font-size: var(--text-s); padding: .4rem .6rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+@media (max-width: 640px) { .assistant-change-password input { font-size: var(--text-input); } }   /* 16px, or iOS zooms into the field */
 .assistant-change-password input:focus { border-color: var(--link); outline: none; }
 .assistant .groups-list > li:has(> .group-manage:last-child[open])::after { width: 12rem; }   /* Make a read-only token… */
 /* Whether there is a token, in its row (a .groups-list's). */

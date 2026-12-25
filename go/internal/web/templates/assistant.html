@@ -97,13 +97,15 @@
   <thead><tr><th>Assistant</th><th>Answers to</th><th>May</th><th>Since</th><th>Last used</th><th></th></tr></thead>
   <tbody>
   {{- range .Connections}}
-  <tr>
-    <td>{{.Client}}</td><td>{{.Redirect}}</td><td class="assistant-may">{{if or .ReadOnly $.Viewer}}Only read{{else}}Read and change{{end}}{{with .Sees}}<span class="assistant-sees">Sees only: {{.}}</span>{{end}}</td><td>{{.Made}}</td><td>{{.Used}}{{with .Changes}}<a href="{{.}}" class="assistant-conn-changes" title="What it changed, on Changes">its changes</a>{{end}}</td>
+  <tr id="connection-{{.ID}}">
+    <td>{{.Client}}</td><td>{{.Redirect}}</td><td class="assistant-may">{{if or .ReadOnly $.Viewer}}Only read{{else}}Read and change{{end}}{{with .Sees}}<span class="assistant-sees">Sees only: {{.}}</span>{{end}}{{if .Changed}}<span class="assistant-changed" role="status">Saved: {{.Client}} is held to this from its next call on.</span>{{end}}</td><td>{{.Made}}</td><td>{{.Used}}{{with .Changes}}<a href="{{.}}" class="assistant-conn-changes" title="What it changed, on Changes">its changes</a>{{end}}</td>
     <td class="assistant-conn-actions">
       <details class="assistant-change"{{if .Open}} open{{end}}>
         <summary class="btn" title="What it may do and see">Change…</summary>
-        <form method="post" action="/assistant/connections/{{.ID}}/change" class="assistant-change-form" data-client="{{.Client}}">
+        <form method="post" action="/assistant/connections/{{.ID}}/change" class="assistant-change-form" data-client="{{.Client}}"{{if .Error}} data-refused{{end}}>
+          <p class="modal-desc">Answers to {{.Redirect}}, connected since {{.Made}}</p>
           {{- template "reach" .Reach}}
+          <div class="assistant-change-foot">
           <div class="assistant-change-password">
             <p class="users-help">Giving it more takes your password; taking away doesn't.</p>
             <input type="text" name="username" value="{{$.User}}" autocomplete="username" hidden>
@@ -112,7 +114,8 @@
           {{- with .Error}}
           <p class="login-error" role="alert">{{.}}</p>
           {{- end}}
-          <div class="modal-actions"><button type="button" class="btn" data-close hidden>Cancel</button><button type="submit" class="btn">Save</button></div>
+          <div class="modal-actions"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn" data-close hidden>Cancel</button></div>
+          </div>
         </form>
       </details>
       <form method="post" action="/assistant/connections/{{.ID}}/revoke"><button type="submit" class="btn">End</button></form>

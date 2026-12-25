@@ -208,6 +208,9 @@ func (l Less) Beyond(had Less) bool {
 	return false
 }
 
+// Same: l and o give the same.
+func (l Less) Same(o Less) bool { return !l.Beyond(o) && !o.Beyond(l) }
+
 // respace: l with the spaces names called to in its Spaces; to "": they
 // ended, and go, so "only them" is no space (an empty list, never nil,
 // which would be every space). nil, every space, stays nil.
@@ -603,7 +606,7 @@ func (ac *Access) ReachGrant(user, id string, had, to Less, may func() error) (f
 			if g.ID != id || g.User != user {
 				continue
 			}
-			if g.Less.Beyond(had) || had.Beyond(g.Less) {
+			if !g.Less.Same(had) {
 				return nil, ErrGrantChanged
 			}
 			if to.Beyond(g.Less) {

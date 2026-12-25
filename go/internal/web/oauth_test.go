@@ -173,7 +173,12 @@ func TestAConnectionsReach(t *testing.T) {
 		return &g
 	}
 	form := func(may string, see ...string) url.Values {
-		return url.Values{"may": {may}, "choose": {"1"}, "see": see, "offered": {"space:main", "space:dev", "space:ops"}}
+		return url.Values{"may": {may}, "see-spaces": {"some"}, "see": see}
+	}
+	all := func(may string, see ...string) url.Values {
+		f := form(may, see...)
+		f.Set("see-spaces", "all")
+		return f
 	}
 	everything := access.Less{}
 	for _, c := range []struct {
@@ -183,16 +188,17 @@ func TestAConnectionsReach(t *testing.T) {
 		want access.Less
 	}{
 		{"nothing posted: as it is", access.Less{ReadOnly: true, Spaces: spaces("dev")}, nil, access.Less{ReadOnly: true, Spaces: spaces("dev")}},
-		{"all ticked on Allow: every space, also later", everything, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
+		{"every space, also later", everything, all("write", "private", "space:main", "space:dev", "space:ops"), everything},
+		{"every space, whatever is ticked under the other choice, one gone since too", everything, all("read", "space:dev", "space:qa"), access.Less{ReadOnly: true, NoPrivate: true}},
+		{"every space, where it had some", access.Less{Spaces: spaces("dev")}, all("write", "private"), everything},
+		{"all ticked: those by name, none she joins later", everything, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
+		{"a form that doesn't say which", everything, url.Values{"may": {"write"}, "see": {"private", "space:main", "space:dev", "space:ops"}}, access.Less{Spaces: spaces("main", "dev", "ops")}},
+		{"one that says neither", everything, url.Values{"may": {"write"}, "see-spaces": {"every"}, "see": {"private"}}, access.Less{Spaces: spaces()}},
 		{"one left out", everything, form("write", "private", "space:main", "space:dev"), access.Less{Spaces: spaces("main", "dev")}},
 		{"the main space left out", everything, form("write", "private", "space:dev", "space:ops"), access.Less{Spaces: spaces("dev", "ops")}},
 		{"the main space alone", everything, form("write", "space:main"), access.Less{NoPrivate: true, Spaces: spaces("main")}},
 		{"none", everything, form("read"), access.Less{ReadOnly: true, NoPrivate: true, Spaces: spaces()}},
-		{"choose sent empty: nothing ticked is nothing", everything, url.Values{"may": {"write"}, "choose": {""}}, access.Less{NoPrivate: true, Spaces: spaces()}},
-		{"what it may do left out, as by the form a viewer had: only reads", everything, url.Values{"choose": {"1"}, "see": {"private", "space:main", "space:dev", "space:ops"},
-			"offered": {"space:main", "space:dev", "space:ops"}}, access.Less{ReadOnly: true}},
-		// It had only some: all ticked are those by name, never the spaces she
-		// joins later, whether one is new to it or (one she has left) none.
+		{"what it may do left out, as by the form a viewer had: only reads", everything, url.Values{"see-spaces": {"all"}, "see": {"private"}}, access.Less{ReadOnly: true}},
 		{"the one it lacked ticked again", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 		{"it had no space, all ticked", access.Less{Spaces: spaces()}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 		{"all ticked, none new", access.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
@@ -200,32 +206,6 @@ func TestAConnectionsReach(t *testing.T) {
 		_, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, c.had, c.form)
 		if !ok || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v (ok %v), want %+v", c.name, got, ok, c.want)
-		}
-	}
-	// What the form offered (offered) decides whether all ticked is every
-	// space: the one she left out can be gone by then (qa), and be back later.
-	sent := func(offered []string, see ...string) url.Values {
-		f := form("write", append([]string{"private"}, see...)...)
-		f["offered"] = offered
-		return f
-	}
-	hers := []string{"space:main", "space:dev", "space:ops"}
-	named := access.Less{Spaces: spaces("main", "dev", "ops")}
-	for _, c := range []struct {
-		name  string
-		form  url.Values
-		want  access.Less
-		again []string // what the form asked again offers
-	}{
-		{"one left out is gone since", sent(append([]string{"space:qa"}, hers...), hers...), named, append(slices.Clone(hers), "space:qa")},
-		{"a form that doesn't say what it offered", sent(nil, hers...), named, nil},
-		{"one ticked that wasn't offered", sent(hers[:2], hers...), named, hers},
-		{"one came up since", sent(hers[:2], hers[:2]...), access.Less{Spaces: spaces("main", "dev")}, hers},
-		{"offered one that is none", sent(append([]string{"everything"}, hers...), hers...), named, append(slices.Clone(hers), "everything")},
-	} {
-		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, c.form)
-		if !ok || !reflect.DeepEqual(got, c.want) || !slices.Equal(f.Offered, c.again) {
-			t.Errorf("%s: %+v (ok %v, offered again %q), want %+v, offered again %q", c.name, got, ok, f.Offered, c.want, c.again)
 		}
 	}
 	// What she doesn't have is refused, the same for a space she isn't in
@@ -237,11 +217,6 @@ func TestAConnectionsReach(t *testing.T) {
 		if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
 			t.Errorf("%v: taken", see)
 		}
-	}
-	// One ticked that is gone by then is refused too, and the form asked again
-	// doesn't offer it: it wasn't left out, so all ticked there is every space.
-	if f, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, sent(append([]string{"space:qa"}, hers...), append([]string{"space:qa"}, hers...)...)); ok || !slices.Equal(f.Offered, hers) {
-		t.Errorf("one ticked is gone since: taken %v, offered again %q, want %q", ok, f.Offered, hers)
 	}
 	// The form offers the main space first, by its title, then hers A–Z.
 	f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, access.Less{Spaces: spaces("dev")}, nil)
@@ -266,18 +241,16 @@ func TestAConnectionsReach(t *testing.T) {
 	if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
 		t.Error("the main space given by who isn't in it")
 	}
-	// In no space now, dave is offered none: none ticked is none, not every
-	// space he joins later, whatever the form says it offered. A form without
-	// the choice leaves it as it is.
+	// In no space now, dave is offered none: only the choice of every space
+	// gives him those he joins later.
 	for _, c := range []struct {
 		name string
 		form url.Values
 		want access.Less
 	}{
-		{"his private pages alone", sent(nil), access.Less{Spaces: spaces()}},
-		{"no space among what it says it offered", sent([]string{"private"}), access.Less{Spaces: spaces()}},
-		{"nothing ticked, spaces offered since left", form("write"), access.Less{NoPrivate: true, Spaces: spaces()}},
-		{"not asked what it sees", url.Values{"may": {"write"}}, everything},
+		{"every space", all("write", "private"), everything},
+		{"his private pages alone", form("write", "private"), access.Less{Spaces: spaces()}},
+		{"nothing ticked", form("write"), access.Less{NoPrivate: true, Spaces: spaces()}},
 	} {
 		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), access.AsUser("dave"), everything, c.form)
 		if !ok || len(f.Spaces) != 0 || !reflect.DeepEqual(got, c.want) {

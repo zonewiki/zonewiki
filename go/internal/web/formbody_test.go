@@ -167,7 +167,7 @@ func TestAGarbledFieldIsNotLeftOut(t *testing.T) {
 		"/assistant/token":  "password=pw&kind=%zz",
 		"/password":         "current=pw&password=%zz",
 		"/email":            "password=pw&email=a@example.org&remove=%zz",
-		"/oauth/authorize":  "answer=allow&choose=1&may=%zz",
+		"/oauth/authorize":  "answer=allow&see-spaces=all&may=%zz",
 		"/updates/read":     "mention=main/notes&ask=%zz",
 		"/updates/unread":   "mention=%zz",
 		"/notifications":    "mail=%zz",
@@ -217,7 +217,7 @@ func TestAScriptsFormIsReadWhole(t *testing.T) {
 			t.Errorf("%s: %d %.200s", target, w.Code, w.Body)
 		}
 	}
-	post("/assistant/connections/"+id+"/change", "may", "read")
+	post("/assistant/connections/"+id+"/change", "may", "read", "see-spaces", "all", "see", "private")
 	if g, ok := wk.Access.UserGrant("alice", id); !ok || !g.Less.ReadOnly {
 		t.Errorf("the connection still writes: %+v %v", g, ok)
 	}

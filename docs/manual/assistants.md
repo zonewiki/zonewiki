@@ -125,16 +125,16 @@ The **Connect an assistant?** page asks two questions:
 | Question | Choices |
 |----------|---------|
 | **What may it do?** | **Read and change** (the default): it sees and changes what you do. **Only read**: it searches and reads, and changes nothing. |
-| **What may it see?** | Each space you are in, under its title (the main space too, if you are in it), and **Your private pages, notes and tasks**. Untick one to keep it out. |
+| **What may it see?** | **All your spaces**, also ones you join later (the default), or **Only these spaces**: tick those it may see, each under its title. **Your private pages, notes and tasks** has a tick of its own: untick it to keep them out. |
 
 What each choice means:
 
 - **Only read**: it is refused anything that would write, and tells you what it would have written.
 - **Your private pages, notes and tasks** unticked: it can't see your private pages, notes, private lists or Inbox, and a task it adds goes into a shared list.
-- A space unticked: for this assistant it is like a space you aren't in.
-  It writes only in ticked spaces you may write in.
-- All spaces ticked: it also reaches spaces you join later.
-  With some unticked, it reaches only those ticked; with none ticked, it reads only the wiki's guide.
+- **All your spaces**: it reaches every space you are in, and those you join later.
+- **Only these spaces**: it reaches the ticked ones and no other, even if you tick them all and join another later.
+  For this assistant, any other space is like one you aren't in, and it writes only in ticked spaces you may write in.
+  With no space ticked and your private pages unticked, it reads only the wiki's guide.
 
 Use this for an assistant you are trying out, or one you want to keep away from your private notes.
 **Allow** asks for your password, so a browser left signed in isn't enough to connect one.
@@ -147,8 +147,7 @@ The **Assistant** tab lists, under **Connections**, the assistants you allowed: 
 - **Change…** asks the two questions of **Allow** again.
   Pick what it may do and see, and click **Save**: it applies from the assistant's next call.
   Taking something away needs no password; giving more asks for it.
-  An assistant that has only some of your spaces gets just the ones you tick, even if you tick them all.
-  To let it reach spaces you join later too, connect it again with all spaces ticked, and **End** the old connection.
+  The assistant's row then says it is saved.
 - **End** refuses it from then on.
   It can ask again, and you decide again.
 

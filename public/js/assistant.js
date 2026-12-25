@@ -4,7 +4,8 @@
 // unfolding it in the table; without JavaScript the <details> unfolds.
 // The password field shows only while a choice gives the connection more
 // than it has (a choice it has now is marked data-had): taking away needs
-// none. The server decides that all the same (assistantChangeRoute).
+// none. Save waits for a choice that differs from what it has. The server
+// decides all that the same (assistantChangeRoute).
 
 import { closeOnBackdropClick } from './util.js';
 
@@ -15,16 +16,26 @@ if (dialog) {
 
   const open = details => {
     const form = details.querySelector('form');
-    label.textContent = `Change ${form.dataset.client}`;
+    // A browser that kept a form's choices over a reload shows them no more.
+    if (!('refused' in form.dataset)) {
+      form.reset();
+      form.dispatchEvent(new Event('change'));
+    }
+    label.textContent = `What ${form.dataset.client} may do and see`;
     dialog.append(form);
     shown = details;
     dialog.showModal();
   };
   // Closed, the form goes back to its row, as it was (a choice not saved
-  // isn't kept).
+  // isn't kept). After a change refused the page holds the refused choices,
+  // not what the connection has: it is loaded anew, at the row.
   dialog.addEventListener('close', () => {
     if (!shown) return;
     const form = dialog.querySelector('form');
+    if ('refused' in form.dataset) {
+      location.replace(`/assistant#${shown.closest('tr').id}`);
+      return;
+    }
     form.reset();
     form.dispatchEvent(new Event('change'));
     shown.append(form);
@@ -37,12 +48,19 @@ if (dialog) {
     const form = details.querySelector('form');
     const password = form.querySelector('.assistant-change-password');
     const field = password.querySelector('input[type=password]');
-    const gives = () => [...form.querySelectorAll('input[name=may][value=write], input[name=see]')]
-      .some(input => input.checked && !('had' in input.dataset));
+    const save = form.querySelector('button[type=submit]');
+    const all = form.querySelector('input[name=see-spaces][value=all]');
+    // A space's tick counts only under Only these spaces.
+    const counts = input => !(all.checked && input.value.startsWith('space:'));
+    const gives = () => [...form.querySelectorAll('input[name=may][value=write], input[name=see-spaces][value=all], input[name=see]')]
+      .some(input => input.checked && counts(input) && !('had' in input.dataset));
+    const changed = () => [...form.querySelectorAll('input[type=radio], input[type=checkbox]')]
+      .some(input => input.checked !== input.defaultChecked && counts(input));
     const update = () => {
       const more = gives();
       password.hidden = !more;
       field.required = more;
+      save.disabled = !('refused' in form.dataset || changed());
     };
     form.addEventListener('change', update);
     update();

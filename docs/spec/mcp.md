@@ -112,10 +112,10 @@ One on the user's computer (Claude Code) reaches any wiki that computer does.
 The question (`GET /oauth/authorize`, signed in: anyone else goes through the login and comes back, the question kept in `next`): the page says who asks (the name the client gave: it is only a claim), where the answer goes (the redirect URI's host), as whom the assistant will act ("as you, alice"), and for an address on this computer that any program on it could ask in this name.
 **Allow** and **Deny**.
 
-- **What may it see?** (`see` in the form, with `choose`; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), and their private pages, notes and tasks, all ticked.
+- **What may it see?** (`see-spaces` and `see` in the form; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), under **Only these spaces**, or **All your spaces**, also ones joined later, which is chosen as it comes; and their private pages, notes and tasks, ticked.
 - **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** (the default: "it sees and changes what you do, no more") or **Only read** ("it searches and reads what you see, and changes nothing").
   A form without it gives reading alone.
-  One without `choose`, which the question always sends, is refused (400): nothing is allowed.
+  One without `see-spaces`, which the question always sends, is refused (400), here and on Change…: nothing is allowed or changed.
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
 - The two questions are a template of their own (`partials/reach.html`), which Change… on Connect an assistant shows too.
 - **Allow takes the password again** (`POST /oauth/authorize`), as making a token does and for the same reason: a connection outlasts the session, so a session someone else got hold of mustn't be enough.
@@ -208,7 +208,7 @@ A token can only read too: a second one beside the user's (A token that only rea
 ### Connections given less to see
 
 A connection can be given only some of its user's spaces (`Less` on the grant: `no_private`, `spaces` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlySpaces`).
-The question asks **What may it see?**, a box each, all ticked: **each space the user is in**, by its title, the main space among them where they are in it (its pages, uploads and lists), and **their private pages, notes and tasks** (the personal space, the Inbox among them); what is unticked isn't there for the assistant.
+The question asks **What may it see?**: **All your spaces**, also ones they join later (chosen as it comes), or **Only these spaces**, with a box each for **each space the user is in**, by its title, the main space among them where they are in it (its pages, uploads and lists), and, a box of its own, **their private pages, notes and tasks** (the personal space, the Inbox among them); what is unticked isn't there for the assistant.
 
 | Given | Reaches |
 |-------|---------|
@@ -218,10 +218,9 @@ The question asks **What may it see?**, a box each, all ticked: **each space the
 | only reading | what it reaches, changing nothing (Read-only connections, above) |
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
-All spaces ticked on Allow means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
-The form says which spaces it offered (`offered=space:<name>`, a hidden field each), and all are ticked only when each of those is, and each space the user is in now was among them (`allTicked` in `go/internal/web/oauth.go`): a space unticked and closed, or left, before Allow stays left out when it is back, also when the form is asked again after a wrong password, and one that came up meanwhile isn't given unseen.
-A form that doesn't say what it offered (one open since before the field was there) gives the ticked ones by name, never every space; a name in `offered` that isn't a space of theirs gives nothing and is answered no differently for a space that exists.
-No space ticked is no space, also for a user who is in none and so was offered none: one they join later isn't given.
+Every space of the user's, also one they join later, is a choice of its own (`see-spaces=all`, **All your spaces**), never read out of the ticks: with **Only these spaces** (`see-spaces=some`) it has the ticked ones by name, all of them ticked too, and never a space the user isn't in (or has left), one that closed and is back, or one they join later.
+With `see-spaces=all` the ticks count for nothing, as the page hides them; any value but `all` is `some` (`chooseReach`, `givenReach` in `go/internal/web/oauth.go`).
+No space ticked is no space, also for a user who is in none and so is offered none: one they join later is given only by All your spaces.
 A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
 
 A space that wasn't given is, to that connection, what a space its user isn't in is to anyone: a page, list, task or upload of it is "No page …", as one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing either way; no search result, count, version or commit message names it, at any tool or route its token reaches.
@@ -261,8 +260,11 @@ A connection given every space (`null`) stays so.
 
 ### Change what a connection may do and see
 
-**Change…** on a connection's row opens a dialog with the questions of Allow (The question, above), **What may it do?** and **What may it see?**, ticked as the connection has them now, and **Save** (`POST /assistant/connections/<id>/change`, `?done=change`: "Changed what that assistant may do and see, from its next call on.").
-It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/internal/web/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`Less`).
+**Change…** on a connection's row opens a dialog with the questions of Allow (The question, above), **What may it do?** and **What may it see?**, ticked as the connection has them now, and **Save** (`POST /assistant/connections/<id>/change`).
+Its title names the assistant, with the host its answers go to and since when it is connected, which tell two of one name apart.
+Saved, the page comes back at the row, which says so ("Saved: Claude is held to this from its next call on.", `?done=change&connection=<id>#connection-<id>`); Save waits until a choice differs from what it has, and a form that changes nothing is answered with the page and no word.
+The password field and the buttons stay in sight while the choices scroll.
+It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/internal/web/oauth.go`, which reads the choices (`may`, `see-spaces`, `see`) and makes what the connection is given less than its user (`Less`).
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
 - **Taking away needs no password**: to only read, without the private place, without a space, the main space among them.
@@ -271,11 +273,10 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
   None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`loginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
+  Closed then without a change, it is loaded anew, so the next Change… shows what the connection has, not what was refused (`data-refused`).
 - **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the spaces its user is in now are offered and taken (`see=space:<name>`, the main space's `space:main`).
   A form that names a space that isn't theirs, one they aren't in or one that isn't, is refused alike, here and on Allow, and nothing is changed or allowed (403, "That names a space that isn't one of yours.").
-  A connection that has every space keeps every space, also one its user joins later, while all stay ticked; with one unticked it has the ticked ones by name, and so it has with one that came up while the form was open, as on Allow.
-  One that has only some has the ticked ones by name, also with all ticked, and never a space its user joins later: a space that is closed, or that they left, isn't on the form, so all ticked doesn't say it may be read once it is back.
-  To give every space, also later ones, its user connects the assistant again: Allow makes a connection of its own, whatever others the same assistant has, and those stay as they are until they are ended.
+  A connection that has only some is given every space, also later ones, by All your spaces, with the password; one that has every space keeps to the ticked ones by Only these spaces, without it.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
   A change made meanwhile between that read and the write is a 409 (`ErrGrantChanged`).
 - **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/internal/web/mcpweb.go`), and a refresh keeps what it was given.

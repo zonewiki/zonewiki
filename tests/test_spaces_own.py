@@ -457,7 +457,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert say.members_see("The garden (garden-x)") in text
     text = body(client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST))
     for name in ("garden", "garden-x"):
-        assert re.search(rf'value="space:{name}"[^>]*> <span>The space <strong>The garden \({name}\)</strong>', text), name  # a connection's What may it see?
+        assert re.search(rf'value="space:{name}"[^>]*> <span>The garden \({name}\)</span>', text), name  # a connection's What may it see?
 
 
 def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):

@@ -77,6 +77,7 @@ OPACITIES = {
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,
+    (".assistant-change-form .btn:disabled", ".45"): DISABLED,
     (".changed-fading", "0"): FADES,
     (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,

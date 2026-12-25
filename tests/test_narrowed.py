@@ -27,16 +27,13 @@ pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not instal
 
 def connect(client, name, password, see=None, may="write"):
     """name signs in and lets an assistant in that sees of their places only
-    those in see ("private", "space:dev"; None: all of them, as the
-    question comes ticked): its access token."""
+    those in see ("private", "space:dev"; None: everything, also spaces
+    joined later, as the question comes chosen): its access token."""
     client.post("/logout", headers=HOST)
     assert client.post("/login", data={"username": name, "password": password}, headers=HOST).status_code == 302
     client_id = register(client)
-    if see is None:
-        question = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
-        see = re.findall(r'name="see" value="([^"]+)" checked', question)
-        assert "private" in see
-    resp, code = allow(client, {**asking(client_id), "may": may, "see": see}, password)
+    chosen = {} if see is None else {"see": see}
+    resp, code = allow(client, {**asking(client_id), "may": may, **chosen}, password)
     assert resp.status_code == 200 and code, resp.data
     tokens = exchange(client, client_id, code).get_json()
     client.post("/logout", headers=HOST)
@@ -252,7 +249,7 @@ def test_given_the_group_it_reads_it_and_is_told_of_no_other(client, group_wiki,
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {only_dev}"},
                        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).get_json()["result"]
     assert "dev/" in resp["instructions"] and "ops" not in resp["instructions"]
-    # All of them chosen: every group, also one joined later.
+    # All of them chosen: every group.
     every = connect(client, "alice", "alice-pw", see=["private", "space:main", "space:dev", "space:ops"])
     assert "quollfeather" in call(client, every, "search_wiki", query="quollfeather")
 
@@ -517,14 +514,13 @@ def test_the_question_offers_the_places_and_the_page_says_what_was_given(client,
     client_id = register(client)
     body = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
     assert 'name="see" value="private" checked' in body and 'name="see" value="space:dev" checked' in body
-    assert 'name="choose" value="1"' in body and 'name="see" value="space:main" checked' in body
-    assert re.findall(r'type="hidden" name="offered" value="([^"]*)"', body) == ["space:main", "space:dev"]
+    assert 'name="see-spaces" value="all" checked' in body and 'name="see" value="space:main" checked' in body
     assert body.index('name="see" value="space:main"') < body.index('name="see" value="space:dev"') < body.index('name="see" value="private"')
     # A wrong password keeps what was chosen.
-    resp, code = allow(client, {**asking(client_id), "choose": "1", "see": ["space:main", "space:dev"]}, "wrong")
+    resp, code = allow(client, {**asking(client_id), "see": ["space:main", "space:dev"]}, "wrong")
     kept = resp.data.decode()
     assert code is None and 'value="private">' in kept and 'value="space:dev" checked' in kept
-    resp, code = allow(client, {**asking(client_id), "choose": "1", "see": ["private", "space:main"], "may": "read"}, "alice-pw")
+    resp, code = allow(client, {**asking(client_id), "see": ["private", "space:main"], "may": "read"}, "alice-pw")
     assert "It sees only: the space Wiki; your private pages, notes and tasks." in resp.data.decode()
     exchange(client, client_id, code)
     grant = test_oauth.grants(group_wiki)[-1]
@@ -533,13 +529,13 @@ def test_the_question_offers_the_places_and_the_page_says_what_was_given(client,
     assert 'Only read<span class="assistant-sees">Sees only: the space Wiki; your private pages, notes and tasks</span>' in page
     connect(client, "alice", "alice-pw", see=["space:main", "space:dev"])
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    # The main space and dev are every space she is in: all of them, also one she joins later.
-    assert "Sees only: your spaces</span>" in client.get("/assistant", headers=HOST).data.decode()
+    # The main space and dev are every space she is in, but given by name.
+    assert "Sees only: the spaces Wiki, dev</span>" in client.get("/assistant", headers=HOST).data.decode()
     # A space named that isn't hers is refused, as one that isn't: nothing is allowed.
     before = len(test_oauth.grants(group_wiki))
     client_id = register(client)
     for other in ("space:ops", "space:nosuch", "group:dev"):
-        resp, code = allow(client, {**asking(client_id), "choose": "1", "see": ["private", "space:main", "space:dev", other]}, "alice-pw")
+        resp, code = allow(client, {**asking(client_id), "see": ["private", "space:main", "space:dev", other]}, "alice-pw")
         assert resp.status_code == 403 and code is None and "That names a space that isn't one of yours. Nothing was allowed." in html.unescape(resp.data.decode())
     assert len(test_oauth.grants(group_wiki)) == before
 

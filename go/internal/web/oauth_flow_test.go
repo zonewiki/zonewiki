@@ -77,9 +77,8 @@ func oauthFlowAsk(clientID string) url.Values {
 func oauthFlowAnswer(clientID, answer, password string) url.Values {
 	q := oauthFlowAsk(clientID)
 	q.Set("may", "write")
-	q.Set("choose", "1")
+	q.Set("see-spaces", "all")
 	q["see"] = []string{"space:main", "private"}
-	q.Set("offered", "space:main")
 	q.Set("answer", answer)
 	q.Set("password", password)
 	return q
@@ -196,7 +195,7 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 		!strings.Contains(back, "url="+oauthFlowCallback+"?") || !strings.Contains(back, "error=access_denied") || strings.Contains(back, "code=") {
 		t.Errorf("denied: %d, Refresh %q", w.Code, back)
 	}
-	if w := ask(func(q url.Values) { q["see"] = []string{"space:hr"} }); w.Code != http.StatusForbidden ||
+	if w := ask(func(q url.Values) { q.Set("see-spaces", "some"); q["see"] = []string{"space:hr"} }); w.Code != http.StatusForbidden ||
 		w.Header().Get("Refresh") != "" {
 		t.Errorf("a space not hers: %d %v", w.Code, w.Header())
 	}
@@ -204,15 +203,15 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 		!strings.Contains(w.Body.String(), "Incorrect password") || w.Header().Get("Refresh") != "" {
 		t.Errorf("wrong password: %d %v", w.Code, w.Header())
 	}
-	// Asked again, the form still says that a space gone since was left out.
-	if w := ask(func(q url.Values) { q.Set("password", "wrong"); q.Add("offered", "space:qa") }); !strings.Contains(w.Body.String(), `name="offered" value="space:main"`) ||
-		!strings.Contains(w.Body.String(), `name="offered" value="space:qa"`) {
-		t.Errorf("asked again, what was offered: %s", w.Body)
+	// Asked again, the form keeps which spaces were chosen.
+	if w := ask(func(q url.Values) { q.Set("password", "wrong"); q.Set("see-spaces", "some") }); !strings.Contains(w.Body.String(), `value="some" checked`) {
+		t.Errorf("asked again: %s", w.Body)
 	}
-	// Without choose it isn't the page's form: what it sees isn't said.
-	if w := ask(func(q url.Values) { q.Del("choose"); q.Del("see") }); w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" ||
+	// Without see-spaces it isn't the page's form, or one from before it asked so:
+	// what it sees isn't said.
+	if w := ask(func(q url.Values) { q.Del("see-spaces") }); w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" ||
 		w.Header().Get("Refresh") != "" {
-		t.Errorf("without choose: %d %v %.300s", w.Code, w.Header(), w.Body)
+		t.Errorf("without see-spaces: %d %v %.300s", w.Code, w.Header(), w.Body)
 	}
 	if n := oauthFlowCodes(wk); n != 0 {
 		t.Fatalf("refused, yet %d codes made", n)
