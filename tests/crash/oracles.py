@@ -38,8 +38,10 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, kept_at, look, places, saved, short, space_of
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, blob, kept_at, look, places, saved, short, space_of
 from tests.crash.ops import CLONES, HOST, TOKENS, GitFault, User, git, refused, set_up, uncommitted
+from tests.crash.record import Recording
+from tests.crash.trace import HeldOut, held_out
 from tests.goserver import REPO, GoClient, _flags, _settings, binary, token_hash
 
 START_MAX = 120         # seconds until a start must listen
@@ -173,11 +175,6 @@ def reachable(repo: Path, *revs: str) -> tuple[set[str], str]:
     if read.returncode or seen != len(ids):
         return ids, read.stderr.decode(errors="replace").strip()[:500] or f"{len(ids) - seen} objects weren't read"
     return ids, ""
-
-
-def blob(text: str | bytes) -> str:
-    data = text.encode() if isinstance(text, str) else text
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def newest_whole(repo: Path, head: str, line: list[str]) -> str:
@@ -380,7 +377,8 @@ def _newest_of(repo: Path, head: str, lines: list[list]) -> str:
 
 
 def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list], there: dict, objects: set[str],
-       killed: bool = False, left: float | None = None, unasked: Counter | None = None) -> list[Finding]:
+       killed: bool = False, left: float | None = None, unasked: Counter | None = None, told: limits.Told | None = None, line: set[str] = frozenset(),
+       met: Counter | None = None) -> list[Finding]:
     """No answered save's text, no task file, and no file as the saved note
     (notes, from before the start) names it, lies there uncommitted. One whose
     text a version has (objects, the history's) may: a person's edit and commit
@@ -390,7 +388,9 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
     committed. left: the start left this history as it is and commits
     nothing there, so a save sent after that moment may have lost its entry. One
     of an epoch before is asked for as this one's; its entry may be the first
-    start's. unasked: where what can't be asked is counted."""
+    start's. unasked: where what can't be asked is counted. told, line and
+    met: for limits.edit_in_save, what the image told, the history's commits
+    after the start, and where it is counted."""
     out, untold = [], False
     began = next((ledger.time(ledger.answered[i]) for i, _ in ledger.begun_by(k) if ledger.is_answered(i, k)), ledger.time(k))
 
@@ -413,6 +413,11 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         if by and saved(by[1]) and ledger.is_answered(by[0], k):
             if may_lack([by]):
                 continue
+            if told and kind == "page" and (folder / path).is_file():
+                st = (folder / path).stat()
+                if limits.edit_in_save(path, [st.st_mtime_ns, st.st_size], lambda sha, file: _text_in(folder / space, sha, file), ledger, by[0], told, line):
+                    met[limits.EDIT_IN_SAVE] += 1
+                    continue
             out.append(Finding("O6", by[1]["name"], f"{kind} uncommitted", f"{path} lies as {by[1]['name']} was answered, and is in no version"))
         elif before:
             if left is None or began <= left:
@@ -435,6 +440,12 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
     if untold:
         unasked[f"O6: {OLDER}"] += 1
     return out
+
+
+def _text_in(repo: Path, sha: str, file: str) -> str:
+    """The id of the file's text in a commit, "" where git gives none."""
+    said = git(repo, "rev-parse", "-q", "--verify", f"{sha}:{file}")
+    return said.stdout.decode().strip() if said.returncode == 0 else ""
 
 
 def o6_one_entry(space: str, before: History, after: History, starts: int = 1, known: set[str] = frozenset()) -> list[Finding]:
@@ -590,7 +601,8 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             v.met[limits.LAST_HALF_MINUTE] += 1
         elif not v.findings:        # else it lies beside a finding
             v.findings.append(Finding("O5", "none", "old commits gone", f"commits are gone that were {max(v.gone):.0f} s old at the cut"))
-    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or access.records(folder))
+    # A page left without its commit by limits.EDIT_IN_SAVE would be a finding to the next epoch, whose marks don't tell why.
+    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or v.met[limits.EDIT_IN_SAVE] or access.records(folder))
     return v
 
 
@@ -841,7 +853,8 @@ class _Ask:
             v.skip("O6", "all saves of a space, as a change across spaces that reaches into it is still open")
             return
         try:
-            v.findings += o6(ledger, k, self.folder, space, self.notes.get(space, {}), self.there, objects, self.killed, left, v.unasked)
+            v.findings += o6(ledger, k, self.folder, space, self.notes.get(space, {}), self.there, objects, self.killed, left, v.unasked,
+                             self.tells.get(space), {sha for sha, _ in after.line}, v.met)
         except GitFault:
             if not after.broken:
                 raise
@@ -1072,14 +1085,29 @@ _WRONG = [(re.compile(how), kind) for how, kind in (
     (r" doesn't hold ", "answered, not done"))]
 
 
-def live(marks: list[dict]) -> list[Finding]:
+def live(marks: list[dict], rec: Recording | None = None, met: Counter | None = None) -> list[Finding]:
     """What was wrong while the wiki was used, before any cut: a kind of it is a
-    key of its own."""
+    key of its own. rec: the recording, whose trace may tell that a refusal is
+    limits.GIT_HELD, counted in met; without it none is."""
+    outs: list[HeldOut] = []
+    if rec and any(limits.NOTHING_CHANGED in m.get("wrong", "") for m in marks):
+        with open(rec.folder / "trace", "rb") as text:
+            outs = held_out(text)
+
+    def excused(i: int, mark: dict) -> bool:
+        its = mark.get("group")
+        if not outs or not its or not (out := limits.git_held(mark, marks[i - its["at"]:i - its["at"] + its["size"]], rec.top, outs)):
+            return False
+        outs.remove(out)        # each excuses one request
+        met[limits.GIT_HELD] += 1
+        return True
+
     def kinds(wrong: str) -> str:
         found = [f"{kind} {said[1]}" if how.groups else kind for how, kind in _WRONG if (said := how.search(wrong))]
         return " and ".join(found) or "else"
 
-    return [Finding("live", m["name"], f"wrong before any cut: {kinds(m['wrong'])}", f"run {m['run']}: {m['wrong']}") for m in marks if m.get("wrong")]
+    return [Finding("live", m["name"], f"wrong before any cut: {kinds(m['wrong'])}", f"run {m['run']}: {m['wrong']}")
+            for i, m in enumerate(marks) if m.get("wrong") and not excused(i, m)]
 
 
 def lines_of(wiki: Path) -> dict[str, list]:

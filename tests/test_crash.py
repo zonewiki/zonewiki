@@ -489,6 +489,29 @@ def test_a_trace_is_read_with_each_process_in_its_folder():
     assert [op.kind for op in got.log.ops] == ["name", "name", "write", "sync", "name", "name"]
 
 
+def test_who_held_the_index_as_the_server_refused():
+    """Process 1 is the hands, 2 the server, 3 a person's git, 4 the server's."""
+    lock = "/w/main/.git/index.lock"
+    make = lambda pid, name=lock, got="= 3": f'{pid} openat(AT_FDCWD<‹/w/main›>, "‹{name}›", O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC, 0666) {got}'
+    says = (f"Zonewiki: POST /edit/main/p: nothing was changed: main/p has text not in git yet, which couldn't be committed first: main: no version made: "
+            f"git add for \"Save main/p\" failed: fatal: Unable to create '{lock}': File exists.\n\nAnother git\n")
+    log = lambda said=says: f'2 write(2</x/server.log>, "‹{said}›", 9) = 9'
+    exists = "= -1 EEXIST (File exists)"
+    begun = ["1 clone(child_stack=NULL, flags=SIGCHLD) = 2", "2 clone(child_stack=NULL, flags=SIGCHLD) = 4", "1 vfork( <unfinished ...>", make(3, ".git/index.lock"),
+             "1 <... vfork resumed>) = 3"]
+    out = trace.held_out(lines(*begun, make(4, got=exists), log()))
+    ends = [sum(map(len, lines(*begun, make(4, got=exists), log())[:n])) for n in (5, 6)]
+    assert out == [trace.HeldOut(ends[1], "/edit/main/p", lock, ends[0])]
+    none = lambda *said: trace.held_out(lines(*said)) == []
+    assert none(*begun[:2], begun[2], begun[4], make(4), make(5, got=exists), log())        # a git of the server's own had it
+    assert none(*begun, make(5), make(4, got=exists), log())                                # and made it after the person's
+    assert none(*begun, log()) and none(*begun[:3], begun[4], make(4, got=exists), log())   # no git met it; who made it isn't there
+    assert none(*begun, make(3, got=exists), log())                                         # the person's own met it
+    assert none(*begun, make(4, "/w/dev/.git/index.lock", exists), log())                   # another space's
+    assert none(*begun, make(4, got=exists), log(says.replace("index.lock", "HEAD.lock"))) and none(*begun, make(4, got=exists), log("Zonewiki: " + says[36:]))
+    assert none()
+
+
 def test_a_git_outlives_the_server_killed_while_it_started_it():
     got = told("1 chdir(\"‹/w/d›\") = 0",
                "1 clone3({flags=CLONE_VM|CLONE_VFORK, exit_signal=SIGCHLD}, 88 <unfinished ...>",
@@ -886,12 +909,13 @@ def test_a_saved_notes_times_are_the_models():
 def test_an_image_is_the_state_as_the_next_boot_finds_it(tmp_path):
     mark = {"boot": "this-one", "folder": "1:2", "whole": {"main": "ü"}}
     t = Told(start={".zone/": b"", ".zone/booted": json.dumps(mark).encode(), "r/": b"", "r/.git/": b"", "r/.git/index.lock": b"",
-                    "r/.git/HEAD.lock": b"", "r/.git/packed-refs.lock": b"",
+                    "r/.git/HEAD.lock": b"", "r/.git/packed-refs.lock": b"", "r/.git/logs/": b"", "r/.git/logs/HEAD.lock": b"",
+                    "r/.git/logs/refs/": b"", "r/.git/logs/refs/heads/": b"", "r/.git/logs/refs/heads/main.lock": b"",
                     "r/.git/refs/": b"", "r/.git/refs/heads/": b"", "r/.git/refs/heads/main.lock": b"", "page.lock": b"p"})
     t.log.link(t.when(), t["page.lock"], 0, "second")
     t.log.chmod(t.when(), t["page.lock"], 0o600)
     now = 2_000_000_000 * 10**9     # ahead of any clock: young
-    locks = ("index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock")
+    locks = ("index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock", "logs/HEAD.lock", "logs/refs/heads/main.lock")
     for path in ("page.lock", *(f"r/.git/{lock}" for lock in locks)):
         t.log.utime(t.when(), t[path], now)
     cut = whole(t.log)

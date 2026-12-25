@@ -154,6 +154,48 @@ def _calls(text) -> list[tuple[str, int, Call | None]]:
     return events
 
 
+# Who held a git's index lock as a server's git met it.
+
+_REFUSED = re.compile(rb"Zonewiki: [A-Z]+ (/\S+): nothing was changed: .* failed: fatal: Unable to create '(/[^'\n]+/\.git/index\.lock)': File exists\.")
+
+
+@dataclass(frozen=True)
+class HeldOut:
+    """A request the server refused as another git held an index's lock."""
+    at: int         # where in the trace its log says so
+    path: str       # the request's
+    lock: str
+    met: int        # where in the trace its git met the lock
+
+
+def held_out(text) -> list[HeldOut]:
+    """Those of a trace (its lines) whose lock was made by a git the hands
+    began: the last to make it before the server's git couldn't. The hands are
+    the trace's first process, and a git of the server's is never their child."""
+    events, out = _calls(text), []
+    hands, theirs = events[0][1] if events else 0, set()
+    maker: dict[str, int] = {}          # a lock: who made it last
+    met: dict[str, tuple[int, int]] = {}    # a lock: where a git met it last, and who had made it
+    for kind, pid, call in events:
+        if kind not in ("end", "both") or call.ret is None:
+            continue
+        if call.name in _CLONES and pid == hands and call.ret > 0:
+            theirs.add(call.ret)
+        elif call.name == "openat" and b"O_EXCL" in call.args:
+            at, name, *_ = _split(call.args)
+            its = os.path.join(os.fsdecode(_unhex(_FD.fullmatch(at)[2] or b"")), os.fsdecode(_string(name)))
+            if not call.failed:
+                maker[its] = pid
+            elif pid not in theirs:
+                met[its] = call.start, maker.get(its, 0)
+        elif call.name == "write" and (said := _REFUSED.match(_string(_split(call.args)[1]))):
+            lock = os.fsdecode(said[2])
+            began, by = met.get(lock, (0, 0))
+            if by in theirs:
+                out.append(HeldOut(call.start, os.fsdecode(said[1]), lock, began))
+    return out
+
+
 def _split(args: bytes) -> list[bytes]:
     """The arguments. Every string and name is in hex (-xx), so a comma or a
     bracket is strace's own."""

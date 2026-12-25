@@ -5,11 +5,13 @@ or widened, to silence a finding."""
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, state, whole
-from tests.crash.ledger import PERSONS, VERSION, Kept, Ledger, gives, held
+from tests.crash.ledger import HAND, PERSONS, VERSION, Kept, Ledger, blob, gives, held, space_of
+from tests.crash.trace import HeldOut
 
 LAST_HALF_MINUTE = "design-last-half-minute"
 PERSONS_COMMIT = "design-persons-commit-lost"
@@ -22,6 +24,8 @@ MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
 ON_SAVE = "design-persons-whole-on-save"
 ON_PERSONS = "design-save-lost-on-persons"
+EDIT_IN_SAVE = "design-edit-in-saves-commit"
+GIT_HELD = "design-persons-git-held"
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
@@ -42,6 +46,9 @@ SAID = {
              "branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
     ON_PERSONS: "a person committed between a save's line in the note and its commit, and the cut lost that commit, its closing line and the "
                 "log's, or the branch's file: whose it is can't be told, and the history is left to the admin, with what follows as above",
+    EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
+                  "without its commit until the page's next save, as the note's commit is in the history",
+    GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index while a text there had to be committed first",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
@@ -50,6 +57,9 @@ _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not 
                    r"|the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
 _NO_NOTE = "the branch's last commit is lost, and there is no saved note"
 _LOG_CUT = re.compile(r"the branch's log ends in a cut line from ([0-9a-f]{40,64}) to ([0-9a-f]{40,64}), which isn't Zonewiki's")
+NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
+                   "Try again, or ask whoever runs this wiki to look at Zonewiki's log.")
+_ASKS = {"save": "/edit/", "move page": "/rename/"}     # the operations met so refused: where each asks
 LANDING = 60.0      # seconds: landingTakes there
 
 
@@ -99,7 +109,8 @@ def _zonewikis(ledger: Ledger, sha: str) -> bool:
 
 
 def log_cut(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[str, int]], told: Told, o1_holds: bool) -> bool:
-    """The log's last line is cut in the image, and was whole before op k; the
+    """The log's last line is cut in the image, maybe right behind its second
+    id, and was whole before op k; the
     commit it was to name isn't whole in the image, and is Zonewiki's or a
     person's that wasn't synced, at most AGE old; and no whole line of the note
     has it, which would tell whose it is."""
@@ -110,7 +121,7 @@ def log_cut(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[st
     if not lost or not (_zonewikis(ledger, sha) or sha in _unsynced(ledger, k, space)) or any(sha in (line.get("made"), line.get("head")) for line in told.note):
         return False
     was = state(ledger.log, whole(ledger.log, k)).get(told.log)
-    return last.startswith(f"{named[1]} {sha} ".encode()) and was is not None and was.data.startswith(told.logged) and b"\n" in was.data[len(told.logged):]
+    return (last + b" ").startswith(f"{named[1]} {sha} ".encode()) and was is not None and was.data.startswith(told.logged) and b"\n" in was.data[len(told.logged):]
 
 
 def killed_save(reason: str, space: str, ledger: Ledger, k: int, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
@@ -217,6 +228,44 @@ def save_on_persons(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     lines = told.logged.splitlines()[-len(ends):]
     return (under[0] in persons and under[1] not in persons and "at" in last and last.get("head") == under[1]
             and told.logged.endswith(b"\n") and len(lines) == len(ends) and all(its.startswith(begins) for its, begins in zip(lines, ends)))
+
+
+def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str], ledger: Ledger, i: int, told: Told,
+                 line: set[str]) -> bool:
+    """The page name lies as mark i, a save, was answered, without a commit.
+    The note's last line that has the file has it as it lies (lies: its time
+    and size) and is closed by a commit in the history (line: its commits); and
+    the page's text there (text_in: its id) is a person's edit of it made while
+    the save ran."""
+    file = name.removeprefix(f"{space_of(name)}/")
+    n = max((n for n, its in enumerate(told.note) if file in its.get("files", {})), default=None)
+    if n is None or told.note[n]["files"][file] != lies:
+        return False
+    closes = told.note[n + 1] if n + 1 < len(told.note) else {}
+    if closes.get("parent") != told.note[n].get("head") or closes.get("made") not in line:
+        return False
+    save, text = ledger.marks[i], text_in(closes["made"], file)
+    return any(mark["how"] in HAND and mark["begun"] < save["ended"] and (mark["ended"] is None or save["begun"] < mark["ended"])
+               and any((kind, its) == ("page", name) and value is not None and blob(value) == text for kind, its, value in mark["did"])
+               for mark in ledger.marks)
+
+
+def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> HeldOut | None:
+    """The refusal in outs (trace.held_out) that was mark's, one of group's
+    several writers. It was answered 500 in these words alone and changed
+    nothing, as far as what lies there shows; the server's log said while it
+    ran that this kind of request met a space's index lock, one a person's git
+    had made; and that git's commit in the space, which it made, ran then."""
+    if mark.get("wrong", "").rstrip("\n") != f"{mark['name']} by {mark.get('user')} was answered 500: {NOTHING_CHANGED}" or mark["ended"] is None:
+        return None
+    if not mark.get("refused") or mark["did"] or any(" leaves what is there: " in its.get("wrong", "") for its in group):
+        return None
+    for out in outs:
+        if (mark["name"] in _ASKS and out.path.startswith(_ASKS[mark["name"]]) and mark["begun"] <= out.met and out.at < mark["ended"]
+                and any(its["how"] == PERSONS and its.get("sha") and its["begun"] <= out.met and (its["ended"] is None or out.met < its["ended"])
+                        and out.lock == f"{top}/{its['space']}/.git/index.lock" for its in group)):
+            return out
+    return None
 
 
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:

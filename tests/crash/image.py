@@ -18,7 +18,7 @@ LOCK_AGE = 120      # seconds: Zonewiki removes a git's lock older than a minute
 # (removeStaleLocks in go/internal/store/gitstore.go), in a store's repository:
 # one in its making (.zone/tmp) goes as a whole at the start, without a word of
 # its locks.
-_LOCK = re.compile(r"(?!\.zone/)(?:.*/)?\.git/(?:(?:index|HEAD|packed-refs)|refs/heads/.+)\.lock")
+_LOCK = re.compile(r"(?!\.zone/)(?:.*/)?\.git/(?:index|packed-refs|(?:logs/)?(?:HEAD|refs/heads/.+))\.lock")
 
 
 def image(log: Log, cut: Cut, folder: Path) -> Path:

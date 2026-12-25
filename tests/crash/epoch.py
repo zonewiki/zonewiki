@@ -128,8 +128,9 @@ def _run(spec: dict, out: Path, result: dict) -> None:
     result["seconds"]["record"] = time.monotonic() - begun
     result["did"] = Counter(m["name"] for m in rec.marks)
 
-    if wrong := live(rec.marks) + _starts(rec, ledger, given, lines):
-        verdict = Verdict(wrong, log=(rec.folder / "server.log").read_text(errors="replace"))
+    met = Counter()
+    if (wrong := live(rec.marks, rec, met) + _starts(rec, ledger, given, lines)) or met:
+        verdict = Verdict(wrong, met, log=(rec.folder / "server.log").read_text(errors="replace"))
         found.add(verdict, "the run", lambda: keep(out, spec, rec, end, False, verdict, None))
     late = sum(m.get("late", False) for m in rec.marks)
     if late:
@@ -442,7 +443,7 @@ def judge_again(folder: Path, work: Path) -> Verdict:
     given = json.loads((rec_folder / "given.json").read_text()) if (rec_folder / "given.json").exists() else {}
     ledger = ledger_of(rec)
     verdict = judge(there, ledger, cut.at, lines, rec_folder / "base" / ".zone" / "config", work / "judge.log", killed, given)
-    verdict.findings = live(rec.marks) + _starts(rec, ledger, given, lines) + verdict.findings
+    verdict.findings = live(rec.marks, rec, verdict.met) + _starts(rec, ledger, given, lines) + verdict.findings
     return verdict
 
 

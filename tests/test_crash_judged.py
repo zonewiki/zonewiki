@@ -10,6 +10,7 @@ import random
 import shutil
 import subprocess
 from collections import Counter
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -23,7 +24,7 @@ from tests.crash.image import locks
 from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Ledger, look
 from tests.crash.ops import refused, uncommitted
 from tests.crash.putback import settings_put_back  # noqa: F401
-from tests.crash.trace import HarnessError
+from tests.crash.trace import HarnessError, HeldOut
 
 P = "main/p.md"
 STEPS = 12
@@ -464,6 +465,8 @@ def test_design_branch_log_cut(monkeypatch):
     assert not met(note=[{"made": SHA, "parent": FROM}]) and not met(note=[{"at": 1, "head": SHA}])     # the note could tell
     assert not met(left=len(FULL)) and not met(logged=FULL[:-20] + b"\0" * 20)     # no line is cut in the image, or by something else
     assert not met(was=FULL[:-20]) and not met(was=None)                            # it was cut before
+    behind = FULL.index(SHA.encode()) + 40
+    assert met(logged=FULL[:behind]) and not met(logged=FULL[:behind] + b"0") and not met(logged=FULL[:behind - 1])     # right behind the second id
     assert not met(reason=CUT_LINE.replace(SHA, OTHER)) and not met(reason=CUT_LINE.replace(FROM, OTHER)) and not met(reason=LOST)
 
 
@@ -590,6 +593,90 @@ def test_a_save_lost_on_a_persons_commit_made_beside_it_is_counted(judged):
     assert [key.partition(":")[0] for key in found] == ["O5 history broken"]        # the branch's log names it
     verdict, found = judged(lambda: log.write_bytes(b"".join(log.read_bytes().splitlines(True)[:-1])), said)
     assert save in said and found == [] and verdict.met[limits.ON_PERSONS] == 1
+
+
+def test_design_edit_in_saves_commit():
+    """The save's file is q.md of main; its commit is SHA, on FROM."""
+    opened, closed = {"at": 1, "head": FROM, "files": {"q.md": [7, 3]}}, {"made": SHA, "parent": FROM}
+
+    def met(note=(opened, closed), lies=(7, 3), line=(SHA, FROM), held="the edit", edit=(3, 4), did="the edit", name="main/q.md", how=SAFE):
+        ledger = judged_ledger((VERSION, 2, 5, [["page", "main/q.md", "saved"]]), (how, *edit, [["page", name, did]]))
+        text_in = lambda sha, file: ledgers.blob(held) if held is not None and (sha, file) == (SHA, "q.md") else ""
+        return limits.edit_in_save("main/q.md", list(lies), text_in, ledger, 0, limits.Told(list(note)), set(line))
+
+    assert met() and met(how=PLACE) and met(edit=(1, 3)) and met(edit=(4, None))
+    assert met(note=({"at": 0, "files": {"q.md": [1, 1]}}, opened, closed, {"at": 2, "head": SHA, "files": {"p.md": None}}))
+    assert not met(note=()) and not met(lies=(8, 3)) and not met(lies=(7, 4))
+    assert not met(note=(opened, closed, {"at": 2, "head": SHA, "files": {"q.md": [9, 3]}}, {"made": OTHER, "parent": SHA}))     # a later line names it otherwise
+    assert not met(note=(opened,)) and not met(note=(opened, {"at": 2, "head": FROM, "files": {}}, closed))                      # the line is open
+    assert not met(note=(opened, {"made": None})) and not met(note=(opened, {**closed, "parent": OTHER}))
+    assert not met(line=(FROM,))                                            # its commit isn't in the history
+    assert not met(held="saved") and not met(held="else") and not met(held=None)        # what it holds is no edit's, or can't be read
+    assert not met(edit=(0, 2)) and not met(edit=(5, 6))                    # before the save, or after it
+    assert not met(name="main/p.md") and not met(how=VERSION) and not met(did=None, held="")
+
+
+def test_a_page_whose_saves_commit_holds_an_edit_is_counted_once_all_is_read(repo):
+    under = repo.save("old")
+    sha = repo.save("by hand")
+    (repo.repo / "p.md").write_text("new")
+    st = (repo.repo / "p.md").stat()
+    told = limits.Told([{"at": 1, "head": under, "files": {"p.md": [st.st_mtime_ns, st.st_size]}}, {"made": sha, "parent": under}])
+    ledger = judged_ledger((SAFE, 1, 2, "by hand"), (VERSION, 1, 3, "new"))
+
+    def asked(line=(sha, under), **more):
+        met = Counter()
+        found = oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), oracles.history(repo.repo).objects, line=set(line), met=met, **more)
+        return [f.lost for f in found], met[limits.EDIT_IN_SAVE]
+
+    assert asked(told=told) == ([], 1)
+    assert asked() == asked(told=limits.Told()) == asked(told=told, line=[under]) == (["page uncommitted"], 0)
+
+
+def refused_beside(name="save", **more):
+    """A save refused as a person's git held the index, and that git's commit:
+    their marks, the trace's word of it lying at 20 to 22."""
+    group = lambda at: {"group": {"at": at, "size": 2}, "run": 1}
+    return [{"name": "commit by hand", "how": PERSONS, "user": "hand", "begun": 12, "ended": 30, "did": [], "sha": SHA, "space": "main", **group(0)},
+            {"name": name, "how": VERSION, "user": "bob", "begun": 10, "ended": 25, "did": [], "status": 500, "refused": True,
+             "wrong": f"{name} by bob was answered 500: {limits.NOTHING_CHANGED}\n", **group(1), **more}]
+
+
+HELD = HeldOut(22, "/edit/main/p6", "/w/main/.git/index.lock", 20)
+
+
+def test_design_persons_git_held():
+    def met(outs=(HELD,), persons=None, **more):
+        marks = refused_beside(**more)
+        marks[0].update(persons or {})
+        return limits.git_held(marks[1], marks, "/w", list(outs)) is not None
+
+    assert met() and met(name="move page", outs=[replace(HELD, path="/rename/main/p6")]) and met(persons={"ended": None})
+    said = refused_beside()[1]["wrong"]
+    assert not met(wrong=said + "; and more") and not met(wrong=said.replace("Try again", "Wait")) and not met(wrong=said.replace("500", "503"))
+    assert not met(refused=False) and not met(did=[["page", P, "x"]]) and not met(ended=None)
+    assert not met(persons={"wrong": "no order of a, b leaves what is there: page main/p.md held x and holds y"})
+    assert not met(outs=()) and not met(outs=[replace(HELD, path="/rename/main/p6")]) and not met(name="delete")        # another request's
+    assert not met(begun=21) and not met(ended=22)                                                                      # before it, or after its answer
+    assert not met(persons={"how": SAFE}) and not met(persons={"sha": None}) and not met(persons={"space": "dev"})
+    assert not met(persons={"begun": 21}) and not met(persons={"ended": 20})
+
+
+def test_a_refusal_beside_a_persons_git_is_counted_once_for_each_word_of_the_trace(tmp_path, monkeypatch):
+    monkeypatch.setattr(oracles, "held_out", lambda text: [HELD] if text.read() == b"trace" else [])
+    (tmp_path / "trace").write_bytes(b"trace")
+    rec, marks = SimpleNamespace(folder=tmp_path, top="/w"), refused_beside()
+
+    def asked(marks, rec=rec):
+        met = Counter()
+        return [f.op for f in oracles.live(marks, rec, met)], met[limits.GIT_HELD]
+
+    assert asked(marks) == ([], 1) and asked(marks, None) == (["save"], 0)
+    assert asked([{**m, "group": {**m["group"], "size": 3}} for m in marks] + [{**marks[1], "group": {"at": 2, "size": 3}}]) == (["save"], 1)
+    alone = {k: v for k, v in marks[1].items() if k != "group"}
+    assert asked([alone]) == (["save"], 0)
+    (tmp_path / "trace").write_bytes(b"")
+    assert asked(marks) == (["save"], 0)
 
 
 def test_a_history_left_for_a_cut_log_line_is_counted_and_a_reason_the_image_belies_isnt(judged, monkeypatch):
@@ -1324,10 +1411,10 @@ def test_a_hunt_stopped_early_writes_its_summary_and_ends_by_what_it_found(tmp_p
 
 def test_the_locks_a_start_speaks_of_are_those_of_the_stores(tmp_path):
     """A repository in its making goes as a whole."""
-    for name in ("main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock", ".zone/tmp/store-12/.git/HEAD.lock", ".zone/tmp/store-12/repo/.git/index.lock"):
+    for name in ("dev/.git/logs/HEAD.lock", "main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock", ".zone/tmp/store-12/.git/HEAD.lock", ".zone/tmp/store-12/repo/.git/index.lock"):
         (tmp_path / name).parent.mkdir(parents=True)
         (tmp_path / name).touch()
-    assert {str(path.relative_to(tmp_path)) for path in locks(tmp_path)} == {"main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock"}
+    assert {str(path.relative_to(tmp_path)) for path in locks(tmp_path)} == {"main/.git/HEAD.lock", "~/bob/home/.git/refs/heads/main.lock", "dev/.git/logs/HEAD.lock"}
 
 
 def test_a_copy_of_a_killed_wiki_is_of_this_boot(tmp_path):

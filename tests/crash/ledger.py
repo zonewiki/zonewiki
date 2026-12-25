@@ -223,6 +223,12 @@ def gives(move: dict) -> dict[Thing, str | None]:
     return out | ({("task", move["task"][0]): move["task"][1]} if move["task"] else {})
 
 
+def blob(text: str | bytes) -> str:
+    """git's id of a file that holds it."""
+    data = text.encode() if isinstance(text, str) else text
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 def short(value) -> str:
     if value is None or value == []:
         return "nothing"
