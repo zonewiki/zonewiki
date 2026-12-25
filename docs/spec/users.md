@@ -611,9 +611,19 @@ Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `Write
 Uploads and tag renames (`RenameTagOp`) are refused too.
 
 **The gate** (`viewerGate` in `go/internal/web/server.go`): a viewer's POST, PUT, PATCH or DELETE to a route not listed in `viewerWrites` is refused (403) before the route runs, whatever it names (another user's folder answers as anywhere else).
-Listed are only those that change nothing of the wiki: sign in and out, the welcome link, the previews, `/mcp` (which refuses a viewer's writing tools itself),
-and what is the viewer's own: their password (`/password`), their mail address (`/email`, `/email/resend`, `/email/confirm/…`) and which mail they want (`/notifications`), light or dark for their browser (`/appearance`), their MCP token (`/assistant/token`, `/assistant/revoke`) and their assistants' connections (OAuth's `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`; End and Change… on Connect an assistant), whose writing tools are refused all the same.
-A new write route is so closed to viewers until it is listed.
+Listed are only those that change nothing of the wiki:
+
+| What a viewer may send | Routes |
+|------------------------|--------|
+| Signing in and out, and the welcome link | `POST /login`, `POST /logout`, `POST /welcome/{token}` |
+| What only answers: the previews, and `/mcp`, which refuses a viewer's writing tools itself | `POST /api/preview`, `POST /api/render-notes`, `/mcp` |
+| Their own password and mail address | `POST /password`, `POST /email`, `POST /email/resend`, `POST /email/confirm/{token}` |
+| Light or dark, for their browser | `POST /appearance` |
+| Their own MCP token and their assistants' connections (OAuth's routes; End and Change… on Connect an assistant), whose writing tools are refused all the same | `POST /assistant/token`, `POST /assistant/revoke`, `POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/register`, `POST /oauth/revoke`, `POST /assistant/connections/{id}/revoke`, `POST /assistant/connections/{id}/change` |
+| What they watch, which mail they want, and which of their news is read | `POST /watch`, `POST /watch/read`, `POST /notifications`, `POST /updates/read`, `POST /updates/unread` |
+| A word to others: of a page they read (Tell… in `docs/spec/navigation.md`), to a listed space's owners to ask to join (`docs/spec/spaces.md`), a problem to whoever runs Zonewiki (Reporting a problem in `docs/spec/navigation.md`) | `POST /tell/{slug...}`, `POST /spaces/{space}/ask`, `POST /api/report` |
+
+A new write route is so closed to viewers until it is listed, in the code and here (`TestTheSpecListsWhatAViewerMaySend`).
 
 **MCP**: a viewer's token works for reading: `tools/list` leaves out the tools that write (`writeTool`: those that write pages or tasks in `ToolTable`), and calling one answers with the message (`callMCPTool`).
 
