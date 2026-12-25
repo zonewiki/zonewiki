@@ -147,54 +147,60 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 	}
 }
 
-// Settings that can't be read when the export copies them, and can again a
-// moment later (a slip of someone editing them by hand): what hangs on them,
-// such as a user's own files, stays out and an import refuses the archive, so
-// it says so and ends with 4, never 0. Left broken, they stop the export
-// (ListedRepos). Only the main space here: the export refuses any other
-// space's repository then.
-func TestExportSaysWhenTheSettingsCopiedCantBeRead(t *testing.T) {
-	for name, text := range map[string]string{"no settings file": "[user alice\n", "a setting it doesn't take": "[user alice]\nrole = king\n"} {
+// Settings with a slip in them when the export copies them, mended a moment
+// later (someone edits them by hand). Where an import refuses the archive for
+// them, or would make a wiki without its users, the export fails, 1, and
+// leaves no file, never one said to be written.
+// A slip in a setting of the host's, which an import leaves out, spoils no
+// archive. Left broken, they stop the export (ListedRepos).
+func TestExportWithASlipInTheSettingsCopied(t *testing.T) {
+	for name, c := range map[string]struct {
+		before, after string // around the settings as they were
+		emptied       bool   // nothing of them: an editor that writes the file anew
+		says          string
+		code          int
+	}{
+		"no settings file":          {before: "[user alice\n", says: ".zone/config line 1", code: 1},
+		"a setting it doesn't take": {after: "role = king\n", says: ".zone/config line 3", code: 1},
+		"no users any more":         {emptied: true, says: "name no users", code: 1},
+		"a setting of the host's":   {before: "storage-max = lots\n"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			data := transferSpacesWiki(t, nil)
-			for _, gone := range []string{"dev", "~", ".zone/" + store.ReposListName, people.SpaceFileName("dev")} {
-				if err := os.RemoveAll(filepath.Join(data, filepath.FromSlash(gone))); err != nil {
-					t.Fatal(err)
+			if c.code != 0 { // the main space only: any other's repository is refused without settings, whatever is said of them
+				for _, gone := range []string{"dev", "~", ".zone/" + store.ReposListName, people.SpaceFileName("dev")} {
+					if err := os.RemoveAll(filepath.Join(data, filepath.FromSlash(gone))); err != nil {
+						t.Fatal(err)
+					}
 				}
+				transferReposListed(t, data, "main")
 			}
-			transferReposListed(t, data, "main")
-			transferSpacesWrite(t, data, map[string]string{".zone/watch/alice.json": "{}"})
-			_, stderr, _, told := leftOutExport(t, data)
-			if told {
-				t.Fatalf("before the edit: %q", stderr)
-			}
-			config, kept := filepath.Join(data, ".zone", "config"), t.TempDir()
+			config, kept, to := filepath.Join(data, ".zone", "config"), t.TempDir(), t.TempDir()
 			good, err := os.ReadFile(config)
 			if err != nil {
 				t.Fatal(err)
 			}
-			transferSpacesWrite(t, kept, map[string]string{"good": string(good), "slip": text})
+			slip := c.before + string(good) + c.after
+			if c.emptied {
+				slip = ""
+			}
+			transferSpacesWrite(t, kept, map[string]string{"good": string(good), "slip": slip})
 			// Copied between the last clone and the first look at a commit.
 			cutGit(t, fmt.Sprintf(`case " $* " in *" clone "*) cp '%[1]s/slip' '%[2]s' || exit 1;; *HEAD^{commit}*) cp '%[1]s/good' '%[2]s' || exit 1;; esac`, kept, config))
-			file := filepath.Join(t.TempDir(), "w.tar.gz")
-			log, err := os.Create(filepath.Join(kept, "log"))
-			if err != nil {
-				t.Fatal(err)
+			file := filepath.Join(to, "w.tar.gz")
+			var errs bytes.Buffer
+			code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), io.Discard, &errs)
+			if code != c.code || !strings.Contains(errs.String(), c.says) || strings.Contains(errs.String(), "The file is written") {
+				t.Errorf("exit code %d, want %d; stderr: %q", code, c.code, errs.String())
 			}
-			was := os.Stderr
-			os.Stderr = log // the log, where a user's file that can't be read is said too
-			code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(data), io.Discard, log)
-			os.Stderr = was
-			log.Close()
-			if said, err := os.ReadFile(log.Name()); err != nil || code != 4 || !strings.Contains(string(said), "export: the settings can't be read as they were copied") || !strings.Contains(string(said), ".zone/config line 1") {
-				t.Errorf("exit code %d, want 4; stderr: %q %v", code, said, err)
+			if c.code == 0 {
+				if err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w")); err != nil {
+					t.Errorf("an import refuses the archive: %v", err)
+				}
+				return
 			}
-			_, _, list, _ := leftOutExport(t, data)
-			if !strings.Contains(list, ".zone/config") {
-				t.Errorf("the list doesn't name the settings: %q", list)
-			}
-			if err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w")); err == nil {
-				t.Error("an import takes the archive: the message says it doesn't")
+			if left, err := os.ReadDir(to); err != nil || len(left) > 0 {
+				t.Errorf("left there: %v, %v", left, err)
 			}
 		})
 	}

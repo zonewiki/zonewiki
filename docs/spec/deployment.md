@@ -1541,10 +1541,10 @@ The export's exit code says whether the archive has all of the wiki, so `zonewik
 | Exit | The archive | What to do |
 |------|-------------|------------|
 | 0 | written, nothing left out: it holds no list of what was left out | |
-| 1 | none, or not whole: the export failed, also where something couldn't be read too (`TestExportWithoutAWholeArchiveIsAFailure`) | what the message says |
+| 1 | none, or not whole: the export failed, also where something couldn't be read too (`TestExportWithoutAWholeArchiveIsAFailure`), and where the settings as they were copied had a slip an import refuses, or named none of the wiki's users any more (`TestExportWithASlipInTheSettingsCopied`) | what the message says |
 | 2 | none: the options are wrong | |
 | 3 | written, without what stderr and the list name (The list of what was left out, below) | commit or copy that, or let it go; then delete the old wiki |
-| 4 | written whole, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read, settings that couldn't be read as they were copied (an import may refuse that archive; `TestExportSaysWhenTheSettingsCopiedCantBeRead`); also where a 3 would hold too | make it readable and export again |
+| 4 | written whole, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read; also where a 3 would hold too | make it readable and export again |
 | any other, such as 130 | none, or not whole: the command was stopped, or `./run.sh` couldn't run it | export again |
 
 ### What an export holds
