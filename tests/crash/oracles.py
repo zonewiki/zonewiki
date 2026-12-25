@@ -73,6 +73,7 @@ class Verdict:
     errors: list[str] = field(default_factory=list)    # the harness's own
     gone: list[float] = field(default_factory=list)    # the ages of commits lost, of any space
     dead: bool = False                                 # the server answers no more
+    mended: bool = False                               # nothing was wrong, or is left to anybody: another epoch may begin here
 
     def skip(self, oracles: str, why: str) -> None:
         for oracle in oracles.split():
@@ -119,7 +120,7 @@ class History:
     gives none; line: the commits from there back, with their times."""
     head: str
     line: list[tuple[str, int]]
-    repairs: int                                # commits of a start's repair in it
+    repairs: set[str]                           # commits of a start's repair in it
     objects: set[str] = field(default_factory=set)
     broken: str = ""                            # why it isn't whole; "" where it is
 
@@ -134,7 +135,7 @@ def history(repo: Path, check: bool = True) -> History:
     head = r.stdout.decode().strip() if r.returncode == 0 else ""
     log = git(repo, "log", "--format=%H %ct %s", "HEAD").stdout.decode(errors="replace") if head else ""
     lines = [line.split(" ", 2) for line in log.splitlines()]
-    out = History(head, [(sha, int(at)) for sha, at, _ in lines], sum(said.startswith(REPAIRED) for _, _, said in lines))
+    out = History(head, [(sha, int(at)) for sha, at, _ in lines], {sha for sha, _, said in lines if said.startswith(REPAIRED)})
     if check:
         out.objects, out.broken = reachable(repo, "HEAD")
     return out
@@ -313,9 +314,11 @@ def _by(kept: Kept) -> str:
     return f", though {kept.alone['name']} in run {kept.alone['run']} had committed it (the write over it: run {kept.over['run']})" if kept.alone else ""
 
 
-def o5_kept(space: str, before: History, whole_one: str, after: History, line: list[tuple[str, int]], now: float) -> list[Finding]:
+def o5_kept(space: str, before: History, whole_one: str, after: History, line: list[tuple[str, int]], now: float,
+            given: list[list] = ()) -> list[Finding]:
     """The commits that must be there after the start: every one older than AGE
-    at the cut, and the newest whole one of the image's branch."""
+    at the cut, and the newest whole one of the image's branch. given: the
+    lines the run's base may have had, which its first start went back on."""
     out = []
     there = {sha for sha, _ in after.line}
     old = [sha for sha, at in line if at < now - AGE - 1 and sha not in there]
@@ -324,7 +327,7 @@ def o5_kept(space: str, before: History, whole_one: str, after: History, line: l
     if whole_one and whole_one not in there:
         out.append(Finding("O5", "none", "a whole commit given up", f"{space}: {whole_one} was whole after the cut and in the branch's line "
                                                                      f"(from {before.head}), and isn't in the history now ({after.head})"))
-    if before.head and not whole_one and before.head not in {sha for sha, _ in line}:
+    if before.head and not whole_one and before.head not in {sha for its in (line, *given) for sha, _ in its}:
         out.append(Finding("O5", "none", "an unknown commit", f"{space}: HEAD was at {before.head} after the cut, which the run never had"))
     return out
 
@@ -372,8 +375,9 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
     return out
 
 
-def o6_one_entry(space: str, before: History, after: History, starts: int = 1) -> list[Finding]:
-    more = after.repairs - before.repairs
+def o6_one_entry(space: str, before: History, after: History, starts: int = 1, known: set[str] = frozenset()) -> list[Finding]:
+    """known: the commits of before, which a broken history doesn't tell all."""
+    more = len(after.repairs - before.repairs - known)
     return [Finding("O6", "none", "a second entry", f"{space}: {more} commits \"{REPAIRED}\" by {starts} start(s)")] if more > starts else []
 
 
@@ -477,10 +481,12 @@ def mark_here(folder: Path) -> None:
     path.write_text(json.dumps(mark, separators=(",", ":")) + "\n")
 
 
-def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: Path, logs: Path, killed: bool = False) -> Verdict:
+def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: Path, logs: Path, killed: bool = False,
+          given: dict[str, list] | None = None) -> Verdict:
     """Starts Zonewiki on folder, what a cut before op k (or, killed, a kill at
     the end) left, and asks every oracle. lines: each space's history with
-    nothing lost; config: the settings file as the harness wrote it, which is
+    nothing lost; given: other lines of each, of a base that was as a cut had
+    left it (epoch.Onward), until the run's first start had mended it; config: the settings file as the harness wrote it, which is
     nothing of Zonewiki's to keep."""
     v = Verdict()
     now = ledger.time(k)
@@ -489,15 +495,17 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
     for space in spaces(folder):
         # Head and line alone: a git that finds the history broken says less.
         h = before[space] = history(folder / space, check=False)
-        whole_ones[space] = newest_whole(folder / space, h.head, [sha for sha, _ in lines.get(space, [])])
+        whole_ones[space] = next(filter(None, (newest_whole(folder / space, h.head, [sha for sha, _ in line])
+                                               for line in (lines.get(space, []), *(given or {}).get(space, [])))), "")
         notes[space] = noted(folder / space)
         standing[space] = on_lost(folder / space, ledger, k, space)
-    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, now, v, killed)
+    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, now, v, killed, given or {})
     if young := [lock for lock in locks(folder) if time.time() - lock.stat().st_mtime < 60]:
         with v.part("a start beside a young lock"):
             _beside_young(ask, young, logs)
     if not young or v.met[limits.YOUNG_LOCK]:
         begun = len(_read(logs))
+        server = None
         with v.part("the start"):
             server = _start(folder, logs, v)
             try:
@@ -515,6 +523,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             v.met[limits.LAST_HALF_MINUTE] += 1
         elif not v.findings:        # else it lies beside a finding
             v.findings.append(Finding("O5", "none", "old commits gone", f"commits are gone that were {max(v.gone):.0f} s old at the cut"))
+    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or access.records(folder))
     return v
 
 
@@ -602,6 +611,7 @@ class _Ask:
     now: float
     v: Verdict
     killed: bool
+    given: dict[str, list] = field(default_factory=dict)
     starts: int = 1
     left: set[str] = field(default_factory=set)     # the spaces whose history the start left broken
     on_lost: set[str] = field(default_factory=set)  # those of them the limit ON_LOST was met for
@@ -666,7 +676,7 @@ class _Ask:
 
     def space(self, space: str, said: str, texts_hold: bool) -> None:
         ledger, k, v, repo, line = self.ledger, self.k, self.v, self.folder / space, self.lines.get(space, [])
-        before, after = self.before.get(space) or History("", [], 0), history(repo)
+        before, after = self.before.get(space) or History("", [], set()), history(repo)
         objects, left = after.objects, None
         if why := _why(said, repo, after.broken):
             self.left.add(space)
@@ -686,7 +696,7 @@ class _Ask:
                 v.findings.append(Finding("O5", "none", "old commits gone", f"{space}: beside the broken history {len(old)} commits over {AGE:.0f} s "
                                           f"old at the cut are lost or torn, the newest {old[0][0]} ({old[0][1]:.0f} s)"))
         else:
-            v.findings += o5_kept(space, before, self.whole_ones.get(space, ""), after, line, self.now)
+            v.findings += o5_kept(space, before, self.whole_ones.get(space, ""), after, line, self.now, self.given.get(space, []))
             there = {sha for sha, _ in after.line}
             gone = [(sha, self.now - at - 1) for sha, at in line if at + 1 <= self.now and sha not in there]
         v.gone += [age for _, age in gone]
@@ -709,7 +719,8 @@ class _Ask:
             if not after.broken:
                 raise
             v.skip("O6", "all saves, as git status fails on the history left broken")
-        v.findings += o6_one_entry(space, before, after, self.starts)
+        known = {sha for its in (line, *self.given.get(space, [])) for sha, _ in its}
+        v.findings += o6_one_entry(space, before, after, self.starts, known)
 
 
 def _held(said: str, repo: Path) -> bool:

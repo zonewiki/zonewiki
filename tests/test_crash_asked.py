@@ -194,4 +194,4 @@ def test_changes_failing_beside_a_persons_commit_on_a_lost_one_is_part_of_that_l
            "saves there may not be committed; torn objects, if any, are in x\n")
     verdict = asked(*marks, change=lambda wiki: (dev / ".git/objects" / under[:2] / under[2:]).unlink(), log=log, k=5,
                     shown={("carol", "/changes"): (500, "")})
-    assert keys(verdict) == [] and verdict.met == {limits.ON_LOST: 2}
+    assert keys(verdict) == [] and verdict.met == {limits.ON_LOST: 2} and not verdict.mended      # no base for another epoch

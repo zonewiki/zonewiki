@@ -27,6 +27,7 @@ from tests.crash.spaces import NEVER_ASKED
 from tests.crash.trace import HarnessError
 from tests.goserver import REPO, binary, config_text, write_config, write_main_space
 
+LINKS = 6                       # epochs of a chain, each on what a cut of the one before left; then a fresh base
 CUTS = 20                       # for each epoch
 EPOCH_MAX = 20 * 60             # seconds; an epoch still running then is a harness error
 SAME = 3                        # folders kept of one finding
@@ -45,6 +46,8 @@ class Totals:
     epochs: int = 0
     cuts: int = 0
     kills: int = 0
+    chained: int = 0                                    # epochs that began with what another left
+    as_left: int = 0                                    # of them: before any start had mended it
     did: Counter = field(default_factory=Counter)
     limits: Counter = field(default_factory=Counter)
     found: Counter = field(default_factory=Counter)     # key: how often
@@ -59,6 +62,8 @@ class Totals:
         self.epochs += 1
         self.cuts += result["cuts"]
         self.kills += result["kills"]
+        self.chained += bool(result.get("begins"))
+        self.as_left += "as it lay" in result.get("begins", "").partition(";")[0]
         self.did.update(result.get("did", {}))
         self.limits.update(result["limits"])
         self.unasked.update(result.get("unasked", {}))
@@ -82,6 +87,7 @@ class Totals:
 
     def summary(self, passed: float) -> str:
         out = ["", "SUMMARY", self.line(passed), f"cuts an hour: {self.cuts / max(passed, 1) * 3600:.0f}",
+               f"epochs on what a cut or a kill of another had left: {self.chained}, {self.as_left} of them not mended before",
                "operations: " + ", ".join(f"{name} {n}" for name, n in sorted(self.did.items())), "limits met (counted, no findings):"]
         out += [f"  {self.limits[name]:6} {name}: {said}" for name, said in SAID.items()]
         out.append("not asked, of cuts and kills judged, by oracle:" + ("" if self.unasked else " nothing"))
@@ -150,6 +156,17 @@ class Running:
     proc: subprocess.Popen
     out: Path
     until: float
+    chain: "Chain | None" = None
+
+
+@dataclass
+class Chain:
+    """Epochs one after another, numbered so that a seed gives each the same
+    base however many jobs run: the nth of the chain is epoch (number - 1) *
+    LINKS + n."""
+    number: int
+    link: int = 0
+    base: dict = field(default_factory=dict)    # what the last epoch left (epoch.Onward), {}: a fresh one
 
 
 def _marked(epoch: str) -> list[int]:
@@ -212,7 +229,7 @@ class Hunt:
         self.totals = Totals()
         self.running: list[Running] = []
         self.base = work / "base"
-        self.next = 0
+        self.chains, self.resting = 0, []       # chains with no epoch running
         self.kept = size(keep) if keep else 0
         self.seen: list[dict] = []      # a plant's findings
         self.moved: dict[tuple[int, str], str] = {}     # an epoch's folder: where it is kept
@@ -239,16 +256,22 @@ class Hunt:
         time.sleep(2)       # its commits are of an earlier second than any epoch's
 
     def launch(self) -> None:
-        self.next += 1
-        out = self.work / f"epoch-{self.next}"
+        if self.resting:
+            chain = self.resting.pop(0)
+        else:
+            self.chains += 1
+            chain = Chain(self.chains)
+        chain.link += 1
+        epoch = (chain.number - 1) * LINKS + chain.link
+        out = self.work / f"epoch-{epoch}"
         out.mkdir()
-        spec = {"seed": self.seed, "epoch": self.next, "base": str(self.base), "out": str(out), "cuts": CUTS, "plant": self.plant,
+        spec = {"seed": self.seed, "epoch": epoch, "base": str(self.base), **chain.base, "out": str(out), "cuts": CUTS, "plant": self.plant,
                 "known": [key for key, folders in self.totals.folders.items() if len(folders) >= SAME]}
         (out / "spec.json").write_text(json.dumps(spec))
         with open(out / "epoch.log", "wb") as log:
             proc = subprocess.Popen([sys.executable, "-m", "tests.crash", "epoch", str(out / "spec.json")], cwd=REPO,
                                     env={**os.environ, "CRASH_EPOCH": str(out)}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
-        self.running.append(Running(self.next, proc, out, time.monotonic() + EPOCH_MAX))
+        self.running.append(Running(epoch, proc, out, time.monotonic() + EPOCH_MAX, chain))
 
     def collect(self) -> None:
         """Takes in the epochs that are over, or took too long."""
@@ -258,8 +281,24 @@ class Hunt:
                 continue
             _end(r)
             self.running.remove(r)
-            self.totals.add(self.result(r, f"the epoch took over {EPOCH_MAX // 60} minutes" if late else ""))
+            result = self.result(r, f"the epoch took over {EPOCH_MAX // 60} minutes" if late else "")
+            self.totals.add({**result, "begins": r.chain.base.get("begins", "") if r.chain else ""})
+            if r.chain:
+                self.go_on(r.chain, result.get("next"))
             shutil.rmtree(r.out, ignore_errors=True)
+
+    def go_on(self, chain: Chain, left: dict | None) -> None:
+        """The chain waits for its next epoch, on what this one left, if anything."""
+        if chain.base:
+            shutil.rmtree(chain.base["base"], ignore_errors=True)
+        chain.base = {}
+        if chain.link == LINKS:
+            return
+        if left:
+            to = self.work / f"base-{chain.number}-{chain.link}"
+            Path(left["base"]).rename(to)
+            chain.base = {**left, "base": str(to)}
+        self.resting.append(chain)
 
     def result(self, r: Running, why: str) -> dict:
         empty = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None}

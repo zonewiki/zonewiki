@@ -13,20 +13,23 @@ from dataclasses import asdict
 from pathlib import Path
 
 from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, draw, earliest_commit, state, whole)
-from tests.crash.image import image
+from tests.crash.image import age_locks, image
 from tests.crash.ledger import Ledger, look
 from tests.crash.ops import Epoch, set_up
-from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, where
+from tests.crash.oracles import SPEC, Serving, Verdict, judge, lines_of, live, mark_here, where
 from tests.crash.record import Recording, load, record
+from tests.crash.spaces import records
 from tests.crash.trace import HarnessError
 
 
 def run(spec: dict) -> None:
     """Runs the epoch spec names and writes out/result.json after each step, so
     that what was found is there though a later one fails or hangs. spec: seed,
-    epoch, base, out, cuts, known (findings kept often enough)."""
+    epoch, base, out, cuts, known (findings kept often enough), and of a base
+    another epoch left (Onward) also begins, given, same_boot. result's next
+    says the same of the one this epoch leaves, None where it leaves none."""
     out = Path(spec["out"])
-    result = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None, "seconds": {}}
+    result = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None, "seconds": {}, "next": None}
     (out / RESERVE).write_bytes(bytes(1 << 20))
     try:
         _run(spec, out, result)
@@ -37,6 +40,7 @@ def run(spec: dict) -> None:
     _write(out, result)
 
 
+FRESH = "the hunt's own, fresh"
 RESERVE = "reserve"     # room for the result on a full disk
 
 
@@ -87,6 +91,10 @@ def _run(spec: dict, out: Path, result: dict) -> None:
     wiki = out / "wiki"
     shutil.copytree(spec["base"], wiki, symlinks=True)
     set_up(wiki)
+    if spec.get("same_boot"):
+        mark_here(wiki)
+    given = spec.get("given") or {}
+    onward = Onward(spec, out)
     begun = time.monotonic()
     plan = Epoch(rng, f"zqt-{spec['epoch']}")
     found = Found(spec, out, result)
@@ -94,6 +102,7 @@ def _run(spec: dict, out: Path, result: dict) -> None:
         rec = record(wiki, out / "recording", plan)
         lines = lines_of(wiki)
         (rec.folder / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+        (rec.folder / "given.json").write_text(json.dumps(given), encoding="utf-8")
         ledger, end = ledger_of(rec), whole(rec.log)
     except Exception:       # what the wiki did wrong before it stays found
         if plan.s and (wrong := live(plan.s.marks)):
@@ -112,11 +121,16 @@ def _run(spec: dict, out: Path, result: dict) -> None:
     def judged(what: str, folder: Path, cut: Cut, config: Path, before: Path | None = None) -> bool:
         """Whether all that could be asked was."""
         try:
-            verdict = judge(folder, ledger, cut.at, lines, config, out / "judge.log", killed=bool(before))
+            onward.copy(before or folder, bool(before))
+            verdict = judge(folder, ledger, cut.at, lines, config, out / "judge.log", killed=bool(before), given=given)
         except Exception as e:      # this cut's alone
             found.error(what, where(e))
             return False
         found.add(verdict, what, lambda: keep(out, spec, rec, cut, bool(before), verdict, before))
+        try:
+            result["next"] = result["next"] or onward.take(verdict, ledger, cut.at, what, bool(before), config, lines, given)
+        except Exception as e:
+            found.error("the next epoch's base", where(e))
         return not verdict.errors
 
     def cleared(what: str, *folders: Path) -> None:
@@ -155,7 +169,7 @@ def _run(spec: dict, out: Path, result: dict) -> None:
 def _remove(folder: Path) -> None:
     """A folder of an epoch's, made here. A git that outlived its server may
     still write there for a moment."""
-    if folder.name not in ("wiki", "before", "again") and not folder.name.startswith("image-"):
+    if folder.name not in ("wiki", "before", "again", "next") and not folder.name.startswith("image-"):
         raise HarnessError(f"not a folder to remove: {folder}")
     for wait in (0.1, 0.5, 2, None):
         try:
@@ -168,6 +182,57 @@ def _remove(folder: Path) -> None:
             time.sleep(wait)
 
 
+class Onward:
+    """The wiki the next epoch of a chain begins with: one a kill or a cut of
+    this one left, that was judged with nothing wrong and nothing left open.
+
+    As it lay before the judged start, so that the next epoch records the mending
+    and its cuts fall into it too; its histories' lines go along (given), as
+    that start goes back on some of their commits. Else, and always where a move
+    was cut, which the next epoch's ledger knows nothing of: after a start and a
+    stop of its own."""
+
+    def __init__(self, spec: dict, out: Path):
+        self.rng = random.Random(f"{spec['seed']}/{spec['epoch']}/next")
+        self.spec, self.folder, self.log = spec, out / "next", out / "next.log"
+        self.of_kill, self.after = self.rng.random() < 0.5, self.rng.randrange(spec["cuts"] or 1)
+        self.as_left = self.rng.random() < 0.6
+        self.done, self.judged = False, 0
+
+    def copy(self, folder: Path, killed: bool) -> None:
+        """Before folder is judged, which writes there."""
+        if self.done or not (self.of_kill if killed else self.judged >= self.after):
+            self.judged += not killed
+            return
+        self.judged += not killed
+        _remove(self.folder)
+        shutil.copytree(folder, self.folder, symlinks=True)
+
+    def take(self, verdict: Verdict, ledger: Ledger, k: int, what: str, killed: bool, config: Path, lines: dict, given: dict) -> dict | None:
+        if self.done or not self.folder.exists():
+            return None
+        if not verdict.mended:
+            _remove(self.folder)
+            return None
+        shutil.copy2(config, self.folder / ".zone" / "config")
+        age_locks(self.folder)
+        begun = ledger.begun_by(k)
+        started = max((i for i, m in begun if m["name"] == "start" and ledger.is_answered(i, k)), default=-1)     # settled what was cut before
+        as_left = self.as_left and not records(self.folder) and not any("move" in m and not ledger.is_answered(i, k) for i, m in begun if i > started)
+        if not as_left:
+            server = Serving(self.folder, self.log)
+            server.stop()
+            if not server.up or server.late or records(self.folder):
+                _remove(self.folder)
+                raise HarnessError("a start on what was judged as mended doesn't end well: " + self.log.read_text(errors="replace")[-1000:])
+        self.done = True
+        begins = f"what {what} of epoch {self.spec['epoch']} left, " + ("as it lay" if as_left else "after a start and a stop")
+        before = self.spec.get("begins")
+        return {"base": str(self.folder), "begins": begins + (f"; that one began with {before}" if before else ""),
+                "same_boot": killed and as_left,
+                "given": {space: [line, *given.get(space, [])] for space, line in lines.items()} if as_left else {}}
+
+
 def ledger_of(rec: Recording) -> Ledger:
     return Ledger(look(rec.folder / "base"), rec.marks, rec.log)
 
@@ -178,9 +243,9 @@ def pick(log: Log, ledger: Ledger, n: int, rng: random.Random) -> Cut:
     sync, where a promise is young."""
     ends = [k for k in ledger.answered if k]
     syncs = [i for i, op in enumerate(log.ops) if op.kind == "sync"]
-    # A move and a space's file take a few of the ops each, and are what O3 and O4 are about.
+    # A move, a space's file and a moment of several writers take a few of the ops each, and are what much is asked about.
     spans = [(ledger.sent[i], ledger.answered[i]) for i, m in enumerate(ledger.marks)
-             if ledger.answered[i] and ("move" in m or any(kind == "space" for kind, _, _ in m["did"]))]
+             if ledger.answered[i] and ("move" in m or "group" in m or any(kind == "space" for kind, _, _ in m["did"]))]
     if spans and rng.random() < 0.4:
         sent, answered = rng.choice(spans)
         at = rng.choice((rng.randint(sent + 1, max(answered, sent + 1)), answered + rng.randint(0, 3)))
@@ -231,7 +296,7 @@ def keep(out: Path, spec: dict, rec: Recording, cut: Cut, killed: bool, verdict:
 def _fill(to: Path, out: Path, spec: dict, rec: Recording, cut: Cut, killed: bool, verdict: Verdict, before: Path | None) -> None:
     with open(rec.folder / "trace", "rb") as trace, gzip.open(to / "trace.gz", "wb", compresslevel=3) as packed:
         shutil.copyfileobj(trace, packed)
-    for name in ("recording.json", "lines.json", "server.log"):
+    for name in ("recording.json", "lines.json", "given.json", "server.log"):
         shutil.copy2(rec.folder / name, to / name)
     _tar(rec.folder / "base", to / "base.tar.gz")
     (to / "cut.json").write_text(json.dumps({**asdict(cut), "killed": killed}, indent=1))
@@ -245,7 +310,8 @@ def _fill(to: Path, out: Path, spec: dict, rec: Recording, cut: Cut, killed: boo
             _remove(out / "again")
     (to / "judge.log").write_text(verdict.log)
     (to / "report.txt").write_text(report(rec, cut, killed, verdict, spec), encoding="utf-8")
-    (to / "finding.json").write_text(json.dumps({"key": verdict.findings[0].key(), "findings": [asdict(f) for f in verdict.findings]}, indent=1))
+    (to / "finding.json").write_text(json.dumps({"key": verdict.findings[0].key(), "findings": [asdict(f) for f in verdict.findings],
+                                                 "base": spec.get("begins") or FRESH}, indent=1))
 
 
 def keep_unread(out: Path, marks: list[dict]) -> Path:
@@ -269,6 +335,7 @@ def _tar(folder: Path, to: Path) -> None:
 def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict) -> str:
     log, ledger = rec.log, ledger_of(rec)
     out = [f"seed {spec['seed']}, epoch {spec['epoch']}" + (f", plant {spec['plant']}" if spec.get("plant") else ""),
+           f"base (base.tar.gz): {spec.get('begins') or FRESH}",
            "a real SIGKILL at the end of the run, nothing lost" if killed else
            f"a computed power cut before change {cut.at} of {len(log.ops)}: profile {cut.profile}, commit at {cut.commit}, "
            f"{len(cut.data)} files with contents lost", ""]
@@ -279,8 +346,9 @@ def report(rec: Recording, cut: Cut, killed: bool, verdict: Verdict, spec: dict)
     out += ["", "operations (a: answered before the cut, s: sent, -: later), their run, and seconds before the cut:"]
     now = ledger.time(cut.at)
     for i, m in enumerate(rec.marks):
+        by = f" by {m['user']}" if "group" in m else ""
         how = "a" if ledger.is_answered(i, cut.at) else "s" if ledger.sent[i] < cut.at else "-"
-        out.append(f"  {how} run {m['run']} {now - ledger.time(ledger.sent[i]):7.2f} s  {m['name']} ({m['how']}) "
+        out.append(f"  {how} run {m['run']} {now - ledger.time(ledger.sent[i]):7.2f} s  {m['name']}{by} ({m['how']}) "
                    f"{m.get('status', '')} {', '.join(d[1] for d in m['did'])}" + ("" if m["ended"] else "  no answer: killed"))
     if not killed:
         left, there = state(log, cut), state(log, whole(log, cut.at))
@@ -299,8 +367,9 @@ def judge_again(folder: Path, work: Path) -> Verdict:
     rec_folder.mkdir(parents=True)
     with gzip.open(folder / "trace.gz", "rb") as packed, open(rec_folder / "trace", "wb") as trace:
         shutil.copyfileobj(packed, trace)
-    for name in ("recording.json", "lines.json"):
-        shutil.copy2(folder / name, rec_folder / name)
+    for name in ("recording.json", "lines.json", "given.json"):
+        if (folder / name).exists():        # given.json: not in folders of before the chains
+            shutil.copy2(folder / name, rec_folder / name)
     _untar(folder / "base.tar.gz", rec_folder / "base")
     rec = load(rec_folder)
     said = json.loads((folder / "cut.json").read_text())
@@ -313,7 +382,8 @@ def judge_again(folder: Path, work: Path) -> Verdict:
     else:
         image(rec.log, cut, there)
     lines = json.loads((rec_folder / "lines.json").read_text())
-    verdict = judge(there, ledger_of(rec), cut.at, lines, rec_folder / "base" / ".zone" / "config", work / "judge.log", killed)
+    given = json.loads((rec_folder / "given.json").read_text()) if (rec_folder / "given.json").exists() else {}
+    verdict = judge(there, ledger_of(rec), cut.at, lines, rec_folder / "base" / ".zone" / "config", work / "judge.log", killed, given)
     verdict.findings = live(rec.marks) + verdict.findings
     return verdict
 
