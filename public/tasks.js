@@ -740,8 +740,8 @@ const backStorageKey = `zone-tasks-back:${location.pathname}#${instanceId}`;
 // read back only while the tab at <i> still has that name, so a remembered
 // tab never outlives its set, also where the set was saved from another
 // page (forgetSession forgets only this page's). A mark (TasksCore.tabMark), not the
-// name: who signs in next in this browser tab reads no tab name of the
-// one before (sessionStorage outlives a sign-out).
+// name: the browser's storage says no more than it must until Sign out
+// empties it (js/editcopy.js).
 const tabMark = f => TasksCore.tabMark(app.tabOf(f)?.name);
 const keptTab = f => (/^tab:/.test(f || '') ? `${f}\t${tabMark(f)}` : f);
 function readTab(key) {

@@ -25,6 +25,9 @@
 // replay) and at Sign out (sendCopies), removed only on an answer that
 // says the server has the text (copyAnswer); never put into a field.
 //
+// Here too, as it goes at the same moments: what else the browser's storage
+// says of what its user saw (forgetSeen, claimStorage).
+//
 // The core (copyStore) has the storage, the user and the clock handed in,
 // no DOM; the wiring at the end runs on every page (zonewiki.js).
 
@@ -73,15 +76,44 @@ const quietly = (fn, otherwise) => {
   try { return fn(); } catch { return otherwise; }
 };
 
-// The copies' keys in store, whoever's.
-const copyKeys = store => quietly(() => {
+// The keys in store that start with prefix; throws as the storage does.
+function keysIn(store, prefix) {
   const out = [];
   for (let i = 0; i < store.length; i++) {
     const k = store.key(i);
-    if (typeof k === 'string' && k.startsWith(COPY_PREFIX)) out.push(k);
+    if (typeof k === 'string' && k.startsWith(prefix)) out.push(k);
   }
   return out;
-}, []);
+}
+
+// The copies' keys in store, whoever's.
+const copyKeys = store => quietly(() => keysIn(store, COPY_PREFIX), []);
+
+// ── What the storage says of what was seen ──────────────────────────────────────
+// Everything Zonewiki keeps in localStorage and sessionStorage has a key
+// that starts with "zone", and goes as its user does (What the browser
+// keeps of what was seen in docs/spec/security.md), but what is named here:
+// a choice that names no page, list, tag or person (js/search.js's sort),
+// and the marks of who signed out.
+const OURS = 'zone';
+const stays = key => key === 'zone-search-sort' || key.startsWith(SIGNED_OUT_PREFIX);
+// Whose what is kept in a storage is: in each, the user of the page that
+// last loaded.
+const OWNER_KEY = 'zone-user';
+
+// All of it removed from store, but what kept(key) names. False: it
+// couldn't be listed, or some of it is still there.
+const forgetSeen = (store, kept = stays) => quietly(() => keysIn(store, OURS)
+  .filter(k => !kept(k) && !quietly(() => { store.removeItem(k); return true; }, false)).length === 0, false);
+
+// A page of user's loads: what is kept in storage (a function giving it) is
+// theirs, or goes, also when no one is known to have left it (a tab
+// that wrote after its user signed out). The copies go by purgeOthers.
+function claimStorage(storage, user) {
+  const store = quietly(storage, null);
+  if (!store || quietly(() => store.getItem(OWNER_KEY) === user, false)) return;
+  if (forgetSeen(store, k => stays(k) || k.startsWith(COPY_PREFIX))) quietly(() => store.setItem(OWNER_KEY, user));
+}
 
 // The copies of user's in storage (a function giving localStorage: not
 // called for a visitor), now() the time in ms. Null for a visitor or no
@@ -238,9 +270,10 @@ export function pageCopies() {
 
 // Signing out (a form posting to /logout) user (none: a session without
 // one, the setup page's) from storage (a function giving localStorage):
-// every copy in this browser goes before the post, so the next one to sign
-// in here finds none, and none is written after: not in this page (its
-// save on leaving), nor by user's other tabs (the mark).
+// every copy in this browser, and what else storage says of what was seen,
+// goes before the post, so the next one to sign in here finds none, and no
+// copy is written after: not in this page (its save on leaving), nor by
+// user's other tabs (the mark).
 // The mark goes first, so a tab of user's writing between it and the
 // removals finds it.
 export function signOut(storage, user) {
@@ -248,10 +281,18 @@ export function signOut(storage, user) {
   if (!store) { signedOutHere = true; return; }
   const marked = user && quietly(() => { store.setItem(SIGNED_OUT_PREFIX + encodeURIComponent(user), '1'); return true; }, false);
   if (!marked) signedOutHere = true;
-  for (const k of copyKeys(store)) quietly(() => store.removeItem(k));
+  forgetSeen(store);
 }
 
 if (typeof document !== 'undefined' && document.body && document.body.dataset.visitor === undefined) {
+  const local = () => window.localStorage;
+  const session = () => window.sessionStorage;
+  for (const storage of [local, session]) claimStorage(storage, document.body.dataset.user || '');
+  // Signed out in another tab, or another user's page loaded there: this
+  // tab's sessionStorage, which only it reaches, goes too.
+  window.addEventListener('storage', e => {
+    if (e.key === OWNER_KEY && e.newValue === null) forgetSeen(quietly(session, null));
+  });
   const store = pageCopies();
   store?.purgeOthers();
   store?.signedIn();
@@ -289,7 +330,8 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   });
   const signOff = () => {
     leaving = true;
-    signOut(() => window.localStorage, document.body.dataset.user);
+    signOut(local, document.body.dataset.user);
+    forgetSeen(quietly(session, null));
   };
   // Bubbling, after forms.js: a form it cancelled (one in a page's own
   // HTML) signs no one out and removes nothing. Also without a user (the

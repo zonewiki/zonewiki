@@ -71,6 +71,7 @@ The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 ## The user menu
 
 Your initial at the foot of the sidebar opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
+Signing out also makes this browser forget which pages and task lists you had open and what you folded in the lists.
 If whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.
 It goes to them by mail, not to the wiki's other users, and **What gets sent** shows what is added to your words.
 A photo is sent with all its file holds, often the place it was taken too.

@@ -539,7 +539,7 @@ only the due or overdue count opens its own list) hides its cards,
 the header with its counts stays (`.board-day--folded`).
 Typically Unplanned, so a long backlog doesn't push Today off the first screen.
 A folded section still takes drops (its header is the drop target), and its cards aren't rendered, so j/k, Ctrl+A and the selection skip them.
-Folding is remembered per task list in this browser (`localStorage` `zone-tasks-folded:<source key>`, a JSON list of `foldId`s: a day by its distance from today, `day1` for Tomorrow, so it stays folded as the days pass; the other sections by name).
+Folding is remembered per task list in this browser until its user signs out (`localStorage` `zone-tasks-folded:<source key>`, a JSON list of `foldId`s: a day by its distance from today, `day1` for Tomorrow, so it stays folded as the days pass; the other sections by name).
 
 It never hides what you look for: while the viewer filters every section shows (without fold buttons; `userFiltering`: their own words, not the locked chips of a `list=` or `tag=` embed),
 and a task that has to be seen unfolds its own section (`unfoldFor`): a `?task=` link,

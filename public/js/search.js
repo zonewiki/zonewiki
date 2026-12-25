@@ -178,7 +178,7 @@ async function showModalPreview(item) {
 modalFilter?.addEventListener('input', applyModalControls);
 // With an empty query the list is a quick switcher, so it opens on the most
 // recently edited pages. A sort picked from the dropdown is remembered.
-const MODAL_SORT_KEY = 'zone-search-sort';
+const MODAL_SORT_KEY = 'zone-search-sort';   // stays at Sign out (stays in js/editcopy.js)
 try {
   const saved = localStorage.getItem(MODAL_SORT_KEY);
   if (modalSort && saved && [...modalSort.options].some(o => o.value === saved)) modalSort.value = saved;

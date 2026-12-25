@@ -224,6 +224,7 @@ While `.zone/signed-out` can't be read (damaged, no permission, a link that lead
 - With no file, no one has signed out yet.
 
 The user's other sessions, on other devices, go on; a new password ends them all.
+In the browser, signing out also removes what its storage says of what was seen (What the browser keeps of what was seen, below).
 Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`, the unreadable file in `go/internal/web/signoutunread_test.go`, the sign-outs held meanwhile in `go/internal/web/signoutheld_test.go`.
 
 #### Whom a page was opened for
@@ -276,6 +277,19 @@ Anyone with the browser profile can read it, as they can the browser's cache; wh
 - A copy is read only by an editor of its page, which a user gets only with write on it (`refuseWrite` on `/edit` and `/api/save`): a user who lost access is never sent their copy's page, so nothing of it is read, sent or shown; it goes by age. It is posted back only through the save door, never put into a field.
 
 Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_editsync.py`, `test_signing_out_removes_every_copy_and_keeps_any_from_being_written`, `test_signing_out_sets_the_mark_before_it_removes_the_copies`, `test_a_page_signed_out_from_whose_mark_failed_keeps_copies_again_once_restored` and `test_expiry_leaves_copies_it_cant_read_of_others_and_ages_those_dated_ahead` there; `test_signing_out_posts_the_copies_first_then_removes_them_all`, `test_a_copy_gone_from_storage_or_signed_out_from_is_not_posted_again` and `test_a_visitors_page_sends_nothing_at_sign_out_and_touches_no_storage` there; `test_signing_out_removes_the_copies`, `test_signing_out_from_the_editor_leaves_no_copy`, `test_signing_in_again_keeps_copies_again`, `test_signing_out_posts_the_copies_first`, `test_another_user_after_sign_out_finds_no_copy`, `test_another_user_after_an_ended_session_finds_no_copy`, `test_a_user_without_access_any_more_is_shown_nothing` and `test_a_visitor_keeps_no_copy` in `tests/e2e/test_merge.py`.
+
+#### What the browser keeps of what was seen
+
+Beside the copies, the scripts keep in `localStorage` and `sessionStorage` where one was: the page presented, the lists shown, what is folded, the tab, sort and grouping of a task list, the trail of pages, the place on a page.
+Their keys name pages, lists and tags, so all of it goes with its user (`forgetSeen` in `js/editcopy.js`): every key that starts with `zone`, as each of Zonewiki's must, but the ones named there as staying, so a key added later goes unless someone decides otherwise.
+What stays: the search dialog's sort (`zone-search-sort`), which names nothing, and the marks `zone-copy-signedout|<user>` (above).
+
+- Sign out empties both storages before its post, and the user's other open tabs empty their own `sessionStorage` as they hear of it.
+- Each storage says whose it is (`zone-user`, the user of the page that last loaded; Sign out removes it). A page of another user's, or one that finds no name there, empties it before anything reads it (`claimStorage`; the copies go by their own rule).
+- A session that merely ended keeps it all for its user's return, as it does the copies: the sign-in page runs no script. The next user's first page removes it.
+- A limit: until that page, someone at the browser can read what an ended session left, and a visitor's page of a public wiki removes nothing. A tab still open after Sign out may write again; that goes at the next page with someone signed in.
+
+Tests: `test_signing_out_removes_what_the_browser_kept_of_what_was_seen`, `test_the_next_user_gets_nothing_the_browser_kept_of_the_one_before` and `test_storage_that_cant_be_emptied_is_not_taken_for_the_next_users` in `tests/test_editsync.py`, `test_signing_out_leaves_nothing_seen_in_the_browser` in `tests/e2e/test_private.py`.
 
 #### A new password
 

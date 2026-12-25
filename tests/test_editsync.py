@@ -2528,6 +2528,94 @@ def test_a_failed_save_keeps_no_older_text_over_a_later_copy():
     assert got == {"kept": ["one\ntwo\n"], "after": ["one\ntwo\n"]}
 
 
+# A page of user's loaded over the browser's two storages (local, session),
+# as zonewiki.js wires editcopy.js: its handlers in h, press() its Sign out.
+SEEN_PAGE = """
+      let loads = 0;
+      async function seenPage(local, session, user) {
+        const h = {};
+        const on = (t, f) => { h[t] = f; };
+        globalThis.window = { localStorage: local, sessionStorage: session, addEventListener: on, dispatchEvent: () => true };
+        globalThis.document = { body: { dataset: { user } }, addEventListener: on };
+        await import(COPY_URI + '?seen' + loads++);
+        const press = () => h.submit({ defaultPrevented: false, target: { getAttribute: () => '/logout' }, preventDefault() {} });
+        return { h, press };
+      }
+      const put = (st, ...keys) => { for (const k of keys) st.items.set(k, 'x'); };
+      const has = st => [...st.items.keys()].sort();
+"""
+
+
+def test_signing_out_removes_what_the_browser_kept_of_what_was_seen():
+    """Sign out leaves nothing of Zonewiki's in either storage but what is
+    named as staying (the search dialog's sort, the marks of who signed
+    out), a key no one thought of too; another program's keys stay. The
+    user's other tabs, whose sessionStorage that page can't reach, drop
+    theirs as they hear of it, and of nothing else."""
+    got = editsync_run(SEEN_PAGE + """
+      const local = fakeStorage(), session = fakeStorage(), other = fakeStorage();
+      const tab = await seenPage(local, other, 'alice');
+      const page = await seenPage(local, session, 'alice');
+      const seen = ['zone_pres', 'zone_lists_seen', 'zone-tasks-folded:list:garden', 'zone-made-later'];
+      put(local, ...seen, 'zone-search-sort', 'zone-copy-signedout|bob', 'other');
+      put(session, 'zoneHistory', 'zone_place', 'zone-tasks-tab:list:garden', 'other');
+      put(other, 'zoneHistory');
+      globalThis.window.sessionStorage = other;
+      tab.h.storage({ key: 'zone_pres', newValue: null });
+      tab.h.storage({ key: 'zone-user', newValue: 'alice' });
+      const before = has(other).includes('zoneHistory');
+      globalThis.window.sessionStorage = session;
+      page.press();
+      globalThis.window.sessionStorage = other;
+      tab.h.storage({ key: 'zone-user', newValue: null });
+      return { local: has(local), session: has(session), before, other: has(other) };
+    """)
+    assert got == {"local": ["other", "zone-copy-signedout|alice", "zone-copy-signedout|bob", "zone-search-sort"],
+                   "session": ["other"], "before": True, "other": []}
+
+
+def test_the_next_user_gets_nothing_the_browser_kept_of_the_one_before():
+    """A session that ended without Sign out: its user, back, has all that
+    was kept; another user's first page removes it, from both storages, as
+    it does what no one is known to have left (a tab that wrote after a
+    Sign out). The copies of unsaved text go by their own rule."""
+    got = editsync_run(SEEN_PAGE + """
+      const local = fakeStorage(), session = fakeStorage();
+      const copy = 'zone-copy|alice|p|a';
+      const out = {};
+      put(local, 'zone_pres', 'zone-search-sort');
+      put(session, 'zoneHistory');
+      local.items.set(copy, JSON.stringify({ v: 1, at: 1, text: 'a', fields: [] }));
+      await seenPage(local, session, 'alice');
+      out.unknown = [has(local), has(session)];
+      put(local, 'zone_pres');
+      put(session, 'zoneHistory');
+      await seenPage(local, session, 'alice');
+      out.back = [has(local), has(session)];
+      await seenPage(local, session, 'bob');
+      out.next = [has(local), has(session)];
+      return out;
+    """)
+    assert got == {
+        "unknown": [["zone-copy|alice|p|a", "zone-search-sort", "zone-user"], ["zone-user"]],
+        "back": [["zone-copy|alice|p|a", "zone-search-sort", "zone-user", "zone_pres"], ["zone-user", "zoneHistory"]],
+        "next": [["zone-search-sort", "zone-user"], ["zone-user"]]}
+
+
+@pytest.mark.parametrize("fails", ["key", "remove"])
+def test_storage_that_cant_be_emptied_is_not_taken_for_the_next_users(fails):
+    """What is kept can't be listed, or not removed: the storage isn't
+    marked as the next user's, whose next page tries again."""
+    got = editsync_run(SEEN_PAGE + f"const fails = '{fails}';" + """
+      const local = fakeStorage({ throws: fails }), session = fakeStorage();
+      put(local, 'zone_pres');
+      local.items.set('zone-user', 'alice');
+      await seenPage(local, session, 'bob');
+      return local.items.get('zone-user');
+    """)
+    assert got == "alice"
+
+
 def test_signing_out_sets_the_mark_before_it_removes_the_copies():
     """Sign out writes the mark first, so a tab of the user's writing
     between it and the removals finds the mark."""
@@ -2857,7 +2945,7 @@ def test_staying_after_the_copies_wait_changes_nothing(ends):
                        removeAttribute(k) { delete this.attrs[k]; } };
       const form = { getAttribute: () => '/logout', querySelector: () => button };
       const press = () => h.submit({ defaultPrevented: false, target: form, preventDefault() {} });
-      const state = () => ({ keys: [...st.items.keys()], button: [button.textContent, { ...button.attrs }], posts, submitted, asked });
+      const state = () => ({ keys: [...st.items.keys()].filter(k => k !== 'zone-user'), button: [button.textContent, { ...button.attrs }], posts, submitted, asked });
       const out = {};
       press();
       await settle();

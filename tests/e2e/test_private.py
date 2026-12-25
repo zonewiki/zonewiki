@@ -251,6 +251,27 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     expect(alice.locator("#modal-page-list .page-list-visited a")).to_have_text(["Plans"])
 
 
+def test_signing_out_leaves_nothing_seen_in_the_browser(alice, wiki):
+    """Sign out while presenting a private page, a second tab open: neither
+    tab's storage says what was seen, and what the page kept (the
+    presentation, the trail) was there before."""
+    wiki.write(layout.own("alice", "diary"), "# Dear diary\n\n## One\n\nx\n\n## Two\n\ny\n")
+    kept = "JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])"
+    alice.goto("/page/~/alice/home/diary")
+    other = alice.context.new_page()
+    other.goto("/page/~/alice/home/diary")
+    other.wait_for_function("(sessionStorage.getItem('zoneHistory') || '').includes('diary')")
+    alice.keyboard.press("p")
+    alice.wait_for_function("(localStorage.getItem('zone_pres') || '').includes('diary')")
+    # A reload opens it again, so what is kept outlives a page's load.
+    alice.reload()
+    expect(alice.locator(".presentation-overlay")).to_be_visible()
+    alice.evaluate("document.querySelector('form.signout-form, form.menu-signout').requestSubmit()")
+    alice.wait_for_url("**/login**")
+    assert "diary" not in alice.evaluate(kept)
+    other.wait_for_function(f"!{kept}.includes('diary')")
+
+
 def test_the_menu_and_g_c_open_changes(page, wiki):
     # Signed in (tester): Changes is in the account menu.
     page.goto("/page/main/index")

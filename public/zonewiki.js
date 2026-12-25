@@ -5,8 +5,8 @@
 
 import './js/forms.js';       // a submit only from a form where Zonewiki puts one (first: before any handler)
 import './js/report.js';      // Report a problem…: the dialog, and the errors of the page's scripts it lists (before what may fail)
+import './js/editcopy.js';    // copies of unsaved text, and what the browser's storage kept: another user's removed, all at Sign out (before any beforeunload handler, and before any that reads the storage)
 import './js/chrome.js';      // a line said once leaves the address, the trail's record, a narrow breadcrumb, backlinks chip, side columns, module counts
-import './js/editcopy.js';    // copies of unsaved text: another user's removed, all at Sign out (before any beforeunload handler)
 import './js/updates.js';     // Updates: Mark all read for the mentions on pages
 import './js/git.js';         // uncommitted changes badge, Commit buttons
 import './js/search.js';      // search modal and preview, Notes filter, search highlights
