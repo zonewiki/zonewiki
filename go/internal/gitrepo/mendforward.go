@@ -34,18 +34,12 @@ func (m *historyMend) goForward() (moved bool, said string) {
 	} else if err != nil {
 		return false, fmt.Sprintf("whether the file of %s in %s is an older one can't be told, as its log can't be read (%v)", m.ref, m.Dir, err)
 	}
-	lines := logLines(string(b))
-	for len(lines) > 0 {
-		if lost, err := m.lost(Result{}, lines[len(lines)-1].to); err != nil || len(lost) == 0 {
-			break
-		}
-		lines = lines[:len(lines)-1]
-	}
+	lines := m.toUnlost(logLines(string(b)))
 	if len(lines) == 0 || lines[len(lines)-1].to == m.id {
 		return false, ""
 	}
 	end := lines[len(lines)-1]
-	ahead, all := m.aheadOf(lines)
+	ahead, all := m.aheadOf(lines, "^"+m.id)
 	if len(ahead) == 0 {
 		return false, ""
 	}
@@ -60,6 +54,50 @@ func (m *historyMend) goForward() (moved bool, said string) {
 		m.undone = true
 	}
 	return false, m.notForward(end.to, ahead, all, why)
+}
+
+// toUnlost: a log's lines up to the last whose commit isn't lost.
+func (m *historyMend) toUnlost(lines []logLine) []logLine {
+	for len(lines) > 0 {
+		if lost, err := m.lost(Result{}, lines[len(lines)-1].to); err != nil || len(lost) == 0 {
+			break
+		}
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// offHeadsLog names what HEAD's log leads to, by the last commit in it that
+// isn't lost, and no ref has, but for a landing's and those said names: the
+// branch's own log may have lost the line. "": there is nothing. Asks git
+// only where that log doesn't end at HEAD's commit; a repair's own line in it
+// is passed over.
+func (m *historyMend) offHeadsLog(said string) string {
+	b, err := os.ReadFile(m.path("logs", "HEAD"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	} else if err != nil {
+		return fmt.Sprintf("whether a commit in %s is on no branch can't be told, as HEAD's log can't be read (%v)", m.Dir, err)
+	}
+	_, m.id = HeadID(m.path())
+	lines := m.toUnlost(slices.DeleteFunc(logLines(string(b)), func(l logLine) bool { return l.words == wentBack }))
+	if len(lines) == 0 || lines[len(lines)-1].to == m.id {
+		return ""
+	}
+	off, all := m.aheadOf(lines, "--not", "--all")
+	off = slices.DeleteFunc(off, func(id string) bool { return strings.Contains(said, id) })
+	if len(off) == 0 {
+		return ""
+	}
+	more := ""
+	if !all {
+		more = "; git couldn't tell what they stand on, or whether a branch has them"
+	}
+	if len(m.landings) > 0 && !m.last().Closed && m.last().Made == "" {
+		more += "; one may be the last save's own, whose texts are committed anew"
+	}
+	return fmt.Sprintf("HEAD's log in %s leads to commits that are on no branch or other ref: %s%s; if they weren't taken back by hand, git -C %s merge %s brings them in",
+		m.Dir, newest(off), more, quoted(m.Dir), lines[len(lines)-1].to)
 }
 
 // notForward: the words for the commits ahead, up to end, that the branch
@@ -77,12 +115,14 @@ func (m *historyMend) notForward(end string, ahead []string, all bool, why error
 		m.ref, m.Dir, m.id, newest(ahead), why, help)
 }
 
-// aheadOf: the commits, but for the landings', that the branch would get with
-// the one that lines, of its log, end at, the newest first. Not all: git can't
-// tell, as where that stands on a lost one; then those that the lines since the
-// branch was last at its commit name and that aren't lost themselves.
-func (m *historyMend) aheadOf(lines []logLine) (ids []string, all bool) {
-	listed := m.ask("rev-list", lines[len(lines)-1].to, "^"+m.id)
+// aheadOf: the commits, but for the landings', that the last of lines, of a
+// log, leads to and what without names (rev-list's arguments: ^ and the
+// branch's id, or --not --all, every ref) hasn't got, the newest first. Not
+// all: git can't tell, as where that stands on a lost one; then those that the
+// lines since the branch was last at its commit name and that aren't lost
+// themselves.
+func (m *historyMend) aheadOf(lines []logLine, without ...string) (ids []string, all bool) {
+	listed := m.ask(append([]string{"rev-list", lines[len(lines)-1].to}, without...)...)
 	if listed.Code == 0 {
 		return slices.DeleteFunc(strings.Fields(listed.Stdout), m.made), true
 	}

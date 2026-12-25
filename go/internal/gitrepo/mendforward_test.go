@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -296,7 +297,7 @@ func TestMendHistoryAndALogThatEndsElsewhere(t *testing.T) {
 	for name, do := range map[string]func(h *mendHist){
 		"an older one of its own": func(h *mendHist) { h.logCut(2) },
 		"a save's":                func(h *mendHist) { h.cutBehind(h.landings[4].Made, h.now-1) },
-		"no log":                  func(h *mendHist) { h.typedBehind(); h.remove(h.log()) },
+		"no log":                  func(h *mendHist) { h.typedBehind(); h.remove(h.log()); h.remove(h.path("logs/HEAD")) },
 	} {
 		h := whole.copied(t)
 		do(h)
@@ -363,5 +364,113 @@ func TestMendHistoryNamesTheNewestOfMany(t *testing.T) {
 	ids := strings.Fields(strings.Repeat("a ", namedAtMost) + "b c")
 	if said, all := newest(ids), newest(ids[:namedAtMost]); !strings.HasSuffix(said, " a and 2 more") || strings.Contains(all, "more") || strings.Count(all, "a") != namedAtMost {
 		t.Errorf("%q, and all of fewer %q", said, all)
+	}
+}
+
+// What only HEAD's log still leads to, the branch's own log damaged or its
+// last line lost, is named once, and the branch stays: but for a save's, and
+// for what a ref has.
+func TestMendHistoryNamesWhatOnlyHeadsLogKnows(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	lineLost := func(h *mendHist) string { own := h.typedBehind(); h.logCut(1); return own }
+	underASave := func(h *mendHist) string {
+		at, was := h.now, h.last().Made
+		h.now += 100
+		own := h.typed("a")
+		h.save(7)
+		h.logCut(2)
+		h.cutBehind(was, at)
+		return own
+	}
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist) (own string) // "": nothing is named
+		says string
+	}{
+		{"its line lost", lineLost, "brings them in"},
+		{"no note", func(h *mendHist) string { h.noNote(); return lineLost(h) }, ""},
+		{"no log of the branch's", func(h *mendHist) string { own := h.typedBehind(); h.remove(h.log()); return own }, ""},
+		{"its line damaged", func(h *mendHist) string {
+			own := h.typedBehind()
+			log := mendIndexRead(h.t, h.log())
+			clear(log[strings.LastIndex(strings.TrimSpace(string(log)), "\n")+1:])
+			mendIndexWrite(h.t, h.log(), log)
+			return own
+		}, ""},
+		{"in the branch's log too", func(h *mendHist) string {
+			own := h.typedBehind()
+			h.wrote(h.now)
+			return own
+		}, "isn't known to be older"},
+		{"under a whole save", underASave, ""},
+		{"under a lost save", func(h *mendHist) string {
+			own := underASave(h)
+			h.remove(h.object(h.last().Made))
+			h.git("read-tree", "HEAD")
+			return own
+		}, ""},
+		{"a repair's own line behind it", func(h *mendHist) string {
+			own := lineLost(h)
+			head := string(mendIndexRead(h.t, h.path("logs/HEAD")))
+			h.put("logs/HEAD", head+own+" "+h.last().Made+" a <a@example.org> 1790000200 +0000\t"+wentBack+"\n")
+			return own
+		}, ""},
+		{"maybe the last save's", func(h *mendHist) string {
+			at, was := h.now, h.last().Made
+			h.save(7)
+			own := h.last().Made
+			h.open()
+			h.logCut(1)
+			h.cutBehind(was, at)
+			return own
+		}, "one may be the last save's own"},
+		{"git doesn't tell what the refs have", func(h *mendHist) string {
+			own := lineLost(h)
+			mendIndexGitScript(h.t, `case " $* " in *" rev-list "*) exit 1;; esac`)
+			return own
+		}, "git couldn't tell"},
+		{"on another branch", func(h *mendHist) string { h.git("update-ref", "refs/heads/x", lineLost(h)); return "" }, ""},
+		{"a save's", func(h *mendHist) string { h.logCut(1); h.cutBehind(h.landings[4].Made, h.now-1); return "" }, ""},
+		{"reset by hand", func(h *mendHist) string {
+			h.typed("a")
+			h.person("reset", "-q", "--hard", "HEAD~1")
+			h.logCut(2)
+			return ""
+		}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			own := c.do(h)
+			was := h.kept()
+			state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings)
+			if state != HistoryWhole || !done || h.kept() != was || !strings.Contains(said, c.says) {
+				t.Errorf("state %d, done %v, want it whole and kept, with %q: %s", state, done, c.says, said)
+			}
+			_, ids, _ := strings.Cut(said, ": ")
+			ids, _, _ = strings.Cut(ids, ";")
+			if times := strings.Count(said, " leads to commits "); ids != own || times > 1 || (times == 1) != (own != "") {
+				t.Errorf("it names %q, want %q: %s", ids, own, said)
+			}
+		})
+	}
+	h := whole.copied(t)
+	lineLost(h)
+	h.unread(h.path("logs/HEAD"))
+	if state, said := h.mend(); state != HistoryWhole || !strings.Contains(said, "HEAD's log can't be read") {
+		t.Errorf("state %d: %s", state, said)
+	}
+}
+
+// A whole history whose logs end where the branch is costs one git, the check.
+func TestMendHistoryAsksGitOnceOfAWholeOne(t *testing.T) {
+	h := mendHistRepo(t, 0, 1).copied(t)
+	h.typed("a")
+	asked := filepath.Join(t.TempDir(), "asked")
+	mendIndexGitScript(t, `echo "$*" >> '`+asked+`'`)
+	if state, said := h.mend(); state != HistoryWhole || said != "" {
+		t.Errorf("state %d: %s", state, said)
+	}
+	if calls := string(mendIndexRead(t, asked)); strings.Count(calls, "\n") != 1 || !strings.Contains(calls, " fsck ") {
+		t.Errorf("git was asked: %s", calls)
 	}
 }

@@ -133,7 +133,7 @@ The next start repairs the history by itself in nearly all cases: what lost its 
 - If the start can't repair the history, it changes nothing, and the log says what helps.
 - If saves in a space stay uncommitted afterwards, restart Zonewiki.
 - If you had just committed with `git` yourself, that commit may be lost, but its changes are still in the files: commit them again.
-  One that is still there but missing from the history is brought back where that is certain; else Zonewiki's log names it, if git's log of the branch still does.
+  One that is still there but missing from the history is brought back where that is certain; else Zonewiki's log names it, if one of git's own logs still does.
 
 The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-power-cut-broke).
 

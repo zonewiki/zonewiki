@@ -152,6 +152,7 @@ func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings [
 		}
 		said = joined(said, ahead)
 	}
+	said = joined(said, m.offHeadsLog(said)) // before mendLogs takes lines out
 	said = joined(said, m.mendLogs())
 	return state, !m.undone, said
 }
