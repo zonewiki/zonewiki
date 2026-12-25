@@ -350,8 +350,8 @@ func (r Repo) packs() (packs []string, err error) {
 }
 
 // joinable: the repository's packs a join makes one (Join, TimeToJoin),
-// and the names of its cruft packs, which it leaves out. A pack kept by
-// hand (a .keep beside it) is neither: git leaves it out by itself. A
+// and the names of those it leaves out: a pack kept by hand (a .keep
+// beside it) and a cruft pack. A
 // cruft pack (git repack --cruft's, of objects nothing reaches, each
 // object's age in its .mtimes; a <stem>.pack with its <stem>.mtimes) is
 // left out, else each join copied its objects into the joined pack with
@@ -360,7 +360,7 @@ func (r Repo) packs() (packs []string, err error) {
 // left out of the joined one. A pack without its index is left out too: git
 // doesn't read it (another git is putting it there, its name first), so the
 // joined pack doesn't stand for it.
-func (r Repo) joinable() (packs, cruft []string, err error) {
+func (r Repo) joinable() (packs, out []string, err error) {
 	names, err := r.packFiles()
 	if err != nil {
 		return nil, nil, err
@@ -368,14 +368,14 @@ func (r Repo) joinable() (packs, cruft []string, err error) {
 	for _, name := range names {
 		stem, ok := strings.CutSuffix(name, ".pack")
 		switch {
-		case !ok || slices.Contains(names, stem+".keep") || !slices.Contains(names, stem+".idx"):
-		case slices.Contains(names, stem+".mtimes"):
-			cruft = append(cruft, name)
+		case !ok || !slices.Contains(names, stem+".idx"):
+		case slices.Contains(names, stem+".keep") || slices.Contains(names, stem+".mtimes"):
+			out = append(out, name)
 		default:
 			packs = append(packs, filepath.Join(r.packDir(), name))
 		}
 	}
-	return packs, cruft, nil
+	return packs, out, nil
 }
 
 // TimeToJoin: the repository's packs are to be made one (Join): there are
@@ -425,8 +425,8 @@ func (r Repo) TimeToJoin() bool {
 // the repository is large, on half of the machine's processors (the other
 // half answers requests); uploads are left out of the comparing
 // (NoDeltaAttributes). A pack that is kept by hand (a .keep file beside it)
-// is left out by git and is none of those returned; so is a cruft pack
-// (joinable). No packs are returned
+// as the packs are listed is left out and is none of those returned; so is
+// a cruft pack (joinable). No packs are returned
 // when it failed, the packs' folder that can't be listed too, or when git
 // wrote none (nothing to join): there is nothing to drop then. The packs
 // git wrote are never among those returned, by the names it says: where a
@@ -449,7 +449,7 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	// listed with its commit made, its blobs joined. Listed beside the
 	// landing, its blobs were left out of the join and dropped with it.
 	commits.Lock()
-	old, cruft, err := r.joinable()
+	old, out, err := r.joinable()
 	commits.Unlock()
 	if err != nil {
 		return nil, Result{1, "", err.Error()}
@@ -457,13 +457,16 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	// git repack -a -l -f as it calls pack-objects, and --keep-unreachable:
 	// repack passes that on only with -d, which removes packs and loose
-	// objects beside commits. The cruft packs' objects stay in them
-	// (--keep-pack), a reachable one among them too, until a prune moves it.
+	// objects beside commits. The objects of the packs left out stay in them
+	// (--keep-pack), a reachable one in a cruft pack too, until a prune moves
+	// it. Not --honor-pack-keep: git would look for a .keep by itself, later
+	// than the listing, and one there only meanwhile had its pack dropped
+	// without being joined.
 	args := []string{"-c", "pack.threads=" + threads, "pack-objects", "--window=50", "--no-reuse-delta",
-		"--local", "--quiet", "--delta-base-offset", "--keep-true-parents", "--honor-pack-keep", "--non-empty",
+		"--local", "--quiet", "--delta-base-offset", "--keep-true-parents", "--non-empty",
 		"--all", "--reflog", "--indexed-objects", "--keep-unreachable"}
-	for _, c := range cruft {
-		args = append(args, "--keep-pack="+c)
+	for _, name := range out {
+		args = append(args, "--keep-pack="+name)
 	}
 	res = r.Run(ctx, Call{Timeout: timeout}, append(args, filepath.Join(r.packDir(), "pack"))...)
 	if res.Code != 0 {

@@ -1822,7 +1822,7 @@ and a pack kept by hand (a `.keep` file) is left alone.
 So is a cruft pack (git's `repack --cruft`: a pack of objects nothing reaches, each object's age in its `.mtimes`; a `.pack` with its `.mtimes` beside it, `Repo.joinable`):
 it isn't counted, isn't dropped, and its objects aren't copied into the joined pack (`--keep-pack`), else each join gave them a fresh age and none ever grew old;
 an object in it that a commit named since stays there, kept.
-The packs, the `.keep` and the `.mtimes` files come from one listing of the folder; where it can't be listed, the join fails and nothing is dropped.
+The packs, the `.keep` and the `.mtimes` files come from one listing of the folder, and git is told which packs to leave out by it (a `.keep` that comes and goes while it runs had its pack dropped without being joined); where it can't be listed, the join fails and nothing is dropped.
 A pack without its `.idx` there, which git doesn't read (another git is putting it there), is neither counted nor dropped.
 The joined pack itself is never dropped: a join after one that was stopped before its drop writes it under the same name, which git says.
 
