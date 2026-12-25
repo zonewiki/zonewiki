@@ -10,11 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -63,15 +62,6 @@ func (u writersUnreadable) Unversioned(ctx context.Context, ask storage.Unversio
 	return u.Store.Unversioned(ctx, ask)
 }
 
-// writersLand: rel's text landed by user, as a draft or as a version.
-func writersLand(t *testing.T, cn *Content, user, rel, text string, draft bool) {
-	t.Helper()
-	l := store.Landing{User: user, Message: commitwords.Subject("Edit " + rel), Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
-	if _, err := cn.LandWrites(context.Background(), l); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // writersLastAuthor: the author of rel's newest version.
 func writersLastAuthor(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
@@ -90,9 +80,9 @@ func writersLastAuthor(t *testing.T, cn *Content, rel string) string {
 // notes: alice's text went into the next writer's version.
 func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "carol", "main/p.md", "# P\n", false)
-	writersLand(t, cn, "carol", "main/q.md", "# Q\n", false)
-	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's line\n", true)
+	accesstest.LandEdit(t, cn.Access, "carol", "main/p.md", "# P\n", false)
+	accesstest.LandEdit(t, cn.Access, "carol", "main/q.md", "# Q\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/p.md", "# P\n\nalice's line\n", true)
 	if got, err := cn.Writer("main/p.md"); got != "alice" || err != nil {
 		t.Fatalf("p's writer: %q, %v; want alice", got, err)
 	}
@@ -104,8 +94,8 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	if got := writersLastAuthor(t, cn, "main/p.md"); got != "alice" {
 		t.Errorf("alice's draft committed before bob's write as %q's", got)
 	}
-	writersLand(t, cn, "alice", "main/q.md", "# Q\n\nalice's\n", true)
-	writersLand(t, cn, "bob", "main/p.md", "# P\n\nbob's line\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/q.md", "# Q\n\nalice's\n", true)
+	accesstest.LandEdit(t, cn.Access, "bob", "main/p.md", "# P\n\nbob's line\n", true)
 	ws, err := cn.Writers()
 	if err != nil || len(ws) != 2 || ws["main/q.md"] != "alice" || ws["main/p.md"] != "bob" {
 		t.Fatalf("writers %v, %v; want q alice's, p bob's", ws, err)
@@ -119,7 +109,7 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	if ws, err := cn.Writers(); err != nil || len(ws) != 0 {
 		t.Errorf("writers after the commits: %v, %v", ws, err)
 	}
-	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's again\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/p.md", "# P\n\nalice's again\n", true)
 	cn.Side().(interface{ Close() error }).Close()
 	if err := cn.CommitOthersDraft(ph, bob, "main/p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err == nil {
 		t.Error("bob's write went on where alice's draft's writer couldn't be read")
@@ -151,7 +141,7 @@ func TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead(t *testing.T)
 	if !ok {
 		t.Fatal("the task file isn't in the wiki")
 	}
-	writersLand(t, cn, "alice", rel, `[{"id": "`+first.ID+`", "title": "alice's"}]`+"\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", rel, `[{"id": "`+first.ID+`", "title": "alice's"}]`+"\n", true)
 	*fail = true
 	if _, err := cn.CreateTask(access.AsUser("bob"), writersTaskData("second"), "Create"); err == nil {
 		t.Error("bob's task write went on where the leftover's writer couldn't be read")

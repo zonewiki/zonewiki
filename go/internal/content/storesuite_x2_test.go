@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -23,7 +24,7 @@ func x2Glob(t *testing.T, cn *Content, pattern string) []string {
 		}
 		return got
 	}
-	rel := storeRel(cn, pattern)
+	rel := accesstest.Rel(cn.Access, pattern)
 	var got []string
 	err := cn.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
 		if ok, _ := path.Match(rel, e.Rel); ok {
@@ -59,7 +60,7 @@ func x2Log(t *testing.T, cn *Content) string {
 		return r5Git(t, cn, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
-	for v := storage.Version(storeHead(t, cn)); v != ""; {
+	for v := storage.Version(accesstest.Head(t, cn.Access)); v != ""; {
 		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)

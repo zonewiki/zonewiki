@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -18,9 +19,9 @@ func tagRenameUnlistedTexts(t *testing.T, cn *Content, a, b string) map[string]s
 	if err != nil || len(files) == 0 {
 		t.Fatalf("task files %d, %v", len(files), err)
 	}
-	texts := map[string]string{a: storeFile(t, cn, a), b: storeFile(t, cn, b)}
+	texts := map[string]string{a: accesstest.File(t, cn.Access, a), b: accesstest.File(t, cn.Access, b)}
 	for _, f := range files {
-		texts[f.Path] = storeFile(t, cn, f.Path)
+		texts[f.Path] = accesstest.File(t, cn.Access, f.Path)
 	}
 	return texts
 }

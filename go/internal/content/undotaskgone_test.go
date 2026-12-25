@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 )
@@ -16,7 +17,7 @@ func TestUndoOfAGoneTasksFilesSaysTheTaskIsGone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	rel := layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt")
-	sha := storeLand(t, cn, "alice", "Attach g.txt", map[string]*string{rel: plaintest.TextPtr("g\n")})
+	sha := accesstest.Land(t, cn.Access, "alice", "Attach g.txt", map[string]*string{rel: plaintest.TextPtr("g\n")})
 	alice := access.AsUser("alice")
 	if cn.CanSeePath(alice, rel) || !cn.CanSeeInHistory(alice, rel) {
 		t.Fatalf("alice should read %s in its past alone", rel)

@@ -3,6 +3,7 @@ package content
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -25,7 +26,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}
-		if got := wikiFile(cn, layouttest.Space("ops", "p.md")); got != "# P\n\n[[tasks: tag=old]]\n" {
+		if got := accesstest.PageOrFile(cn.Access, layouttest.Space("ops", "p.md")); got != "# P\n\n[[tasks: tag=old]]\n" {
 			t.Fatalf("%q: the rename wrote %q", br, got)
 		}
 	}

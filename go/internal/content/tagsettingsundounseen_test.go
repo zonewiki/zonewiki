@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -32,8 +33,8 @@ func TestATagRenamesUndoTellsNothingOfAListNoLongerSeen(t *testing.T) {
 		}
 	}
 	says("in dev,", "2 filter tabs")
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "dev", "members = bob:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns\n")
 	says("out of dev,", "1 filter tab ")
 	var said []string
 	for _, filter := range []string{"#old", "#old @me"} {

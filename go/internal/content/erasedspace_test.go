@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
@@ -27,8 +28,8 @@ func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
 	cn := testContent(t, nil)
 	cn.Cfg.Caps = storetest.OpenerInUse().Caps
 	cn.PageStore()
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dan", ""))
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dan", ""))
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes\n")
 	land := func(msg string, ws ...storage.Write) {
 		t.Helper()
 		if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: commitwords.Subject(msg), Writes: ws}); err != nil {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -22,7 +23,7 @@ func TestAnImportedTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of; SQLite's case: TestOnSQLiteAnImportedTaskIsSkippedWhileTheSpacesCantBeListed")
 	t.Parallel()
 	cn := testContent(t, map[string]string{layouttest.Own("alice", "x"): "# X\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	pastContentWriteRel(t, cn, layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"), "PNG")
 	if !cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) || cn.TaskFolderElsewhere("t-free", taskmodel.SharedOwner()) {
 		t.Fatal("with every store listed, alice's task's files aren't elsewhere, or an id's of none are")
@@ -58,7 +59,7 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	alice := access.AsUser("alice")
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
 		t.Fatal("alice doesn't claim a new id")

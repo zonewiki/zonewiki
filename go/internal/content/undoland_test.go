@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
@@ -20,15 +21,15 @@ func undoLandPages(t *testing.T) (*Content, string) {
 	texts := func(text string) map[string]*string {
 		return map[string]*string{"main/a/one.md": &text, "main/b/two.md": &text, "main/c/three.md": &text}
 	}
-	storeLand(t, cn, "alice", "Create three", texts("# N\n"))
-	return cn, storeLand(t, cn, "alice", "Change three", texts("# N\n\nChanged.\n"))
+	accesstest.Land(t, cn.Access, "alice", "Create three", texts("# N\n"))
+	return cn, accesstest.Land(t, cn.Access, "alice", "Change three", texts("# N\n\nChanged.\n"))
 }
 
 // undoLandHolds: each of rels holds text.
 func undoLandHolds(t *testing.T, cn *Content, text string, rels ...string) {
 	t.Helper()
 	for _, rel := range rels {
-		if got, _ := storeRead(cn, rel); got != text {
+		if got, _ := accesstest.Read(cn.Access, rel); got != text {
 			t.Errorf("%s holds %q, want %q", rel, got, text)
 		}
 	}
@@ -55,7 +56,7 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		t.Errorf("%v: want the write's error, nothing written", err)
 	}
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/b/two.md", "main/c/three.md")
-	if storeHead(t, cn) != sha {
+	if accesstest.Head(t, cn.Access) != sha {
 		t.Error("a commit made")
 	}
 }
@@ -76,8 +77,8 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# N\n\nTyped by hand meanwhile.\n"
-	storeByHand(t, cn, "main/b/two.md", plaintest.TextPtr(hand))
-	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
+	accesstest.ByHand(t, cn.Access, "main/b/two.md", plaintest.TextPtr(hand))
+	sha = accesstest.Head(t, cn.Access) // the hand edit's, where the store keeps it as a version
 	ph := sharedtest.HoldPages(t, cn)
 	_, err = cn.ApplyUndo(ph, alice, plan, "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgUndoChangedSince.With("main/b/two").String() {
@@ -85,7 +86,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	}
 	undoLandHolds(t, cn, hand, "main/b/two.md")
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/c/three.md")
-	if storeHead(t, cn) != sha {
+	if accesstest.Head(t, cn.Access) != sha {
 		t.Error("a commit made")
 	}
 }
@@ -96,15 +97,15 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	storeLand(t, cn, "alice", "Create gone", map[string]*string{"main/gone.md": plaintest.TextPtr("# Gone\n\nA page that was deleted.\n")})
+	accesstest.Land(t, cn.Access, "alice", "Create gone", map[string]*string{"main/gone.md": plaintest.TextPtr("# Gone\n\nA page that was deleted.\n")})
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "main/gone", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 5
+	s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 5
 	cn.Current.Store(&s)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, accesstest.Head(t, cn.Access)), "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
 	}
 	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "main/gone.md")

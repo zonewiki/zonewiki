@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 )
@@ -16,7 +17,7 @@ func TestChangesAreWorkedOutOfOneSet(t *testing.T) {
 	t.Parallel()
 	const message = "Secret merger plan"
 	cn := importOpContent(t)
-	storeLand(t, cn, "alice", message, map[string]string{"main/a/q.md": "# Q\n", "main/b/r.md": "# R\n"})
+	accesstest.Land(t, cn.Access, "alice", message, map[string]string{"main/a/q.md": "# Q\n", "main/b/r.md": "# R\n"})
 	hiding := func(folders ...string) *people.Settings {
 		s := *cn.Settings()
 		s.NoshareFolder, s.NoshareTags = folders, nil

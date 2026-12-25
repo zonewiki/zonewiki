@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -42,7 +43,7 @@ func moveTaggedTask(t *testing.T, ph shared.PagesHeld, cn *Content, user, title 
 func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	moveTaggedTask(t, ph, cn, "alice", "Mine", true, "urgent")
 	moveTaggedTask(t, ph, cn, "alice", "Later", true, "soon")
@@ -83,9 +84,9 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 		}
 	}
 	// What the check found on pages is told only where the user sees it.
-	writePages(t, cn, layouttest.Own("bob", "list"))
-	storeByHand(t, cn, layouttest.Own("bob", "list.md"), plaintest.TextPtr("# L\n\n[[tasks: tag=shared]]\n"))
-	storeByHand(t, cn, "main/board.md", plaintest.TextPtr("# B\n\n[[tasks: tag=shared]]\n"))
+	accesstest.WritePages(t, cn.Access, layouttest.Own("bob", "list"))
+	accesstest.ByHand(t, cn.Access, layouttest.Own("bob", "list.md"), plaintest.TextPtr("# L\n\n[[tasks: tag=shared]]\n"))
+	accesstest.ByHand(t, cn.Access, "main/board.md", plaintest.TextPtr("# B\n\n[[tasks: tag=shared]]\n"))
 	plan, err := cn.CheckTagRename(alice, "shared", "common", false)
 	if err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package content
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
@@ -32,7 +33,7 @@ func TestACommitOfHiddenFilesAloneIsLeftOut(t *testing.T) {
 	r5GitOut(t, cn, "commit", "-q", "-m", "Create main/seen")
 	for _, users := range []bool{false, true} {
 		if users {
-			withUsers(t, cn, "alice")
+			accesstest.Users(t, cn.Access, "alice")
 		}
 		for _, user := range []access.Asker{access.AsUser(""), access.AsUser("alice")} {
 			entries := plaintest.Must(cn.WikiChanges(user, history.ChangesOf{}, 10))

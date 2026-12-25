@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -23,7 +24,7 @@ var uploadLandingFaultCases = map[string]struct {
 	run   func(t *testing.T, ph shared.PagesHeld, cn *Content) (err error, want map[string]string)
 }{
 	"an upload over a file": {"write:1:fail", "a.png", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
-		putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("old"))
+		accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("old"))
 		seen, _, err := cn.SeeUpload(cn.PlaceOf("main/index"), "a.png")
 		if err != nil {
 			t.Fatal(err)

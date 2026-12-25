@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -64,7 +65,7 @@ func undoAcrossLog(t *testing.T, cn *Content, key storage.StoreKey) string {
 // version it answers is the first part's, dev's (key order).
 func TestUndoChangesAcrossStores(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	devEdit := storage.VersionAt{Store: "dev", ID: devHead}
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	alice, vs := access.AsUser("alice"), []storage.VersionAt{mainEdit, devEdit}
@@ -106,7 +107,7 @@ func TestUndoChangesAcrossStores(t *testing.T) {
 // had, whichever comes first: never as a second space, nothing undone.
 func TestUndoUnseenStoreStillNoChange(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main", "bob:main")
 	bob := access.AsUser("bob")
 	devEdit := storage.VersionAt{Store: "dev", ID: devHead}
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
@@ -146,7 +147,7 @@ func TestUndoUnseenStoreStillNoChange(t *testing.T) {
 // words naming no space: they are undone one space at a time.
 func TestUndoTwoUploadPartsRefused(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	var vs []storage.VersionAt
 	for _, key := range []string{"dev", "main"} {
@@ -183,7 +184,7 @@ func TestUndoTwoUploadPartsRefused(t *testing.T) {
 // main's part names none. The task is as before the edit.
 func TestUndoChangesAcrossStoresNameEachPartsTasks(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	ref, err := cn.CreateListOp(ph, alice, "devboard", false, false, "dev", "")
@@ -257,7 +258,7 @@ func undoAcrossRetitle(t *testing.T, cn *Content, id, title string, key storage.
 // history never names a task of dev's.
 func TestUndoAcrossStoresTaskGoneNamedInItsStoreAlone(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	ph := sharedtest.HoldPages(t, cn)
 	secret, _ := undoAcrossDevTask(t, ph, cn, "", "Secret")
 	made := storage.VersionAt{Store: "dev", ID: versionsPrintedHead(t, cn, "dev")}
@@ -279,7 +280,7 @@ func TestUndoAcrossStoresTaskGoneNamedInItsStoreAlone(t *testing.T) {
 // history: undone, both tasks as before.
 func TestUndoAcrossStoresTaskChangedTwiceInAnotherStore(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	ph := sharedtest.HoldPages(t, cn)
 	x, _ := undoAcrossDevTask(t, ph, cn, "", "X")
 	y := newTestTask(t, ph, cn, "alice", "Y", false)
@@ -299,7 +300,7 @@ func TestUndoAcrossStoresTaskChangedTwiceInAnotherStore(t *testing.T) {
 // the next start: never as a failure, which would have it asked again.
 func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == storage.StepSync && strings.Contains(string(l.Message), "Edit a") {
@@ -350,7 +351,7 @@ func TestUndoRestOfASequence(t *testing.T) {
 // list it as undone: the user sees which change is still to undo.
 func TestUndoAcrossStoresLeftPartNamedNotUndone(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepPart && strings.Contains(string(l.Message), "Edit b") {
@@ -379,7 +380,7 @@ func TestUndoAcrossStoresLeftPartNamedNotUndone(t *testing.T) {
 // names what is in the part dropped.
 func TestUndoneSaidDropsAPartItsReaderMayNotUndo(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	alice := access.AsUser("alice")
 	if _, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), alice, []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil); err != nil {
@@ -392,7 +393,7 @@ func TestUndoneSaidDropsAPartItsReaderMayNotUndo(t *testing.T) {
 	if said := cn.UndoneSaid(alice, "", parts...); !strings.Contains(said, "dev/b") || !strings.Contains(said, "main/a") {
 		t.Fatalf("UndoneSaid of both parts: %q; want both named", said)
 	}
-	withGroups(t, cn, nil, "alice:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:main")
 	if said := cn.UndoneSaid(alice, "", parts...); !strings.Contains(said, "main/a") || strings.Contains(said, "dev/b") {
 		t.Errorf("UndoneSaid with dev's part no longer alice's to undo: %q; want main/a alone", said)
 	}
@@ -414,7 +415,7 @@ func laterPartTakenBack(step store.Step, _ store.Landing) error {
 // not undone, as where it changed: never that the next start undoes it.
 func TestUndoAcrossStoresLaterPartTakenBackIsLeft(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = laterPartTakenBack
 	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)

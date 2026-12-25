@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -35,7 +36,7 @@ func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 	}
 	*fault = nil
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/b/two.md", "main/c/three.md")
-	if storeHead(t, cn) != sha {
+	if accesstest.Head(t, cn.Access) != sha {
 		t.Error("a version made")
 	}
 }
@@ -50,7 +51,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	first := newTestTask(t, ph, cn, "alice", "first", false)
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	*fault = storetest.FailOps("Land")
 	data := jsonobj.Obj{}
 	data.Set("title", "second")
@@ -66,7 +67,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 		t.Errorf("the undo: %v; want its landing's error, not written", err)
 	}
 	*fault = nil
-	if openByID(cn, "alice")[first.ID] == nil || storeHead(t, cn) != head {
+	if openByID(cn, "alice")[first.ID] == nil || accesstest.Head(t, cn.Access) != head {
 		t.Error("the first task lost, or a version made")
 	}
 }
@@ -78,10 +79,10 @@ func x4UnversionedWiki(t *testing.T) *Content {
 	cn := importOpContent(t)
 	cn.PageStore()
 	for _, rel := range []string{"main/p.md", "main/q.md"} {
-		writersLand(t, cn, "alice", rel, "# "+rel+"\n", false)
+		accesstest.LandEdit(t, cn.Access, "alice", rel, "# "+rel+"\n", false)
 	}
-	writersLand(t, cn, "alice", "main/p.md", "# p.md\nchanged\n", true)
-	writersLand(t, cn, "bob", "main/q.md", "# q.md\nchanged\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/p.md", "# p.md\nchanged\n", true)
+	accesstest.LandEdit(t, cn.Access, "bob", "main/q.md", "# q.md\nchanged\n", true)
 	return cn
 }
 
@@ -94,14 +95,14 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			*fault = nil
 			cn := x4UnversionedWiki(t)
-			head := storeHead(t, cn)
+			head := accesstest.Head(t, cn.Access)
 			*fault = storetest.FailOps("Unversioned")
 			ph := sharedtest.HoldPages(t, cn)
 			if said, err := read(ph, cn); err == nil {
 				t.Errorf("the history failed, and %s went on as if nothing were uncommitted (said %q)", name, said)
 			}
 			*fault = nil
-			if storeHead(t, cn) != head {
+			if accesstest.Head(t, cn.Access) != head {
 				t.Errorf("%s made a version while the history failed", name)
 			}
 		})
@@ -162,7 +163,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		first := newTestTask(t, ph, cn, "alice", "first", false)
 		second := newTestTask(t, ph, cn, "alice", "second", false)
-		sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "second")
+		sha, rel := accesstest.Head(t, cn.Access), x4TaskFileOf(t, cn, "second")
 		*fault = storetest.FailAtRel(rel)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 		*fault = nil
@@ -176,8 +177,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 // task titled title.
 func x4TaskFileOf(t *testing.T, cn *Content, title string) string {
 	t.Helper()
-	for _, rel := range storeHeadFiles(t, cn, "") {
-		if text, _ := storeRead(cn, rel); strings.HasSuffix(rel, ".json") && strings.Contains(text, title) {
+	for _, rel := range accesstest.HeadFiles(t, cn.Access, "") {
+		if text, _ := accesstest.Read(cn.Access, rel); strings.HasSuffix(rel, ".json") && strings.Contains(text, title) {
 			return rel
 		}
 	}
@@ -205,11 +206,11 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	drafts := map[string]string{"See [[x]]": "alice", "Feed the hens": "carol"}
 	files := map[string]string{}
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		rel := storeRel(cn, f.Path)
+		rel := accesstest.Rel(cn.Access, f.Path)
 		for title, user := range drafts {
-			if text := storePage(cn, rel); strings.Contains(text, title) {
+			if text := accesstest.Text(cn.Access, rel); strings.Contains(text, title) {
 				files[user] = rel
-				writersLand(t, cn, user, rel, strings.Replace(text, title, title+" soon", 1), true)
+				accesstest.LandEdit(t, cn.Access, user, rel, strings.Replace(text, title, title+" soon", 1), true)
 			}
 		}
 	}
@@ -219,7 +220,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storePage(cn, files["alice"]); !strings.Contains(got, "See [[x2]] soon") {
+	if got := accesstest.Text(cn.Access, files["alice"]); !strings.Contains(got, "See [[x2]] soon") {
 		t.Fatalf("her task file: %q; want her draft's text, its link re-pointed", got)
 	}
 	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, files["alice"]), 4)
@@ -240,7 +241,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if w, err := cn.Writer(files["carol"]); w != "carol" || err != nil {
 		t.Errorf("carol's task draft's writer: %q %v", w, err)
 	}
-	if got := storePage(cn, files["carol"]); !strings.Contains(got, "Feed the hens soon") {
+	if got := accesstest.Text(cn.Access, files["carol"]); !strings.Contains(got, "Feed the hens soon") {
 		t.Errorf("carol's task file: %q; want her draft's text", got)
 	}
 }

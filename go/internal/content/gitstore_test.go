@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
@@ -28,8 +29,8 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	storetest.GitOn(t, cn.Store)
 	odd := []string{"main/notes/Kündigung an Chef.md", "main/notes/Brief, Kopie (1).md", "main/_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
-		writeTestPage(t, cn, name)
-		storeCommit(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
+		accesstest.WritePage(t, cn.Access, name)
+		accesstest.Commit(t, cn.Access, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
 	}
 	var files []string
 	for _, e := range plaintest.Must(cn.changesLog("", nil, []string{""}, 10, nil, nil)) {
@@ -47,7 +48,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if err := os.Rename(old, renamed); err != nil {
 		t.Fatal(err)
 	}
-	storeCommit(t, cn, "", "Rename", old, renamed)
+	accesstest.Commit(t, cn.Access, "", "Rename", old, renamed)
 	entries := plaintest.Must(cn.GitLog(renamed, 0))
 	if len(entries) != 2 || entries[0].Path != "main/notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("GitLog: %+v", entries)
@@ -55,7 +56,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, odd[1])); err != nil {
 		t.Fatal(err)
 	}
-	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
+	accesstest.Commit(t, cn.Access, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
 	if deleted := plaintest.Must(cn.ListDeletedPages(plaintest.Must(cn.EveryPart()), plaintest.Must((&shared.Req{}).ListedStats(cn.Shared)))); len(deleted) != 1 || deleted[0].Slug != "main/notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
@@ -73,7 +74,7 @@ func TestCommitDrafts(t *testing.T) {
 	storetest.GitOn(t, cn.Store)
 	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md") })
 	for _, rel := range []string{"main/p.md", "main/q.md"} {
-		writeTestPage(t, cn, rel)
+		accesstest.WritePage(t, cn.Access, rel)
 	}
 	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main/p.md"), "alice")
 	ph := sharedtest.HoldPages(t, cn)
@@ -108,7 +109,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	}
 	realPath := os.Getenv("PATH")
 	plaintest.FailingGit(t, "commit")
-	if err := storeCommit(t, cn, "alice", "Upload x.png", path); err == nil {
+	if err := accesstest.Commit(t, cn.Access, "alice", "Upload x.png", path); err == nil {
 		t.Fatal("the commit didn't fail")
 	}
 	t.Setenv("PATH", realPath)

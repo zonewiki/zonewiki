@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
@@ -36,7 +37,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 	if cn.Cfg.Sync {
 		t.Error("a test's wiki has ZONE_SYNC on")
 	}
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		teamList(t, ph, cn, "alice")

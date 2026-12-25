@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -18,8 +19,8 @@ import (
 func tagRenameKeptWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := tagRenameStoresWiki(t)
-	withGroups(t, cn, nil, "alice", "bob", "carol")
-	writeSpace(t, cn, "dev", "members = bob:owns, alice:reads\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob", "carol")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns, alice:reads\n")
 	return cn
 }
 
@@ -28,7 +29,7 @@ func tagRenameKeptUntag(t *testing.T, cn *Content) {
 	t.Helper()
 	for _, rel := range []string{"main/a.md", "main/_tasks/tasks.json"} {
 		text := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-		asWrittenFile(t, cn, rel, strings.NewReplacer("tag=old", "tag=other", `"old"`, `"other"`).Replace(text))
+		accesstest.WriteOnDisk(t, cn.Access, rel, strings.NewReplacer("tag=old", "tag=other", `"old"`, `"other"`).Replace(text))
 	}
 }
 
@@ -124,9 +125,9 @@ func TestTagRenameKeptByAPageOrATaskAlone(t *testing.T) {
 			cn := tagRenameKeptWiki(t)
 			if c.untag {
 				tagRenameKeptUntag(t, cn)
-				asWrittenFile(t, cn, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
+				accesstest.WriteOnDisk(t, cn.Access, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
 			}
-			asWrittenFile(t, cn, "dev/b.md", "# B\n\n"+c.page+"\n")
+			accesstest.WriteOnDisk(t, cn.Access, "dev/b.md", "# B\n\n"+c.page+"\n")
 			if !c.task {
 				if err := os.Remove(filepath.Join(cn.Cfg.Data, "dev", "_tasks", "tasks.json")); err != nil {
 					t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -74,7 +75,7 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 			if _, err := cn.DeletePageOp(ph, alice, "main/d/memo", ""); err != nil {
 				t.Fatal(err)
 			}
-			gone := storeHead(t, cn)
+			gone := accesstest.Head(t, cn.Access)
 			_ = os.Remove(filepath.Join(cn.Cfg.Data, "main", "d"))
 			pageThereUnsayable(t, cn, how)
 			_, err := cn.RestoreDeletedOp(ph, alice, "main/d/memo", gone, "")

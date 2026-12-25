@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -14,13 +15,13 @@ import (
 // (vault, alice's own), which is not named to him.
 func TestOnSQLiteATagsRenameChangesWhatTheAskerMayChange(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
-	writeSpace(t, cn, "attic", "members = alice:owns, bob:reads\n")
-	writeSpace(t, cn, "vault", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "attic", "members = alice:owns, bob:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "vault", "members = alice:owns\n")
 	const old = "# P\n\n[[tasks: tag=old]]\n"
 	changed := []string{"garden/p", "main/p", "~/bob/home/p"}
 	kept := []string{"attic/p", "vault/p", "~/alice/home/p"}
 	for _, slug := range slices.Concat(changed, kept) {
-		writersLand(t, cn, "", slug+".md", old, false)
+		accesstest.LandEdit(t, cn.Access, "", slug+".md", old, false)
 	}
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("bob"), "old", "new", false, "")
 	if err != nil {
@@ -30,12 +31,12 @@ func TestOnSQLiteATagsRenameChangesWhatTheAskerMayChange(t *testing.T) {
 		t.Errorf("the rename says %q changed, want %q", got, changed)
 	}
 	for _, slug := range changed {
-		if got := pageWritesText(t, cn, slug); got != strings.Replace(old, "old", "new", 1) {
+		if got := accesstest.PageIfThere(t, cn.Access, slug); got != strings.Replace(old, "old", "new", 1) {
 			t.Errorf("%s: %q, want the tag renamed", slug, got)
 		}
 	}
 	for _, slug := range kept {
-		if got := pageWritesText(t, cn, slug); got != old {
+		if got := accesstest.PageIfThere(t, cn.Access, slug); got != old {
 			t.Errorf("%s: %q, want it as it was", slug, got)
 		}
 	}

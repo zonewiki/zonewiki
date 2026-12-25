@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
@@ -40,8 +41,8 @@ func listsContentOpsWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	storeLand(t, cn, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	accesstest.Land(t, cn.Access, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 	return cn
 }
 
@@ -51,7 +52,7 @@ func listsContentWriteTasks(t *testing.T, cn *Content, owner access.Owner, tasks
 	if err := taskfiles.Write(cn.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath(owner)))
+	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(owner)))
 }
 
 func listsContentRefsOf(lists []tasksyntax.ListInfo) []string {
@@ -72,7 +73,7 @@ func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content,
 		t.Skip("root lists any folder")
 	}
 	cn = testContent(t, map[string]string{"main/notes/a": "# A\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		mustList(t, ph, cn, "alice", "work", false)
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[main/notes/a]]")
@@ -94,35 +95,6 @@ func listsContentUnlisted(t *testing.T, cn *Content, owner access.Owner, mode os
 		t.Helper()
 		if err := os.Chmod(lists, 0o755); err != nil {
 			t.Fatal(err)
-		}
-	}
-}
-
-// listsContentWriteWikiFiles writes each path's text (path, text, path, text …) into
-// the wiki, and commits them when message is given.
-func listsContentWriteWikiFiles(t *testing.T, cn *Content, message string, files ...string) {
-	t.Helper()
-	var paths []string
-	for i := 0; i+1 < len(files); i += 2 {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(files[i]))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(files[i+1]), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if message != "" {
-		if err := storeCommit(t, cn, "", message, paths...); err != nil {
-			t.Fatal(err)
-		}
-		for _, p := range paths {
-			if storetest.KeptWhole() { // in the store now: none left on disk, which it takes for a hand's files
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
-			}
 		}
 	}
 }
@@ -156,7 +128,7 @@ func listsContentStoreHead(t *testing.T, cn *Content, key string) string {
 	if !storetest.KeptWhole() {
 		return storetest.HeadSHA(t, cn.Store, key)
 	}
-	for _, c := range x1Versions(t, cn, "") {
+	for _, c := range accesstest.VersionsSaying(t, cn.Access, "") {
 		for _, f := range c.Files {
 			if k, _, ok := place.StoreOf(f.Rel); ok && k == key {
 				return string(c.ID)
@@ -178,7 +150,7 @@ func listsContentStoreLog(t *testing.T, cn *Content, key string, n int) string {
 		return storetest.GitIn(t, cn.Store, key, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
 	}
 	var b strings.Builder
-	for _, c := range x1Versions(t, cn, "") {
+	for _, c := range accesstest.VersionsSaying(t, cn.Access, "") {
 		var files []string
 		for _, f := range c.Files {
 			if k, inner, ok := place.StoreOf(f.Rel); ok && k == key {

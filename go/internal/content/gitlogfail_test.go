@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
@@ -28,8 +29,8 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, cn, "main/a.md")
-	storeCommit(t, cn, "", "Add a", filepath.Join(cn.Cfg.Data, "main/a.md"))
+	accesstest.WritePage(t, cn.Access, "main/a.md")
+	accesstest.Commit(t, cn.Access, "", "Add a", filepath.Join(cn.Cfg.Data, "main/a.md"))
 	storetest.GitIn(t, cn.Store, "main", "mv", "a.md", "b.md")
 	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "-m", "Rename a"); r.Code != 0 {
 		t.Fatal(r.Stderr)

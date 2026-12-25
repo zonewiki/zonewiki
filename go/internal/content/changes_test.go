@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -40,7 +41,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		if err := os.WriteFile(p, append(old, rel+": more\n"...), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := storeCommit(t, cn, "", message, p); err != nil {
+		if err := accesstest.Commit(t, cn.Access, "", message, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,7 +156,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		for _, rel := range rels {
 			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr("# " + rel + "\n")})
 		}
-		storeLandByHand(t, cn, "alice", "Create pages", writes)
+		accesstest.LandByHand(t, cn.Access, "alice", "Create pages", writes)
 		x5Moves(t, cn, "alice", "Move the secret and more", rels, func(rel string) string { return to[rel] })
 	} else {
 		var made, moved []string
@@ -163,7 +164,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 			pastContentWriteRel(t, cn, rel, "# "+rel+"\n")
 			made = append(made, at(rel))
 		}
-		if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
+		if err := accesstest.Commit(t, cn.Access, "alice", "Create pages", made...); err != nil {
 			t.Fatal(err)
 		}
 		for _, rel := range rels {
@@ -173,7 +174,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 			}
 			moved = append(moved, at(rel), at(to[rel]))
 		}
-		if err := storeCommit(t, cn, "alice", "Move the secret and more", moved...); err != nil {
+		if err := accesstest.Commit(t, cn.Access, "alice", "Move the secret and more", moved...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -343,7 +344,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := headSHA(t, cn)
+	sha := accesstest.HeadSHA(t, cn.Access)
 	if r := storetest.GitIn(t, cn.Store, "main", "-c", "user.name=alice", "-c", "user.email=alice@zone", "revert", "--no-edit", sha); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -402,10 +403,10 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md")); got != link {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "plans.md")); got != link {
 		t.Errorf("the main space's page reads:\n%s", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(link, ref, "dev/plank", 1) {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(link, ref, "dev/plank", 1) {
 		t.Errorf("dev's page reads:\n%s", got)
 	}
 	if said := pastContentChangesSay(cn, "bob"); said != before {
@@ -465,7 +466,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 			byStore[key] = append(byStore[key], at(rel))
 		}
 		for _, key := range slices.Sorted(maps.Keys(byStore)) {
-			if err := storeCommit(t, cn, "alice", msg, byStore[key]...); err != nil {
+			if err := accesstest.Commit(t, cn.Access, "alice", msg, byStore[key]...); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -476,7 +477,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 		if err := os.Rename(at(from), at(to)); err != nil {
 			t.Fatal(err)
 		}
-		if err := storeCommit(t, cn, "alice", "Rename "+strings.TrimSuffix(from, ".md")+" to "+strings.TrimSuffix(to, ".md"), at(from), at(to)); err != nil {
+		if err := accesstest.Commit(t, cn.Access, "alice", "Rename "+strings.TrimSuffix(from, ".md")+" to "+strings.TrimSuffix(to, ".md"), at(from), at(to)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -498,13 +499,13 @@ func pastContentPastWiki(t *testing.T) *Content {
 	// Files whose place shares a key with another's: an ended space,
 	// another's personal space with an upload, a guide and a task's files
 	// in it, and main's folders of the old layout's names.
-	writeSpace(t, cn, "gone", "members = alice:owns\n")
-	writeSpace(t, cn, "broken", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "gone", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "broken", "members = alice:owns\n")
 	storetest.GitOn(t, cn.Store, "gone", "broken")
 	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), layouttest.Space("broken", "x.md"), "main/private/Alice/x.md", "main/groups/ops/x.md",
 		layouttest.Uploads(layouttest.Own("bob"), "up.png"), layouttest.Own("bob", "AGENTS.md"), layouttest.TaskUpload(layouttest.Own("bob"), "t-b", "c.txt"), layouttest.TasksFile(layouttest.Own("bob")))
-	writeSpace(t, cn, "gone", "members = alice:owns\nended = yes\n")
-	writeSpace(t, cn, "broken", "members = alice:owns\nbogus = 1\n")
+	accesstest.WriteSpace(t, cn.Access, "gone", "members = alice:owns\nended = yes\n")
+	accesstest.WriteSpace(t, cn.Access, "broken", "members = alice:owns\nbogus = 1\n")
 	var many []string
 	for i := range 1200 {
 		many = append(many, []string{"main/import", layouttest.Space("dev", "import"), layouttest.Space("ops", "import"), layouttest.Own("alice", "import"), layouttest.Own("bob", "import"),
@@ -606,7 +607,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 func TestSharingNamesNoListlessTaskOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	loose := newTestTask(t, ph, cn, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
 	cn.Settings().Users = nil
@@ -634,7 +635,7 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 		paths = append(paths, p)
 	}
 	if message != "" {
-		if err := storeCommit(t, cn, "", message, paths...); err != nil {
+		if err := accesstest.Commit(t, cn.Access, "", message, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -647,7 +648,7 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store, "~/alice/home")
 	hers := layouttest.Own("alice", "x.md")
 	pastContentWriteWikiFiles(t, cn, "Write the quokkasecret plan", hers, "# X\n")

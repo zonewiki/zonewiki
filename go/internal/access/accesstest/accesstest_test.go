@@ -37,6 +37,8 @@ func TestAHelperThatCannotFailsTheTest(t *testing.T) {
 			accesstest.Land(t, ac, "alice", "Save", map[string]string{under: "# B\n"})
 		}, "leads through a file"},
 		{"LandEdit", func(t testing.TB, ac *access.Access) { accesstest.LandEdit(t, ac, "alice", under, "# B\n", false) }, "leads through a file"},
+		{"LandDraft", func(t testing.TB, ac *access.Access) { accesstest.LandDraft(t, ac, under, "alice", "# B\n") }, "leads through a file"},
+		{"MakeOld", func(t testing.TB, ac *access.Access) { accesstest.MakeOld(t, ac, "main/none.md") }, "no such file"},
 		{"ByHand removing", func(t testing.TB, ac *access.Access) { accesstest.ByHand(t, ac, "main/none.md", nil) }, "no such file"},
 		{"TakeConfig", func(t testing.TB, ac *access.Access) { accesstest.TakeConfig(t, ac, "[users\n") }, "config line 1"},
 	} {

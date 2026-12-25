@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -31,10 +32,10 @@ func strictFindWiki(t *testing.T) *Content {
 		return membersWiki(t)
 	}
 	cn, fail := x3FailingWiki(t, "", nil)
-	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	accesstest.Groups(t, cn.Access, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
 	rel, _ := cn.WikiRel(cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")))
 	text := `[{"id":"` + strictFindID + `","title":"Bob's","created_at":"2026-01-01T00:00:00Z"}]`
-	storeByHand(t, cn, rel, &text)
+	accesstest.ByHand(t, cn.Access, rel, &text)
 	*fail = "Open " + rel
 	return cn
 }

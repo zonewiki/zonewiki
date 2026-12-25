@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
@@ -66,7 +67,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 			paths = append(paths, at(files[i]))
 		}
 		storetest.Commit(t, cn.Store, author, msg, paths...)
-		return headSHA(t, cn)
+		return accesstest.HeadSHA(t, cn.Access)
 	}
 	rows := map[string]string{}
 	home := layouttest.Own("alice", "x.md")
@@ -75,7 +76,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	fillerCommits(t, cn, history.UndoWindow)
 	ph := sharedtest.HoldPages(t, cn)
 	mow := newTestTask(t, ph, cn, "alice", "Mow", false)
-	rows["a task changed again since"] = headSHA(t, cn)
+	rows["a task changed again since"] = accesstest.HeadSHA(t, cn.Access)
 	newTestTask(t, ph, cn, "alice", "Water", true)
 	rows["a task change"] = versionAtHead(t, cn, home) // a done task: alice's own file
 	var team string

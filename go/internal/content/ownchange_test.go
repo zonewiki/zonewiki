@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -30,7 +31,7 @@ func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
 	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "--author", "alice <other@x>", "-m", "Create c"+trailers, "--", "c.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	hand := storeHead(t, cn)
+	hand := accesstest.Head(t, cn.Access)
 	entries, err := cn.WikiChanges(alice, history.ChangesOf{}, 10)
 	if err != nil {
 		t.Fatal(err)

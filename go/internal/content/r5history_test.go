@@ -14,8 +14,8 @@ import (
 
 // r5History: the history of the main space's store on a wiki kept in a
 // repository per space (a store per space), of the store "" on one kept
-// whole; a test of another store's asks HistoryIn itself. storeHead,
-// storeHeadFiles and storeBack read it.
+// whole; a test of another store's asks HistoryIn itself. accesstest.MainHistory,
+// which accesstest.Head and the like read, is the same one.
 func (cn *Content) r5History() storage.History {
 	key := storage.StoreKey("")
 	if slices.Contains(cn.HistoryKeys(), place.MainSpaceName) { // "" where one store keeps the wiki whole (SQLite)

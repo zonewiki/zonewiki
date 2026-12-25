@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -31,19 +32,19 @@ func brokenPastWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, map[string]string{"main/index": "# M\n", "dev/index": "# D\n", "zeta/index": "# Z\n", "dev/n": "# N\n", "zeta/n": "# N\n",
 		"~/alice/home/index": "# A\n", "~/bob/home/index": "# B\n", "~/alice/old/index": "# O\n"})
-	withGroups(t, cn, nil, "alice:zeta", "bob:dev,zeta", "dana")
+	accesstest.Groups(t, cn.Access, nil, "alice:zeta", "bob:dev,zeta", "dana")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
-	writeSpace(t, cn, "~alice/old", "title = Old\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/old", "title = Old\n")
 	storetest.GitOn(t, cn.Store)
 	for _, folder := range []string{"main", "dev", "zeta", "~/alice/old"} {
 		text := "# Gone\n"
-		storeLand(t, cn, "bob", "Create "+folder+"'s", map[string]*string{folder + "/gone.md": &text, folder + "/kept.md": &text})
-		storeLand(t, cn, "bob", "Delete "+folder+"'s", map[string]*string{folder + "/gone.md": nil, folder + "/kept.md": nil})
-		storeLand(t, cn, "bob", "Bring back "+folder+"'s", map[string]*string{folder + "/kept.md": &text})
+		accesstest.Land(t, cn.Access, "bob", "Create "+folder+"'s", map[string]*string{folder + "/gone.md": &text, folder + "/kept.md": &text})
+		accesstest.Land(t, cn.Access, "bob", "Delete "+folder+"'s", map[string]*string{folder + "/gone.md": nil, folder + "/kept.md": nil})
+		accesstest.Land(t, cn.Access, "bob", "Bring back "+folder+"'s", map[string]*string{folder + "/kept.md": &text})
 	}
 	text := "# Moves\n"
-	storeLand(t, cn, "bob", "Create out", map[string]*string{"dev/out.md": &text})
-	storeLand(t, cn, "bob", "Create in", map[string]*string{"zeta/in.md": &text})
+	accesstest.Land(t, cn.Access, "bob", "Create out", map[string]*string{"dev/out.md": &text})
+	accesstest.Land(t, cn.Access, "bob", "Create in", map[string]*string{"zeta/in.md": &text})
 	bob, ph := access.AsUser("bob"), sharedtest.HoldPages(t, cn)
 	for from, to := range map[string]string{"dev/out": "zeta/out", "zeta/in": "dev/in"} {
 		_, _, err := cn.RenamePageOp(ph, bob, from, to, "", "")
@@ -248,7 +249,7 @@ func TestChangesInNarrowsThePaths(t *testing.T) {
 func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
 	cn := brokenPastWiki(t)
 	text, alice := "# L\n", access.AsUser("alice")
-	storeLand(t, cn, "bob", "Rename list #hall to #plank", map[string]*string{"zeta/l.md": &text})
+	accesstest.Land(t, cn.Access, "bob", "Rename list #hall to #plank", map[string]*string{"zeta/l.md": &text})
 	named := func() (rows int, hall bool) {
 		log := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 100))
 		for _, e := range log {
@@ -271,7 +272,7 @@ func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
 func TestAnUndoMadeByHandInAnothersNameIsNotTheirs(t *testing.T) {
 	storeOnDiskOnly(t, "a commit made by hand with git, under another address")
 	cn := testContent(t, map[string]string{"main/index": "# M\n"})
-	withGroups(t, cn, nil, "bob")
+	accesstest.Groups(t, cn.Access, nil, "bob")
 	storetest.GitOn(t, cn.Store)
 	undo := commitwords.ChangeUndone.Words("abc1234", "Update main/p")
 	for address, bobs := range map[string]bool{"other@x": false, history.AuthorEmail("bob"): true} {
@@ -289,7 +290,7 @@ func TestAnUndoMadeByHandInAnothersNameIsNotTheirs(t *testing.T) {
 // commit that is no undo, and not what names no commit.
 func TestAnOwnUndoIsItsMakersAloneOnSQLiteToo(t *testing.T) {
 	cn := testContent(t, map[string]string{"main/index": "# M\n"})
-	withGroups(t, cn, nil, "alice", "bob")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	bob, undo := access.AsUser("bob"), commitwords.ChangeUndone.Words("abc1234", "Update main/p")
 	for i, c := range []struct {
@@ -304,7 +305,7 @@ func TestAnOwnUndoIsItsMakersAloneOnSQLiteToo(t *testing.T) {
 		{"bob", "Update main/p", false},
 	} {
 		text := fmt.Sprintf("# P %d\n", i)
-		sha := storeLand(t, cn, c.author, c.message, map[string]*string{"main/p.md": &text})
+		sha := accesstest.Land(t, cn.Access, c.author, c.message, map[string]*string{"main/p.md": &text})
 		if got := cn.OwnUndo(bob, " "+versionAtText(t, cn, "main/p.md", sha)+" "); got != c.bobs {
 			t.Errorf("%s's %q is bob's own undo: %v, want %v", c.author, c.message, got, c.bobs)
 		}

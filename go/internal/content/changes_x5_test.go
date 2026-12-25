@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
@@ -24,8 +25,8 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 	}
 	cn, _ := configContent(t, user("alice")+user("bob"))
 	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home")
-	storeLand(t, cn, "alice", "Create main/plan", map[string]string{"main/plan.md": "# Plan\n"})
-	storeLand(t, cn, "alice", "Create hideout", map[string]string{layouttest.Own("alice", "hideout.md"): "# Hideout\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create main/plan", map[string]string{"main/plan.md": "# Plan\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create hideout", map[string]string{layouttest.Own("alice", "hideout.md"): "# Hideout\n"})
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	move := func(from, to string) {
 		t.Helper()

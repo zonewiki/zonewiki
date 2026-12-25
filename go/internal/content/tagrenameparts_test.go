@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 )
@@ -19,8 +20,8 @@ func TestTagRenameTellsNoHiddenPagesTag(t *testing.T) {
 		"dev/AGENTS": "@page.md\n", "dev/page": page, "dev/hidden": "# H\n\n[[tasks: tag=ofdev]]\n",
 		"~/alice/home/AGENTS": "@page.md\n", "~/alice/home/page": page, "~/alice/home/hidden": "# H\n\n[[tasks: tag=ofalice]]\n",
 	})
-	withGroups(t, cn, nil, "alice:dev", "bob")
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	bob := access.AsUser("bob")
 	if !cn.CanSee(bob, "main/page") || cn.CanSee(bob, "main/hidden") {

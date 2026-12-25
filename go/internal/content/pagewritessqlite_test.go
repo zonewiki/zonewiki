@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -26,9 +27,9 @@ func pageWritesWiki(t *testing.T) (cn *Content, fail *bool, inner *storage.Store
 		*inner = s
 		return pageWritesFailing{Store: s, fail: fail}
 	})
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
-	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes, vera:reads\n")
+	accesstest.LandEdit(t, cn.Access, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner
 }
 
@@ -51,17 +52,6 @@ func (f pageWritesFailing) Stat(ctx context.Context, slug string) (storage.PageI
 
 // Close: the store's.
 func (f pageWritesFailing) Close() error { return f.Store.(interface{ Close() error }).Close() }
-
-// pageWritesText: the page slug's text in the store, "" where it isn't
-// there.
-func pageWritesText(t *testing.T, cn *Content, slug string) string {
-	t.Helper()
-	text, _, err := cn.PageStore().Read(context.Background(), slug)
-	if err != nil && !errors.Is(err, storage.ErrNotExist) {
-		t.Fatal(err)
-	}
-	return text
-}
 
 // On SQLite a change's page has its diff's link.
 func TestOnSQLiteAChangesPageLinksItsDiff(t *testing.T) {

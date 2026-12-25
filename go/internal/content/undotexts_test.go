@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -84,7 +85,7 @@ func TestUndoOfManyPagesReadsTheirTextsInOneGit(t *testing.T) {
 		for i, rel := range rels {
 			undoLandHolds(t, cn, undoTextsWas(i), rel)
 		}
-		if text, there := storeRead(cn, "main/new.md"); there {
+		if text, there := accesstest.Read(cn.Access, "main/new.md"); there {
 			t.Errorf("the page the change made is still there: %q", text)
 		}
 		return len(ran)

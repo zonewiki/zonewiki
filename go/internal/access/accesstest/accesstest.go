@@ -1,6 +1,7 @@
 // Package accesstest is the one copy of the helpers the tests of the wiki's
 // layers (shared, pages, tasks, content) set their wiki up with: pages
-// landed or put there by hand, users and groups, spaces' files, settings.
+// landed or put there by hand, users and groups, spaces' files, settings;
+// and read it back with (readback.go).
 // Each takes the *access.Access the layer's own type embeds (cn.Access), so
 // it serves every layer above access; none makes a wiki, and one that can't
 // do what it says fails the test.
@@ -19,10 +20,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -70,6 +72,16 @@ func LandEdit(t testing.TB, ac *access.Access, user, rel, text string, draft boo
 	}
 }
 
+// LandDraft: user's draft of rel with text, landed through the wiki's
+// store ("Save <rel>": a write that places its text and commits it later).
+func LandDraft(t testing.TB, ac *access.Access, rel, user, text string) {
+	t.Helper()
+	ac.PageStore()
+	if _, err := ac.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ByHand: text put at rel (nil: removed) as a hand does it, outside
 // Zonewiki: the file written in (or removed from) the wiki's folder on
 // git, or landed in the SQLite store's database by hand.
@@ -91,6 +103,27 @@ func ByHand(t testing.TB, ac *access.Access, rel string, text *string) {
 	}
 	if err := os.WriteFile(p, []byte(*text), 0o666); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ByHandAt: text put at path (absolute) as a hand does it.
+func ByHandAt(t testing.TB, ac *access.Access, path, text string) {
+	t.Helper()
+	ByHand(t, ac, Rel(ac, path), &text)
+}
+
+// EditOnNextCommit: the file at path (absolute) put with text by hand once,
+// when the next commit is made (inside an operation, after its reads), its
+// folder made where it isn't there.
+func EditOnNextCommit(t testing.TB, ac *access.Access, path, text string) {
+	t.Helper()
+	was, done := ac.Committed, false
+	ac.Committed = func(c store.Commit) {
+		was(c)
+		if !done {
+			done = true
+			ByHandAt(t, ac, path, text)
+		}
 	}
 }
 
@@ -126,13 +159,6 @@ func LandByHandAs(t testing.TB, ac *access.Access, user, email, message string, 
 	return string(l.Version)
 }
 
-// HeadSHA: the commit the main space's repository is at
-// (storetest.HeadSHA); another space's is storetest.HeadSHA's with its key.
-func HeadSHA(t testing.TB, ac *access.Access) string {
-	t.Helper()
-	return storetest.HeadSHA(t, ac.Store, place.MainSpaceName)
-}
-
 // Mirror: the files at rels (paths from the wiki's folder) as the test
 // wrote them on disk, taken into the wiki's store as a hand does it:
 // nothing more on git, which reads the disk; on the SQLite store each
@@ -160,24 +186,213 @@ func Mirror(t testing.TB, ac *access.Access, rels ...string) {
 	LandByHand(t, ac, "", "", writes)
 }
 
-// PutFile writes data at rel in the wiki, its folders made (by hand in
-// the store too, where it isn't git: Mirror).
-func PutFile(t testing.TB, ac *access.Access, rel string, data []byte) {
+// WriteOnDisk: the file rel holds text on disk, its folders made; its path.
+// The store has it on git alone (PutFile: on every store).
+func WriteOnDisk(t testing.TB, ac *access.Access, rel, text string) string {
 	t.Helper()
 	path := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0o666); err != nil {
+	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	Mirror(t, ac, rel) // and in the store, where it isn't git
+	return path
+}
+
+// PutFile writes data at rel in the wiki, its folders made (by hand in
+// the store too, where it isn't git: Mirror).
+func PutFile(t testing.TB, ac *access.Access, rel string, data []byte) {
+	t.Helper()
+	WriteOnDisk(t, ac, rel, string(data))
+	Mirror(t, ac, rel)
 }
 
 // WritePage puts a page "# P" at rel, as PutFile does.
 func WritePage(t testing.TB, ac *access.Access, rel string) {
 	t.Helper()
 	PutFile(t, ac, rel, []byte("# P\n"))
+}
+
+// WritePages: pages "# P" at these slugs.
+func WritePages(t testing.TB, ac *access.Access, slugs ...string) {
+	t.Helper()
+	for _, s := range slugs {
+		WritePage(t, ac, s+".md")
+	}
+}
+
+// WritePageSaying writes a page that says what (each change another), on
+// disk alone; its path.
+func WritePageSaying(t testing.TB, ac *access.Access, rel, what string) string {
+	t.Helper()
+	return WriteOnDisk(t, ac, rel, "# P\n\n"+what+"\n")
+}
+
+// WriteFiles writes each path's text (path, text, path, text …) into the
+// wiki, and commits them when message is given.
+func WriteFiles(t testing.TB, ac *access.Access, message string, files ...string) {
+	t.Helper()
+	var paths []string
+	for i := 0; i+1 < len(files); i += 2 {
+		paths = append(paths, WriteOnDisk(t, ac, files[i], files[i+1]))
+	}
+	if message == "" {
+		return
+	}
+	if err := Commit(t, ac, "", message, paths...); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if storetest.KeptWhole() { // in the store now: none left on disk, which it takes for a hand's files
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// Commit: Land of the files at paths (absolute; a folder: every file in it
+// but hidden ones and the store's database) as the test wrote them on
+// disk: on git that commit; on the SQLite store, which can't land files
+// written on disk, their texts landed through it as user's version with
+// message (Land's way), one whose file is gone removed; the files that
+// aren't pages by hand (Mirror).
+func Commit(t testing.TB, ac *access.Access, user, message string, paths ...string) error {
+	if !storetest.KeptWhole() {
+		_, err := ac.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths})
+		return err
+	}
+	var writes []storage.Write
+	var files []string
+	for _, p := range paths {
+		err := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+			rel := Rel(ac, path)
+			switch {
+			case errors.Is(err, fs.ErrNotExist) && path == p:
+				writes = append(writes, storage.Write{Rel: rel})
+				return nil
+			case err != nil:
+				return err
+			case path != ac.Cfg.Data && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), store.DBName)):
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			case d.IsDir():
+				return nil
+			}
+			if strings.Contains("/"+rel, "/_assets/") {
+				files = append(files, rel) // an upload: landed by hand, as Zonewiki's Writes take no upload
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr(string(b))})
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	Mirror(t, ac, files...)
+	if len(writes) == 0 {
+		return nil
+	}
+	ac.PageStore()
+	_, err := ac.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
+	return err
+}
+
+// CommitPage changes a page to say msg and commits it as user's; its path.
+func CommitPage(t testing.TB, ac *access.Access, rel, user, msg string) string {
+	t.Helper()
+	if storetest.KeptWhole() {
+		Land(t, ac, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
+		return filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+	}
+	path := WritePageSaying(t, ac, rel, msg)
+	if err := Commit(t, ac, user, msg, path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// CommitInMain: main's file, a page of its name, committed by Zonewiki for
+// user ("": for itself).
+func CommitInMain(t testing.TB, ac *access.Access, user, msg, file string) {
+	t.Helper()
+	storetest.Commit(t, ac.Store, user, msg, WriteOnDisk(t, ac, "main/"+file, "# "+file+"\n"))
+}
+
+// GitCommitInMain: the files (named inside main), each a page of its name,
+// added and committed there with git, as a hand does; author "": the
+// repository's own, Zonewiki's.
+func GitCommitInMain(t testing.TB, ac *access.Access, author, msg string, files ...string) {
+	t.Helper()
+	for _, f := range files {
+		WriteOnDisk(t, ac, "main/"+f, "# "+f+"\n")
+	}
+	args := []string{"commit", "-q", "-m", msg}
+	if author != "" {
+		args = append(args, "--author", author)
+	}
+	for _, a := range [][]string{append([]string{"add", "-f", "--"}, files...), args} {
+		if r := storetest.GitIn(t, ac.Store, "main", a...); r.Code != 0 {
+			t.Fatalf("git %v: %s", a, r.Stderr)
+		}
+	}
+}
+
+// GitRefuses: on git's store, the wiki's git refuses a landing's commit
+// when refuse says so, as a commit hook did before Zonewiki's git ran no
+// hook: stopped at the commit step (Store.Steps), its files placed and left
+// uncommitted. Nothing on another store.
+func GitRefuses(t testing.TB, ac *access.Access, refuse func(store.Landing) bool) {
+	t.Helper()
+	if storetest.KeptWhole() {
+		return
+	}
+	ac.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && refuse(l) {
+			return errors.New("refused by the commit step")
+		}
+		return nil
+	}
+	t.Cleanup(func() { ac.Steps = nil })
+}
+
+// MakeOld: rel's file in the wiki made older than a start an hour ago, as
+// a write a kill cut off before that start left it.
+func MakeOld(t testing.TB, ac *access.Access, rel string) {
+	t.Helper()
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel)), old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// LockFolder: dir (a rel) set to mode for the test (0: EACCES on a look
+// into it; 0o555: on a write into it), given back after it. Skips where
+// the mode doesn't stop the test (root without the cap drop).
+func LockFolder(t testing.TB, ac *access.Access, dir string, mode os.FileMode) {
+	t.Helper()
+	path := filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir))
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o777) })
+	switch mode {
+	case 0:
+		if _, err := os.ReadDir(path); err == nil {
+			t.Skip("the folder can still be read (root without the cap drop)")
+		}
+	case 0o555:
+		if f, err := os.CreateTemp(path, ".probe-"); err == nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+			t.Skip("the folder can still be written (root without the cap drop)")
+		}
+	}
 }
 
 // Groups: users as "name" or "name:group,group", and the groups made of

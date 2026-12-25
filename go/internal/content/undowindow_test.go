@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -63,7 +64,7 @@ func undoWindowOffers(t *testing.T, cn *Content, user access.Asker, n int) map[s
 // wiki's, puts nothing in the window and takes nothing of another out.
 func TestUndoWindowIsEachStoresOwn(t *testing.T) {
 	cn, devEdit := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main", "bob:main")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	r5SplitLand(t, cn, "bob", "main/a.md", "# A\n\nbob's\n")
 	mainEdit := storage.VersionAt{Store: "main", ID: versionsPrintedHead(t, cn, "main")}
@@ -148,7 +149,7 @@ func undoWindowLogFails(t *testing.T, cn *Content, key string) {
 // space's words; another store's change is undone as before.
 func TestUndoWindowOfAnUnreadableLogRefusesAsTooOld(t *testing.T) {
 	cn, devEdit := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	r5SplitLand(t, cn, "alice", "main/a.md", "# A\n\nalice's\n")
 	mainEdit := storage.VersionAt{Store: "main", ID: versionsPrintedHead(t, cn, "main")}

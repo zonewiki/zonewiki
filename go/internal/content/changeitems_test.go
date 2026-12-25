@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
@@ -134,11 +135,11 @@ func TestChangeItemsWatchedSee(t *testing.T) {
 func TestChangeItemsUserNames(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn)
+	accesstest.Users(t, cn.Access)
 	if names := cn.UserNames(); names != nil {
 		t.Errorf("%q, want none", names)
 	}
-	withUsers(t, cn, "carol", "alice", "bob")
+	accesstest.Users(t, cn.Access, "carol", "alice", "bob")
 	if names := cn.UserNames(); !slices.Equal(names, []string{"alice", "bob", "carol"}) {
 		t.Errorf("%q, want alice, bob, carol", names)
 	}

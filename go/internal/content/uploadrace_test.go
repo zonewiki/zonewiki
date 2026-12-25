@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
@@ -95,7 +96,7 @@ func uploadRaceOnStore(t *testing.T) {
 			var id string
 			cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 			garden := place.SpaceFolder("garden")
-			storeByHand(t, cn, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), plaintest.TextPtr("plan"))
+			accesstest.ByHand(t, cn.Access, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), plaintest.TextPtr("plan"))
 
 			sender := access.AsUser(c.sender)
 			at, ok := cn.TaskUploadPlace(sender, id, false)

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
@@ -64,13 +65,13 @@ func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
 	file := filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
-	before := storeFile(t, cn, file)
+	before := accesstest.File(t, cn.Access, file)
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "foo", "zebra", false, ""); err != nil {
 		t.Errorf("alice's rename: %v", err)
 	}
-	if after := storeFile(t, cn, file); len(before) == 0 || after != before {
+	if after := accesstest.File(t, cn.Access, file); len(before) == 0 || after != before {
 		t.Errorf("the closed task changed:\n%s", after)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
@@ -117,10 +118,10 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		}
 	}
 	embed, link := "# P\n\n[[tasks: list=board]]\n", "# P\n\n[go](/tasks?list=board)\n"
-	listsContentWriteWikiFiles(t, cn, "Pages", "main/plans.md", embed)
-	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
-	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("alice", "mine.md"), link)
-	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("bob", "mine.md"), link)
+	accesstest.WriteFiles(t, cn.Access, "Pages", "main/plans.md", embed)
+	accesstest.WriteFiles(t, cn.Access, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
+	accesstest.WriteFiles(t, cn.Access, "Pages", layouttest.Own("alice", "mine.md"), link)
+	accesstest.WriteFiles(t, cn.Access, "Pages", layouttest.Own("bob", "mine.md"), link)
 	before := pastContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
@@ -135,7 +136,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		layouttest.Own("alice", "mine.md"):  "# P\n\n[go](/tasks?list=dev/board)\n",
 		layouttest.Own("bob", "mine.md"):    link,
 	} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}

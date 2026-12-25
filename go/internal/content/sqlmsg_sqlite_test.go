@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -19,9 +20,9 @@ func sqlMsgWiki(t *testing.T) (*Content, []string) {
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	withGroups(t, cn, nil, "alice:dev", "bob", "carol:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob", "carol:dev")
 	for _, rel := range []string{"main/a.md", "main/b.md", "dev/x.md"} {
-		writersLand(t, cn, "alice", rel, "# P\n", false)
+		accesstest.LandEdit(t, cn.Access, "alice", rel, "# P\n", false)
 	}
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	for _, r := range [][2]string{{"main/a", "dev/a"}, {"main/b", "main/c"}} {

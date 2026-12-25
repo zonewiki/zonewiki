@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -15,7 +16,7 @@ import (
 // with these notes.
 func tagRenameKeptTask(t *testing.T, cn *Content, rel, notes string, tags ...string) {
 	t.Helper()
-	asWrittenFile(t, cn, rel, "") // its folder
+	accesstest.WriteOnDisk(t, cn.Access, rel, "") // its folder
 	task := &access.Task{ID: "t-kept", Title: "Kept", Description: notes, Tags: tags, CreatedAt: "2026-01-02T10:00:00"}
 	if err := taskfiles.Write(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []*access.Task{task}, false); err != nil {
 		t.Fatal(err)
@@ -30,13 +31,13 @@ func tagRenameKeptTask(t *testing.T, cn *Content, rel, notes string, tags ...str
 // changed by none, its owner neither, is told as any other only read.
 func TestTagRenameKeptTellsNothingOfWhatIsUnseen(t *testing.T) {
 	bobs := func(t *testing.T, cn *Content) {
-		asWrittenFile(t, cn, "dev/b.md", "# B\n")
+		accesstest.WriteOnDisk(t, cn.Access, "dev/b.md", "# B\n")
 		tagRenameKeptTask(t, cn, "dev/_tasks/tasks.json", "", "else")
-		asWrittenFile(t, cn, "~/bob/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
+		accesstest.WriteOnDisk(t, cn.Access, "~/bob/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
 		tagRenameKeptTask(t, cn, "~/bob/home/_tasks/tasks.json", "", "old")
 	}
 	space := func(text string) func(*testing.T, *Content) {
-		return func(t *testing.T, cn *Content) { writeSpace(t, cn, "dev", text) }
+		return func(t *testing.T, cn *Content) { accesstest.WriteSpace(t, cn.Access, "dev", text) }
 	}
 	for name, c := range map[string]struct {
 		user string
@@ -84,9 +85,9 @@ func TestTagRenameKeptByATasksLink(t *testing.T) {
 			cn := tagRenameKeptWiki(t)
 			if own {
 				tagRenameKeptUntag(t, cn)
-				asWrittenFile(t, cn, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
+				accesstest.WriteOnDisk(t, cn.Access, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
 			}
-			asWrittenFile(t, cn, "dev/b.md", "# B\n")
+			accesstest.WriteOnDisk(t, cn.Access, "dev/b.md", "# B\n")
 			dev := "dev/_tasks/tasks.json"
 			tagRenameKeptTask(t, cn, dev, "[t](/tasks?tag=old)", "else")
 			was := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(dev)))

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -16,13 +17,13 @@ import (
 func TestOnSQLiteDraftWriterIsTheEntrysWriter(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
 	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md"} {
-		writersLand(t, cn, "carol", rel, "# Page\n", false)
+		accesstest.LandEdit(t, cn.Access, "carol", rel, "# Page\n", false)
 	}
-	writersLand(t, cn, "bob", "main/a.md", "# Page\n\nbob typed\n", true)
-	writersLand(t, cn, store.Visitor, "main/v.md", "# Page\n\na visitor typed\n", true)
-	writersLand(t, cn, "", "main/h.md", "# Page\n\nno one's\n", true)
-	writersLand(t, cn, "alice", "main/s.md", "# Page\n\nalice typed\n", true)
-	writersLand(t, cn, "bob", "main/s.md", "# Page\n\nalice typed\n\nbob typed\n", true)
+	accesstest.LandEdit(t, cn.Access, "bob", "main/a.md", "# Page\n\nbob typed\n", true)
+	accesstest.LandEdit(t, cn.Access, store.Visitor, "main/v.md", "# Page\n\na visitor typed\n", true)
+	accesstest.LandEdit(t, cn.Access, "", "main/h.md", "# Page\n\nno one's\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/s.md", "# Page\n\nalice typed\n", true)
+	accesstest.LandEdit(t, cn.Access, "bob", "main/s.md", "# Page\n\nalice typed\n\nbob typed\n", true)
 	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
 	for _, c := range []struct {
 		name string

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -33,7 +34,7 @@ func undoMoveParts16Refused(t *testing.T, ph shared.PagesHeld, cn *Content, want
 // as a task moved.
 func TestUndoRefusesAPartOfATaskMoveAcrossStores(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	board, err := cn.CreateListOp(ph, alice, "board", false, false, "", "")
@@ -61,7 +62,7 @@ func TestUndoRefusesAPartOfATaskMoveAcrossStores(t *testing.T) {
 // (4g2): an undo of either alone is refused as a list moved.
 func TestUndoRefusesAPartOfAListMoveAcrossStores(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	board, err := cn.CreateListOp(ph, alice, "board", false, false, "", "")
@@ -87,7 +88,7 @@ func TestUndoRefusesAPartOfAListMoveAcrossStores(t *testing.T) {
 // store's head moves.
 func TestUndoRefusesATaskEditedInTwoSpaces(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	board, err := cn.CreateListOp(ph, alice, "board", false, false, "", "")

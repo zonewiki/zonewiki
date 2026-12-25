@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
@@ -41,7 +42,7 @@ func tagRenameStoresWiki(t *testing.T) *Content {
 			t.Fatal(err)
 		}
 	}
-	withGroups(t, cn, nil, "alice:dev") // alice's own space a store too: her files are read
+	accesstest.Groups(t, cn.Access, nil, "alice:dev") // alice's own space a store too: her files are read
 	storetest.GitOn(t, cn.Store)
 	return cn
 }
@@ -209,7 +210,7 @@ func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}

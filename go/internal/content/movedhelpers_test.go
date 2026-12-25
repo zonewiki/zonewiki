@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -23,26 +24,11 @@ import (
 func membersWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, nil)
-	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	accesstest.Groups(t, cn.Access, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
 	cn.Settings().Users["vera"].Role = people.RoleViewer
 	cn.Settings().Users["carol"].Disabled = true
 	return cn
-}
-
-// commitPage changes a page and commits it, by the store's Land
-// (storeCommit: landed through the store where it isn't git).
-func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
-	t.Helper()
-	if storetest.KeptWhole() {
-		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	}
-	path := writePageSaying(t, cn, rel, msg)
-	if err := storeCommit(t, cn, user, msg, path); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 // copiesSaid: a plan's copies, each as the space it goes to names it and
@@ -73,14 +59,14 @@ func lastCommitsWiki(t *testing.T) *Content {
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
 	if storetest.KeptWhole() {
-		return storeLand(t, cn, user, msg, map[string]string{rel: text})
+		return accesstest.Land(t, cn.Access, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, user, msg, p); err != nil {
+	if err := accesstest.Commit(t, cn.Access, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
 	key, _, _ := place.StoreOf(rel)
@@ -93,7 +79,7 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 func moveHistoryContent(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, nil)
-	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "carol:dev", "bob:ops")
 	storetest.GitOn(t, cn.Store)
 	return cn
 }
@@ -109,17 +95,4 @@ func wikiZoneForLogs(t *testing.T, cn *Content) {
 	}
 	cur := cn.Current.Load()
 	cur.Timezone, cur.Zone = "Pacific/Kiritimati", zone
-}
-
-// writePageSaying writes a page whose text is what (each change another).
-func writePageSaying(t *testing.T, cn *Content, rel, what string) string {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("# P\n\n"+what+"\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
@@ -45,7 +46,7 @@ func r5SplitCount(t *testing.T, cn *Content, key storage.StoreKey) int {
 // both is shown both.
 func TestR5SplitChangesShowNothingOfAStoreNotSeen(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main", "bob:main")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	r5SplitLand(t, cn, "bob", "main/a.md", "# A\n\nmain's\n")
 	for i := range 3 { // dev's newest: a list of one row would be dev's
@@ -106,7 +107,7 @@ func TestR5SplitChangesShowNothingOfAStoreNotSeen(t *testing.T) {
 // partial list), with an error that names no store, and for nobody else.
 func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main", "bob:main")
 	before := plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100))
 	objects := filepath.Join(cn.Cfg.Data, "dev", ".git", "objects")
 	if err := os.RemoveAll(objects); err != nil {
@@ -131,7 +132,7 @@ func TestR5SplitChangesFailClosedNamingNoStore(t *testing.T) {
 // offered run is undone whole.
 func TestR5SplitAnAssistantsRunIsOneStores(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	alice := access.AsUser("alice")
 	trailers := history.CommitTrailers("Claude", "")
 	for i, rel := range []string{"main/a.md", "dev/b.md", "main/a.md", "dev/b.md"} {

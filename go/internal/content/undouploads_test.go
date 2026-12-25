@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
@@ -87,7 +88,7 @@ func TestALargeUndoIsRefusedWhereAnUploadChangedOnceItWasPlanned(t *testing.T) {
 		}, "", true},
 		"renamed by a commit": {func(t *testing.T, cn *Content, rel string) {
 			text := "two"
-			storeLand(t, cn, "alice", "Rename", map[string]*string{rel: nil, layouttest.Uploads(layouttest.Main, "g.bin"): &text})
+			accesstest.Land(t, cn.Access, "alice", "Rename", map[string]*string{rel: nil, layouttest.Uploads(layouttest.Main, "g.bin"): &text})
 		}, "", true},
 		"replaced by a commit": {func(t *testing.T, cn *Content, rel string) {
 			undoHistoryCommit(t, cn, "Upload again", map[string]string{rel: "three"})

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -17,7 +18,7 @@ import (
 func tagRenameSeenWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := tagRenameStoresWiki(t)
-	withGroups(t, cn, nil, "alice:dev", "bob")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
 	broken := filepath.Join(cn.Cfg.Data, "dev", "_tasks", "closed.json")
 	if err := os.WriteFile(broken, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
@@ -121,7 +122,7 @@ func TestTagRenameSeenNarrowedToDev(t *testing.T) {
 func TestTagRenameSeenRefusesASeenFolderItCantList(t *testing.T) {
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	cn := tagRenameStoresWiki(t)
-	withGroups(t, cn, nil, "alice:dev", "bob")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
 	sub := filepath.Join(cn.Cfg.Data, "dev", "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)

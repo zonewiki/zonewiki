@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
@@ -95,7 +96,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 	}
 	for _, mode := range listsContentUnlistedListsModes {
 		cn := testContent(t, nil)
-		withUsers(t, cn, "alice", "bob")
+		accesstest.Users(t, cn.Access, "alice", "bob")
 		storetest.GitOn(t, cn.Store) // a move across spaces needs both histories
 		ph := sharedtest.HoldPages(t, cn)
 		newTestTask(t, ph, cn, "bob", "Bobs", true)
@@ -175,7 +176,7 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, map[string]string{"main/notes/a": "# A\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")

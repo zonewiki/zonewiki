@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -39,10 +40,10 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		entries := plaintest.Must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
 		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[versionAtMain(t, cn, sha)[0]].Undo.ID) != ""
 	}
-	if offered(storeHead(t, cn)) {
+	if offered(accesstest.Head(t, cn.Access)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), refused) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, accesstest.Head(t, cn.Access)), "", nil); err == nil || !strings.Contains(err.Error(), refused) {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -59,10 +60,10 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if err := moveTask(cn, "alice", task.ID, "board", sharedtest.ConfirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
 	}
-	if offered(storeHead(t, cn)) {
+	if offered(accesstest.Head(t, cn.Access)) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
-	back := versionAtMain(t, cn, storeHead(t, cn))
+	back := versionAtMain(t, cn, accesstest.Head(t, cn.Access))
 	for _, vs := range [][]storage.VersionAt{back, append(edit, back...)} {
 		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), vs, "", nil); err == nil || !strings.Contains(err.Error(), refused) {
 			t.Errorf("%d undone: %v", len(vs), err)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -36,8 +37,8 @@ func changesMovesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\ngroups = dev\n")
 	storetest.GitOn(t, cn.Store)
-	storeLand(t, cn, "alice", "Fill dev", map[string]string{"dev/secret/in.md": "# Inwards\n", "dev/open.md": "# Openly\n"})
-	storeLand(t, cn, "alice", "Fill main", map[string]string{"main/out.md": "# Outwards\n", "main/notes/l.md": "# Links\n\n[[/dev/secret/in]] [[/dev/open]]\n"})
+	accesstest.Land(t, cn.Access, "alice", "Fill dev", map[string]string{"dev/secret/in.md": "# Inwards\n", "dev/open.md": "# Openly\n"})
+	accesstest.Land(t, cn.Access, "alice", "Fill main", map[string]string{"main/out.md": "# Outwards\n", "main/notes/l.md": "# Links\n\n[[/dev/secret/in]] [[/dev/open]]\n"})
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	for _, m := range [][2]string{{"dev/secret/in", "main/in"}, {"main/out", "dev/secret/out"}, {"dev/open", "main/open"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
@@ -95,8 +96,8 @@ func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
 		t.Errorf("in sharing mode:\n%s", said)
 	}
-	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Words("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
-	storeLand(t, cn, "alice", commitwords.FolderMovedHere.Words("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
+	accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
+	accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
 	said := changesMovesSaid(cn, history.ChangesOf{Sharing: true})
 	for _, folder := range []string{"main/edited", "main/uploads"} {
 		if !strings.Contains(said, folder) {
@@ -129,7 +130,7 @@ func TestChangesListALaterCommitWithAHiddenMovesID(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	storeLand(t, cn, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"main/in.md": "# Inwards\n\nmore\n"})
+	accesstest.Land(t, cn.Access, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"main/in.md": "# Inwards\n\nmore\n"})
 	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}, "dev/secret/"); !strings.Contains(said, "Say more") || strings.Contains(said, "main/in") {
 		t.Errorf("in sharing mode:\n%s", said)
 	}

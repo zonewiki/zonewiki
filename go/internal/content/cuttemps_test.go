@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
@@ -34,16 +35,6 @@ func cutTempsMainRepo(t *testing.T, cn *Content) string {
 	return ""
 }
 
-// cutTempsOld: rel's file in the wiki made older than a start an hour ago,
-// as a write a kill cut off before that start left it.
-func cutTempsOld(t *testing.T, cn *Content, rel string) {
-	t.Helper()
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), old, old); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A packs' folder that can't be read, and a cut pack that can't be taken
 // away (its folder not writable), are said in the log; the pack stays.
 func TestAStartLogsCutPacksItCantTake(t *testing.T) {
@@ -52,8 +43,8 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 	}
 	cn := importOpContent(t)
 	rel := path.Join(cutTempsMainRepo(t, cn), ".git/objects/pack/tmp_pack_stuck")
-	putFile(t, cn, rel, []byte("half"))
-	cutTempsOld(t, cn, rel)
+	accesstest.PutFile(t, cn.Access, rel, []byte("half"))
+	accesstest.MakeOld(t, cn.Access, rel)
 	packs := filepath.Join(cn.Cfg.Data, filepath.FromSlash(path.Dir(rel)))
 	for mode, want := range map[os.FileMode]string{0o555: "can't take away " + filepath.Join(packs, "tmp_pack_stuck"), 0: "can't read " + packs} {
 		if err := os.Chmod(packs, mode); err != nil {
@@ -75,8 +66,8 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	cn := importOpContent(t)
 	aside := filepath.Join(cn.Cfg.Data, ".zone", "aside")
-	putFile(t, cn, ".zone/aside/x1/0", []byte("a private file"))
-	putFile(t, cn, ".zone/keep", []byte("k"))
+	accesstest.PutFile(t, cn.Access, ".zone/aside/x1/0", []byte("a private file"))
+	accesstest.PutFile(t, cn.Access, ".zone/keep", []byte("k"))
 	cn.SweepAtStart(time.Now())
 	if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf(".zone/aside after a start: %v", err)
@@ -84,7 +75,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
 		t.Error("the start took away .zone/keep")
 	}
-	putFile(t, cn, ".zone/aside/kept-7/0", []byte("an old file's only copy"))
+	accesstest.PutFile(t, cn.Access, ".zone/aside/kept-7/0", []byte("an old file's only copy"))
 	for range 2 {
 		logged := plaintest.StderrOf(t, func() { cn.SweepAtStart(time.Now()) })
 		if b, err := os.ReadFile(filepath.Join(aside, "kept-7", "0")); err != nil || string(b) != "an old file's only copy" {
@@ -97,13 +88,13 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root reads and writes any folder")
 	}
-	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
+	accesstest.PutFile(t, cn.Access, ".zone/aside/x2/0", []byte("a private file"))
 	cut, other := "main/notes/.n.md.tmp-3", storetest.KeptWhole()
 	if other { // no page lies in a folder there, an uploads folder alone is looked at
 		cut = layouttest.Uploads(layouttest.Main, ".n.png.tmp-3")
 	}
-	putFile(t, cn, cut, []byte("cut"))
-	cutTempsOld(t, cn, cut)
+	accesstest.PutFile(t, cn.Access, cut, []byte("cut"))
+	accesstest.MakeOld(t, cn.Access, cut)
 	stuck := filepath.Join(aside, "x2")
 	if err := os.Chmod(stuck, 0o555); err != nil {
 		t.Fatal(err)

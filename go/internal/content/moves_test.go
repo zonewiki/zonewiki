@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
@@ -95,20 +96,20 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := wikiFile(cn, other+".md"); strings.Contains(got, "[[/"+note+"]]") {
+		if got := accesstest.PageOrFile(cn.Access, other+".md"); strings.Contains(got, "[[/"+note+"]]") {
 			t.Errorf("%s: her other note still links the note's old name: %q", how, got)
 		}
 	}
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	mine := filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))
-	storeByHand(t, cn, storeRel(cn, mine), plaintest.TextPtr("See [[/main/x]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, mine), plaintest.TextPtr("See [[/main/x]].\n"))
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "See [[/main/x]]", true)
 	if _, _, err := cn.RenamePageOp(ph, alice, "main/x", "main/y", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, mine); !strings.Contains(got, "[[/main/y]]") {
+	if got := accesstest.File(t, cn.Access, mine); !strings.Contains(got, "[[/main/y]]") {
 		t.Errorf("her personal page: %q", got)
 	}
 	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[/main/y]]" {
@@ -121,7 +122,7 @@ func moveFollowedTo(t *testing.T, cn *Content, files map[string]string, target s
 	t.Helper()
 	var out []string
 	for f, p := range files {
-		if strings.Contains(storeFile(t, cn, p), "[["+target+"]]") {
+		if strings.Contains(accesstest.File(t, cn.Access, p), "[["+target+"]]") {
 			out = append(out, f)
 		}
 	}
@@ -182,17 +183,17 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	t.Cleanup(func() { cn.ForgetDrafts(layouttest.Own("alice", "links.md"), layouttest.Own("alice", "other.md")) })
 	var taskFile string
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(storeFile(t, cn, f.Path), "See [[/main/x]]") {
+		if strings.Contains(accesstest.File(t, cn.Access, f.Path), "See [[/main/x]]") {
 			taskFile = f.Path
 		}
 	}
-	if err := os.WriteFile(taskFile, []byte(strings.Replace(storeFile(t, cn, taskFile), "See [[/main/x]]", "See [[/main/x]] soon", 1)), 0o666); err != nil {
+	if err := os.WriteFile(taskFile, []byte(strings.Replace(accesstest.File(t, cn.Access, taskFile), "See [[/main/x]]", "See [[/main/x]] soon", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
+	if got := accesstest.File(t, cn.Access, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
 		t.Fatalf("her page's link didn't follow: %q", got)
 	}
 	log := storetest.GitIn(t, cn.Store, "~/alice/home", "log", "--format=%an: %s", "--name-only").Stdout
@@ -292,7 +293,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "main", "members = @dev:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "main", "members = @dev:writes\n")
 	files := placeLinks(t, cn, "/main/x", "~erin", "~carol", "~ghost", "far")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "erin", "See [[/main/x]]", true)
@@ -303,7 +304,7 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 		t.Errorf("followed in %q: ~carol alone", got)
 	}
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(storeFile(t, cn, f.Path), "[[/main/x2]]") {
+		if strings.Contains(accesstest.File(t, cn.Access, f.Path), "[[/main/x2]]") {
 			t.Errorf("task file %s re-pointed", f.Path)
 		}
 	}
@@ -320,11 +321,11 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	cn, files := gitMoveWiki(t, "~alice")
 	dev := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))
 	ops := filepath.Join(cn.Cfg.Data, layouttest.Space("ops", "links.md"))
-	storeByHand(t, cn, storeRel(cn, dev), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
-	storeByHand(t, cn, storeRel(cn, ops), plaintest.TextPtr("See [[/main/x]].\n"))
-	storeByHand(t, cn, storeRel(cn, files["~alice"]), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, dev), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, ops), plaintest.TextPtr("See [[/main/x]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, files["~alice"]), plaintest.TextPtr("See [[/main/y]] and [[/main/x]].\n"))
 	if storetest.KeptWhole() {
-		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[/main/y]] and [[/main/x]].\n", storeRel(cn, ops): "See [[/main/x]].\n", storeRel(cn, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
+		accesstest.Land(t, cn.Access, "alice", "More links", map[string]string{accesstest.Rel(cn.Access, dev): "See [[/main/y]] and [[/main/x]].\n", accesstest.Rel(cn.Access, ops): "See [[/main/x]].\n", accesstest.Rel(cn.Access, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
 	} else {
 		for _, p := range []string{dev, ops, files["~alice"]} { // a commit per space
 			storetest.Commit(t, cn.Store, "alice", "More links", p)
@@ -378,7 +379,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
 		if rel != "main/f/p.md" {
-			storeByHand(t, cn, storeRel(cn, path), plaintest.TextPtr(links))
+			accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, path), plaintest.TextPtr(links))
 		}
 		if !storetest.KeptWhole() {
 			storetest.Commit(t, cn.Store, "alice", "More links", path) // a commit per space
@@ -480,7 +481,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 						locked = filepath.Join(dir, "sub")
 						_ = os.MkdirAll(locked, 0o777)
 						commit = append(commit, filepath.Join(locked, "links.md"))
-						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), plaintest.TextPtr("See [[/main/x]], [[/main/f/p]] and [[/"+note+"]].\n"))
+						accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, filepath.Join(locked, "links.md")), plaintest.TextPtr("See [[/main/x]], [[/main/f/p]] and [[/"+note+"]].\n"))
 					case "task":
 						tasks := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TasksFile(layouttest.Addressed(where))))
 						commit = append(commit, tasks)
@@ -504,7 +505,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				var tasks string
 				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Own("bob"))), func(p string, e fs.DirEntry, err error) error {
 					if err == nil && e.Name() == "tasks.json" {
-						tasks += storeFile(t, cn, p)
+						tasks += accesstest.File(t, cn.Access, p)
 					}
 					return nil
 				})
@@ -562,7 +563,7 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		"main/mine.md":                        "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
 		layouttest.Space("dev", "notes/a.md"): "# A\n\n[[tasks: list=main/todo]]\n",
 	} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
@@ -587,7 +588,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/pantry", "Jam", "", appendYesTo(cn, alice, note, "main/pantry", "Jam")); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -634,7 +635,7 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	}
 	for slug, want := range map[string]string{layouttest.Own("alice", "plan.md"): "[[tasks: list=todo]] [Plan](/page/~/alice/home/plan)" + kindsRecorderMark,
 		"main/pantry.md": "[[tasks: list=jam]]" + kindsRecorderMark} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); !strings.Contains(got, want) {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, slug)); !strings.Contains(got, want) {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
@@ -642,7 +643,7 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("dev", "other"), layouttest.Own("alice", "other"), "", yesTo(cn, alice, layouttest.Space("dev", "other"), layouttest.Own("alice", "other"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "other.md"))); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "other.md"))); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {
 		t.Errorf("moved with the tasks' kinds, the page reads:\n%s", got)
 	}
 }
@@ -682,10 +683,10 @@ func moveGitOpsContent(t *testing.T) *Content {
 	}
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
 	if storetest.KeptWhole() {
-		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
+		accesstest.Land(t, cn.Access, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
 	storetest.GitOn(t, cn.Store, "garden")
@@ -713,7 +714,7 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		for i := 0; i+1 < len(files); i += 2 {
 			texts[files[i]] = files[i+1]
 		}
-		storeLand(t, cn, "", message, texts)
+		accesstest.Land(t, cn.Access, "", message, texts)
 		return
 	}
 	var paths []string
@@ -722,7 +723,7 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		storeByHand(t, cn, storeRel(cn, p), plaintest.TextPtr(files[i+1]))
+		accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, p), plaintest.TextPtr(files[i+1]))
 		paths = append(paths, p)
 	}
 	for _, p := range paths { // a commit per page: the pages may lie in several spaces, each its repository
@@ -793,10 +794,10 @@ func movesRepoints(t *testing.T, cn *Content) int {
 }
 
 // movesPage: a page "# P" at rel in cn's wiki, put there by hand
-// (storeByHand: on disk, or through the SQLite store's own handle).
+// (accesstest.ByHand: on disk, or through the SQLite store's own handle).
 func movesPage(t *testing.T, cn *Content, rel string) {
 	t.Helper()
-	storeByHand(t, cn, rel, plaintest.TextPtr("# P\n"))
+	accesstest.ByHand(t, cn.Access, rel, plaintest.TextPtr("# P\n"))
 }
 
 // movesWiki: moveWiki, its pages x put by hand in the wiki's store too

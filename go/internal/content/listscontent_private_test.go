@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
@@ -21,14 +22,14 @@ import (
 func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice", "bob")
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.Users(t, cn.Access, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	storetest.GitOn(t, cn.Store, "~/alice/home", "~/alice/journal") // a page's move between her two spaces needs their histories
-	storeLand(t, cn, "alice", "Create the journal's pages", map[string]string{
+	accesstest.Land(t, cn.Access, "alice", "Create the journal's pages", map[string]string{
 		layouttest.Private("alice", "journal", "day.md"):  "# Day\n\n[[tasks: list=todo]]\n",
 		layouttest.Private("alice", "journal", "away.md"): "# Away\n\n[[tasks: list=todo]]\n",
 	})
-	storeLand(t, cn, "alice", "Create note", map[string]string{layouttest.Own("alice", "note.md"): "# Note\n\n[[tasks: list=todo]]\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create note", map[string]string{layouttest.Own("alice", "note.md"): "# Note\n\n[[tasks: list=todo]]\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
 	listsContentJournalList(t, cn, "todo")
@@ -52,28 +53,28 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if _, err := cn.RenameListOp(ph, alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := accesstest.PageText(cn.Access, day); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("a rename of her own list rewrote the journal's page: %s", text)
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("alice", "note")); !strings.Contains(text, "[[tasks: list=chores]]") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Own("alice", "note")); !strings.Contains(text, "[[tasks: list=chores]]") {
 		t.Errorf("a rename of her own list left her own page: %s", text)
 	}
 	if _, err := cn.RenameListOp(ph, alice, "private/journal/todo", "days", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=days]]") {
+	if text, _ := accesstest.PageText(cn.Access, day); !strings.Contains(text, "[[tasks: list=days]]") {
 		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Own("alice", "note"), layouttest.Private("alice", "journal", "note"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, layouttest.Private("alice", "journal", "note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Private("alice", "journal", "note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
 	if _, _, err := cn.RenamePageOp(ph, alice, day, layouttest.Own("alice", "day"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("alice", "day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Own("alice", "day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
 }
@@ -84,7 +85,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
 	alice := access.AsUser("alice")
 	var task *access.Task
@@ -121,7 +122,7 @@ func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
 func TestNoOtherReaderIsToldAPrivateSpacesListOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	writeSpace(t, cn, "~alice/dev", "title = Dev\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/dev", "title = Dev\n")
 	storetest.GitOn(t, cn.Store, "~/alice/dev")
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	made := func(name string) {
@@ -158,7 +159,7 @@ func TestNoOtherReaderIsToldAPrivateSpacesListOnSQLiteToo(t *testing.T) {
 	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "attic") || strings.Contains(said, "burrow") || strings.Contains(said, "hoard") {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
-	storeLand(t, cn, "alice", "Plan for #hoard", map[string]string{"main/plan.md": "# Plan\n"})
+	accesstest.Land(t, cn.Access, "alice", "Plan for #hoard", map[string]string{"main/plan.md": "# Plan\n"})
 	if said := pastContentChangesSay(cn, "bob"); !strings.Contains(said, "Plan for #hoard") {
 		t.Errorf("bob doesn't read what alice wrote in the main space:\n%s", said)
 	}

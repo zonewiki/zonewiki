@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -17,7 +18,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -25,7 +25,7 @@ import (
 // there).
 func moveLandingFile(cn *Content, rel string) string {
 	if storetest.KeptWhole() {
-		return storePage(cn, rel)
+		return accesstest.Text(cn.Access, rel)
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	if err != nil {
@@ -122,7 +122,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	team := moveLandingDevTask(t, ph, cn)
-	raw := storeFile(t, cn, team)
+	raw := accesstest.File(t, cn.Access, team)
 	var tasks []map[string]any
 	if err := json.Unmarshal([]byte(raw), &tasks); err != nil {
 		t.Fatal(err)
@@ -138,14 +138,14 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	}
 	for f, v := range map[string]any{team: keep, filepath.Join(filepath.Dir(team), "closed.json"): shut} {
 		b, _ := json.MarshalIndent(v, "", "  ")
-		storeByHandAt(t, cn, f, string(b)+"\n")
+		accesstest.ByHandAt(t, cn.Access, f, string(b)+"\n")
 	}
 	if err := moveLandingCommit(t, cn, "carol", "Hand edit", filepath.Dir(team)); err != nil {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
 	closedFile := filepath.Join(filepath.Dir(team), "closed.json")
-	closed, mainHead := storeFile(t, cn, closedFile), ""
+	closed, mainHead := accesstest.File(t, cn.Access, closedFile), ""
 	if !storetest.KeptWhole() { // main's repository; one history holds all elsewhere, which the mover's version is read from below
 		mainHead = storetest.HeadSHA(t, cn.Store, "main")
 	}
@@ -155,7 +155,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if mainHead != "" && storetest.HeadSHA(t, cn.Store, "main") != mainHead {
 		t.Errorf("the move in dev landed in main:\n%s", moveLandingShow(t, cn, "main", 0))
 	}
-	if got := storeFile(t, cn, closedFile); got != closed {
+	if got := accesstest.File(t, cn.Access, closedFile); got != closed {
 		t.Errorf("main's closed task was moved:\n%s", got)
 	}
 	if got := moveLandingShow(t, cn, "dev", 0); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
@@ -169,15 +169,15 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	}
 }
 
-// moveLandingCommit: user's commit of what storeByHandAt put at path (a
-// file or folder, absolute): storeCommit on git; nothing on the SQLite
-// store, where storeByHandAt landed it already (and path isn't on disk,
-// so storeCommit would remove it).
+// moveLandingCommit: user's commit of what accesstest.ByHandAt put at path (a
+// file or folder, absolute): accesstest.Commit on git; nothing on the SQLite
+// store, where accesstest.ByHandAt landed it already (and path isn't on disk,
+// so accesstest.Commit would remove it).
 func moveLandingCommit(t *testing.T, cn *Content, user, message, path string) error {
 	if storetest.KeptWhole() {
 		return nil
 	}
-	return storeCommit(t, cn, user, message, storetest.FilesIn(t, path)...)
+	return accesstest.Commit(t, cn.Access, user, message, storetest.FilesIn(t, path)...)
 }
 
 // moveLandingDevList: the text of dev's task files (its lists' open
@@ -201,7 +201,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	team := moveLandingDevTask(t, ph, cn)
-	storeByHandAt(t, cn, team, "{not json\n")
+	accesstest.ByHandAt(t, cn.Access, team, "{not json\n")
 	if err := moveLandingCommit(t, cn, "carol", "Break", team); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if len(devs) != 1 {
 		t.Fatalf("dev's files: %v", devs)
 	}
-	storeByHandAt(t, cn, devs[0], "{not json\n")
+	accesstest.ByHandAt(t, cn.Access, devs[0], "{not json\n")
 	if err := moveLandingCommit(t, cn, "carol", "Break dev", devs[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -229,21 +229,6 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	}
 	if got := moveLandingFile(cn, strings.TrimPrefix(devs[0], cn.Cfg.Data+"/")); got != "{not json\n" {
 		t.Errorf("dev's bad file: %q", got)
-	}
-}
-
-// moveLandingEditOnCommit: the file path put with text by hand once,
-// when cn's next commit is made (inside an operation, after its reads),
-// its folder made where it isn't there.
-func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
-	t.Helper()
-	was, done := cn.Committed, false
-	cn.Committed = func(c store.Commit) {
-		was(c)
-		if !done {
-			done = true
-			storeByHandAt(t, cn, path, text)
-		}
 	}
 }
 

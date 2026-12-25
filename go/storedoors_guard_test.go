@@ -81,8 +81,10 @@ var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn
 
 // storeForAccesstest: what accesstest (go/internal/access/accesstest),
 // which lands a layer's test's pages, may name of store beside
-// storeForDoors: a landing, and the database's name (LandByHandAs).
-var storeForAccesstest = []string{"DBName", "Landing"}
+// storeForDoors: a landing, the database's name (LandByHandAs, Commit), the
+// commit a landing tells of (EditOnNextCommit), and a landing's steps
+// (GitRefuses).
+var storeForAccesstest = []string{"Commit", "DBName", "Landing", "Step", "StepCommit"}
 
 // storeForMain: what package main (go/), its tests included, may name of
 // store beside storeForDoors: UseStore and the Opener it takes, as main

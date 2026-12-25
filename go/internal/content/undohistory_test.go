@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
@@ -33,7 +34,7 @@ func undoHistoryCommit(t *testing.T, cn *Content, msg string, files map[string]s
 	for rel, text := range files {
 		texts[rel] = &text
 	}
-	return storeLand(t, cn, "alice", msg, texts)
+	return accesstest.Land(t, cn.Access, "alice", msg, texts)
 }
 
 // undoHistoryRefused: alice's undo of shas (versions of the store that
@@ -43,7 +44,7 @@ func undoHistoryRefused(t *testing.T, ph shared.PagesHeld, cn *Content, kind ref
 	t.Helper()
 	held := map[string]string{}
 	for _, rel := range rels {
-		held[rel], _ = storeRead(cn, rel)
+		held[rel], _ = accesstest.Read(cn.Access, rel)
 	}
 	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, rels[0], shas...), "", nil)
 	if err == nil {
@@ -52,7 +53,7 @@ func undoHistoryRefused(t *testing.T, ph shared.PagesHeld, cn *Content, kind ref
 		t.Errorf("undo of %v: %v (kind %v), want kind %v", shas, err, r.Kind, kind)
 	}
 	for _, rel := range rels {
-		if got, _ := storeRead(cn, rel); got != held[rel] {
+		if got, _ := accesstest.Read(cn.Access, rel); got != held[rel] {
 			t.Errorf("%s written: %q, was %q", rel, got, held[rel])
 		}
 	}
@@ -88,7 +89,7 @@ func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n", "main/s.md": "# S\n"})
 	r5GitOut(t, cn, "mv", "p.md", "r.md")
 	r5GitOut(t, cn, "commit", "-q", "-m", "Rename p")
-	moved := headSHA(t, cn)
+	moved := accesstest.HeadSHA(t, cn.Access)
 	ph := sharedtest.HoldPages(t, cn)
 	if err := undoHistoryRefused(t, ph, cn, 0, []string{moved}, "main/r.md"); err == nil || err.Error() != pages.MsgUndoMovedPage.With(versionAtText(t, cn, "main/r.md", moved[:7])).String() {
 		t.Errorf("move: %v", err)
@@ -99,7 +100,7 @@ func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	r5GitOut(t, cn, "checkout", "-q", "-")
 	undoHistoryCommit(t, cn, "Main", map[string]string{"main/s.md": "# S\n\nmain\n"})
 	r5GitOut(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
-	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{headSHA(t, cn)}, "main/side.md", "main/s.md")
+	undoHistoryRefused(t, ph, cn, refusal.RefusedNotFound, []string{accesstest.HeadSHA(t, cn.Access)}, "main/side.md", "main/s.md")
 
 	storetest.GitOn(t, cn.Store, storage.StoreKey(layouttest.Own("bob"))) // a commit is one store's: bob's home's alone
 	hidden := undoHistoryCommit(t, cn, "Hidden", map[string]string{layouttest.Own("bob", "x.md"): "# X\n"})
@@ -221,9 +222,9 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		cn := importOpContent(t)
 		ph := sharedtest.HoldPages(t, cn)
 		first := newTestTask(t, ph, cn, "alice", "first", false)
-		parent := headSHA(t, cn)
+		parent := accesstest.HeadSHA(t, cn.Access)
 		second := newTestTask(t, ph, cn, "alice", "second", false)
-		sha := headSHA(t, cn)
+		sha := accesstest.HeadSHA(t, cn.Access)
 		inner := undoHistoryTaskFile(t, cn, sha, "second")
 		plaintest.FailingGit(t, parent+"^{commit}:"+inner)
 		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, place.MainSpaceName+"/"+inner)

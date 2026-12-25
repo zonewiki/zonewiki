@@ -6,15 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/commitwords"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
 // The x1 piece's helpers for content's tests on either store (beside
-// storesuite_test.go's): drafts, and the last versions read back.
+// accesstest's): drafts, and the last versions read back.
 
 // x1Draft: user's draft of the page rel (a page "# P"): on git the file
 // written and its writer noted (NoteDraft), as a write that doesn't land
@@ -23,11 +21,11 @@ import (
 func x1Draft(t *testing.T, cn *Content, rel, user string) {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		writeTestPage(t, cn, rel)
+		accesstest.WritePage(t, cn.Access, rel)
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
 	}
-	x1LandDraft(t, cn, rel, user, "# P\n")
+	accesstest.LandDraft(t, cn.Access, rel, user, "# P\n")
 }
 
 // x1Last: "author: subject" of the last version that changed the wiki
@@ -51,17 +49,6 @@ func x1Last(t *testing.T, cn *Content, rel string) string {
 	return got
 }
 
-// x1PageText: the page slug's text as the wiki's store holds it
-// (pagefiles.ReadText of its file on git); an error where it can't be
-// read.
-func x1PageText(cn *Content, slug string) (string, error) {
-	if !storetest.KeptWhole() {
-		return pagefiles.ReadText(cn.SafePath(slug))
-	}
-	text, _, err := cn.PageStore().Read(context.Background(), slug)
-	return text, err
-}
-
 // x1ReadAll: the bytes of rel in files.
 func x1ReadAll(files storage.Files, rel string) ([]byte, error) {
 	f, err := files.Open(context.Background(), rel)
@@ -72,22 +59,12 @@ func x1ReadAll(files storage.Files, rel string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// x1LandDraft: user's draft of rel with text, landed through the wiki's
-// store (a write that places its text and commits it later).
-func x1LandDraft(t *testing.T, cn *Content, rel, user, text string) {
-	t.Helper()
-	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // x1NothingAfter: the wiki's history holds nothing after head but hand
-// edits (storeLandByHand's versions, "By hand", on a store that makes
+// edits (accesstest.LandByHand's versions, "By hand", on a store that makes
 // one of each): on git, head is its last commit still.
 func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 	t.Helper()
-	v := storage.Version(storeHead(t, cn))
+	v := storage.Version(accesstest.Head(t, cn.Access))
 	for string(v) != head {
 		c, err := cn.r5History().Change(context.Background(), v)
 		if err != nil {
@@ -99,21 +76,4 @@ func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 		v = c.Parents[0]
 	}
 	return true
-}
-
-// x1Versions: the versions of the wiki's history whose message starts
-// with prefix, the last first, each with the files it changed.
-func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
-	t.Helper()
-	var out []storage.Change
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
-		if strings.HasPrefix(c.Message, prefix) {
-			out = append(out, c)
-		}
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
 }

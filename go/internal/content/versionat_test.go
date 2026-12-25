@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -25,7 +26,7 @@ func undoVersionsAt(t *testing.T, texts ...string) []storage.VersionAt {
 	return out
 }
 
-// versionAtMain: the versions shas (bare ids, as storeHead and storeLand
+// versionAtMain: the versions shas (bare ids, as accesstest.Head and accesstest.Land
 // give them) of the store r5History reads (the main space's on a wiki
 // kept in a repository per space, "" on one kept whole), as an undo's
 // door hands them on: id@main, or the id alone.
@@ -58,13 +59,13 @@ func versionAtText(t testing.TB, cn *Content, rel, sha string) string {
 }
 
 // versionAtHead: the last version of the store that keeps rel, a bare id
-// (storeHead of main's store and of one that keeps the wiki whole, git's
+// (accesstest.Head of main's store and of one that keeps the wiki whole, git's
 // HEAD in any other).
 func versionAtHead(t testing.TB, cn *Content, rel string) string {
 	t.Helper()
 	key, _ := r5StoreOf(t, cn, rel)
 	if key == place.MainSpaceName || !slices.Contains(cn.HistoryKeys(), place.MainSpaceName) {
-		return storeHead(t, cn)
+		return accesstest.Head(t, cn.Access)
 	}
 	r := storetest.GitIn(t, cn.Store, key, "rev-parse", "HEAD")
 	if r.Code != 0 {

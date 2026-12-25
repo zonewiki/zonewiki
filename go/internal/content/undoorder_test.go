@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
@@ -73,8 +74,8 @@ func undoOrderWiki(t *testing.T, c undoOrderCase) (*Content, string, []string) {
 		}
 		return out
 	}
-	storeLand(t, cn, "alice", "Create", texts(was, c.was, false))
-	return cn, storeLand(t, cn, "alice", "Change", texts(now, c.change, true)), rels
+	accesstest.Land(t, cn.Access, "alice", "Create", texts(was, c.was, false))
+	return cn, accesstest.Land(t, cn.Access, "alice", "Change", texts(now, c.change, true)), rels
 }
 
 // undoOrderAsked: the undo of c's change, edit made in it by whoever set
@@ -89,7 +90,7 @@ func undoOrderAsked(t *testing.T, ph shared.PagesHeld, cn *Content, c undoOrderC
 	if !edited() {
 		t.Fatalf("edited %s: no edit was made (undone %+v, %v)", when, done, err)
 	}
-	if got, _ := storeRead(cn, c.rel); got != undoOrderEdit {
+	if got, _ := accesstest.Read(cn.Access, c.rel); got != undoOrderEdit {
 		t.Errorf("edited %s: the edit is lost, %s holds %q (undone %+v, %v)", when, c.rel, got, done, err)
 	}
 	if errors.Is(err, storage.ErrPutBack) && pagefiles.WrittenAnyway(err) {
@@ -244,7 +245,7 @@ func TestOnSQLiteUndoNeverWritesOverAnEditMadeMeanwhile(t *testing.T) {
 				if asked < at { // no ask left to edit at: undone
 					break
 				}
-				if got, _ := storeRead(cn, c.rel); got != undoOrderEdit {
+				if got, _ := accesstest.Read(cn.Access, c.rel); got != undoOrderEdit {
 					t.Fatalf("edited at ask %d: the edit is lost, %s holds %q (refused %v)", at, c.rel, got, refused)
 				}
 				if !refused {

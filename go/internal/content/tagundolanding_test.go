@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -23,7 +24,7 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		newTestTask(t, ph, cn, "alice", "Do it #old", false, "tags", "old")
 	})
-	storeLand(t, cn, "alice", "The pages", map[string]*string{
+	accesstest.Land(t, cn.Access, "alice", "The pages", map[string]*string{
 		"main/a.md": plaintest.TextPtr("# A\n\n[[tasks: tag=old]]\n"),
 		"main/b.md": plaintest.TextPtr("# B\n\n[[tasks: tag=old]]\n"),
 	})
@@ -43,7 +44,7 @@ func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=old]]\n"
-	moveLandingEditOnCommit(t, cn, b, hand)
+	accesstest.EditOnNextCommit(t, cn.Access, b, hand)
 	ph := sharedtest.HoldPages(t, cn)
 	_, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "b") {
@@ -66,7 +67,7 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,24 +93,24 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, alice, "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := storeHead(t, cn)
+	sha := accesstest.Head(t, cn.Access)
 	c, err := cn.r5History().Change(context.Background(), storage.Version(sha))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
 	_, err = cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", func([]string) error {
-		storeByHand(t, cn, "main/b.md", plaintest.TextPtr(hand))
+		accesstest.ByHand(t, cn.Access, "main/b.md", plaintest.TextPtr(hand))
 		return nil
 	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("the undo: %v", err)
 	}
-	if got, _ := storeRead(cn, "main/b.md"); got != hand {
+	if got, _ := accesstest.Read(cn.Access, "main/b.md"); got != hand {
 		t.Errorf("the undo wrote over the hand edit: %q", got)
 	}
 	for _, f := range c.Files {
-		if text, _ := storeRead(cn, f.Rel); strings.HasSuffix(f.Rel, ".json") && strings.Contains(text, "\"old\"") {
+		if text, _ := accesstest.Read(cn.Access, f.Rel); strings.HasSuffix(f.Rel, ".json") && strings.Contains(text, "\"old\"") {
 			t.Errorf("the tasks were put back, the undo refused: %s", f.Rel)
 		}
 	}

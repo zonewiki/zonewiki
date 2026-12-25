@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
@@ -34,7 +35,7 @@ func TestTasksMtimesTellAFolderItCantRead(t *testing.T) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
 	dir := cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))

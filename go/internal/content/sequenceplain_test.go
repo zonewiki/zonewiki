@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
@@ -63,7 +64,7 @@ func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 	if _, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, suffix); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.r5History().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := cn.r5History().Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 // alone.
 func TestUndoAcrossStoresPartsSayNoSummary(t *testing.T) {
 	cn, devHead := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	devEdit := storage.VersionAt{Store: "dev", ID: devHead}
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	if _, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{mainEdit, devEdit}, sequencePlainSuffix, nil); err != nil {

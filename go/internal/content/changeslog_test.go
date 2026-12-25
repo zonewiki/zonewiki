@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
@@ -293,7 +294,7 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 	pastContentWriteRel(t, cn, "main/sec.md", "---\ntags: [noshare]\n---\n# Sec\n")
 	changesLogGit(t, cn, "add", "pub.md", "sec.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create pub and sec")
-	both := headSHA(t, cn)
+	both := accesstest.HeadSHA(t, cn.Access)
 	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{Sharing: true}, both); ok {
 		t.Errorf("sharing mode lists a commit of a page not for sharing: %+v", e)
 	}
@@ -305,15 +306,15 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 	pastContentWriteRel(t, cn, "main/x/side.md", "# Side\n")
 	changesLogGit(t, cn, "add", "x/side.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/side")
-	side := headSHA(t, cn)
+	side := accesstest.HeadSHA(t, cn.Access)
 	changesLogGit(t, cn, "checkout", "-q", "-")
 	pastContentWriteRel(t, cn, "main/x/main.md", "# Main\n\nand top\n")
 	pastContentWriteRel(t, cn, "main/top.md", "# Top\n")
 	changesLogGit(t, cn, "add", "x/main.md", "top.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/main and top")
-	mainSha := headSHA(t, cn)
+	mainSha := accesstest.HeadSHA(t, cn.Access)
 	changesLogGit(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
-	merge := headSHA(t, cn)
+	merge := accesstest.HeadSHA(t, cn.Access)
 	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, merge); ok {
 		t.Errorf("the merge is listed: %+v", e)
 	}
@@ -344,7 +345,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit+"@main"), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	head := headSHA(t, cn)
+	head := accesstest.HeadSHA(t, cn.Access)
 	undo := head + "@main"
 	if cn.UndoneSaid(alice, "", undo) == "" {
 		t.Fatal("nothing said of the undo")
@@ -392,7 +393,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	alice := access.AsUser("alice")
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
-	empty := headSHA(t, cn)
+	empty := accesstest.HeadSHA(t, cn.Access)
 	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{Store: "main", ID: storage.Version(empty)}) || !latest.Has(plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
 		t.Errorf("the latest: %+v", latest)
 	}
@@ -502,9 +503,9 @@ func x3ChangesLogWiki(t *testing.T) *Content {
 	cn := testContent(t, nil)
 	storetest.GitOn(t, cn.Store)
 	wikiZoneForLogs(t, cn)
-	storeLand(t, cn, "alice", "Create top", map[string]string{"main/top.md": "more\n", "main/x/a.md": "more\n"})
-	storeLand(t, cn, "alice", "Update b", map[string]string{"main/x/b.md": "more\n"})
-	storeLand(t, cn, "alice", "Main edit", map[string]string{"main/top.md": "more\nmore\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create top", map[string]string{"main/top.md": "more\n", "main/x/a.md": "more\n"})
+	accesstest.Land(t, cn.Access, "alice", "Update b", map[string]string{"main/x/b.md": "more\n"})
+	accesstest.Land(t, cn.Access, "alice", "Main edit", map[string]string{"main/top.md": "more\nmore\n"})
 	return cn
 }
 
@@ -523,7 +524,7 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	pastContentWriteRel(t, cn, "main/_tasks/files/t1/_assets/a.txt", "a")
 	changesLogGit(t, cn, "add", "pub.md", "_tasks/files/t1/_assets/a.txt")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and a file\n\n"+storage.CoWriterTrailer("carol"))
-	sha := headSHA(t, cn)
+	sha := accesstest.HeadSHA(t, cn.Access)
 	for _, c := range []struct {
 		user   string
 		of     history.ChangesOf

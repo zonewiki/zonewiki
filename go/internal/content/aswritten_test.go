@@ -5,10 +5,9 @@ package content
 // whom in docs/spec/rendering.md).
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
@@ -37,46 +36,9 @@ func asWrittenWiki(t *testing.T) *Content {
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
 	cn.Cfg.Public = store.PublicView
-	asWrittenFile(t, cn, "dev/_tasks/lists.json", `{"lists": [{"name": "hiring"}]}`+"\n")
+	accesstest.WriteOnDisk(t, cn.Access, "dev/_tasks/lists.json", `{"lists": [{"name": "hiring"}]}`+"\n")
 	storetest.GitOn(t, cn.Store, "dev")
 	return cn
-}
-
-// asWrittenFile: the file rel holds text.
-func asWrittenFile(t *testing.T, cn *Content, rel, text string) string {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// asWrittenGit: the files (named inside main) added and committed there with
-// git, as a hand does; author "": the repository's own, Zonewiki's.
-func asWrittenGit(t *testing.T, cn *Content, author, msg string, files ...string) {
-	t.Helper()
-	for _, f := range files {
-		asWrittenFile(t, cn, "main/"+f, "# "+f+"\n")
-	}
-	args := []string{"commit", "-q", "-m", msg}
-	if author != "" {
-		args = append(args, "--author", author)
-	}
-	for _, a := range [][]string{append([]string{"add", "-f", "--"}, files...), args} {
-		if r := storetest.GitIn(t, cn.Store, "main", a...); r.Code != 0 {
-			t.Fatalf("git %v: %s", a, r.Stderr)
-		}
-	}
-}
-
-// asWrittenFor: main's file committed by Zonewiki for user ("": for itself).
-func asWrittenFor(t *testing.T, cn *Content, user, msg, file string) {
-	t.Helper()
-	storetest.Commit(t, cn.Store, user, msg, asWrittenFile(t, cn, "main/"+file, "# "+file+"\n"))
 }
 
 // asWrittenRows: of user's Changes as of filters them, each row's message
@@ -109,11 +71,11 @@ func asWrittenWant(t *testing.T, cn *Content, user string, of history.ChangesOf,
 // listed to no one. What Zonewiki wrote keeps dev's list from bob.
 func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "a.md")
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
-	asWrittenFor(t, cn, "alice", "Update main/c for #hiring", "c.md")
-	asWrittenFor(t, cn, "", "Save pages before renaming list #hiring", "d.md")
-	asWrittenGit(t, cn, "", "By hand for #hiring", "e.md")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
+	accesstest.CommitInMain(t, cn.Access, "alice", "Update main/c for #hiring", "c.md")
+	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "d.md")
+	accesstest.GitCommitInMain(t, cn.Access, "", "By hand for #hiring", "e.md")
 	written := [2]string{asWrittenSubject, asWrittenSource}
 	hidden := access.MsgListChangedHidden.With().String()
 	asWrittenWant(t, cn, "bob", history.ChangesOf{}, map[string][2]string{
@@ -138,9 +100,9 @@ func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 // show a source. One Zonewiki wrote beside a hidden file is in none.
 func TestTheFiltersFollowWhatIsAsWritten(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "a.md")
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
-	asWrittenGit(t, cn, "alice <"+history.AuthorEmail("alice")+">", asWrittenMarked, "c.md", ".gitattributes")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
+	accesstest.GitCommitInMain(t, cn.Access, "alice <"+history.AuthorEmail("alice")+">", asWrittenMarked, "c.md", ".gitattributes")
 	for _, of := range []history.ChangesOf{{Outside: true}, {Via: "Claude"}, {Assistant: true}} {
 		for user, want := range map[string][]string{"alice": {"main/a.md", "main/b.md"}, "bob": {"main/a.md", "main/b.md"}, store.Visitor: {"main/a.md"}} {
 			rows, all := asWrittenRows(t, cn, user, of), asWrittenRows(t, cn, user, history.ChangesOf{})
@@ -166,8 +128,8 @@ func TestTheFiltersFollowWhatIsAsWritten(t *testing.T) {
 // Given dev alone, alice's connection reads dev's and has no row of main's.
 func TestEachRowIsAsWrittenByItsOwnStore(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenGit(t, cn, asWrittenHand, asWrittenSubject, "a.md")
-	asWrittenFile(t, cn, "dev/a.md", "# A\n")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenSubject, "a.md")
+	accesstest.WriteOnDisk(t, cn.Access, "dev/a.md", "# A\n")
 	for _, a := range [][]string{{"add", "a.md"}, {"commit", "-q", "--author", asWrittenHand, "-m", "Take ~/bob/home/x in"}} {
 		if r := storetest.GitIn(t, cn.Store, "dev", a...); r.Code != 0 {
 			t.Fatal(r.Stderr)

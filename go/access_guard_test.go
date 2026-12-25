@@ -2537,8 +2537,11 @@ var layerMembersToday = map[string][]string{
 	},
 	"internal/access/accesstest": {
 		// A layer's test's pages, users, spaces' files and settings, put in its
-		// wiki as Zonewiki, a hand or a start does. Only the layers' tests import it.
-		"Store.Cfg", "Store.ConfigPath", "Store.Land", "Store.LandWrites", "Store.Settings", "Store.StatePath",
+		// wiki as Zonewiki, a hand or a start does, and read back (files, the
+		// history, the bytes held); a commit seen or refused (Committed, Steps).
+		// Only the layers' tests import it.
+		"Store.Cfg", "Store.Committed", "Store.ConfigPath", "Store.ForgetUsage", "Store.Land", "Store.LandWrites", "Store.Settings",
+		"Store.StatePath", "Store.Steps", "Store.UsedBytes",
 	},
 	"internal/store/storetest": {
 		// A test's wiki turned to what a start makes of it (GitOn, StartStores;

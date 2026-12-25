@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
@@ -25,8 +26,8 @@ func undoIgnoredDeleted(t *testing.T, rels ...string) (*Content, string) {
 		made[rel], gone[rel] = "before\n", nil
 	}
 	undoHistoryCommit(t, cn, "Create", made)
-	sha := storeLand(t, cn, "alice", "Delete", gone)
-	storeByHand(t, cn, "main/.gitignore", plaintest.TextPtr("*.md\n*.bin\n"))
+	sha := accesstest.Land(t, cn.Access, "alice", "Delete", gone)
+	accesstest.ByHand(t, cn.Access, "main/.gitignore", plaintest.TextPtr("*.md\n*.bin\n"))
 	return cn, sha
 }
 
@@ -54,7 +55,7 @@ func TestUndoOfADeleteKeepsAFileGitignoreHides(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			cn, sha := undoIgnoredDeleted(t, c.rels...)
-			storeByHand(t, cn, c.hidden, plaintest.TextPtr("hidden, in no version\n"))
+			accesstest.ByHand(t, cn.Access, c.hidden, plaintest.TextPtr("hidden, in no version\n"))
 			ph := sharedtest.HoldPages(t, cn)
 			// Committing it first, as for other text in no version, is no way out.
 			if err := undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, c.rels...); err == nil || !strings.Contains(err.Error(), "git ignores") || strings.Contains(err.Error(), "commit") {
@@ -62,7 +63,7 @@ func TestUndoOfADeleteKeepsAFileGitignoreHides(t *testing.T) {
 			}
 			undoLandHolds(t, cn, "hidden, in no version\n", c.hidden)
 
-			storeByHand(t, cn, c.hidden, nil)
+			accesstest.ByHand(t, cn.Access, c.hidden, nil)
 			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err != nil {
 				t.Fatal(err)
 			}
@@ -82,9 +83,9 @@ func TestUndoOfAnUndoKeepsAFileGitignoreHides(t *testing.T) {
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, made), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	storeByHand(t, cn, "main/.gitignore", plaintest.TextPtr("*.md\n"))
-	storeByHand(t, cn, "main/p.md", plaintest.TextPtr("hidden, in no version\n"))
-	undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{headSHA(t, cn)}, "main/p.md")
+	accesstest.ByHand(t, cn.Access, "main/.gitignore", plaintest.TextPtr("*.md\n"))
+	accesstest.ByHand(t, cn.Access, "main/p.md", plaintest.TextPtr("hidden, in no version\n"))
+	undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{accesstest.HeadSHA(t, cn.Access)}, "main/p.md")
 	undoLandHolds(t, cn, "hidden, in no version\n", "main/p.md")
 }
 
@@ -98,9 +99,9 @@ func TestUndoOfAMakingAndItsDeleteKeepsAFileGitignoreHides(t *testing.T) {
 			t.Parallel()
 			cn := importOpContent(t)
 			made := undoHistoryCommit(t, cn, "Create", map[string]string{rel: "before\n"})
-			gone := storeLand(t, cn, "alice", "Delete", map[string]*string{rel: nil})
-			storeByHand(t, cn, "main/.gitignore", plaintest.TextPtr("*.md\n*.bin\n"))
-			storeByHand(t, cn, rel, plaintest.TextPtr("hidden, in no version\n"))
+			gone := accesstest.Land(t, cn.Access, "alice", "Delete", map[string]*string{rel: nil})
+			accesstest.ByHand(t, cn.Access, "main/.gitignore", plaintest.TextPtr("*.md\n*.bin\n"))
+			accesstest.ByHand(t, cn.Access, rel, plaintest.TextPtr("hidden, in no version\n"))
 			undoHistoryRefused(t, sharedtest.HoldPages(t, cn), cn, refusal.RefusedConflict, []string{made, gone}, rel)
 			undoLandHolds(t, cn, "hidden, in no version\n", rel)
 		})

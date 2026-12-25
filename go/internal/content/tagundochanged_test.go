@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -64,7 +65,7 @@ func (f tagUndoChangedFiles) rewrite(rel string) {
 		text += "\n"
 	}
 	if storetest.KeptWhole() {
-		storeLandByHand(f.t, f.cn, "", "", []storage.Write{{Rel: rel, Text: &text}})
+		accesstest.LandByHand(f.t, f.cn.Access, "", "", []storage.Write{{Rel: rel, Text: &text}})
 		return
 	}
 	if err := os.WriteFile(path+".hand", []byte(text), 0o644); err != nil {
@@ -101,7 +102,7 @@ func tagUndoRenamed(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	return storeHead(t, cn)
+	return accesstest.Head(t, cn.Access)
 }
 
 // A tag's rename whose task file changes after its read is refused as
@@ -114,22 +115,22 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 		t.Run(when, func(t *testing.T) {
 			t.Parallel()
 			cn, a, b := tagUndoLandingWiki(t)
-			head := storeHead(t, cn)
+			head := accesstest.Head(t, cn.Access)
 			if when == "landing" {
 				if !storetest.KeptWhole() {
-					storeByHandAt(t, cn, a, "# A, edited\n\n[[tasks: tag=old]]\n")
+					accesstest.ByHandAt(t, cn.Access, a, "# A, edited\n\n[[tasks: tag=old]]\n")
 				} else { // no hand edit stays out of a version there: bob's draft, committed first
-					x1LandDraft(t, cn, storeRel(cn, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")
+					accesstest.LandDraft(t, cn.Access, accesstest.Rel(cn.Access, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")
 				}
 				tf := tagUndoTaskFile(t, cn)
-				moveLandingEditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
+				accesstest.EditOnNextCommit(t, cn.Access, tf, accesstest.File(t, cn.Access, tf)+"\n")
 			} else {
 				tagUndoChangeTaskFiles(t, cn, true, 0, "")
 			}
 			ph := sharedtest.HoldPages(t, cn)
 			_, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
 			tagUndoRefused(t, err)
-			if !strings.Contains(storeFile(t, cn, b), "tag=old") {
+			if !strings.Contains(accesstest.File(t, cn.Access, b), "tag=old") {
 				t.Error("b renamed, the rename refused")
 			}
 			if when == "planning" && !x1NothingAfter(t, cn, head) {
@@ -170,7 +171,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 			tagUndoChangeTaskFiles(t, cn, false, at, tagUndoTaskRel)
 			_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil)
 			tagUndoRefused(t, err)
-			if !x1NothingAfter(t, cn, sha) || !strings.Contains(storeFile(t, cn, a), "tag=new") {
+			if !x1NothingAfter(t, cn, sha) || !strings.Contains(accesstest.File(t, cn.Access, a), "tag=new") {
 				t.Error("undone, the undo refused")
 			}
 		})

@@ -1,12 +1,12 @@
 package content
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -20,8 +20,8 @@ import (
 func pullsWiki(t *testing.T, files map[string]string) *Content {
 	t.Helper()
 	cn, _ := configContent(t, storetest.EntriesUser("owner", "role = admin\n")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
-	writeSpace(t, cn, "ops", "members = dana:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "ops", "members = dana:owns\n")
 	files["main/diary.md"] = "# Diary\n\nsecret\n"
 	rels := make([]string, 0, len(files))
 	for rel, text := range files {
@@ -32,8 +32,8 @@ func pullsWiki(t *testing.T, files map[string]string) *Content {
 		}
 		rels = append(rels, rel)
 	}
-	storetest.GitOn(t, cn.Store, "ops") // ops a store, and a history in both, which a change of two spaces needs
-	storeMirror(t, cn, rels...)         // and in the store, where it isn't git
+	storetest.GitOn(t, cn.Store, "ops")      // ops a store, and a history in both, which a change of two spaces needs
+	accesstest.Mirror(t, cn.Access, rels...) // and in the store, where it isn't git
 	return cn
 }
 
@@ -42,16 +42,6 @@ func pullsWiki(t *testing.T, files map[string]string) *Content {
 func pullsDiary(cn *Content) bool {
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	return cn.WikiGuidePulls()["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
-}
-
-// wikiFile: the text of the file rel of the wiki, "" when it isn't there.
-func wikiFile(cn *Content, rel string) string {
-	if storetest.KeptWhole() && strings.HasSuffix(rel, ".md") {
-		text, _, _ := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
-		return text
-	}
-	b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b)
 }
 
 // A tag's rename writes the pages whose embeds and task links name it: one
@@ -81,10 +71,10 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("owner"), "old", "new", false, ""); err != nil {
 		t.Fatalf("the rename: %v", err)
 	}
-	if got := wikiFile(cn, "main/wiki-guide.md"); !strings.Contains(got, "tag=new") {
+	if got := accesstest.PageOrFile(cn.Access, "main/wiki-guide.md"); !strings.Contains(got, "tag=new") {
 		t.Fatalf("the rename left the guide's line as it was, so it says nothing of the pull: %q", got)
 	}
 	if pullsDiary(cn) {
-		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
+		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", accesstest.PageOrFile(cn.Access, "main/wiki-guide.md"))
 	}
 }

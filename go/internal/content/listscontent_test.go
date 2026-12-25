@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
@@ -25,7 +26,7 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
@@ -55,7 +56,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 	}
 	for _, mode := range []os.FileMode{0o000, 0o111, 0o311} {
 		cn := testContent(t, nil)
-		withUsers(t, cn, "alice")
+		accesstest.Users(t, cn.Access, "alice")
 		ph := sharedtest.HoldPages(t, cn)
 		mustList(t, ph, cn, "alice", "work", false)
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
@@ -79,7 +80,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		newTestTask(t, ph, cn, "alice", "Mine", true)
 		relist()
-		if got := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
+		if got := accesstest.File(t, cn.Access, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}
 	}

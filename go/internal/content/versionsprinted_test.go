@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
@@ -29,7 +30,7 @@ func versionsPrintedSplit(t *testing.T) (cn *Content, head storage.Version) {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	cn = testContent(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main", "bob:main")
 	storetest.GitOn(t, cn.Store)
 	if keys := cn.HistoryKeys(); !slices.Contains(keys, "main") || !slices.Contains(keys, "dev") { // the pages opened: a landing asks them
 		t.Fatalf("HistoryKeys: %q", keys)

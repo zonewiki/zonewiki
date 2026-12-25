@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared/sharedtest"
@@ -19,32 +20,8 @@ import (
 // uploadLandingFile: the bytes at rel in cn's wiki, "" where none.
 func uploadLandingFile(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
-	got, _ := storeRead(cn, rel)
+	got, _ := accesstest.Read(cn.Access, rel)
 	return got
-}
-
-// uploadLandingLocked: dir (a rel) set to mode for the test (0: EACCES on a
-// look into it; 0o555: on a write into it), given back after it. Skips where
-// the mode doesn't stop the test (root without the cap drop).
-func uploadLandingLocked(t *testing.T, cn *Content, dir string, mode os.FileMode) {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))
-	if err := os.Chmod(path, mode); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o777) })
-	switch mode {
-	case 0:
-		if _, err := os.ReadDir(path); err == nil {
-			t.Skip("the folder can still be read (root without the cap drop)")
-		}
-	case 0o555:
-		if f, err := os.CreateTemp(path, ".probe-"); err == nil {
-			_ = f.Close()
-			_ = os.Remove(f.Name())
-			t.Skip("the folder can still be written (root without the cap drop)")
-		}
-	}
 }
 
 // uploadLandingUndoable: a page and an upload of alice's, made, then
@@ -70,7 +47,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 			return nil
 		}
 	} else {
-		uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Own("alice")), 0o555)
+		accesstest.LockFolder(t, cn.Access, layouttest.Uploads(layouttest.Own("alice")), 0o555)
 	}
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, upload, sha), "", nil); err == nil {
@@ -151,7 +128,7 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "a task", false)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), append(versionAtMain(t, cn, storeHead(t, cn)), versionAtOf(t, cn, upload, changed)...), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), append(versionAtMain(t, cn, accesstest.Head(t, cn.Access)), versionAtOf(t, cn, upload, changed)...), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "one" {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -39,14 +40,14 @@ func TestAnUndoOfAPageAndUnnamedTasks(t *testing.T) {
 			cn, _, _ := tagUndoLandingWiki(t) // the list team, with a task
 			tasksRel, pageRel := layouttest.TasksFile(layouttest.Main, "team"), "main/garden.md"
 			text := func(rel string) string {
-				return storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+				return accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 			}
 			land := func(page, tasks string) string {
-				return storeLand(t, cn, "alice", "Change both", map[string]*string{pageRel: &page, tasksRel: &tasks})
+				return accesstest.Land(t, cn.Access, "alice", "Change both", map[string]*string{pageRel: &page, tasksRel: &tasks})
 			}
 			land("# Garden\n", undoUnnamedTasks("N", "A", "B"))
 			land("# Garden changed\n", undoUnnamedTasks("N changed", after.unnamed...))
-			sha, page, tasks := storeHead(t, cn), text(pageRel), text(tasksRel)
+			sha, page, tasks := accesstest.Head(t, cn.Access), text(pageRel), text(tasksRel)
 			alice, versions, ph := access.AsUser("alice"), versionAtMain(t, cn, sha), sharedtest.HoldPages(t, cn)
 			_, err := cn.UndoChangesOp(ph, alice, versions, "", nil)
 			if !after.refused {
@@ -63,7 +64,7 @@ func TestAnUndoOfAPageAndUnnamedTasks(t *testing.T) {
 			if again := cn.CheckUndo(alice, versions); again == nil || err != nil && again.Error() != err.Error() {
 				t.Errorf("asked again: %v; want %v", again, err)
 			}
-			if text(pageRel) != page || text(tasksRel) != tasks || storeHead(t, cn) != sha {
+			if text(pageRel) != page || text(tasksRel) != tasks || accesstest.Head(t, cn.Access) != sha {
 				t.Errorf("written though refused: the page %q, the tasks %s", text(pageRel), text(tasksRel))
 			}
 		})

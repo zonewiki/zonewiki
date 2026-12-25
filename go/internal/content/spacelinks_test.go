@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -15,7 +16,7 @@ import (
 // spaceLinksFile: the text of the page slug in cn's wiki.
 func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 	t.Helper()
-	return storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
+	return accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
 }
 
 // A draft committed on its author's behalf (before another member's

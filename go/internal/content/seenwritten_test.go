@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -34,8 +35,8 @@ func TestAnUndoAndATagRenameNameNoFileItsUserDoesntSee(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	his := layouttest.Own("bob", "p.md")
-	storeLand(t, cn, "bob", "Create", map[string]*string{his: plaintest.TextPtr("# P\n")})
-	storeLand(t, cn, "bob", "Update", map[string]*string{his: plaintest.TextPtr("# P\n\n[[tasks: tag=foo]]\n")})
+	accesstest.Land(t, cn.Access, "bob", "Create", map[string]*string{his: plaintest.TextPtr("# P\n")})
+	accesstest.Land(t, cn.Access, "bob", "Update", map[string]*string{his: plaintest.TextPtr("# P\n\n[[tasks: tag=foo]]\n")})
 	ph := sharedtest.HoldPages(t, cn)
 	for user, want := range map[string][]string{"bob": {his}, "alice": nil} {
 		plan, err := cn.CheckTagRename(access.AsUser("bob"), "foo", "foo2", false)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
@@ -45,12 +46,12 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "first", false)
-	head := headSHA(t, cn)
+	head := accesstest.HeadSHA(t, cn.Access)
 	refuseCommits(t, cn)
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, head), "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
-	if openByID(cn, "alice")[task.ID] != nil || headSHA(t, cn) != head {
+	if openByID(cn, "alice")[task.ID] != nil || accesstest.HeadSHA(t, cn.Access) != head {
 		t.Errorf("the undo isn't written, or is committed")
 	}
 }
@@ -177,7 +178,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Water", false)
 	tagged := newTestTask(t, ph, cn, "alice", "Sow #later", false, "tags", "later")
-	storeByHand(t, cn, "main/notes.md", plaintest.TextPtr("# Notes\n\n[[tasks: tag=old]]\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes.md", plaintest.TextPtr("# Notes\n\n[[tasks: tag=old]]\n"))
 	var asked [][]string
 	cn.TaskFiles.CatchUp = func(paths []string) error {
 		asked = append(asked, paths)
@@ -190,7 +191,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "later", "soon", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(storeFile(t, cn, asked[0][0]), tagged.ID) {
+	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(accesstest.File(t, cn.Access, asked[0][0]), tagged.ID) {
 		t.Errorf("a rename on a task: catch-ups asked %q, want the file of %s alone", asked, tagged.ID)
 	}
 }

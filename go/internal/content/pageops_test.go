@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	pagespkg "zonewiki/internal/pages"
@@ -59,13 +60,13 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	storetest.GitOn(t, cn.Store, "~/alice/home")
-	commitPage(t, cn, "main/a.md", "bob", "Update a")
+	accesstest.CommitPage(t, cn.Access, "main/a.md", "bob", "Update a")
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "main/a.md", plaintest.TextPtr("# P\n\ntyped, not saved\n"))
-	commitPage(t, cn, "main/b.md", "bob", "Update b")
-	freshUsage(t, cn)
-	before := usedKnown(t, cn, false)
+	accesstest.ByHand(t, cn.Access, "main/a.md", plaintest.TextPtr("# P\n\ntyped, not saved\n"))
+	accesstest.CommitPage(t, cn.Access, "main/b.md", "bob", "Update b")
+	accesstest.ForgetUsage(t, cn.Access)
+	before := accesstest.UsedBytes(t, cn.Access, false)
 
 	ph := sharedtest.HoldPages(t, cn)
 	kept, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{
@@ -88,7 +89,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			t.Errorf("a list over two spaces: %v", err)
 		}
 		for _, slug := range []string{"main/never", mine.Slug} {
-			if text, there := storeRead(cn, slug+".md"); there {
+			if text, there := accesstest.Read(cn.Access, slug+".md"); there {
 				t.Errorf("%s written by a list over two spaces: %q", slug, text)
 			}
 		}
@@ -107,7 +108,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	for rel, want := range map[string]string{
 		"main/a.md": "# A\n\nnew a\n", "main/new.md": "# New\n", "main/b.md": "# B\n\nnew b\n", layouttest.Own("alice", "deep/mine.md"): "# Mine\n",
 	} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
@@ -119,7 +120,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			t.Errorf("the kept text: %q", r.Stdout)
 		}
 	}
-	if got, want := usedKnown(t, cn, false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
+	if got, want := accesstest.UsedBytes(t, cn.Access, false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
 		t.Errorf("usage %d, want %d", got, want)
 	}
 }
@@ -134,12 +135,12 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	if storetest.KeptWhole() { // git's first commit takes the home; the store's landing here
-		storeLand(t, cn, "", "Initial import", map[string]string{"main/index.md": "# Home\n\nWelcome.\n"})
+		accesstest.Land(t, cn.Access, "", "Initial import", map[string]string{"main/index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")
 	home, made := filepath.Join(cn.Cfg.Data, "main", "index.md"), filepath.Join(cn.Cfg.Data, "main", "made.md")
-	storeLand(t, cn, "alice", "Change the home, make a page", map[string]string{storeRel(cn, home): "# Home\n\nChanged.\n", storeRel(cn, made): "# Made\n"})
-	sha := storeHead(t, cn)
+	accesstest.Land(t, cn.Access, "alice", "Change the home, make a page", map[string]string{accesstest.Rel(cn.Access, home): "# Home\n\nChanged.\n", accesstest.Rel(cn.Access, made): "# Made\n"})
+	sha := accesstest.Head(t, cn.Access)
 
 	versions, err := cn.UndoVersions([]string{versionAtText(t, cn, "main/index.md", sha), " " + versionAtText(t, cn, "main/index.md", strings.ToUpper(sha[:min(12, len(sha))]))}) // the door takes spaces and case off
 	if err != nil {
@@ -176,10 +177,10 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Errorf("message %q, want %q", plan.Message(), want)
 	}
 	// Nothing is written yet.
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nChanged.\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "main/made.md"); !there || storeHead(t, cn) != sha || plaintest.Must(cn.IsUncommitted(home)) {
+	if _, there := accesstest.DataFile(t, cn.Access, "main/made.md"); !there || accesstest.Head(t, cn.Access) != sha || plaintest.Must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 
@@ -191,10 +192,10 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if done != plan.Done {
 		t.Error("the undo says something else than its plan")
 	}
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nWelcome.\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != "# Home\n\nWelcome.\n" {
 		t.Errorf("the home after the undo: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "main/made.md"); there {
+	if _, there := accesstest.DataFile(t, cn.Access, "main/made.md"); there {
 		t.Error("the page the change made is still there")
 	}
 	if subject, files := moveHeadCommit(t, cn); subject != string(plan.Message())+" (test)" || !slices.Equal(files, []string{"main/index.md", "main/made.md"}) {
@@ -233,7 +234,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 			paths = append(paths, p)
 		}
 		storetest.Commit(t, cn.Store, "alice", "Make pages", paths...)
-		asked, err := cn.UndoAsked(access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)))
+		asked, err := cn.UndoAsked(access.AsUser("alice"), versionAtMain(t, cn, accesstest.Head(t, cn.Access)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,7 +268,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	}
 	storetest.Commit(t, cn.Store, "alice", "Upload pic", up)
 	alice := access.AsUser("alice")
-	asked, err := cn.UndoAsked(alice, versionAtMain(t, cn, storeHead(t, cn)))
+	asked, err := cn.UndoAsked(alice, versionAtMain(t, cn, accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}

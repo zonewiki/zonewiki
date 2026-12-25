@@ -3,13 +3,12 @@ package content
 import (
 	"context"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/plaintest"
@@ -38,15 +37,6 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 	}
 }
 
-func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		return storeRead(cn, rel) // a page through its pages, a file through its files
-	}
-	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b), err == nil
-}
-
 // An import is one commit: its pages, the folder's index, the files byte
 // for byte and a line on the home page that links the index; what the
 // home held that was never in git is committed first, by its own commit.
@@ -57,9 +47,9 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	cn := importOpContent(t)
 	// An auto-save never committed; on a store that keeps no text outside
 	// its versions, an edit by hand: none to keep first.
-	storeByHand(t, cn, "main/index.md", plaintest.TextPtr("# Home\n\nWelcome.\n\n- [[garden]]\n"))
-	freshUsage(t, cn)
-	before := usedKnown(t, cn, false)
+	accesstest.ByHand(t, cn.Access, "main/index.md", plaintest.TextPtr("# Home\n\nWelcome.\n\n- [[garden]]\n"))
+	accesstest.ForgetUsage(t, cn.Access)
+	before := accesstest.UsedBytes(t, cn.Access, false)
 
 	ph := sharedtest.HoldPages(t, cn)
 	kept, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "My Vault", " (test)")
@@ -81,7 +71,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		"main/index.md": home, "main/my-vault/garden.md": moveVaultPlan("main/my-vault").Pages[0].Text,
 		layouttest.Uploads(layouttest.Main, "pic.png"): string(moveVaultFiles["My Vault/attachments/pic.png"].Data), layouttest.Uploads(layouttest.Main, "deck.pdf"): "%PDF-1.4\n",
 	} {
-		if got, _ := moveDataFile(t, cn, rel); got != text {
+		if got, _ := accesstest.DataFile(t, cn.Access, rel); got != text {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
@@ -91,7 +81,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, err := h.OpenAt(context.Background(), storage.Version(storeHead(t, cn)), pic)
+		f, err := h.OpenAt(context.Background(), storage.Version(accesstest.Head(t, cn.Access)), pic)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,12 +96,12 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		size += int64(len(p.Text))
 	}
 	size += int64(len(moveVaultPlan("main/my-vault").Index.Text) + len(moveVaultFiles["My Vault/attachments/pic.png"].Data) + len("%PDF-1.4\n"))
-	if got := usedKnown(t, cn, false); got != before+size {
+	if got := accesstest.UsedBytes(t, cn.Access, false); got != before+size {
 		t.Errorf("usage %d, want %d", got, before+size)
 	}
 
 	// Undo: pages and files gone, the home as before the import.
-	u, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil)
+	u, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, accesstest.Head(t, cn.Access)), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,25 +109,25 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		t.Errorf("undone: %+v", u)
 	}
 	for _, rel := range []string{"main/my-vault/index.md", "main/my-vault/garden.md", "main/my-vault/deep/notes.md", layouttest.Uploads(layouttest.Main, "pic.png"), layouttest.Uploads(layouttest.Main, "deck.pdf")} {
-		if _, there := moveDataFile(t, cn, rel); there {
+		if _, there := accesstest.DataFile(t, cn.Access, rel); there {
 			t.Errorf("%s is still there", rel)
 		}
 	}
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nWelcome.\n\n- [[garden]]\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != "# Home\n\nWelcome.\n\n- [[garden]]\n" {
 		t.Errorf("the home after the undo: %q", got)
 	}
 
 	// And the undo undone: all back.
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, accesstest.Head(t, cn.Access)), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "pic.png")); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
 		t.Errorf("the picture back: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != home {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != home {
 		t.Errorf("the home back: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, "main/my-vault/deep/notes.md"); got != moveVaultPlan("main/my-vault").Pages[1].Text {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/my-vault/deep/notes.md"); got != moveVaultPlan("main/my-vault").Pages[1].Text {
 		t.Errorf("a page back: %q", got)
 	}
 }
@@ -173,13 +163,13 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if got := importOpBefore(t, cn, own); got != "Create ~/alice/home/index" {
 		t.Errorf("the home made first: %q", got)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[vault/index|vault]]\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, own+"/index.md", storetest.HeadSHA(t, cn.Store, own)), "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {
 		t.Errorf("the private home after the undo: %q", got)
 	}
 
@@ -191,7 +181,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if msg, _ := moveHeadCommitIn(t, cn, layouttest.Space("dev")); msg != "Import 2 pages from Notes" {
 		t.Errorf("the commit: %q", msg)
 	}
-	if got, _ := moveDataFile(t, cn, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[notes/index|Notes]]\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Space("dev", "index.md")); got != access.GroupHomeText("dev")+"- [[notes/index|Notes]]\n" {
 		t.Errorf("the group's home: %q", got)
 	}
 }

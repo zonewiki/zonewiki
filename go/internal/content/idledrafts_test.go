@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -23,14 +24,14 @@ import (
 func idleDraftsWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := importOpContent(t)
-	storeLand(t, cn, "carol", "Make", map[string]string{"main/p.md": "# P\n\n- [ ] one\n", "main/t.md": "# T\n\n- [ ] one\n", "main/h.md": "# H\n"})
+	accesstest.Land(t, cn.Access, "carol", "Make", map[string]string{"main/p.md": "# P\n\n- [ ] one\n", "main/t.md": "# T\n\n- [ ] one\n", "main/h.md": "# H\n"})
 	return cn
 }
 
 // idleDraftsDraft: rel's draft by user (text), and when it was written.
 func idleDraftsDraft(t *testing.T, cn *Content, user, rel, text string) time.Time {
 	t.Helper()
-	writersLand(t, cn, user, rel, text, true)
+	accesstest.LandEdit(t, cn.Access, user, rel, text, true)
 	d, err := cn.Draft(rel)
 	if err != nil || d.Writer() != user || d.Since.IsZero() {
 		t.Fatalf("%s's draft of %s: %+v, %v", user, rel, d, err)
@@ -87,16 +88,16 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 		t.Errorf("a draft saved again just before the step was saved by it: %q", got)
 	}
 
-	head := storeHead(t, cn)
-	writersLand(t, cn, "", "main/p.md", "# P\n\nZonewiki's own\n", true)
+	head := accesstest.Head(t, cn.Access)
+	accesstest.LandEdit(t, cn.Access, "", "main/p.md", "# P\n\nZonewiki's own\n", true)
 	idleDraftsSave(t, ph, cn, "main/p.md", time.Now().Add(time.Hour))
 	if !storetest.KeptWhole() {
-		writeTestPage(t, cn, "main/x.md") // by hand: no writer noted
+		accesstest.WritePage(t, cn.Access, "main/x.md") // by hand: no writer noted
 		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
 		idleDraftsSave(t, ph, cn, "main/x.md", time.Now().Add(time.Hour))
 		idleDraftsSave(t, ph, cn, layouttest.Uploads(layouttest.Main, "x.png"), time.Now().Add(time.Hour))
 	}
-	if storeHead(t, cn) != head {
+	if accesstest.Head(t, cn.Access) != head {
 		t.Error("a text without a writer, or what isn't a page, was saved")
 	}
 	if due, err := cn.IdleDrafts(time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].Rel != "main/h.md" {
@@ -129,7 +130,7 @@ func TestAnEditorGoesOnAfterAnIdleSaveOnGitAndSQLite(t *testing.T) {
 	if err := cn.CommitIdleDraft(ph, "main/p.md", d.Since.Add(idleDraftAfter)); err != nil || x1Last(t, cn, "main/p.md") != "alice: Save main/p" {
 		t.Fatalf("the idle save: %v, %q", err, x1Last(t, cn, "main/p.md"))
 	}
-	if text, err := x1PageText(cn, "main/p"); err != nil || text != "# P\n\nalice's\n" {
+	if text, err := accesstest.PageText(cn.Access, "main/p"); err != nil || text != "# P\n\nalice's\n" {
 		t.Errorf("the page after the idle save: %q, %v", text, err)
 	}
 	write("# P\n\nalice's, more\n")
@@ -145,11 +146,11 @@ func TestAnIdleDraftTypedBackIsForgotten(t *testing.T) {
 	storeOnDiskOnly(t, "only the git store notes a draft whose text is its version's again")
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n\ntyped\n")
 	since := idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n")
 	idleDraftsSave(t, ph, cn, "main/h.md", since.Add(idleDraftAfter))
-	if storeHead(t, cn) != head {
+	if accesstest.Head(t, cn.Access) != head {
 		t.Error("a version made of a draft typed back")
 	}
 	if d, err := cn.Draft("main/h.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
@@ -178,14 +179,14 @@ func TestAnIdleSaveTakesNoHandEditUnderAStaleNote(t *testing.T) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "h.md")); err != nil {
 		t.Fatal(err)
 	}
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	for _, rel := range []string{"main/p.md", "main/h.md"} {
 		idleDraftsSave(t, ph, cn, rel, time.Now().Add(time.Hour))
 		if d, err := cn.Draft(rel); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 			t.Errorf("%s's stale note: %+v, %v; want none", rel, d, err)
 		}
 	}
-	if storeHead(t, cn) != head {
+	if accesstest.Head(t, cn.Access) != head {
 		t.Errorf("a hand edit or removal saved under a stale note: %q, %q", x1Last(t, cn, "main/p.md"), x1Last(t, cn, "main/h.md"))
 	}
 	if ds, err := cn.Drafts(); err != nil || len(ds) != 0 {

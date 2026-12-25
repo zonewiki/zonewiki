@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -31,7 +32,7 @@ func tagRenameSettingsWiki(t *testing.T) *Content {
 	tabs := `[{"name": "T", "filter": "#old"}]`
 	list := `{"lists": [{"name": "l", "owners": ["alice"], "tabs": ` + tabs + `}]}`
 	for i, text := range []string{list, list, `{"lists": [], "mine_tabs": ` + tabs + `}`} {
-		asWrittenFile(t, cn, tagRenameSettingsRegs[i], text)
+		accesstest.WriteOnDisk(t, cn.Access, tagRenameSettingsRegs[i], text)
 	}
 	return cn
 }
@@ -154,7 +155,7 @@ func TestATagRenameRefusesARegistryItCantRead(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, broken := range tagRenameSettingsRegs {
 		cn := tagRenameSettingsWiki(t)
-		asWrittenFile(t, cn, broken, `{"lists": [`)
+		accesstest.WriteOnDisk(t, cn.Access, broken, `{"lists": [`)
 		main, dev := tagRenameSeenFiles(t, cn, "main", "a"), tagRenameSeenFiles(t, cn, "dev", "b")
 		if done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), alice, "old", "new", false, ""); err == nil {
 			t.Errorf("%s broken: %+v", broken, done)
@@ -169,10 +170,10 @@ func TestATagRenameRefusesARegistryItCantRead(t *testing.T) {
 		}
 	}
 	cn := tagRenameSettingsWiki(t)
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "dev", "members = bob:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns\n")
 	for _, rel := range []string{"~/bob/home/_tasks/lists.json", "dev/_tasks/lists.json"} {
-		asWrittenFile(t, cn, rel, `{"lists": [`)
+		accesstest.WriteOnDisk(t, cn.Access, rel, `{"lists": [`)
 	}
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), alice, "old", "new", false, "")
 	if err != nil || done.Settings != 2 || done.SettingsKept != 0 {
@@ -184,12 +185,12 @@ func TestATagRenameRefusesARegistryItCantRead(t *testing.T) {
 // refuses it as a conflict: the edit stays, nothing is written.
 func TestATagRenameOverAChangedRegistryIsAConflict(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "dev", "members = bob:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns\n")
 	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
 	catchUp := cn.TaskFiles.CatchUp
 	cn.TaskFiles.CatchUp = func(paths []string) error { // after the check and the plan, before the landing
-		asWrittenFile(t, cn, "~/alice/home/_tasks/lists.json", hand)
+		accesstest.WriteOnDisk(t, cn.Access, "~/alice/home/_tasks/lists.json", hand)
 		if catchUp == nil {
 			return nil
 		}
@@ -230,10 +231,10 @@ func TestATagRenameOfWhatOnlySettingsName(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := tagRenameKeptWiki(t)
-			writeSpace(t, cn, "dev", "members = bob:owns\n")
+			accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns\n")
 			tagRenameKeptUntag(t, cn)
-			asWrittenFile(t, cn, main, c.main)
-			asWrittenFile(t, cn, own, c.own)
+			accesstest.WriteOnDisk(t, cn.Access, main, c.main)
+			accesstest.WriteOnDisk(t, cn.Access, own, c.own)
 			ph := sharedtest.HoldPages(t, cn)
 			done, err := cn.RenameTagOp(ph, alice, "old", c.to, false, "")
 			if c.want == "" {
@@ -259,7 +260,7 @@ func TestATagRenameOfWhatOnlySettingsName(t *testing.T) {
 // alice can't change.
 func TestATagRenameCountsTheSettingsKept(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
-	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", "tabs": [{"name": "T", "filter": "#old"}]}]}`)
+	accesstest.WriteOnDisk(t, cn.Access, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", "tabs": [{"name": "T", "filter": "#old"}]}]}`)
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
 	if err != nil || done.Settings != 2 || done.SettingsKept != 2 || done.Kept {
 		t.Errorf("the rename: %+v, %v", done, err)
@@ -274,7 +275,7 @@ func TestATagRenameCountsTheSettingsKept(t *testing.T) {
 func TestTagSettingsKeptBeforeARename(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
 	tabs := `"tabs": [{"name": "T", "filter": "#old"}]`
-	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", `+tabs+`}]}`)
+	accesstest.WriteOnDisk(t, cn.Access, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", `+tabs+`}]}`)
 	alice := access.AsUser("alice")
 	kept := func(name string, user access.Asker, tag string, want int) {
 		t.Helper()
@@ -286,12 +287,12 @@ func TestTagSettingsKeptBeforeARename(t *testing.T) {
 	kept("another tag", alice, "other", 0)
 	kept("no tag", alice, " ", 0)
 	kept("a connection not given dev", access.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main", "~/alice/home"}}, "old", 0)
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "dev", "members = bob:owns\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = bob:owns\n")
 	kept("a space she isn't in", alice, "old", 0)
-	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [`)
+	accesstest.WriteOnDisk(t, cn.Access, tagRenameSettingsRegs[1], `{"lists": [`)
 	kept("one there that can't be read", alice, "old", 0)
-	asWrittenFile(t, cn, tagRenameSettingsRegs[0], `{"lists": [`)
+	accesstest.WriteOnDisk(t, cn.Access, tagRenameSettingsRegs[0], `{"lists": [`)
 	if n, err := cn.TagSettingsKept(alice, "old"); err == nil {
 		t.Errorf("her registry can't be read: %d kept", n)
 	}
@@ -327,7 +328,7 @@ func TestTagSettingsRefusedSettleTheTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
-	asWrittenFile(t, cn, own, hand)
+	accesstest.WriteOnDisk(t, cn.Access, own, hand)
 	var settled error
 	_, err = cn.withTagSettings(alice, plan.settings, taskfiles.TaskLanding{Settle: func(_ storage.Landed, err error) { settled = err }})
 	if !errors.Is(err, taskfiles.ErrChanged) || !errors.Is(settled, taskfiles.ErrChanged) {

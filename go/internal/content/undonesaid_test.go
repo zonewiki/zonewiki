@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -18,7 +19,7 @@ import (
 // pastContentCommitPage writes text to rel and commits it as alice.
 func pastContentCommitPage(t *testing.T, cn *Content, rel, text, msg string) string {
 	t.Helper()
-	return storeLand(t, cn, "alice", msg, map[string]*string{rel: &text})
+	return accesstest.Land(t, cn.Access, "alice", msg, map[string]*string{rel: &text})
 }
 
 // What Changes says of an undo is read again from its commit, for who
@@ -128,7 +129,7 @@ func undoneSaidUndo(t *testing.T, ph shared.PagesHeld, cn *Content, sha string) 
 	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", nil); err != nil {
 		t.Fatalf("the undo of %s: %v", sha, err)
 	}
-	return cn.UndoneSaid(alice, "", versionAtText(t, cn, place.MainSpaceName+"/x.md", storeHead(t, cn)))
+	return cn.UndoneSaid(alice, "", versionAtText(t, cn, place.MainSpaceName+"/x.md", accesstest.Head(t, cn.Access)))
 }
 
 // undoneSaidTask: whether said names the task title (quoted) as did.
@@ -154,7 +155,7 @@ func TestUndoneSaidOfUploadsAndTasks(t *testing.T) {
 		t.Errorf("the upload's edit undone: %q", said)
 	}
 	task := newTestTask(t, ph, cn, "alice", "Sow beans", false)
-	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Sow beans", "deleted again") {
+	if said := undoneSaidUndo(t, ph, cn, accesstest.Head(t, cn.Access)); !undoneSaidTask(said, "Sow beans", "deleted again") {
 		t.Errorf("the task's making undone: %q", said)
 	}
 	task = newTestTask(t, ph, cn, "alice", "Water", false)
@@ -163,13 +164,13 @@ func TestUndoneSaidOfUploadsAndTasks(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 		t.Fatal(err)
 	}
-	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Water", "as before") {
+	if said := undoneSaidUndo(t, ph, cn, accesstest.Head(t, cn.Access)); !undoneSaidTask(said, "Water", "as before") {
 		t.Errorf("the task's edit undone: %q", said)
 	}
 	if err := cn.DeleteTask(access.AsUser("alice"), task.ID, commitwords.TaskDeleted.Say()); err != nil {
 		t.Fatal(err)
 	}
-	if said := undoneSaidUndo(t, ph, cn, storeHead(t, cn)); !undoneSaidTask(said, "Water", "back") {
+	if said := undoneSaidUndo(t, ph, cn, accesstest.Head(t, cn.Access)); !undoneSaidTask(said, "Water", "back") {
 		t.Errorf("the task's deletion undone: %q", said)
 	}
 }
