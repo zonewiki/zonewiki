@@ -3,9 +3,12 @@
 package store
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -141,8 +144,35 @@ func TestARepositoryWhoseOwnerCantBeAskedIsRefused(t *testing.T) {
 		if err := put(); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.ReposOwnerError(); err == nil || !strings.Contains(err.Error(), "can't be told") {
-			t.Errorf("%s: %v, want refused", name, err)
+		if err := st.ReposOwnerError(); err == nil || !strings.Contains(err.Error(), "can't be told") || !strings.Contains(err.Error(), "restore the repository") {
+			t.Errorf("%s: %v, want refused, saying what to do", name, err)
 		}
+	}
+}
+
+// A .git file another user owns that can't be read either is said to be
+// that user's, which names the way out, not to be unreadable: the memory
+// of a process of theirs, a file whose first byte even root can't read.
+func TestAnUnreadableGitFileAnotherUserOwnsIsSaidTheirs(t *testing.T) {
+	st := gitStoreRepo(t)
+	cmd := exec.Command("sleep", "60")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: pinnedOwnerOther, Gid: pinnedOwnerOther}}
+	if err := cmd.Start(); err != nil {
+		t.Skipf("can't run a process as another user: %v", err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	mem := fmt.Sprintf("/proc/%d/mem", cmd.Process.Pid)
+	if uid, err := fileOwner(mem); err != nil || uid != pinnedOwnerOther {
+		t.Skipf("no /proc that says whose a process is: %d, %v", uid, err)
+	}
+	git := filepath.Join(gitStoreMain(st).dir(), ".git")
+	if err := os.RemoveAll(git); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mem, git); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReposOwnerError(); err == nil || !strings.Contains(err.Error(), git+" belongs to another user") {
+		t.Errorf("%v, want it said to be another user's", err)
 	}
 }

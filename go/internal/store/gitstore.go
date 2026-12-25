@@ -438,35 +438,49 @@ func (r *repo) ownerError() error { return folderOwnerError(r.dir()) }
 // and the repository a .git file names.
 func folderOwnerError(data string) error {
 	git := filepath.Join(data, ".git")
-	paths := []string{data, git}
-	if fi, err := os.Stat(git); err == nil && fi.Mode().IsRegular() {
-		b, err := os.ReadFile(git)
-		if err != nil {
-			return fmt.Errorf("whose the repository %s names is can't be told: %w", git, err)
-		}
-		if dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:"); ok {
-			if dir = strings.TrimSpace(dir); !filepath.IsAbs(dir) {
-				dir = filepath.Join(data, dir)
-			}
-			paths = append(paths, dir)
+	for _, path := range []string{data, git} {
+		if err := pathOwnerError(path); err != nil {
+			return err
 		}
 	}
-	for _, path := range paths {
-		uid, err := fileOwner(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("whose %s is can't be told, and git keeps no history in a folder of another user's: %w", path, err)
-		}
-		if uid != os.Geteuid() {
-			return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
-				"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
-				"or give the folder to this one (chown -R), then start Zonewiki again "+
-				"(under sudo it runs as root, uid 0, even on your own folder: run it without sudo)", path, uid, os.Geteuid())
-		}
+	if fi, err := os.Stat(git); err != nil || !fi.Mode().IsRegular() {
+		return nil // a folder, or none: one that can't be looked at was refused above
+	}
+	b, err := os.ReadFile(git)
+	if err != nil {
+		return ownerUntold(git, err)
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
+	if !ok {
+		return nil
+	}
+	if dir = strings.TrimSpace(dir); !filepath.IsAbs(dir) {
+		dir = filepath.Join(data, dir)
+	}
+	return pathOwnerError(dir)
+}
+
+// pathOwnerError: folderOwnerError of path alone; nil where it isn't there.
+func pathOwnerError(path string) error {
+	switch uid, err := fileOwner(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return ownerUntold(path, err)
+	case uid != os.Geteuid():
+		return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
+			"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
+			"or give the folder to this one (chown -R), then start Zonewiki again "+
+			"(under sudo it runs as root, uid 0, even on your own folder: run it without sudo)", path, uid, os.Geteuid())
 	}
 	return nil
+}
+
+// ownerUntold: the refusal where err keeps path, or what it names, from
+// being asked whose it is.
+func ownerUntold(path string, err error) error {
+	return fmt.Errorf("whose the repository at %s is can't be told (%w), and Zonewiki runs no git in another user's: "+
+		"make it readable for the user Zonewiki runs as, or restore the repository, then start Zonewiki again", path, err)
 }
 
 // outerRepo: an error when the wiki's folder, not a repository yet, lies

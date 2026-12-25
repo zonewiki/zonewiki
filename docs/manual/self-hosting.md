@@ -68,7 +68,7 @@ Zonewiki won't start, and says why, when:
 - the folder holds files but isn't a wiki yet, and you didn't add `--init` (so a typo can't make your home folder a wiki);
 - the folder is a wiki of Zonewiki 0.8 or older: this release doesn't open it, and there is no upgrade; it runs on with 0.8 ([Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki));
 - the folder has a `.git` at its top: in this release each space has a repository of its own and the wiki's folder has none, so move that repository away first;
-- the folder belongs to another user than the one Zonewiki runs as (with `sudo` that is root, even on your own folder): run it as the folder's owner, without `sudo`, or give it the folder with `chown -R`;
+- the folder, or a space's folder in it, belongs to another user than the one Zonewiki runs as (with `sudo` that is root, even on your own folder): run it as the folder's owner, without `sudo`, or give it the folder with `chown -R`;
 - port 5080 is taken, often by a Zonewiki you started in another terminal: stop that one, or use another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>;
 - another Zonewiki already runs on the same wiki folder: stop it, or give the second one its own folder in `ZONE_DATA`.
 
