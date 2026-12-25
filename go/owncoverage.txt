@@ -17,7 +17,7 @@ internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
 internal/mcp 2109/2891 73.0%
 internal/mdimport 1022/1043 98.0%
-internal/mdtext 528/541 97.6%
+internal/mdtext 530/543 97.6%
 internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
@@ -28,7 +28,7 @@ internal/place 770/776 99.2%
 internal/plaintest 0/45 0.0%
 internal/probetest 26/39 66.7%
 internal/refusal 0/8 0.0%
-internal/render 1194/1228 97.2%
+internal/render 1254/1289 97.3%
 internal/router 813/867 93.8%
 internal/router/routertest 0/52 0.0%
 internal/said 3/3 100.0%
@@ -51,7 +51,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 6909/8090 85.4%
+internal/web 6952/8136 85.4%
 internal/wiki 339/434 78.1%
 internal/wiki/wikitest 223/520 42.9%
 internal/wikiarchive 320/334 95.8%
