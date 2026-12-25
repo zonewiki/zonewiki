@@ -223,8 +223,9 @@ func TestExportRefusesAMoveHalfMade(t *testing.T) {
 			t.Errorf("before git call %d: exported with the page in %q", n, in)
 		}
 	}
-	if n < 10 || passed == 0 || passed > n/2 {
-		t.Errorf("%d git calls, exported at %d", n-1, passed)
+	// The calls after the last comparing (what isn't in the copies) export.
+	if refusals := n - 1 - passed; refusals < 11 || passed == 0 {
+		t.Errorf("%d git calls, refused at %d, exported at %d", n-1, refusals, passed)
 	}
 }
 

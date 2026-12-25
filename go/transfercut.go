@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -162,6 +164,51 @@ func (r *exportRun) catchUp(repo exportRepo) (moved bool, err error) {
 		return false, fmt.Errorf("%s: its new commits couldn't be copied: %s", name, strings.TrimSpace(res.Stderr))
 	}
 	return true, dropClonedState(copied.Dir)
+}
+
+// committedSince: the files that commits made after the copies (wholeCut)
+// changed, each named once, from the wiki's folder. A text not committed
+// when the copies were made, and committed before git was asked what isn't
+// (notInGit), is in no copy and no longer pending: asked after notInGit,
+// this names it. Every commit is looked at, not what they come to: a page
+// moved on since is named in the space it was typed in. One look, no
+// further round: what is written after the copies was never to be in them.
+// untold: a line for each repository that can't tell, without this
+// computer's paths.
+func (r *exportRun) committedSince(data string) (files, untold []string) {
+	for _, repo := range r.repos {
+		changed, err := r.changedAfterCopy(repo)
+		if err != nil {
+			untold = append(untold, fmt.Sprintf("%s: %s", cmp.Or(repo.folder, "the wiki's folder"), withoutHostPaths(data, err.Error())))
+		}
+		files = append(files, changed...)
+	}
+	return files, untold
+}
+
+// changedAfterCopy: the files the commits of repo that its copy hasn't
+// changed, sorted, each once (committedSince).
+func (r *exportRun) changedAfterCopy(repo exportRepo) (files []string, err error) {
+	copied, err := lastCommit(r.stop, gitrepo.Repo{Dir: r.cloneDir(repo)})
+	if err != nil {
+		return nil, err
+	}
+	now, err := lastCommit(r.stop, gitrepo.Repo{Dir: repo.dir})
+	if err != nil || now == copied {
+		return nil, err
+	}
+	res := transferGit(r.stop, gitrepo.Repo{Dir: repo.dir},
+		"log", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", copied+".."+now)
+	if res.Code != 0 {
+		return nil, fmt.Errorf("its new commits can't be read: %s", cmp.Or(strings.TrimSpace(res.Stderr), fmt.Sprintf("exit code %d", res.Code)))
+	}
+	for _, name := range strings.Split(res.Stdout, "\x00") {
+		if name != "" {
+			files = append(files, path.Join(repo.folder, name))
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files), nil
 }
 
 // lastCommit: the commit repo's HEAD is at; an error where there is none or

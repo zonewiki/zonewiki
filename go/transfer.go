@@ -674,7 +674,7 @@ func withoutHostPaths(data, said string) string {
 // leftOutKinds: what the archive is without, or an import of it will be:
 // none where that is nothing.
 func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
-	kinds := notInGitKinds(wk)
+	kinds := append(notInGitKinds(wk), r.committedSinceKinds(wk)...) // in this order: committedSince
 	if n := len(r.tooBig); n > 0 {
 		kinds = append(kinds, leftOutKind{
 			short: fmt.Sprintf("%s %s too big to take along, and isn't in the export: copy it by hand.",
@@ -724,6 +724,21 @@ func notInGitKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
 			history.Counted(n, "git repository is", "git repositories are")+" inside a space's folder, and committing takes none of the files there, so they aren't in the export",
 			held.repos, "",
 			"Copy such a folder by hand, or move its files to a folder of the space that is no repository, commit them and export again."))
+	}
+	return kinds
+}
+
+// committedSinceKinds: the files committed since the copy was made
+// (committedSince), which the archive has as they were then, or not at all.
+func (r *exportRun) committedSinceKinds(wk *wiki.Wiki) (kinds []leftOutKind) {
+	files, untold := r.committedSince(wk.Store.Cfg.Data)
+	if len(untold) > 0 {
+		kinds = append(kinds, leftOutNames("which files changed while the export was made can't all be told", untold, "", "Export again."))
+	}
+	if n := len(files); n > 0 {
+		kinds = append(kinds, leftOutNames(
+			history.Counted(n, "file", "files")+" changed while the export was made, and those changes aren't in it", files, "",
+			"Export again to take them along, best when fewer people write in the wiki."))
 	}
 	return kinds
 }

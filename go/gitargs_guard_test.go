@@ -282,13 +282,14 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":    3, // the copy's files checked out apart from the clone, once its attributes are written
-	"transfercut.go exportRun.catchUp":   3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
-	"transfercut.go lastCommit":          1, // export: HEAD of a repository and of its copy, held against each other
-	"transfer.go importRun.fetchHistory": 1,
-	"transfer.go importRun.fetchRepo":    1,
-	"transfer.go notInGit":               1,
-	"transfer.go transferGit":            1,
+	"internal/people/users.go EchoOff":          1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":                1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":           3, // the copy's files checked out apart from the clone, once its attributes are written
+	"transfercut.go exportRun.catchUp":          3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
+	"transfercut.go exportRun.changedAfterCopy": 1, // export: a repository's commits since its copy was made
+	"transfercut.go lastCommit":                 1, // export: HEAD of a repository and of its copy, held against each other
+	"transfer.go importRun.fetchHistory":        1,
+	"transfer.go importRun.fetchRepo":           1,
+	"transfer.go notInGit":                      1,
+	"transfer.go transferGit":                   1,
 }

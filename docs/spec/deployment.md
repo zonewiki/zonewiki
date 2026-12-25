@@ -1656,7 +1656,7 @@ The exit code is 0 all the same: a script that deletes the wiki after an export 
 
 ### The list of what was left out
 
-Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts not committed, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
+Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts not committed, files committed while the export was made, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
 A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transfer.go`).
 stderr names the first three of a kind and counts the rest; the list is never cut (`TestExportsListNamesEveryFile`).
 A repository inside a space is named by its folder, not file by file.
@@ -1665,7 +1665,10 @@ Where nothing was left out there is no such file, and where it can't be written 
 - It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
 - A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
 - Paths are given from the wiki's folder: where that is on its computer the archive doesn't say, and of a path elsewhere that git names (a git store kept apart) the list has the last name alone.
-- The archive is of the moment the copy was made: in a wiki that is running, a text saved or committed after that isn't in it, and may not be on the list.
+- The archive is of the moment the copy was made.
+  In a wiki that is running, what was committed after that, until git was asked what isn't committed, is named as a kind of its own (`3 files changed while the export was made, and those changes aren't in it: …`; `committedSince` in `go/transfercut.go`): a text typed before the copy may be among it (`TestExportsListNamesWhatWasCommittedMeanwhile`).
+  Export again to take it along.
+  What is saved later still isn't in the archive and may not be on the list.
 - What never moves (What stays behind, above), a text left in a conflict (`.zone/drafts/`) too, isn't on it, nor is what lies in the wiki's folder in no space's place, which Zonewiki shows nowhere.
 - The names in it are of the whole wiki, private spaces too, as the archive's pages are; there is no export of a part of a wiki.
 

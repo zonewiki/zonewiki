@@ -294,3 +294,60 @@ func TestExportsListOfWhatAnImportLeavesOut(t *testing.T) {
 		t.Errorf("stderr: %q", r.leftOut)
 	}
 }
+
+// leftOutAtStatus: an export of the wiki in data, with the shell lines do
+// run once before it first asks git status, after the copy is made: what a
+// running Zonewiki may do there.
+func leftOutAtStatus(t *testing.T, data, do string) (stderr, list string) {
+	t.Helper()
+	cutGit(t, `case " $* " in *" status "*) if [ ! -e "$dir/asked" ]; then
+ touch "$dir/asked"
+ cd '`+data+`' && {
+`+do+`
+ } >&2 || exit 1
+ cd "$OLDPWD"
+fi;; esac`)
+	_, stderr, list, _ = leftOutExport(t, data)
+	return stderr, list
+}
+
+// A text not committed when the copy is made, and committed before git is
+// asked what isn't: neither in the copy nor pending, it is named all the
+// same, also where its page has moved to another space since.
+func TestExportsListNamesWhatWasCommittedMeanwhile(t *testing.T) {
+	for name, more := range map[string]string{"committed": "", "and moved": `
+  git -C dev rm -q --cached late.md && mv dev/late.md main/late.md && git -C dev commit -q -m move
+  git -C main add late.md && git -C main commit -q -m move`} {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, nil)
+			transferSpacesWrite(t, data, map[string]string{"dev/late.md": "# Late\n", "dev/b.md": "# Typed\n"})
+			stderr, list := leftOutAtStatus(t, data, "git -C dev add -A && git -C dev commit -q -m late"+more)
+			if !strings.Contains(stderr, "changed while the export was made") {
+				t.Errorf("stderr: %q", stderr)
+			}
+			for _, line := range []string{"\n  dev/late.md\n", "\n  dev/b.md\n"} {
+				if strings.Count(list, line) != 1 {
+					t.Errorf("the list hasn't the line %q once:\n%s", line, list)
+				}
+			}
+			if strings.Contains(list, "aren't committed yet") {
+				t.Errorf("the list calls it not committed:\n%s", list)
+			}
+		})
+	}
+}
+
+// Where git can't tell what was committed meanwhile, the export says so,
+// never that nothing was.
+func TestExportSaysWhenItCantTellWhatWasCommittedMeanwhile(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	stderr, list := leftOutAtStatus(t, data, "rm dev/.git/HEAD")
+	for _, said := range []string{stderr, list} {
+		if !strings.Contains(said, "which files changed while the export was made can't all be told") || !strings.Contains(said, "dev: ") {
+			t.Errorf("said: %q", said)
+		}
+	}
+	if strings.Contains(list, data) {
+		t.Errorf("the list says where the wiki is: %q", list)
+	}
+}
