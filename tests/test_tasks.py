@@ -1037,7 +1037,11 @@ class TestClosedArchive:
         assert resp.status_code == 200 and len(resp.get_json()) == 2
         assert post("batch-complete", ids=[a, b], completed=True).status_code == 200
         assert post("batch-complete", ids=[a, "old"], completed=False).status_code == 200
-        assert post("batch-delete", ids=[b, "nobody-has-this"]).status_code == 204
+        # An id found in none of the files that can be read may be in the broken
+        # one: the batch is refused, and deletes nothing.
+        assert post("batch-delete", ids=[b, "nobody-has-this"]).status_code == 503
+        assert b in [t["id"] for t in json.loads(own_tasks_file(wiki_dir, "closed.json").read_text(encoding="utf-8"))]
+        assert post("batch-delete", ids=[b]).status_code == 204
 
         open_now = {t["id"]: t for t in client.get("/api/tasks").get_json()}
         assert set(open_now) == {a, "old"}
