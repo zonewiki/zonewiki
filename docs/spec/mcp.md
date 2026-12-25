@@ -421,7 +421,8 @@ An assistant's change is marked after its message, `(by alice through Claude)`, 
 A version's co-writers (its `Co-authored-by` trailers; Commits in `docs/spec/users.md`) follow its author: `(by alice and bob)`, `(by alice through Claude and bob)` (`byAuthor`).
 Without git, a tool error.
 A deleted page is found by its name as written (`main/README`, `main/Git Remote`), as in the browser, where the asker sees versions of it (`deletedSlug`), before a page that is there under the slugged name (`main/git-remote`); any other name is slugged, as a new page's is.
-`restore_page` (`pageOrNewSlug`) and `read_guides` read the name the same way; `write_page` makes a new page under its slug all the same.
+The old name of a page renamed to its slug (`main/My Plan`, now `main/my-plan`) is that page's.
+`restore_page` (`pageOrNewSlug`) reads the name the same way; `read_guides` and `write_page` slug it all the same.
 Where git can't give the versions of the name as written, the tool says so and takes no other page.
 `history` (`pageOrSeenSlug`) asks only that the asker may see it, so a viewer and a connection that only reads read a deleted page's history too; one in a place they don't see is refused as a write there is, saying nothing of whether it was ever there.
 

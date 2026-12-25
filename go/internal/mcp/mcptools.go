@@ -584,12 +584,15 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 	return slug + ", version " + e.Sha.ID.Short() + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
 }
 
-// pageLog: the page raw names (pageOrSeenSlug: a deleted one has a history
-// too; slug "" where it is refused), its path and its versions as user sees
-// them (PageLog), none where it never was; a tool error where git couldn't
-// give them.
+// pageLog: the page raw names (deletedSlug, else pageOrSeenSlug: a deleted
+// one has a history too; slug "" where it is refused), its path and its
+// versions as user sees them (PageLog), none where it never was; a tool
+// error where git couldn't give them.
 func (tl *Tools) pageLog(raw string, user asker.Asker) (slug, path string, entries []wiki.GitEntry, err error) {
-	if slug, err = tl.pageOrSeenSlug(raw, user); err != nil {
+	if slug, err = tl.deletedSlug(raw, user); slug == "" && err == nil {
+		slug, err = tl.pageOrSeenSlug(raw, user)
+	}
+	if err != nil {
 		return "", "", nil, err
 	}
 	path = tl.wk.Access.PagePathKey(slug)

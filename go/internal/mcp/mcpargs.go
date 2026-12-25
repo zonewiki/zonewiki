@@ -533,14 +533,15 @@ func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:]
 // deletedSlug: the page raw names as written where it is gone and has
 // versions user sees, its name not one a new page would get ("README",
 // "Git Remote"): asked before the slugged name, which may be another
-// page's; "" for any other. Only a name the gate keeps for user is looked
-// up, and only the versions they see count, so the answer tells of no page
-// they may not see. An error where git couldn't give the versions: never
-// taken for none.
+// page's; "" for any other, for a typed climb (place.Slug) and for the
+// old name of the page that is, or was last, under the slugged name. Only
+// a name the gate keeps for user is looked up, and only the versions they
+// see count, so the answer tells of no page they may not see. An error
+// where git couldn't give the versions: never taken for none.
 func (tl *Tools) deletedSlug(raw string, user asker.Asker) (string, error) {
 	typed := typedSlug(raw)
-	slug := path.Clean(typed)
-	if typed == "" || slug == place.Slug(typed) || !tl.wk.Store.Cfg.Caps.History || tl.wk.Access.NameFor(user, typed) != access.NameKept {
+	slug, slugged := path.Clean(typed), place.Slug(typed)
+	if slugged == "" || slug == slugged || !tl.wk.Store.Cfg.Caps.History || tl.wk.Access.NameFor(user, typed) != access.NameKept {
 		return "", nil
 	}
 	if there, err := tl.wk.Pages.PageThere(nil, slug); there || err != nil {
@@ -551,6 +552,16 @@ func (tl *Tools) deletedSlug(raw string, user asker.Asker) (string, error) {
 	case err != nil:
 		return "", historyErr(err)
 	case len(entries) == 0:
+		return "", nil
+	}
+	became, err := tl.wk.Pages.PageLog(user, false, tl.wk.Access.PagePathKey(slugged))
+	if err != nil {
+		return "", historyErr(err)
+	}
+	// The page renamed, by way of other names too: its log goes on from
+	// the last version at the old name, the rename.
+	i := slices.IndexFunc(became, func(e history.GitEntry) bool { return e.Sha == entries[0].Sha })
+	if i >= 0 && i+1 < len(became) && became[i+1].Path == entries[0].Path {
 		return "", nil
 	}
 	return slug, nil
@@ -577,9 +588,6 @@ func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
 // asks too. One they may not see is refused as newSlug refuses it, saying
 // nothing of whether it is there.
 func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
-	if slug, err := tl.deletedSlug(raw, user); slug != "" || err != nil {
-		return slug, err
-	}
 	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
 		return slug, err
 	}

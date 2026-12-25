@@ -1242,7 +1242,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name
 		"internal/spaces/spaceops.go MakeGroupHomeOp":             1, // after CanWrite of the same name
 		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
-		"internal/mcp/mcpargs.go Tools.deletedSlug":               3, // after NameFor of the same name
+		"internal/mcp/mcpargs.go Tools.deletedSlug":               5, // after NameFor of the same name; of the slugged one, in the same space, only the versions the asker sees (PageLog)
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               1, // part C: PageNamed before CanSee
 		"internal/mcp/mcpguides.go Tools.checkGuides":             1, // after ReadOnly (CanSee) of the same name
 		"internal/mcp/mcptools.go Tools.history":                  1, // after pageLog of the same name
