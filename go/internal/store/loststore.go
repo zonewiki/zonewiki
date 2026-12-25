@@ -73,6 +73,20 @@ func noRepositoryHere(key storage.StoreKey, dir string) error {
 	return goneRepoErr(key, dir)
 }
 
+// noRepositoryFound: noRepositoryHere as a scan says it, which read made, the
+// list of the repositories Zonewiki made: a folder that can be looked at,
+// of a key that never had one by a list that can be believed (neverOurs),
+// is somebody else's (madeByHandErr, marked router.ErrNotOurs), so the
+// stores together are asked without it (listedStores). Never main's.
+func (at scanStart) noRepositoryFound(made map[string]RepoMade, key storage.StoreKey, dir string) error {
+	if _, err := os.ReadDir(dir); err == nil && key != mainStore {
+		if why := at.neverOurs(made, key, madeByHandErr(key, dir)); errors.Is(why, router.ErrNotOurs) {
+			return why
+		}
+	}
+	return noRepositoryHere(key, dir)
+}
+
 // lost: the store key, one of the table's, can't be opened from now on, for
 // why, which is returned; said in the log where it wasn't the why before. A
 // table not read from the wiki's folders (a test's) stays as it is: no
@@ -117,6 +131,9 @@ func (st *Store) repoBack(key storage.StoreKey, why error) error {
 	r := st.repoOf(key)
 	if there, err := history.HasGitDir(r.dir()); err == nil && !there {
 		r.refused.Store(nil)
+		if errors.Is(why, router.ErrNotOurs) {
+			return why // never one of ours: the next scan looks again
+		}
 		return st.lost(key, noRepositoryHere(key, r.dir()))
 	}
 	if r.refusedJustNow() {

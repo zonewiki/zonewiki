@@ -1,0 +1,126 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/storage"
+)
+
+// handMadeTop: the folders st's pages list at the wiki's top, and the error.
+func handMadeTop(t *testing.T, st *Store) ([]string, error) {
+	t.Helper()
+	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	return pages.Folders(t.Context(), "")
+}
+
+// A folder made by hand, empty or with a hidden file, at the place of a
+// space that never had a repository, before a start or while Zonewiki runs:
+// the wiki's top is listed without it, and the log names the folder
+// and doesn't say that Zonewiki made a repository there. Nothing is made in
+// it. Taken away, the space is made at the next change, without a restart.
+func TestAFolderMadeByHandLeavesTheTopListed(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		for _, restart := range []bool{false, true} {
+			t.Run(map[bool]string{false: "empty", true: "a hidden file"}[hidden]+map[bool]string{false: ", running", true: ", a start"}[restart], func(t *testing.T) {
+				st := makerStore(t)
+				lostStoreMust(t, os.RemoveAll(keyDir(st.Cfg.Data, "main")))
+				made, err := MakeSpaceRepo(keyDir(st.Cfg.Data, "main"), "main", time.Now().Unix(), makeRepoRun(keyDir(st.Cfg.Data, "main")))
+				lostStoreMust(t, err, os.Mkdir(filepath.Join(st.Cfg.Data, "main", "p"), 0o777), ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: repoByStart, Sha: made}),
+					os.WriteFile(filepath.Join(st.Cfg.Data, "main", "p", "p.md"), []byte("# P\n"), 0o666))
+				dir, stray := keyDir(st.Cfg.Data, "plans"), keyDir(st.Cfg.Data, "nospace")
+				lostStoreMust(t, os.Mkdir(dir, 0o777), os.Mkdir(stray, 0o777))
+				if hidden {
+					lostStoreMust(t, os.WriteFile(filepath.Join(dir, ".keep"), nil, 0o666), os.WriteFile(filepath.Join(stray, ".keep"), nil, 0o666))
+				}
+				before := makerTree(t, dir)
+				log := finishStderr(t, func() {
+					if restart {
+						st = storeLostRestart(t, st)
+					}
+					st.KeepStoresMade()
+					makerTake(st)
+					makerTake(st)
+				})
+				if !strings.Contains(log, dir) || strings.Contains(log, "Zonewiki made a repository") || strings.Contains(log, "nospace") {
+					t.Errorf("the log: %s", log)
+				}
+				if top, err := handMadeTop(t, st); err != nil || !slices.Equal(top, []string{"main"}) {
+					t.Errorf("the top: %q, %v; want main", top, err)
+				}
+				for what, err := range closedReads(t, st) {
+					if what == "Draft" { // its folder below .git, not there: no draft
+						continue
+					}
+					if alone := !strings.Contains(what, "whole"); alone && (err == nil || errors.Is(err, storage.ErrNotExist)) || what == "EachHistory, whole" && err != nil {
+						t.Errorf("%s: %v; want the space alone unread", what, err)
+					}
+				}
+				if _, err := st.UsedBytes(true); err != nil {
+					t.Errorf("the wiki's size: %v", err)
+				}
+				if _, err := landText(t, st, "plans/p.md", "# Plan\n"); err == nil {
+					t.Error("a write into the folder was taken")
+				}
+				if none, err := st.NoRepository("plans"); err == nil { // an export stops at it, never leaves it out
+					t.Errorf("no repository: %v, want an error", none)
+				}
+				if after := makerTree(t, dir); after != before {
+					t.Errorf("what was there changed: %s\nbefore: %s", after, before)
+				}
+				if keys := takeFolderKeys(st); slices.Contains(keys, "nospace") || st.closedErr("nospace") != nil {
+					t.Errorf("a folder of no space is one: %q, %v", keys, st.closedErr("nospace"))
+				}
+
+				lostStoreMust(t, os.RemoveAll(dir))
+				makerTake(st)
+				if _, err := landText(t, st, "plans/p/p.md", "# Plan\n"); err != nil {
+					t.Errorf("the folder taken away, a write: %v", err)
+				}
+				if top, err := handMadeTop(t, st); err != nil || !slices.Equal(top, []string{"main", "plans"}) {
+					t.Errorf("the folder taken away, the top: %q, %v", top, err)
+				}
+			})
+		}
+	}
+}
+
+// A folder at a space's place that can't be listed is never taken as an
+// empty one: the top's listing fails, and nothing is made there.
+func TestAFolderMadeByHandThatCantBeReadIsAnError(t *testing.T) {
+	st := makerStore(t)
+	dir := keyDir(st.Cfg.Data, "plans")
+	for _, mode := range []os.FileMode{0, 0o311} { // whether it has a .git not told, and told alone
+		lostStoreMust(t, os.MkdirAll(dir, 0o777), os.Chmod(dir, mode))
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o777) })
+		closedNoRights(t, dir)
+		log := finishStderr(t, func() { makerTake(st); st.KeepStoresMade() })
+		if !strings.Contains(log, dir) || strings.Contains(log, "Zonewiki made a repository") {
+			t.Errorf("mode %o, the log: %s", mode, log)
+		}
+		_, _, err := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }}).Read(t.Context(), "plans/p")
+		storeWayRefused(t, "a read", err)
+		if mode != 0 {
+			_, err = handMadeTop(t, st)
+			storeWayRefused(t, "the top", err)
+		}
+		if _, listed := reposListOf(t, st)["plans"]; listed {
+			t.Errorf("mode %o: a repository was made", mode)
+		}
+		lostStoreMust(t, os.Chmod(dir, 0o777))
+	}
+}
+
+// Where the list of the repositories lacks even main's, whether the space
+// had one can't be told: its empty folder isn't passed over.
+func TestAnEmptyFolderBesideALostListIsAnError(t *testing.T) {
+	st := makerStore(t)
+	lostStoreMust(t, os.Mkdir(keyDir(st.Cfg.Data, "plans"), 0o777), os.Remove(reposListPath(st.Cfg.Data)))
+	finishStderr(t, func() { makerTake(st) })
+	_, err := handMadeTop(t, st)
+	storeWayRefused(t, "the top", err)
+}

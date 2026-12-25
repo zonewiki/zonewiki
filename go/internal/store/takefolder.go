@@ -546,7 +546,7 @@ func (at scanStart) folderOnDisk(listed bool, made map[string]RepoMade, f storeF
 	case err != nil:
 		return false, false, err
 	case listed && !git && at.history:
-		unopenable[storage.StoreKey(f.key)] = noRepositoryHere(storage.StoreKey(f.key), dir)
+		unopenable[storage.StoreKey(f.key)] = at.noRepositoryFound(made, storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
@@ -800,6 +800,13 @@ func registryError(s *Settings) error {
 func noRepositoryErr(key storage.StoreKey, dir string) error {
 	return fmt.Errorf("the store %q has no repository in its folder %s. "+
 		"Restore it from a backup, or move the folder away", key, dir)
+}
+
+// madeByHandErr: why the store key, listed, can't be opened whose folder
+// dir Zonewiki didn't make, nor ever a repository for the key.
+func madeByHandErr(key storage.StoreKey, dir string) error {
+	return fmt.Errorf("the store %q has no repository in its folder %s, and Zonewiki never made one there. Move the folder "+
+		"away: the next change of the users or spaces, or a start, then makes the space's own", key, dir)
 }
 
 // goneRepoErr: why the store key can't be opened whose folder dir is empty

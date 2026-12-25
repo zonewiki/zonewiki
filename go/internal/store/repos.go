@@ -28,6 +28,7 @@
 package store
 
 import (
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -324,7 +325,9 @@ func (st *Store) storeKeysLocked() ([]storage.StoreKey, error) {
 // listedStores: the wiki's stores as they are now, as the pages' router
 // asks them in each of its calls (router.Stores): storeKeys, each with
 // its mark, and the closed ones, whose every call servedWay refuses, with
-// the mark 0, which no key has, after them: read together. The table's error
+// the mark 0, which no key has, after them: read together. A key whose folder
+// somebody else made (noRepositoryFound) is told as closed too, so that the
+// stores together answer without it. The table's error
 // where it refuses, which then fails the call, never none read as "no page there".
 func (st *Store) listedStores() ([]router.Listed, error) {
 	st.repos.Lock()
@@ -336,6 +339,9 @@ func (st *Store) listedStores() ([]router.Listed, error) {
 	ls := make([]router.Listed, len(keys))
 	for i, k := range keys {
 		ls[i] = router.Listed{Key: k, Mark: st.repos.marks[k]}
+		if errors.Is(st.repos.unopenable[k], router.ErrNotOurs) {
+			ls[i] = router.Listed{Key: k, Closed: true}
+		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(st.repos.closed)) {
 		ls = append(ls, router.Listed{Key: k, Closed: true})
