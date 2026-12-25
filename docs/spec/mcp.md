@@ -404,7 +404,8 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 `tag | pages | open tasks | done tasks`, most used first: page frontmatter tags (`mdtext.PageTags`) and the tags of every task (`allTasks`, archived ones included), lowercased.
 Then the task lists the user sees, apart (`mcpListsText`: each by its address, with its open tasks, its space in a few words (`ListSpaceSaid`: "the space Recipes", "the space Wiki, the main space", "private: only the user sees it"), whether it is left out of My tasks (said only of a private list, to a user who has My tasks), and that a new task without a list is in the user's Inbox, which only they see (one with no Inbox of their own names a list), and a list's tasks are seen by who is in its space), since a list is where a task is and no tag.
 So the model reuses tags instead of inventing `back-end` next to `backend`.
-Where a folder or a page the user sees couldn't be read, the answer has the tags of the rest and ends with grep_wiki's note; list_pages does the same for a folder.
+Where a folder, a page or a space's tasks the user sees couldn't be read, the answer has the tags of the rest and ends with grep_wiki's note, with "No tags in what could be read" for "No tags yet" and no list said to have 0 open; list_pages does the same for a folder.
+Who doesn't see that part is answered in full, with no note.
 
 #### `history`
 

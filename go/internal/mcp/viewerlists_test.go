@@ -23,7 +23,7 @@ func TestAViewersListsSayNothingOfMyTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	tl := toolsFor(wk)
-	if got := tl.mcpListsText(access.AsUser("carol")); !strings.Contains(got, "- team (") || strings.Contains(got, "My tasks") {
+	if got, _ := tl.mcpListsText(access.AsUser("carol")); !strings.Contains(got, "- team (") || strings.Contains(got, "My tasks") {
 		t.Errorf("a viewer's lists: %q", got)
 	}
 }

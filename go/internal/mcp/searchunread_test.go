@@ -158,3 +158,40 @@ func TestAToolsSearchIsRefusedForWhatFailsMeanwhileOnSQLiteToo(t *testing.T) {
 		})
 	}
 }
+
+// list_tags while dev's tasks can't be read: who sees dev gets the tags of
+// the rest and is told that a part couldn't be read, no place named, never
+// that there are no tags yet; who doesn't is answered as before, to the
+// byte.
+func TestListTagsPastUnreadTasksOnSQLiteToo(t *testing.T) {
+	for _, tag := range []string{"", "plain"} {
+		t.Run("tag "+tag, func(t *testing.T) {
+			wk := wikitest.New(t, map[string]string{"main/a": "---\ntags: [" + tag + "]\n---\n# A\n"})
+			wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
+			storetest.GitOn(t, wk.Store, "dev")
+			wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+				wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general", "tags", "boats")
+			})
+			tl := toolsFor(wk)
+			said := func(who string) string {
+				got, err := tl.listTags(storeReadsArgs(), "", access.AsUser(who))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			alices := said("alice")
+			if got := said("bob"); !strings.Contains(got, "\nboats | 0 | 1 | 0") || strings.HasSuffix(got, partUnread) || strings.Contains(alices, "boats") {
+				t.Fatalf("alice %q, bob %q", alices, got)
+			}
+			wikitest.TasksUnread(t, wk, "dev", "lists/general/tasks.json")
+			if got := said("alice"); got != alices {
+				t.Errorf("alice: %q; want as before: %q", got, alices)
+			}
+			got := said("bob")
+			if !strings.HasSuffix(got, partUnread) || strings.Contains(got, "No tags yet") || strings.Contains(got, "0 open") || !strings.Contains(got, tag) {
+				t.Errorf("bob: %q; want the rest, and told that a part couldn't be read", got)
+			}
+		})
+	}
+}

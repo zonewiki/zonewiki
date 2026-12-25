@@ -399,6 +399,14 @@ func unlistedNote(err error) string {
 	return partUnread
 }
 
+// tasksUnreadNote: partUnread where tasks user sees couldn't be read
+// (Search.TaskDocsFor), "" where they could. Asked once they are read, as
+// the readers of TaskFiles take what they can't read as no task.
+func (tl *Tools) tasksUnreadNote(user asker.Asker) string {
+	_, err := tl.wk.Search.TaskDocsFor(user)
+	return unlistedNote(err)
+}
+
 // unreadNote: partUnread where err is a page's that couldn't be read, ""
 // where it isn't there (any more).
 func unreadNote(err error) string {
@@ -737,8 +745,11 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 			count(tag, column)
 		}
 	}
-	if len(counts) == 0 {
-		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any." + unread, nil
+	unread = cmp.Or(unread, tl.tasksUnreadNote(user))
+	if len(counts) == 0 && unread != "" {
+		return "No tags in what could be read." + unread, nil
+	} else if len(counts) == 0 {
+		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any.", nil
 	}
 	tags := tasksyntax.SortedKeys(counts)
 	sum := func(t string) int { c := counts[t]; return c[0] + c[1] + c[2] }
@@ -748,20 +759,23 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		c := counts[t]
 		lines = append(lines, fmt.Sprintf("%s | %d | %d | %d", t, c[0], c[1], c[2]))
 	}
+	lists, unreadSince := tl.mcpListsText(user)
 	return "Tags in use, most used first; reuse these rather than inventing near-duplicates. " +
-		"tag | pages | open tasks | done tasks:\n" + strings.Join(lines, "\n") + tl.mcpListsText(user) + unread, nil
+		"tag | pages | open tasks | done tasks:\n" + strings.Join(lines, "\n") + lists + cmp.Or(unread, unreadSince), nil
 }
 
 // mcpListsText: the task lists user sees, for list_tags: a list is where a
-// task is (create_task's and update_task's list), not a tag.
-func (tl *Tools) mcpListsText(user asker.Asker) string {
+// task is (create_task's and update_task's list), not a tag. unread is
+// tasksUnreadNote's, and then no list is said to have 0 open.
+func (tl *Tools) mcpListsText(user asker.Asker) (text, unread string) {
 	lists := tl.wk.Tasks.TaskLists(user)
-	if len(lists) == 0 {
-		return ""
-	}
 	open := map[string]int{}
 	for _, t := range tl.wk.Access.TaskFiles.Open(user) {
 		open[tasksyntax.TaskListRef(t, lists)]++
+	}
+	unread = tl.tasksUnreadNote(user)
+	if len(lists) == 0 {
+		return "", unread
 	}
 	var lines []string
 	for _, ref := range tasksyntax.SortedKeys(lists) {
@@ -770,6 +784,9 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 			continue // of a space the user was taken off since the lists were read
 		}
 		facts := []string{fmt.Sprintf("%d open", open[ref]), said}
+		if open[ref] == 0 && unread != "" {
+			facts = facts[1:]
+		}
 		if lists[ref].LeftOut() && lists[ref].Private() && tl.wk.Tasks.HasMine(user) {
 			facts = append(facts, "left out of My tasks")
 		}
@@ -779,7 +796,7 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 	if !tl.wk.Tasks.InboxOwner(user).Shared() {
 		inbox = "a new task without a list is in the user's Inbox, which only they see; a list's tasks are seen by who is in its space"
 	}
-	return "\n\nTask lists (a task is in one list, its list, not a tag; " + inbox + "):\n" + strings.Join(lines, "\n")
+	return "\n\nTask lists (a task is in one list, its list, not a tag; " + inbox + "):\n" + strings.Join(lines, "\n"), unread
 }
 
 // zoneHelp: Zonewiki's documentation (manual.go), passages for a query, a doc

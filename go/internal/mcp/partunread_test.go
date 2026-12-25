@@ -58,7 +58,7 @@ func TestReadingToolsSayAPageTheyCouldntRead(t *testing.T) {
 	if err := os.Chmod(filepath.Join(wk.Store.Cfg.Data, "main", "shut.md"), 0); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"grep_wiki": "BUG-1", "grep_wiki, none": "No line matches", "list_tags": "No tags yet", "check_links": "[[gone]]"} {
+	for name, want := range map[string]string{"grep_wiki": "BUG-1", "grep_wiki, none": "No line matches", "list_tags": "No tags in what could be read", "check_links": "[[gone]]"} {
 		ask := partUnreadAsks[name]
 		got, err := ask.call(toolsFor(wk), ask.args, "", access.AsUser("alice"))
 		if err != nil || !strings.Contains(got, want) || !strings.HasSuffix(got, partUnread) || strings.Contains(got, "shut") {
