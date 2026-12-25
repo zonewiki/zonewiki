@@ -1096,6 +1096,9 @@ A user who was removed (reset), or a name someone took meanwhile (invite), is re
 
 **A link that doesn't work**, wrong, used, expired, replaced, its maker no admin any more, or a reset for a password changed since, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
 
+**While `.zone/links` can't be read** (damaged, no permission, a link that leads nowhere) no one can say whether a link works, so every one, a made-up one too, gets the same page (503, "This link can't be checked": try again later), and no try is counted.
+The Users tab then says that the open links can't be read, and lists none.
+
 #### A reset cut short
 
 The new password may take effect later than the reset wrote it: Zonewiki stopped just after the write, or the host saved the settings file with an error at that moment and mended it later.

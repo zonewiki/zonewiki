@@ -18,6 +18,9 @@ func TestALinksFileThatLeadsNowhereIsNotNoLinks(t *testing.T) {
 	if links, err := wk.ReadLinks(); err == nil {
 		t.Errorf("read as %v, want an error", links)
 	}
+	if link, err := wk.FindLink("a-token"); err == nil {
+		t.Errorf("found %v, want an error", link)
+	}
 	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err == nil {
 		t.Error("an invite is made over it")
 	}

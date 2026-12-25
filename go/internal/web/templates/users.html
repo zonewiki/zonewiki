@@ -162,6 +162,10 @@
 {{- with .Stray}}
 <p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. Add the user of that name, or delete the folder under <strong>Closed</strong> on <a href="/spaces#closed-spaces">Spaces</a> where it is listed there, or move it on the host.</p>
 {{- end}}
+{{- if .LinksUnreadable}}
+<h2>Open links</h2>
+<p class="users-help" role="alert">The open links can't be read just now, so none are listed: an invite or reset link made before may still work.</p>
+{{- end}}
 {{- with .Links}}
 <h2>Open links</h2>
 <table class="users-table users-links">

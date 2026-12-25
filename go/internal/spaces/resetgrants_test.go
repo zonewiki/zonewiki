@@ -25,7 +25,7 @@ func resetGrantsWiki(t *testing.T) (*spacesTestWiki, *WelcomeLink) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := wk.FindLink(token)
+	link := linkOf(t, wk, token)
 	if link == nil {
 		t.Fatal("no link")
 	}
@@ -283,17 +283,17 @@ func TestAnInviteSavedOverIsRefusedAndStillOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := wk.FindLink(token)
+	link := linkOf(t, wk, token)
 	if _, err := resetGrantsInWindow(t, wk, link, func(old, _ string) { resetGrantsWrite(t, wk, old+"# a note\n") }); err == nil {
 		t.Error("carol was told she is a user")
 	}
-	if wk.FindLink(token) == nil {
+	if linkOf(t, wk, token) == nil {
 		t.Error("the invite is gone")
 	}
 	if _, err := wk.UseLink(link, "new-password"); err != nil || wk.Settings().Users["carol"] == nil {
 		t.Errorf("again: %v", err)
 	}
-	if wk.FindLink(token) != nil {
+	if linkOf(t, wk, token) != nil {
 		t.Error("the invite, used, is still there")
 	}
 }
@@ -416,7 +416,7 @@ func TestANewLinkKeepsTheRecordOfAnUnfinishedReset(t *testing.T) {
 	}
 	for _, when := range []string{"after the sweep", "after a late sweep"} {
 		resetGrantsLeft(t, wk, when, 0, 1)
-		if wk.FindLink(token) == nil {
+		if linkOf(t, wk, token) == nil {
 			t.Error(when + ": the new link doesn't open")
 		}
 		if err := wk.EndResetConnections(); err != nil {

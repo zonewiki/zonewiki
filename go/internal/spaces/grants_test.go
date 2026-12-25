@@ -79,7 +79,7 @@ func TestALinkOfAnAdminDemotedWhileUnreadableEndsWhenMadeAdminAgain(t *testing.T
 	demoted.Users = map[string]*people.User{"alice": admin.Users["alice"], "bob": &bob}
 	endingsRemovedWhileUnreadable(t, wk.linksPath(), func() { wk.EndFormerAdminsLinks(admin, &demoted) })
 	wk.EndFormerAdminsLinks(&demoted, admin)
-	if l := wk.FindLink(token); l != nil {
+	if l := linkOf(t, wk, token); l != nil {
 		t.Errorf("bob's old link opens again: %+v", l)
 	}
 }

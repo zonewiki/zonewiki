@@ -36,9 +36,9 @@ func TestASignupLinkSpentMeanwhileMakesNoSecondUser(t *testing.T) {
 	if token == nil {
 		t.Fatalf("no link in %s", b)
 	}
-	link := wk.Spaces.FindLink(token[1])
+	link, err := wk.Spaces.FindLink(token[1])
 	if link == nil {
-		t.Fatal("no link stored")
+		t.Fatalf("no link stored: %v", err)
 	}
 	if _, _, err := wk.Spaces.UseSignup(link, "eve", "eve-pw-12"); err != nil {
 		t.Fatal(err)

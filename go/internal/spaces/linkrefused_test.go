@@ -47,7 +47,7 @@ func TestALinksHolderIsntToldWhatIsWrongInTheSettings(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				link = wk.FindLink(token)
+				link = linkOf(t, wk, token)
 			}
 			good := resetGrantsText(t, wk)
 			resetGrantsWrite(t, wk, good+linkStampUser("dave", "email = "+twice+"\n"))
@@ -80,7 +80,7 @@ func TestALinksHolderIsToldNoFileOfTheServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	log = spacesStderrOf(t, func() {
-		_, err = resetGrantsInWindow(t, wk, wk.FindLink(token), func(_, now string) { resetGrantsWrite(t, wk, now+"[user dave\n") })
+		_, err = resetGrantsInWindow(t, wk, linkOf(t, wk, token), func(_, now string) { resetGrantsWrite(t, wk, now+"[user dave\n") })
 	})
 	linkRefusedPlainly(t, err, log, "may have been set", "line ")
 }
@@ -111,7 +111,7 @@ func TestALinksHolderIsToldWhatTheyCanMend(t *testing.T) {
 				if lerr != nil {
 					t.Fatal(lerr)
 				}
-				link := wk.FindLink(token)
+				link := linkOf(t, wk, token)
 				resetGrantsWrite(t, wk, c.file)
 				_, err = wk.UseLink(link, "new-password")
 			}

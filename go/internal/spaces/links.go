@@ -339,22 +339,22 @@ func (sps *Spaces) endEveryLink() (ended int, err error) {
 
 // FindLink: the open link token opens, nil if none does (wrong, used,
 // expired, made by who is no admin any more, for a password changed since,
-// or a mailed or sign-up one that no longer holds, LinkHolds: the same).
-func (sps *Spaces) FindLink(token string) *WelcomeLink {
+// or a mailed or sign-up one that no longer holds, LinkHolds: the same). An
+// error where the links can't be read: whether one opens isn't known then.
+func (sps *Spaces) FindLink(token string) (*WelcomeLink, error) {
 	if token == "" {
-		return nil
+		return nil, nil
 	}
 	links, err := sps.ReadLinks()
 	if err != nil {
-		oplog.Logf("%v", err)
-		return nil
+		return nil, err
 	}
 	for i := range links {
 		if people.TokenMatches(token, links[i].Hash) && LinkHolds(sps.Settings(), links[i]) {
-			return &links[i]
+			return &links[i], nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // LinkURL: the link as the admin copies it, on base: the base-url

@@ -24,10 +24,20 @@ func linkStampReset(t *testing.T, by string) (wk *spacesTestWiki, path, alice, t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wk.FindLink(token) == nil {
+	if linkOf(t, wk, token) == nil {
 		t.Fatal("a new reset link doesn't open")
 	}
 	return wk, path, alice, token
+}
+
+// linkOf: the link token opens in wk (FindLink), whose links can be read.
+func linkOf(t *testing.T, wk *spacesTestWiki, token string) *WelcomeLink {
+	t.Helper()
+	link, err := wk.FindLink(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return link
 }
 
 // linkStampByHand: the settings file written by hand, and taken.
@@ -50,15 +60,15 @@ func TestAResetLinkIsNotForALaterUserOfTheName(t *testing.T) {
 	}{{"an admin's", "alice", true}, {"the host's", "", true}, {"added again before a look", "alice", false}} {
 		t.Run(c.name, func(t *testing.T) {
 			wk, path, alice, token := linkStampReset(t, c.by)
-			link := wk.FindLink(token)
+			link := linkOf(t, wk, token)
 			if c.seenGone {
 				linkStampByHand(t, wk, path, alice)
-				if wk.FindLink(token) != nil {
+				if linkOf(t, wk, token) != nil {
 					t.Error("the link of a user who is gone opens")
 				}
 			}
 			linkStampByHand(t, wk, path, alice+linkStampUser("bob", ""))
-			if wk.FindLink(token) != nil {
+			if linkOf(t, wk, token) != nil {
 				t.Error("the former bob's link opens for the new bob")
 			}
 			if _, err := wk.UseLink(link, "taken-over"); err == nil || !strings.Contains(err.Error(), "for a new one") {
@@ -82,7 +92,7 @@ func TestAResetLinkEndsWithThePasswordItWasMadeFor(t *testing.T) {
 		}
 	}
 	set("role", "viewer")
-	link := wk.FindLink(token)
+	link := linkOf(t, wk, token)
 	if link == nil {
 		t.Fatal("bob's link ended with a change of his role")
 	}
@@ -97,7 +107,7 @@ func TestAResetLinkEndsWithThePasswordItWasMadeFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	set("password", people.HashPassword("bobs-own"))
-	if wk.FindLink(token) != nil {
+	if linkOf(t, wk, token) != nil {
 		t.Error("a link made before bob's new password opens after it")
 	}
 }
@@ -130,10 +140,10 @@ func TestResetLinksKeepAStampAndInvitesNone(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if wk.FindLink(token) != nil {
+	if linkOf(t, wk, token) != nil {
 		t.Error("a reset link without a stamp opens")
 	}
-	if wk.FindLink(invite) == nil {
+	if linkOf(t, wk, invite) == nil {
 		t.Error("an invite doesn't open")
 	}
 }

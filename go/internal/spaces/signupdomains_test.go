@@ -17,7 +17,7 @@ func TestASignupLinkIsAskedTheDomainsAsTheyAreNow(t *testing.T) {
 	link := spacesSignupLink(t, wk) // to m@example.org
 	narrowed := base + "signup-domains = example.net\n" + alice
 	linkStampByHand(t, wk, path, narrowed)
-	if wk.FindLink("signup-token") != nil {
+	if linkOf(t, wk, "signup-token") != nil {
 		t.Error("the link still opens")
 	}
 	if _, _, err := wk.UseSignup(&link, "carol", "new-password"); err == nil || !strings.Contains(err.Error(), "doesn't work any more") {
@@ -27,7 +27,7 @@ func TestASignupLinkIsAskedTheDomainsAsTheyAreNow(t *testing.T) {
 		t.Errorf("the file was changed: %q", got)
 	}
 	linkStampByHand(t, wk, path, base+"signup-domains = example.net, example.org\n"+alice)
-	if wk.FindLink("signup-token") == nil {
+	if linkOf(t, wk, "signup-token") == nil {
 		t.Fatal("the link doesn't open though its domain is taken")
 	}
 	if _, _, err := wk.UseSignup(&link, "carol", "new-password"); err != nil {
@@ -46,7 +46,7 @@ func TestTheSignupDomainsDontBindInvitesAndResets(t *testing.T) {
 	reset, err := wk.makeLink(wk.Settings(), "reset", "bob", "", "", "bob@example.org")
 	mustDo(t, err)
 	for name, token := range map[string]string{"carol": invite, "bob": reset} {
-		link := wk.FindLink(token)
+		link := linkOf(t, wk, token)
 		if link == nil {
 			t.Fatalf("%s's link doesn't open", name)
 		}

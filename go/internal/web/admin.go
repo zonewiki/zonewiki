@@ -121,6 +121,8 @@ type usersView struct {
 	// row stays put; not in the navigation trail.
 	BreadcrumbHTML template.HTML
 	Links          []linkRow // the open invite and reset links
+	// LinksUnreadable: they can't be read: said, not shown as none.
+	LinksUnreadable bool
 	// Sign-up, when it is on: the role it gives, the domains it takes,
 	// whether an admin approves.
 	Signup         bool
@@ -268,9 +270,10 @@ func (v *usersView) openRow(r *http.Request) {
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.Store.Settings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
+	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: sv.groupChoices(s), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
+	v.Links, v.LinksUnreadable = sv.openLinks()
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)

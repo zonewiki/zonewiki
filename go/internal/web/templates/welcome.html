@@ -7,6 +7,11 @@
     <h2>This link doesn't work</h2>
     <p>{{with .Error}}{{.}}{{else}}It may have been used already, or expired, or been replaced by a newer one. Ask whoever sent it for a new one.{{end}}</p>
   </div>
+  {{- else if .Unread}}
+  <div class="login-form">
+    <h2>This link can't be checked</h2>
+    <p>This wiki's links can't be read just now, so it can't tell whether this one works. Try again later. Whoever runs this wiki finds the reason in its log.</p>
+  </div>
   {{- else if .Waiting}}
   <div class="login-form">
     <h2>Thanks, {{.User}}</h2>

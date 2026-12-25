@@ -13,10 +13,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 )
 
 // linkRow: an open link as the Users tab lists it.
@@ -26,22 +28,23 @@ type linkRow struct {
 }
 
 // openLinks: the open links an admin made, for the Users tab, by name
-// (sign-ups' are no one's to revoke: they expire within a day).
-func (sv *Server) openLinks() []linkRow {
+// (sign-ups' are no one's to revoke: they expire within a day); unread:
+// they can't be read, so which are open isn't known.
+func (sv *Server) openLinks() (rows []linkRow, unread bool) {
 	links, err := sv.wk.Spaces.ReadLinks()
 	if err != nil {
-		oplog.Logf("%v", err)
+		oplog.Logf("the Users tab lists no open links: %v", err)
+		return nil, true
 	}
 	links = slices.DeleteFunc(links, func(l spaces.WelcomeLink) bool {
 		return l.Kind == "signup" || !spaces.LinkHolds(sv.wk.Store.Settings(), l)
 	})
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
-	var rows []linkRow
 	for _, l := range links {
 		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By, Mailed: l.Mailed,
 			Expires: l.Expires.In(sv.wk.Store.Zone()).Format("2 Jan 2006 15:04")})
 	}
-	return rows
+	return rows, false
 }
 
 // The Users tab's link routes (admins only: adminOnly).
@@ -127,7 +130,29 @@ type welcomeView struct {
 	User, Kind, Error string
 	Email             string // a sign-up's address
 	Dead              bool   // the link doesn't work
+	Unread            bool   // the links can't be read: whether it works isn't known
 	Waiting           bool   // a sign-up done, waiting for an admin's approval
+}
+
+// welcomeLink: the link token opens, nil if none does, which counts as a
+// wrong try of the client key's (wait: how long it must wait, unchecked).
+// unread: the links can't be read, so no one knows; no try is counted.
+func (sv *Server) welcomeLink(key, token string) (link *spaces.WelcomeLink, wait time.Duration, unread error) {
+	s := sv.wk.Store.Settings() // the one set it asks: a change may take effect under it
+	ok, wait := sv.welcomeThrottle.TryTold(sv.wk.Store, key, "", func() store.TryOutcome {
+		link, unread = sv.wk.Spaces.FindLink(token)
+		switch {
+		case unread != nil:
+			return store.TryNeither
+		case link == nil, link.Kind == "signup" && !sv.wk.Spaces.SignupOn(s):
+			return store.TryWrong
+		}
+		return store.TryRight
+	})
+	if !ok {
+		link = nil
+	}
+	return link, wait, unread
 }
 
 func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
@@ -139,17 +164,17 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	dead := func(status int, msg string) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
-	var link *spaces.WelcomeLink
-	s := sv.wk.Store.Settings() // the one set it asks: a change may take effect under it
-	ok, wait := sv.welcomeThrottle.Try(sv.wk.Store, key, "", func() bool {
-		link = sv.wk.Spaces.FindLink(r.PathValue("token"))
-		return link != nil && (link.Kind != "signup" || sv.wk.Spaces.SignupOn(s))
-	})
+	link, wait, unread := sv.welcomeLink(key, r.PathValue("token"))
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))
 		return
 	}
-	if !ok {
+	if unread != nil { // the same for every link, one that works or not
+		oplog.Logf("whether a welcome link works can't be told: %v", unread)
+		sv.page(w, rq, http.StatusServiceUnavailable, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Unread: true})
+		return
+	}
+	if link == nil {
 		dead(http.StatusNotFound, "")
 		return
 	}
