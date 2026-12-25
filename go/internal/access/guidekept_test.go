@@ -102,3 +102,39 @@ func TestAGuideReadingThatFailsIsKept(t *testing.T) {
 		}
 	}
 }
+
+// A write that forgets while a reading is being taken waits for it and
+// forgets that one too: it may be of the files before the write, so the
+// next ask reads anew.
+func TestAForgetDuringAGuideReadingForgetsIt(t *testing.T) {
+	t.Parallel()
+	var k keptReading
+	reading, goOn, forgotten := make(chan bool), make(chan bool), make(chan bool)
+	read := make(chan GuideReading)
+	go func() {
+		read <- k.get(func(GuideReading) GuideReading {
+			close(reading)
+			<-goOn
+			return GuideReading{missed: "before the write"}
+		})
+	}()
+	<-reading
+	go func() {
+		k.forget()
+		close(forgotten)
+	}()
+	select {
+	case <-forgotten:
+		t.Error("forgotten while the reading was still being taken")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(goOn)
+	if r := <-read; r.missed != "before the write" {
+		t.Errorf("the reading under way gave %q", r.missed)
+	}
+	<-forgotten
+	after := k.get(func(GuideReading) GuideReading { return GuideReading{missed: "after the write"} })
+	if after.missed != "after the write" {
+		t.Errorf("after the forget: %q, want it read anew", after.missed)
+	}
+}
