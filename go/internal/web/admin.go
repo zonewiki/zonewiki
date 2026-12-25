@@ -153,10 +153,12 @@ type userRow struct {
 	PrivateUnread   bool // whether they have one couldn't be read
 	// PrivateFolder: where their private pages lie (privateStoresNamed).
 	PrivateFolder string
-	// Tasks: the main space's open tasks still assigned to a user who can't
-	// be given any (disabled, a viewer): to hand on.
+	// Tasks: the main space's open tasks assigned to them, for an admin who
+	// is in it (SeesShared), else none said; HandOn: they can't be given any
+	// (disabled, a viewer), so the row says them, to hand on.
 	Tasks       int
 	TasksUnread bool // they couldn't be counted (a task file can't be read)
+	HandOn      bool
 	// Refused: the form of the row a POST was refused in (role, groups,
 	// email), "" none; Typed: what its field said.
 	Refused, Typed string
@@ -270,17 +272,19 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned, uncounted := sv.wk.Tasks.AssignedOpen()
+	var assigned map[string]int
+	var uncounted error
+	if sv.wk.Tasks.SeesShared(me) { // an admin who isn't in the main space is told nothing of its tasks
+		assigned, uncounted = sv.wk.Tasks.AssignedOpen()
+	}
 	held, unread := sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: held(name), PrivateUnread: unread(name), PrivateFolder: privateStoresNamed(name)}
-		if !s.Assignable(name) {
-			row.Tasks, row.TasksUnread = assigned[name], uncounted != nil
-		}
+			Me: name == me.Name, Private: held(name), PrivateUnread: unread(name), PrivateFolder: privateStoresNamed(name),
+			Tasks: assigned[name], TasksUnread: uncounted != nil, HandOn: !s.Assignable(name)}
 		v.Users = append(v.Users, row)
 	}
 	return v

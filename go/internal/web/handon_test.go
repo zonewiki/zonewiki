@@ -4,6 +4,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -34,6 +36,48 @@ func TestTheUsersTabSaysWhatTasksToHandOnItCounts(t *testing.T) {
 				row, _, _ = strings.Cut(row, "Remove "+user+" from this wiki?")
 				if got := [2]bool{strings.Contains(row, counted), strings.Contains(row, unread)}; !found || got != want {
 					t.Errorf("%s: row found %v, counted and unread said: %v, want %v: %.600s", user, found, got, want, row)
+				}
+			}
+		})
+	}
+}
+
+// The Remove dialog names the open tasks in the main space the user, still
+// active, leaves behind, as no row says them; an admin who isn't in the main
+// space is told nothing of its tasks, in the row neither.
+func TestTheRemoveDialogNamesTheTasksLeftBehind(t *testing.T) {
+	const two = `[{"id": "a", "title": "One", "assignee": "alice"}, {"id": "b", "title": "Two", "assignee": "alice"}, {"id": "c", "title": "Three", "assignee": "bob"}]`
+	for name, c := range map[string]struct {
+		main    string
+		outside bool              // dana, the admin, isn't in the main space
+		want    map[string]string // user: what the dialog says of tasks
+	}{
+		"in the main space": {two, false, map[string]string{
+			"alice": `<a href="/tasks?view=open&amp;assignee=alice">2 open tasks in the main space</a> are assigned to them and will count as no one's: hand them on first. Tasks in other spaces aren't counted.`,
+			"bob":   `<a href="/tasks?view=open&amp;assignee=bob">1 open task in the main space</a> is assigned to them and will count as no one's: hand it on first. Tasks in other spaces aren't counted.`,
+			"carol": ""}},
+		"unreadable":            {"{not tasks", false, map[string]string{"carol": "Their open tasks in the main space couldn't be counted."}},
+		"not in the main space": {two, true, map[string]string{"alice": "", "bob": ""}},
+		"nor told it is broken": {"{not tasks", true, map[string]string{"alice": "", "bob": ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sv := removalWiki(t)
+			wikitest.LandTexts(t, sv.wk, "alice", "Tasks", map[string]*string{"main/_tasks/tasks.json": &c.main})
+			if c.outside {
+				if err := sv.wk.Spaces.SpaceMembersOnHost(place.MainSpaceFile, []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, []string{"everyone", "admins"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sv.wk.Store.Settings().Users["bob"].Disabled = true
+			w := httptest.NewRecorder()
+			sv.usersPage(w, withUser(httptest.NewRequest("GET", "/admin/users", nil), "dana"))
+			for user, want := range c.want {
+				_, row, found := strings.Cut(w.Body.String(), `<li data-user="`+user+`"`)
+				row, _, _ = strings.Cut(row, "</li>")
+				states, dialog, _ := strings.Cut(row, "Remove "+user+" from this wiki?")
+				dialog, _, _ = strings.Cut(dialog, "</p>")
+				if !found || !strings.Contains(dialog, want) || want == "" && strings.Contains(row, "in the main space") {
+					t.Errorf("%s: row found %v, the dialog says %q, want %q; the row: %.500s", user, found, dialog, want, states)
 				}
 			}
 		})
