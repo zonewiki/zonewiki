@@ -887,9 +887,10 @@ func closedOtherwise(t *access.Task, st tasklogic.Status) error {
 }
 
 // statusMoves: what the status moves of one write share: by whom and when;
-// the open tasks as the write read them, as an occurrence it closes itself
-// is one of its series still (nextAmong); the ids of the tasks no reopening
-// takes away; and every task's record (TaskRecords, whole: all could be
+// the open tasks as the write read them and the occurrences it made since,
+// as one it closes itself is one of its series still, which goes on with the
+// one made for it (seriesGoesOn); the ids of the tasks no reopening takes
+// away; and every task's record (TaskRecords, whole: all could be
 // read), looked at once and only where one is needed.
 type statusMoves struct {
 	user    access.Asker
@@ -900,8 +901,8 @@ type statusMoves struct {
 }
 
 // statusMoves: those of user's write now, which read the open tasks open.
-func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map[string]bool) statusMoves {
-	return statusMoves{user, tk.Timestamp(), open, protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
+func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map[string]bool) *statusMoves {
+	return &statusMoves{user, tk.Timestamp(), slices.Clip(open), protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
 		all, _, whole := tk.TaskRecords()
 		return all, whole
 	})}
@@ -914,7 +915,7 @@ func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map
 // (tasklogic.PlaceReopened). A status it has already changes nothing; one a
 // closed task can't take is refused before (closedOtherwise).
 // from: whose it was as the write read it (uncompleteTask).
-func (tk *Tasks) moveStatus(m statusMoves, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+func (tk *Tasks) moveStatus(m *statusMoves, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
 	if !t.IsOpen() {
 		if st == tasklogic.StatusOpen {
 			// Reopen (also takes away what a skip spawned).
@@ -947,6 +948,7 @@ func (tk *Tasks) moveStatus(m statusMoves, t *access.Task, from access.Owner, st
 	active = tasklogic.Without(active, t)
 	if spawned != nil {
 		active = append(active, spawned)
+		m.open = append(m.open, spawned)
 	}
 	return active, append(closed, t)
 }

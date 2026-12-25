@@ -21,10 +21,10 @@ func repeatOnceNexts(cn *Tasks, id string) int {
 }
 
 // A repeating task reopened and closed again makes no second next
-// occurrence while the one it made is there, done or skipped, however the
+// occurrence while the series goes on from the one it made, however the
 // task was reopened (an undo's, which sends the history back, leaves no
 // trace there) and is closed again, and wherever the next one went; it
-// makes one where that was closed as won't do or is deleted.
+// makes one where that ended the series or is deleted.
 func TestAReopenedRepeatingTaskMakesNoSecondNextOccurrence(t *testing.T) {
 	t.Parallel()
 	const done, skip = `{"completed": true}`, `{"skip": true}`
@@ -45,6 +45,8 @@ func TestAReopenedRepeatingTaskMakesNoSecondNextOccurrence(t *testing.T) {
 		{"in another list, the task too", []string{done}, `{"completed": false, "list": "later"}`, done, 1},
 		{"won't do", []string{`{"wont_do": true}`}, `{"completed": false}`, done, 2},
 		{"won't do, the task skipped", []string{`{"wont_do": true}`}, `{"completed": false}`, skip, 2},
+		{"done, its repeat taken off", []string{`{"rec_type": ""}`, done}, `{"completed": false}`, done, 2},
+		{"open, its repeat taken off", []string{`{"rec_type": ""}`}, `{"completed": false}`, done, 1},
 		{"deleted", nil, `{"completed": false}`, done, 1},
 	} {
 		cn := taskMoveWiki(t)
@@ -70,11 +72,11 @@ func TestAReopenedRepeatingTaskMakesNoSecondNextOccurrence(t *testing.T) {
 	}
 }
 
-// The next occurrence made before counts by its spawned_from alone, from an
-// archive or a space the user sees too; where it isn't certain (won't do,
-// also where only the history carried on says skipped, a space the user
-// doesn't see, two owners' tasks of the id, a task file that can't be read,
-// which the log says) one is made: a series never ends unseen.
+// The next occurrence made before, closed, counts by the open one that
+// follows it, from an archive or a space the user sees too; where none does,
+// or it isn't certain (a space the user doesn't see, two owners' tasks of
+// the id, a task file that can't be read, which the log says) one is made: a
+// series never ends unseen.
 func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 	main, garden := taskmodel.SharedOwner(), taskmodel.SpaceOwner("garden")
 	hidden := taskmodel.SpaceOwner("hidden")
@@ -83,14 +85,6 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 			SpawnedFrom: sameIDWritten, History: []HistoryEntry{{At: "2025-01-02T00:00", Event: "skipped"}, {At: "2025-01-02T00:00", Event: "repeat"}}}
 		change(x)
 		return x
-	}
-	wontDo := func(events ...string) func(*access.Task) {
-		return func(x *access.Task) {
-			x.WontDo = true
-			for _, e := range events {
-				x.History = append(x.History, HistoryEntry{At: "2025-01-05T10:00", Event: e})
-			}
-		}
 	}
 	asIs := func(*access.Task) {}
 	for _, c := range []struct {
@@ -105,10 +99,8 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 		{"archived", main, "board", asIs, nil, false, false},
 		{"archived in another list", main, "later", asIs, nil, false, false},
 		{"archived in another space", garden, "beds", asIs, nil, false, false},
-		{"skipped", main, "board", wontDo("skipped"), nil, false, false},
-		{"won't do", main, "board", wontDo("wontdo"), nil, true, false},
-		{"won't do after a skip taken back", main, "board", wontDo("skipped", "reopened", "wontdo"), nil, true, false},
-		{"won't do by hand", main, "board", wontDo(), nil, true, false},
+		{"closed undone", main, "board", func(x *access.Task) { x.WontDo = true }, nil, false, false},
+		{"the last one", main, "board", func(x *access.Task) { x.ID = strings.Replace(x.ID, "f2", "f4", 1) }, nil, true, false},
 		{"another's next", main, "board", func(x *access.Task) { x.SpawnedFrom = x.ID }, nil, true, false},
 		{"in a space she doesn't see", hidden, "", asIs, nil, true, false},
 		{"another owner has the id", main, "board", asIs, func(cn *Tasks) {
@@ -123,7 +115,9 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 		path := cn.TaskFiles.PathIn(c.owner, c.list, "closed-2025-01.json")
 		storeTasksByHand(t, cn, path, next(c.change))
 		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(main, "board", "tasks.json"), &access.Task{ID: sameIDWritten, Title: "Water", List: "board",
-			DueDate: "2025-01-01", CreatedAt: "2025-01-01T00:00:00", Recurrence: &taskmodel.Recurrence{Type: "daily", Interval: 1}})
+			DueDate: "2025-01-01", CreatedAt: "2025-01-01T00:00:00", Recurrence: &taskmodel.Recurrence{Type: "daily", Interval: 1}},
+			&access.Task{ID: strings.Replace(sameIDWritten, "e5", "f3", 1), Title: "Water", List: "board", CreatedAt: "2025-01-05T10:00:00",
+				SpawnedFrom: strings.Replace(sameIDWritten, "e5", "f2", 1)})
 		if c.more != nil {
 			c.more(cn)
 		}

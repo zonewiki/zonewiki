@@ -51,3 +51,28 @@ func TestBatchCompleteMakesNoSecondNextOccurrence(t *testing.T) {
 		}
 	}
 }
+
+// A batch that completes the next occurrence before the task it follows (its
+// file says it is the older one) counts the one it made for that: the series
+// goes on. Where that one doesn't repeat it has stopped, and the task makes
+// a next one.
+func TestABatchCountsTheNextOccurrenceItMadeItself(t *testing.T) {
+	const first, second = "0a1b2c3d-0000-4000-8000-0000000000e5", "0a1b2c3d-0000-4000-8000-0000000000f1"
+	const daily = `, "recurrence": {"type": "daily", "interval": 1}`
+	for _, c := range []struct{ repeats, follows string }{{daily, second}, {"", first}} {
+		wk := wikitest.New(t, nil)
+		wikitest.WithUsers(t, wk, "alice")
+		text := `[{"id": "` + second + `", "title": "Water", "due_date": "2026-01-06", "created_at": "2026-01-01T00:00:00", "spawned_from": "` + first + `"` + c.repeats + `},
+			{"id": "` + first + `", "title": "Water", "due_date": "2026-01-05", "created_at": "2026-01-02T00:00:00"` + daily + `}]`
+		wikitest.ByHand(t, wk, "main/_tasks/tasks.json", &text)
+		w := httptest.NewRecorder()
+		body := `{"ids": ["` + first + `", "` + second + `"]}`
+		if err := web(wk).apiBatchComplete(w, withUser(httptest.NewRequest("POST", "/api/tasks/batch-complete", strings.NewReader(body)), "alice")); err != nil {
+			t.Fatal(err)
+		}
+		open := wk.Access.TaskFiles.Open(access.AsUser("alice"))
+		if len(open) != 1 || open[0].SpawnedFrom != c.follows {
+			t.Errorf("the next one repeats %v: open are %+v, want one that follows %s", c.repeats != "", open, c.follows)
+		}
+	}
+}

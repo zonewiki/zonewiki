@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -77,69 +76,110 @@ func TestAnOpenNextOccurrenceOfAnotherOwnersTaskOfTheIdDoesNotCount(t *testing.T
 	}
 }
 
-// In a chain the task closed again asks for its own next occurrence, not
-// for the series' last: the second reopened makes none while the third is
-// closed, and one once that is closed as won't do.
-func TestAChainsReopenedOccurrenceMakesNoSecondNext(t *testing.T) { repeatOnceChain(t) }
+// In a chain the reopened occurrence, the first or a later one, makes no
+// second next one while the last is open, and one once that has stopped the
+// series: closed as won't do, or done with its repeat taken off.
+func TestAReopenedOccurrenceOfAStoppedSeriesMakesANext(t *testing.T) { chainGoesOnSeries(t) }
 
-func TestSQLiteAChainsReopenedOccurrenceMakesNoSecondNext(t *testing.T) {
-	storetest.OnSQLite(t, writersSQLiteOpen, "TestAChainsReopenedOccurrenceMakesNoSecondNext")
-	repeatOnceChain(t)
+func TestSQLiteAReopenedOccurrenceOfAStoppedSeriesMakesANext(t *testing.T) {
+	storetest.OnSQLite(t, writersSQLiteOpen, "TestAReopenedOccurrenceOfAStoppedSeriesMakesANext")
+	chainGoesOnSeries(t)
 }
 
-func repeatOnceChain(t *testing.T) {
+func chainGoesOnSeries(t *testing.T) {
+	const done = `{"completed": true}`
 	for _, c := range []struct {
-		third string
+		name  string
+		third []string
 		want  int
-	}{{`{"completed": true}`, 1}, {`{"skip": true}`, 1}, {`{"wont_do": true}`, 2}} {
-		cn := taskMoveWiki(t)
-		const done = `{"completed": true}`
-		first := seriesTask(t, cn, `{"title": "Water", "list": "board", "due_date": "2026-12-08", "rec_type": "daily"}`)
-		second := seriesNext(t, cn, first.ID, done)
-		third := seriesNext(t, cn, second.ID, done)
-		seriesWrite(t, cn, third.ID, c.third)
-		seriesWrite(t, cn, second.ID, `{"completed": false}`)
-		seriesWrite(t, cn, second.ID, done)
-		if got := repeatOnceNexts(cn, second.ID); got != c.want {
-			t.Errorf("the third %s: %d follow the second, want %d", c.third, got, c.want)
-		}
-		if got := repeatOnceNexts(cn, first.ID); got != 1 {
-			t.Errorf("the third %s: %d follow the first, want 1", c.third, got)
+	}{
+		{"open", nil, 1},
+		{"done", []string{done}, 1},
+		{"skipped", []string{`{"skip": true}`}, 1},
+		{"won't do", []string{`{"wont_do": true}`}, 2},
+		{"its repeat taken off, done", []string{`{"rec_type": ""}`, done}, 2},
+	} {
+		for reopened := range 2 {
+			cn := taskMoveWiki(t)
+			first := seriesTask(t, cn, `{"title": "Water", "list": "board", "due_date": "2026-12-08", "rec_type": "daily"}`)
+			second := seriesNext(t, cn, first.ID, done)
+			third := seriesNext(t, cn, second.ID, done)
+			seriesWrite(t, cn, third.ID, `{"title": "Changed"}`) // so reopening leaves it
+			for _, body := range c.third {
+				seriesWrite(t, cn, third.ID, body)
+			}
+			id := []string{first.ID, second.ID}[reopened]
+			seriesWrite(t, cn, id, `{"completed": false}`)
+			seriesWrite(t, cn, id, done)
+			if got := repeatOnceNexts(cn, id); got != c.want {
+				t.Errorf("the third %s, occurrence %d reopened: %d follow it, want %d", c.name, reopened+1, got, c.want)
+			}
 		}
 	}
 }
 
-// How a next occurrence was closed undone only its file says: where that
-// can't be opened, though its records are known, one is made and the log
-// says why; read again, the skip counts.
-func TestOnSQLiteASkippedNextWhoseFileCantBeOpenedDoesNotCount(t *testing.T) {
-	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "")
+// The chain from the next occurrence is followed through whatever the files
+// say: any of several that follow one task may lead to the open one,
+// and a link that is missing, hidden from the user or of an id two
+// owners have ends the chain there, so one is made.
+func TestTheChainOfASeriesIsFollowedToAnOpenOne(t *testing.T) {
+	main, garden, hidden := taskmodel.SharedOwner(), taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("hidden")
+	id := func(n string) string { return strings.Replace(sameIDWritten, "e5", n, 1) }
+	type link struct {
+		id, after string // "e5" the task completed
+		owner     access.Owner
+		open      bool
+	}
 	for _, c := range []struct {
-		shut bool
-		want int
-	}{{true, 1}, {false, 0}} {
+		name  string
+		links []link
+		want  int
+	}{
+		{"an open one at the end", []link{{"f1", "e5", main, false}, {"f2", "f1", main, false}, {"f3", "f2", main, true}}, 0},
+		{"through another space", []link{{"f1", "e5", garden, false}, {"f2", "f1", main, false}, {"f3", "f2", garden, true}}, 0},
+		{"all closed", []link{{"f1", "e5", main, false}, {"f2", "f1", main, false}}, 1},
+		{"a branch is open", []link{{"f1", "e5", main, false}, {"f2", "e5", main, false}, {"f3", "f2", main, false}, {"f4", "f2", main, true}, {"f5", "f1", main, false}}, 0},
+		{"every branch closed", []link{{"f1", "e5", main, false}, {"f2", "e5", main, false}, {"f3", "f2", main, false}}, 1},
+		{"a missing link", []link{{"f1", "e5", main, false}, {"f3", "f2", main, true}}, 1},
+		{"a hidden link", []link{{"f1", "e5", main, false}, {"f2", "f1", hidden, false}, {"f3", "f2", main, true}}, 1},
+		{"a hidden end", []link{{"f1", "e5", main, false}, {"f2", "f1", hidden, true}}, 1},
+		{"a link two owners have", []link{{"f1", "e5", main, false}, {"f1", "", garden, false}, {"f2", "f1", main, true}}, 1},
+	} {
 		cn := sameIDWiki(t, nil)
-		repeatOnceSeries(t, cn, "")
-		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2025-01.json"), &access.Task{ID: strings.Replace(sameIDWritten, "e5", "f2", 1),
-			Title: "Next", List: "board", CreatedAt: "2025-01-02T00:00:00", ClosedAt: "2025-01-05T10:00:00", WontDo: true, SpawnedFrom: sameIDWritten,
-			History: []HistoryEntry{{At: "2025-01-05T10:00", Event: "skipped"}}})
-		if _, _, whole := cn.TaskRecords(); !whole {
-			t.Fatal("not every task file is read")
-		}
-		if c.shut {
-			cn.TaskFiles.ForgetParsed()
-			*fault = func(op, arg string) error {
-				if op == "Files.Open" && strings.HasSuffix(arg, "/closed-2025-01.json") {
-					return storetest.ErrFault
-				}
-				return nil
+		writeSpace(t, cn, "hidden", "members = bob:writes\n")
+		files := map[string][]*access.Task{}
+		for _, l := range c.links {
+			x := &access.Task{ID: id(l.id), Title: "Water", CreatedAt: "2025-01-02T00:00:00"}
+			if l.after != "" {
+				x.SpawnedFrom = id(l.after)
 			}
+			list, name := map[access.Owner]string{main: "later", garden: "beds"}[l.owner], "tasks.json"
+			if !l.open {
+				x.ClosedAt, name = "2025-01-05T10:00:00", "closed-2025-01.json"
+			}
+			path := cn.TaskFiles.PathIn(l.owner, list, name)
+			files[path] = append(files[path], x)
 		}
-		made := 0
-		said := plaintest.StderrOf(t, func() { made = repeatOnceMade(t, cn, "completed") })
-		*fault = nil
-		if logs := strings.Contains(said, "can't be told"); made != c.want || logs != c.shut {
-			t.Errorf("shut %v: %d next occurrences made, want %d; the log says %q", c.shut, made, c.want, said)
+		for path, tasks := range files {
+			storeTasksByHand(t, cn, path, tasks...)
 		}
+		repeatOnceSeries(t, cn, "")
+		if made := repeatOnceMade(t, cn, "completed"); made != c.want {
+			t.Errorf("%s: %d next occurrences made, want %d", c.name, made, c.want)
+		}
+	}
+}
+
+// Tasks that follow each other in a circle, by hand, end the look.
+func TestAChainThatLoopsEnds(t *testing.T) {
+	cn := sameIDWiki(t, nil)
+	f1, f2 := strings.Replace(sameIDWritten, "e5", "f1", 1), strings.Replace(sameIDWritten, "e5", "f2", 1)
+	closed := func(id, after string) *access.Task {
+		return &access.Task{ID: id, Title: "Water", CreatedAt: "2025-01-02T00:00:00", ClosedAt: "2025-01-05T10:00:00", SpawnedFrom: after}
+	}
+	storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2025-01.json"), closed(f1, sameIDWritten), closed(f2, f1))
+	repeatOnceSeries(t, cn, f2)
+	if made := repeatOnceMade(t, cn, "completed"); made != 1 {
+		t.Errorf("%d next occurrences made, want 1", made)
 	}
 }

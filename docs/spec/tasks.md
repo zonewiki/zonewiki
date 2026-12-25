@@ -284,8 +284,9 @@ The one write that moves the task into another space and closes it (completed or
 
 Un-completing removes the spawned occurrence while it is untouched (`untouchedSpawn`: its history ends with the `repeat`, title, description, tags, importance, comments and repetition are the reopened task's, and no one follows it who doesn't follow that one; a place given to it in the manual order alone doesn't count);
 one you changed since stays.
-Closing the reopened task again (done or skipped, by any door) spawns no second one while the first is there, open, done or skipped (`nextMade`, which tells it by `spawned_from`, so also renamed, archived or in another list).
-Where that isn't certain one is made, as a series that ends unseen is worse than a duplicate: the first was closed as won't do or deleted, is in a space you don't see, another owner has a task of the same id (an open one in the task's own space counts all the same), or a task file can't be read (which the log says).
+Closing the reopened task again (done or skipped, by any door) spawns no second one while the series goes on from the first: it is open, or it is closed and the occurrences after it lead to an open one (`nextMade`, which follows `spawned_from`, so also renamed, archived or in another list).
+Where they are all closed the series has stopped (its last one closed as won't do, or its repeat taken off before it was done), and closing the reopened task spawns a next one.
+Where that isn't certain one is made, as a series that ends unseen is worse than a duplicate: an occurrence on the way to the open one is deleted or in a space you don't see, another owner has a task of the same id as one of them (an open first one in the task's own space counts all the same), or a task file can't be read (which the log says).
 
 ## Views
 

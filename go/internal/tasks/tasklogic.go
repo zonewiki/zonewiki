@@ -590,7 +590,8 @@ func (tk *Tasks) newTask() *access.Task {
 // ---- recurrence ----
 
 // spawnRecurring: the next instance of a recurring task, or nil (none, or
-// it was made when the task was closed before: nextMade).
+// it was made when the task was closed before and its series goes on:
+// nextMade).
 //
 // The series runs on the task's due date, else its start date;
 // recurrence.from "completion" steps from today instead. With both dates
@@ -598,7 +599,7 @@ func (tk *Tasks) newTask() *access.Task {
 // today is today, and the series then remembers the gap (recurrence.lead).
 // skip catches up past today: a backlog of missed occurrences collapses
 // into the next one after today.
-func (tk *Tasks) spawnRecurring(m statusMoves, task *access.Task, skip bool) *access.Task {
+func (tk *Tasks) spawnRecurring(m *statusMoves, task *access.Task, skip bool) *access.Task {
 	rec := task.Recurrence
 	if rec == nil || tk.nextMade(m, task) {
 		return nil
@@ -666,62 +667,75 @@ func (tk *Tasks) spawnRecurring(m statusMoves, task *access.Task, skip bool) *ac
 }
 
 // nextMade: task's next occurrence, told by its spawned_from, was made when
-// task was closed before, and m's user sees it: open in m.open, or done or
-// skipped, here (a batch closes both) or in any closed file. Asked of every
-// repeating task, since an undo's reopening leaves no trace in its history;
-// by the records (m.records), so no closed file is read for it that they
-// have. Not where it isn't certain, as a wrong yes ends the series and
-// nobody is told: a next one closed as won't do, two owners' tasks of task's
-// id (but for a next one in m.open beside task), or a task file that can't
-// be read (logged). A task that says it follows itself is no next one.
-func (tk *Tasks) nextMade(m statusMoves, task *access.Task) bool {
+// task was closed before, and the series goes on from it (seriesGoesOn).
+// Asked of every repeating task, since an undo's reopening leaves no trace
+// in its history; by the records (m.records), so no closed file is read for
+// it that they have. An open next one in m.open beside task is enough; else
+// every task file must be read: false where one can't be (logged), as a
+// wrong yes ends the series and nobody is told.
+func (tk *Tasks) nextMade(m *statusMoves, task *access.Task) bool {
 	if task.ID == "" {
 		return false
 	}
-	here, made := nextAmong(m.open, task)
-	if here {
+	if slices.ContainsFunc(m.open, func(t *access.Task) bool {
+		return t.SpawnedFrom == task.ID && t.ID != task.ID && t.IsOpen() && t.Owner == task.Owner
+	}) {
 		return true
 	}
 	all, whole := m.records()
-	ofID := 0
-	for _, d := range all {
-		if d.Task.ID == task.ID {
-			ofID++
-		}
-		if d.Task.SpawnedFrom != task.ID || d.Task.IsOpen() || !tk.CanSeeTask(m.user, d.Task) {
-			continue
-		}
-		yes, told := wentOn(d)
-		made, whole = made || yes, whole && told
-	}
 	if !whole {
 		oplog.Logf("tasks: %s repeats, and whether its next occurrence was made before can't be told, as a task file can't be read: one is made", task.ID)
+		return false
 	}
-	return whole && made && ofID == 1
+	return tk.seriesGoesOn(m, task, all)
 }
 
-// nextAmong: active has a next occurrence of task, not closed as won't do:
-// here, beside it, or elsewhere, where it was moved to or is of another
-// owner's task of the id.
-func nextAmong(active []*access.Task, task *access.Task) (here, elsewhere bool) {
-	for _, t := range active {
-		if t == task || t.SpawnedFrom != task.ID || !t.IsOpen() && t.WontDo {
+// seriesGoesOn: a chain of occurrences, each naming the one before it
+// (spawned_from), leads from task to an open one: of m.open, the closed ones
+// between from all (its open ones are m.open's, as the write has them). A
+// chain ends at a task m's user doesn't see, at one that is deleted, and at an
+// id two owners have a task of, as the next may be the other's: rather a
+// second occurrence than none. No id is followed twice, nor back to task, so
+// a loop made by hand ends too.
+func (tk *Tasks) seriesGoesOn(m *statusMoves, task *access.Task, all []*TaskRecord) bool {
+	next := map[string][]*access.Task{} // by the id they follow
+	for _, t := range m.open {
+		if t.SpawnedFrom != "" {
+			next[t.SpawnedFrom] = append(next[t.SpawnedFrom], t)
+		}
+	}
+	for _, d := range all {
+		if t := d.Task; t.SpawnedFrom != "" && !t.IsOpen() {
+			next[t.SpawnedFrom] = append(next[t.SpawnedFrom], t)
+		}
+	}
+	if len(next[task.ID]) == 0 {
+		return false // the usual case: never closed before
+	}
+	ofID := map[string]int{} // the owners of an id that is followed
+	for _, d := range all {
+		if next[d.Task.ID] != nil {
+			ofID[d.Task.ID]++
+		}
+	}
+	for chain := []string{task.ID}; len(chain) > 0; {
+		id := chain[0]
+		chain = chain[1:]
+		if ofID[id] != 1 {
 			continue
 		}
-		here, elsewhere = here || t.Owner == task.Owner, elsewhere || t.Owner != task.Owner
+		for _, t := range next[id] {
+			if t.ID == task.ID || !tk.CanSeeTask(m.user, t) {
+				continue
+			}
+			if t.IsOpen() {
+				return true
+			}
+			chain = append(chain, t.ID)
+		}
+		delete(next, id)
 	}
-	return here, elsewhere
-}
-
-// wentOn: the closed task of d was done or skipped, so its series went on,
-// not closed as won't do; told: not where its file can't be read now, which
-// alone says how a task closed undone was closed.
-func wentOn(d *TaskRecord) (yes, told bool) {
-	if !d.Task.WontDo {
-		return true, true
-	}
-	t := d.FullTask()
-	return t != nil && tasklogic.LastClosing(t).Event == "skipped", t != nil
+	return false
 }
 
 // parseTaskDate reads a YYYY-MM-DD field.
@@ -757,7 +771,7 @@ func (tk *Tasks) keepDone(user access.Asker, t *access.Task) {
 
 // completeTask stamps a task done, as m says; returns the spawned
 // recurring instance, if any.
-func (tk *Tasks) completeTask(m statusMoves, t *access.Task) *access.Task {
+func (tk *Tasks) completeTask(m *statusMoves, t *access.Task) *access.Task {
 	t.ClosedAt, t.WontDo = m.stamp, false
 	tk.LogEvent(t, m.user.Name, "done", "", "")
 	return tk.spawnRecurring(m, t, false)
@@ -768,7 +782,7 @@ func (tk *Tasks) completeTask(m statusMoves, t *access.Task) *access.Task {
 // since (tasklogic.UntouchedSpawn), may be of another owner's task of t's id
 // or is where m's user only reads (staysThere); from: whose t was as the
 // write read it; m.protect's ids are never removed.
-func (tk *Tasks) uncompleteTask(m statusMoves, t *access.Task, from access.Owner, active []*access.Task) []*access.Task {
+func (tk *Tasks) uncompleteTask(m *statusMoves, t *access.Task, from access.Owner, active []*access.Task) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
@@ -790,7 +804,7 @@ func (tk *Tasks) uncompleteTask(m statusMoves, t *access.Task, from access.Owner
 // open, closed or archived (the copy may have moved since, so not a's owner
 // alone), or not every task file can be read now. By the records
 // (m.records), so no closed file is read for it.
-func (tk *Tasks) staysThere(m statusMoves, a *access.Task, from access.Owner) bool {
+func (tk *Tasks) staysThere(m *statusMoves, a *access.Task, from access.Owner) bool {
 	if a.Owner == from {
 		return false // an owner's files keep one task of an id
 	}
