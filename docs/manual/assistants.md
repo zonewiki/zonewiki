@@ -147,6 +147,8 @@ The **Assistant** tab lists, under **Connections**, the assistants you allowed: 
 - **Change…** asks the two questions of **Allow** again.
   Pick what it may do and see, and click **Save**: it applies from the assistant's next call.
   Taking something away needs no password; giving more asks for it.
+  An assistant that has only some of your spaces gets just the ones you tick, even if you tick them all.
+  To let it reach spaces you join later too, connect it again with all spaces ticked, and **End** the old connection.
 - **End** refuses it from then on.
   It can ask again, and you decide again.
 

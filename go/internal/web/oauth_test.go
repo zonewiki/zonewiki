@@ -188,9 +188,9 @@ func TestAConnectionsReach(t *testing.T) {
 		{"choose sent empty: nothing ticked is nothing", everything, url.Values{"may": {"write"}, "choose": {""}}, access.Less{NoPrivate: true, Spaces: spaces()}},
 		{"what it may do left out, as by the form a viewer had: only reads", everything, url.Values{"choose": {"1"}, "see": {"private", "space:main", "space:dev", "space:ops"},
 			"offered": {"space:main", "space:dev", "space:ops"}}, access.Less{ReadOnly: true}},
-		{"the one it lacked ticked again: every space", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
-		// It had all of hers (and one she has left): all ticked, nothing
-		// new, so it isn't handed the spaces she joins later.
+		// It had only some: all ticked are those by name, never the spaces she
+		// joins later, whether one is new to it or (one she has left) none.
+		{"the one it lacked ticked again", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 		{"all ticked, none new", access.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 	} {
 		_, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, c.had, c.form)
@@ -209,20 +209,17 @@ func TestAConnectionsReach(t *testing.T) {
 	named := access.Less{Spaces: spaces("main", "dev", "ops")}
 	for _, c := range []struct {
 		name  string
-		had   access.Less
 		form  url.Values
 		want  access.Less
 		again []string // what the form asked again offers
 	}{
-		{"one left out is gone since", everything, sent(append([]string{"space:qa"}, hers...), hers...), named, append(slices.Clone(hers), "space:qa")},
-		{"one left out is gone since, another given anew", access.Less{Spaces: spaces("main", "dev")},
-			sent(append([]string{"space:qa"}, hers...), hers...), named, append(slices.Clone(hers), "space:qa")},
-		{"a form that doesn't say what it offered", everything, sent(nil, hers...), named, nil},
-		{"one ticked that wasn't offered", everything, sent(hers[:2], hers...), named, hers},
-		{"one came up since", everything, sent(hers[:2], hers[:2]...), access.Less{Spaces: spaces("main", "dev")}, hers},
-		{"offered one that is none", everything, sent(append([]string{"everything"}, hers...), hers...), named, append(slices.Clone(hers), "everything")},
+		{"one left out is gone since", sent(append([]string{"space:qa"}, hers...), hers...), named, append(slices.Clone(hers), "space:qa")},
+		{"a form that doesn't say what it offered", sent(nil, hers...), named, nil},
+		{"one ticked that wasn't offered", sent(hers[:2], hers...), named, hers},
+		{"one came up since", sent(hers[:2], hers[:2]...), access.Less{Spaces: spaces("main", "dev")}, hers},
+		{"offered one that is none", sent(append([]string{"everything"}, hers...), hers...), named, append(slices.Clone(hers), "everything")},
 	} {
-		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, c.had, c.form)
+		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, c.form)
 		if !ok || !reflect.DeepEqual(got, c.want) || !slices.Equal(f.Offered, c.again) {
 			t.Errorf("%s: %+v (ok %v, offered again %q), want %+v, offered again %q", c.name, got, ok, f.Offered, c.want, c.again)
 		}

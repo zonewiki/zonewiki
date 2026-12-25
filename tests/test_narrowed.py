@@ -577,7 +577,7 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     assert resp.status_code == 403 and "That names a space that isn't one of yours. Nothing was changed." in html.unescape(resp.data.decode())
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["ops"])
     resp = test_oauth.change(client, gid, see=["private", "space:main", "space:dev", "space:ops"], password="alice-pw")
-    assert resp.status_code == 303 and test_oauth.reach(group_wiki, gid) == (False, False, None)   # all of hers again
+    assert resp.status_code == 303 and test_oauth.reach(group_wiki, gid) == (False, False, ["main", "dev", "ops"])   # by name: none she joins later
     assert G.SECRET in call(client, access, "read_page", slug=G.DIARY)
     assert "Plans" in call(client, access, "read_page", slug="main/plans")
 

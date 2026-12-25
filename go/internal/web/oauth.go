@@ -341,9 +341,8 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 // taken from the form; a form that names another (one they aren't in, or
 // none at all) is refused (ok false: notYourSpace). Every space ticked is every
 // space of theirs, also one they join later, where the form offered them all
-// and nothing it offered was left out (allTicked), unless that would give a
-// connection that had some of them a space it didn't have: then it keeps
-// the ones it has.
+// and nothing it offered was left out (allTicked); a connection that had only
+// some gets the ticked ones by name, however many (givenReach).
 func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Less, form url.Values) (f reach, given access.Less, ok bool) {
 	f = reach{Viewer: sv.wk.Access.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
@@ -358,13 +357,13 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 		f.Private = slices.Contains(form["see"], "private")
 	}
 	names, titles := sv.reachableSpaces(user)
-	spaces, gained := reachSpaces(&f, names, titles, had, form, chosen)
+	spaces := reachSpaces(&f, names, titles, had, form, chosen)
 	f.Offered = offeredNow(names, form, chosen)
 	ok, every := true, true
 	if chosen {
 		ok, every = seesOffered(form["see"], names), allTicked(names, form)
 	}
-	return f, givenReach(f, had, spaces, gained, every), ok
+	return f, givenReach(f, had, spaces, every), ok
 }
 
 // allTicked: names (the user's spaces now) are some, each among what the
@@ -411,9 +410,8 @@ func offeredNow(names []string, form url.Values, chosen bool) (offered []string)
 }
 
 // reachSpaces: the spaces of names (titles: theirs) in f, each as had has
-// it and as the form gives it where chosen; spaces: those given, gained:
-// one of them had wasn't.
-func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values, chosen bool) (spaces []string, gained bool) {
+// it and as the form gives it where chosen; spaces: those given.
+func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values, chosen bool) (spaces []string) {
 	for i, name := range names {
 		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
@@ -423,10 +421,9 @@ func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Val
 		f.Spaces = append(f.Spaces, reachSpace{Name: name, Title: titles[i], Main: name == place.MainSpaceName, Given: in, Had: has})
 		if in {
 			spaces = append(spaces, name)
-			gained = gained || !has
 		}
 	}
-	return spaces, gained
+	return spaces
 }
 
 // seesOffered: every choice of see is "private" or a space of names.
@@ -440,13 +437,15 @@ func seesOffered(see, names []string) bool {
 	return ok
 }
 
-// givenReach: what the connection is given of f: the spaces given alone
-// where some aren't, where it had some and gained none, or where a form's
-// choices aren't every space (every; allTicked): also of none offered (a
-// user in no space now), or it would have every space they join later.
-func givenReach(f reach, had access.Less, spaces []string, gained, every bool) access.Less {
+// givenReach: what the connection is given of f: the spaces given alone, by
+// name, where it had only some, whatever is ticked (one closed or left isn't
+// on the form, so all ticked doesn't say it may have that one; connected
+// again, it can be given every space), or where a form's choices aren't
+// every space (every; allTicked): also of none offered (a user in no space
+// now), or it would have every space they join later.
+func givenReach(f reach, had access.Less, spaces []string, every bool) access.Less {
 	given := access.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
-	if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained || !every {
+	if had.Spaces != nil || !every {
 		if spaces == nil {
 			spaces = []string{}
 		}

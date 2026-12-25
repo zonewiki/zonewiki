@@ -218,7 +218,7 @@ The question asks **What may it see?**, a box each, all ticked: **each space the
 | only reading | what it reaches, changing nothing (Read-only connections, above) |
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
-All spaces ticked means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
+All spaces ticked on Allow means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
 The form says which spaces it offered (`offered=space:<name>`, a hidden field each), and all are ticked only when each of those is, and each space the user is in now was among them (`allTicked` in `go/internal/web/oauth.go`): a space unticked and closed, or left, before Allow stays left out when it is back, also when the form is asked again after a wrong password, and one that came up meanwhile isn't given unseen.
 A form that doesn't say what it offered (one open since before the field was there) gives the ticked ones by name, never every space; a name in `offered` that isn't a space of theirs gives nothing and is answered no differently for a space that exists.
 No space ticked is no space, also for a user who is in none and so was offered none: one they join later isn't given.
@@ -273,7 +273,9 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
   Refused, the page comes back with the dialog open as chosen and why.
 - **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the spaces its user is in now are offered and taken (`see=space:<name>`, the main space's `space:main`).
   A form that names a space that isn't theirs, one they aren't in or one that isn't, is refused alike, here and on Allow, and nothing is changed or allowed (403, "That names a space that isn't one of yours.").
-  Every space ticked is every space of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the spaces its user joins later.
+  A connection that has every space keeps every space, also one its user joins later, while all stay ticked; with one unticked it has the ticked ones.
+  One that has only some has the ticked ones by name, also with all ticked, and never a space its user joins later: a space that is closed, or that they left, isn't on the form, so all ticked doesn't say it may be read once it is back.
+  To give every space, also later ones, its user connects the assistant again: Allow makes a connection of its own, whatever others the same assistant has, and those stay as they are until they are ended.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
   A change made meanwhile between that read and the write is a 409 (`ErrGrantChanged`).
 - **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/internal/web/mcpweb.go`), and a refresh keeps what it was given.
