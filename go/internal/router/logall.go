@@ -12,9 +12,15 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// logAllBatch: how many versions a store is asked for at a time where
-// the logs of several are merged.
-const logAllBatch = 64
+// logAllBatch: how many versions a store is asked for first where the
+// logs of several are merged; each later batch is twice the one before, at
+// most logAllBatchMost, so a caller that keeps few of a long history (a
+// filter that matches little) doesn't cost it a git for every 64. The most
+// bounds what is held of a store at once.
+const (
+	logAllBatch     = 64
+	logAllBatchMost = 4096
+)
 
 // LogAll: the versions of the stores ask.In reaches (in any case where
 // ask.Fold) handed to see with their store (storage.LogAll), newest
@@ -162,8 +168,9 @@ func logAllAsk(ask storage.LogAll, key Key) storage.LogAsk {
 // handed out (buf), pulled a batch at a time, the next batch asked
 // before the last one pulled.
 type logAllLine struct {
-	key  Key
-	h    storage.History
+	key Key
+	h   storage.History
+	// ask: its Max is the last batch's size (0 before the first).
 	ask  storage.LogAsk
 	buf  []storage.Change
 	done bool
@@ -213,10 +220,9 @@ func (l *logAllLine) fill(ctx context.Context) (bool, error) {
 		if len(l.buf) > 0 || l.done {
 			return len(l.buf) > 0, nil
 		}
-		a := l.ask
-		a.Max = logAllBatch
+		l.ask.Max = min(max(logAllBatch, 2*l.ask.Max), logAllBatchMost)
 		n := 0
-		err := l.h.Log(ctx, a, func(c storage.Change) bool {
+		err := l.h.Log(ctx, l.ask, func(c storage.Change) bool {
 			l.buf = append(l.buf, c)
 			n++
 			return true
@@ -224,7 +230,7 @@ func (l *logAllLine) fill(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if n < logAllBatch {
+		if n < l.ask.Max {
 			l.done = true
 		}
 		if n > 0 {

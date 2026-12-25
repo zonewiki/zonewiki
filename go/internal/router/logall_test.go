@@ -136,28 +136,30 @@ func TestRouterLogAllMergesTheStores(t *testing.T) {
 	}
 }
 
+// logAllLong: n versions, newest first, a minute apart, the last at
+// minute 2.
+func logAllLong(n int) []storage.Change {
+	out := make([]storage.Change, n)
+	for i := range out {
+		out[i] = logAllChanges("x", n+1-i)[0]
+		out[i].ID = storage.Version(fmt.Sprintf("v%06d", i))
+	}
+	return out
+}
+
 // LogAll reads each store's bound (a Log of one version, no files), then
-// pulls its log in batches, the next asked before the last one pulled,
-// and stops asking where see stops.
+// pulls its log in batches, the next asked before the last one pulled
+// and twice as large, and stops asking where see stops.
 func TestRouterLogAllPullsInBatches(t *testing.T) {
 	t.Parallel()
-	ids := make([]byte, 0, 2*logAllBatch)
-	minutes := make([]int, 0, 2*logAllBatch)
-	for i := range 2 * logAllBatch {
-		ids = append(ids, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[i%62])
-		minutes = append(minutes, 1000-i)
-	}
-	long := logAllChanges(string(ids), minutes...)
-	for i := range long {
-		long[i].ID = storage.Version(string(rune('a'+i/62)) + string(long[i].ID))
-	}
+	long := logAllLong(3 * logAllBatch)
 	r, asks := logAllRouter([]Key{"main", "dev"}, map[Key][]storage.Change{"main": long, "dev": logAllChanges("q", 1)}, nil)
 	got, err := logAllRead(r, storage.LogAll{In: storage.Whole()})
-	if err != nil || len(got) != 2*logAllBatch+1 || got[len(got)-1] != "q@dev" {
+	if err != nil || len(got) != 3*logAllBatch+1 || got[len(got)-1] != "q@dev" {
 		t.Fatalf("LogAll over batches: %d rows, %v", len(got), err)
 	}
 	m := *asks["main"]
-	if len(m) != 4 || m[0].Max != 1 || m[0].Files || m[1].Max != logAllBatch || m[2].Before != long[logAllBatch-1].ID || m[3].Before != long[2*logAllBatch-1].ID {
+	if len(m) != 4 || m[0].Max != 1 || m[0].Files || m[1].Max != logAllBatch || m[2].Before != long[logAllBatch-1].ID || m[2].Max != 2*logAllBatch || m[3].Before != long[3*logAllBatch-1].ID {
 		t.Errorf("main asked %+v; want its bound, then three batches, each before the last", m)
 	}
 	*asks["main"] = nil
@@ -165,6 +167,49 @@ func TestRouterLogAllPullsInBatches(t *testing.T) {
 	_ = r.LogAll(context.Background(), storage.LogAll{In: storage.Whole()}, func(storage.VersionAt, storage.Change) bool { n++; return n < 2 })
 	if len(*asks["main"]) != 2 || n != 2 {
 		t.Errorf("stopped after 2: main asked %d times, seen %d; want its bound and one batch", len(*asks["main"]), n)
+	}
+}
+
+// A caller that keeps none of many versions (a filter that matches
+// nothing) reads a long store in few asks, each batch twice the last, at
+// most logAllBatchMost: 20 times the first in 5 batches. The rows are
+// every version of the stores, in the order of one merge.
+func TestRouterLogAllReadsALongStoreInFewAsks(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		n    int
+		want []int
+	}{
+		{20 * logAllBatch, []int{1, 64, 128, 256, 512, 1024}},
+		{16_000, []int{1, 64, 128, 256, 512, 1024, 2048, 4096, 4096, 4096}},
+	} {
+		long := logAllLong(c.n)
+		short := logAllChanges("abc", c.n+5, c.n/2, 1) // the newest, one among long's, the oldest
+		r, asks := logAllRouter([]Key{"main", "dev"}, map[Key][]storage.Change{"main": long, "dev": short}, nil)
+		got, err := logAllRead(r, storage.LogAll{In: storage.Whole(), Files: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		for _, l := range long {
+			if len(want) > 0 && l.At.Equal(short[1].At) { // as new: dev sorts first
+				want = append(want, "b@dev")
+			}
+			if len(want) == 0 {
+				want = append(want, "a@dev")
+			}
+			want = append(want, string(l.ID)+"@main")
+		}
+		if want = append(want, "c@dev"); !slices.Equal(got, want) {
+			t.Errorf("%d versions: %d rows, want the %d in order", c.n, len(got), len(want))
+		}
+		var most []int
+		for _, a := range *asks["main"] {
+			most = append(most, a.Max)
+		}
+		if !slices.Equal(most, c.want) {
+			t.Errorf("%d versions asked by %d, want %d", c.n, most, c.want)
+		}
 	}
 }
 
