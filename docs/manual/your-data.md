@@ -18,7 +18,7 @@ In it:
 | Uploads | `_assets/` in the space's folder (the main space's in `main/_assets/`, a space's in `<name>/_assets/`, yours in `~/<you>/home/_assets/`) | The files as uploaded |
 | Tasks | `_tasks/` in the space's folder (your private ones in `~/<you>/home/_tasks/`, a space's lists in `<name>/_tasks/`) | JSON |
 | History | `.git/` in each space's folder | One git repository per space |
-| The data format | `.zone/format` (a wiki from before Zonewiki 0.9.0: `.zone-format` at the top) | A number (and `unnamed` until the wiki has a user), kept out of git |
+| The data format | `.zone/format`, and `.zone-format` at the top | A number, kept out of git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
 
 ### Pages and uploads
@@ -31,7 +31,6 @@ Where a page is kept decides who sees it: `~/<you>/home/` is yours, `<name>/` is
 Who is in each space is kept in `.zone/spaces/`, outside the history.
 Each space is a git repository of its own, in its folder: the wiki's folder itself is not one, and a folder inside `main/` named `private` is not private.
 Zonewiki makes a space's repository when something is first written to the space.
-A `.git` that Zonewiki didn't make is not a space's history: Zonewiki doesn't run git in it.
 
 ### Tasks
 
@@ -51,29 +50,23 @@ They are plain text, in git like the pages.
 - `watch/` and `seen/`: what each user watches, has read and wants mailed.
 - `index/`: the search indexes, which Zonewiki can always build again.
 - `usage/`: how much the wiki is used, as counts a day for 8 weeks ([Usage](teams.md#usage)).
-- `aside/`: the old files while a change is saved, so a failed save can be rolled back; normally empty.
-  If it isn't after an error, the log says what to put back ([What is in .zone/](../spec/deployment.md#what-is-in-zone)).
+- `aside/`: the old files while a change is saved, normally empty.
+  If files stay there after an error, the log says what to put back.
 
 Zonewiki never shows this folder in the browser, in history or to an assistant.
 It holds password hashes and keys, so treat it as confidential.
-The full list is in [What is in .zone/](../spec/deployment.md#what-is-in-zone).
+The full list: [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 
 ### The format file
 
 `.zone/format` holds a number: the format the wiki's files are in.
-In a wiki without users yet the word `unnamed` follows it (`4 unnamed`); it goes when the first user is added.
-Zonewiki reads it when it starts, to know that it can read them, and writes it into a new wiki.
-It is in `.zone/`, in no repository.
-Beside it `.zone-format` at the top says `4`: an older Zonewiki reads that file alone and refuses the folder rather than misreading it, so never remove it.
-Leave both as they are, and restore `.zone/` as a whole, never the format file alone.
-
-A newer Zonewiki that changes how the files are kept doesn't change them when it starts: it refuses a wiki in an older format and says what to run.
-A wiki of Zonewiki 0.8 or older (format 1 or 2, or none) has no such way: this release doesn't open it, and it runs on with 0.8.
-A wiki in format 3 (hosted wikis, from builds between 0.8 and 0.9.0: one repository for the whole folder) goes through Zonewiki 0.9 first: take a snapshot of the folder and run that version's `zonewiki format` on it, which gives each space a repository of its own.
-To take such a change back, restore the snapshot.
+Zonewiki reads it when it starts, to know that it can read them.
+`.zone-format`, at the top of the wiki folder, makes an older Zonewiki refuse the folder rather than misread it.
+Never remove either file, and restore `.zone/` as a whole, never the format file alone.
 
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
-Going back to an older one: [The data format](../spec/deployment.md#the-data-format).
+If it won't start because the wiki is an older one, see [Wikis of an earlier Zonewiki](self-hosting.md#wikis-of-an-earlier-zonewiki).
+The full rules: [The data format](../spec/deployment.md#the-data-format).
 
 ## Every change is a commit
 
@@ -111,16 +104,6 @@ A broken task file stops changes to its tasks until it is fixed, so no task is l
 
 The wiki folder is the whole wiki; nothing of it is kept anywhere else.
 Back up the whole folder, including each space's `.git/` and `.zone/`.
-What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
-A power cut can take the history entries of about the last half minute, and with them a text you had saved and then changed again or deleted in that time.
-An edit made by hand, or by someone else, that a write replaces is kept in the history first, and no power cut takes that.
-The next start puts the history right by itself in nearly all cases: what lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
-Where it can't, it changes nothing, and the log names the command that helps.
-It repairs no space whose repository you set up in a special way (`.git` is a file, a shallow or shared clone, reftable, no branch checked out): there git itself syncs each entry as it is saved.
-Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
-A power cut can also damage git's list of a space's files (`.git/index`), and saves there then stay uncommitted.
-Restart Zonewiki: it builds the list anew, changes none of your files and says so in the log.
-Anything you had only staged with `git add` has to be staged again.
 
 | How | What you get |
 |-----|--------------|
@@ -129,9 +112,10 @@ Anything you had only staged with `git add` has to be staged again.
 | `git push` of each space to a remote | Its pages, uploads and tasks with all their history, but not `.zone/` |
 
 A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway, so stop Zonewiki first or use a snapshot.
-A snapshot taken while Zonewiki runs is like a power cut: its newest history entries may be missing or damaged.
-Zonewiki puts that right at its first start with the copy in another place, or after the machine was restarted.
-If you roll the wiki folder back in its own place and don't restart the machine, Zonewiki doesn't check it by itself: stop Zonewiki before you roll back, delete `.zone/booted` after it, and start again.
+A snapshot taken while Zonewiki runs is like a [power cut](#after-a-power-cut): its newest history entries may be missing or damaged.
+Zonewiki repairs that when it first starts on the copy in another place, or after the machine was restarted.
+
+A backup may leave out `.zone/index/`: Zonewiki builds the search indexes again, which takes a while on a big wiki.
 
 ### Pushing to a git remote
 
@@ -147,9 +131,7 @@ git push origin HEAD
 Do the same in each space you want to push, each to a remote of its own.
 The push copies everything committed; changes not committed yet aren't in it.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
-A power cut can take history entries here that you had pushed already. Your next push is then refused: fetch and merge, then push again.
-
-The setting `git-remote` of earlier versions does nothing now; if it is still set, the log says at each start that it is ignored.
+If a push is refused after a power cut, which can take history entries you had pushed already, fetch and merge, then push again.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
@@ -158,22 +140,41 @@ The setting `git-remote` of earlier versions does nothing now; if it is still se
 > A wiki begun on an early version still has `.zone/` files, password hashes among them, in its old commits (the log says how many): don't push it to a remote others can read.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 
-A backup may leave out `.zone/index/`: Zonewiki builds the search indexes again, which takes a while on a big wiki.
-
 ### Restoring
 
 Put the folder back where `ZONE_DATA` points and start Zonewiki.
 The files must belong to the user Zonewiki runs as, and `.zone/config` and `.zone/secret_key` should be readable by that user alone.
-The details are in [Backups](../spec/deployment.md#backups).
+
+If you roll the wiki folder back to a snapshot in its own place, without restarting the machine, Zonewiki doesn't check the history by itself:
+
+1. Stop Zonewiki.
+2. Roll the folder back.
+3. Delete `.zone/booted` in it.
+4. Start Zonewiki.
 
 Treat every backup as you treat the wiki: it holds every user's private pages, and a copy of the folder holds the password hashes too.
+The full rules: [Backups](../spec/deployment.md#backups).
+
+### After a power cut
+
+What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
+Only with the setting `ZONE_SYNC=off` can it take the last saves themselves.
+
+A power cut can take the history entries of about the last half minute.
+With them goes a text you had saved and then changed again or deleted in that time.
+
+The next start repairs the history by itself in nearly all cases.
+What lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
+Where the start can't repair it, it changes nothing, and the log says what helps.
+If saves in a space stay uncommitted after a power cut, restart Zonewiki.
+The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-power-cut-broke).
 
 ## Deleting for good
 
 Deleted pages stay in the history, so a page deleted is never quite gone.
 To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
 Backups, exports and clones made before still hold it, so delete those too if it must be gone everywhere.
-A wiki that Zonewiki 0.9 changed from an earlier format also keeps a copy from before the change in `.zone/archive/before-format-4`; whoever runs the server can delete that folder once all is well.
+If the wiki has a folder `.zone/archive/before-format-4`, an old copy of the wiki is in it; whoever runs the server can delete that folder once all is well.
 
 ## Moving to another Zonewiki
 
@@ -208,7 +209,7 @@ Afterwards:
 - Open invite and reset links are void: make new ones.
 
 Only saved text moves: the export tells you if pages hold changes not yet in the history; open them, choose **Done**, and export again.
-When the export stops because a move between spaces isn't finished, or because the wiki kept changing, it says what to do: restart Zonewiki, or export again at a quieter time.
+If the export stops, it says what to do.
 
 > [!WARNING]
 > The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
@@ -250,7 +251,8 @@ The measured numbers: [How big a wiki can be](../spec/deployment.md#how-big-a-wi
 
 ## Leaving Zonewiki
 
-There is nothing to export: stop Zonewiki, and the folder is still there: your pages as Markdown, your uploads, your tasks as JSON, and the full history in git.
+There is nothing to export.
+Stop Zonewiki, and the folder is still there: your pages as Markdown, your uploads, your tasks as JSON, and the full history in git.
 
 - Open the folder in any Markdown editor or note app that reads a folder of files.
 - Read the history with `git log` or any git tool.
