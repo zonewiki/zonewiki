@@ -93,12 +93,13 @@ func (m *historyMend) logs() (logs []string) {
 // logsAhead: whether a log may name commits a cut took: its last whole line
 // isn't of the commit the branch is at (that is older, or was put back over
 // a torn file), or one says that a repair went back, which mendLogs takes
-// out: a start stopped between the two, too.
+// out: a start stopped between the two, too. So does a last line cut short,
+// which git would go on in with the next commit's: a line of the lost one.
 func (m *historyMend) logsAhead() bool {
 	_, head := HeadID(m.path())
 	return head != "" && slices.ContainsFunc(m.logs(), func(log string) bool {
 		lines := logLines(log[max(0, len(log)-logTail):])
-		return len(lines) > 0 && (lines[len(lines)-1].to != head || strings.Contains(log, wentBack))
+		return len(lines) > 0 && (lines[len(lines)-1].to != head || strings.Contains(log, wentBack) || !strings.HasSuffix(log, "\n"))
 	})
 }
 

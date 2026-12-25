@@ -234,3 +234,138 @@ func TestMendHistoryPassesOverNothingGitCantRead(t *testing.T) {
 		})
 	}
 }
+
+// logLast: the branch's log without its last line, and that one, without
+// its newline.
+func (h *mendHist) logLast() (before, line string) {
+	h.t.Helper()
+	log := strings.TrimSuffix(string(mendIndexRead(h.t, h.log())), "\n")
+	at := strings.LastIndex(log, "\n") + 1
+	return log[:at], log[at:]
+}
+
+// The log's last line cut short names the very commit that is passed over,
+// made on the last save's Head: it says no more than the commit itself, and
+// the log is mended too, also where only its cut line names what is lost.
+func TestMendHistoryPassesOverTheCutLinesCommit(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	under, save := whole.landings[4].Made, whole.landings[5].Made
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist)
+		to   int // the save whose commit the branch goes to
+	}{
+		{"whole", func(*mendHist) {}, 5},
+		{"its tree lost", func(h *mendHist) { h.empty("HEAD^{tree}") }, 5},
+		{"the one under it lost", func(h *mendHist) { h.empty("HEAD~1") }, 4},
+	} {
+		for _, end := range []string{save, save + " ", "@exam", "+0000", "\t", "\tcommit"} { // where the line ends
+			for name, leave := range map[string]func(h *mendHist){
+				"torn":                func(h *mendHist) { h.tear(h.last().At) },
+				"at a lost commit":    (*mendHist).atLost,
+				"at the one under it": func(h *mendHist) { mendIndexWrite(h.t, h.ref(), []byte(under+"\n")); h.wrote(h.last().At) },
+			} {
+				if name == "at the one under it" && c.to == 5 { // that is whole
+					continue
+				}
+				t.Run(fmt.Sprintf("%s/%q/%s", c.name, end, name), func(t *testing.T) {
+					h := whole.copied(t)
+					h.open()
+					before, line := h.logLast()
+					cut := []byte(before + line[:strings.Index(line, end)+len(end)])
+					mendIndexWrite(t, h.log(), cut)
+					mendIndexWrite(t, h.path("logs/HEAD"), cut)
+					c.do(h)
+					leave(h)
+					h.passes(save, whole.landings[c.to-1].Made)
+					mendIndexWrite(t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n")) // or the next commit brings the lost tree again
+					h.saves()
+					h.logsPacks("saved")
+				})
+			}
+		}
+	}
+}
+
+// Any other cut line may be someone else's, and nothing is changed.
+func TestMendHistoryPassesOverNoOtherCutLine(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	head, save, other := whole.landings[4].Made, whole.landings[5].Made, strings.Repeat("2", 40)
+	const by = " a <a@exam"
+	for _, c := range []struct {
+		name, line string
+		do         func(h *mendHist)
+	}{
+		{"another commit", head + " " + other + by, nil},
+		{"not from the save's Head", other + " " + save + by, nil},
+		{"a commit not passed over, as it is lost", head + " " + save + by, func(h *mendHist) { h.empty("HEAD") }},
+		{"another's words", head + " " + save + " a <a@example.org> 1790000006 +0000\treset: mov", nil},
+		{"another's line behind it", head + " " + save + by + save + " " + other + by, nil},
+		{"behind an earlier cut's zeros", "\x00\x00" + head + " " + save + by, nil},
+		{"more behind its id", head + " " + save + "0" + by, nil},
+		{"not cut, but without words", head + " " + save + " a <a@example.org> 1790000006 +0000\n", nil},
+	} {
+		for _, way := range mendPassedWays[:3] {
+			t.Run(c.name+"/"+way.name, func(t *testing.T) {
+				h := whole.copied(t)
+				h.open()
+				before, _ := h.logLast()
+				mendIndexWrite(t, h.log(), []byte(before+c.line))
+				if c.do != nil {
+					c.do(h)
+				}
+				way.do(h)
+				h.cantTell("isn't Zonewiki's")
+			})
+		}
+	}
+}
+
+// A SHA-256 id is compared whole too: one cut short is refused.
+func TestMendHistoryCutLineSha256(t *testing.T) {
+	for _, short := range []int{0, 1, 24} {
+		h := mendSha256(t)
+		h.save(4)
+		h.open()
+		before, _ := h.logLast()
+		save, found := h.git("rev-parse", "HEAD"), h.last().Head
+		mendIndexWrite(t, h.log(), []byte(before+found+" "+save[:64-short]))
+		h.tear(h.now)
+		if short == 0 {
+			h.passes(save, found)
+		} else {
+			h.cantTell("isn't Zonewiki's")
+		}
+	}
+}
+
+// The branch's file is an old one, at a person's lost commit that the note
+// names only as a later save's Head: where the way back from the last save
+// leads to it again, that commit is why, and no circle. Where it leads past
+// it, to a whole one, the branch goes there.
+func TestMendHistoryAtALostHeadOfTheNote(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for name, past := range map[string]bool{"under the last save": false, "beside it": true} {
+		t.Run(name, func(t *testing.T) {
+			h := whole.copied(t)
+			h.person("commit", "-q", "--allow-empty", "-m", "own")
+			own := h.git("rev-parse", "HEAD")
+			h.save(7)
+			lost := []string{own, h.git("rev-parse", "HEAD")}
+			if past {
+				h.person("reset", "-q", "--soft", "HEAD~2")
+			}
+			h.save(8)
+			h.open()
+			h.logCut(1)
+			h.empty(append(lost, "HEAD")...)
+			mendIndexWrite(t, h.ref(), []byte(own+"\n"))
+			h.wrote(h.now)
+			if past {
+				h.back(whole.landings[5].Made)
+			} else {
+				h.cantTell("the lost commit " + own + " isn't Zonewiki's, or not known to be")
+			}
+		})
+	}
+}

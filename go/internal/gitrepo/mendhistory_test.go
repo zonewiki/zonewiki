@@ -1754,14 +1754,7 @@ func TestMendHistoryKeepsWhatItSetsAside(t *testing.T) {
 
 // A repository of SHA-256 ids is mended as well.
 func TestMendHistorySha256(t *testing.T) {
-	h := mendHistRepo(t, 0, 1)
-	h.r.Dir, h.landings = t.TempDir(), nil
-	h.git("init", "-q", "--object-format=sha256", "-b", "m")
-	h.person("commit", "-q", "--allow-empty", "-m", "first")
-	h.save(1)
-	h.pack()
-	h.save(2)
-	h.save(3)
+	h := mendSha256(t)
 	cut := h.copied(t)
 	h.emptySince(1)
 	h.back(h.landings[1].Made)
@@ -1816,4 +1809,18 @@ func TestMendHistorySaysWhatItLeftUndone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mendSha256: a mendHist of three saves whose ids are SHA-256's.
+func mendSha256(t *testing.T) *mendHist {
+	t.Helper()
+	h := mendHistRepo(t, 0, 1)
+	h.r.Dir, h.landings = t.TempDir(), nil
+	h.git("init", "-q", "--object-format=sha256", "-b", "m")
+	h.person("commit", "-q", "--allow-empty", "-m", "first")
+	h.save(1)
+	h.pack()
+	h.save(2)
+	h.save(3)
+	return h
 }

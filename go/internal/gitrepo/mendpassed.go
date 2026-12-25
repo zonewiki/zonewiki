@@ -1,5 +1,6 @@
 // The commit of a last save cut short that neither the branch's log nor its
-// file names (MendHistory): git had it on the disk, not yet the log's line.
+// file names (MendHistory), but for a cut last line of the log: git had it on
+// the disk, not yet the log's line, or not all of it.
 // It is never put on the branch, as another branch's looks the same: it is
 // passed over where it holds nothing but what the saved note says of that
 // save, or is broken itself, and named among the commits given up.

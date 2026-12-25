@@ -588,6 +588,9 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 	}
 	for {
 		if slices.Contains(given, to) {
+			if _, whole := m.commits[to]; !whole && !slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == to }) {
+				return "", nil, notKnown(to) // before went on from it to the last landing, which stands on it
+			}
 			return "", nil, errors.New("the saved note leads round in a circle")
 		}
 		checked := m.check(to)
@@ -668,11 +671,16 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
-	return "", 0, fmt.Errorf("the lost commit %s isn't Zonewiki's, or not known to be", x)
+	return "", 0, notKnown(x)
+}
+
+// notKnown: the way back ends at the lost commit x, which no landing made.
+func notKnown(x string) error {
+	return fmt.Errorf("the lost commit %s isn't Zonewiki's, or not known to be", x)
 }
 
 // lastLanding: where the last landing says the branch was, whose file is
-// torn or names a lost commit no line of the note does. The file's time
+// torn or names a lost commit no line of the note made. The file's time
 // tells whether it may: a torn one from before the landing, or up to a
 // minute after. Then the branch was last at the commit made, or at Head
 // where none is known. Any other is someone else's: an error, as where the
@@ -783,7 +791,7 @@ func (m *historyMend) readCommits(ids map[string]bool) error {
 // branchLog: the lines of the branch's log, none of one that isn't there,
 // and the ids of what a cut left of a line at its end, or of the last one's
 // words where the next, without words, went on in them; an error where it
-// can't be read.
+// can't be read. A cut line of the commit passed over is left out (cutOfPassed).
 func (m *historyMend) branchLog() (lines, cut []logLine, err error) {
 	b, err := os.ReadFile(m.path("logs", m.ref))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -791,6 +799,9 @@ func (m *historyMend) branchLog() (lines, cut []logLine, err error) {
 	}
 	log := string(b)
 	tail := log[strings.LastIndex(log, "\n")+1:]
+	if m.cutOfPassed(tail) {
+		log, tail = strings.TrimSuffix(log, tail), ""
+	}
 	for _, ids := range idsRe.FindAllStringSubmatch(tail, -1) {
 		cut = append(cut, logLine{from: ids[1], to: ids[2]})
 	}
@@ -806,6 +817,19 @@ func (m *historyMend) branchLog() (lines, cut []logLine, err error) {
 		}
 	}
 	return lines, cut, nil
+}
+
+// cutOfPassed: whether tail, what a cut left of the log's last line, says no
+// more than that the commit passed over was made on the last landing's Head:
+// both ids whole, and behind them neither another line's nor any words but
+// a commit's.
+func (m *historyMend) cutOfPassed(tail string) bool {
+	if m.passed == "" {
+		return false
+	}
+	rest, ok := strings.CutPrefix(tail, m.last().Head+" "+m.passed)
+	by, words, _ := strings.Cut(rest, "\t")
+	return ok && (by == "" || by[0] == ' ') && !idsRe.MatchString(by) && strings.HasPrefix("commit:", words)
 }
 
 // noted: whether id is one of the note's, or how one of them begins.
