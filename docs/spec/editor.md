@@ -997,7 +997,7 @@ The bands are `.changed-band` divs beside the field, absolutely placed by `textC
 Any input, a change of the field's width (a resize, the switch to the visual editor hiding it: a `ResizeObserver`), or a new take removes them, as the lines under them may move; Keep mine of changes left puts in the user's own text and lays none.
 Bands that can't be laid are logged and left out: the take goes on as it would without them, never into `applyMerged`'s fallback to markdown (`test_bands_that_cant_be_laid_leave_the_take_alone`).
 The browser tests shorten the time by `data-changed-ms` on the field.
-The visual editor lays none yet: there only the note says a change came in.
+The visual editor tints the blocks that came in instead (A merged save in the editor).
 
 ### Live changes
 
