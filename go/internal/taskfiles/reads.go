@@ -4,6 +4,7 @@ package taskfiles
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -580,17 +581,21 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	// Closed tasks that wait to be filed (a month has ended): this write
 	// reads everything and files them,
 	// as every write did; the next one reads its own files again. Where not
-	// everything can be told they wait on, and the write reads its own.
+	// everything can be told or read they wait on, and the write reads its
+	// own: a damaged archive stops no write that doesn't need it.
 	r := s.beginRead(user, s.Owners(user))
 	if s.filesNow(r) {
 		if active, closed, err = s.readEveryFor(r); err == nil {
 			err = s.asLooked(r, ids, closed)
 		}
-		if err != nil {
+		if err == nil {
+			s.read = r
+			return active, closed, nil
+		}
+		if !errors.Is(err, ErrCorrupt) {
 			return nil, nil, err
 		}
-		s.read = r
-		return active, closed, nil
+		r.every = false
 	}
 	if active, err = s.readOpenFor(r); err != nil {
 		return nil, nil, err

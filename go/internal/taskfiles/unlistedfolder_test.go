@@ -55,6 +55,33 @@ func (f *fixture) writeOf(id string, change func(a, c []*Task)) error {
 	return f.WriteBothLocked(alice, a, c, "Write")
 }
 
+// idsGone: the ids in the task files' texts before that no file has now, one
+// that can't be read as a task list left out.
+func (f *fixture) idsGone(t *testing.T, before map[string]string) []string {
+	t.Helper()
+	there := map[string]bool{}
+	if err := f.lander.Files().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
+		if e.Kind != storage.KindLink {
+			text, _ := f.read(e.Rel)
+			tasks, _ := taskmodel.Parse([]byte(text))
+			maps.Copy(there, plannedIDs(tasks))
+		}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, text := range before {
+		tasks, _ := taskmodel.Parse([]byte(text))
+		for id := range plannedIDs(tasks) {
+			if !there[id] {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
 // linkedAt puts a link to target (a path in the wiki's folder) at rel.
 func linkedAt(rel, target string) func(*testing.T, *fixture) {
 	return func(t *testing.T, f *fixture) {
@@ -80,25 +107,21 @@ func TestAnIDNotFoundBesideAFailedFolderIsRefused(t *testing.T) {
 		hand  func(t *testing.T, f *fixture)
 		hides []string // the tasks that can't be looked for; "none" is no task's
 		disk  bool
-		ends  bool // a month's end doesn't stop the others
 	}{
 		"a list's folder not listed": {hand: func(t *testing.T, f *fixture) {
 			files := f.Storage
 			f.Storage = func() storage.Files { return unlistedFiles{files(), "beds"} }
-		}, hides: []string{"g1", "gc", "none"}, ends: true},
+		}, hides: []string{"g1", "gc", "none"}},
 		"a closed file not readable":   {hand: bad("beds", "closed.json"), hides: []string{"gc", "none"}},
 		"an archive not readable":      {hand: bad("", "closed-2026-02.json"), hides: []string{"none"}},
-		"a link in an archive's place": {hand: linkedAt("main/_tasks/closed-2026-02.json", "main/_tasks/tasks.json"), hides: []string{"none"}, disk: true, ends: true},
-		"a link in a folder's place":   {hand: linkedAt("main/_tasks/lists/away", "garden/_tasks/lists/beds"), disk: true, ends: true},
+		"a link in an archive's place": {hand: linkedAt("main/_tasks/closed-2026-02.json", "main/_tasks/tasks.json"), hides: []string{"none"}, disk: true},
+		"a link in a folder's place":   {hand: linkedAt("main/_tasks/lists/away", "garden/_tasks/lists/beds"), disk: true},
 	} {
 		if c.disk && !TasksFilesOnDisk {
 			continue
 		}
 		for _, id := range []string{"o1", "c1", "a1", "g1", "gc", "none"} {
 			for _, ended := range []bool{false, true} {
-				if ended && !c.ends {
-					continue
-				}
 				f, before := unlistedStore(t, c.hand)
 				if ended {
 					f.now = july
@@ -117,6 +140,9 @@ func TestAnIDNotFoundBesideAFailedFolderIsRefused(t *testing.T) {
 					}
 				})
 				changed := f.changed(t, before)
+				if lost := f.idsGone(t, before); len(lost) > 0 {
+					t.Errorf("%s, %s (a month ended: %v): err %v, lost %q", name, id, ended, err, lost)
+				}
 				switch {
 				case hidden && (!errors.Is(err, ErrCorrupt) || len(changed) > 0):
 					t.Errorf("%s, %s (a month ended: %v): err %v, changed %q; want ErrCorrupt and nothing", name, id, ended, err, changed)
