@@ -736,8 +736,8 @@ var errLogged = errors.New("logged")
 //     where one can't be read, pending;
 //   - part 1 with no part noted: finishFirst, which may find that nothing
 //     happened (the folder removed) or that it isn't to land (left);
-//   - every file as the part leaves it: noted with its commit, what is
-//     uncommitted taken into one (finishPlaced);
+//   - every file as the part leaves it: noted with its commit, what that
+//     lacks, or all without one, taken into one (finishPlaced);
 //   - every file as read or as the part leaves it: landed as recorded, its
 //     user, message and trailer (replayPart), a loss and what comes before
 //     one only where the new space isn't closed, and none over an old copy shown again (overShown), else left;
@@ -823,10 +823,10 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 }
 
 // finishPlaced: part i of in (its file f), all in place (j): noted with
-// its commit (placedVersion), what of its files is uncommitted taken into one
-// now: all where a kill left them so, or a file its commit was made without
-// (storage.ErrPutBack), in place again since; an error where the commit can't
-// be told.
+// its commit (placedVersion), those of its files the commit was made without
+// (storage.ErrPutBack; lacking), in place again since, taken into one
+// now; with no commit found, all that are uncommitted, as a kill left them.
+// An error where the commit, or what it holds, can't be told.
 func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, j judged) error {
 	v, moved, err := st.placedVersion(ctx, pages, in, i)
 	switch {
@@ -834,11 +834,50 @@ func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceInte
 		moved = true
 	case err != nil:
 		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
+	case v != "":
+		lacks, err := lacking(ctx, pages, f, v)
+		if err != nil {
+			return fmt.Errorf("its part in the store %q is in place, what its commit %s holds can't be told (%w): nothing after it lands", f.Store, v, err)
+		}
+		if len(lacks) == 0 {
+			return in.note(i, partLanded, v, nil, "")
+		}
+		f.Writes, f.Also = nil, lacks // the rest, uncommitted, is a person's since
+		return st.replayPart(ctx, in, i, f, j, v)
 	}
 	if moved { // its Also, never judged by bytes, may hold another's draft since
 		f.Also = nil
 	}
-	return st.replayPart(ctx, in, i, f, j, v)
+	return st.replayPart(ctx, in, i, f, j, "")
+}
+
+// lacking: the rels f, all in place, writes or takes away that its commit v
+// doesn't hold as they lie; an error where that can't be told.
+func lacking(ctx context.Context, pages Pages, f partFile, v storage.Version) ([]string, error) {
+	h, err := pages.HistoryOf(f.Store)
+	if err != nil {
+		return nil, err
+	}
+	end, rels := partEnds(f)
+	var lacks []string
+	for _, rel := range rels {
+		var held bool
+		if end[rel].gone {
+			_, err = h.SizeAt(ctx, v, rel)
+		} else {
+			held, err = h.SameAt(ctx, v, rel)
+		}
+		if errors.Is(err, storage.ErrNotExist) {
+			held, err = end[rel].gone, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			lacks = append(lacks, rel)
+		}
+	}
+	return lacks, nil
 }
 
 // finishFirst: part 1 of in (files[0], judged j), every part pending: a

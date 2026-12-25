@@ -427,7 +427,7 @@ One whose writing failed and whose files could be taken back only in part (`ErrT
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
 A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: a later part is left the same way, and the first ends the change, its record removed.
-Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`).
+Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`), but nothing the found commit holds: what a person left uncommitted since stays so, and where git can't say what the commit holds the part waits for the next start.
 
 So a page edited at its old place before that start stays there whole with the edit, and the new space gets it as it was moved.
 An edit made on disk before the move is no such edit: what the change found is synced before its record is written (Which writes are synced, `docs/spec/deployment.md`), so a power cut doesn't bring an older text back.

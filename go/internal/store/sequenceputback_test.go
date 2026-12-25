@@ -165,6 +165,8 @@ func TestSequenceKilledAfterACommitWithoutAFileIsCommittedAtTheStart(t *testing.
 			finishRestore(t, st, snap) // the kill: nothing noted since the first part's commit
 			finishFirstPut(t, dev, "dev/two.md", "two\n")
 			finishStart(t, st)
+			finishRestore(t, st, snap) // that start killed too, before it noted its commits
+			finishStart(t, st)
 			takenBackMoved(t, st, main, dev)
 			for _, r := range []*repo{main, dev} {
 				finishCommitted(t, r, string(snap[""]), "")
@@ -174,6 +176,70 @@ func TestSequenceKilledAfterACommitWithoutAFileIsCommittedAtTheStart(t *testing.
 			}
 		})
 	}
+}
+
+// A move killed after its parts' commits, which hold all of it, then changed by a
+// person's commits, their files left as the move put them: the start commits
+// nothing of that under the mover's name, neither a page taken out of the new
+// space's history alone nor an old page's removal. While git can't say
+// what a commit holds, the move stays pending.
+func TestSequenceStartLeavesWhatAPersonHasUncommittedSince(t *testing.T) {
+	for _, kind := range []string{SequenceMove, SequenceTasks} {
+		t.Run(kind, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "", false)
+			var snap map[string][]byte
+			st.Steps = func(step Step, _ Landing) error {
+				if step == StepCommit && snap == nil {
+					snap = finishSnapshot(t, st)
+				}
+				return nil
+			}
+			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err != nil {
+				t.Fatal(err)
+			}
+			finishRestore(t, st, snap) // the kill: neither part noted
+			dev.RunGit("rm", "-q", "--cached", "two.md")
+			dev.RunGit("commit", "-q", "-m", "Not in the history")
+			finishFirstPut(t, main, "main/two.md", "a person's\n")
+			main.RunGit("add", "two.md")
+			main.RunGit("commit", "-q", "-m", "Two again")
+			finishRestRemove(t, main, "two.md")
+			heads := movePairingHead(dev) + movePairingHead(main)
+
+			path := os.Getenv("PATH")
+			gitFailsAt(t, "hash-object")
+			finishStart(t, st)
+			if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
+				t.Errorf("states %q while git can't say, want both pending", s)
+			}
+			t.Setenv("PATH", path)
+			finishStart(t, st)
+			takenBackMoved(t, st, main, dev)
+			for r, want := range map[*repo]string{dev: "?? two.md\n", main: " D two.md\n"} {
+				if s := r.RunGit("status", "--porcelain").Stdout; s != want {
+					t.Errorf("%s's status %q, want the person's %q", r.key, s, want)
+				}
+			}
+			if movePairingHead(dev)+movePairingHead(main) != heads {
+				t.Error("the start made a commit of what a person left uncommitted")
+			}
+		})
+	}
+}
+
+// gitFailsAt: git's command fails from now on.
+func gitFailsAt(t *testing.T, command string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" %s \"*) exit 128;; esac\nexec '%s' \"$@\"\n", command, git)
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // A later part put back so, a gain or a loss, whole or in part, is left as one

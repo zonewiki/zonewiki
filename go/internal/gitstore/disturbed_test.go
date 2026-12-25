@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -136,6 +137,16 @@ func TestGitstoreAHandsEditIsSyncedBeforeTheRefusal(t *testing.T) {
 	}
 	replaces := disturbedHand.replaces
 	removes := func(h disturbedHand, path string) { h.must(os.Remove(path)) }
+	pipes := func(h disturbedHand, path string) {
+		h.must(os.Remove(path))
+		h.must(syscall.Mkfifo(path, 0o600)) // its opening would wait for a writer
+	}
+	links := func(h disturbedHand, path string) {
+		out := filepath.Join(h.t.TempDir(), "out.md")
+		h.must(os.WriteFile(out, []byte("elsewhere\n"), 0o600))
+		h.must(os.Remove(path))
+		h.must(os.Symlink(out, path))
+	}
 	folders := []string{".", "main"}
 	for name, c := range map[string]struct {
 		land   func(st *Store) (storage.Landed, error)
@@ -146,6 +157,8 @@ func TestGitstoreAHandsEditIsSyncedBeforeTheRefusal(t *testing.T) {
 		"nobody":                     {land: land},
 		"replaced":                   {land: land, hand: replaces, file: true},
 		"removed":                    {land: land, hand: removes},
+		"a pipe there":               {land: land, hand: pipes},
+		"a link out of the wiki":     {land: land, hand: links},
 		"replaced, the disk refuses": {land: land, hand: replaces, file: true, broken: true},
 		"in place already, replaced": {land: lay, hand: replaces, file: true},
 	} {
