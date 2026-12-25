@@ -1,6 +1,10 @@
 package pages
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +15,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 )
 
 // moveOwnFiles: pages put into wiki's stores as they are, by their rels.
@@ -197,5 +202,89 @@ func TestAMoveBetweenOnesOwnSpacesThatCantCopyIsRefusedOnEveryStore(t *testing.T
 				"~/alice/home/a.md": "", "~/alice/home/_assets/a.png": "",
 			})
 		}
+	})
+}
+
+// A file, or the uploads' folder, that can't be read refuses a move between
+// alice's own spaces, never moving the page with a link that shows nothing:
+// everything is as it was, and once it can be read the move is made.
+func TestAMoveBetweenOnesOwnSpacesOfAnUnreadableFileIsRefused(t *testing.T) {
+	storeOnDiskOnly(t, "an upload its mode makes unreadable")
+	t.Parallel()
+	const from, to, kept = moveTopFrom + "/a", "~/alice/home/a", "~/alice/journal/_assets/a.png"
+	for _, c := range []struct{ name, locked, there string }{
+		{"the file", kept, ""},
+		{"the file, one of its size there", kept, "a FILE"},
+		{"the folder", "~/alice/journal/_assets", ""},
+	} {
+		pg := moveTopOnGit(t, map[string]string{from: "![a](_assets/a.png)\n"})
+		moveOwnFiles(t, pg, map[string]string{kept: "a file"})
+		if c.there != "" {
+			moveOwnFiles(t, pg, map[string]string{"~/alice/home/_assets/a.png": c.there})
+		}
+		ph, locked := sharedtest.HoldPages(t, pg), filepath.Join(pg.Cfg.Data, filepath.FromSlash(c.locked))
+		info, err := os.Stat(locked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unlock := func() { _ = os.Chmod(locked, info.Mode()) }
+		t.Cleanup(unlock)
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = pg.RenamePageOp(ph, access.AsUser("alice"), from, to, "", "")
+		unlock()
+		if err == nil || pagefiles.WrittenAnyway(err) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		moveOwnHolds(t, pg, map[string]string{from + ".md": "![a](_assets/a.png)\n", kept: "a file", to + ".md": "", "~/alice/home/_assets/a.png": c.there})
+		moveOwnPage(t, pg, ph, from, to)
+	}
+}
+
+// A move between alice's own spaces stopped once the copy and the page are
+// in, the old page still there, is finished by the next start.
+func TestAMoveBetweenOnesOwnSpacesStoppedHalfwayIsFinished(t *testing.T) {
+	const from, to = moveTopFrom + "/a", "~/alice/home/a"
+	pg := moveTopOnGit(t, map[string]string{from: "![a](_assets/a.png)\n"})
+	moveOwnFiles(t, pg, map[string]string{"~/alice/journal/_assets/a.png": "a file"})
+	pg.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	if _, _, err := pg.RenamePageOp(sharedtest.HoldPages(t, pg), access.AsUser("alice"), from, to, "", ""); err == nil {
+		t.Fatal("the stopped move answers no error")
+	}
+	pg.Steps = nil
+	moveOwnHolds(t, pg, map[string]string{from + ".md": "![a](_assets/a.png)\n", to + ".md": "![a](_assets/a.png)\n", "~/alice/home/_assets/a.png": "a file"})
+	if err := pg.FinishSequences(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	moveOwnHolds(t, pg, map[string]string{
+		from + ".md": "", to + ".md": "![a](_assets/a.png)\n",
+		"~/alice/home/_assets/a.png": "a file", "~/alice/journal/_assets/a.png": "a file",
+	})
+}
+
+// A note of alice's appended to a page of another own space takes the files
+// it shows along, as its move there does.
+func TestANoteAppendedInAnotherOwnSpaceCopiesItsFilesOnEveryStore(t *testing.T) {
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n"})
+		moveOwnFiles(t, pg, map[string]string{"~/alice/home/_assets/n.png": "note's", "~/alice/journal/_assets/n.png": "another"})
+		ph, alice, text := sharedtest.HoldPages(t, pg), access.AsUser("alice"), "![n](/uploads/~alice/n.png)\n"
+		note, err := pg.CreateQuicknote(ph, alice, "Idea", &text, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := pg.AppendQuicknote(ph, alice, note, moveTopFrom+"/a", "Idea", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := storePage(pg, moveTopFrom+"/a.md"); !strings.Contains(got, "![n](/uploads/~alice/journal/n-2.png)") {
+			t.Errorf("the page reads %q", got)
+		}
+		moveOwnHolds(t, pg, map[string]string{"~/alice/journal/_assets/n-2.png": "note's", "~/alice/home/_assets/n.png": "note's", note + ".md": ""})
 	})
 }

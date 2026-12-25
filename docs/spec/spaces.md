@@ -699,6 +699,7 @@ A move's re-pointing of links to pages (`RebaseLinks`) leaves links into an `_as
 **It is refused before anything is written**, for every door: a rename, Move to space…, Move to wiki, a folder's move (`uploadsRefused`, asked by the move's checks before their question and again by the move's write).
 Only a page that has a file to take along is refused so: for something in the way where a copy goes (something that is no folder where the uploads' folder is, something that is no file under the file's name, a link on the way), or for a file that can't be read.
 The refusal names it: "“plans” can't take the files it shows along: dev/_assets is in the way there. Nothing was moved".
+A file that is there but can't be opened, with none of its name and size where it goes, is found only as the move copies it: nothing is moved then either, but the answer names the page alone, and Zonewiki's log the file.
 Whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
 
 The copies are written with the move, in the landing and the commit that put its pages in the space they enter, the first of its two (`MoveWithLinks`; What the space it left keeps, above), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
