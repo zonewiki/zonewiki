@@ -48,7 +48,7 @@ Tasks aren't checked against them, but an assistant still reads in the wiki guid
 A guide steers every assistant that reads it, so only a few people may change it:
 
 - **The wiki's guide** (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the top of `main/`): only admins.
-  Every user reads it, whichever spaces they are in.
+  Every user reads it and the pages it pulls in, whichever spaces they are in.
 - **A folder's guide in `main/`**: the main space's owners (at first the admins).
 - **A space's guide**, such as `garden/AGENTS.md`: only the space's owners; an admin who isn't an owner can't either.
   Assistants are told whose guide it is, and the wiki's guide wins over it.

@@ -20,11 +20,13 @@ A new wiki first asks for its first user's name and password: that user becomes 
 Open the wiki, type your user name or confirmed mail address and your **Password**, and click **Sign in**.
 
 Once signed in, the round button with your initial, at the foot of the sidebar (on a phone at the top right), opens your [user menu](navigation.md#the-user-menu).
-Its **Settings** has the tabs **Assistant**, **Password**, **Notifications**, **Appearance**, **Groups** and **Spaces** (and **Usage** for admins).
+Its **Settings** has the tabs **Assistant**, **Password**, **Notifications** (where the wiki sends mail), **Appearance**, **Groups** and **Spaces** (and **Usage** for admins).
 
 ### Notifications
 
 Zonewiki mails you only what you ask for, and only at an address you confirmed.
+If your Settings has no **Notifications** tab, the wiki sends no mail: ask whoever runs the server ([Mail](self-hosting.md#mail)).
+
 Open **Settings**, then the **Notifications** tab, tick what you want under **Mail me when**, and click **Save**:
 
 - **Mentions**: someone mentions you (@name) on a page or in a task ([Mentioning someone](writing.md#mentioning-someone)), or wants you to see a page ([Telling someone about a page](writing.md#telling-someone-about-a-page)).
@@ -59,6 +61,7 @@ Assistants you connected stay connected; end those on the **Assistant** tab of *
 Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
 Zonewiki mails a link to your confirmed address; it sets a new password once, within 24 hours.
+Assistants you connected are disconnected then, but an assistant's token keeps working: revoke it on the **Assistant** tab.
 Otherwise, ask an admin for a [reset link](#reset-links).
 
 An account several people share has no **Password** tab ([A shared account](#a-shared-account)).
@@ -200,11 +203,15 @@ Zonewiki says who will see it before anything moves.
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
 
 - Each member is a user, a group (`@dev`), `everyone` or `admins`, with a role: reads, writes or owns (`everyone` never owns).
+  - `everyone` is every user of the wiki, also those who join later.
+  - `admins` is whoever is an admin, now or later.
+  - `@dev` is whoever is in the group, now or later ([Groups](#groups)).
 - **×** takes a member out; the box below adds one.
 - Someone named twice gets the larger role: read by name and write through a group means they write.
 - Changing who is in, or who only reads, asks first, naming whom it affects; click **Yes, do it**.
 - A space always keeps an owner: name another before you take out the last one.
-- To have a space to yourself again, take the others out, or move its pages into a private space.
+- To have a space to yourself again, take the others out.
+  Moving its pages into a private space [leaves old versions and files](#moving-a-page-to-more-or-fewer-readers) with the others.
 - Everyone in the space sees its latest member changes, under **Manage…** or the number of people: when, by whom, and what changed.
   So an admin who adds themselves is seen.
 
@@ -291,13 +298,15 @@ Its owners change its member list with **Manage…** on **Settings › Spaces**,
 
 Taking `everyone` out narrows it, and Zonewiki asks first, naming who loses it.
 People outside the main space don't see its pages, lists, history or uploads.
-They still read the wiki's guide, and the wiki opens on their private home.
+They still read the wiki's guide and the pages it pulls in ([Who may change guides](wiki-guide.md#who-may-change-guides)).
+For them the wiki opens on their private home.
 The main space can't be removed, and its last owner can't leave it.
 
 ## Groups
 
 A **group** is a set of users with a name, such as `dev` or `q3-plan`, and nothing else: it has no folder, pages or lists of its own.
 A space's member list can name a group (`@dev`), and then whoever is in the group is in that space, as people come and go.
+So whoever changes the group, its owners or an admin, also decides who gets into the space.
 A group can also be made of other groups.
 
 ### Seeing your groups
@@ -363,15 +372,15 @@ Taking a group out takes its people out of the spaces they were in only through 
 
 ## Moving a page to more or fewer readers
 
-Because the folder decides who sees a page, moving a page is how you share it, or take it back.
+Because the folder decides who sees a page, moving a page is how you share it, or show it to fewer people from then on.
 You can move a page if you write both where it is and where it goes.
 
 1. Choose **Move to space…** in the page's ⋯ menu (on a private page that can only go to the main space: **Make shared…**).
 2. Pick a place; each says who will see the page and who no longer will.
 3. Click **Move**.
 
-The page moves with the files it shows.
-Its links to them, images too, keep showing the same files from its new place, also when you only move it to another folder.
+When a page goes to another space, the files it shows are copied along.
+Its links to them, images too, keep working, also when you only move it to another folder.
 Links to it follow wherever all their readers see the new place: in the space it goes to, and on your and its members' private pages and tasks.
 Other links, also in the space it left, keep the old name and lead nowhere, so nobody there learns where it went.
 The page's own links to pages that not everyone in the new place sees become plain text, their words without the link (a relative markdown link stays, leading to no page): Zonewiki lists them in its question before it moves anything.
@@ -379,7 +388,11 @@ The page's own links to pages that not everyone in the new place sees become pla
 Renaming a page into another place works the same way, and asks **Yes, move it**.
 So do **Move to wiki** for a note and **Move folder…** on a folder's page list, which moves all the folder's pages at once.
 
-People left out keep the page's versions up to the move, and find it in **Deleted Pages** ([Deleted pages](history.md#deleted-pages)).
+> [!WARNING]
+> A move doesn't take back what others could already see.
+> People left out keep the page's versions up to the move, and find it in **Deleted Pages** ([Deleted pages](history.md#deleted-pages)).
+> The original files stay in the old space, and its people can still open them.
+
 The full rules: [Who may move a page to another space](../spec/users.md#who-may-move-a-page-to-another-space).
 
 ## For admins
@@ -465,6 +478,9 @@ Three settings shape it:
 - `signup-role` makes new accounts `viewer` (the default) or `editor`;
 - `signup-approval = yes` holds each account until you click **Approve** on the Users tab.
 
+Without `signup-domains` and `signup-approval`, anyone with a mail address can make an account.
+A new account that needs no approval reads every space that names `everyone` at once, and at first the main space is one.
+
 To turn someone down, remove them.
 
 ### Reset links
@@ -474,6 +490,10 @@ As with an invite, a link made at `localhost` works on that computer only ([Invi
 Setting a new password with it signs them out everywhere and ends their assistants' connections.
 If their password changes in the meantime, the link stops working.
 Where the wiki sends mail, users with a confirmed address can get a link themselves (**Forgot your password?**); a mailed link replaces one you made.
+
+> [!WARNING]
+> A reset doesn't end an assistant's [token](assistants.md#a-token-for-any-client): whoever has it can still act as that user.
+> If someone else may have it, the user must revoke it on the **Assistant** tab of **Settings**.
 
 > [!NOTE]
 > A reset link sets the password for whoever opens it, you included.
@@ -494,6 +514,7 @@ Tasks still assigned to a disabled user or a viewer show in their row as "2 open
 ### A shared account
 
 For a demo, or a screen in the office, several people sign in to one account with one password.
+They all see its private pages, notes and tasks: a lock there means everyone who signs in to it.
 Mark it with `./run.sh user shared NAME`, so that none of them locks the others out:
 the **Password** tab is gone from its **Settings**, and **Connect an assistant** offers no token to make or revoke.
 You set its password and token with `./run.sh user passwd NAME` and `./run.sh user token NAME`.
