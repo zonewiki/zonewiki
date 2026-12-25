@@ -99,7 +99,7 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
 	var err error
-	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "")
+	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}

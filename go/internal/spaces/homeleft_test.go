@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -146,7 +147,7 @@ func TestALivingUsersFilesStayWhenTheHomeGoes(t *testing.T) { // not beside othe
 			wk := homeLeftWiki(t, false)
 			c.change(t, wk)
 			var err error
-			said := spacesStderrOf(t, func() { _, err = dropPlaces(wk, "~/alice/home", nil) })
+			said := plaintest.StderrOf(t, func() { _, err = dropPlaces(wk, "~/alice/home", nil) })
 			if (err != nil) != c.fails || c.fails && !strings.Contains(err.Error(), "whether alice is a user again can't be told") {
 				t.Errorf("%v", err)
 			}
@@ -172,7 +173,7 @@ func TestAHomeStaysWhereTheSettingsNameNobody(t *testing.T) {
 			wk := homeLeftWiki(t, false)
 			mustDo(t, change(wk.ConfigPath()))
 			var err error
-			said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+			said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
 			if err == nil || !strings.Contains(said, "whether alice is a user again can't be told") {
 				t.Errorf("%v: %q", err, said)
 			}
@@ -216,7 +217,7 @@ func TestAHomeWhoseUsersFileCantGoWaits(t *testing.T) {
 	mustDo(t, errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "in"), 0o700)))
 	mustDo(t, os.WriteFile(wk.SeenPath("alice"), []byte("{"), 0o600))
 	var err error
-	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+	said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
 	if err != nil || !strings.Contains(said, `waits, at the stage "gone"`) || !strings.Contains(said, "the watch file of alice") {
 		t.Errorf("%v: %q", err, said)
 	}
@@ -245,7 +246,7 @@ func TestAHomeWhoseUsersFilesCantBeSyncedWaits(t *testing.T) {
 		return was(f)
 	}
 	var err error
-	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+	said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
 	mustDo(t, err)
 	for _, want := range []string{"the drafts alice left can't be deleted", "the users' watch files can't be synced", "the users' files of tasks seen can't be synced"} {
 		if !strings.Contains(said, want) {

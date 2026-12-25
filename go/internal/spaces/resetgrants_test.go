@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -190,7 +191,7 @@ func TestAResetThatCantRemoveItsLinkLeavesOneThatOpensNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	got := spacesStderrOf(t, func() { _, err = wk.UseLink(link, "new-password") })
+	got := plaintest.StderrOf(t, func() { _, err = wk.UseLink(link, "new-password") })
 	if err != nil || !strings.Contains(got, "removing bob's used reset link") {
 		t.Errorf("err %v, log %q", err, got)
 	}
@@ -340,7 +341,7 @@ func TestAFailedEndingAfterAResetIsLoggedAndMadeUpFor(t *testing.T) {
 	wk, link := resetGrantsWiki(t)
 	old := wk.Settings().Users["bob"].PasswordHash
 	mend, err := func() {}, error(nil)
-	got := spacesStderrOf(t, func() {
+	got := plaintest.StderrOf(t, func() {
 		_, err = resetGrantsInWindow(t, wk, link, func(_, _ string) {
 			resetGrantsAllow(t, wk, old)
 			mend = resetGrantsNoWrites(t, wk.GrantsPath())
@@ -380,7 +381,7 @@ func TestASweepThatCantReadTheLinksSaysSo(t *testing.T) {
 	wk, _ := resetGrantsWiki(t)
 	mend := resetGrantsNoWrites(t, wk.linksPath())
 	var err error
-	if got := spacesStderrOf(t, func() { err = wk.EndResetConnections() }); err == nil || !strings.Contains(got, "reading the links") {
+	if got := plaintest.StderrOf(t, func() { err = wk.EndResetConnections() }); err == nil || !strings.Contains(got, "reading the links") {
 		t.Errorf("err %v, log %q", err, got)
 	}
 	mend()
@@ -500,7 +501,7 @@ func TestALinkRefusedSaysWhetherThePasswordMayBeSet(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var err error
-			got := spacesStderrOf(t, func() { err = linkRefused(&WelcomeLink{Kind: c.kind, User: "bob"}, c.err) })
+			got := plaintest.StderrOf(t, func() { err = linkRefused(&WelcomeLink{Kind: c.kind, User: "bob"}, c.err) })
 			if !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "naming") || !strings.Contains(got, c.err.Error()) {
 				t.Errorf("says %q, log %q", err, got)
 			}

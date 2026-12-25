@@ -985,26 +985,6 @@ func pastContentSyncedWrite(synced []string, path string) bool {
 	return slices.ContainsFunc(synced, func(s string) bool { return strings.HasPrefix(s, dir+"."+base+".tmp-") })
 }
 
-// The files of a vault: a picture with CR LF and NUL in it, which must
-// arrive byte for byte, and a PDF.
-var pastContentVaultFiles = fstest.MapFS{
-	"My Vault/attachments/pic.png": {Data: []byte("\x89PNG\r\n\x1a\n\x00\x01\r\nend")},
-	"My Vault/deck.pdf":            {Data: []byte("%PDF-1.4\n")},
-}
-
-// pastContentVaultPlan: a plan as the converter makes one, into folder, its files'
-// names given in place's uploads.
-func pastContentVaultPlan(folder string) *mdimport.Plan {
-	return &mdimport.Plan{
-		Pages: []mdimport.Page{
-			{Slug: folder + "/garden", Text: "# Garden\n\n![pic](/_assets/pic.png)\n"},
-			{Slug: folder + "/deep/notes", Text: "# Notes\n\n[deck](/_assets/deck.pdf)\n"},
-		},
-		Index: mdimport.Page{Slug: folder + "/index", Text: "# My Vault\n\n- [[" + folder + "/garden]]\n- [[" + folder + "/deep/notes]]\n"},
-		Files: []mdimport.File{{Src: "My Vault/attachments/pic.png", Name: "pic.png"}, {Src: "My Vault/deck.pdf", Name: "deck.pdf"}},
-	}
-}
-
 // placeLinks: a page linking to target in each of the places (a space's
 // name, "~user" for a personal one, "" for the main space); returns their
 // files by place.

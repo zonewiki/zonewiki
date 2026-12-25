@@ -88,7 +88,7 @@ func TestASharedTaskWhoseFilesCantGoStaysPrivateOnEveryStore(t *testing.T) {
 			return text + open[0].Owner.String()
 		}
 		before := stored()
-		yes := beds + "#" + askDigest(t, moveTask(cn, "alice", task.ID, beds, ""))
+		yes := beds + "#" + sharedtest.AskDigest(t, moveTask(cn, "alice", task.ID, beds, ""))
 		err = moveTask(cn, "alice", task.ID, beds, yes)
 		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", inTheWay); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 			t.Errorf("shared with a file in the way: %v, want %v", err, want)

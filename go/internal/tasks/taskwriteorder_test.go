@@ -219,7 +219,7 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 		}},
 		{"a list moved whole", false, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
 			_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", "", "")
-			_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
+			_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", sharedtest.AskDigest(t, err), "")
 			return err
 		}},
 	} {

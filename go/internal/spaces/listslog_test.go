@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -241,7 +242,7 @@ func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { //
 				mustDo(t, wk.SetSpaceMembers("root", "attic", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceReads}}))
 			}
 			mustDo(t, spoil(wk.ConfigPath()))
-			spacesStderrOf(t, func() { wk.followLists(st) })
+			plaintest.StderrOf(t, func() { wk.followLists(st) })
 			if got := movedLines(t, wk); got != c.want {
 				t.Errorf("%s, the file %s: logged %q, want %q", name, how, got, c.want)
 			}
@@ -320,7 +321,7 @@ func TestARenamingThatLostSomeListsIsSaid(t *testing.T) { // not beside others: 
 			mustDo(t, os.Truncate(wk.StatePath(people.SpacesLogName), 0))
 		}
 		var found renameFound
-		spacesStderrOf(t, func() { found = wk.followLists(st) })
+		plaintest.StderrOf(t, func() { found = wk.followLists(st) })
 		err = wk.renameSaid("ann", "dev", "build", found)
 		if !cut && err != nil {
 			t.Errorf("no list lost: said %v", err)
@@ -444,7 +445,7 @@ func TestNoOneIsSaidToHaveLeftWhereTheLogCantBeRead(t *testing.T) { // not besid
 		if name == "the lock not had" {
 			wk.FormatRefusal = func(string) error { return errors.New("no lock") }
 		}
-		log := spacesStderrOf(t, func() { wk.followLists(st) })
+		log := plaintest.StderrOf(t, func() { wk.followLists(st) })
 		wk.FormatRefusal = nil
 		mustDo(t, logEdited(path, func(text string) string { return strings.Replace(text, garbled, "", 1) })) // movedLines reads every line
 		if got := movedLines(t, wk); got != c.want {
@@ -496,7 +497,7 @@ func TestNoOneIsSaidToHaveLeftAsAnAdminWhereTheLogCantBeRead(t *testing.T) { // 
 			mustDo(t, os.Truncate(wk.StatePath(people.SpacesLogName), 0))
 			want = ""
 		}
-		spacesStderrOf(t, func() { wk.followLists(st) })
+		plaintest.StderrOf(t, func() { wk.followLists(st) })
 		if got := movedLines(t, wk); got != want {
 			t.Errorf("cut %v: logged %q, want %q", cut, got, want)
 		}

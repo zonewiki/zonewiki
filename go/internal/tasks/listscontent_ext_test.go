@@ -174,7 +174,7 @@ func TestShareList(t *testing.T) {
 		t.Errorf("bob shared alice's list: %v", err)
 	}
 	_, asked := cn.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "", "", "")
-	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "", askDigest(t, asked), ""); err != nil {
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("bob"))["gifts"]; !ok || l.Private() {

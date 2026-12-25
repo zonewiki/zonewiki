@@ -33,7 +33,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 			t.Errorf("ZONE_SYNC %v: the upload synced %q", on, got)
 		}
 		before := len(synced())
-		if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", pastContentVaultPlan("main/my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
+		if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "My Vault", ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced()[before:]; pastContentSyncedIn(got, assets) != map[bool]int{true: 2, false: 0}[on] {
@@ -79,7 +79,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Sync = true
 	storetest.SyncsRecorded(t, at)
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", pastContentVaultPlan("main/my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
 	mw := movesWiki(t)

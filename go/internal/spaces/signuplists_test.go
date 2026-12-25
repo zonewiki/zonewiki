@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 )
 
 // A list of a made space that is no group's names carol its owner: a
@@ -43,7 +44,7 @@ func TestASignupNameIsTakenByAListOfAMadeSpace(t *testing.T) {
 				}
 			}
 			taken := false
-			logged := spacesStderrOf(t, func() { taken = wk.userNameHasHistory("nora") })
+			logged := plaintest.StderrOf(t, func() { taken = wk.userNameHasHistory("nora") })
 			if !taken {
 				t.Error("nora is free to a stranger")
 			}

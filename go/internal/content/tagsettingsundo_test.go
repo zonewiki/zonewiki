@@ -230,7 +230,7 @@ func TestATagRenamesUndoIsWholeOrNotAtAll(t *testing.T) {
 		tagSettingsUndoLand(t, cn, tasks, strings.Replace(tagRenameSettingsText(t, cn, tasks), `"old"`, `"other"`, 1), "Change the task")
 		ph := sharedtest.HoldPages(t, cn)
 		version := tagSettingsUndoRename(t, ph, cn, "old", "new")[:1]
-		tagRenameKeptWrite(t, cn, reg, now)
+		asWrittenFile(t, cn, reg, now)
 		if now == "" {
 			if err := os.Remove(filepath.Join(cn.Cfg.Data, reg)); err != nil {
 				t.Fatal(err)
@@ -340,7 +340,7 @@ func TestATagRenamesUndoStoppedBetweenStores(t *testing.T) {
 			if !hand {
 				return os.ErrDeadlineExceeded
 			}
-			tagRenameKeptWrite(t, cn, left, edit)
+			asWrittenFile(t, cn, left, edit)
 			return nil
 		}
 		done, err := cn.UndoChangesOp(ph, alice, versions, "", nil)
@@ -372,7 +372,7 @@ func TestATagRenamesUndoOverAChangedRegistryIsAConflict(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	version := tagSettingsUndoRename(t, ph, cn, "old", "new")[:1]
 	hand, reg := tagSettingsUndoSince("#new"), tagRenameSettingsRegs[0]
-	cn.TaskFiles.CatchUp = func([]string) error { tagRenameKeptWrite(t, cn, reg, hand); return nil }
+	cn.TaskFiles.CatchUp = func([]string) error { asWrittenFile(t, cn, reg, hand); return nil }
 	_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), version, "", nil)
 	tagUndoRefused(t, err)
 	if tagRenameSettingsText(t, cn, reg) != hand || !tagSettingsUndoRenamed(t, cn, "main", "a") {

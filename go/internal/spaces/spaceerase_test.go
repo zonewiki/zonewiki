@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -101,7 +102,7 @@ func deleteStart(t *testing.T, wk *spacesTestWiki) string {
 // deleteStartWith: deleteStart with this part of the search.
 func deleteStartWith(t *testing.T, wk *spacesTestWiki, search func(storage.StoreKey) error) string {
 	t.Helper()
-	return spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, search) }) })
+	return plaintest.StderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, search) }) })
 }
 
 // deleteHides: whether a message naming the list attic is hidden from every
@@ -463,7 +464,7 @@ func TestWhoDeletesASpace(t *testing.T) {
 	})
 	var answer string
 	var err error
-	said := spacesStderrOf(t, func() { answer, err = deleteYes(t, wk, "dana", "~alice/journal", "journal") })
+	said := plaintest.StderrOf(t, func() { answer, err = deleteYes(t, wk, "dana", "~alice/journal", "journal") })
 	if err != nil || answer != "The private space journal of alice is deleted for good." || !strings.Contains(said, "dana deleted the space ~alice/journal for good") ||
 		strings.Contains(said, "Quillwort") || strings.Contains(said, "attic") {
 		t.Errorf("by dana: %q, %v; the log: %q", answer, err, said)

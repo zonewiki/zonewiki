@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // The links tell which names invites hold: where they can't be read, a
@@ -18,7 +19,7 @@ func TestASignupIsRefusedWhileTheLinksCantBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	log := spacesStderrOf(t, func() { _, _, err = wk.UseSignup(&WelcomeLink{Kind: "signup"}, "carol", "carol-pw-12") })
+	log := plaintest.StderrOf(t, func() { _, _, err = wk.UseSignup(&WelcomeLink{Kind: "signup"}, "carol", "carol-pw-12") })
 	linkRefusedPlainly(t, err, log, "couldn't be saved just now", "/links: ")
 }
 
@@ -38,7 +39,7 @@ func TestASignupSavedOverIsRefusedAndTriedAgainWithItsLink(t *testing.T) {
 	wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\n"+linkStampUser("alice", "role = admin\n"))
 	link := spacesSignupLink(t, wk)
 	var err error
-	log := spacesStderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		_, err = resetGrantsInWindow(t, wk, &link, func(old, _ string) { resetGrantsWrite(t, wk, old+"# a note\n") })
 	})
 	linkRefusedPlainly(t, err, log, "your account wasn't made", "carol's signup link")
@@ -61,7 +62,7 @@ func TestASignupWhoseFileBreaksMakesOneAccountAtMost(t *testing.T) {
 	wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\n"+linkStampUser("alice", "role = admin\n"))
 	link, made := spacesSignupLink(t, wk), ""
 	var err error
-	log := spacesStderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		_, err = resetGrantsInWindow(t, wk, &link, func(_, now string) {
 			made = now
 			resetGrantsWrite(t, wk, "[user\n"+now)

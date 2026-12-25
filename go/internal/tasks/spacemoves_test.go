@@ -205,13 +205,13 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	if want := "the list “beds” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."; moveQuestion(err) != want {
 		t.Errorf("the list's move asks %q", moveQuestion(err))
 	}
-	yes := askDigest(t, err)
+	yes := sharedtest.AskDigest(t, err)
 	newTestTask(t, ph, cn, "bob", "Reap", false, "list", "garden/beds")
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", yes, ""); moveQuestion(err) == "" {
 		t.Errorf("a yes from before a task came moved the list: %v", err)
 	}
 	_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", "", "")
-	if ref, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", askDigest(t, err), ""); err != nil || ref != "beds" {
+	if ref, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", sharedtest.AskDigest(t, err), ""); err != nil || ref != "beds" {
 		t.Fatalf("moved: %q, %v", ref, err)
 	}
 	if got := len(cn.TaskFiles.Open(access.AsUser("carol"))); got != 2 {
@@ -224,7 +224,7 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	if want := "the list “todo” will be seen by alice and carol (yard). Now alice sees it. New to it: carol."; moveQuestion(err) != want {
 		t.Errorf("Make shared… asks %q", moveQuestion(err))
 	}
-	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/todo", "yard", askDigest(t, err), ""); err != nil {
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/todo", "yard", sharedtest.AskDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,7 +232,7 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	if want := "every task of “todo” will be seen by everyone and admins (the main space). Now alice and carol see it. New to it: bob and vera."; moveQuestion(err) != want {
 		t.Errorf("Delete… into the main space asks %q", moveQuestion(err))
 	}
-	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "yard/todo", "board", false, askDigest(t, err), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "yard/todo", "board", false, sharedtest.AskDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "later", "board", false, "", ""); err != nil {
@@ -301,12 +301,12 @@ func movedOutFileStopsNoMove(t *testing.T) {
 			}
 			newTestTask(t, ph, cn, "alice", "Reap", false, "list", "later")
 			_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "later", "garden/beds", false, "", "")
-			if _, err = cn.DeleteListOp(ph, access.AsUser("alice"), "later", "garden/beds", false, askDigest(t, err), ""); err != nil {
+			if _, err = cn.DeleteListOp(ph, access.AsUser("alice"), "later", "garden/beds", false, sharedtest.AskDigest(t, err), ""); err != nil {
 				t.Errorf("the delete into garden: %v", err)
 			}
 			newTestTask(t, ph, cn, "alice", "Weed", false, "list", "rows")
 			_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "rows", "yard", "", "")
-			if _, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
+			if _, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "rows", "yard", sharedtest.AskDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
 			if raw := movedOutRead(t, cn, path); raw != left {

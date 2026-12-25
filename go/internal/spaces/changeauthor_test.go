@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -26,7 +27,7 @@ func TestAChangeAnotherLookTookNamesItsAuthor(t *testing.T) { // not beside othe
 		if err != nil {
 			t.Fatal(err)
 		}
-		log := spacesStderrOf(t, func() {
+		log := plaintest.StderrOf(t, func() {
 			wk.ReloadMu.Lock() // another's look, which she waits for
 			done := make(chan error, 1)
 			go func() {
@@ -75,7 +76,7 @@ func changeAuthorByHand(t *testing.T, wk *spacesTestWiki, path, text string) str
 		t.Fatal(err)
 	}
 	wk.LastLook = time.Time{}
-	log := spacesStderrOf(t, wk.ReloadSettings)
+	log := plaintest.StderrOf(t, wk.ReloadSettings)
 	if !strings.Contains(log, "Change settings:") {
 		t.Fatalf("the change by hand isn't taken up: %q", log)
 	}
@@ -112,7 +113,7 @@ func TestAChangeNotWrittenNamesNoOneLater(t *testing.T) { // not beside others: 
 func TestARefusedTwinLeavesTheAuthor(t *testing.T) { // not beside others: it reads what goes to stderr
 	wk, path := heldWiki(t)
 	german := func(f *settingsfile.File) error { f.Set("", "locale", "de"); return nil }
-	log := spacesStderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		err := wk.ChangeSettings("dana", func(f *settingsfile.File) error {
 			first, err := people.ReadConfigFile(path)
 			if err != nil {

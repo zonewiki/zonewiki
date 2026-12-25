@@ -23,24 +23,12 @@ func tagRenameKeptWiki(t *testing.T) *Content {
 	return cn
 }
 
-// tagRenameKeptWrite: the file rel of the wiki holds text, by hand.
-func tagRenameKeptWrite(t *testing.T, cn *Content, rel, text string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // tagRenameKeptUntag: the tag old taken off main's page and task, by hand.
 func tagRenameKeptUntag(t *testing.T, cn *Content) {
 	t.Helper()
 	for _, rel := range []string{"main/a.md", "main/_tasks/tasks.json"} {
 		text := plaintest.FileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-		tagRenameKeptWrite(t, cn, rel, strings.NewReplacer("tag=old", "tag=other", `"old"`, `"other"`).Replace(text))
+		asWrittenFile(t, cn, rel, strings.NewReplacer("tag=old", "tag=other", `"old"`, `"other"`).Replace(text))
 	}
 }
 
@@ -136,9 +124,9 @@ func TestTagRenameKeptByAPageOrATaskAlone(t *testing.T) {
 			cn := tagRenameKeptWiki(t)
 			if c.untag {
 				tagRenameKeptUntag(t, cn)
-				tagRenameKeptWrite(t, cn, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
+				asWrittenFile(t, cn, "~/alice/home/p.md", "# P\n\n[[tasks: tag=old]]\n")
 			}
-			tagRenameKeptWrite(t, cn, "dev/b.md", "# B\n\n"+c.page+"\n")
+			asWrittenFile(t, cn, "dev/b.md", "# B\n\n"+c.page+"\n")
 			if !c.task {
 				if err := os.Remove(filepath.Join(cn.Cfg.Data, "dev", "_tasks", "tasks.json")); err != nil {
 					t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -130,7 +131,7 @@ func TestAnAdminIsntQuotedAPrivateSpacesBrokenFile(t *testing.T) {
 		privateReopenWiki(t, ph, wk)
 		closeWhilePut(t, wk, text, false)
 		var err error
-		said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "") })
+		said := plaintest.StderrOf(t, func() { err = wk.RestoreSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "") })
 		if err != refusal.ErrNotFound {
 			t.Errorf("dana, of %q: %v", text, err)
 		}
@@ -163,7 +164,7 @@ func TestAReopenThatFailedIsntLogged(t *testing.T) {
 		t.Skip("the process writes where it may not (root)")
 	}
 	var err error
-	said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(ph, dana, "~alice/journal", ask.Digest()) })
+	said := plaintest.StderrOf(t, func() { err = wk.RestoreSpaceOp(ph, dana, "~alice/journal", ask.Digest()) })
 	if err == nil || errors.As(err, &ask) {
 		t.Fatalf("Reopen where nothing can be written: %v", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -255,12 +256,12 @@ func TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore(t *testing.T) {
 		mustDo(t, os.Mkdir(list, 0o700))
 		const why = "whether the space ~alice is there to delete for good can't be told: "
 		asked := func(user string, want []PrivateClosed) (rows, deletion string) {
-			rows = spacesStderrOf(t, func() {
+			rows = plaintest.StderrOf(t, func() {
 				if got := deleteRows(t, wk, access.AsUser(user), false); !slices.Equal(got, want) {
 					t.Errorf("%s is shown %v, want %v", user, got, want)
 				}
 			})
-			deletion = spacesStderrOf(t, func() {
+			deletion = plaintest.StderrOf(t, func() {
 				wk.WithPagesLocked(func(ph shared.PagesHeld) {
 					if _, err := wk.DeleteSpaceOp(ph, access.AsUser(user), "~alice", "", "", deleteSearch); !errors.Is(err, refusal.ErrNotFound) {
 						t.Errorf("the home's deletion by %s: %v", user, err)

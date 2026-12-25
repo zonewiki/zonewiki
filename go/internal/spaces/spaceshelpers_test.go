@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -440,12 +439,6 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	}
 	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // the space's own store
 	storetest.GitOn(t, wk.Store, storage.StoreKey(key))
-}
-
-// spacesStderrOf: plaintest.StderrOf, never from a test that runs in parallel.
-func spacesStderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	return plaintest.StderrOf(t, f)
 }
 
 // spacesWritePages: pages "# P" at these slugs.

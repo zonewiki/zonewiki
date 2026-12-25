@@ -12,19 +12,6 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// spacesPastWrite puts text at rel in the wiki's folder, its folders made.
-func spacesPastWrite(t *testing.T, cn *Content, rel, text string) string {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
 // sharingChanges: the messages of Changes in sharing mode, as alice reads
 // them.
 func sharingChanges(cn *Content) string {
@@ -48,9 +35,9 @@ func spacesPastMoved(t *testing.T) *Content {
 		t.Helper()
 		storetest.Commit(t, cn.Store, "alice", msg, paths...)
 	}
-	commit("Create main/old/diary", spacesPastWrite(t, cn, "main/old/diary.md", "# Diary\n\nfirst\n"))
-	commit("Update main/old/diary", spacesPastWrite(t, cn, "main/old/diary.md", "# Diary\n\nfirst\nsecond\n"))
-	commit("Create main/old/gone", spacesPastWrite(t, cn, "main/old/gone.md", "# Gone\n\nher old words\n"))
+	commit("Create main/old/diary", asWrittenFile(t, cn, "main/old/diary.md", "# Diary\n\nfirst\n"))
+	commit("Update main/old/diary", asWrittenFile(t, cn, "main/old/diary.md", "# Diary\n\nfirst\nsecond\n"))
+	commit("Create main/old/gone", asWrittenFile(t, cn, "main/old/gone.md", "# Gone\n\nher old words\n"))
 	if err := os.Remove(at("main/old/gone.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +58,7 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	t.Parallel()
 	cn := spacesPastMoved(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-	p := spacesPastWrite(t, cn, "main/new/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
+	p := asWrittenFile(t, cn, "main/new/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
 	storetest.Commit(t, cn.Store, "alice", "Tag main/new/diary", p)
 	if !strings.Contains(aliceChanges(cn), "main/new/diary") {
 		t.Fatalf("out of sharing mode Changes hasn't the tag's commit: %q", aliceChanges(cn))

@@ -50,7 +50,7 @@ func listMoveLandingMove(t *testing.T, ph shared.PagesHeld, cn *Tasks, between f
 	alice := access.AsUser("alice")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
-	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "", func([]string) error { between(); return nil })
+	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "", func([]string) error { between(); return nil })
 	return err
 }
 

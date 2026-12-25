@@ -334,7 +334,7 @@ func TestDeleteList(t *testing.T) {
 	if asked == nil {
 		t.Fatal("private tasks shared without asking")
 	}
-	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/plans", "market", false, askDigest(t, asked), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/plans", "market", false, sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != taskmodel.SharedOwner() || got.History[len(got.History)-3].Event != "shared" || got.Assignee != "alice" {

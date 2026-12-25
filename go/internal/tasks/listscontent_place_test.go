@@ -293,7 +293,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Errorf("shared into dev beside its plans: %v", err)
 	}
 	_, asked := cn.ShareListOp(ph, alice, "private/plans", "", "", "")
-	if ref, err := cn.ShareListOp(ph, alice, "private/plans", "", askDigest(t, asked), ""); err != nil || ref != "plans" {
+	if ref, err := cn.ShareListOp(ph, alice, "private/plans", "", sharedtest.AskDigest(t, asked), ""); err != nil || ref != "plans" {
 		t.Errorf("shared into the main space: %q, %v", ref, err)
 	}
 }
@@ -319,7 +319,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
-	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "", block)
+	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "", block)
 	if err == nil {
 		t.Fatal("the move went on")
 	}
@@ -378,7 +378,7 @@ func aMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
-	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "")
+	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,7 +586,7 @@ func TestWhoSeesTakesNoPrivateListAndAsksOfClosedTasksToo(t *testing.T) {
 		t.Errorf("where it is already: %v", err)
 	}
 	sow := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
-	asked := askDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard"))
+	asked := sharedtest.AskDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard"))
 	done := jsonobj.Obj{}
 	done.Set("completed", true)
 	if _, err := cn.UpdateTask(alice, sow.ID, done, ""); err != nil {
@@ -595,7 +595,7 @@ func TestWhoSeesTakesNoPrivateListAndAsksOfClosedTasksToo(t *testing.T) {
 	if openByID(cn, "alice")[sow.ID] != nil {
 		t.Fatal("the task is still open")
 	}
-	if again := askDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard")); again != asked {
+	if again := sharedtest.AskDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard")); again != asked {
 		t.Error("a task closed since is left out of the question")
 	}
 }

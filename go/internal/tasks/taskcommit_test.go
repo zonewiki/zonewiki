@@ -169,7 +169,7 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	catchUpLeftover(t, ph, cn)
 	head := headSHA(t, cn, "main")
 	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "--format=%s", head+"..HEAD").Stdout), "\n")

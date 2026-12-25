@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 )
 
 // linkRefusedPlainly: err, what a link's use was refused with, holds says
@@ -52,7 +53,7 @@ func TestALinksHolderIsntToldWhatIsWrongInTheSettings(t *testing.T) {
 			good := resetGrantsText(t, wk)
 			resetGrantsWrite(t, wk, good+linkStampUser("dave", "email = "+twice+"\n"))
 			var err error
-			log := spacesStderrOf(t, func() { _, err = use(link) })
+			log := plaintest.StderrOf(t, func() { _, err = use(link) })
 			linkRefusedPlainly(t, err, log, "couldn't be saved just now", twice)
 			if !strings.Contains(err.Error(), "its log") || !strings.Contains(err.Error(), "still works") {
 				t.Errorf("says %v", err)
@@ -71,7 +72,7 @@ func TestALinksHolderIsToldNoFileOfTheServers(t *testing.T) {
 	wk, reset := resetGrantsWiki(t)
 	mend := resetGrantsNoWrites(t, wk.GrantsPath())
 	var err error
-	log := spacesStderrOf(t, func() { _, err = wk.UseLink(reset, "new-password") })
+	log := plaintest.StderrOf(t, func() { _, err = wk.UseLink(reset, "new-password") })
 	linkRefusedPlainly(t, err, log, "couldn't be saved just now", wk.GrantsPath())
 	mend()
 
@@ -79,7 +80,7 @@ func TestALinksHolderIsToldNoFileOfTheServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log = spacesStderrOf(t, func() {
+	log = plaintest.StderrOf(t, func() {
 		_, err = resetGrantsInWindow(t, wk, linkOf(t, wk, token), func(_, now string) { resetGrantsWrite(t, wk, now+"[user dave\n") })
 	})
 	linkRefusedPlainly(t, err, log, "may have been set", "line ")

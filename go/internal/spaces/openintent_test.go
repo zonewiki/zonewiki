@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -47,7 +48,7 @@ func openIntentUsers(wk *spacesTestWiki, edit func(f *settingsfile.File)) error 
 func TestAnOpenIntentUnreadIsSaidAtTheStartAndKept(t *testing.T) {
 	wk, id := openIntentWiki(t)
 	openIntentUnread(t, wk, id)
-	said := spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, deleteSearch) }) })
+	said := plaintest.StderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, deleteSearch) }) })
 	if strings.Count(said, id) != 1 || !strings.Contains(said, "can't be read: kept") {
 		t.Errorf("the log: %q", said)
 	}
@@ -101,7 +102,7 @@ func TestAnUnreadIntentIsSaidWithoutItsPath(t *testing.T) {
 	wk, id := openIntentWiki(t)
 	openIntentUnread(t, wk, id)
 	var err error
-	said := spacesStderrOf(t, func() {
+	said := plaintest.StderrOf(t, func() {
 		wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.EndSpaceOp(ph, access.AsUser("alice"), "~alice/garden", "") })
 	})
 	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "the record of an unfinished change can't be read") || strings.Contains(err.Error(), id) {

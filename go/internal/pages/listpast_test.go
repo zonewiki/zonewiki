@@ -1,8 +1,6 @@
 package pages
 
 import (
-	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +10,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -95,22 +92,8 @@ func TestOnSQLiteShownStatsPastAPlaceNotSeen(t *testing.T) {
 	if facts, _ := listPastFacts(t, cn, "bob"); !slices.Equal(facts, bobs) {
 		t.Fatalf("bob is listed %q before, want %q", facts, bobs)
 	}
-	listPastDamage(t, cn, "garden/b.md")
+	brokenPartSet(t, cn, "stamp", "garden/b.md", "broken") // every listing that comes to the row fails
 	listPastWant(t, cn, bobs)
-}
-
-// listPastDamage damages the row of rel in cn's SQLite store, at which
-// every listing that comes to it fails.
-func listPastDamage(t *testing.T, cn *Pages, rel string) {
-	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(cn.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // A page deleted once and made again is no deleted page to bob past a
@@ -134,7 +117,7 @@ func TestOnSQLiteDeletedPagesPastAPlaceNotSeen(t *testing.T) {
 	if got := deleted("bob"); !slices.Equal(got, []string{"main/gone"}) {
 		t.Fatalf("deleted before, to bob: %q", got)
 	}
-	listPastDamage(t, cn, "garden/b.md")
+	brokenPartSet(t, cn, "stamp", "garden/b.md", "broken")
 	if got := deleted("bob"); !slices.Equal(got, []string{"main/gone"}) {
 		t.Errorf("deleted, to bob: %q; want main/gone alone", got)
 	}
@@ -150,7 +133,7 @@ func TestOnSQLiteBacklinksPastAPlaceNotSeenKeepTheCache(t *testing.T) {
 	if _, _, err := cn.Backlinks(&shared.Req{User: access.AsUser("alice")}, "main/a"); err != nil {
 		t.Fatal(err)
 	}
-	listPastDamage(t, cn, "garden/b.md")
+	brokenPartSet(t, cn, "stamp", "garden/b.md", "broken")
 	cn.MetaMu.Lock()
 	cn.metaPruned = time.Time{} // a look at every page is due again
 	cn.MetaMu.Unlock()

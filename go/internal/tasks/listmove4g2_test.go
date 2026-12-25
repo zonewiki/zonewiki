@@ -42,7 +42,7 @@ func listMove4g2Board(t *testing.T, ph shared.PagesHeld, tk *Tasks) *access.Task
 func listMove4g2Move(t *testing.T, tk *Tasks, ph shared.PagesHeld) error {
 	t.Helper()
 	_, asked := tk.SetListPlaceOp(ph, access.AsUser("alice"), "board", "dev", "", "")
-	_, err := tk.SetListPlaceOp(ph, access.AsUser("alice"), "board", "dev", askDigest(t, asked), "")
+	_, err := tk.SetListPlaceOp(ph, access.AsUser("alice"), "board", "dev", sharedtest.AskDigest(t, asked), "")
 	return err
 }
 
@@ -451,7 +451,7 @@ func TestListShareAcrossStoresSaysShareWordsInTheGroupsStore(t *testing.T) {
 	mustList(t, ph, tk, "alice", "gifts", true)
 	newTestTask(t, ph, tk, "alice", "Mine", false, "list", "private/gifts")
 	_, asked := tk.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "dev", "", "")
-	if _, err := tk.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "dev", askDigest(t, asked), ""); err != nil {
+	if _, err := tk.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "dev", sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatalf("the share: %v", err)
 	}
 	if msg := listMove4g2Git(t, tk, "dev", "log", "-1", "--format=%s"); msg != "Share list #gifts with the group dev" {

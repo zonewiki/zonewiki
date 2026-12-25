@@ -21,7 +21,7 @@ func listDelStoresDelete(t *testing.T, ph shared.PagesHeld, tk *Tasks, ref, to s
 	t.Helper()
 	alice := access.AsUser("alice")
 	_, asked := tk.DeleteListOp(ph, alice, ref, to, false, "", "")
-	if _, err := tk.DeleteListOp(ph, alice, ref, to, false, askDigest(t, asked), ""); err != nil {
+	if _, err := tk.DeleteListOp(ph, alice, ref, to, false, sharedtest.AskDigest(t, asked), ""); err != nil {
 		t.Fatalf("the delete: %v", err)
 	}
 }

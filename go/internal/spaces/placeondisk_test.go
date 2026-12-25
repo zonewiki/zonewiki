@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -123,7 +124,7 @@ func TestOnlyMeLogsAPlaceItCantList(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	var err error
-	log := spacesStderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		_, err = wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), access.AsUser("alice"), "fresh", "")
 	})
 	if !spacesRefusedWith(err, refusal.RefusedExists) || strings.Contains(err.Error(), "~/alice") || strings.Contains(err.Error(), dir) {

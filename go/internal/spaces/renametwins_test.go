@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -134,7 +135,7 @@ func TestARenameWhoseTwinCantBeWrittenIsRefused(t *testing.T) { // not beside ot
 			mustDo(t, os.Rename(shed, shed+"~"))
 			mustDo(t, os.Mkdir(shed, 0o700))
 		})
-		log := spacesStderrOf(t, func() { _, err = wk.RenameGroupOp(access.AsUser(who), "dev", "build") })
+		log := plaintest.StderrOf(t, func() { _, err = wk.RenameGroupOp(access.AsUser(who), "dev", "build") })
 		if err == nil || !strings.HasPrefix(err.Error(), "not changed: ") || strings.Contains(err.Error(), people.SpaceFileName("shed")) != named {
 			t.Errorf("%s is told %v; want it refused, the file named %v", who, err, named)
 		}

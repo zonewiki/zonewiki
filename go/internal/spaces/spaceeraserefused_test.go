@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -167,7 +168,7 @@ func TestADeletionWithoutItsLocksIsRefusedInWords(t *testing.T) {
 	mustDo(t, os.RemoveAll(lock))
 	mustDo(t, os.Mkdir(lock, 0o700))
 	var err error
-	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
 	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
 	if !strings.Contains(said, "the space shed isn't deleted for good") || !strings.Contains(said, ".lock") {
 		t.Errorf("the log: %q", said)
@@ -207,7 +208,7 @@ func TestADeletionTakenBackIsToldSo(t *testing.T) {
 				return errDeleteStop
 			}
 			var err error
-			said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+			said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
 			if start {
 				if deleteOpen(t, wk) != 1 {
 					t.Fatalf("not stopped: %v", err)
@@ -261,7 +262,7 @@ func TestADeletionWhoseIntentMayStayIsToldSo(t *testing.T) {
 		return was(f)
 	}
 	var err error
-	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
 	atomicfile.SyncFile = was
 	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeletedUnsynced.With("The shed").String(), folder)
 	if !strings.Contains(said, "The next start may still delete it") || !strings.Contains(said, moveIntentsFolder+"/") {
@@ -314,7 +315,7 @@ func TestASpaceWhoseNewestVersionCantBeToldIsntDeleted(t *testing.T) {
 	whole, err := os.ReadFile(head)
 	mustDo(t, err)
 	mustDo(t, os.WriteFile(head, []byte("0123456789012345678901234567890123456789\n"), 0o600))
-	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
 	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
 	if !strings.Contains(said, "its newest version can't be told") {
 		t.Errorf("the log: %q", said)

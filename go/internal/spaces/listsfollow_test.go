@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
@@ -285,7 +286,7 @@ func TestATwinGoesWhereTheLogCantBeRead(t *testing.T) { // not beside others: it
 		mustDo(t, wk.SetSpaceMembers("root", "barn", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns},
 			{Who: "@build", Role: people.SpaceWrites}, {Who: "@dev", Role: people.SpaceReads}}))
 		spoil(t, wk.StatePath(people.SpacesLogName))
-		log := spacesStderrOf(t, func() { followEnd(t, wk, st, renameMade) }) // by shed's, which has the new name alone
+		log := plaintest.StderrOf(t, func() { followEnd(t, wk, st, renameMade) }) // by shed's, which has the new name alone
 		if !strings.Contains(log, "the spaces log can't be read") {
 			t.Errorf("%s: not in the log: %q", name, log)
 		}
@@ -313,7 +314,7 @@ func TestAnUnreadableSettingsFileMovesNoEntry(t *testing.T) { // not beside othe
 		now, err := os.ReadFile(wk.ConfigPath())
 		mustDo(t, err)
 		mustDo(t, spoil(wk.ConfigPath()))
-		log := spacesStderrOf(t, func() { followEnd(t, wk, st, renameUnknown) })
+		log := plaintest.StderrOf(t, func() { followEnd(t, wk, st, renameUnknown) })
 		if !strings.Contains(log, "may still name @dev, @build") {
 			t.Errorf("%s: not in the log: %q", name, log)
 		}
@@ -325,7 +326,7 @@ func TestAnUnreadableSettingsFileMovesNoEntry(t *testing.T) { // not beside othe
 
 		end := followStep(t, wk, nil, func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "build") })
 		mustDo(t, spoil(wk.ConfigPath()))
-		if log := spacesStderrOf(t, func() { wk.followLists(end) }); !strings.Contains(log, "may still name @build") {
+		if log := plaintest.StderrOf(t, func() { wk.followLists(end) }); !strings.Contains(log, "may still name @build") {
 			t.Errorf("%s, ended: not in the log: %q", name, log)
 		}
 		twinsLists(t, wk, name+", ended", both, owns)
@@ -361,7 +362,7 @@ func TestAListThatCantBeWrittenAfterTheLookIsSaid(t *testing.T) { // not beside 
 		wk := twinsWiki(t)
 		shed := wk.StatePath(people.SpaceFilesDir, "shed")
 		var err error
-		log := spacesStderrOf(t, func() {
+		log := plaintest.StderrOf(t, func() {
 			err = groupsHoldOver(t, wk, func(old, _ string) string { // a folder there: not read or written as a file, by root neither
 				if err := errors.Join(os.Rename(shed, shed+"~"), os.Mkdir(shed, 0o700)); err != nil {
 					t.Error(err)
@@ -471,7 +472,7 @@ func TestWhoCameInIsLoggedWithoutTheLock(t *testing.T) { // not beside others: i
 	mustDo(t, settingsfile.Write(wk.ConfigPath(), strings.TrimSuffix(string(text), "nonsense\n")))
 	st := followRename(t, wk, "dev", "build")
 	wk.FormatRefusal = func(string) error { return errors.New("no lock") }
-	log := spacesStderrOf(t, func() { followEnd(t, wk, st, renameUnknown) })
+	log := plaintest.StderrOf(t, func() { followEnd(t, wk, st, renameUnknown) })
 	wk.FormatRefusal = nil
 	if !strings.Contains(log, "no lock") || !strings.Contains(log, "may still name @dev, @build") {
 		t.Errorf("not in the log: %q", log)

@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 )
 
 // A link made by an admin whose request was judged under the set before,
@@ -40,7 +41,7 @@ func TestTheEndOfTheFormerAdminsLinksLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := spacesStderrOf(t, func() { wk.EndFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more, and the invites of who is a user: reading the links:") {
+	if got := plaintest.StderrOf(t, func() { wk.EndFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more, and the invites of who is a user: reading the links:") {
 		t.Errorf("log: %q", got)
 	}
 }
@@ -55,7 +56,7 @@ func endingsRemovedWhileUnreadable(t *testing.T, path string, sweep func()) {
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	spacesStderrOf(t, sweep)
+	plaintest.StderrOf(t, sweep)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

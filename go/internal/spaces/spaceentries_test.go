@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared/sharedtest"
@@ -321,7 +322,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
 	spacesWriteSpace(t, wk, "s", stuck)
 	var err error
-	log := spacesStderrOf(t, func() {
+	log := plaintest.StderrOf(t, func() {
 		err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("member"); return nil })
 	})
 	if err != nil {
@@ -398,7 +399,7 @@ func TestNoNameIsMadeWhileASpacesFileIsNoFileOnEveryStore(t *testing.T) {
 		carol := func(f *settingsfile.File) error { f.Set("carol", "password", people.HashPassword("c")); return nil }
 
 		var err error
-		log := spacesStderrOf(t, func() { _, _, err = wk.UseSignup(&link, "carol", "carol-pw-12") })
+		log := plaintest.StderrOf(t, func() { _, _, err = wk.UseSignup(&link, "carol", "carol-pw-12") })
 		if err == nil || err.Error() != "not changed: "+msgEntriesNotNow.With().String() || !strings.Contains(log, file) {
 			t.Errorf("%s: carol's sign-up: %v, log %q; want it refused, the file in the log alone", what, err, log)
 		}
@@ -411,7 +412,7 @@ func TestNoNameIsMadeWhileASpacesFileIsNoFileOnEveryStore(t *testing.T) {
 		if _, err := wk.MakeGroupOp(access.AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), file) {
 			t.Errorf("%s: maker's group ops: %v; want it refused, no file named", what, err)
 		}
-		log = spacesStderrOf(t, func() {
+		log = plaintest.StderrOf(t, func() {
 			err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("leaver"); return nil })
 		})
 		if wk.ReloadSettings(); err != nil || wk.Settings().Users["leaver"] != nil || !strings.Contains(log, file) {

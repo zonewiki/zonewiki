@@ -31,7 +31,7 @@ func tagRenameSettingsWiki(t *testing.T) *Content {
 	tabs := `[{"name": "T", "filter": "#old"}]`
 	list := `{"lists": [{"name": "l", "owners": ["alice"], "tabs": ` + tabs + `}]}`
 	for i, text := range []string{list, list, `{"lists": [], "mine_tabs": ` + tabs + `}`} {
-		tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[i], text)
+		asWrittenFile(t, cn, tagRenameSettingsRegs[i], text)
 	}
 	return cn
 }
@@ -154,7 +154,7 @@ func TestATagRenameRefusesARegistryItCantRead(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, broken := range tagRenameSettingsRegs {
 		cn := tagRenameSettingsWiki(t)
-		tagRenameKeptWrite(t, cn, broken, `{"lists": [`)
+		asWrittenFile(t, cn, broken, `{"lists": [`)
 		main, dev := tagRenameSeenFiles(t, cn, "main", "a"), tagRenameSeenFiles(t, cn, "dev", "b")
 		if done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), alice, "old", "new", false, ""); err == nil {
 			t.Errorf("%s broken: %+v", broken, done)
@@ -172,7 +172,7 @@ func TestATagRenameRefusesARegistryItCantRead(t *testing.T) {
 	withGroups(t, cn, nil, "alice", "bob")
 	writeSpace(t, cn, "dev", "members = bob:owns\n")
 	for _, rel := range []string{"~/bob/home/_tasks/lists.json", "dev/_tasks/lists.json"} {
-		tagRenameKeptWrite(t, cn, rel, `{"lists": [`)
+		asWrittenFile(t, cn, rel, `{"lists": [`)
 	}
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), alice, "old", "new", false, "")
 	if err != nil || done.Settings != 2 || done.SettingsKept != 0 {
@@ -189,7 +189,7 @@ func TestATagRenameOverAChangedRegistryIsAConflict(t *testing.T) {
 	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
 	catchUp := cn.TaskFiles.CatchUp
 	cn.TaskFiles.CatchUp = func(paths []string) error { // after the check and the plan, before the landing
-		tagRenameKeptWrite(t, cn, "~/alice/home/_tasks/lists.json", hand)
+		asWrittenFile(t, cn, "~/alice/home/_tasks/lists.json", hand)
 		if catchUp == nil {
 			return nil
 		}
@@ -232,8 +232,8 @@ func TestATagRenameOfWhatOnlySettingsName(t *testing.T) {
 			cn := tagRenameKeptWiki(t)
 			writeSpace(t, cn, "dev", "members = bob:owns\n")
 			tagRenameKeptUntag(t, cn)
-			tagRenameKeptWrite(t, cn, main, c.main)
-			tagRenameKeptWrite(t, cn, own, c.own)
+			asWrittenFile(t, cn, main, c.main)
+			asWrittenFile(t, cn, own, c.own)
 			ph := sharedtest.HoldPages(t, cn)
 			done, err := cn.RenameTagOp(ph, alice, "old", c.to, false, "")
 			if c.want == "" {
@@ -259,7 +259,7 @@ func TestATagRenameOfWhatOnlySettingsName(t *testing.T) {
 // alice can't change.
 func TestATagRenameCountsTheSettingsKept(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
-	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", "tabs": [{"name": "T", "filter": "#old"}]}]}`)
+	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", "tabs": [{"name": "T", "filter": "#old"}]}]}`)
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
 	if err != nil || done.Settings != 2 || done.SettingsKept != 2 || done.Kept {
 		t.Errorf("the rename: %+v, %v", done, err)
@@ -274,7 +274,7 @@ func TestATagRenameCountsTheSettingsKept(t *testing.T) {
 func TestTagSettingsKeptBeforeARename(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
 	tabs := `"tabs": [{"name": "T", "filter": "#old"}]`
-	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", `+tabs+`}]}`)
+	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", `+tabs+`}]}`)
 	alice := access.AsUser("alice")
 	kept := func(name string, user access.Asker, tag string, want int) {
 		t.Helper()
@@ -289,9 +289,9 @@ func TestTagSettingsKeptBeforeARename(t *testing.T) {
 	withGroups(t, cn, nil, "alice", "bob")
 	writeSpace(t, cn, "dev", "members = bob:owns\n")
 	kept("a space she isn't in", alice, "old", 0)
-	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[1], `{"lists": [`)
+	asWrittenFile(t, cn, tagRenameSettingsRegs[1], `{"lists": [`)
 	kept("one there that can't be read", alice, "old", 0)
-	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[0], `{"lists": [`)
+	asWrittenFile(t, cn, tagRenameSettingsRegs[0], `{"lists": [`)
 	if n, err := cn.TagSettingsKept(alice, "old"); err == nil {
 		t.Errorf("her registry can't be read: %d kept", n)
 	}
@@ -327,7 +327,7 @@ func TestTagSettingsRefusedSettleTheTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	hand := `{"lists": [], "mine_tabs": [{"name": "By hand", "filter": "#old"}]}`
-	tagRenameKeptWrite(t, cn, own, hand)
+	asWrittenFile(t, cn, own, hand)
 	var settled error
 	_, err = cn.withTagSettings(alice, plan.settings, taskfiles.TaskLanding{Settle: func(_ storage.Landed, err error) { settled = err }})
 	if !errors.Is(err, taskfiles.ErrChanged) || !errors.Is(settled, taskfiles.ErrChanged) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -50,7 +51,7 @@ func TestDropSpacePlacesGoesOnPastAFailureOnEveryStore(t *testing.T) {
 		for range 2 {
 			var asked storage.StoreKey
 			var err error
-			if said := spacesStderrOf(t, func() { asked, err = dropPlaces(wk, "dev", searchFails) }); !strings.Contains(said, "dev-18") {
+			if said := plaintest.StderrOf(t, func() { asked, err = dropPlaces(wk, "dev", searchFails) }); !strings.Contains(said, "dev-18") {
 				t.Errorf("the archive that stays isn't named in the log: %q", said)
 			}
 			if asked != "dev" || !errors.Is(err, searchFails) {

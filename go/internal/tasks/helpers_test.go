@@ -113,18 +113,6 @@ func settleTasks(tk *Tasks) {
 	tk.EndTasksMark()
 }
 
-// askDigest: the digest of the question err asks (an AskError: a move to
-// another space), as an operation is given its yes; fails where err asks
-// nothing.
-func askDigest(t *testing.T, err error) string {
-	t.Helper()
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Digest()
-}
-
 // b3cTaskFilesWiki: tasks' files, each in its task's space's folder, landed through the wiki's store:
 // t-alice's in alice's folder, t-dev's in dev's, t-shared's and t-gone's
 // in the main space's.
@@ -774,7 +762,7 @@ func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 		mustList(t, ph, cn, "alice", "board", false)
 		newTestTask(t, ph, cn, "alice", "Secret one", false, "list", ref)
 		if _, asked := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
-			if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+			if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, sharedtest.AskDigest(t, asked), ""); err != nil {
 				t.Fatal(err)
 			}
 		}

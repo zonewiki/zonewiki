@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 )
 
 // inviteSettledWiki: a wiki of the admin alice with open invites for bob
@@ -98,7 +99,7 @@ func TestAnInviteLeftByAFailedSweepEndsWithTheNextChange(t *testing.T) {
 	if err := os.Mkdir(lock, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if log := spacesStderrOf(t, func() { wk.PutInEffect(with())() }); !strings.Contains(log, "links.lock") {
+	if log := plaintest.StderrOf(t, func() { wk.PutInEffect(with())() }); !strings.Contains(log, "links.lock") {
 		t.Errorf("a file that can't be written isn't logged: %q", log)
 	}
 	if err := os.Remove(lock); err != nil {

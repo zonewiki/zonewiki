@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -63,7 +64,7 @@ func TestAnAdminReopensAPrivateSpaceForItsOwnerAlone(t *testing.T) {
 		t.Fatalf("alice's, with the yes to bob's: %v", err)
 	}
 	privateReopenTells(t, "the question", ask.Error()+ask.Facts)
-	log := spacesStderrOf(t, func() { privateReopened(t, ph, wk, dana, "alice", "journal") })
+	log := plaintest.StderrOf(t, func() { privateReopened(t, ph, wk, dana, "alice", "journal") })
 	if !strings.Contains(log, "dana reopened the private space journal of alice") {
 		t.Errorf("the log: %q", log)
 	}

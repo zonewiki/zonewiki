@@ -179,12 +179,12 @@ var partDoors = []partDoor{
 	}},
 	{"a list moved whole", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", "", "")
-		_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
+		_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", sharedtest.AskDigest(t, err), "")
 		return err
 	}},
 	{"a list deleted into another space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "garden/beds", false, "", "")
-		_, err = cn.DeleteListOp(ph, access.AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
+		_, err = cn.DeleteListOp(ph, access.AsUser("alice"), "board", "garden/beds", false, sharedtest.AskDigest(t, err), "")
 		return err
 	}},
 	{"an ordinary edit", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
