@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -20,7 +21,7 @@ func TestBacklinksAreThoseTheAskerFinds(t *testing.T) {
 	cn := testPages(t, map[string]string{
 		"main/a": "# A\n\n[[/main/a]]\n", "main/z": "# Early\n\n[[a]]\n", "main/b": "# late\n\n[[a]]\n",
 		"main/secret/s": "# Secret\n\n[[/main/a]]\n", "~/alice/home/d": "# Diary\n\n[[/main/a]]\n", "dev/p": "# Plan\n\n[[/main/a]]\n"})
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	for name, c := range map[string]struct {
 		rq   *shared.Req
 		want []string
@@ -52,12 +53,12 @@ func TestBacklinksAreThoseTheAskerFinds(t *testing.T) {
 func TestBacklinksSayAPageThatCouldntBeReadOnSQLite(t *testing.T) {
 	fail, wrap := storetest.Failing(t)
 	cn := writersOnSQLiteAs(t, wrap)
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	var writes []storage.Write
 	for rel, text := range map[string]string{"main/a.md": "# A\n", "main/b.md": "# B\n\n[[a]]\n", "dev/p.md": "# Plan\n\n[[/main/a]]\n"} {
 		writes = append(writes, storage.Write{Rel: rel, Text: &text})
 	}
-	storeLandByHand(t, cn, "bob", "", writes)
+	accesstest.LandByHand(t, cn.Access, "bob", "", writes)
 	cn.PageMetaEntryOf("main/a") // so that no read of them all fills the entries
 	*fail = "Read dev/p"
 	for who, told := range map[string]bool{"alice": false, "bob": true} {
@@ -86,7 +87,7 @@ func TestBacklinksSayAFileOrFolderThatCantBeRead(t *testing.T) {
 	}
 	cn := testPages(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n\n[[a]]\n",
 		"dev/p": "# Plan\n\n[[/main/a]]\n", "dev/sub/q": "# Q\n\n[[/main/a]]\n"})
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	if err := os.Symlink("loop.md", filepath.Join(cn.Cfg.Data, "main", "loop.md")); err != nil {
 		t.Fatal(err)
 	}

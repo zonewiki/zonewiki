@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/store/storetest"
 )
@@ -14,12 +15,12 @@ import (
 // (docs/spec/spaces.md, Moving pages between spaces).
 func TestAPageLeavingAPrivateSpaceTakesNoOtherUsersUploads(t *testing.T) {
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	writeSpace(t, cn, "~bob/journal", "title = His\n")
-	writeSpace(t, cn, "dev", "members = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~bob/journal", "title = His\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns, bob:writes\n")
 	storetest.GitOn(t, cn.Store, "~/bob/home", "~/bob/journal", "~/alice/journal") // each a store
 	for _, f := range []string{layouttest.Uploads(layouttest.Own("bob"), "s.png"), layouttest.Uploads(layouttest.Private("bob", "journal"), "s.png"), layouttest.Uploads(layouttest.Private("alice", "journal"), "j.png"), layouttest.Private("alice", "journal", "p.md")} {
-		storeByHand(t, cn, f, storeText("# P\n![](/uploads/~bob/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/uploads/~alice/journal/j.png)\n"))
+		accesstest.ByHand(t, cn.Access, f, storeText("# P\n![](/uploads/~bob/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/uploads/~alice/journal/j.png)\n"))
 	}
 	plan, err := cn.PlanUploads(map[string]string{layouttest.Private("alice", "journal", "p"): layouttest.Space("dev", "p")})
 	if err != nil || len(plan.Copies) != 1 || !strings.HasSuffix(plan.Copies[0].Src, filepath.FromSlash("alice/journal/_assets/j.png")) {

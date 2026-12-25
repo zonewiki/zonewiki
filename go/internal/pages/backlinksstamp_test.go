@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -54,7 +55,7 @@ func reqBacklinksGoByTheListingsStamps(t *testing.T) {
 		for rel, text := range texts {
 			writes = append(writes, storage.Write{Rel: rel, Text: &text})
 		}
-		storeLandByHand(t, cn, "bob", "", writes)
+		accesstest.LandByHand(t, cn.Access, "bob", "", writes)
 	} else {
 		for rel, text := range texts {
 			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, rel), []byte(text), 0o644); err != nil {

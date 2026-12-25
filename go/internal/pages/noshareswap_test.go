@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -187,7 +188,7 @@ func TestAPagesLogIsWorkedOutOfOneSet(t *testing.T) {
 	t.Parallel()
 	const message = "Secret merger plan"
 	cn := importOpContent(t)
-	storeLand(t, cn, "alice", message, map[string]string{"main/p.md": "# P\n", "main/a/q.md": "# Q\n", "main/b/r.md": "# R\n"})
+	accesstest.Land(t, cn.Access, "alice", message, map[string]string{"main/p.md": "# P\n", "main/a/q.md": "# Q\n", "main/b/r.md": "# R\n"})
 	path := cn.PagePathKey("main/p")
 	hidesQ, hidesR := []string{"main/a/"}, []string{"main/b/"}
 	for name, c := range map[string]struct {

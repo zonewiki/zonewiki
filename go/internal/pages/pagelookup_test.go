@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
@@ -24,7 +25,7 @@ func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 	main, dev := cn.PlaceOf("main/x"), cn.PlaceOf(layouttest.Space("dev", "x"))
 	put := func(folder, name string) { // a file in the uploads of the place whose folder is folder
 		t.Helper()
-		storeByHand(t, cn, layouttest.Uploads(folder, name), storeText("x"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(folder, name), storeText("x"))
 	}
 	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("nothing there: %q", got)
@@ -101,7 +102,7 @@ func TestNoRestoreWhyGoesByWhoWritesThere(t *testing.T) {
 func TestAllSlugsAreEveryPageSorted(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/b/c": "# C\n", "main/a": "# A\n", "main/secret/d": "# D\n", layouttest.Own("alice", "p"): "# P\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	got := must(cn.AllSlugs(nil))
 	if !slices.IsSorted(got) {
 		t.Errorf("not sorted: %v", got)
@@ -123,8 +124,8 @@ func TestAllSlugsAreEveryPageSorted(t *testing.T) {
 func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "shelf", "members = alice:owns, erin:reads\n")
-	writePages(t, cn, "main/notes/a", "main/secret/b", layouttest.Space("dev", "sub/c"), layouttest.Space("shelf", "d"))
+	accesstest.WriteSpace(t, cn.Access, "shelf", "members = alice:owns, erin:reads\n")
+	accesstest.WritePages(t, cn.Access, "main/notes/a", "main/secret/b", layouttest.Space("dev", "sub/c"), layouttest.Space("shelf", "d"))
 	paths := func(user string, sharing bool) []string {
 		var out []string
 		for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser(user), Sharing: sharing}) {

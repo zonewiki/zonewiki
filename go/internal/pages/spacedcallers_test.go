@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -105,7 +106,7 @@ func TestSpacedCallersLinkNewTarget(t *testing.T) {
 	}
 	pg := spacesWiki(t)
 	for _, rel := range []string{"main/x.md", "dev/notes.md", "~/alice/home/index.md"} {
-		putFile(t, pg, rel, []byte("# Page\n"))
+		accesstest.PutFile(t, pg.Access, rel, []byte("# Page\n"))
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
 	if target, group, err := pg.LinkNewTarget(alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" || group != "dev" {
@@ -125,7 +126,7 @@ func spacedCallersFoldersPages(t *testing.T) *Pages {
 		"main/recipes/bread": "# Bread\n", "main/recipes/cakes/sponge": "# Sponge\n",
 		"dev/roadmap": "# Roadmap\n", "~/alice/home/diary": "# Diary\n", "~/bob/home/plan": "# Plan\n",
 	}, "main", "dev", "~/alice/home", "~/bob/home")
-	withUsers(t, pg, "alice", "bob")
+	accesstest.Users(t, pg.Access, "alice", "bob")
 	return pg
 }
 
@@ -218,7 +219,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 	pg := spacedCallersPages(t, map[string]string{
 		"main/index": "# Home\n", "dev/roadmap": "# Roadmap\n", "~/alice/home/diary": "# Diary\n",
 	}, "main", "dev", "~/alice/home")
-	withGroups(t, pg, nil, "alice:dev")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev")
 	for _, slug := range []string{"notes", "Dev/x", "~/alice", "main/a/../x", "spaces/x"} {
 		why, ok := pg.NoOnesFolder(slug)
 		if !ok || strings.Contains(why.String(), "spaces") {
@@ -244,7 +245,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 func TestSpacedCallersMoveQuicknoteIntoAPrivateFolder(t *testing.T) {
 	note := "~/alice/home/2026-01-02_10-00-00_idea"
 	pg := spacedCallersPages(t, map[string]string{"main/x": "# X\n", note: "# Idea\n"}, "main", "~/alice/home")
-	withUsers(t, pg, "alice")
+	accesstest.Users(t, pg.Access, "alice")
 	var moved string
 	var err error
 	pg.WithPagesLocked(func(ph shared.PagesHeld) {

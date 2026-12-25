@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -16,7 +17,7 @@ func TestOtherAuthorNamesAHandCommitInTheUsersName(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	at := filepath.Join(cn.Cfg.Data, "main", "p.md")
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	if got := cn.OtherAuthor(at, "alice"); got != "" {
 		t.Errorf("alice's own commit through Zonewiki: %q", got)
 	}
@@ -37,14 +38,14 @@ func TestOtherAuthorNamesTheLastCoWriterOfTheReadersVersion(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	at := filepath.Join(cn.Cfg.Data, "main", "p.md")
-	commitPage(t, cn, "main/p.md", "alice", "Update p\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol")+"\n"+storage.CoWriterTrailer("alice"))
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol")+"\n"+storage.CoWriterTrailer("alice"))
 	if got := cn.OtherAuthor(at, "alice"); got != "carol" {
 		t.Errorf("alice's version with bob and carol, to alice: %q, want carol", got)
 	}
 	if got := cn.OtherAuthor(at, "bob"); got != "alice" {
 		t.Errorf("to bob: %q, want alice", got)
 	}
-	commitPage(t, cn, "main/p.md", "alice", "Update p again\n\n"+storage.CoWriterTrailer("alice"))
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p again\n\n"+storage.CoWriterTrailer("alice"))
 	if got := cn.OtherAuthor(at, "alice"); got != "" {
 		t.Errorf("alice's version with only herself: %q", got)
 	}
@@ -57,7 +58,7 @@ func TestOtherAuthorNamesTheLastCoWriterOfTheReadersVersion(t *testing.T) {
 func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/v.md", store.Visitor, "Update v")
+	accesstest.CommitPage(t, cn.Access, "main/v.md", store.Visitor, "Update v")
 	ownChangeCommit(t, cn, "main/a.md", "anonymous", "other@x", "by hand")
 	ownChangeCommit(t, cn, "main/h.md", "alice", "other@x", "by hand")
 	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), "main/v", "main/a", "main/h"), map[string]string{
@@ -81,9 +82,9 @@ func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 func TestAVisitorIsToldNoCoWriter(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/w.md", "alice", "Update w\n\n"+storage.CoWriterTrailer("bob"))
-	commitPage(t, cn, "main/v.md", store.Visitor, "Update v\n\n"+storage.CoWriterTrailer("bob"))
-	commitPage(t, cn, "main/a.md", "alice", "Update a\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer(people.VisitorAuthor))
+	accesstest.CommitPage(t, cn.Access, "main/w.md", "alice", "Update w\n\n"+storage.CoWriterTrailer("bob"))
+	accesstest.CommitPage(t, cn.Access, "main/v.md", store.Visitor, "Update v\n\n"+storage.CoWriterTrailer("bob"))
+	accesstest.CommitPage(t, cn.Access, "main/a.md", "alice", "Update a\n\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer(people.VisitorAuthor))
 	for _, c := range []struct {
 		who, rel, author string
 		with             []string

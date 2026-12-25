@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -22,9 +23,9 @@ func TestAFolderIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 		"main/wiki-guide": "# Guide\n\n@notes/page.md\n@notes/x.md\n",
 		"main/notes/page": "# Page\n", "main/notes/x": "# X\n", "dev/b": "# B\n",
 	})
-	withGroups(t, cn, nil, "alice:dev", "dana:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "dana:dev")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	alice, dana := access.AsUser("alice"), access.AsUser("dana")
 	if !cn.CanWrite(dana, "main/notes/x") || cn.CanSee(dana, "main/notes/other") {
@@ -48,9 +49,9 @@ func TestAFolderIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 // folder it doesn't name.
 func TestAnImportsFolderIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/wiki-guide": "# Guide\n\n@fresh/page.md\n@fresh/index.md\n", "main/x": "# X\n", "dev/b": "# B\n"})
-	withGroups(t, cn, nil, "alice:dev", "dana:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "dana:dev")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	dana := access.AsUser("dana")
 	if !cn.CanWrite(dana, "main/fresh/index") {

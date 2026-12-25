@@ -3,6 +3,7 @@ package pages
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -15,7 +16,7 @@ import (
 func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
 		alice := access.AsUser("alice")
-		storeByHand(t, cn, "main/vault/deep/a.md", storeText("# A\n"))
+		accesstest.ByHand(t, cn.Access, "main/vault/deep/a.md", storeText("# A\n"))
 		if _, err := cn.checkImportFolder(alice, "main/vault"); !foldersRefused(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
 		}
@@ -31,9 +32,9 @@ func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 func TestTheNotesAreListedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
 		own := layouttest.Own("alice")
-		storeByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
-		storeByHand(t, cn, own+"/diary.md", storeText("# Diary\n"))
-		storeByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))
+		accesstest.ByHand(t, cn.Access, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
+		accesstest.ByHand(t, cn.Access, own+"/diary.md", storeText("# Diary\n"))
+		accesstest.ByHand(t, cn.Access, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))
 		storetest.StartStores(t, cn.Store, cn.Settings()) // the store the notes by hand made
 		got := cn.ListQuicknote(&shared.Req{User: access.AsUser("alice")})
 		if len(got) != 1 || got[0].Slug != own+"/2026-12-01_10-00-00_idea" || got[0].Title != "Seed list" {

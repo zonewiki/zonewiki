@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 )
 
 // A page moved into a space not all of whose readers see the space it
@@ -17,7 +18,7 @@ import (
 func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 	t.Parallel()
 	cn := linksReadersWiki(t)
-	writePages(t, cn, "dev/plan", "ops/plan")
+	accesstest.WritePages(t, cn.Access, "dev/plan", "ops/plan")
 	for _, c := range []struct{ text, from, to, want string }{
 		{"[i](../plan.md) [j](../plan.md#s)", "dev/notes/p", "ops/notes/p", "[i](../../plan.md) [j](../../plan.md#s)"},
 		{"[i](plan.md) [j](./plan)", "dev/p", "ops/notes/p", "[i](../../plan.md) [j](../.././plan)"},
@@ -38,7 +39,7 @@ func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 func TestRebasedHrefEveryDestination(t *testing.T) {
 	t.Parallel()
 	ss := linksReadersWiki(t)
-	writePages(t, ss, "dev/plan", "ops/plan")
+	accesstest.WritePages(t, ss.Access, "dev/plan", "ops/plan")
 	const text = "[i](<../plan.md>) [r]\n\n[r]: ../plan.md\n\n<a href=\"../plan.md\">h</a>\n"
 	for _, c := range []struct {
 		cn                   *Pages

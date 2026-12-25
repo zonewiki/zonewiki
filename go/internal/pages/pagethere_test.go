@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -125,7 +126,7 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writePages(t, cn, layouttest.Space("dev", "plan"))
+	accesstest.WritePages(t, cn.Access, layouttest.Space("dev", "plan"))
 	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "/main/plan")
 	was := plaintest.FileText(t, own)
 	pageThereBlocked(t, cn, "a socket by its name", "main/plan")

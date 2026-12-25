@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -33,7 +34,7 @@ func r5SplitPages(t *testing.T) *Pages {
 	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
 		t.Fatalf("HistoryKeys: %q", keys)
 	}
-	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main", "bob:main")
 	return pg
 }
 

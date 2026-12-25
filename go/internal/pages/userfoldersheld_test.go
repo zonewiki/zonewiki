@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -18,9 +19,9 @@ import (
 func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/notes": "# Notes\n"})
-	withUsers(t, cn, "bob", "carol")
+	accesstest.Users(t, cn.Access, "bob", "carol")
 	storetest.GitOn(t, cn.Store, "~/bob/home", "~/carol/home") // each a repository: a store; carol's empty
-	writePages(t, cn, layouttest.Own("bob", "diary"))
+	accesstest.WritePages(t, cn.Access, layouttest.Own("bob", "diary"))
 	held, unread, err := cn.UserFoldersHeld(context.Background())
 	if want := map[string]bool{"bob": true}; err != nil || len(unread) > 0 || !reflect.DeepEqual(held, want) {
 		t.Errorf("held: %v, unread %v, %v; want %v", held, unread, err, want)
@@ -31,9 +32,9 @@ func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 // Not parallel: storetest.OpenerInUse() is the process's.
 func TestUserFoldersHeldOnAStoreNotOpenedIsAnError(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/notes": "# Notes\n"})
-	withUsers(t, cn, "bob")
+	accesstest.Users(t, cn.Access, "bob")
 	storetest.GitOn(t, cn.Store, "~/bob/home")
-	writePages(t, cn, layouttest.Own("bob", "diary"))
+	accesstest.WritePages(t, cn.Access, layouttest.Own("bob", "diary"))
 	before := storetest.OpenerInUse()
 	storetest.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")
@@ -50,9 +51,9 @@ func TestUserFoldersHeldOnAStoreNotOpenedIsAnError(t *testing.T) {
 func TestAClosedHomeIsUnreadOfItsUserAlone(t *testing.T) {
 	storeOnDiskOnly(t, "a file at a store's place")
 	cn := testPages(t, map[string]string{"main/notes": "# Notes\n"})
-	withUsers(t, cn, "alice", "bob", "carol")
+	accesstest.Users(t, cn.Access, "alice", "bob", "carol")
 	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home", "~/carol/home")
-	writePages(t, cn, layouttest.Own("alice", "diary"))
+	accesstest.WritePages(t, cn.Access, layouttest.Own("alice", "diary"))
 	storetest.Unmade(t, cn.Store, "~/bob/home")
 	if err := errors.Join(os.MkdirAll(filepath.Join(cn.Cfg.Data, "~", "bob"), 0o777),
 		os.WriteFile(filepath.Join(cn.Cfg.Data, "~", "bob", "home"), nil, 0o666)); err != nil {

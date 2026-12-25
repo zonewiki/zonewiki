@@ -1,8 +1,8 @@
 package pages
 
 // The helpers pages' own tests call: a Pages alone (testPages), made as
-// content's testContent makes a content, without tasks, and content's
-// test helpers its moved tests use, copied with a *Pages.
+// content's testContent makes a content, without tasks, and what only
+// these tests set up or read. What the layers' tests share is accesstest's.
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 	"testing/fstest"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
@@ -32,7 +32,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -128,43 +127,7 @@ func clock(t *testing.T, cn *Pages, at time.Time) *time.Time {
 func configContent(t *testing.T, text string) (*Pages, string) {
 	t.Helper()
 	cn := testPages(t, nil)
-	return cn, configTake(t, cn, text)
-}
-
-// configTake: configContent's settings, text, written into cn and taken;
-// the settings file's path.
-func configTake(t *testing.T, cn *Pages, text string) string {
-	t.Helper()
-	path := cn.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	cn.StartSettings(s)
-	storetest.StartStores(t, cn.Store, s) // each user's own store, which no space's file makes
-	return path
-}
-
-// cutTempsOld: rel's file in the wiki made older than a start an hour ago,
-// as a write a kill cut off before that start left it.
-func cutTempsOld(t *testing.T, cn *Pages, rel string) {
-	t.Helper()
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), old, old); err != nil {
-		t.Fatal(err)
-	}
+	return cn, accesstest.TakeConfig(t, cn.Access, text)
 }
 
 // cutTempsOutside: a folder outside the wiki holding rel, a file of a
@@ -189,30 +152,30 @@ func deletedB6Gone(t *testing.T, cn *Pages, rel, text string) string {
 	t.Helper()
 	if storetest.KeptWhole() { // the SQLite store: landed through it, an upload by hand (no Write takes one)
 		if strings.Contains("/"+rel, "/_assets/") {
-			storeByHand(t, cn, rel, &text)
-			storeByHand(t, cn, rel, nil)
-			return storeHead(t, cn)
+			accesstest.ByHand(t, cn.Access, rel, &text)
+			accesstest.ByHand(t, cn.Access, rel, nil)
+			return accesstest.Head(t, cn.Access)
 		}
-		storeLand(t, cn, "alice", "Create "+rel, map[string]string{rel: text})
-		return storeLand(t, cn, "alice", "Delete "+rel, map[string]*string{rel: nil})
+		accesstest.Land(t, cn.Access, "alice", "Create "+rel, map[string]string{rel: text})
+		return accesstest.Land(t, cn.Access, "alice", "Delete "+rel, map[string]*string{rel: nil})
 	}
-	path := commitPage(t, cn, rel, "alice", "Create "+rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // not there where commitPage landed in the store alone
+	path := accesstest.CommitPage(t, cn.Access, rel, "alice", "Create "+rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // not there where accesstest.CommitPage landed in the store alone
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, "alice", "Save "+rel, path); err != nil {
+	if err := accesstest.Commit(t, cn.Access, "alice", "Save "+rel, path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, "alice", "Delete "+rel, path); err != nil {
+	if err := accesstest.Commit(t, cn.Access, "alice", "Delete "+rel, path); err != nil {
 		t.Fatal(err)
 	}
-	return storeHead(t, cn)
+	return accesstest.Head(t, cn.Access)
 }
 
 // deletedB6History: the history of rel's store, as Deleted Pages reads it.
@@ -295,7 +258,7 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Pages)) {
 				t.Cleanup(func() { storetest.UseStore(before) })
 			}
 			cn := testPages(t, map[string]string{"main/index": "# Home\n"})
-			withUsers(t, cn, "alice")
+			accesstest.Users(t, cn.Access, "alice")
 			cn.PageStore() // opened before the first look
 			run(t, cn)
 		})
@@ -306,31 +269,6 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Pages)) {
 func foldersRefused(err error, k refusal.Refusal) bool {
 	r, ok := refusal.RefusalOf(err)
 	return ok && r.Kind == k
-}
-
-// freshUsage: the next UsedBytes walks the wiki (the figure is the
-// process's, not a test's).
-func freshUsage(t *testing.T, cn *Pages) {
-	cn.ForgetUsage()
-	t.Cleanup(cn.ForgetUsage)
-}
-
-// gitRefuses: on git's store, the wiki's git refuses a landing's commit
-// when refuse says so, as a commit hook did before Zonewiki's git ran no
-// hook: stopped at the commit step (cn.Store.Steps), its files placed and left
-// uncommitted. Nothing on another store.
-func gitRefuses(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		return
-	}
-	cn.Store.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && refuse(l) {
-			return errors.New("refused by the commit step")
-		}
-		return nil
-	}
-	t.Cleanup(func() { cn.Store.Steps = nil })
 }
 
 // gitMoveWiki: moveWiki with git, a page y beside x, and a link to x on a
@@ -359,13 +297,13 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 		}
 	}
 	if storetest.KeptWhole() {
-		storeLand(t, cn, "alice", "The links", texts)
+		accesstest.Land(t, cn.Access, "alice", "The links", texts)
 		return cn, files
 	}
 	storetest.GitOn(t, cn.Store, keys...)
 	var paths []string
 	for rel, text := range texts {
-		storeByHand(t, cn, rel, storeText(text))
+		accesstest.ByHand(t, cn.Access, rel, storeText(text))
 		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	}
 	storetest.StartStores(t, cn.Store, cn.Settings())
@@ -373,21 +311,21 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 	return cn, files
 }
 
-// storeCommitByStore: storeCommit of the files at paths (absolute, each a
-// page's file) as one commit in each store they are in, as a commit is
-// one repository's; the test fails on an error.
+// storeCommitByStore: accesstest.Commit of the files at paths (absolute,
+// each a page's file) as one commit in each store they are in, as a commit
+// is one repository's; the test fails on an error.
 func storeCommitByStore(t testing.TB, cn *Pages, user, message string, paths ...string) {
 	t.Helper()
 	byStore := map[string][]string{}
 	for _, path := range paths {
-		key, _, ok := place.StoreOf(storeRel(cn, path))
+		key, _, ok := place.StoreOf(accesstest.Rel(cn.Access, path))
 		if !ok {
 			t.Fatalf("%s is in no store's folder", path)
 		}
 		byStore[key] = append(byStore[key], path)
 	}
 	for _, key := range slices.Sorted(maps.Keys(byStore)) {
-		if err := storeCommit(t, cn, user, message, byStore[key]...); err != nil {
+		if err := accesstest.Commit(t, cn.Access, user, message, byStore[key]...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -409,11 +347,6 @@ func (s guidedFoldersSkipping) Names(ctx context.Context, in storage.Scope, see 
 // Close: the store's.
 func (s guidedFoldersSkipping) Close() error { return s.Store.(interface{ Close() error }).Close() }
 
-func headSHA(t *testing.T, cn *Pages) string {
-	t.Helper()
-	return storetest.HeadSHA(t, cn.Store, place.MainSpaceName)
-}
-
 // importOpContent: a content with git and users: alice in the group dev,
 // bob, and vera a viewer; its home page committed.
 func importOpContent(t *testing.T) *Pages {
@@ -425,7 +358,7 @@ func importOpContent(t *testing.T) *Pages {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	putFile(t, cn, "main/index.md", []byte("# Home\n\nWelcome.\n"))
+	accesstest.PutFile(t, cn.Access, "main/index.md", []byte("# Home\n\nWelcome.\n"))
 	storetest.GitOn(t, cn.Store)
 	return cn
 }
@@ -507,20 +440,11 @@ func moveCrowdContent(t *testing.T) *Pages {
 		}
 		users = append(users, u)
 	}
-	withGroups(t, cn, nil, users...)
-	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
+	accesstest.Groups(t, cn.Access, nil, users...)
+	accesstest.WriteSpace(t, cn.Access, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
 	movesPage(t, cn, layouttest.Own("alice", "x.md"))
 	movesHistoryOn(t, cn)
 	return cn
-}
-
-func moveDataFile(t *testing.T, cn *Pages, rel string) (string, bool) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		return storeRead(cn, rel) // a page through its pages, a file through its files
-	}
-	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b), err == nil
 }
 
 // moveFollowed: which of the pages files has links that changed, by space.
@@ -528,7 +452,7 @@ func moveFollowed(t *testing.T, cn *Pages, files map[string]string) map[string]b
 	t.Helper()
 	out := map[string]bool{}
 	for f, p := range files {
-		if storeFile(t, cn, p) != moveLinkText {
+		if accesstest.File(t, cn.Access, p) != moveLinkText {
 			out[f] = true
 		}
 	}
@@ -546,10 +470,10 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	}
 	cn := membersWiki(t)
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
 	if storetest.KeptWhole() {
-		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
+		accesstest.Land(t, cn.Access, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
 	key, _, _ := place.StoreOf(layouttest.Space("garden", "beds.md"))
@@ -560,26 +484,11 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	return cn
 }
 
-// moveLandingEditOnCommit: the file path put with text by hand once,
-// when cn's next commit is made (inside an operation, after its reads),
-// its folder made where it isn't there.
-func moveLandingEditOnCommit(t *testing.T, cn *Pages, path, text string) {
-	t.Helper()
-	was, done := cn.Committed, false
-	cn.Committed = func(c store.Commit) {
-		was(c)
-		if !done {
-			done = true
-			storeByHandAt(t, cn, path, text)
-		}
-	}
-}
-
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
 // there).
 func moveLandingFile(cn *Pages, rel string) string {
 	if storetest.KeptWhole() {
-		return storePage(cn, rel)
+		return accesstest.Text(cn.Access, rel)
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	if err != nil {
@@ -621,7 +530,7 @@ func moveLinkContent(t *testing.T) (*Pages, map[string]string) {
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		storeByHand(t, cn, storeRel(cn, files[f]), storeText(moveLinkText))
+		accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, files[f]), storeText(moveLinkText))
 	}
 	return cn, files
 }
@@ -631,7 +540,7 @@ func moveLinkContent(t *testing.T) (*Pages, map[string]string) {
 func moveLinkPage(t *testing.T, cn *Pages, slug, target string) string {
 	t.Helper()
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
-	storeByHand(t, cn, slug+".md", storeText("# Notes\n\nSee [["+target+"]].\n"))
+	accesstest.ByHand(t, cn.Access, slug+".md", storeText("# Notes\n\nSee [["+target+"]].\n"))
 	return p
 }
 
@@ -664,15 +573,15 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 func moveWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := testPages(t, nil)
-	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
 	cn.Settings().Users["vera"].Role = people.RoleViewer
-	writeSpace(t, cn, "owned", "members = alice:owns\n")
-	writeSpace(t, cn, "written", "members = alice:writes, carol:owns\n")
-	writeSpace(t, cn, "twin", "title = Twin team\nmembers = @dev:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "owned", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "written", "members = alice:writes, carol:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "twin", "title = Twin team\nmembers = @dev:owns\n")
 	for _, f := range []string{layouttest.Main + "/", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
 		layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
-		writeTestPage(t, cn, f+"x.md")
+		accesstest.WritePage(t, cn.Access, f+"x.md")
 	}
 	storetest.StartStores(t, cn.Store, cn.Settings()) // the stores the pages by hand made, alice's own
 	return cn
@@ -690,16 +599,16 @@ func movesLast(t *testing.T, cn *Pages, rel string) history.GitEntry {
 }
 
 // movesPage: a page "# P" at rel in cn's wiki, put there by hand
-// (storeByHand: on disk, or through the SQLite store's own handle).
+// (accesstest.ByHand: on disk, or through the SQLite store's own handle).
 func movesPage(t *testing.T, cn *Pages, rel string) {
 	t.Helper()
-	storeByHand(t, cn, rel, storeText("# P\n"))
+	accesstest.ByHand(t, cn.Access, rel, storeText("# P\n"))
 }
 
 // movesPutFile: data at rel in cn's wiki, put there by hand.
 func movesPutFile(t *testing.T, cn *Pages, rel string, data []byte) {
 	t.Helper()
-	storeByHand(t, cn, rel, storeText(string(data)))
+	accesstest.ByHand(t, cn.Access, rel, storeText(string(data)))
 }
 
 // movesWiki: moveWiki, its pages x put by hand in the wiki's store too
@@ -730,7 +639,7 @@ func must[T any](v T, err error) T {
 func narrowedMain(t *testing.T) *Pages {
 	t.Helper()
 	cn := spacesWiki(t)
-	writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	return cn
 }
 
@@ -741,10 +650,10 @@ func ownChangeCommit(t *testing.T, cn *Pages, rel, name, email, msg string) {
 	t.Helper()
 	if storetest.KeptWhole() {
 		text := "# P\n\n" + msg + " " + email + "\n"
-		storeLandByHandAs(t, cn, name, email, msg, []storage.Write{{Rel: rel, Text: &text}})
+		accesstest.LandByHandAs(t, cn.Access, name, email, msg, []storage.Write{{Rel: rel, Text: &text}})
 		return
 	}
-	writePageSaying(t, cn, rel, msg+" "+email)
+	accesstest.WritePageSaying(t, cn.Access, rel, msg+" "+email)
 	key, in, _ := place.StoreOf(rel)
 	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -846,9 +755,9 @@ func pageWritesErr(v ...any) error {
 func pageWritesMovesGarden(t *testing.T) (cn *Pages, fail *bool) {
 	t.Helper()
 	cn, fail, _ = pageWritesWiki(t)
-	writersLand(t, cn, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
-	writersLand(t, cn, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
-	writersLand(t, cn, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
+	accesstest.LandEdit(t, cn.Access, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
 	return cn, fail
 }
@@ -877,17 +786,6 @@ func pageWritesRefused(err error, kind refusal.Refusal) bool {
 	return ok && r.Kind == kind
 }
 
-// pageWritesText: the page slug's text in the store, "" where it isn't
-// there.
-func pageWritesText(t *testing.T, cn *Pages, slug string) string {
-	t.Helper()
-	text, _, err := cn.PageStore().Read(context.Background(), slug)
-	if err != nil && !errors.Is(err, storage.ErrNotExist) {
-		t.Fatal(err)
-	}
-	return text
-}
-
 // pageWritesVersion: the text of the page at path in the version sha of
 // its log.
 func pageWritesVersion(t *testing.T, cn *Pages, path string, log []history.GitEntry, sha string) (string, bool) {
@@ -911,9 +809,9 @@ func pageWritesWiki(t *testing.T) (cn *Pages, fail *bool, inner *storage.Store) 
 		*inner = s
 		return pageWritesFailing{Store: s, fail: fail}
 	})
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
-	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
-	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("vera", "role = viewer\n"))
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes, vera:reads\n")
+	accesstest.LandEdit(t, cn.Access, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner
 }
 
@@ -933,7 +831,7 @@ func (g pastContentGitWrites) write(cn *Pages, rel, text string) {
 	if err := os.WriteFile(g.at(cn, rel), []byte(text), 0o666); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := storeCommit(g.t, cn, "", "Save "+rel, g.at(cn, rel)); err != nil {
+	if err := accesstest.Commit(g.t, cn.Access, "", "Save "+rel, g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -944,7 +842,7 @@ func (g pastContentGitWrites) move(cn *Pages, from, to string) {
 		g.t.Fatal(err)
 	}
 	if storetest.KeptWhole() { // a move, as git's rename detection finds one
-		storeLandByHand(g.t, cn, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
+		accesstest.LandByHand(g.t, cn.Access, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
 		return
 	}
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
@@ -962,7 +860,7 @@ func (g pastContentGitWrites) remove(cn *Pages, rel string) {
 	if err := os.Remove(g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := storeCommit(g.t, cn, "", "Delete "+rel, g.at(cn, rel)); err != nil {
+	if err := accesstest.Commit(g.t, cn.Access, "", "Delete "+rel, g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -998,7 +896,7 @@ func placeLinks(t *testing.T, cn *Pages, target string, places ...string) map[st
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))
+		accesstest.ByHand(t, cn.Access, rel, storeText("See [["+target+"]].\n"))
 	}
 	return files
 }
@@ -1019,8 +917,8 @@ func pullsDiary(cn *Pages) bool {
 func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	t.Helper()
 	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
-	writeSpace(t, cn, "ops", "members = dana:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "ops", "members = dana:owns\n")
 	if git {
 		storetest.GitOn(t, cn.Store, "ops")
 	}
@@ -1034,7 +932,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 		}
 		rels = append(rels, rel)
 	}
-	storeMirror(t, cn, rels...) // and in the store, where it isn't git
+	accesstest.Mirror(t, cn.Access, rels...) // and in the store, where it isn't git
 	if git {
 		for _, key := range []string{place.MainSpaceName, "ops"} {
 			if r := storetest.GitIn(t, cn.Store, key, "add", "-A"); r.Code != 0 {
@@ -1048,24 +946,10 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	return cn
 }
 
-// putFile writes data at rel in the wiki, its folders made (by hand in
-// the store too, where it isn't git: storeMirror).
-func putFile(t *testing.T, cn *Pages, rel string, data []byte) {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storeMirror(t, cn, rel) // and in the store, where it isn't git
-}
-
 // spaceLinksFile: the text of the page slug in cn's wiki.
 func spaceLinksFile(t *testing.T, cn *Pages, slug string) string {
 	t.Helper()
-	return storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
+	return accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
 }
 
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
@@ -1083,194 +967,6 @@ func spacesWiki(t *testing.T) *Pages {
 	return cn
 }
 
-// storeByHand: text put at rel (nil: removed) as a hand does it, outside
-// Zonewiki: the file written in (or removed from) the wiki's folder on
-// git, or landed in the SQLite store's database by hand.
-func storeByHand(t testing.TB, cn *Pages, rel string, text *string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
-		return
-	}
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if text == nil {
-		if err := os.Remove(p); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(*text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// storeByHandAt: text put at path (absolute) as a hand does it.
-func storeByHandAt(t testing.TB, cn *Pages, path, text string) {
-	t.Helper()
-	storeByHand(t, cn, storeRel(cn, path), &text)
-}
-
-// storeCommit: Land of the files at paths (absolute; a folder: every
-// file in it but hidden ones and the store's database) as the test wrote
-// them on disk: on git that commit; on the SQLite store, which can't land
-// files written on disk, their texts landed through it as user's version
-// with message (storeLand's way), one whose file is gone removed; the
-// files that aren't pages by hand (storeMirror).
-func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string) error {
-	if !storetest.KeptWhole() {
-		_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Paths: paths})
-		return err
-	}
-	var writes []storage.Write
-	var files []string
-	for _, p := range paths {
-		err := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
-			rel := storeRel(cn, path)
-			switch {
-			case errors.Is(err, fs.ErrNotExist) && path == p:
-				writes = append(writes, storage.Write{Rel: rel})
-				return nil
-			case err != nil:
-				return err
-			case path != cn.Cfg.Data && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), store.DBName)):
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			case d.IsDir():
-				return nil
-			}
-			if strings.Contains("/"+rel, "/_assets/") {
-				files = append(files, rel) // an upload: landed by hand, as Zonewiki's Writes take no upload
-				return nil
-			}
-			b, err := os.ReadFile(path)
-			writes = append(writes, storage.Write{Rel: rel, Text: storeText(string(b))})
-			return err
-		})
-		if err != nil {
-			return err
-		}
-	}
-	storeMirror(t, cn, files...)
-	if len(writes) == 0 {
-		return nil
-	}
-	cn.PageStore()
-	_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
-	return err
-}
-
-// storeFile: the text of the file at path (absolute) as the wiki's store
-// has it ("" where it has none): plaintest.FileText's on git.
-func storeFile(t *testing.T, cn *Pages, path string) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return plaintest.FileText(t, path)
-	}
-	return storePage(cn, storeRel(cn, path))
-}
-
-// storeHas: the wiki's store holds a file at path (absolute).
-func storeHas(cn *Pages, path string) bool {
-	_, ok := storeRead(cn, storeRel(cn, path))
-	return ok
-}
-
-// storeHistory: the main space's history where the wiki is kept in a
-// repository per space, else (on the SQLite store) the one store's.
-func storeHistory(t testing.TB, cn *Pages) storage.History {
-	t.Helper()
-	key := storage.StoreKey("")
-	if !storetest.KeptWhole() {
-		key = place.MainSpaceName
-	}
-	h, err := cn.HistoryIn(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
-}
-
-// storeHead: the version storeHistory holds last.
-func storeHead(t testing.TB, cn *Pages) string {
-	t.Helper()
-	v, err := storeHistory(t, cn).Head(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(v)
-}
-
-// storeLand: texts (rel to text; a nil *string removes) landed as user's
-// version with message through the wiki's store, whichever keeps it: a
-// test's setup of pages as Zonewiki writes them (wikitest.LandTexts), in
-// place of files written on disk and committed by path. Returns the
-// version's id.
-func storeLand[S string | *string](t testing.TB, cn *Pages, user, message string, texts map[string]S) string {
-	t.Helper()
-	rels := make([]string, 0, len(texts))
-	for rel := range texts {
-		rels = append(rels, rel)
-	}
-	slices.Sort(rels)
-	writes := make([]storage.Write, 0, len(rels))
-	for _, rel := range rels {
-		w := storage.Write{Rel: rel}
-		switch v := any(texts[rel]).(type) {
-		case string:
-			w.Text = &v
-		case *string:
-			w.Text = v
-		}
-		writes = append(writes, w)
-	}
-	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
-// storeLandByHand: writes landed in the SQLite store's database through a
-// handle of its own, no hook told (wikitest.ByHand's way), as user's
-// version with message ("": "By hand"; any name, an upload too, a move by
-// From); the version's id ("" for no writes).
-func storeLandByHand(t testing.TB, cn *Pages, user, message string, writes []storage.Write) string {
-	t.Helper()
-	return storeLandByHandAs(t, cn, user, "", message, writes)
-}
-
-// storeMirror: the files at rels (paths from the wiki's folder) as the
-// test wrote them on disk, taken into the wiki's store as a hand does it:
-// nothing more on git, which reads the disk; on the SQLite store each
-// landed by hand, the file there now or gone. A hidden one (.zone, .git)
-// stays on disk alone.
-func storeMirror(t testing.TB, cn *Pages, rels ...string) {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return
-	}
-	writes := make([]storage.Write, 0, len(rels))
-	for _, rel := range rels {
-		if strings.HasPrefix(rel, ".") || strings.Contains(rel, "/.") {
-			continue // Zonewiki's and git's own (.zone, .git), on disk on every store
-		}
-		w := storage.Write{Rel: rel}
-		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-			w.Text = storeText(string(b))
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
-		}
-		writes = append(writes, w)
-	}
-	storeLandByHand(t, cn, "", "", writes)
-}
-
 // storeOnDiskOnly: the test skipped on a store other than git's, since
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
@@ -1278,49 +974,18 @@ func storeOnDiskOnly(t testing.TB, why string) {
 	storetest.OnDiskOnly(t, why)
 }
 
-// storePage: the file rel as the wiki's store has it ("" where it has
-// none).
-func storePage(cn *Pages, rel string) string {
-	text, _ := storeRead(cn, rel)
-	return text
-}
-
-// storeRead: the text at rel as the wiki's store holds it (a page's
-// through its pages, a file's through its files); false where it can't
-// be read.
-func storeRead(cn *Pages, rel string) (string, bool) {
-	ctx := context.Background()
-	if slug, ok := strings.CutSuffix(rel, ".md"); ok {
-		text, _, err := cn.PageStore().Read(ctx, slug)
-		return text, err == nil
-	}
-	f, err := cn.FileStore().Open(ctx, rel)
-	if err != nil {
-		return "", false
-	}
-	defer f.Close()
-	b, err := io.ReadAll(f)
-	return string(b), err == nil
-}
-
-// storeRel: path's path from the wiki's folder, as the store names it.
-func storeRel(cn *Pages, path string) string {
-	rel, _ := filepath.Rel(cn.Cfg.Data, path)
-	return filepath.ToSlash(rel)
-}
-
 // storeRoot: the first version of the wiki's history, followed back from
 // its last.
 func storeRoot(t testing.TB, cn *Pages) string {
 	t.Helper()
-	return storeBack(t, cn, -1)
+	return accesstest.Back(t, cn.Access, -1)
 }
 
 // storeShort: a version's id cut to n, as a short sha is; an id shorter
 // than n (a store that counts its versions) whole.
 func storeShort(v string, n int) string { return v[:min(n, len(v))] }
 
-// storeText: the address of a copy of s, a text for storeLand.
+// storeText: the address of a copy of s, a text for accesstest.Land.
 func storeText(s string) *string { return &s }
 
 // unversionedWiki: a wiki with git holding main's p, q, notes/r, notes/gone,
@@ -1380,32 +1045,8 @@ func (f uploadLandingFS) Open(name string) (fs.File, error) {
 // uploadLandingFile: the bytes at rel in cn's wiki, "" where none.
 func uploadLandingFile(t *testing.T, cn *Pages, rel string) string {
 	t.Helper()
-	got, _ := storeRead(cn, rel)
+	got, _ := accesstest.Read(cn.Access, rel)
 	return got
-}
-
-// uploadLandingLocked: dir (a rel) set to mode for the test (0: EACCES on a
-// look into it; 0o555: on a write into it), given back after it. Skips where
-// the mode doesn't stop the test (root without the cap drop).
-func uploadLandingLocked(t *testing.T, cn *Pages, dir string, mode os.FileMode) {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))
-	if err := os.Chmod(path, mode); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o777) })
-	switch mode {
-	case 0:
-		if _, err := os.ReadDir(path); err == nil {
-			t.Skip("the folder can still be read (root without the cap drop)")
-		}
-	case 0o555:
-		if f, err := os.CreateTemp(path, ".probe-"); err == nil {
-			_ = f.Close()
-			_ = os.Remove(f.Name())
-			t.Skip("the folder can still be written (root without the cap drop)")
-		}
-	}
 }
 
 // uploadLandingNoSeek: a body whose size can't be told (a Seek to its
@@ -1431,101 +1072,6 @@ func uploadReadsNames(t *testing.T, cn *Pages, rel string) []string {
 		names = append(names, e.Name())
 	}
 	return names
-}
-
-// usedKnown: what the wiki holds (UsedBytes), the test failed where its
-// size can't be told.
-func usedKnown(t *testing.T, cn *Pages, fresh bool) int64 {
-	t.Helper()
-	n, err := cn.UsedBytes(fresh)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-// wikiFile: the text of the file rel of the wiki, "" when it isn't there.
-func wikiFile(cn *Pages, rel string) string {
-	if storetest.KeptWhole() && strings.HasSuffix(rel, ".md") {
-		text, _, _ := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
-		return text
-	}
-	b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b)
-}
-
-// withGroups: users as "name" or "name:group,group", and the groups made of
-// groups (group → what it includes), as a settings file would give them;
-// each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces).
-func withGroups(t *testing.T, cn *Pages, includes map[string][]string, users ...string) {
-	t.Helper()
-	s := cn.Settings()
-	s.Users, s.Includes = map[string]*people.User{}, includes
-	for _, u := range users {
-		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &people.User{Name: name}
-		if groups != "" {
-			s.Users[name].Groups = strings.Split(groups, ",")
-		}
-	}
-	s.JoinGroups()
-	if err := cn.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	storetest.StartStores(t, cn.Store, cn.Settings()) // each user's own store, which no space's file makes
-}
-
-func withUsers(t *testing.T, cn *Pages, names ...string) {
-	t.Helper()
-	cn.Settings().Users = map[string]*people.User{}
-	for _, n := range names {
-		cn.Settings().Users[n] = &people.User{Name: n}
-	}
-	storetest.StartStores(t, cn.Store, cn.Settings()) // each user's own store, which no space's file makes
-}
-
-// writePages: pages "# P" at these slugs.
-func writePages(t *testing.T, cn *Pages, slugs ...string) {
-	t.Helper()
-	for _, s := range slugs {
-		writeTestPage(t, cn, s+".md")
-	}
-}
-
-// writeSpace: the space name's file is text, written past Zonewiki and
-// taken up as a running Zonewiki takes it up.
-func writeSpace(t *testing.T, cn *Pages, name, text string) {
-	t.Helper()
-	p := cn.StatePath(people.SpaceFilesDir, name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cn.TakeSpacesNow()
-}
-
-func writeTestPage(t *testing.T, cn *Pages, rel string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storeMirror(t, cn, rel) // and in the store, where it isn't git
-}
-
-// writersLand: rel's text landed by user, as a draft or as a version.
-func writersLand(t *testing.T, cn *Pages, user, rel, text string, draft bool) {
-	t.Helper()
-	l := store.Landing{User: user, Message: commitwords.Subject("Edit " + rel), Draft: draft, Writes: []storage.Write{{Rel: rel, Text: &text}}}
-	if _, err := cn.LandWrites(context.Background(), l); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // writersOnSQLite: testContent on the SQLite store (storetest.OpenerInUse(), put
@@ -1565,11 +1111,11 @@ func writersOnSQLiteUnreadable(t *testing.T) (*Pages, *bool) {
 func x1Draft(t *testing.T, cn *Pages, rel, user string) {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		writeTestPage(t, cn, rel)
+		accesstest.WritePage(t, cn.Access, rel)
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
 	}
-	x1LandDraft(t, cn, rel, user, "# P\n")
+	accesstest.LandDraft(t, cn.Access, user, rel, "# P\n")
 }
 
 // x2Log: the wiki's history as git log --format="%an %s" gives it, newest
@@ -1581,8 +1127,8 @@ func x2Log(t *testing.T, cn *Pages) string {
 		return storetest.GitIn(t, cn.Store, place.MainSpaceName, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
-	for v := storage.Version(storeHead(t, cn)); v != ""; {
-		c, err := storeHistory(t, cn).Change(context.Background(), v)
+	for v := storage.Version(accesstest.Head(t, cn.Access)); v != ""; {
+		c, err := accesstest.MainHistory(t, cn.Access).Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1597,8 +1143,8 @@ func x2Log(t *testing.T, cn *Pages) string {
 }
 
 // x2OffDisk: the files at rels, which a test wrote on disk and took into
-// the store (storeMirror), taken off the disk where the store isn't git's:
-// that store's wiki has no files there.
+// the store (accesstest.Mirror), taken off the disk where the store isn't
+// git's: that store's wiki has no files there.
 func x2OffDisk(t *testing.T, cn *Pages, rels ...string) {
 	t.Helper()
 	if !storetest.KeptWhole() {
@@ -1624,11 +1170,11 @@ func x2Older(t *testing.T, cn *Pages, rel string, at time.Time, newer ...string)
 		return
 	}
 	for _, n := range newer {
-		text, ok := storeRead(cn, n)
+		text, ok := accesstest.Read(cn.Access, n)
 		if !ok {
 			t.Fatalf("%s can't be read", n)
 		}
-		storeByHand(t, cn, n, storeText(text+"\n"))
+		accesstest.ByHand(t, cn.Access, n, storeText(text+"\n"))
 	}
 }
 
@@ -1665,7 +1211,7 @@ func x3ByHand(t *testing.T, cn *Pages, rel, author string) {
 		return
 	}
 	text := "# P\n\nby hand, " + author + "\n"
-	storeLandByHand(t, cn, author, "by hand", []storage.Write{{Rel: rel, Text: &text}})
+	accesstest.LandByHand(t, cn.Access, author, "by hand", []storage.Write{{Rel: rel, Text: &text}})
 }
 
 // x3Delete: rel removed as user's version with msg, through the store
@@ -1673,14 +1219,14 @@ func x3ByHand(t *testing.T, cn *Pages, rel, author string) {
 func x3Delete(t testing.TB, cn *Pages, user, msg, rel string) string {
 	t.Helper()
 	if storetest.KeptWhole() {
-		return storeLand(t, cn, user, msg, map[string]*string{rel: nil})
+		return accesstest.Land(t, cn.Access, user, msg, map[string]*string{rel: nil})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Commit(t, cn.Store, user, msg, p)
-	return storeHead(t, cn)
+	return accesstest.Head(t, cn.Access)
 }
 
 // x3Draft: text put at rel as a page's text not in a version yet: on git
@@ -1716,21 +1262,11 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Page
 	t.Helper()
 	fail, wrap := storetest.Failing(t)
 	cn := writersOnSQLiteAs(t, wrap)
-	configTake(t, cn, config)
+	accesstest.TakeConfig(t, cn.Access, config)
 	for name, members := range spaces {
-		writeSpace(t, cn, name, members)
+		accesstest.WriteSpace(t, cn.Access, name, members)
 	}
 	return cn, fail
-}
-
-// x3Files: the rels the version v changed.
-func x3Files(t testing.TB, cn *Pages, v string) []string {
-	t.Helper()
-	var rels []string
-	for _, f := range x3Version(t, cn, v).Files {
-		rels = append(rels, f.Rel)
-	}
-	return rels
 }
 
 // x3PageThere: the page slug is there, as the store says (on git: its
@@ -1770,7 +1306,7 @@ func x3RefuseCommits(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
 func x3Subjects(t testing.TB, cn *Pages) []string {
 	t.Helper()
 	var out []string
-	err := storeHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := accesstest.MainHistory(t, cn.Access).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, c.Author+" "+subject)
 		return true
@@ -1779,16 +1315,6 @@ func x3Subjects(t testing.TB, cn *Pages) []string {
 		t.Fatal(err)
 	}
 	return out
-}
-
-// x3Version: the version v of the wiki's history, read through its store.
-func x3Version(t testing.TB, cn *Pages, v string) storage.Change {
-	t.Helper()
-	c, err := storeHistory(t, cn).Change(context.Background(), storage.Version(v))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
 }
 
 // x4Failing: a fault failing each op of ops whatever its arg.
@@ -1844,7 +1370,7 @@ func x4Uncommitted(t *testing.T, cn *Pages) []string {
 }
 
 // x5EditAtCommit: on a store other than git's, text put at rel by hand
-// (storeByHand) at the commit step of the next landing (Store.Steps,
+// (accesstest.ByHand) at the commit step of the next landing (Store.Steps,
 // before its transaction): a change made meanwhile, after the landing
 // read what it writes over.
 func x5EditAtCommit(t *testing.T, cn *Pages, rel, text string) {
@@ -1853,7 +1379,7 @@ func x5EditAtCommit(t *testing.T, cn *Pages, rel, text string) {
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && !done {
 			done = true
-			storeByHand(t, cn, rel, &text)
+			accesstest.ByHand(t, cn.Access, rel, &text)
 		}
 		return nil
 	}
@@ -1867,8 +1393,8 @@ func x5FailingWiki(t *testing.T) (cn *Pages, slug, skip *string) {
 	t.Helper()
 	slug, skip = new(string), new(string)
 	cn = writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return x5Failing{Store: s, slug: slug, skip: skip} })
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
-	writeSpace(t, cn, "garden", "members = alice:owns\n")
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns\n")
 	return cn, slug, skip
 }
 
@@ -1891,7 +1417,7 @@ func yesTo(cn *Pages, user access.Asker, slug, newSlug string) string {
 func membersWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := testPages(t, nil)
-	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	accesstest.Groups(t, cn.Access, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
 	cn.Settings().Users["dana"].Role = people.RoleAdmin
 	cn.Settings().Users["vera"].Role = people.RoleViewer
 	cn.Settings().Users["carol"].Disabled = true
@@ -1922,52 +1448,7 @@ func (f pageWritesFailing) Close() error { return f.Store.(interface{ Close() er
 // pastContentCommitPage writes text to rel and commits it as alice.
 func pastContentCommitPage(t *testing.T, cn *Pages, rel, text, msg string) string {
 	t.Helper()
-	return storeLand(t, cn, "alice", msg, map[string]*string{rel: &text})
-}
-
-// storeBack: the version back versions before the wiki's last, following
-// first parents (back < 0: the first version); the test fails where the
-// history holds fewer.
-func storeBack(t testing.TB, cn *Pages, back int) string {
-	t.Helper()
-	v := storage.Version(storeHead(t, cn))
-	for n := 0; n != back; n++ {
-		c, err := storeHistory(t, cn).Change(context.Background(), v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(c.Parents) == 0 {
-			if back < 0 {
-				break
-			}
-			t.Fatalf("no version %d back from the last: %s has no parent", back, v)
-		}
-		v = c.Parents[0]
-	}
-	return string(v)
-}
-
-// storeLandByHandAs: storeLandByHand with the author's address email, as
-// a hand committing as "user <email>" gives it.
-func storeLandByHandAs(t testing.TB, cn *Pages, user, email, message string, writes []storage.Write) string {
-	t.Helper()
-	all := func(string) bool { return true }
-	s, err := storetest.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	if len(writes) == 0 {
-		return ""
-	}
-	if message == "" {
-		message = "By hand"
-	}
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Email: email, Message: message, Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(l.Version)
+	return accesstest.Land(t, cn.Access, "alice", msg, map[string]*string{rel: &text})
 }
 
 // writersSQLiteOpen: the SQLite store's opener for a test, set in the
@@ -1991,16 +1472,6 @@ func (u writersUnreadable) Unversioned(ctx context.Context, ask storage.Unversio
 
 // Close: the store's.
 func (u writersUnreadable) Close() error { return u.Store.(interface{ Close() error }).Close() }
-
-// x1LandDraft: user's draft of rel with text, landed through the wiki's
-// store (a write that places its text and commits it later).
-func x1LandDraft(t *testing.T, cn *Pages, rel, user, text string) {
-	t.Helper()
-	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // x5Failing: a store whose Stat and Read of the page *slug fail (a look
 // that can't be told, never "not there"; its Stat alone where *slug is
@@ -2041,15 +1512,15 @@ func (f x5Failing) Close() error { return f.Store.(io.Closer).Close() }
 
 // x5Moves: on the SQLite store, each of rels moved to to(rel) in one
 // version of user's with message (a Write from the old name, uploads
-// too), landed by hand (storeLandByHand), as a hand that moves files and
-// commits them does on git; the version's id.
+// too), landed by hand (accesstest.LandByHand), as a hand that moves files
+// and commits them does on git; the version's id.
 func x5Moves(t testing.TB, cn *Pages, user, message string, rels []string, to func(string) string) string {
 	t.Helper()
 	writes := make([]storage.Write, 0, len(rels))
 	for _, rel := range rels {
 		writes = append(writes, storage.Write{Rel: to(rel), From: rel})
 	}
-	return storeLandByHand(t, cn, user, message, writes)
+	return accesstest.LandByHand(t, cn.Access, user, message, writes)
 }
 
 // Read: an error, never the text.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -44,7 +45,7 @@ func lastChangeTableSplitAt(t *testing.T, pages map[string]string, at map[string
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "dev"})
 	storetest.GitOn(t, pg.Store)
-	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main", "bob:main")
 	return pg
 }
 
@@ -123,11 +124,11 @@ func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("the wiki kept in another store: the format is the git store's")
 	}
-	commitPage(t, before, "main/p.md", "alice", "Update p")
-	commitPage(t, before, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	commitPage(t, before, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
-	commitPage(t, before, "main/v.md", store.Visitor, "Update v")
-	commitPage(t, before, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
+	accesstest.CommitPage(t, before.Access, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, before.Access, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	accesstest.CommitPage(t, before.Access, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
+	accesstest.CommitPage(t, before.Access, "main/v.md", store.Visitor, "Update v")
+	accesstest.CommitPage(t, before.Access, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
 	byHand(t, before, "main/h.md", "carol")
 	slugs := []string{"p", "q", "r", "v", "c", "h"}
 	mainSlugs := func() []string {

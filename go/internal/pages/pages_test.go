@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
@@ -28,7 +29,7 @@ func TestReferenceWrites(t *testing.T) {
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "main", "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "referencer.md")); b != "# Ref\n\n[[old-page]]\n" {
+	if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "referencer.md")); b != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
 	if got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"main/no-link": "main/elsewhere"}), "main/no-link", "main/elsewhere", "", nil); got != nil || errs != nil {
@@ -46,10 +47,10 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/old-page": "# Old\n", "main/referencer": "# Ref\n\n[[old-page]]\n"})
 	ph := sharedtest.HoldPages(t, cn)
-	storeByHand(t, cn, "main/"+taskfiles.DirName+"/tasks.json", storeText("{not json"))
+	accesstest.ByHand(t, cn.Access, "main/"+taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "main", "old-page.md"), filepath.Join(cn.Cfg.Data, "main", "new-page.md")
 	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old-page": "main/new-page"}, map[string]string{"main/new-page": to}, "Move", "main/new-page", "", nil, nil)
-	if err != nil || len(got) != 1 || storeFile(t, cn, to) == "" {
+	if err != nil || len(got) != 1 || accesstest.File(t, cn.Access, to) == "" {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
 	var left *LinksLeft
@@ -96,7 +97,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	if got := backlinksStampSlugs(t, cn, "main/b"); len(got) != 2 || !cached("main/a") || !cached("main/c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("main/a"), cached("main/c"))
 	}
-	storeByHand(t, cn, "main/c.md", nil)
+	accesstest.ByHand(t, cn.Access, "main/c.md", nil)
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
 	if got := backlinksStampSlugs(t, cn, "main/b"); !slices.Equal(got, []string{"main/a"}) {
 		t.Errorf("backlinks after the delete: %v", got)
@@ -105,7 +106,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 		t.Errorf("cached: c %v (gone), a %v (there)", cached("main/c"), cached("main/a"))
 	}
 	// Asked for by name: gone at once.
-	storeByHand(t, cn, "main/a.md", nil)
+	accesstest.ByHand(t, cn.Access, "main/a.md", nil)
 	if title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, "main", "a.md"), "main/a"); title != "A" || cached("main/a") {
 		t.Errorf("a: title %q, cached %v", title, cached("main/a"))
 	}
@@ -152,7 +153,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/a": "# A\n\nFirst.\n"})
 	p := pagefiles.PageFile{Slug: "main/a", Path: filepath.Join(cn.Cfg.Data, "main", "a.md")}
 	e := cn.PageMetaEntryOf(p.Slug)
-	storeByHand(t, cn, "main/a.md", storeText("# A\n\nSecond.\n"))
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# A\n\nSecond.\n"))
 	if got := cn.folderSummary(context.Background(), p.Slug, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}
@@ -168,9 +169,9 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 // neither it nor a folder in it is offered for a page.
 func TestASpacesFolderStaysOneOnceTheUsersAreGone(t *testing.T) {
 	cn := testPages(t, nil)
-	withGroups(t, cn, nil, "alice:dev")
-	storeByHand(t, cn, layouttest.Space("dev", "docs/plan.md"), storeText("# Plan\n"))
-	storeByHand(t, cn, "main/notes/a.md", storeText("# A\n"))
+	accesstest.Groups(t, cn.Access, nil, "alice:dev")
+	accesstest.ByHand(t, cn.Access, layouttest.Space("dev", "docs/plan.md"), storeText("# Plan\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes/a.md", storeText("# A\n"))
 	storetest.StartStores(t, cn.Store, cn.Settings()) // dev's store, its folder made by hand
 	offered := func(user string) (paths []string) {
 		for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser(user)}) {

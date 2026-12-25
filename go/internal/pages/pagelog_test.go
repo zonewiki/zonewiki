@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
@@ -38,7 +39,7 @@ func pageLogWiki(t *testing.T) *Pages {
 	cn := testPages(t, nil)
 	storetest.GitOn(t, cn.Store)
 	wikiZoneForLogs(t, cn)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
 	step := 0
 	git := func(author string, args ...string) {

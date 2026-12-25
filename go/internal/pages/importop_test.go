@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
@@ -24,14 +25,14 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	commitPage(t, cn, "main/taken/a.md", "bob", "Update taken/a")
-	writePageSaying(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"), "an upload of bob's")
-	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "pic.png")); err != nil {
+	accesstest.CommitPage(t, cn.Access, "main/taken/a.md", "bob", "Update taken/a")
+	accesstest.WritePageSaying(t, cn.Access, layouttest.Uploads(layouttest.Main, "pic.png"), "an upload of bob's")
+	if err := accesstest.Commit(t, cn.Access, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "pic.png")); err != nil {
 		t.Fatal(err)
 	}
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	status := storetest.GitIn(t, cn.Store, "main", "status", "--porcelain", "--untracked-files=all").Stdout
-	pic, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"))
+	pic, _ := accesstest.DataFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "pic.png"))
 
 	vault := func(f func(p *mdimport.Plan)) *mdimport.Plan {
 		p := moveVaultPlan("main/fresh")
@@ -49,8 +50,8 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		s := *cn.Settings()
 		s.StorageMax = 0
 		if on {
-			freshUsage(t, cn)
-			s.StorageMax = usedKnown(t, cn, true) + 20
+			accesstest.ForgetUsage(t, cn.Access)
+			s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 20
 		}
 		cn.Current.Store(&s)
 	}
@@ -83,13 +84,13 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if now := storeHead(t, cn); now != head {
+		if now := accesstest.Head(t, cn.Access); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 		if now := storetest.GitIn(t, cn.Store, "main", "status", "--porcelain", "--untracked-files=all").Stdout; now != status {
 			t.Errorf("%s: left %q", c.name, now)
 		}
-		if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != pic {
+		if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "pic.png")); got != pic {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
 		if in, err := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Space("dev"))); err != nil || len(in) != len(dev) {
@@ -129,8 +130,8 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 func TestImportOptions(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	writePageSaying(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"), "there")
-	storeMirror(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"))
+	accesstest.WritePageSaying(t, cn.Access, layouttest.Uploads(layouttest.Own("alice"), "pic.png"), "there")
+	accesstest.Mirror(t, cn.Access, layouttest.Uploads(layouttest.Own("alice"), "pic.png"))
 	movesHistoryOn(t, cn) // alice's own store, which the file put there by hand is in
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
@@ -142,8 +143,8 @@ func TestImportOptions(t *testing.T) {
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/undone"); err != nil {
 		t.Errorf("an empty folder: %v", err)
 	}
-	writePageSaying(t, cn, "main/undone/sub/note", "x")
-	storeMirror(t, cn, "main/undone/sub/note")
+	accesstest.WritePageSaying(t, cn.Access, "main/undone/sub/note", "x")
+	accesstest.Mirror(t, cn.Access, "main/undone/sub/note")
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/undone"); err == nil {
 		t.Error("a folder with a page in it: no refusal")
 	}

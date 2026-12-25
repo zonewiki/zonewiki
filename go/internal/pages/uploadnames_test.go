@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 
@@ -184,19 +185,19 @@ func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 			t.Errorf("%s: %v", text, err)
 			continue
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want.text+"\n" {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, to+".md")); got != want.text+"\n" {
 			t.Errorf("%s: moved as %q, want %q", text, got, want.text)
 		}
 		for _, n := range append([]string{"b-2.png"}, uploadNamesFiles...) {
 			at := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), n))
-			if there := storeHas(cn, at); there != (n == "b.png" || slices.Contains(want.copied, n)) {
+			if there := accesstest.Has(cn.Access, at); there != (n == "b.png" || slices.Contains(want.copied, n)) {
 				t.Errorf("%s: %s in ops: %v, want %q copied", text, n, there, want.copied)
-			} else if there && n != "b.png" && storeFile(t, cn, at) != "dev's "+n {
-				t.Errorf("%s: the copy %s holds %q", text, n, storeFile(t, cn, at))
+			} else if there && n != "b.png" && accesstest.File(t, cn.Access, at) != "dev's "+n {
+				t.Errorf("%s: the copy %s holds %q", text, n, accesstest.File(t, cn.Access, at))
 			}
 		}
 		for _, n := range uploadNamesFiles { // copied, not moved
-			if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))) {
+			if !accesstest.Has(cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), n))) {
 				t.Errorf("%s: %s is gone from dev", text, n)
 			}
 		}
@@ -233,7 +234,7 @@ func TestOnSQLiteAMoveRefusesALongerNameTheStoreCantLookAt(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "My Deck.pdf can't be read") {
 		t.Errorf("the move with a file unread: %v", err)
 	}
-	if storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
+	if accesstest.Has(cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
 		t.Error("ops has the file the first word names")
 	}
 }
@@ -254,7 +255,7 @@ func TestOnSQLiteAMoveTakesAlongAFileOfALongName(t *testing.T) {
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
 		t.Fatal(err)
 	}
-	if !storeHas(cn, filepath.Join(cn.Cfg.Data, in("ops"))) {
+	if !accesstest.Has(cn.Access, filepath.Join(cn.Cfg.Data, in("ops"))) {
 		t.Error("the file was left behind")
 	}
 }

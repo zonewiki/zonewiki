@@ -3,14 +3,15 @@ package pages
 import (
 	"context"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
 // r5ChangesOf: the history's Changes of the versions ids (of
-// storeHistory's store), by id, moves found or not, as store's CommitsChanges and
-// CommitsRenames read them before R5; fails the test where the history
-// couldn't say.
+// accesstest.MainHistory's store), by id, moves found or not, as store's
+// CommitsChanges and CommitsRenames read them before R5; fails the test
+// where the history couldn't say.
 func (cn *Pages) r5ChangesOf(t *testing.T, ids []string, moves bool) map[string]storage.Change {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
@@ -20,7 +21,7 @@ func (cn *Pages) r5ChangesOf(t *testing.T, ids []string, moves bool) map[string]
 		vs = append(vs, storage.Version(id))
 	}
 	out := map[string]storage.Change{}
-	if err := storeHistory(t, cn).Changes(ctx, vs, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool {
+	if err := accesstest.MainHistory(t, cn.Access).Changes(ctx, vs, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool {
 		out[string(c.ID)] = c
 		return true
 	}); err != nil {
@@ -38,7 +39,7 @@ func (cn *Pages) r5RenamedTo(t *testing.T, v, rel string) (added, deleted int, o
 	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
 	defer cancel()
 	var c storage.Change
-	err = storeHistory(t, cn).Log(ctx, storage.LogAsk{Rel: rel, Upto: storage.Version(v), Max: 1, Files: true, Moves: true, Lines: true}, func(got storage.Change) bool {
+	err = accesstest.MainHistory(t, cn.Access).Log(ctx, storage.LogAsk{Rel: rel, Upto: storage.Version(v), Max: 1, Files: true, Moves: true, Lines: true}, func(got storage.Change) bool {
 		c = got
 		return false
 	})

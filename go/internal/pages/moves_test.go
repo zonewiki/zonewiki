@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -142,7 +143,7 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 func TestAFolderMoveTellsWhoReadsThatTheyReadAlone(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "read", "members = alice:owns, bob:reads\n")
 	movesPage(t, cn, "main/f/a.md")
 	movesPage(t, cn, layouttest.Space("read", "f/a.md"))
 	movesStoresRead(t, cn)
@@ -225,7 +226,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 func TestAFolderIsMovedToNoFolderOfSeveralSpaces(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	movesPage(t, cn, layouttest.Private("alice", "journal", "d.md"))
 	storetest.StartStores(t, cn.Store, cn.Settings())
 	storetest.GitOn(t, cn.Store, "main", "~/alice/home", "~/alice/journal") // a move between spaces needs history
@@ -314,7 +315,7 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
-	writeSpace(t, cn, place.MainSpaceFile, "members = alice, carol:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice, carol:owns\n")
 	erin := access.AsUser("erin")
 	_, _, err := cn.CheckRename(erin, layouttest.Own("erin", "x"), "main/y", yesTo(cn, erin, layouttest.Own("erin", "x"), "main/y"))
 	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
@@ -340,7 +341,7 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 			t.Errorf("%s → %s: %v, not %q", c.from, c.to, err, c.want)
 		}
 	}
-	writeSpace(t, cn, place.MainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
+	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
 	_, _, err = cn.CheckRename(alice, layouttest.Space("dev", "x"), "main/y", "")
 	if q, _ := moveAsked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
 		t.Errorf("a titled main space: %v", err)
@@ -382,7 +383,7 @@ func TestAYesGoesStaleWithTheList(t *testing.T) {
 	if yes == "" {
 		t.Fatal("x → owned: not asked")
 	}
-	writeSpace(t, cn, "owned", "members = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "owned", "members = alice:owns, bob:writes\n")
 	_, _, err := cn.CheckRename(alice, "main/x", layouttest.Space("owned", "y"), yes)
 	if q, ok := moveAsked(err); !ok || !strings.HasPrefix(q, "carol, dana, erin and vera will no longer see") {
 		t.Fatalf("the old yes, the list changed: %v, not moveAsked again", err)
@@ -401,7 +402,7 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
 	alice := access.AsUser("alice")
 	cn.Settings().Users["alice"].Role = people.RoleAdmin
-	storeByHand(t, cn, "main/"+access.GuideSlug+".md", storeText("# Guide\n\n@docs/rules.md\n"))
+	accesstest.ByHand(t, cn.Access, "main/"+access.GuideSlug+".md", storeText("# Guide\n\n@docs/rules.md\n"))
 	movesPage(t, cn, "main/docs/rules.md")
 	movesPage(t, cn, "main/docs/other.md")
 	_, err := cn.CheckFolderMove(alice, "main/docs", layouttest.Space("dev", "docs"), "")
@@ -426,7 +427,7 @@ func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
 	if yes == "" {
 		t.Fatal("~alice → big: not asked")
 	}
-	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
+	accesstest.WriteSpace(t, cn.Access, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
 	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("big", "x"), yes); err == nil {
 		t.Error("u09 swapped for u10 since the question: the old yes still moves the page")
 	}
@@ -468,7 +469,7 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 	if yes == "" {
 		t.Fatal("~alice/f → big: not asked")
 	}
-	storeByHand(t, cn, layouttest.Own("alice", "f/c.md"), nil)
+	accesstest.ByHand(t, cn.Access, layouttest.Own("alice", "f/c.md"), nil)
 	movesPage(t, cn, layouttest.Own("alice", "f/secret.md"))
 	if _, err := cn.CheckFolderMove(alice, layouttest.Own("alice", "f"), layouttest.Space("big", "f"), yes); err == nil {
 		t.Error("c swapped for secret since the question: the old yes still moves secret")
@@ -481,8 +482,8 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "two", "members = alice:owns, bob:writes\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "two", "members = alice:owns, bob:writes\n")
 	movesPage(t, cn, layouttest.Own("alice", "x.md"))
 	movesHistoryOn(t, cn)
 	alice := access.AsUser("alice")
@@ -490,7 +491,7 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 	if yes == "" {
 		t.Fatal("~alice → two: not asked")
 	}
-	writeSpace(t, cn, "two", "members = alice:owns, bob:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "two", "members = alice:owns, bob:owns\n")
 	if _, _, err := cn.CheckRename(alice, layouttest.Own("alice", "x"), layouttest.Space("two", "x"), yes); err == nil {
 		t.Error("bob writes → owns since the question: the old yes still moves the page")
 	}
@@ -517,19 +518,19 @@ func TestOnSQLiteARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 func aRenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	cn := moveGitOpsContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
-	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
+	accesstest.WriteSpace(t, cn.Access, "shed", "members = alice:owns, bob\n")
+	accesstest.WriteSpace(t, cn.Access, "cellar", "members = bob:owns, frank\n")
 	const text = "# Notes\n\nSee [[/garden/beds]].\n"
 	notes, tools := filepath.Join(cn.Cfg.Data, layouttest.Space("cellar", "notes.md")), filepath.Join(cn.Cfg.Data, layouttest.Space("shed", "tools.md"))
 	storetest.GitOn(t, cn.Store, "cellar", "shed") // each its own store, in the table before its page
-	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("cellar", "notes.md"): text})
-	storeLand(t, cn, "bob", "Save", map[string]string{layouttest.Space("shed", "tools.md"): text})
+	accesstest.Land(t, cn.Access, "bob", "Save", map[string]string{layouttest.Space("cellar", "notes.md"): text})
+	accesstest.Land(t, cn.Access, "bob", "Save", map[string]string{layouttest.Space("shed", "tools.md"): text})
 	alice := access.AsUser("alice")
 	changed, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := storeFile(t, cn, notes)
+	got := accesstest.File(t, cn.Access, notes)
 	if got != text {
 		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
 	}
@@ -544,8 +545,8 @@ func aRenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 			t.Errorf("committed into cellar by %q", by)
 		}
 	}
-	if !strings.Contains(storeFile(t, cn, tools), "[[/shed/beds]]") {
-		t.Errorf("shed's page didn't follow:\n%s", storeFile(t, cn, tools))
+	if !strings.Contains(accesstest.File(t, cn.Access, tools), "[[/shed/beds]]") {
+		t.Errorf("shed's page didn't follow:\n%s", accesstest.File(t, cn.Access, tools))
 	}
 	if len(changed) != 1 {
 		t.Errorf("changed %v: shed's page alone", changed)
@@ -569,7 +570,7 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[/ops/y]]") || !strings.Contains(got, "/page/ops/y)") {
+	if got := accesstest.File(t, cn.Access, files["ops"]); !strings.Contains(got, "[[/ops/y]]") || !strings.Contains(got, "/page/ops/y)") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -583,14 +584,14 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	movesPage(t, cn, layouttest.Space("dev", "deep/more.md"))
 	more := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "deep/more.md"))
-	storeByHand(t, cn, storeRel(cn, more), storeText("[[x]]\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, more), storeText("[[x]]\n"))
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), layouttest.Space("dev", "x"), layouttest.Space("dev", "z"), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["dev"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: dev, owned and ~alice alone", got)
 	}
-	if got := storeFile(t, cn, more); got != "[[z]]\n" {
+	if got := accesstest.File(t, cn.Access, more); got != "[[z]]\n" {
 		t.Errorf("dev's other page: %q", got)
 	}
 }
@@ -610,7 +611,7 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[/ops/f/a]]") {
+	if got := accesstest.File(t, cn.Access, files["ops"]); !strings.Contains(got, "[[/ops/f/a]]") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -634,7 +635,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 				rel = layouttest.Addressed(f) + "/links.md"
 			}
 			files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-			storeByHand(t, cn, storeRel(cn, files[f]), storeText(text))
+			accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, files[f]), storeText(text))
 		}
 		movesStoresRead(t, cn)
 		storetest.GitOn(t, cn.Store) // a move between spaces needs history
@@ -648,7 +649,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 			t.Fatal(err)
 		}
 		for f, p := range files {
-			if got := storeFile(t, cn, p); (got != text) != (f == "ops") {
+			if got := accesstest.File(t, cn.Access, p); (got != text) != (f == "ops") {
 				t.Errorf("append %v: the page of %q:\n%s", appendIt, f, got)
 			}
 		}
@@ -663,8 +664,8 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	t.Parallel()
 	cn := moveGitOpsContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
-	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
+	accesstest.WriteSpace(t, cn.Access, "shed", "members = alice:owns, bob\n")
+	accesstest.WriteSpace(t, cn.Access, "cellar", "members = bob:owns, frank\n")
 	storetest.GitOn(t, cn.Store, "shed", "cellar") // cellar's made before its draft, so nothing committed it
 	movesPage(t, cn, layouttest.Space("cellar", "draft.md"))
 	alice := access.AsUser("alice")
@@ -697,7 +698,7 @@ func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
 	if got := movesChanged(t, cn, files, "See [[/main/x]].\n"); !slices.Equal(got, []string{"dev", "~carol"}) {
 		t.Errorf("followed in %q: dev and ~carol", got)
 	}
-	if got := storeFile(t, cn, files["dev"]); got != "See [[/dev/x2]].\n" { // "/"-led as it was
+	if got := accesstest.File(t, cn.Access, files["dev"]); got != "See [[/dev/x2]].\n" { // "/"-led as it was
 		t.Errorf("dev's page, linking its own: %q", got)
 	}
 }
@@ -741,13 +742,13 @@ func aDraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 	cn, files := gitMoveWiki(t, "dev")
 	ph := sharedtest.HoldPages(t, cn)
 	if storetest.KeptWhole() { // carol's draft, whose commit the store's commit step refuses
-		writersLand(t, cn, "carol", storeRel(cn, files["dev"]), "Secret plan, see [[/main/x]].\n", true)
+		accesstest.LandEdit(t, cn.Access, "carol", accesstest.Rel(cn.Access, files["dev"]), "Secret plan, see [[/main/x]].\n", true)
 		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "carol" })
 	} else {
-		storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[/main/x]].\n"))
+		accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, files["dev"]), storeText("Secret plan, see [[/main/x]].\n"))
 		cn.NoteDraft(files["dev"], "carol")
 		t.Cleanup(func() { cn.ForgetDrafts(layouttest.Space("dev", "links.md")) })
-		gitRefuses(t, cn, func(store.Landing) bool { return true })
+		accesstest.GitRefuses(t, cn.Access, func(store.Landing) bool { return true })
 	}
 	_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", "")
 	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
@@ -779,7 +780,7 @@ func aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	}
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writeSpace(t, cn, "main", "members = alice:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "main", "members = alice:writes\n")
 	movesPage(t, cn, layouttest.Own("carol", "p.md"))
 	files := placeLinks(t, cn, "/"+layouttest.Own("carol", "p"), "") // from the top: carol's page is no main-space page
 	movesStoresRead(t, cn)
@@ -793,18 +794,18 @@ func aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	}
 	// Text of no known author not in a version yet: on the SQLite store a
 	// draft of no writer, as git's uncommitted file is.
-	x3Draft(t, cn, storeRel(cn, files[""]), "Alice's secret, see [[/~/carol/home/p]].\n")
+	x3Draft(t, cn, accesstest.Rel(cn.Access, files[""]), "Alice's secret, see [[/~/carol/home/p]].\n")
 	if _, _, err := cn.RenamePageOp(ph, carol, layouttest.Own("carol", "p"), layouttest.Space("dev", "p"), "", yesTo(cn, carol, layouttest.Own("carol", "p"), layouttest.Space("dev", "p"))); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, files[""]); got != "Alice's secret, see [[/dev/p]].\n" {
+	if got := accesstest.File(t, cn.Access, files[""]); got != "Alice's secret, see [[/dev/p]].\n" {
 		t.Fatalf("the main space's page: %q", got)
 	}
 	if storetest.KeptWhole() {
 		if e := movesLast(t, cn, "main/links.md"); e.Msg != "Re-point the links to a moved page" || e.Author == "carol" {
 			t.Errorf("the main space's page's newest version: %s|%s", e.Author, e.Msg)
 		}
-		err := storeHistory(t, cn).Log(context.Background(), storage.LogAsk{Rel: "main/links.md"}, func(c storage.Change) bool {
+		err := accesstest.MainHistory(t, cn.Access).Log(context.Background(), storage.LogAsk{Rel: "main/links.md"}, func(c storage.Change) bool {
 			if c.Author == "carol" {
 				t.Errorf("carol's version %s of links.md: %q", c.ID, c.Message)
 			}
@@ -827,21 +828,21 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
 	ph := sharedtest.HoldPages(t, cn)
 	guide := filepath.Join(cn.Cfg.Data, "main", "wiki-guide.md")
-	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, guide), storeText("See [[x]].\n"))
 	if !cn.GuidePage("wiki-guide") {
 		t.Fatal("not the guide")
 	}
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, guide); got != "See [[x]].\n" {
+	if got := accesstest.File(t, cn.Access, guide); got != "See [[x]].\n" {
 		t.Errorf("bob's rename wrote the wiki's guide: %q", got)
 	}
-	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x2]].\n"))
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, guide), storeText("See [[x2]].\n"))
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("dana"), "main/x2", "main/x3", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, guide); got != "See [[x3]].\n" {
+	if got := accesstest.File(t, cn.Access, guide); got != "See [[x3]].\n" {
 		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
 	}
 }
@@ -866,7 +867,7 @@ func aFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 	if storetest.KeptWhole() {
 		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "bob" })
 	} else {
-		gitRefuses(t, cn, func(l store.Landing) bool { return l.User == "bob" })
+		accesstest.GitRefuses(t, cn.Access, func(l store.Landing) bool { return l.User == "bob" })
 	}
 	_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", "")
 	told := "not committed" // git's: the move is on disk
@@ -915,13 +916,13 @@ func aFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		if storetest.KeptWhole() {
 			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 		} else {
-			gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
+			accesstest.GitRefuses(t, cn.Access, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 		}
 		_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", "")
 		said[place] = fmt.Sprint(err)
 		// On disk either way on git; on the SQLite store, which lands all
 		// or none, not re-pointed.
-		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[/main/x2]]"); place != "" && repointed != (!storetest.KeptWhole()) {
+		if repointed := strings.Contains(accesstest.File(t, cn.Access, files[place]), "[[/main/x2]]"); place != "" && repointed != (!storetest.KeptWhole()) {
 			t.Errorf("the link on %s's page re-pointed: %v", place, repointed)
 		}
 	}
@@ -959,18 +960,18 @@ func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
 		if place == "" {
 			text = "See [[x2]].\n"
 		}
-		if got := storeFile(t, cn, path); got != text {
+		if got := accesstest.File(t, cn.Access, path); got != text {
 			t.Errorf("%q's page: %q, want %q", place, got, text)
 		}
 		want := "|Re-point the links to a moved page" // Zonewiki's, in a store apart: no name of the page's
 		if place == "" {
 			want = "alice|Rename x to x2" // beside where the page is: the move's own landing
 		}
-		if e := movesLast(t, cn, storeRel(cn, path)); e.Author+"|"+e.Msg != want && "Zonewiki"+want != e.Author+"|"+e.Msg {
+		if e := movesLast(t, cn, accesstest.Rel(cn.Access, path)); e.Author+"|"+e.Msg != want && "Zonewiki"+want != e.Author+"|"+e.Msg {
 			t.Errorf("%q's page's newest version: %s|%s, want %s", place, e.Author, e.Msg, want)
 		}
 	}
-	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "x.md")) != "# P\n" || storeFile(t, cn, to) != "" {
+	if accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "x.md")) != "# P\n" || accesstest.File(t, cn.Access, to) != "" {
 		t.Error("a page moved, or one made, by a move of none")
 	}
 }
@@ -998,7 +999,7 @@ func movesChanged(t *testing.T, cn *Pages, files map[string]string, was string) 
 	t.Helper()
 	var out []string
 	for f, p := range files {
-		if got := storeFile(t, cn, p); got != was {
+		if got := accesstest.File(t, cn.Access, p); got != was {
 			t.Logf("%q's page: %q", f, got)
 			out = append(out, f)
 		}

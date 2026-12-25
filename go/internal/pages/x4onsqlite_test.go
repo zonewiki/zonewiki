@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
@@ -24,7 +25,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
 	*fault = storetest.FailUnreadable(layouttest.Uploads(layouttest.Main))
 	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
@@ -52,7 +53,7 @@ func TestOnSQLiteAVersionThatCantBeReadIsAnError(t *testing.T) {
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
-	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"main/a.md": nil})
+	gone := accesstest.Land(t, cn.Access, "", "Delete a", map[string]*string{"main/a.md": nil})
 	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
 	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "main/a.md"}}, entries...)
 	now := filepath.Join(cn.Cfg.Data, "main/a.md")
@@ -83,7 +84,7 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
-	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"main/a.md": nil})
+	gone := accesstest.Land(t, cn.Access, "", "Delete a", map[string]*string{"main/a.md": nil})
 	now := filepath.Join(cn.Cfg.Data, "main/a.md")
 	entries := must(cn.GitLog(now, 0))
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err != nil || !ok || !deleted || text != "# A\none\n" {
@@ -103,7 +104,7 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 		t.Errorf("the history failing: refused, %v", err)
 	}
 	*fault = nil
-	if got := pageWritesText(t, cn, "main/b"); got != "# B\ntwo\n" {
+	if got := accesstest.PageIfThere(t, cn.Access, "main/b"); got != "# B\ntwo\n" {
 		t.Errorf("b holds %q", got)
 	}
 }
@@ -134,7 +135,7 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	made := false
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && !made && slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == "main/notes.md" }) {
@@ -148,8 +149,8 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	if !made {
 		t.Fatal("the restore never landed")
 	}
-	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "main/notes") != meanwhileHand {
-		t.Errorf("%v, %q: want refused as existing, the page made meanwhile kept", err, pageWritesText(t, cn, "main/notes"))
+	if !meanwhileRefusedAs(err, refusal.RefusedExists) || accesstest.PageIfThere(t, cn.Access, "main/notes") != meanwhileHand {
+		t.Errorf("%v, %q: want refused as existing, the page made meanwhile kept", err, accesstest.PageIfThere(t, cn.Access, "main/notes"))
 	}
 }
 
@@ -163,7 +164,7 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	made := false
 	*fault = func(op, arg string) error {
 		if op == "At" && strings.HasSuffix(arg, ":main/notes.md") && !made {
@@ -177,8 +178,8 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	if !made {
 		t.Fatal("the deleted text never read")
 	}
-	if !meanwhileRefusedAs(err, refusal.RefusedExists) || pageWritesText(t, cn, "main/notes") != meanwhileHand {
-		t.Errorf("%v, %q: want refused as existing, the page made after the look kept", err, pageWritesText(t, cn, "main/notes"))
+	if !meanwhileRefusedAs(err, refusal.RefusedExists) || accesstest.PageIfThere(t, cn.Access, "main/notes") != meanwhileHand {
+		t.Errorf("%v, %q: want refused as existing, the page made after the look kept", err, accesstest.PageIfThere(t, cn.Access, "main/notes"))
 	}
 }
 
@@ -189,9 +190,9 @@ func TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	cn := moveGitOpsContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	cn.PageStore()
-	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
-	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
-	writersLand(t, cn, "bob", layouttest.Space("cellar", "draft.md"), "# P\n", true)
+	accesstest.WriteSpace(t, cn.Access, "shed", "members = alice:owns, bob\n")
+	accesstest.WriteSpace(t, cn.Access, "cellar", "members = bob:owns, frank\n")
+	accesstest.LandEdit(t, cn.Access, "bob", layouttest.Space("cellar", "draft.md"), "# P\n", true)
 	alice := access.AsUser("alice")
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"))); err != nil {
 		t.Fatal(err)
@@ -218,13 +219,13 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	files := placeLinks(t, cn, "/main/x", "~alice")
 	movesPage(t, cn, layouttest.Own("alice", "other.md"))
 	movesPage(t, cn, layouttest.Space("dev", "loose.md"))
-	writersLand(t, cn, "alice", layouttest.Own("alice", "links.md"), "See [[/main/x]].\n\nHers.\n", true)
-	writersLand(t, cn, "alice", layouttest.Own("alice", "other.md"), "# P\n\nHers.\n", true)
-	writersLand(t, cn, "carol", layouttest.Space("dev", "loose.md"), "# P\n\nCarol's.\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "links.md"), "See [[/main/x]].\n\nHers.\n", true)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "other.md"), "# P\n\nHers.\n", true)
+	accesstest.LandEdit(t, cn.Access, "carol", layouttest.Space("dev", "loose.md"), "# P\n\nCarol's.\n", true)
 	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, files["~alice"]); got != "See [[/main/x2]].\n\nHers.\n" {
+	if got := accesstest.File(t, cn.Access, files["~alice"]); got != "See [[/main/x2]].\n\nHers.\n" {
 		t.Fatalf("her page: %q", got)
 	}
 	log, err := cn.GitLog(files["~alice"], 3)

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -103,11 +104,11 @@ func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/spaces/ops/_assets/o.png)\n"
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("the moved page: %q, want %q", got, want)
 	}
 	for _, f := range []string{"a-2.png", "b.png"} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), f))); got == "" {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), f))); got == "" {
 			t.Errorf("no copy %s", f)
 		}
 	}
@@ -119,7 +120,7 @@ func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
 func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheCopies(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "j.png"), []byte("j"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "j.png"), []byte("another j"))
 	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "x")
@@ -163,7 +164,7 @@ func TestAFolderMoveWritesEachPagesUploadLinksOnce(t *testing.T) {
 	}
 	want := map[string]string{"g/f/a.md": "![a](../../_assets/a.png) [b](sub/b)\n", "g/f/sub/b.md": "![b](../../../_assets/b.png)\n"}
 	for rel, w := range want {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", rel))); got != w {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", rel))); got != w {
 			t.Errorf("%s: %q, want %q", rel, got, w)
 		}
 	}
@@ -177,7 +178,7 @@ func TestAPrivatePagesLinkToNoFileNamesNoPrivateSpaceWhereItGoes(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "kept.png"), []byte("k"))
 	from, to := layouttest.Private("alice", "journal", "plan"), layouttest.Space("dev", "sub/plan")
 	movesPutFile(t, cn, from+".md", []byte("![p](_assets/plan.png) <img src=\"_assets/plan.png\"> ![k](_assets/kept.png)\n"))
@@ -187,7 +188,7 @@ func TestAPrivatePagesLinkToNoFileNamesNoPrivateSpaceWhereItGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "![p](_assets/plan.png) <img src=\"_assets/plan.png\"> ![k](../_assets/kept.png)\n"
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("the moved page: %q, want %q", got, want)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 )
@@ -41,7 +42,7 @@ func leftOutTold(t *testing.T, cn *Pages, who, slug string, told bool) {
 func TestBacklinksSayAPageThatCantBeLookedAt(t *testing.T) {
 	storetest.OnDiskOnly(t, "a folder with a mode")
 	cn := testPages(t, map[string]string{"main/a": "# A\n", "dev/sub/q": "# Q\n\n[[/main/a]]\n"})
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	leftOutShut(t, cn, "dev/sub", 0o444)
 	leftOutTold(t, cn, "bob", "main/a", true)
 	leftOutTold(t, cn, "alice", "main/a", false)
@@ -56,7 +57,7 @@ func TestBacklinksSayAPageThatCantBeLookedAt(t *testing.T) {
 func TestBacklinksDontSayAPipeByAPagesName(t *testing.T) {
 	storetest.OnDiskOnly(t, "a pipe")
 	cn := testPages(t, map[string]string{"main/a": "# A\n"})
-	withGroups(t, cn, nil, "alice")
+	accesstest.Groups(t, cn.Access, nil, "alice")
 	if err := syscall.Mkfifo(filepath.Join(cn.Cfg.Data, "main", "pipe.md"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestBacklinksDontSayAPipeByAPagesName(t *testing.T) {
 func TestBacklinksSayAPagePastAPlaceNotSeen(t *testing.T) {
 	storetest.OnDiskOnly(t, "a folder with a mode")
 	cn := testPages(t, map[string]string{"main/a": "# A\n", "dev/sub/q": "# Q\n\n[[/main/a]]\n", "~/alice/home/c": "# C\n"})
-	withGroups(t, cn, nil, "alice", "bob:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev")
 	leftOutShut(t, cn, "~/alice/home", 0)
 	leftOutTold(t, cn, "bob", "main/a", false)
 	leftOutShut(t, cn, "dev/sub", 0o444)

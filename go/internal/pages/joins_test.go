@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
@@ -117,7 +118,7 @@ func TestJoinsDoneThatChangesNothingNamesADraftsWriter(t *testing.T) {
 				before := joinsLog(t, cn, "main/p.md")
 				joinsSave(t, cn, ph, "alice", "main/p", "# P\n\nalice's\n", false)
 				joinsSave(t, cn, ph, "bob", "main/p", "# P\n\nalice's\n\nbob's\n", false)
-				joinsSave(t, cn, ph, c.presser, "main/p", storePage(cn, "main/p.md"), true)
+				joinsSave(t, cn, ph, c.presser, "main/p", accesstest.Text(cn.Access, "main/p.md"), true)
 				got := joinsLog(t, cn, "main/p.md")
 				if want := []string{c.want}; !slices.Equal(got[:len(got)-len(before)], want) {
 					t.Errorf("Done's versions: %q, want %q", got[:len(got)-len(before)], want)
@@ -168,7 +169,7 @@ func TestJoinsASectionSaveOntoAnothersDraftJoins(t *testing.T) {
 func TestJoinsACleanMergeOntoAnothersDraftJoins(t *testing.T) {
 	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
 		before := joinsLog(t, cn, "main/p.md")
-		base := storePage(cn, "main/p.md")
+		base := accesstest.Text(cn.Access, "main/p.md")
 		joinsSave(t, cn, ph, "bob", "main/p", "# P\n\nbob's\n\n- [ ] a\n", false)
 		s, err := cn.EditorRead("main/p")
 		if err != nil {
@@ -272,7 +273,7 @@ func TestJoinsAHashlessSaveWritesNothingWhereWritersCantBeRead(t *testing.T) {
 		if err == nil {
 			t.Error("a hashless save onto writers that can't be read: written")
 		}
-		if got := storePage(cn, "main/p.md"); got != bobs {
+		if got := accesstest.Text(cn.Access, "main/p.md"); got != bobs {
 			t.Errorf("the page holds %q, want bob's %q", got, bobs)
 		}
 	})
@@ -289,7 +290,7 @@ func TestJoinsAHashlessSaveWritesNothingWhileGitCantListDrafts(t *testing.T) {
 		if err := cn.WriteDraft(ph, access.AsUser("alice"), s, "# P\n\nalice's\n", false); err == nil {
 			t.Error("a hashless save while git can't list the drafts: written")
 		}
-		if got := storePage(cn, "main/p.md"); got != bobs {
+		if got := accesstest.Text(cn.Access, "main/p.md"); got != bobs {
 			t.Errorf("the page holds %q, want bob's %q", got, bobs)
 		}
 	})
@@ -302,8 +303,8 @@ func TestJoinsARenameCommitsASharedDraftFirst(t *testing.T) {
 	joinsOnWiki(t, func(t *testing.T, cn *Pages, ph shared.PagesHeld) {
 		pastContentCommitPage(t, cn, "main/q.md", "# Q\n\n[[p]]\n", "Create q")
 		for _, slug := range []string{"main/p", "main/q"} {
-			joinsSave(t, cn, ph, "alice", slug, storePage(cn, slug+".md")+"\nalice's\n", false)
-			joinsSave(t, cn, ph, "bob", slug, storePage(cn, slug+".md")+"\nbob's\n", false)
+			joinsSave(t, cn, ph, "alice", slug, accesstest.Text(cn.Access, slug+".md")+"\nalice's\n", false)
+			joinsSave(t, cn, ph, "bob", slug, accesstest.Text(cn.Access, slug+".md")+"\nbob's\n", false)
 		}
 		if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/p", "main/r", "", "yes"); err != nil {
 			t.Fatal(err)
@@ -366,7 +367,7 @@ func TestJoinsKeepPendingPagesGroupsTheSameWritersInAnyOrder(t *testing.T) {
 		pastContentCommitPage(t, cn, "main/q.md", "# Q\n", "Create q")
 		for slug, order := range map[string][]string{"main/p": {"carol", "alice", "bob"}, "main/q": {"alice", "carol", "bob"}} {
 			for _, user := range order {
-				joinsSave(t, cn, ph, user, slug, storePage(cn, slug+".md")+"\n"+user+"'s\n", false)
+				joinsSave(t, cn, ph, user, slug, accesstest.Text(cn.Access, slug+".md")+"\n"+user+"'s\n", false)
 			}
 		}
 		at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }

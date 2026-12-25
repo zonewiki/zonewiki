@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -38,10 +39,10 @@ func grepSeenSlugs(t *testing.T, cn *Pages, who string) []string {
 func grepSeenOnSQLite(t *testing.T, wrap func(storage.Store) storage.Store) *Pages {
 	t.Helper()
 	cn := writersOnSQLiteAs(t, wrap)
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
-	writeSpace(t, cn, "garden", "members = alice:owns\n")
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns\n")
 	for _, rel := range grepSeenPages {
-		writersLand(t, cn, "", rel, "# P\n\nneedle\n", false)
+		accesstest.LandEdit(t, cn.Access, "", rel, "# P\n\nneedle\n", false)
 	}
 	return cn
 }
@@ -97,7 +98,7 @@ func (s grepSeenMeanwhile) Close() error { return s.Store.(interface{ Close() er
 func TestOnSQLiteTheGrepDropsAHitNoLongerFound(t *testing.T) {
 	then := func() {}
 	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return grepSeenMeanwhile{s, &then} })
-	then = func() { writeSpace(t, cn, "garden", "members = bob:owns\n") }
+	then = func() { accesstest.WriteSpace(t, cn.Access, "garden", "members = bob:owns\n") }
 	if got, want := grepSeenSlugs(t, cn, "alice"), []string{"main/a", "~/alice/home/c"}; !slices.Equal(got, want) {
 		t.Errorf("alice's grep hits %q, want %q", got, want)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -41,8 +42,8 @@ func movedLinksSaidWiki(t *testing.T, pages map[string]string) *Pages {
 	pg := testPages(t, pages)
 	pg.SplitStores(movedLinksSaidStores)
 	storetest.GitOn(t, pg.Store)
-	withGroups(t, pg, nil, "alice:dev", "bob")
-	writeSpace(t, pg, "~alice/journal", "title = Journal\n")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev", "bob")
+	accesstest.WriteSpace(t, pg.Access, "~alice/journal", "title = Journal\n")
 	return pg
 }
 
@@ -72,7 +73,7 @@ func TestBacklinkInOtherStoreSaysNoName(t *testing.T) {
 		}
 	}
 	for rel, want := range map[string]string{"dev/d.md": "[[/main/new]]", "~/alice/home/n.md": "[[/main/new]] [[/dev/new]]"} {
-		if got := storePage(pg, rel); !strings.Contains(got, want) {
+		if got := accesstest.Text(pg.Access, rel); !strings.Contains(got, want) {
 			t.Errorf("%s holds %q, want %q in it", rel, got, want)
 		}
 	}
@@ -112,10 +113,10 @@ func TestAppendBacklinkInOtherStoreSaysNoName(t *testing.T) {
 	if _, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "~/alice/home/p", "Idea", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storePage(pg, "~/alice/journal/j.md"); !strings.Contains(got, "~/alice/home/p#") {
+	if got := accesstest.Text(pg.Access, "~/alice/journal/j.md"); !strings.Contains(got, "~/alice/home/p#") {
 		t.Errorf("the journal's page holds %q: its link not pointed at the section", got)
 	}
-	if got := storePage(pg, "dev/d.md"); got != devPage {
+	if got := accesstest.Text(pg.Access, "dev/d.md"); got != devPage {
 		t.Errorf("dev/d holds %q, want its old link kept: %q", got, devPage)
 	}
 	if got := movedLinksSaidLog(t, pg, "dev"); got != devLog {

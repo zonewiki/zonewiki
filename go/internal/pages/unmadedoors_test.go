@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -48,7 +49,7 @@ func unmadeDoorsPages(t *testing.T) (*Pages, *probetest.Probe) {
 	}
 	s.JoinGroups()
 	for name, text := range probetest.SpaceFiles() {
-		writeSpace(t, pg, name, text)
+		accesstest.WriteSpace(t, pg.Access, name, text)
 	}
 	pg.Cfg.Caps.History = true
 	if err := os.WriteFile(filepath.Join(pg.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o666); err != nil {

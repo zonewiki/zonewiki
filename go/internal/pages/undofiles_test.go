@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -44,7 +45,7 @@ func undoFilesLand(t *testing.T, pg *Pages, texts map[string]*string) string {
 func undoFilesAsk(t *testing.T, n int) (*Pages, *UndoAsk) {
 	t.Helper()
 	pg, _, _ := historyByRelPages(t)
-	withGroups(t, pg, nil, "alice:dev,main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main")
 	first, second, third := map[string]*string{}, map[string]*string{}, map[string]*string{}
 	put := func(texts map[string]*string, when string, rels ...string) {
 		for _, rel := range rels {

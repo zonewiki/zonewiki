@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -43,7 +44,7 @@ func replaceStoresOp(t *testing.T, pg *Pages, user string, slugs ...string) (Pag
 		if err != nil {
 			t.Fatal(err)
 		}
-		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(storePage(pg, slug+".md"), "foo", "bar"), At: at})
+		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(accesstest.Text(pg.Access, slug+".md"), "foo", "bar"), At: at})
 	}
 	return pg.ReplacePagesOp(sharedtest.HoldPages(t, pg), access.AsUser(user), writes, replaceStoresMessage, "pages before replacing foo")
 }
@@ -68,7 +69,7 @@ func replaceStoresUnchanged(t *testing.T, pg *Pages, before map[storage.StoreKey
 		}
 	}
 	for _, slug := range slugs {
-		if got := storePage(pg, slug+".md"); !strings.Contains(got, "foo") {
+		if got := accesstest.Text(pg.Access, slug+".md"); !strings.Contains(got, "foo") {
 			t.Errorf("%s was written: %q", slug, got)
 		}
 	}
@@ -96,7 +97,7 @@ func TestReplaceAcrossStoresLandsOnePerStore(t *testing.T) {
 	}
 	movedLinksSaidOwnNames(t, pg)
 	for _, slug := range []string{"main/a", "dev/b", "~/alice/home/h"} {
-		if got := storePage(pg, slug+".md"); !strings.Contains(got, "bar") || strings.Contains(got, "foo") {
+		if got := accesstest.Text(pg.Access, slug+".md"); !strings.Contains(got, "bar") || strings.Contains(got, "foo") {
 			t.Errorf("%s holds %q", slug, got)
 		}
 	}
@@ -120,7 +121,7 @@ func TestReplaceInOneStoreLandsOnce(t *testing.T) {
 func TestReplaceAcrossStoresChecksEveryStoreFirst(t *testing.T) {
 	t.Run("not writable", func(t *testing.T) {
 		pg := replaceStoresWiki(t)
-		withGroups(t, pg, nil, "alice:dev", "bob:dev")
+		accesstest.Groups(t, pg.Access, nil, "alice:dev", "bob:dev")
 		before := replaceStoresLogs(t, pg)
 		if _, err := replaceStoresOp(t, pg, "bob", "dev/b", "main/a", "~/alice/home/h"); err == nil {
 			t.Fatal("alice's page replaced by bob")
@@ -198,8 +199,8 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 	}
 	pg.SplitStores([]storage.StoreKey{"main", "ops"})
 	storetest.GitOn(t, pg.Store)
-	writeSpace(t, pg, place.MainSpaceFile, "members = owner:owns\n")
-	writeSpace(t, pg, "ops", "members = dana:owns\n")
+	accesstest.WriteSpace(t, pg.Access, place.MainSpaceFile, "members = owner:owns\n")
+	accesstest.WriteSpace(t, pg.Access, "ops", "members = dana:owns\n")
 	before := map[storage.StoreKey]string{}
 	for _, key := range []storage.StoreKey{"main", "ops"} {
 		before[key] = movedAcrossHead(t, pg, key)
@@ -210,7 +211,7 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(storePage(pg, slug+".md"), "foo", "@diary.md"), At: at})
+		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(accesstest.Text(pg.Access, slug+".md"), "foo", "@diary.md"), At: at})
 	}
 	r, err := pg.ReplacePagesOp(sharedtest.HoldPages(t, pg), access.AsUser("dana"), writes, replaceStoresMessage, "pages before replacing foo")
 	if err == nil || r.Stores != 0 {
@@ -227,7 +228,7 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"main/wiki-guide.md", "ops/p.md"} {
-		if got := storePage(pg, rel); strings.Contains(got, "@diary.md") {
+		if got := accesstest.Text(pg.Access, rel); strings.Contains(got, "@diary.md") {
 			t.Errorf("%s was written: %q", rel, got)
 		}
 	}

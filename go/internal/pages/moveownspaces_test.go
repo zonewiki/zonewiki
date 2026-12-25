@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -22,7 +23,7 @@ import (
 func moveOwnFiles(t *testing.T, pg *Pages, files map[string]string) {
 	t.Helper()
 	for rel, text := range files {
-		storeByHand(t, pg, rel, &text)
+		accesstest.ByHand(t, pg.Access, rel, &text)
 	}
 }
 
@@ -38,7 +39,7 @@ func moveOwnPage(t *testing.T, pg *Pages, ph shared.PagesHeld, from, to string) 
 func moveOwnHolds(t *testing.T, pg *Pages, want map[string]string) {
 	t.Helper()
 	for rel, text := range want {
-		if got := storePage(pg, rel); got != text {
+		if got := accesstest.Text(pg.Access, rel); got != text {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
@@ -152,8 +153,8 @@ func TestAMoveBetweenOnesOwnSpacesCopiesNothingOfOthersOnEveryStore(t *testing.T
 func TestAMoveCopiesNothingOfAHomeBeingDeleted(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	writeSpace(t, cn, "~alice/atlas", "title = Atlas\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/atlas", "title = Atlas\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "h.png"), []byte("h"))
 	from := layouttest.Private("alice", "journal", "x")
 	movesPutFile(t, cn, from+".md", []byte("![h](/uploads/~alice/h.png)\n"))
@@ -186,7 +187,7 @@ func TestAMoveBetweenOnesOwnSpacesThatCantCopyIsRefusedOnEveryStore(t *testing.T
 			{"in the way", func(pg *Pages) { moveOwnFiles(t, pg, map[string]string{"~/alice/home/_assets": "raw"}) }, "is in the way there"},
 			{"full", func(pg *Pages) {
 				s := *pg.Settings()
-				s.StorageMax = usedKnown(t, pg, true) + 1
+				s.StorageMax = accesstest.UsedBytes(t, pg.Access, true) + 1
 				pg.Current.Store(&s)
 			}, "full"},
 		} {
@@ -282,7 +283,7 @@ func TestANoteAppendedInAnotherOwnSpaceCopiesItsFilesOnEveryStore(t *testing.T) 
 		if _, _, _, err := pg.AppendQuicknote(ph, alice, note, moveTopFrom+"/a", "Idea", "", ""); err != nil {
 			t.Fatal(err)
 		}
-		if got := storePage(pg, moveTopFrom+"/a.md"); !strings.Contains(got, "![n](/uploads/~alice/journal/n-2.png)") {
+		if got := accesstest.Text(pg.Access, moveTopFrom+"/a.md"); !strings.Contains(got, "![n](/uploads/~alice/journal/n-2.png)") {
 			t.Errorf("the page reads %q", got)
 		}
 		moveOwnHolds(t, pg, map[string]string{"~/alice/journal/_assets/n-2.png": "note's", "~/alice/home/_assets/n.png": "note's", note + ".md": ""})

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -62,7 +63,7 @@ func TestMoveAskCopiesAFileUploadedSinceAsksAgain(t *testing.T) {
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", asked.Digest()); err != nil {
 		t.Fatalf("the new yes: %v", err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "late.png"))); got != "late" {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "late.png"))); got != "late" {
 		t.Errorf("the copy holds %q", got)
 	}
 }

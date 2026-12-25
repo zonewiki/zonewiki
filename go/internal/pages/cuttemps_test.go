@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
@@ -32,9 +33,9 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	kept := []string{"main/notes/.y.md.tmp-01", "main/notes/y.md.tmp-3", "main/notes/.y.md.tmp-x", "main/notes/.y.md.tmp--1",
 		"main/notes/.tracked.md.tmp-5", ".zone/.cache.tmp-4", layouttest.Tasks(layouttest.Main, ".tasks.json.tmp-6x"), "main/notes/.fresh.md.tmp-8"}
 	for _, rel := range append(append([]string{"main/~odd/a.md"}, gone...), kept...) {
-		putFile(t, cn, rel, []byte("half"))
+		accesstest.PutFile(t, cn.Access, rel, []byte("half"))
 		if rel != "main/notes/.fresh.md.tmp-8" {
-			cutTempsOld(t, cn, rel)
+			accesstest.MakeOld(t, cn.Access, rel)
 		}
 	}
 	cutTempsSpaceGit(t, cn, "main", "add", "-f", "notes/.tracked.md.tmp-5")
@@ -88,7 +89,7 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := storeRead(cn, layouttest.Uploads(layouttest.Main, name)); !ok || got != "%PDF-1.4\n" {
+	if got, ok := accesstest.Read(cn.Access, layouttest.Uploads(layouttest.Main, name)); !ok || got != "%PDF-1.4\n" {
 		t.Errorf("the upload: %q, %v", got, ok)
 	}
 	if storetest.KeptWhole() {
@@ -132,16 +133,16 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 	for _, gitdirFile := range []bool{false, true} {
 		cn := importOpContent(t)
 		rel := "main/notes/.mine.md.tmp-5"
-		putFile(t, cn, rel, []byte("mine"))
+		accesstest.PutFile(t, cn.Access, rel, []byte("mine"))
 		cutTempsSpaceGit(t, cn, "main", "add", "-f", "notes/.mine.md.tmp-5")
 		cutTempsSpaceGit(t, cn, "main", "commit", "-q", "-m", "Keep it", "--", "notes/.mine.md.tmp-5")
-		cutTempsOld(t, cn, rel)
+		accesstest.MakeOld(t, cn.Access, rel)
 		if gitdirFile {
 			moved := filepath.Join(t.TempDir(), "repo.git")
 			if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), moved); err != nil {
 				t.Fatal(err)
 			}
-			putFile(t, cn, "main/.git", []byte("gitdir: "+moved+"\n"))
+			accesstest.PutFile(t, cn.Access, "main/.git", []byte("gitdir: "+moved+"\n"))
 		} else {
 			cn.Cfg.Caps.History = false // git not on PATH
 		}
@@ -158,9 +159,9 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
 	cn := importOpContent(t)
 	rel := "main/notes/sub/.mine.md.tmp-5"
-	putFile(t, cn, rel, []byte("mine"))
-	putFile(t, cn, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
-	cutTempsOld(t, cn, rel)
+	accesstest.PutFile(t, cn.Access, rel, []byte("mine"))
+	accesstest.PutFile(t, cn.Access, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	accesstest.MakeOld(t, cn.Access, rel)
 	cn.SweepAtStart(time.Now())
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) {
 		t.Error("a start took away a file in a person's own repository inside the wiki")
@@ -175,9 +176,9 @@ func TestAStartDropsCutPacks(t *testing.T) {
 	cn := importOpContent(t)
 	pack := "main/.git/objects/pack/"
 	for _, rel := range []string{pack + "tmp_pack_cut", pack + "tmp_pack_new", pack + "pack-x.pack"} {
-		putFile(t, cn, rel, []byte("half"))
+		accesstest.PutFile(t, cn.Access, rel, []byte("half"))
 		if rel != pack+"tmp_pack_new" {
-			cutTempsOld(t, cn, rel)
+			accesstest.MakeOld(t, cn.Access, rel)
 		}
 	}
 	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack", "tmp_pack_dir"), 0o777); err != nil {
@@ -224,7 +225,7 @@ func TestSweepAtStartFollowsNoLinkedAsides(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outside, "x1"), []byte("not the wiki's"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, cn, ".zone/keep", []byte("k"))
+	accesstest.PutFile(t, cn.Access, ".zone/keep", []byte("k"))
 	aside := filepath.Join(cn.Cfg.Data, ".zone", "aside")
 	if err := os.Symlink(outside, aside); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -36,9 +37,9 @@ func TestCutPacksInSpaceRepo(t *testing.T) {
 	for _, key := range []string{"main", "dev"} {
 		for _, name := range []string{"tmp_pack_cut", "tmp_pack_new"} {
 			rel := key + "/.git/objects/pack/" + name
-			putFile(t, pg, rel, []byte("half"))
+			accesstest.PutFile(t, pg.Access, rel, []byte("half"))
 			if name == "tmp_pack_cut" {
-				cutTempsOld(t, pg, rel)
+				accesstest.MakeOld(t, pg.Access, rel)
 			}
 		}
 	}
@@ -63,12 +64,12 @@ func TestCutTempsSpaceStoreSwept(t *testing.T) {
 	gone := []string{"main/.x.md.tmp-1", "main/notes/.p.md.tmp-2", "dev/.y.md.tmp-3", "dev/_assets/.a.png.tmp-4", "~/alice/home/_assets/.b.png.tmp-6"}
 	tracked := "main/.tracked.md.tmp-5"
 	for _, rel := range append([]string{tracked}, gone...) {
-		putFile(t, pg, rel, []byte("half"))
+		accesstest.PutFile(t, pg.Access, rel, []byte("half"))
 	}
 	cutTempsSpaceGit(t, pg, "main", "add", "-f", ".tracked.md.tmp-5")
 	cutTempsSpaceGit(t, pg, "main", "commit", "-q", "-m", "Keep it", "--", ".tracked.md.tmp-5")
 	for _, rel := range append([]string{tracked}, gone...) {
-		cutTempsOld(t, pg, rel)
+		accesstest.MakeOld(t, pg.Access, rel)
 	}
 	pg.SweepAtStart(time.Now().Add(-time.Hour))
 	for _, rel := range gone {
@@ -89,8 +90,8 @@ func TestCutTempsSpaceStoreWithoutHistoryKept(t *testing.T) {
 	for _, how := range []string{"gone", "dangling link"} {
 		pg := r5SplitPages(t)
 		for _, rel := range []string{"main/.x.md.tmp-1", "dev/.y.md.tmp-3"} {
-			putFile(t, pg, rel, []byte("half"))
-			cutTempsOld(t, pg, rel)
+			accesstest.PutFile(t, pg.Access, rel, []byte("half"))
+			accesstest.MakeOld(t, pg.Access, rel)
 		}
 		devGit := filepath.Join(pg.Cfg.Data, "dev", ".git")
 		if err := os.Rename(devGit, filepath.Join(t.TempDir(), "dev.git")); err != nil {
@@ -119,7 +120,7 @@ func TestCutTempsInNoStoreKept(t *testing.T) {
 	rels := []string{".n.md.tmp-1", "ops/.n.md.tmp-2"}
 	var paths []string
 	for _, rel := range rels {
-		putFile(t, pg, rel, []byte("theirs"))
+		accesstest.PutFile(t, pg.Access, rel, []byte("theirs"))
 		paths = append(paths, filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
 	}
 	if left := pg.untracked(paths); len(left) != 0 {
@@ -133,9 +134,9 @@ func TestCutTempsInNoStoreKept(t *testing.T) {
 func TestCutTempsPersonsInnerRepoKept(t *testing.T) {
 	pg := r5SplitPages(t)
 	rel := "main/notes/sub/.mine.md.tmp-5"
-	putFile(t, pg, rel, []byte("mine"))
-	putFile(t, pg, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
-	cutTempsOld(t, pg, rel)
+	accesstest.PutFile(t, pg.Access, rel, []byte("mine"))
+	accesstest.PutFile(t, pg.Access, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	accesstest.MakeOld(t, pg.Access, rel)
 	pg.SweepAtStart(time.Now().Add(-time.Hour))
 	if !cutTempsSpaceThere(pg, rel) {
 		t.Error("a start took away a file in a person's own repository inside a space store")
@@ -152,7 +153,7 @@ func cutTempsJoin18Refuse(t *testing.T, pg *Pages) {
 			t.Error("the store table stays refused:", err)
 		}
 	})
-	putFile(t, pg, store.FormatFileName, []byte(strconv.Itoa(store.ReposFormat)+"\n"))
+	accesstest.PutFile(t, pg.Access, store.FormatFileName, []byte(strconv.Itoa(store.ReposFormat)+"\n"))
 	if err := pg.Store.TakeFolder(pg.Store.Cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -169,8 +170,8 @@ func TestCutTempsStoreTableRefusedLeavesAll(t *testing.T) {
 	pg := r5SplitPages(t)
 	rels := []string{"main/.x.md.tmp-1", "dev/.y.md.tmp-3", "main/.git/objects/pack/tmp_pack_cut"}
 	for _, rel := range rels {
-		putFile(t, pg, rel, []byte("half"))
-		cutTempsOld(t, pg, rel)
+		accesstest.PutFile(t, pg.Access, rel, []byte("half"))
+		accesstest.MakeOld(t, pg.Access, rel)
 	}
 	cutTempsJoin18Refuse(t, pg)
 	pg.SweepAtStart(time.Now().Add(-time.Hour))

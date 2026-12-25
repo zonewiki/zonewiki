@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -25,7 +26,7 @@ func pastContentMergePage(t *testing.T, now string) (*Pages, string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
 	if storetest.KeptWhole() { // bob's draft, landed as one: no version made
@@ -134,7 +135,7 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
 		t.Errorf("%v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
-	if got := storeFile(t, cn, path); got != theirs {
+	if got := accesstest.File(t, cn.Access, path); got != theirs {
 		t.Errorf("the page after the refused merges: %q", got)
 	}
 }
@@ -146,7 +147,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	path := "notes/p"
 	cn.LeaveDraft(ph, "alice", path, "# P\n\nalice's unsaved words\n", "# P\n")
 	d, ok := cn.DraftLeft("alice", path)

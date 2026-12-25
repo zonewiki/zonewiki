@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -19,14 +20,14 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md", "main/w.md", layouttest.Own("alice", "mine.md")} {
 		versionsTestWrite(t, cn, rel, "# Page\n", "Create "+rel)
 	}
-	x1LandDraft(t, cn, "main/a.md", "bob", "# Page\n\nbob typed\n")
-	x1LandDraft(t, cn, "main/v.md", store.Visitor, "# Page\n\na visitor typed\n")
-	x1LandDraft(t, cn, "main/h.md", "", "# Page\n\nnamed by no one\n")
-	x1LandDraft(t, cn, "main/s.md", "alice", "# Page\n\nalice typed\n")
-	x1LandDraft(t, cn, "main/s.md", "bob", "# Page\n\nalice typed\n\nbob typed\n")
-	x1LandDraft(t, cn, "main/w.md", store.Visitor, "# Page\n\na visitor typed\n")
-	x1LandDraft(t, cn, "main/w.md", "bob", "# Page\n\na visitor typed\n\nbob typed\n")
-	x1LandDraft(t, cn, layouttest.Own("alice", "mine.md"), "alice", "# Page\n\nalice typed\n")
+	accesstest.LandDraft(t, cn.Access, "bob", "main/a.md", "# Page\n\nbob typed\n")
+	accesstest.LandDraft(t, cn.Access, store.Visitor, "main/v.md", "# Page\n\na visitor typed\n")
+	accesstest.LandDraft(t, cn.Access, "", "main/h.md", "# Page\n\nnamed by no one\n")
+	accesstest.LandDraft(t, cn.Access, "alice", "main/s.md", "# Page\n\nalice typed\n")
+	accesstest.LandDraft(t, cn.Access, "bob", "main/s.md", "# Page\n\nalice typed\n\nbob typed\n")
+	accesstest.LandDraft(t, cn.Access, store.Visitor, "main/w.md", "# Page\n\na visitor typed\n")
+	accesstest.LandDraft(t, cn.Access, "bob", "main/w.md", "# Page\n\na visitor typed\n\nbob typed\n")
+	accesstest.LandDraft(t, cn.Access, "alice", layouttest.Own("alice", "mine.md"), "# Page\n\nalice typed\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, c := range []struct {
 		name string

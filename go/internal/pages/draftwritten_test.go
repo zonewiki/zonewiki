@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -12,7 +13,7 @@ import (
 
 // draftWrittenText: the text of rel in cn's wiki ("" where it can't be read).
 func draftWrittenText(cn *Pages, rel string) string {
-	return storePage(cn, rel)
+	return accesstest.Text(cn.Access, rel)
 }
 
 // An auto-save, a ticked checkbox or Keep mine whose folder sync fails

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -22,7 +23,7 @@ import (
 // made), as an edit on disk would.
 func landFilesWrite(t *testing.T, cn *Pages, rel, text string) {
 	t.Helper()
-	storeByHand(t, cn, rel, &text)
+	accesstest.ByHand(t, cn.Access, rel, &text)
 }
 
 // landFilesStopAtKeep: cn's store runs do at the commit of the text kept
@@ -87,7 +88,7 @@ func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgPageChangedMeanwhile.With("main/index").String() {
 		t.Errorf("%v: want %q", err, MsgPageChangedMeanwhile.With("main/index"))
 	}
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nTyped by hand meanwhile.\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != "# Home\n\nTyped by hand meanwhile.\n" {
 		t.Errorf("index.md holds %q", got)
 	}
 }
@@ -109,7 +110,7 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 		t.Errorf("%v: want n refused as existing", err)
 	}
 	for rel, text := range map[string]string{"main/n.md": "# Mine\n", "main/index.md": "# Home\n\nAn auto-save.\n"} {
-		if got, _ := moveDataFile(t, cn, rel); got != text {
+		if got, _ := accesstest.DataFile(t, cn.Access, rel); got != text {
 			t.Errorf("%s holds %q, want %q", rel, got, text)
 		}
 	}
@@ -119,10 +120,10 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "My Vault", ""); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the import refused, nothing written", err)
 	}
-	if got, _ := moveDataFile(t, cn, "main/my-vault/garden.md"); got != "# Mine\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/my-vault/garden.md"); got != "# Mine\n" {
 		t.Errorf("garden.md holds %q", got)
 	}
-	if _, ok := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); ok {
+	if _, ok := accesstest.DataFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "pic.png")); ok {
 		t.Error("the import's upload left after it was refused")
 	}
 }
@@ -157,7 +158,7 @@ func anImportNotCommittedKeepsItsUploads(t *testing.T) {
 			t.Errorf("%v: want refused, nothing written", err)
 		}
 		for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "main/my-vault/garden.md"} {
-			if _, ok := moveDataFile(t, cn, rel); ok {
+			if _, ok := accesstest.DataFile(t, cn.Access, rel); ok {
 				t.Errorf("%s written", rel)
 			}
 		}
@@ -168,7 +169,7 @@ func anImportNotCommittedKeepsItsUploads(t *testing.T) {
 	}
 	for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "main/my-vault/garden.md"} {
 		p := filepath.Join(cn.Cfg.Data, rel)
-		if _, ok := moveDataFile(t, cn, rel); !ok || draftWriterOf(cn, p) != "alice" {
+		if _, ok := accesstest.DataFile(t, cn.Access, rel); !ok || draftWriterOf(cn, p) != "alice" {
 			t.Errorf("%s: there %v, draft of %q", rel, ok, draftWriterOf(cn, p))
 		}
 	}
@@ -232,11 +233,11 @@ func anImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	if !src.edited {
 		t.Fatal("the upload was never opened")
 	}
-	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nTyped by hand during the copy.\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/index.md"); got != "# Home\n\nTyped by hand during the copy.\n" {
 		t.Errorf("index.md holds %q", got)
 	}
 	for _, rel := range []string{layouttest.Uploads(layouttest.Main, "pic.png"), "main/my-vault/garden.md"} {
-		if _, ok := moveDataFile(t, cn, rel); ok {
+		if _, ok := accesstest.DataFile(t, cn.Access, rel); ok {
 			t.Errorf("%s left after the import was refused", rel)
 		}
 	}

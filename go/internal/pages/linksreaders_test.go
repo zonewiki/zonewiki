@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -22,7 +23,7 @@ func linksReadersWiki(t *testing.T) *Pages {
 		}
 	}
 	cn.SplitStores(keys)
-	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "carol:dev", "bob:ops")
 	return cn
 }
 

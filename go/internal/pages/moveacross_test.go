@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -105,9 +106,9 @@ func TestMoveAcrossStoresIntoANewSpaceTakesItsUpload(t *testing.T) {
 		t.Skip("the wiki kept in another store")
 	}
 	pg := testPages(t, map[string]string{"dev/shows": "# Shows\n\n![m](/spaces/dev/_assets/map.png)\n"})
-	withGroups(t, pg, nil, "alice:dev", "bob")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev", "bob")
 	movesHistoryOn(t, pg)
-	writeSpace(t, pg, "later", "members = alice:owns\n") // its store made with it
+	accesstest.WriteSpace(t, pg.Access, "later", "members = alice:owns\n") // its store made with it
 	at := func(rel string) string { return filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)) }
 	if err := os.MkdirAll(at("dev/_assets"), 0o777); err != nil {
 		t.Fatal(err)
@@ -139,20 +140,20 @@ func TestMoveAcrossStoresIntoANewSpaceTakesItsUpload(t *testing.T) {
 // naming its own store's name alone.
 func TestMovePageAcrossStores(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n\n![p](/spaces/dev/_assets/p.png)\n", "main/c": "# C\n\n[[/dev/a]]\n"})
-	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
+	accesstest.PutFile(t, pg.Access, "dev/_assets/p.png", []byte("png"))
 	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := storePage(pg, "main/a.md"); !strings.Contains(got, "# A") || !strings.Contains(got, "](/_assets/p.png)") {
+	if got := accesstest.Text(pg.Access, "main/a.md"); !strings.Contains(got, "# A") || !strings.Contains(got, "](/_assets/p.png)") {
 		t.Errorf("main/a holds %q, want the page with its upload pointed into main", got)
 	}
-	if got := storePage(pg, "dev/a.md"); got != "" {
+	if got := accesstest.Text(pg.Access, "dev/a.md"); got != "" {
 		t.Errorf("dev/a is still there: %q", got)
 	}
 	if b, err := os.ReadFile(filepath.Join(pg.Cfg.Data, "main", "_assets", "p.png")); err != nil || string(b) != "png" {
 		t.Errorf("the upload not copied into main: %q, %v", b, err)
 	}
-	if got := storePage(pg, "main/c.md"); !strings.Contains(got, "[[/main/a]]") {
+	if got := accesstest.Text(pg.Access, "main/c.md"); !strings.Contains(got, "[[/main/a]]") {
 		t.Errorf("main/c holds %q, its link not re-pointed", got)
 	}
 	movedAcrossSaid(t, pg, "dev", "main", commitwords.PageMovedAway.Words("dev/a"), commitwords.PageMovedHere.Words("main/a"))
@@ -168,10 +169,10 @@ func TestMoveFolderAcrossStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"n", "m"} {
-		if storePage(pg, "dev/notes/"+n+".md") == "" {
+		if accesstest.Text(pg.Access, "dev/notes/"+n+".md") == "" {
 			t.Errorf("dev/notes/%s not there", n)
 		}
-		if got := storePage(pg, "main/notes/"+n+".md"); got != "" {
+		if got := accesstest.Text(pg.Access, "main/notes/"+n+".md"); got != "" {
 			t.Errorf("main/notes/%s is still there: %q", n, got)
 		}
 	}
@@ -297,7 +298,10 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 			at:   func(*testing.T, *Pages, string) error { return errors.New("killed") }, // stands for the process ended
 			says: func(string) string { return msgMoveWaitsForStart.With().String() }},
 		{name: "the old copy changed by hand", note: "old copy is still at “%s”", oldText: byHand, left: true, refused: ErrMoveCopiesLeft,
-			at: func(t *testing.T, pg *Pages, old string) error { putFile(t, pg, old, []byte(byHand)); return nil },
+			at: func(t *testing.T, pg *Pages, old string) error {
+				accesstest.PutFile(t, pg.Access, old, []byte(byHand))
+				return nil
+			},
 			says: func(old string) string {
 				return msgMoveCopiesLeft.With(msgMoveCopyAt.With(old).String()).String()
 			}},
@@ -323,7 +327,7 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						holds := func(when string, intents int, want map[string]string) {
 							t.Helper()
 							for at, text := range want {
-								if got := storePage(pg, at+k.page+".md"); got != text {
+								if got := accesstest.Text(pg.Access, at+k.page+".md"); got != text {
 									t.Errorf("%s: %s holds %q, want %q", when, at+k.page, got, text)
 								}
 							}
@@ -423,9 +427,9 @@ func TestMoveAcrossWaitsNamesACopyTakenBack(t *testing.T) {
 func TestMoveAcrossStoresCommitsTheCopyFoundThere(t *testing.T) {
 	const shows = "# A\n\n![p](/spaces/dev/_assets/p.png)\n"
 	pg := movedAcrossWiki(t, map[string]string{"dev/a": shows})
-	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
-	putFile(t, pg, "main/_assets/p.png", []byte("png"))
-	putFile(t, pg, "main/_assets/q.png", []byte("other"))
+	accesstest.PutFile(t, pg.Access, "dev/_assets/p.png", []byte("png"))
+	accesstest.PutFile(t, pg.Access, "main/_assets/p.png", []byte("png"))
+	accesstest.PutFile(t, pg.Access, "main/_assets/q.png", []byte("other"))
 	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
 		t.Fatal(err)
 	}

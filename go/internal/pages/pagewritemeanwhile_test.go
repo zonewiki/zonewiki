@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
@@ -29,7 +30,7 @@ func meanwhileContent(t *testing.T) (cn *Pages, first string) {
 	cn = importOpContent(t)
 	first = moveCommitText(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", "Create notes")
 	moveCommitText(t, cn, "alice", "main/notes.md", "# Notes\n\nTwo.\n", "Update notes")
-	storeByHand(t, cn, "main/notes.md", storeText("# Notes\n\nThree.\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes.md", storeText("# Notes\n\nThree.\n"))
 	return cn, first
 }
 
@@ -40,7 +41,7 @@ func meanwhileRefused(t *testing.T, cn *Pages, err error, want string, msg messa
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msg.With("main/notes").String() {
 		t.Errorf("%v: want %q", err, msg.With("main/notes"))
 	}
-	if got, _ := moveDataFile(t, cn, "main/notes.md"); got != want {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != want {
 		t.Errorf("notes.md holds %q, want the hand edit %q", got, want)
 	}
 }
@@ -107,7 +108,7 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 			if want := meanwhileHand + "Added.\n"; err != nil || text != want || calls != 2 {
 				t.Errorf("%v, %d calls: wrote %q, want %q", err, calls, text, want)
 			}
-			if got, _ := moveDataFile(t, cn, "main/notes.md"); got != meanwhileHand+"Added.\n" {
+			if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != meanwhileHand+"Added.\n" {
 				t.Errorf("notes.md holds %q", got)
 			}
 		})
@@ -135,7 +136,7 @@ func aSetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	aside := "Set aside an edit of main/notes"
 	if storetest.KeptWhole() {
-		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, "main/notes.md"), meanwhileHand)
+		accesstest.EditOnNextCommit(t, cn.Access, filepath.Join(cn.Cfg.Data, "main/notes.md"), meanwhileHand)
 	} else {
 		was := cn.Committed
 		cn.Committed = func(c store.Commit) {
@@ -149,11 +150,11 @@ func aSetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageSetAsideNotReloaded)
 	if storetest.KeptWhole() { // the hand edit a version of its own, the last
 		ctx := context.Background()
-		hand, err := storeHistory(t, cn).Change(ctx, storage.Version(storeHead(t, cn)))
+		hand, err := accesstest.MainHistory(t, cn.Access).Change(ctx, storage.Version(accesstest.Head(t, cn.Access)))
 		if err != nil || len(hand.Parents) != 1 {
 			t.Fatalf("the hand's version: %v", err)
 		}
-		if c, err := storeHistory(t, cn).Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
+		if c, err := accesstest.MainHistory(t, cn.Access).Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
 			t.Errorf("the version before the hand's is %q (%v), want the text set aside", c.Message, err)
 		}
 	} else {
@@ -171,7 +172,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 	cn, _ := meanwhileContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	s := draftSaveRead(cn, "main/notes")
-	storeByHand(t, cn, "main/notes.md", storeText(meanwhileHand))
+	accesstest.ByHand(t, cn.Access, "main/notes.md", storeText(meanwhileHand))
 	err := cn.SetAsideOp(ph, access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current)
 	meanwhileRefused(t, cn, err, meanwhileHand, MsgPageChangedMeanwhile)
 }
@@ -189,7 +190,7 @@ func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	cn.Store.CommitMu.Lock()
 	unlock := sync.OnceFunc(cn.Store.CommitMu.Unlock)
 	defer unlock()
@@ -231,7 +232,7 @@ func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")
@@ -269,14 +270,14 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 5
+	s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 5
 	cn.Current.Store(&s)
 	if _, err := cn.RestoreDeletedOp(ph, alice, "main/notes", gone, ""); err != nil {
 		t.Errorf("the restore in a full wiki: %v", err)
 	}
-	if _, ok := moveDataFile(t, cn, "main/notes.md"); !ok {
+	if _, ok := accesstest.DataFile(t, cn.Access, "main/notes.md"); !ok {
 		t.Error("notes.md not back")
 	}
 }

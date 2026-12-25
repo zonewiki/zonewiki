@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -41,11 +42,11 @@ func TestAnImportKeepsAFileGitignoreHides(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				cn := importOpContent(t)
-				storeByHand(t, cn, "main/.gitignore", plaintest.TextPtr("fresh/\n*.png\n"))
-				head, put := storeHead(t, cn), false
+				accesstest.ByHand(t, cn.Access, "main/.gitignore", plaintest.TextPtr("fresh/\n*.png\n"))
+				head, put := accesstest.Head(t, cn.Access), false
 				hide := func() {
 					if !put {
-						storeByHand(t, cn, rel, plaintest.TextPtr("hidden, in no version\n"))
+						accesstest.ByHand(t, cn.Access, rel, plaintest.TextPtr("hidden, in no version\n"))
 					}
 					put = true
 				}
@@ -56,10 +57,10 @@ func TestAnImportKeepsAFileGitignoreHides(t *testing.T) {
 				if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists && r.Kind != refusal.RefusedConflict {
 					t.Errorf("the import: %v, want it refused", err)
 				}
-				if got, _ := moveDataFile(t, cn, rel); !put || got != "hidden, in no version\n" {
+				if got, _ := accesstest.DataFile(t, cn.Access, rel); !put || got != "hidden, in no version\n" {
 					t.Errorf("%s holds %q (put: %v)", rel, got, put)
 				}
-				if now := storeHead(t, cn); now != head {
+				if now := accesstest.Head(t, cn.Access); now != head {
 					t.Error("committed")
 				}
 			})

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
@@ -39,46 +40,9 @@ func asWrittenWiki(t *testing.T) *Pages {
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
 	cn.Cfg.Public = store.PublicView
-	asWrittenFile(t, cn, "dev/_tasks/lists.json", `{"lists": [{"name": "hiring"}]}`+"\n")
+	accesstest.WriteOnDisk(t, cn.Access, "dev/_tasks/lists.json", `{"lists": [{"name": "hiring"}]}`+"\n")
 	storetest.GitOn(t, cn.Store, "dev")
 	return cn
-}
-
-// asWrittenFile: the file rel holds text.
-func asWrittenFile(t *testing.T, cn *Pages, rel, text string) string {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// asWrittenGit: the files (named inside main) added and committed there with
-// git, as a hand does; author "": the repository's own, Zonewiki's.
-func asWrittenGit(t *testing.T, cn *Pages, author, msg string, files ...string) {
-	t.Helper()
-	for _, f := range files {
-		asWrittenFile(t, cn, "main/"+f, "# "+f+"\n")
-	}
-	args := []string{"commit", "-q", "-m", msg}
-	if author != "" {
-		args = append(args, "--author", author)
-	}
-	for _, a := range [][]string{append([]string{"add", "-f", "--"}, files...), args} {
-		if r := storetest.GitIn(t, cn.Store, "main", a...); r.Code != 0 {
-			t.Fatalf("git %v: %s", a, r.Stderr)
-		}
-	}
-}
-
-// asWrittenFor: main's file committed by Zonewiki for user ("": for itself).
-func asWrittenFor(t *testing.T, cn *Pages, user, msg, file string) {
-	t.Helper()
-	storetest.Commit(t, cn.Store, user, msg, asWrittenFile(t, cn, "main/"+file, "# "+file+"\n"))
 }
 
 // asWrittenRow: the newest row of main's page as user reads it.
@@ -96,8 +60,8 @@ func asWrittenRow(t *testing.T, cn *Pages, user string, sharing bool, page strin
 // and bob in sharing mode, read Zonewiki's words for them.
 func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "a.md")
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
 	hidden := access.MsgListChangedHidden.With().String()
 	for _, c := range []struct {
 		user    string
@@ -125,10 +89,10 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 // repository's config signs as Zonewiki. alice, in dev, reads it.
 func TestAListsNameStaysHiddenInWhatZonewikiWroteForAPage(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenFor(t, cn, "alice", "Update main/a for #hiring", "a.md")
-	asWrittenFor(t, cn, "alice", "Undo “Update main/a for #hiring”", "b.md")
-	asWrittenFor(t, cn, "", "Save pages before renaming list #hiring", "c.md")
-	asWrittenGit(t, cn, "", "By hand for #hiring", "d.md")
+	accesstest.CommitInMain(t, cn.Access, "alice", "Update main/a for #hiring", "a.md")
+	accesstest.CommitInMain(t, cn.Access, "alice", "Undo “Update main/a for #hiring”", "b.md")
+	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "c.md")
+	accesstest.GitCommitInMain(t, cn.Access, "", "By hand for #hiring", "d.md")
 	for _, page := range []string{"a.md", "b.md", "c.md", "d.md"} {
 		if e := asWrittenRow(t, cn, "bob", false, page); e.Msg != access.MsgListChangedHidden.With().String() {
 			t.Errorf("bob reads %s's %q by %q", page, e.Msg, e.Author)
@@ -143,7 +107,7 @@ func TestAListsNameStaysHiddenInWhatZonewikiWroteForAPage(t *testing.T) {
 // the list's name from bob and shows no author.
 func asWrittenOwnHidden(t *testing.T, cn *Pages) {
 	t.Helper()
-	asWrittenFor(t, cn, "", "Save pages before renaming list #hiring", "own.md")
+	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "own.md")
 	if e := asWrittenRow(t, cn, "bob", false, "own.md"); e.Msg != access.MsgListChangedHidden.With().String() || e.Author != "" {
 		t.Errorf("bob reads Zonewiki's own %q by %q", e.Msg, e.Author)
 	}
@@ -184,7 +148,7 @@ func TestZonewikisOwnCommitIsNotByHandUnderAnotherEnvironment(t *testing.T) {
 func TestAnOlderCommitAtZonewikisAddressIsNotByHand(t *testing.T) {
 	cn := asWrittenWiki(t)
 	msg := "Save pages before renaming list #hiring"
-	asWrittenGit(t, cn, "Host Person <"+history.OwnEmail+">", msg, "a.md")
+	accesstest.GitCommitInMain(t, cn.Access, "Host Person <"+history.OwnEmail+">", msg, "a.md")
 	if e := asWrittenRow(t, cn, "bob", false, "a.md"); e.Msg != access.MsgListChangedHidden.With().String() {
 		t.Errorf("bob reads %q by %q", e.Msg, e.Author)
 	}
@@ -199,7 +163,7 @@ func TestAnOlderCommitAtZonewikisAddressIsNotByHand(t *testing.T) {
 func TestACommitsSourceNamesItsOwnPageWhole(t *testing.T) {
 	cn := asWrittenWiki(t)
 	const source = "main/how to quit/plan (2nd part)"
-	asWrittenFor(t, cn, "alice", "Update main/how to quit/plan\n\nAssistant: Claude\nSource: "+source, "how to quit/plan.md")
+	accesstest.CommitInMain(t, cn.Access, "alice", "Update main/how to quit/plan\n\nAssistant: Claude\nSource: "+source, "how to quit/plan.md")
 	if e := asWrittenRow(t, cn, "bob", false, "how to quit/plan.md"); e.Msg != "Update main/how to quit/plan" || e.Source != source {
 		t.Errorf("bob reads %q from %q", e.Msg, e.Source)
 	}
@@ -209,7 +173,7 @@ func TestACommitsSourceNamesItsOwnPageWhole(t *testing.T) {
 // to who reads its store whole too: nothing says that they see all of it.
 func TestAHandMadeCommitOfUnknownFilesIsNotAsWritten(t *testing.T) {
 	cn := asWrittenWiki(t)
-	asWrittenGit(t, cn, asWrittenHand, asWrittenMarked, "a.md")
+	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
 	bob, row := access.AsUser("bob"), asWrittenRow(t, cn, "bob", false, "a.md")
 	for unknown, source := range map[bool]string{false: asWrittenSource, true: ""} {
 		m := history.CommitMark{Source: asWrittenSource}

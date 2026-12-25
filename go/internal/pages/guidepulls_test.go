@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -25,7 +26,8 @@ func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 	_, _, _ = cn.RenamePageOp(ph, dana, layouttest.Space("ops", "a"), layouttest.Space("ops", "b/c"), "", "yes")
 	if pullsDiary(cn) {
-		t.Errorf("a page's rename made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
+		guide, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
+		t.Errorf("a page's rename made the wiki's guide pull in the main space's diary: %q", guide)
 	}
 }
 
@@ -42,7 +44,8 @@ func TestAFoldersMoveMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 	_, _, _, _ = cn.MoveFolderOp(ph, dana, layouttest.Space("ops", "x"), layouttest.Space("ops", "y/z"), "", "yes")
 	if pullsDiary(cn) {
-		t.Errorf("a folder's move made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
+		guide, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
+		t.Errorf("a folder's move made the wiki's guide pull in the main space's diary: %q", guide)
 	}
 }
 
@@ -110,15 +113,18 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	if err := cn.CreatePageOp(ph, dana, "main/wiki-guide", "# Guide\n\nSee [["+note+"]].\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's link: %v", err)
 	}
-	guide, page := wikiFile(cn, "main/wiki-guide.md"), wikiFile(cn, layouttest.Space("ops", "t.md"))
+	guide, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
+	page, _ := accesstest.DataFile(t, cn.Access, layouttest.Space("ops", "t.md"))
 	err = pullsSaidYes(func(yes string) error {
 		_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "", yes)
 		return err
 	})
+	guideNow, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
+	pageNow, _ := accesstest.DataFile(t, cn.Access, layouttest.Space("ops", "t.md"))
 	if pullsDiary(cn) {
-		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
+		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", guideNow)
 	}
-	if err == nil || wikiFile(cn, "main/wiki-guide.md") != guide || wikiFile(cn, layouttest.Space("ops", "t.md")) != page || !x3PageThere(t, cn, note) {
+	if err == nil || guideNow != guide || pageNow != page || !x3PageThere(t, cn, note) {
 		t.Errorf("the append isn't refused with nothing written: %v", err)
 	}
 }
@@ -225,7 +231,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			ph := sharedtest.HoldPages(t, cn)
 			before := map[string]string{}
 			for _, rel := range []string{"main/wiki-guide.md", "main/notes/style.md", "main/notes/x.md", "main/notes/f/q.md", "main/CLAUDE.md", layouttest.Space("ops", "p.md"), layouttest.Space("ops", "f/q.md")} {
-				before[rel] = wikiFile(cn, rel)
+				before[rel], _ = accesstest.DataFile(t, cn.Access, rel)
 			}
 			err := write(ph, cn)
 			if pullsDiary(cn) {
@@ -235,7 +241,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 				t.Errorf("not refused: %v", err)
 			}
 			for rel, text := range before {
-				if now := wikiFile(cn, rel); now != text {
+				if now, _ := accesstest.DataFile(t, cn.Access, rel); now != text {
 					t.Errorf("%s written: %q, was %q", rel, now, text)
 				}
 			}
@@ -258,7 +264,7 @@ func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
 	if err := cn.SetAsideOp(ph, dana, draftSaveRead(cn, "main/wiki-guide"), "# Guide\n\nDana's words.\n", theirs); err != nil {
 		t.Errorf("set aside refused: %v", err)
 	}
-	if got := wikiFile(cn, "main/wiki-guide.md"); got != theirs {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md"); got != theirs {
 		t.Errorf("the guide after Set aside: %q, want it back as it was", got)
 	}
 	if log := x3Subjects(t, cn); len(log) < 2 || log[0] != "dana Reload main/wiki-guide" || log[1] != "dana Set aside an edit of main/wiki-guide" {
@@ -287,7 +293,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"Keep mine after a conflict": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			cur := wikiFile(cn, "main/wiki-guide.md")
+			cur, _ := accesstest.DataFile(t, cn.Access, "main/wiki-guide.md")
 			return cn.KeepMineOp(ph, dana, draftSaveRead(cn, "main/wiki-guide"), cur+"@diary.md\n")
 		},
 		"a rename": func(ph shared.PagesHeld, cn *Pages, _ string) error {
@@ -329,12 +335,12 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			x3Draft(t, cn, layouttest.Space("ops", "q.md"), "# Q\n\n@../diary.md\n\nNot in git yet.\n")
 			x3Draft(t, cn, layouttest.Space("ops", "f/r.md"), "# R\n\n@../../diary.md\n\nNot in git yet.\n")
 			x3Draft(t, cn, "main/wiki-guide.md", "# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n")
-			head, said := storeHead(t, cn), len(x3Subjects(t, cn))
+			head, said := accesstest.Head(t, cn.Access), len(x3Subjects(t, cn))
 			err = write(ph, cn, note)
 			if _, asked := moveAsked(err); err == nil || asked {
 				t.Fatalf("not refused: %v", err)
 			}
-			if now := storeHead(t, cn); now != head {
+			if now := accesstest.Head(t, cn.Access); now != head {
 				t.Errorf("committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-said])
 			}
 		})

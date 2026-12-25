@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -154,11 +155,11 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 		cn := testPages(t, map[string]string{c.on: "See [[Plan]] and [[/" + c.slug + "|p]].\n", c.target: "# Real\n"})
 		renameLinksSplit(t, cn)
 		// dana in dev and ops: a space the settings lack is no one's.
-		withGroups(t, cn, nil, "dana:dev,ops")
+		accesstest.Groups(t, cn.Access, nil, "dana:dev,ops")
 		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target); err != nil {
 			t.Fatalf("%s → %s: %v", c.slug, c.target, err)
 		}
-		if got := storePage(cn, c.on+".md"); got != c.want {
+		if got := accesstest.Text(cn.Access, c.on+".md"); got != c.want {
 			t.Errorf("%s → %s: %q, want %q", c.slug, c.target, got, c.want)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -19,16 +20,16 @@ func TestOnSQLiteAPageMovesFromMainToDev(t *testing.T) {
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	withGroups(t, cn, nil, "alice:dev")
-	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "dev/x.md", "# X\n", false)
+	accesstest.Groups(t, cn.Access, nil, "alice:dev")
+	accesstest.LandEdit(t, cn.Access, "alice", "main/a.md", "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "dev/x.md", "# X\n", false)
 	if err := movedAcrossRename(t, cn, "main/a", "dev/a"); err != nil {
 		t.Fatalf("the move: %v", err)
 	}
-	if got := storePage(cn, "dev/a.md"); !strings.Contains(got, "# A") {
+	if got := accesstest.Text(cn.Access, "dev/a.md"); !strings.Contains(got, "# A") {
 		t.Errorf("dev/a holds %q, want the page", got)
 	}
-	if got := storePage(cn, "main/a.md"); got != "" {
+	if got := accesstest.Text(cn.Access, "main/a.md"); got != "" {
 		t.Errorf("main/a is still there: %q", got)
 	}
 }
@@ -64,9 +65,9 @@ func TestOnSQLiteAMoveBetweenSpacesHidesTheOtherAtTheDoor(t *testing.T) {
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	withGroups(t, cn, nil, "alice:dev", "bob")
-	writersLand(t, cn, "alice", "main/a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "dev/x.md", "# X\n", false)
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
+	accesstest.LandEdit(t, cn.Access, "alice", "main/a.md", "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "dev/x.md", "# X\n", false)
 	if err := movedAcrossRename(t, cn, "main/a", "dev/a"); err != nil {
 		t.Fatalf("the move: %v", err)
 	}
@@ -107,10 +108,10 @@ func storeOfWiki(t *testing.T) *Pages {
 	if err := cn.StartFolder(cn.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	withGroups(t, cn, nil, "alice:dev", "bob")
-	writersLand(t, cn, "alice", "main/b.md", "# B\n", false)
-	writersLand(t, cn, "alice", "dev/b.md", "# B\n", false)
-	writersLand(t, cn, "alice", "~/alice/home/p.md", "# P\n\nSee [[/main/b]].\n", false)
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
+	accesstest.LandEdit(t, cn.Access, "alice", "main/b.md", "# B\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "dev/b.md", "# B\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "~/alice/home/p.md", "# P\n\nSee [[/main/b]].\n", false)
 	return cn
 }
 
@@ -127,7 +128,7 @@ func TestOnSQLiteLinksAcrossSpacesAreSaidAsAnotherSpace(t *testing.T) {
 	if got := storeOfNewestSaid(t, cn, "~/alice/home/p.md"); !strings.HasPrefix(got, commitwords.MovedLinksPointed.Words()) {
 		t.Errorf("the re-point says %q, want %q", got, commitwords.MovedLinksPointed.Say())
 	}
-	writersLand(t, cn, "alice", "~/alice/home/q.md", "# Q\n\nSee [[b]].\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "~/alice/home/q.md", "# Q\n\nSee [[b]].\n", false)
 	if err := cn.pointLinksOp(ph, alice, "~/alice/home/q", "~/alice/home/b", "dev/b"); err != nil {
 		t.Fatalf("the relink: %v", err)
 	}

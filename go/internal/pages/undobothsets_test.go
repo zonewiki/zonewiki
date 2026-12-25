@@ -3,6 +3,7 @@ package pages
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -20,8 +21,8 @@ func TestAnUndoIsJudgedUnderBothSettings(t *testing.T) {
 	}{"lowered": {writes, reads, false}, "raised": {reads, writes, true}} {
 		t.Run(name, func(t *testing.T) {
 			pg, _, devHead := historyByRelPages(t)
-			withUsers(t, pg, "alice", "bob")
-			writeSpace(t, pg, "dev", c.before)
+			accesstest.Users(t, pg.Access, "alice", "bob")
+			accesstest.WriteSpace(t, pg.Access, "dev", c.before)
 			versions := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}}
 			window := func(key storage.StoreKey) history.RecentCommits {
 				return pg.RecentCommits([]storage.StoreKey{key})
@@ -30,7 +31,7 @@ func TestAnUndoIsJudgedUnderBothSettings(t *testing.T) {
 			bob.Since = pg.Settings()
 			swapped := false
 			_, err := pg.undoAskedOf(bob, versions, func(key storage.StoreKey) history.RecentCommits {
-				writeSpace(t, pg, "dev", c.after) // seen already, its files' writes not yet asked
+				accesstest.WriteSpace(t, pg.Access, "dev", c.after) // seen already, its files' writes not yet asked
 				swapped = true
 				return window(key)
 			})

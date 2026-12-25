@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -32,7 +33,7 @@ func watchTakenBack(t *testing.T, fail error, back string, keys []string, move f
 			return nil
 		}
 		if back != "" {
-			putFile(t, pg, back, []byte("# A\n"))
+			accesstest.PutFile(t, pg.Access, back, []byte("# A\n"))
 		}
 		return fail
 	}

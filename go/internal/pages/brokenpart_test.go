@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -41,13 +42,13 @@ func brokenPartWiki(t *testing.T, how string, solo bool) *Pages {
 		}
 		cn = testPages(t, pages)
 	}
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	members := "members = bob"
 	if solo {
 		members += ", carol"
 	}
-	writeSpace(t, cn, "dev", members+"\n")
-	writeSpace(t, cn, "zeta", "members = alice, bob\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", members+"\n")
+	accesstest.WriteSpace(t, cn.Access, "zeta", "members = alice, bob\n")
 	storetest.GitOn(t, cn.Store)
 	x1Draft(t, cn, "dev/n.md", "bob")
 	return cn
@@ -105,7 +106,7 @@ func brokenPartSet(t *testing.T, cn *Pages, col, rel string, value any) {
 // brokenPartText: the text of the page slug.
 func brokenPartText(t *testing.T, cn *Pages, slug string) string {
 	t.Helper()
-	return storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"))
+	return accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"))
 }
 
 // brokenPartOps: writes that touch no file of dev's in their own landing,

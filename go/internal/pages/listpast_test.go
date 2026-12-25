@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -87,7 +88,7 @@ func TestShownStatsPastAPlaceNotSeen(t *testing.T) {
 // pages, takes none of them out of his lists either.
 func TestOnSQLiteShownStatsPastAPlaceNotSeen(t *testing.T) {
 	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
-	writersLand(t, cn, "", "~/bob/home/d.md", "# D\n\n[[/main/a]]\n", false)
+	accesstest.LandEdit(t, cn.Access, "", "~/bob/home/d.md", "# D\n\n[[/main/a]]\n", false)
 	bobs := []string{"main/a", "~/bob/home/d"}
 	if facts, _ := listPastFacts(t, cn, "bob"); !slices.Equal(facts, bobs) {
 		t.Fatalf("bob is listed %q before, want %q", facts, bobs)
@@ -103,7 +104,7 @@ func TestOnSQLiteDeletedPagesPastAPlaceNotSeen(t *testing.T) {
 	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
 	deletedB6Gone(t, cn, "main/gone.md", "# Gone\n")
 	deletedB6Gone(t, cn, "main/again.md", "# Again\n")
-	writersLand(t, cn, "", "main/again.md", "# Again\n", false)
+	accesstest.LandEdit(t, cn.Access, "", "main/again.md", "# Again\n", false)
 	deleted := func(who string) (slugs []string) {
 		listed, err := cn.DeletedPagesFor(&shared.Req{User: access.AsUser(who)})
 		if (err != nil) != (who == "alice") {

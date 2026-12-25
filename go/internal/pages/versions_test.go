@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -20,7 +21,7 @@ import (
 func versionsTestWrite(t *testing.T, cn *Pages, rel, text, message string) string {
 	t.Helper()
 	if message != "" {
-		return storeLand(t, cn, "", message, map[string]*string{rel: &text})
+		return accesstest.Land(t, cn.Access, "", message, map[string]*string{rel: &text})
 	}
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
@@ -35,7 +36,7 @@ func versionsTestGit(t *testing.T, cn *Pages, args ...string) string {
 	if r := storetest.GitIn(t, cn.Store, "main", args...); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	return headSHA(t, cn)
+	return accesstest.HeadSHA(t, cn.Access)
 }
 
 // versionsTestPage: a page a.md written twice, renamed to c.md, written
@@ -46,9 +47,9 @@ func versionsTestPage(t *testing.T, cn *Pages) (entries []history.GitEntry, firs
 	t.Helper()
 	first = versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
 	second = versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
-	moved = storeLand(t, cn, "", "Rename a.md", map[string]*string{"main/a.md": nil, "main/c.md": storeText("# A\ntwo\n")})
+	moved = accesstest.Land(t, cn.Access, "", "Rename a.md", map[string]*string{"main/a.md": nil, "main/c.md": storeText("# A\ntwo\n")})
 	third = versionsTestWrite(t, cn, "main/c.md", "# A\nthree\n", "Update c")
-	gone = storeLand(t, cn, "", "Delete c", map[string]*string{"main/c.md": nil})
+	gone = accesstest.Land(t, cn.Access, "", "Delete c", map[string]*string{"main/c.md": nil})
 	entries = []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "main/c.md"}, {Sha: storage.VersionAt{ID: storage.Version(third)}, Path: "main/c.md"}, {Sha: storage.VersionAt{ID: storage.Version(moved)}, Path: "main/c.md"},
 		{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
 	return entries, first, second, moved, third, gone
@@ -154,11 +155,11 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	if cn.IsCurrent(t.Context(), "main/a", []history.GitEntry{{Sha: storage.VersionAt{ID: "0123456789abcdef0123456789abcdef01234567"}, Path: "main/a.md"}}) {
 		t.Error("a version the history can't give: current")
 	}
-	storeByHand(t, cn, "main/a.md", storeText("# A\ntwo, edited\n"))
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# A\ntwo, edited\n"))
 	if cn.IsCurrent(t.Context(), "main/a", entries) {
 		t.Error("an edit on disk since: current")
 	}
-	storeByHand(t, cn, "main/a.md", nil)
+	accesstest.ByHand(t, cn.Access, "main/a.md", nil)
 	if cn.IsCurrent(t.Context(), "main/a", entries) {
 		t.Error("the file gone: current")
 	}

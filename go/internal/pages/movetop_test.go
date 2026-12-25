@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -39,10 +40,10 @@ func moveTopOnEveryStore(t *testing.T, run func(t *testing.T, wiki func(t *testi
 			storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", func(s storage.Store) storage.Store { return s })
 			pg := testPages(t, nil)
 			pg.Cfg.Caps = storetest.OpenerInUse().Caps
-			withGroups(t, pg, nil, "alice:dev", "bob")
-			writeSpace(t, pg, "~alice/journal", "title = Journal\n")
+			accesstest.Groups(t, pg.Access, nil, "alice:dev", "bob")
+			accesstest.WriteSpace(t, pg.Access, "~alice/journal", "title = Journal\n")
 			for slug, text := range moveTopPages(pages) {
-				storeByHand(t, pg, slug+".md", &text)
+				accesstest.ByHand(t, pg.Access, slug+".md", &text)
 			}
 			return pg
 		})
@@ -79,7 +80,7 @@ func moveTopMove(t *testing.T, pg *Pages, to string) (map[string]string, error) 
 func moveTopHolds(t *testing.T, pg *Pages, want map[string]bool) {
 	t.Helper()
 	for slug, there := range want {
-		if got := storePage(pg, slug+".md") != ""; got != there {
+		if got := accesstest.Text(pg.Access, slug+".md") != ""; got != there {
 			t.Errorf("%s there: %v, want %v", slug, got, there)
 		}
 	}
@@ -168,7 +169,7 @@ func TestMoveTopTakesAGuideWhereItsMoverWritesGuidesOnEveryStore(t *testing.T) {
 		for role, goes := range map[string]bool{"owns": true, "writes": false} {
 			t.Run(role, func(t *testing.T) {
 				pg := wiki(t, map[string]string{moveTopFrom + "/AGENTS": "# Guide\n", moveTopFrom + "/a": "# A\n"})
-				writeSpace(t, pg, "dev", "members = alice:"+role+", bob:owns\n")
+				accesstest.WriteSpace(t, pg.Access, "dev", "members = alice:"+role+", bob:owns\n")
 				_, err := moveTopMove(t, pg, "dev")
 				if (err == nil) != goes {
 					t.Errorf("the move with a guide: %v, want it to go: %v", err, goes)
@@ -185,7 +186,7 @@ func TestMoveTopLeavesFilesNoPageShowsAndTheListsOnEveryStore(t *testing.T) {
 	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
 		pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n"})
 		for _, rel := range []string{"_assets/kept.png", "_tasks/lists.json"} {
-			putFile(t, pg, moveTopFrom+"/"+rel, []byte("{}"))
+			accesstest.PutFile(t, pg.Access, moveTopFrom+"/"+rel, []byte("{}"))
 		}
 		if _, err := moveTopMove(t, pg, "dev"); err != nil {
 			t.Fatal(err)
@@ -244,7 +245,7 @@ func TestMoveTopRefusesEveryOtherSpacesFolderOnEveryStore(t *testing.T) {
 		refused(bob, moveTopFrom)
 		refused(bob, "~/alice/nope")
 		refused(access.Asker{Name: "alice", NoPrivate: true}, moveTopFrom)
-		writeSpace(t, pg, "~alice/journal", "title = Journal\nended = yes\n")
+		accesstest.WriteSpace(t, pg.Access, "~alice/journal", "title = Journal\nended = yes\n")
 		refused(alice, moveTopFrom)
 	})
 }
@@ -305,8 +306,8 @@ func TestMoveTopRefusesWhereADraftCantBeCommittedFirst(t *testing.T) {
 		} {
 			for _, to := range []string{"dev", "dev/journal"} {
 				pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n", moveTopFrom + "/b": "# B\n"})
-				x1LandDraft(t, pg, draft.slug+".md", draft.by, draft.text)
-				was := map[string]string{moveTopFrom + "/a": storePage(pg, moveTopFrom+"/a.md"), moveTopFrom + "/b": "# B\n", "dev/x": storePage(pg, "dev/x.md")}
+				accesstest.LandDraft(t, pg.Access, draft.by, draft.slug+".md", draft.text)
+				was := map[string]string{moveTopFrom + "/a": accesstest.Text(pg.Access, moveTopFrom+"/a.md"), moveTopFrom + "/b": "# B\n", "dev/x": accesstest.Text(pg.Access, "dev/x.md")}
 				commits := 0
 				pg.Steps = func(step store.Step, _ store.Landing) error {
 					if step != store.StepCommit {
@@ -324,7 +325,7 @@ func TestMoveTopRefusesWhereADraftCantBeCommittedFirst(t *testing.T) {
 					t.Fatalf("%s isn't a draft: %q", draft.slug, was[draft.slug])
 				}
 				for slug, text := range was {
-					if got := storePage(pg, slug+".md"); got != text {
+					if got := accesstest.Text(pg.Access, slug+".md"); got != text {
 						t.Errorf("%s to %s: %s holds %q, want %q", draft.slug, to, slug, got, text)
 					}
 				}

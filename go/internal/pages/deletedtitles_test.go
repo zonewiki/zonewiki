@@ -3,6 +3,7 @@ package pages
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 )
@@ -13,17 +14,17 @@ import (
 func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
 	storeOnDiskOnly(t, "git cat-file failing")
 	cn := lastCommitsWiki(t)
-	path := commitPage(t, cn, "main/notes/plan.md", "alice", "first")
+	path := accesstest.CommitPage(t, cn.Access, "main/notes/plan.md", "alice", "first")
 	if err := os.WriteFile(path, []byte("# Fancy Title\n\ntext\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, "alice", "titled", path); err != nil {
+	if err := accesstest.Commit(t, cn.Access, "alice", "titled", path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, "alice", "gone", path); err != nil {
+	if err := accesstest.Commit(t, cn.Access, "alice", "gone", path); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("failing", func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -57,7 +58,7 @@ func TestDraftOnlyTicksAgainstTheNewestVersion(t *testing.T) {
 		{"not a page (no draft written)", layouttest.Uploads(layouttest.Main, "list.txt"), "", false},
 	} {
 		if c.text != "" {
-			x1LandDraft(t, cn, c.rel, "alice", c.text)
+			accesstest.LandDraft(t, cn.Access, "alice", c.rel, c.text)
 		}
 		if got, err := cn.DraftOnlyTicks(c.rel); got != c.want || err != nil {
 			t.Errorf("%s: %v, %v; want %v", c.name, got, err, c.want)
@@ -73,7 +74,7 @@ func TestDraftOnlyTicksFailsWhereItCantRead(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	versionsTestWrite(t, cn, "main/a.md", "# A\n\n- [ ] one\n", "Create a")
-	x1LandDraft(t, cn, "main/a.md", "alice", "# A\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
+	accesstest.LandDraft(t, cn.Access, "alice", "main/a.md", "# A\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
 	page, head := filepath.Join(cn.Cfg.Data, "main/a.md"), filepath.Join(cn.Cfg.Data, "main", ".git", "HEAD")
 	was, err := os.ReadFile(head)
 	if err != nil {

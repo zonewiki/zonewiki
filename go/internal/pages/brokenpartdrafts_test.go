@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
@@ -120,7 +121,7 @@ func TestAMoveOrAnAppendIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
 					if slug == "dev/b" {
 						who = "bob"
 					}
-					x1LandDraft(t, cn, slug+".md", who, text)
+					accesstest.LandDraft(t, cn.Access, who, slug+".md", text)
 				}
 				lock := filepath.Join(cn.Cfg.Data, locked, ".git", "index.lock")
 				if err := errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, time.Unix(1, 0), time.Unix(1, 0))); err != nil { // old: no save waits for it

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -20,7 +21,7 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 	for _, rel := range []string{"main/index.md", layouttest.Own("bob", "notes.md")} {
 		x3Draft(t, cn, rel, "# Changed\n")
 	}
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	for _, c := range []struct {
 		user, rel string
 		kind      refusal.Refusal
@@ -29,17 +30,17 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 		if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != c.kind {
 			t.Errorf("%s committing %s: %v, want a refusal of kind %d", c.user, c.rel, err, c.kind)
 		}
-		if got := storeHead(t, cn); got != head {
+		if got := accesstest.Head(t, cn.Access); got != head {
 			t.Fatalf("%s's refused commit of %s committed (HEAD %s, was %s)", c.user, c.rel, got, head)
 		}
 	}
-	if err := cn.CommitFile(ph, access.AsUser("alice"), "main/index.md"); err != nil || storeHead(t, cn) == head {
-		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, storeHead(t, cn) != head)
+	if err := cn.CommitFile(ph, access.AsUser("alice"), "main/index.md"); err != nil || accesstest.Head(t, cn.Access) == head {
+		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, accesstest.Head(t, cn.Access) != head)
 	}
-	if v := x3Version(t, cn, storeHead(t, cn)); v.Author != "alice" || !slices.Equal(x3Files(t, cn, string(v.ID)), []string{"main/index.md"}) {
-		t.Errorf("alice's commit: by %q, of %v", v.Author, x3Files(t, cn, string(v.ID)))
+	if v := accesstest.Change(t, cn.Access, accesstest.Head(t, cn.Access)); v.Author != "alice" || !slices.Equal(accesstest.ChangedFiles(t, cn.Access, string(v.ID)), []string{"main/index.md"}) {
+		t.Errorf("alice's commit: by %q, of %v", v.Author, accesstest.ChangedFiles(t, cn.Access, string(v.ID)))
 	}
-	if got := storePage(cn, "main/index.md"); got != "# Changed\n" {
+	if got := accesstest.Text(cn.Access, "main/index.md"); got != "# Changed\n" {
 		t.Errorf("index.md after alice's commit: %q", got)
 	}
 }

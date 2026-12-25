@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -42,7 +43,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	moveCommitText(t, cn, "alice", "main/draft.md", "# Draft\n", "Create draft")
 	moveRenameAsked(t, ph, cn, alice, "main/draft", "main/memo")
 	moveRenameAsked(t, ph, cn, alice, "main/memo", "main/memo-two")
@@ -58,7 +59,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(ph, alice, "main/memo", gone, ""); err != nil {
 		t.Fatalf("Restore of the listed memo: %v", err)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "memo.md")); !strings.Contains(b, "The first memo") {
+	if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "memo.md")); !strings.Contains(b, "The first memo") {
 		t.Errorf("memo now: %q", b)
 	}
 	// There now: the door brings back nothing over it.
@@ -80,10 +81,10 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	if _, err := cn.DeletePageOp(ph, alice, "main/memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := storeHead(t, cn)
+	gone := accesstest.Head(t, cn.Access)
 	moveCommitText(t, cn, "alice", "main/memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
 	moveRenameAsked(t, ph, cn, alice, "main/memo", "main/memo-two")
-	renamed := storeHead(t, cn)
+	renamed := accesstest.Head(t, cn.Access)
 	sha, _, _, ok := cn.LastDeletion(alice, "main/memo")
 	if !ok || sha != gone || moveListedBy(cn, "main/memo") != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "main/memo"), gone)
@@ -121,7 +122,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("bob"), layouttest.Space("ops", "run"), moved, ""); err != nil {
 		t.Fatal(err)
 	}
-	if b := storePage(cn, layouttest.Space("ops", "run.md")); b != "# Run\n" {
+	if b := accesstest.Text(cn.Access, layouttest.Space("ops", "run.md")); b != "# Run\n" {
 		t.Errorf("run now: %q", b)
 	}
 }
@@ -138,7 +139,7 @@ func TestADeletedVersionOfAnotherSpaceStaysUnread(t *testing.T) {
 	rel, slug := layouttest.Space("ops", "p.md"), layouttest.Space("ops", "p")
 	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from carol.\n", "Create p")
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{rel: nil})
+	gone := accesstest.Land(t, cn.Access, "alice", "Delete p", map[string]*string{rel: nil})
 	if _, text, ok := cn.DeletedVersion(carol, slug, gone); ok {
 		t.Errorf("carol reads %q", text)
 	}
@@ -147,8 +148,8 @@ func TestADeletedVersionOfAnotherSpaceStaysUnread(t *testing.T) {
 	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
-	if pagefiles.Exists(p) || storeHas(cn, p) {
-		t.Errorf("carol restored %q", storeFile(t, cn, p))
+	if pagefiles.Exists(p) || accesstest.Has(cn.Access, p) {
+		t.Errorf("carol restored %q", accesstest.File(t, cn.Access, p))
 	}
 	if _, text, ok := cn.DeletedVersion(access.AsUser("bob"), slug, gone); !ok || !strings.Contains(text, "Kept from carol.") {
 		t.Errorf("bob, in the space, reads %q, %v: the test asks nothing", text, ok)
@@ -161,7 +162,7 @@ func TestADeletedVersionOfAnotherSpaceStaysUnread(t *testing.T) {
 func moveHistoryContent(t *testing.T) *Pages {
 	t.Helper()
 	cn := testPages(t, nil)
-	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "carol:dev", "bob:ops")
 	storetest.GitOn(t, cn.Store, "dev", "ops", "~/alice/home", "~/bob/home", "~/carol/home") // each a repository before a file written in it is committed
 	return cn
 }
@@ -171,7 +172,7 @@ func moveHistoryContent(t *testing.T) *Pages {
 func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string {
 	t.Helper()
 	if storetest.KeptWhole() {
-		return storeLand(t, cn, user, msg, map[string]string{rel: text})
+		return accesstest.Land(t, cn.Access, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
@@ -231,7 +232,7 @@ func TestRestoreAtTheDeletingVersionNamesItBySeven(t *testing.T) {
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
 	created := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
-	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{"main/p.md": nil})
+	gone := accesstest.Land(t, cn.Access, "alice", "Delete p", map[string]*string{"main/p.md": nil})
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nagain\n", "Create p again")
 	ph := sharedtest.HoldPages(t, cn)
 	for _, asked := range []string{gone, gone[:7]} {

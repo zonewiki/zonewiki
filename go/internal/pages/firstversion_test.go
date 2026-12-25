@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -39,10 +40,10 @@ func TestAPagesFirstVersionReadsCreatedOnEveryStore(t *testing.T) {
 		// Moved by hand in a commit with an edit's words: it made no page.
 		save("main/sty", "# Sty\n", true)
 		if text, msg := "# Sty\n", "Update main/pen"; storetest.KeptWhole() {
-			storeLandByHand(t, cn, "alice", msg, []storage.Write{{Rel: "main/pen.md", From: "main/sty.md"}})
+			accesstest.LandByHand(t, cn.Access, "alice", msg, []storage.Write{{Rel: "main/pen.md", From: "main/sty.md"}})
 		} else {
-			storeByHand(t, cn, "main/sty.md", nil)
-			storeByHand(t, cn, "main/pen.md", &text)
+			accesstest.ByHand(t, cn.Access, "main/sty.md", nil)
+			accesstest.ByHand(t, cn.Access, "main/pen.md", &text)
 			storetest.Commit(t, cn.Store, "alice", msg, filepath.Join(cn.Cfg.Data, "main/sty.md"), filepath.Join(cn.Cfg.Data, "main/pen.md"))
 		}
 		for slug, want := range map[string][]string{

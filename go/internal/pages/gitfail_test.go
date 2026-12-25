@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -18,7 +19,7 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
-	writeTestPage(t, cn, "main/p.md")
+	accesstest.WritePage(t, cn.Access, "main/p.md")
 	plaintest.FailingGit(t, "status")
 	var err error
 	said := plaintest.StderrOf(t, func() { _, err = cn.KeepPending(ph, path, "main/p") })
@@ -33,10 +34,10 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	cn := testPages(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
-	writeTestPage(t, cn, "main/p.md")
+	accesstest.WritePage(t, cn.Access, "main/p.md")
 	cn.NoteDraft(path, "bob")
 	plaintest.FailingGit(t, "status")
 	if err := cn.CommitOthersDraft(ph, access.AsUser("alice"), "main/p", path); err == nil {
@@ -55,11 +56,11 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing: only git has it")
 	cn := testPages(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	accesstest.Users(t, cn.Access, "alice", "bob")
 	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
-	writeTestPage(t, cn, "main/p.md")
-	storeCommit(t, cn, "bob", "Add p", path)
+	accesstest.WritePage(t, cn.Access, "main/p.md")
+	accesstest.Commit(t, cn.Access, "bob", "Add p", path)
 	plaintest.FailingGit(t, "log")
 	var author string
 	said := plaintest.StderrOf(t, func() { author = cn.OtherAuthor(path, "alice") })

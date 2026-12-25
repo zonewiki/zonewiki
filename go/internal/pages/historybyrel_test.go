@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -96,7 +97,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	across := []storage.VersionAt{{Store: "dev", ID: storage.Version(devHead)}, {Store: "main", ID: storage.Version(mainEdit)}}
 	recent := history.RecentCommits{Tasks: map[storage.VersionAt]history.TaskMark{across[0]: {}, across[1]: {}}}
 	// alice in dev and main: since R7b a space the settings lack is no one's.
-	withGroups(t, pg, nil, "alice:dev,main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main")
 	if a, err := pg.undoAskedOf(access.AsUser("alice"), across, func(storage.StoreKey) history.RecentCommits { return recent }); err != nil ||
 		!slices.Equal(a.Stores(), []storage.StoreKey{"dev", "main"}) || !slices.Equal(a.FilesIn("main"), []string{"main/a.md"}) || !slices.Equal(a.ShasIn("dev"), []string{devHead}) {
 		t.Errorf("UndoAsked of a version in each store: %+v, %v; want both, each store's file and change", a, err)
@@ -195,7 +196,7 @@ func TestHistoryByRelAnswersNoOnesRelAsNoPage(t *testing.T) {
 // named twice.
 func TestHistoryByRelUndoReadsAWindowOnlyOfAChangeSeen(t *testing.T) {
 	pg, _, devHead := historyByRelPages(t)
-	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main", "bob:main")
 	dev := storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}
 	var read []storage.StoreKey
 	recentOf := func(key storage.StoreKey) history.RecentCommits {
@@ -217,7 +218,7 @@ func TestHistoryByRelUndoReadsAWindowOnlyOfAChangeSeen(t *testing.T) {
 // window once (undoWindowsOnce), not once for each version named.
 func TestHistoryByRelUndoReadsAStoresWindowOnce(t *testing.T) {
 	pg, _, devHead := historyByRelPages(t)
-	withGroups(t, pg, nil, "alice:dev,main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main")
 	text := "- [ ] b\nmore\nagain\n"
 	if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b again",
 		Writes: []storage.Write{{Rel: "dev/b.md", Text: &text}}}); err != nil {
@@ -240,7 +241,7 @@ func TestHistoryByRelUndoReadsAStoresWindowOnce(t *testing.T) {
 // the wiki kept whole (windowOf).
 func TestHistoryByRelUndoTooOldNamesItsWindow(t *testing.T) {
 	pg, _, devHead := historyByRelPages(t)
-	withGroups(t, pg, nil, "alice:dev,main")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main")
 	dev := storage.VersionAt{Store: "dev", ID: storage.Version(devHead)}
 	full, subject, ok := pg.CommitOf(dev)
 	if !ok {

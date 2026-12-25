@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -20,7 +21,7 @@ import (
 func lastAgainWiki(t *testing.T) (*Pages, *time.Time) {
 	t.Helper()
 	pg := testPages(t, nil)
-	withGroups(t, pg, nil, "alice:zeta", "bob:dev,zeta")
+	accesstest.Groups(t, pg.Access, nil, "alice:zeta", "bob:dev,zeta")
 	if !storetest.KeptWhole() {
 		storetest.GitOn(t, pg.Store, "dev", "zeta")
 	}
@@ -267,7 +268,7 @@ func TestLastCommitsScanANewSpaceAlone(t *testing.T) {
 	mend := lastAgainShut(t, pg)
 	lastAgainSays(t, pg, "alice", "main/a")
 	mend() // to make yard; dev's wait hasn't passed
-	withGroups(t, pg, nil, "alice:zeta,yard", "bob:dev,zeta")
+	accesstest.Groups(t, pg.Access, nil, "alice:zeta,yard", "bob:dev,zeta")
 	storetest.GitOn(t, pg.Store, "yard")
 	r5SplitLand(t, pg, "alice", "yard/a.md", r5SplitText("# Yard\n"))
 	gits, scanned := pg.lastCommitGits.Load(), pg.scannedCommits.Load()

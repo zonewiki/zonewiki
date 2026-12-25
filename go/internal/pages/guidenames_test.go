@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 )
 
@@ -20,7 +21,7 @@ import (
 func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
 		for _, rel := range []string{"main/wiki-guide.md", "main/CLAUDE.md", "main/a/b/AGENTS.md", "main/a-c/claude.md", "main/a/b/notes.md", "main/a/guide.md"} {
-			storeByHand(t, cn, rel, storeText("# Guide\n"))
+			accesstest.ByHand(t, cn.Access, rel, storeText("# Guide\n"))
 		}
 		if got, err := cn.GuidesIn("main"); err != nil || !slices.Equal(got, []string{"main/wiki-guide", "main/CLAUDE"}) {
 			t.Errorf("the top's guides: %v, %v", got, err)

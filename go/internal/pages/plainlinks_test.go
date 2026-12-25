@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
@@ -117,7 +118,7 @@ func TestPlainLinksFailClosed(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"members = alice:owns, carol\nended = yes\n", "members = alice, carol\nlisted = often\n"} {
 		cn := linksReadersWiki(t)
-		writeSpace(t, cn, "dev", file)
+		accesstest.WriteSpace(t, cn.Access, "dev", file)
 		plainLinksCheck(t, cn, false, []plainLinksCase{
 			{text: "[[plan|p]]", from: "dev/notes/p", to: "~/alice/home/p", want: "p", plain: []string{"[[plan|p]]"}},
 		})
@@ -143,7 +144,7 @@ func TestPlainLinksMainJudgedAsAny(t *testing.T) {
 		{text: "[[x]] [y](x.md)", from: "main/p", to: "dev/p", want: "[[/main/x]] [y](/page/main/x)"},
 	})
 	closed := linksReadersWiki(t)
-	writeSpace(t, closed, "main", "members = alice:owns\n")
+	accesstest.WriteSpace(t, closed.Access, "main", "members = alice:owns\n")
 	plainLinksCheck(t, closed, false, []plainLinksCase{
 		{text: "[[x]] [y](x.md)", from: "main/p", to: "dev/p", want: "x [y](../x.md)", plain: []string{"[[x]]", "x.md"}},
 	})
@@ -159,7 +160,7 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	}
 	cn := linksReadersWiki(t)
 	storetest.GitOn(t, cn.Store)
-	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
+	accesstest.PutFile(t, cn.Access, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
 	alice := access.AsUser("alice")
 	if err := cn.CheckTarget(alice, "dev/notes/p", "dev/q", ""); err != nil {
 		t.Fatalf("within dev: %v", err)
@@ -168,20 +169,20 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	if yes == "" {
 		t.Fatal("no question for a move to ops")
 	}
-	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]] [[roadmap]]\n"))
+	accesstest.PutFile(t, cn.Access, "dev/notes/p.md", []byte("# P\n\n[[plan]] [[roadmap]]\n"))
 	ph := sharedtest.HoldPages(t, cn)
 	_, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p"), yes)
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || ask.Digest() == yes || !strings.Contains(ask.Facts, "[[roadmap]]") {
 		t.Fatalf("a link added since: %v", err)
 	}
-	if storePage(cn, "ops/p.md") != "" || !strings.Contains(storePage(cn, "dev/notes/p.md"), "[[roadmap]]") {
+	if accesstest.Text(cn.Access, "ops/p.md") != "" || !strings.Contains(accesstest.Text(cn.Access, "dev/notes/p.md"), "[[roadmap]]") {
 		t.Fatal("moved without a yes to its links")
 	}
 	if _, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p"), ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
-	if got := storePage(cn, "ops/p.md"); got != "# P\n\nplan roadmap\n" {
+	if got := accesstest.Text(cn.Access, "ops/p.md"); got != "# P\n\nplan roadmap\n" {
 		t.Errorf("moved: %q", got)
 	}
 }
@@ -194,7 +195,7 @@ func TestPlainLinksFirstQuestionListsThem(t *testing.T) {
 	t.Parallel()
 	cn := linksReadersWiki(t)
 	storetest.GitOn(t, cn.Store)
-	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
+	accesstest.PutFile(t, cn.Access, "dev/notes/p.md", []byte("# P\n\n[[plan]]\n"))
 	err := cn.CheckTarget(access.AsUser("alice"), "dev/notes/p", "ops/p", "")
 	var ask *shared.AskError
 	if !errors.As(err, &ask) {
@@ -219,13 +220,13 @@ func TestPlainLinksAppendAsked(t *testing.T) {
 	alice := access.AsUser("alice")
 	pg := linksReadersWiki(t)
 	storetest.GitOn(t, pg.Store)
-	putFile(t, pg, note+".md", []byte("# Idea\n\n[[plan]]\n"))
-	putFile(t, pg, "~/alice/home/plan.md", []byte("# Plan\n"))
-	putFile(t, pg, "dev/d.md", []byte("# D\n"))
+	accesstest.PutFile(t, pg.Access, note+".md", []byte("# Idea\n\n[[plan]]\n"))
+	accesstest.PutFile(t, pg.Access, "~/alice/home/plan.md", []byte("# Plan\n"))
+	accesstest.PutFile(t, pg.Access, "dev/d.md", []byte("# D\n"))
 	ph := sharedtest.HoldPages(t, pg)
 	unchanged := func(what string) {
 		t.Helper()
-		if got := storePage(pg, "dev/d.md"); got != "# D\n" {
+		if got := accesstest.Text(pg.Access, "dev/d.md"); got != "# D\n" {
 			t.Errorf("%s: written: %q", what, got)
 		}
 	}
@@ -236,7 +237,7 @@ func TestPlainLinksAppendAsked(t *testing.T) {
 	}
 	unchanged("no yes")
 	old := ask.Digest()
-	putFile(t, pg, note+".md", []byte("# Idea\n\n[[plan]] [[late]]\n"))
+	accesstest.PutFile(t, pg.Access, note+".md", []byte("# Idea\n\n[[plan]] [[late]]\n"))
 	_, _, _, err = pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", old)
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text or lead to no page: [[plan]], [[late]].") {
 		t.Fatalf("a link added since the yes: %v", err)
@@ -245,7 +246,7 @@ func TestPlainLinksAppendAsked(t *testing.T) {
 	if _, _, _, err := pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", noteAcrossAppendYes(pg, alice, note, "dev/d", "Idea")); err != nil {
 		t.Fatal(err)
 	}
-	if got := storePage(pg, "dev/d.md"); !strings.HasSuffix(got, "## Idea\n\nplan late\n") {
+	if got := accesstest.Text(pg.Access, "dev/d.md"); !strings.HasSuffix(got, "## Idea\n\nplan late\n") {
 		t.Errorf("appended: %q", got)
 	}
 }

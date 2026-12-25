@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -33,13 +34,13 @@ func TestOnSQLiteWritePagesOpIsRefusedWhole(t *testing.T) {
 func writePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	commitPage(t, cn, "main/a.md", "bob", "Update a")
+	accesstest.CommitPage(t, cn.Access, "main/a.md", "bob", "Update a")
 	storetest.GitOn(t, cn.Store, "~/bob/home") // bob's store made, as his first page there makes it
-	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
-	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
+	accesstest.CommitPage(t, cn.Access, layouttest.Own("bob", "b.md"), "bob", "Update b")
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
 	heads := func() [2]string { // every store's, as a write may land in any
 		if storetest.KeptWhole() {
-			return [2]string{storeHead(t, cn)}
+			return [2]string{accesstest.Head(t, cn.Access)}
 		}
 		return [2]string{movedLinksSaidLog(t, cn, "main"), movedLinksSaidLog(t, cn, "~/bob/home")}
 	}
@@ -62,7 +63,7 @@ func writePagesOpIsRefusedWhole(t *testing.T) {
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
+		if accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
 		if now := heads(); now != before {
@@ -70,15 +71,15 @@ func writePagesOpIsRefusedWhole(t *testing.T) {
 		}
 	}
 
-	freshUsage(t, cn)
+	accesstest.ForgetUsage(t, cn.Access)
 	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 5
+	s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 5
 	cn.Current.Store(&s)
 	_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
+	if accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
@@ -121,7 +122,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{"main/notes/a.md": "# A\n"})
 			ph := sharedtest.HoldPages(t, cn)
 			x2OffDisk(t, cn, "main/notes/a.md", "main/diary.md")
-			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
+			accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
 			if err := cn.WriteDraft(ph, access.AsUser("dana"), draftSaveRead(cn, "main/notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}

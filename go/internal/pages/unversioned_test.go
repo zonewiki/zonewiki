@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
@@ -90,7 +91,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // repositories before the files lie uncommitted in them
 		var links []string
 		for _, rel := range strings.Fields(c.files) {
-			writeTestPage(t, cn, rel)
+			accesstest.WritePage(t, cn.Access, rel)
 			links = append(links, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 		}
 		if unasked, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil, links); len(unasked) > 0 || err != nil {

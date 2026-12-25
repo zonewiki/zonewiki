@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -12,8 +13,8 @@ import (
 // not have written the text pending.
 func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
-	writersLand(t, cn, "carol", "main/p.md", "# P\n", false)
-	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's line\n", true)
+	accesstest.LandEdit(t, cn.Access, "carol", "main/p.md", "# P\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/p.md", "# P\n\nalice's line\n", true)
 	path := filepath.Join(cn.Cfg.Data, "main/p.md")
 	if got := cn.OtherAuthor(path, "bob"); got != "alice" {
 		t.Errorf("the other author: %q, want alice", got)
@@ -30,8 +31,8 @@ func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 // git.
 func TestOnSQLiteNoshareReadsThePagesTags(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "alice", "main/plain.md", "# Plain\n", false)
-	writersLand(t, cn, "alice", "main/secret.md", "---\ntags: [noshare]\n---\n# Secret\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/plain.md", "# Plain\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/secret.md", "---\ntags: [noshare]\n---\n# Secret\n", false)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
 	if cn.IsNoshare("main/plain") || !cn.IsNoshare("main/secret") || cn.IsNoshare("bad\nname") {
 		t.Errorf("noshare on SQLite: plain %v, secret %v, a bad name %v; want false, true, false",
@@ -44,7 +45,7 @@ func TestOnSQLiteNoshareReadsThePagesTags(t *testing.T) {
 // folder), a folder can be watched, and a page field names the page.
 func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "alice", "main/notes/Ab.md", "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/notes/Ab.md", "# A\n", false)
 	alice := access.AsUser("")
 	if paths, err := cn.checkFolderPages(alice, "main/notes", "main/ideas", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder's move on SQLite: %v, %v", paths, err)

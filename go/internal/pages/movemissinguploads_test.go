@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -27,7 +28,7 @@ func TestAGroupPagesLinkToNoFileIsWrittenByWhoReadsWhereItGoes(t *testing.T) {
 	} {
 		cn := movesWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
-		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+		accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a"))
 		from := layouttest.Space("dev", "y")
 		movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png) [g](_assets/gone.png) <img src=\"_assets/gone.png\">\n"))
@@ -37,10 +38,10 @@ func TestAGroupPagesLinkToNoFileIsWrittenByWhoReadsWhereItGoes(t *testing.T) {
 			t.Errorf("to %s: %v", c.to, err)
 			continue
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, c.to+".md")); got != c.want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, c.to+".md")); got != c.want {
 			t.Errorf("moved to %s: %q, want %q", c.to, got, c.want)
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(c.space, "a.png"))); got != "a" {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(c.space, "a.png"))); got != "a" {
 			t.Errorf("moved to %s: the copy of a.png holds %q", c.to, got)
 		}
 	}
@@ -119,11 +120,11 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 	}
 	want := "[a](/spaces/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/spaces/ops/_assets/smile%20%3A%29%20b.png)\n" +
 		"[t](/spaces/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("moved: %q, want %q", got, want)
 	}
 	for _, n := range names {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), n))); got != n {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), n))); got != n {
 			t.Errorf("the copy of %q holds %q", n, got)
 		}
 	}
@@ -136,7 +137,7 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 func TestASamePeopleMoveTakesABracketedNameWhole(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "Scan [2] j.png"), []byte("j"))
 	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "sub/x")
 	text := "![j](_assets/Scan [2] j.png)\n"

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -58,7 +59,7 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 	if cn.Access.IsQuicknote("main/2026-10-27_12-00-00_idea") {
 		t.Error("not named yet: a top-level dated page is no note")
 	}
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	if !cn.Access.IsQuicknote(note) || cn.Access.IsQuicknote("main/2026-10-27_12-00-00_idea") || cn.Access.IsQuicknote(layouttest.Own("carol", "2026-10-27_12-00-00_idea")) ||
 		cn.Access.IsQuicknote(layouttest.Own("alice", "x/2026-10-27_12-00-00_idea")) || cn.Access.IsQuicknote("main/notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")

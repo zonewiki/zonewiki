@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 )
@@ -30,14 +31,14 @@ func TestLastCommitsTakeNoMergeAsAPagesLastChange(t *testing.T) {
 	storeOnDiskOnly(t, "git branches and merges")
 	cn := lastCommitsWiki(t)
 	alice := access.AsUser("alice")
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	merge := func(n string) {
 		t.Helper()
 		lastChangeLogGit(t, cn, "bob", "checkout", "-q", "-b", "side"+n)
-		writePageSaying(t, cn, "main/p.md", "side "+n)
+		accesstest.WritePageSaying(t, cn.Access, "main/p.md", "side "+n)
 		lastChangeLogGit(t, cn, "bob", "commit", "-q", "-am", "Side "+n)
 		lastChangeLogGit(t, cn, "bob", "checkout", "-q", "-")
-		writePageSaying(t, cn, "main/q.md", "main "+n)
+		accesstest.WritePageSaying(t, cn.Access, "main/q.md", "main "+n)
 		lastChangeLogGit(t, cn, "alice", "add", "q.md")
 		lastChangeLogGit(t, cn, "alice", "commit", "-q", "-m", "Main "+n)
 		lastChangeLogGit(t, cn, "merger", "merge", "-q", "--no-ff", "-m", "Merge "+n, "side"+n)
@@ -60,7 +61,7 @@ func TestLastCommitsTakeNoMergeAsAPagesLastChange(t *testing.T) {
 func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	plaintest.FailingGit(t, "log")
 	if by := cn.WhoChanged(&shared.Req{User: access.AsUser("alice")}); by != nil {
 		t.Errorf("the scan failed: known, p %q", whoOfP(t, cn, by))
@@ -75,9 +76,9 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
 	alice := access.AsUser("alice")
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
-	commitPage(t, cn, "main/p.md", "bob", "Update p again")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		plaintest.FailingGit(t, "log")
 		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -20,7 +21,7 @@ import (
 func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	t.Run("failing", func(t *testing.T) {
 		plaintest.FailingGit(t, "rev-parse")
@@ -39,10 +40,10 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
-	commitPage(t, cn, "main/p.md", "bob", "Update p again")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		plaintest.FailingGit(t, "rev-parse")
 		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {
@@ -59,13 +60,13 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 // (review B4.3a1 M1). The next request's scan knows them.
 func TestLastCommitsTakeNoListingOfAnEndedRequest(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
 	wantWho(t, "after an ended request", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
-	commitPage(t, cn, "main/p.md", "bob", "Update p again")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "bob", "Update p again")
 	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
 	wantWho(t, "moved, after an ended request", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 }
@@ -86,9 +87,9 @@ func whoOfP(t *testing.T, cn *Pages, by func(string, time.Time) string) string {
 // goroutine runs only once the test waits for it, after the move.
 func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	other := lastCommitsWiki(t)
-	commitPage(t, other, "main/p.md", "bob", "Update p")
+	accesstest.CommitPage(t, other.Access, "main/p.md", "bob", "Update p")
 	data, pages, keys := cn.Cfg.Data, (&shared.Req{User: access.AsUser("alice")}).PageFiles(cn.Shared), cn.HistoryKeys()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
@@ -115,10 +116,10 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	storeOnDiskOnly(t, "a history rewritten by git reset")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
-	commitPage(t, cn, "main/p.md", "bob", "Update p again")
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "bob", "Update p again")
 	wantWho(t, "moved", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 	if r := storetest.GitIn(t, cn.Store, "main", "reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
 		t.Fatal(r.Stderr)

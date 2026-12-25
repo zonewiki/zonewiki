@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -32,7 +33,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	text := "# Page\n\none\ntwo\nthree\nfour\nfive\nsix\n"
@@ -118,7 +119,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	write := func(slug, title string) { g.write(cn, "main/"+slug+".md", "# "+title+"\n") }
@@ -177,7 +178,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	list := func() []string {
@@ -195,7 +196,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"main/gone: gone"}) {
 		t.Fatalf("first: %q", got)
 	}
-	storeLand(t, cn, "alice", "Her first page", map[string]string{layouttest.Own("alice", "first.md"): "# First\n"})
+	accesstest.Land(t, cn.Access, "alice", "Her first page", map[string]string{layouttest.Own("alice", "first.md"): "# First\n"})
 	g.move(cn, "main/plans.md", layouttest.Own("alice", "plans.md"))
 	g.move(cn, "main/notes/a.md", "main/papers/a.md")
 	g.write(cn, "main/gone.md", "# gone again\n")

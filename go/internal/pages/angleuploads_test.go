@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -138,13 +139,13 @@ func TestAMovedPagesAngleBracketsUploadLinkTakesItsFile(t *testing.T) {
 			t.Errorf("%s: %v", address, err)
 			continue
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 			t.Errorf("%s: moved: %q, want %q", address, got, want)
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My Deck.pdf"))); got != "My Deck.pdf" {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My Deck.pdf"))); got != "My Deck.pdf" {
 			t.Errorf("%s: the copy holds %q", address, got)
 		}
-		if storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
+		if accesstest.Has(cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
 			t.Errorf("%s: the file its first word names was copied", address)
 		}
 	}

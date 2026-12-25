@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -22,8 +23,8 @@ func TestAMovesDestinationMadeMeanwhileIsNotOverwritten(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "main/x.md", []byte("# X\n"))
-	err := moveLandingPage(ph, cn, "main/x", "main/y", func() { putFile(t, cn, "main/y.md", []byte("by hand\n")) })
+	accesstest.PutFile(t, cn.Access, "main/x.md", []byte("# X\n"))
+	err := moveLandingPage(ph, cn, "main/x", "main/y", func() { accesstest.PutFile(t, cn.Access, "main/y.md", []byte("by hand\n")) })
 	if err == nil || moveLandingFile(cn, "main/y.md") != "by hand\n" || moveLandingFile(cn, "main/x.md") != "# X\n" {
 		t.Errorf("moved onto a page made meanwhile: %v; y %q, x %q", err, moveLandingFile(cn, "main/y.md"), moveLandingFile(cn, "main/x.md"))
 	}
@@ -36,10 +37,12 @@ func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	accesstest.PutFile(t, cn.Access, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	movesHistoryOn(t, cn)
-	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's")) })
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {
+		accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's"))
+	})
 	if err == nil || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")) != "bob's" || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
 	}
@@ -52,8 +55,8 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
+	accesstest.PutFile(t, cn.Access, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	movesHistoryOn(t, cn)
 	src := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "a.png")
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
@@ -78,9 +81,9 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "main/a/b/x.md", []byte("# X\n"))
-	putFile(t, cn, "main/a/b/b/x.md", []byte("# BX\n"))
-	storeMirror(t, cn, "main/a/b/x.md", "main/a/b/b/x.md")
+	accesstest.PutFile(t, cn.Access, "main/a/b/x.md", []byte("# X\n"))
+	accesstest.PutFile(t, cn.Access, "main/a/b/b/x.md", []byte("# BX\n"))
+	accesstest.Mirror(t, cn.Access, "main/a/b/x.md", "main/a/b/b/x.md")
 	_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "main/a/b", "main/a", "Move", "", nil, nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 		t.Errorf("a chain: %v", err)
@@ -95,12 +98,12 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 func TestAMovesCopiesAskForRoom(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "big.bin"), make([]byte, 4096))
-	putFile(t, cn, "main/x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "big.bin"), make([]byte, 4096))
+	accesstest.PutFile(t, cn.Access, "main/x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
 	movesCommitAll(t, cn, "alice", "Big")
-	freshUsage(t, cn)
+	accesstest.ForgetUsage(t, cn.Access)
 	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 100
+	s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 100
 	cn.Current.Store(&s)
 	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {})
 	if !storetest.RefusedWith(err, refusal.RefusedFull) || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
@@ -116,10 +119,10 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 	for _, text := range []string{"# X\n", "# X\n\n[[a/y]]\n"} {
 		cn := moveWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
-		putFile(t, cn, "main/a/x.md", []byte(text))
-		putFile(t, cn, "main/a/y.md", []byte("# Y\n"))
-		putFile(t, cn, "main/b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
-		storeMirror(t, cn, "main/a/x.md", "main/a/y.md", "main/b/x.md")
+		accesstest.PutFile(t, cn.Access, "main/a/x.md", []byte(text))
+		accesstest.PutFile(t, cn.Access, "main/a/y.md", []byte("# Y\n"))
+		accesstest.PutFile(t, cn.Access, "main/b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
+		accesstest.Mirror(t, cn.Access, "main/a/x.md", "main/a/y.md", "main/b/x.md")
 		_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "main/a", "main/b", "Move", "", nil, nil)
 		if err == nil || moveLandingFile(cn, "main/b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "main/a/x.md") != text {
 			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "main/b/x.md"), moveLandingFile(cn, "main/a/x.md"))
@@ -150,16 +153,16 @@ func aHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		const hand = "by hand [[x]]\n"
 		err := moveLandingPageAs(ph, cn, mover, "main/x", "main/x2", func() {
-			storeByHandAt(t, cn, files["~alice"], hand)
+			accesstest.ByHandAt(t, cn.Access, files["~alice"], hand)
 		})
-		if got := storeFile(t, cn, files["~alice"]); got != hand {
+		if got := accesstest.File(t, cn.Access, files["~alice"]); got != hand {
 			t.Errorf("%s's move wrote over the hand edit: %q", mover, got)
 		}
 		l := (*LinksLeft)(nil)
 		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 			t.Errorf("%s is told: %v", mover, err)
 		}
-		if e := movesLast(t, cn, "main/x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || string(e.Sha.ID) != storeHead(t, cn) {
+		if e := movesLast(t, cn, "main/x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || string(e.Sha.ID) != accesstest.Head(t, cn.Access) {
 			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
 		}
 		if !storetest.KeptWhole() {
@@ -188,10 +191,10 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				ph := sharedtest.HoldPages(t, cn)
 				bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
 				if failure == "unread" {
-					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
+					accesstest.ByHandAt(t, cn.Access, bad, "{not json [[x]]\n")
 					storeCommitByStore(t, cn, "alice", "Break", bad)
 				} else {
-					gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
+					accesstest.GitRefuses(t, cn.Access, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Re-point") })
 				}
 				err := moveLandingPageAs(ph, cn, mover, "main/x", "main/x2", func() {})
 				l := (*LinksLeft)(nil)
@@ -200,11 +203,11 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				} else if told && l.uncommitted != (failure == "uncommitted") {
 					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
 				}
-				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
+				if got := accesstest.File(t, cn.Access, files["~alice"]); !strings.Contains(got, "[[/main/x2]]") {
 					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
 				}
-				if failure == "unread" && storeFile(t, cn, bad) != "{not json [[x]]\n" {
-					t.Errorf("%s: the bad file is changed: %q", mover, storeFile(t, cn, bad))
+				if failure == "unread" && accesstest.File(t, cn.Access, bad) != "{not json [[x]]\n" {
+					t.Errorf("%s: the bad file is changed: %q", mover, accesstest.File(t, cn.Access, bad))
 				}
 			})
 		}

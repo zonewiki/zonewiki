@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -27,7 +28,7 @@ import (
 func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 	t.Helper()
 	if storetest.KeptWhole() {
-		storeByHand(t, cn, rel, storeText("raw"))
+		accesstest.ByHand(t, cn.Access, rel, storeText("raw"))
 		return
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

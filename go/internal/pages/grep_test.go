@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/clientregex"
 	"zonewiki/internal/plaintest"
 )
@@ -97,7 +98,7 @@ func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 // (Names), the grep is refused, never fewer folders read as all.
 func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
 	cn, fail := x3FailingWiki(t, "", nil)
-	storeLand(t, cn, "alice", "Create", map[string]string{"main/top.md": "needle\n", "main/notes/n.md": "needle\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create", map[string]string{"main/top.md": "needle\n", "main/notes/n.md": "needle\n"})
 	if hits, err := cn.GrepPages(t.Context(), access.Asker{}, "needle", false); err != nil || len(hits) != 2 {
 		t.Fatalf("the grep, the store listing: %v, %v", hits, err)
 	}

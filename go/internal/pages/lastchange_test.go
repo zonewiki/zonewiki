@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -31,38 +32,10 @@ func lastCommitsWiki(t *testing.T) *Pages {
 	return cn
 }
 
-// writePageSaying writes a page whose text is what (each change another).
-func writePageSaying(t *testing.T, cn *Pages, rel, what string) string {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("# P\n\n"+what+"\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// commitPage changes a page and commits it, by the store's Land
-// (storeCommit: landed through the store where it isn't git).
-func commitPage(t *testing.T, cn *Pages, rel, user, msg string) string {
-	t.Helper()
-	if storetest.KeptWhole() {
-		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	}
-	path := writePageSaying(t, cn, rel, msg)
-	if err := storeCommit(t, cn, user, msg, path); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 // byHand changes a page and commits it as a terminal would, by author.
 func byHand(t *testing.T, cn *Pages, rel, author string) {
 	t.Helper()
-	writePageSaying(t, cn, rel, "by hand, "+author)
+	accesstest.WritePageSaying(t, cn.Access, rel, "by hand, "+author)
 	key, in, _ := place.StoreOf(rel)
 	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -118,16 +91,16 @@ func TestOnSQLiteWhoChangedAPage(t *testing.T) {
 // whoChangedAPage: TestWhoChangedAPage, on the store in use.
 func whoChangedAPage(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "alice", "Update p")
-	commitPage(t, cn, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	commitPage(t, cn, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
-	commitPage(t, cn, "main/s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
-	commitPage(t, cn, "main/z.md", "", "Update z")
-	commitPage(t, cn, "main/y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "alice", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	accesstest.CommitPage(t, cn.Access, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
+	accesstest.CommitPage(t, cn.Access, "main/s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
+	accesstest.CommitPage(t, cn.Access, "main/z.md", "", "Update z")
+	accesstest.CommitPage(t, cn.Access, "main/y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
 	x3ByHand(t, cn, "main/notes/h.md", "carol")
-	commitPage(t, cn, "main/v.md", store.Visitor, "Update v")
-	commitPage(t, cn, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
-	commitPage(t, cn, "main/d.md", "bob", "Update d (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol"))
+	accesstest.CommitPage(t, cn.Access, "main/v.md", store.Visitor, "Update v")
+	accesstest.CommitPage(t, cn.Access, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
+	accesstest.CommitPage(t, cn.Access, "main/d.md", "bob", "Update d (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol"))
 	x3Draft(t, cn, "main/new.md", "# New\n")
 	slugs := []string{"main/p", "main/q", "main/r", "main/s (MCP)", "main/z", "main/y", "main/notes/h", "main/v", "main/c", "main/d", "main/new"}
 	toAlice := map[string]string{
@@ -141,8 +114,8 @@ func whoChangedAPage(t *testing.T) {
 	// A file changed on disk since its commit (by its mtime) is git's
 	// alone: whose that change is isn't known.
 	if !storetest.KeptWhole() {
-		later := commitPage(t, cn, "main/later.md", "alice", "Update later")
-		writePageSaying(t, cn, "main/later.md", "Changed on disk")
+		later := accesstest.CommitPage(t, cn.Access, "main/later.md", "alice", "Update later")
+		accesstest.WritePageSaying(t, cn.Access, "main/later.md", "Changed on disk")
 		soon := time.Now().Add(5 * time.Second)
 		if err := os.Chtimes(later, soon, soon); err != nil {
 			t.Fatal(err)
@@ -161,8 +134,8 @@ func whoChangedAPage(t *testing.T) {
 func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "main/p.md", "", "Update p")
-	commitPage(t, cn, "main/q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	accesstest.CommitPage(t, cn.Access, "main/p.md", "", "Update p")
+	accesstest.CommitPage(t, cn.Access, "main/q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	x3ByHand(t, cn, "main/h.md", "carol")
 	cn.Settings().Users = nil
 	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "main/p", "main/q", "main/h"), map[string]string{
@@ -189,15 +162,15 @@ func TestOnSQLiteLastCommitsFollowTheRepository(t *testing.T) {
 // lastCommitsFollowTheRepository: TestLastCommitsFollowTheRepository, on the store in use.
 func lastCommitsFollowTheRepository(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	a, b := writePageSaying(t, cn, "main/a.md", "main/a"), writePageSaying(t, cn, "main/b.md", "main/b")
-	if err := storeCommit(t, cn, "bob", "Make a and b", a, b); err != nil {
+	a, b := accesstest.WritePageSaying(t, cn.Access, "main/a.md", "main/a"), accesstest.WritePageSaying(t, cn.Access, "main/b.md", "main/b")
+	if err := accesstest.Commit(t, cn.Access, "bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		commitPage(t, cn, "main/other.md", "bob", "Update other "+store.Itoa(i))
+		accesstest.CommitPage(t, cn.Access, "main/other.md", "bob", "Update other "+store.Itoa(i))
 	}
-	commitPage(t, cn, "main/a.md", "alice", "Update a")
-	commitPage(t, cn, "main/b.md", "alice", "Update b")
+	accesstest.CommitPage(t, cn.Access, "main/a.md", "alice", "Update a")
+	accesstest.CommitPage(t, cn.Access, "main/b.md", "alice", "Update b")
 	x3Delete(t, cn, "bob", "Delete other", "main/other.md")
 	before, scanned := cn.lastCommitGits.Load(), cn.scannedCommits.Load()
 	alice := access.AsUser("alice")
@@ -218,9 +191,9 @@ func lastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
-	commitPage(t, cn, "main/a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
+	accesstest.CommitPage(t, cn.Access, "main/a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
 	x3ByHand(t, cn, "main/b.md", "carol")
-	commitPage(t, cn, "main/c.md", "alice", "Update c")
+	accesstest.CommitPage(t, cn.Access, "main/c.md", "alice", "Update c")
 	x3Delete(t, cn, "bob", "Delete b", "main/b.md")
 	x3Draft(t, cn, "main/b.md", "# B\n") // there again, never committed
 	wantWho(t, "moved", whoFor(t, cn, alice, "main/a", "main/b", "main/c"), map[string]string{

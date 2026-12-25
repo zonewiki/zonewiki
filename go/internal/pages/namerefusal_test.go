@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
@@ -35,7 +36,7 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 	}
 	s.JoinGroups()
 	var keys []storage.StoreKey
-	for _, k := range probetest.Lay(t, pg.Cfg.Data, func(name, text string) { writeSpace(t, pg, name, text) }) {
+	for _, k := range probetest.Lay(t, pg.Cfg.Data, func(name, text string) { accesstest.WriteSpace(t, pg.Access, name, text) }) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	sub := filepath.Join(pg.Cfg.Data, "main", "sub", "p.md")

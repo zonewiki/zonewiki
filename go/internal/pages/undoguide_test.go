@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -16,10 +17,10 @@ import (
 // to an admin outside the space it is no change at all.
 func TestAGuidesChangeIsUndoneByWhoWritesIt(t *testing.T) {
 	pg, _, _ := historyByRelPages(t)
-	withUsers(t, pg, "alice", "bob", "carol", "dave")
+	accesstest.Users(t, pg.Access, "alice", "bob", "carol", "dave")
 	pg.Settings().Users["carol"].Role = people.RoleAdmin
 	pg.Settings().Users["dave"].Role = people.RoleAdmin
-	writeSpace(t, pg, "dev", "members = alice:owns, bob:writes, carol:writes\n")
+	accesstest.WriteSpace(t, pg.Access, "dev", "members = alice:owns, bob:writes, carol:writes\n")
 	text := "Short pages.\n"
 	if _, err := pg.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Write the guide",
 		Writes: []storage.Write{{Rel: "dev/AGENTS.md", Text: &text}}}); err != nil {

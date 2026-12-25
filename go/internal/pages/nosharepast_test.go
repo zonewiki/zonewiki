@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
@@ -43,13 +44,13 @@ func nosharePastReadsEdited(t *testing.T, cn *Pages) {
 	t.Helper()
 	const byHand = "Weigh the merger in main/secret/plan"
 	alice := access.AsUser("alice")
-	storeLand(t, cn, "alice", "Create main/secret/plan", map[string]string{"main/secret/plan.md": "# X\n\nThe first text of it.\n"})
-	storeLand(t, cn, "bob", "Update main/secret/plan", map[string]string{"main/secret/plan.md": "# X\n\nThe second text of it.\n"})
-	storeLand(t, cn, "alice", byHand+"\n\nAssistant: Claude\nSource: main/secret/source", map[string]string{"main/secret/plan.md": "# X\n\nThe third text of it.\n"})
+	accesstest.Land(t, cn.Access, "alice", "Create main/secret/plan", map[string]string{"main/secret/plan.md": "# X\n\nThe first text of it.\n"})
+	accesstest.Land(t, cn.Access, "bob", "Update main/secret/plan", map[string]string{"main/secret/plan.md": "# X\n\nThe second text of it.\n"})
+	accesstest.Land(t, cn.Access, "alice", byHand+"\n\nAssistant: Claude\nSource: main/secret/source", map[string]string{"main/secret/plan.md": "# X\n\nThe third text of it.\n"})
 	if _, _, err := cn.RenamePageOp(sharedtest.HoldPages(t, cn), alice, "main/secret/plan", "main/plan", "", yesTo(cn, alice, "main/secret/plan", "main/plan")); err != nil {
 		t.Fatal(err)
 	}
-	storeLand(t, cn, "alice", "Say more", map[string]string{"main/plan.md": "# X\n\nThe fourth text of it.\n"})
+	accesstest.Land(t, cn.Access, "alice", "Say more", map[string]string{"main/plan.md": "# X\n\nThe fourth text of it.\n"})
 
 	open, sharing := nosharePastLogs(t, cn, "main/plan.md", "main/secret/")
 	if len(open) != 5 || len(sharing) != 5 {
@@ -113,14 +114,14 @@ func TestAMoveInFromWhereItWasNotSharedReadsEditedOnEveryStore(t *testing.T) {
 func TestAPagesPastBeforeItWasNotSharedReadsEditedOnEveryStore(t *testing.T) {
 	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
 		cn := wiki(t, map[string]string{moveTopFrom + "/j": "# J\n"})
-		storeLand(t, cn, "alice", "Weigh the merger", map[string]string{"main/hidden/f.md": "# F\n\nThe first text of it.\n"})
+		accesstest.Land(t, cn.Access, "alice", "Weigh the merger", map[string]string{"main/hidden/f.md": "# F\n\nThe first text of it.\n"})
 		ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 		for _, r := range [][2]string{{"main/hidden/f", "main/hush/f"}, {"main/hush/f", "main/g"}, {"main/g", "main/f"}} {
 			if _, _, err := cn.RenamePageOp(ph, alice, r[0], r[1], "", yesTo(cn, alice, r[0], r[1])); err != nil {
 				t.Fatalf("rename %s: %v", r[0], err)
 			}
 		}
-		storeLand(t, cn, "alice", "Say more", map[string]string{"main/f.md": "# F\n\nThe second text of it.\n"})
+		accesstest.Land(t, cn.Access, "alice", "Say more", map[string]string{"main/f.md": "# F\n\nThe second text of it.\n"})
 		cn.Current.Store(noshareSwapTo(cn, []string{"main/hush/"}))
 
 		past, asked := cn.PastSeer(alice), map[[2]string]int{}
@@ -235,7 +236,7 @@ func TestALaterCommitWithAHiddenMovesIDReadsAsWritten(t *testing.T) {
 	if err := moveRowsPairingEdit(pg.StatePath("moves", id+".json"), "to", ""); err != nil {
 		t.Fatal(err)
 	}
-	storeLand(t, pg, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"dev/a.md": "# A\n\nmore\n"})
+	accesstest.Land(t, pg.Access, "alice", "Say more\n\nZone-Move: "+id, map[string]string{"dev/a.md": "# A\n\nmore\n"})
 	_, sharing := nosharePastLogs(t, pg, "dev/a.md", "main/")
 	if len(sharing) != 2 || sharing[0].Move != id {
 		t.Fatalf("the log: %+v", sharing)

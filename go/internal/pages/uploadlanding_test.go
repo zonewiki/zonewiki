@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -27,7 +28,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if err != nil || there {
 		t.Fatalf("nothing there yet: %v %v", there, err)
 	}
-	storeByHand(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), storeText("theirs"))
+	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), storeText("theirs"))
 	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file put there since: %v", err)
 	}
@@ -37,7 +38,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
 		t.Fatal(err)
 	}
-	storeByHand(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), storeText("changed again"))
+	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), storeText("changed again"))
 	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file changed since it was seen: %v", err)
 	}
@@ -68,8 +69,8 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
-	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
+	accesstest.LockFolder(t, cn.Access, layouttest.Uploads(layouttest.Main), 0)
 	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
@@ -111,10 +112,12 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 	for name, then := range map[string]func(t *testing.T, cn *Pages) func(){
 		"a file unread": func(*testing.T, *Pages) func() { return nil },
 		"a page meanwhile": func(t *testing.T, cn *Pages) func() {
-			return func() { putFile(t, cn, "main/vault/garden.md", []byte("# Theirs\n")) }
+			return func() { accesstest.PutFile(t, cn.Access, "main/vault/garden.md", []byte("# Theirs\n")) }
 		},
 		"a file meanwhile": func(t *testing.T, cn *Pages) func() {
-			return func() { putFile(t, cn, layouttest.Uploads(layouttest.Main, "deck.pdf"), []byte("theirs")) }
+			return func() {
+				accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "deck.pdf"), []byte("theirs"))
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -131,7 +134,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 			if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != "" {
 				t.Errorf("a file of it left: %q", got)
 			}
-			if _, there := moveDataFile(t, cn, "main/vault/index.md"); there {
+			if _, there := accesstest.DataFile(t, cn.Access, "main/vault/index.md"); there {
 				t.Error("its index left")
 			}
 		})
@@ -145,8 +148,8 @@ func TestImportLandingNameUntoldRefuses(t *testing.T) {
 	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	cn := importOpContent(t)
-	putFile(t, cn, layouttest.Uploads(layouttest.Main, "old.png"), []byte("x"))
-	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
+	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "old.png"), []byte("x"))
+	accesstest.LockFolder(t, cn.Access, layouttest.Uploads(layouttest.Main), 0)
 	opts, err := cn.ImportOptions(access.AsUser("alice"), "main/vault")
 	if err != nil {
 		t.Fatal(err)

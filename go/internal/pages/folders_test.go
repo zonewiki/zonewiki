@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
@@ -35,7 +36,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 		layouttest.Own("bob", "plans/x"):   "# X\n",
 		layouttest.Space("dev", "roadmap"): "# Roadmap\n",
 	})
-	withGroups(t, cn, nil, "alice", "bob:dev") // dev bob's alone
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob:dev") // dev bob's alone
 	alice := &shared.Req{User: access.AsUser("alice")}
 
 	l, ok := cn.ListFolder(alice, "main/recipes", pagefiles.FolderAsk{})
@@ -124,7 +125,7 @@ func folderShowsTheSummaryAsEdited(t *testing.T) {
 	if got := summaries(); !reflect.DeepEqual(got, []string{"First.", "Bee."}) {
 		t.Fatalf("summaries: %q", got)
 	}
-	storeByHand(t, cn, "main/notes/a.md", storeText("# A\n\nSecond.\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes/a.md", storeText("# A\n\nSecond.\n"))
 	if !storetest.KeptWhole() { // a new mtime on disk, as an edit gives
 		later := time.Now().Add(time.Hour)
 		if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "main/notes/a.md"), later, later); err != nil {
@@ -174,7 +175,7 @@ func TestNoOnesPagesAreListedNowhere(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	l, ok := cn.ListFolder(nil, "main", pagefiles.FolderAsk{Deep: true})
 	if !ok || !reflect.DeepEqual(pastContentSlugsOf(l), []string{"main/index", "main/docs/a"}) ||
 		!reflect.DeepEqual(l.Folders, []pagefiles.Subfolder{{Name: "docs", Path: "main/docs", Pages: 1}}) {

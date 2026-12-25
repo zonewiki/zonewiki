@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -31,7 +32,7 @@ func moveRewrittenMove(t *testing.T, cn *Pages, ph shared.PagesHeld, from, to st
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, moveRewrittenSummary, yesTo(cn, alice, from, to)); err != nil {
 		t.Fatalf("%s to %s: %v", from, to, err)
 	}
-	if text := storePage(cn, to+".md"); text == "" || text == moveRewrittenPage(from) {
+	if text := accesstest.Text(cn.Access, to+".md"); text == "" || text == moveRewrittenPage(from) {
 		t.Fatalf("the move of %s left its text as it was: %q", from, text)
 	}
 }

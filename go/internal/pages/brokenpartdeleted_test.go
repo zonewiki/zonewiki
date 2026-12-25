@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -75,13 +76,13 @@ func TestDeletedPagesOfAClosedOrUnsharedPlaceOnSQLiteToo(t *testing.T) {
 
 func deletedPagesOfAClosedOrUnsharedPlace(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/index": "# M\n", "~/alice/home/index": "# A\n", "~/alice/shut/index": "# S\n"})
-	withGroups(t, cn, nil, "alice", "bob")
-	writeSpace(t, cn, "~alice/shut", "title = Shut\n")
+	accesstest.Groups(t, cn.Access, nil, "alice", "bob")
+	accesstest.WriteSpace(t, cn.Access, "~alice/shut", "title = Shut\n")
 	storetest.GitOn(t, cn.Store)
 	text := "# Gone\n"
 	for _, rel := range []string{"main/gone.md", "main/secret/gone.md", "~/alice/home/gone.md", "~/alice/shut/gone.md"} {
-		storeLand(t, cn, "alice", "Create "+rel, map[string]*string{rel: &text})
-		storeLand(t, cn, "alice", "Delete "+rel, map[string]*string{rel: nil})
+		accesstest.Land(t, cn.Access, "alice", "Create "+rel, map[string]*string{rel: &text})
+		accesstest.Land(t, cn.Access, "alice", "Delete "+rel, map[string]*string{rel: nil})
 	}
 	alice, sharing := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	if got := brokenPartGone(t, cn, alice); !slices.Equal(got, []string{"main/gone", "main/secret/gone", "~/alice/home/gone", "~/alice/shut/gone"}) {
@@ -90,7 +91,7 @@ func deletedPagesOfAClosedOrUnsharedPlace(t *testing.T) {
 	if got := brokenPartGone(t, cn, sharing); !slices.Contains(got, "main/gone") || slices.Contains(got, "main/secret/gone") {
 		t.Errorf("alice's deleted pages while sharing: %q; want main/gone, not main/secret/gone", got)
 	}
-	writeSpace(t, cn, "~alice/shut", "title = Shut\nended = yes\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/shut", "title = Shut\nended = yes\n")
 	if got := brokenPartGone(t, cn, alice); !slices.Equal(got, []string{"main/gone", "main/secret/gone", "~/alice/home/gone"}) {
 		t.Errorf("alice's deleted pages, shut closed: %q", got)
 	}
@@ -122,7 +123,7 @@ func brokenPartMeanwhileOnSQLite(t *testing.T) (cn *Pages, land func(n int)) {
 func brokenPartMeanwhileOnGit(t *testing.T) (cn *Pages, land func(n int)) {
 	t.Helper()
 	cn = testPages(t, map[string]string{"main/index": "# M\n"})
-	withGroups(t, cn, nil, "bob")
+	accesstest.Groups(t, cn.Access, nil, "bob")
 	storetest.GitOn(t, cn.Store)
 	deletedB6Gone(t, cn, "main/gone.md", "# Gone\n")
 	real, err := exec.LookPath("git")
@@ -253,7 +254,7 @@ func TestDeletedPagesDropAPartThatIsNoMoreOnSQLiteToo(t *testing.T) {
 
 func deletedPagesDropAPartThatIsNoMore(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/index": "# M\n", "dev/index": "# D\n"})
-	withGroups(t, cn, nil, "alice:dev", "bob")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
 	storetest.GitOn(t, cn.Store)
 	deletedB6Gone(t, cn, "dev/gone.md", "# Gone\n")
 	brokenPartGone(t, cn, &shared.Req{User: access.AsUser("alice")})

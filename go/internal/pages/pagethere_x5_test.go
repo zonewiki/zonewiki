@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -74,22 +75,22 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			cn, slug, _ := x5FailingWiki(t)
 			ph := sharedtest.HoldPages(t, cn)
 			cn.Clock = func() time.Time { return at }
-			writersLand(t, cn, "alice", "main/f/x.md", "# X\n", false)
-			writersLand(t, cn, "alice", "main/draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
+			accesstest.LandEdit(t, cn.Access, "alice", "main/f/x.md", "# X\n", false)
+			accesstest.LandEdit(t, cn.Access, "alice", "main/draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
 			note = pageThereNote(t, ph, cn, alice)
-			noteText := pageWritesText(t, cn, note)
-			head := storeHead(t, cn)
+			noteText := accesstest.PageIfThere(t, cn.Access, note)
+			head := accesstest.Head(t, cn.Access)
 			*slug = g.slug(cn)
 			err := g.run(ph, cn)
 			*slug = ""
 			if !errors.Is(err, errX5Failing) {
 				t.Errorf("%s at a page the store couldn't look at: %v; want the store's error", g.name, err)
 			}
-			if now := storeHead(t, cn); now != head {
+			if now := accesstest.Head(t, cn.Access); now != head {
 				t.Errorf("%s landed version %s", g.name, now)
 			}
-			if got := pageWritesText(t, cn, note); got != noteText || pageWritesText(t, cn, "main/d/memo") != "" {
-				t.Errorf("%s: the note %q (was %q), main/d/memo %q", g.name, got, noteText, pageWritesText(t, cn, "main/d/memo"))
+			if got := accesstest.PageIfThere(t, cn.Access, note); got != noteText || accesstest.PageIfThere(t, cn.Access, "main/d/memo") != "" {
+				t.Errorf("%s: the note %q (was %q), main/d/memo %q", g.name, got, noteText, accesstest.PageIfThere(t, cn.Access, "main/d/memo"))
 			}
 		})
 	}
@@ -109,9 +110,9 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	cn, _, skip := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	writersLand(t, cn, "alice", "main/f/a.md", "# A\n", false)
-	writersLand(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", false)
-	writersLand(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", "main/f/a.md", "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", false)
+	accesstest.LandEdit(t, cn.Access, "bob", layouttest.Own("bob", "b.md"), "# B\n", false)
 	*skip = "main/f/m"
 	_, err := cn.checkFolderPages(alice, "main/f", "main/g", "")
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != msgFolderMoveUnread.With("main/f").String() {
@@ -120,7 +121,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	if _, _, err := cn.moveFolder(ph, alice, "main/f", "main/g", "Move f", "", func() error { return nil }, nil); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
-	if pageWritesText(t, cn, "main/f/a") != "# A\n" || pageWritesText(t, cn, "main/g/a") != "" {
+	if accesstest.PageIfThere(t, cn.Access, "main/f/a") != "# A\n" || accesstest.PageIfThere(t, cn.Access, "main/g/a") != "" {
 		t.Error("f/a moved")
 	}
 	*skip = layouttest.Own("alice", "f/m")
@@ -142,8 +143,8 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	cn, slug, _ := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writersLand(t, cn, "alice", layouttest.Space("garden", "plan.md"), "# Plan\n", false)
-	writersLand(t, cn, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[/main/plan]].\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "plan.md"), "# Plan\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[/main/plan]].\n", false)
 	*slug = "main/plan"
 	var err error
 	said := plaintest.StderrOf(t, func() {
@@ -156,7 +157,7 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	if !strings.Contains(said, "relink: main/plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {
 		t.Errorf("the log: %q", said)
 	}
-	if got := pageWritesText(t, cn, layouttest.Own("alice", "notes")); got != "# Notes\n\nSee [[/main/plan]].\n" {
+	if got := accesstest.PageIfThere(t, cn.Access, layouttest.Own("alice", "notes")); got != "# Notes\n\nSee [[/main/plan]].\n" {
 		t.Errorf("the page changed: %q", got)
 	}
 }

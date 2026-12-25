@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 )
 
@@ -14,7 +15,7 @@ import (
 func TestPageReadsRefuseAnUploadPlanTheyCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
 	cn := spacesWiki(t)
-	writeSpace(t, cn, "dev", "members = alice:owns\n")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "p.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}

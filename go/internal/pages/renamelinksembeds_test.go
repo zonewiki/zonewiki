@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -67,18 +68,18 @@ func TestRenameLinksLeaveTaskEmbeds(t *testing.T) {
 func TestRenameLinksPointLinksOpLeavesTaskEmbeds(t *testing.T) {
 	t.Parallel()
 	cn := renameLinksEmbedsPages(t, map[string]string{"main/notes": renameLinksEmbedsText, "main/real": "# Real\n"})
-	withGroups(t, cn, nil, "dana:dev")
+	accesstest.Groups(t, cn.Access, nil, "dana:dev")
 	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/tasks-list-todo", "main/real"); err != nil {
 		t.Fatal(err)
 	}
 	want := "See [[tasks: list=todo]], [[task:abcd1234]], [[real|x]], [[task:abc]] and [[real|Tasks list todo]].\n"
-	if got := storePage(cn, "main/notes.md"); got != want {
+	if got := accesstest.Text(cn.Access, "main/notes.md"); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 	// Only an embed of that name: nothing to re-point.
 	cn = renameLinksEmbedsPages(t, map[string]string{"main/notes": "[[task:abcd1234]]\n", "main/real": "# Real\n"})
-	withGroups(t, cn, nil, "dana:dev")
-	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/task-abcd1234", "main/real"); err == nil || storePage(cn, "main/notes.md") != "[[task:abcd1234]]\n" {
-		t.Errorf("an embed alone: %v, %q", err, storePage(cn, "main/notes.md"))
+	accesstest.Groups(t, cn.Access, nil, "dana:dev")
+	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/task-abcd1234", "main/real"); err == nil || accesstest.Text(cn.Access, "main/notes.md") != "[[task:abcd1234]]\n" {
+		t.Errorf("an embed alone: %v, %q", err, accesstest.Text(cn.Access, "main/notes.md"))
 	}
 }

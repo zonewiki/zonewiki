@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -69,7 +70,7 @@ func TestAKeptTextIsSyncedBeforeItIsWrittenOver(t *testing.T) {
 			cn := unversionedWiki(t)
 			if group := layouttest.Space("dev", "g.md"); c.rel == group {
 				pastContentCommitPage(t, cn, group, "# Ours\n", "Create g")
-				putFile(t, cn, group, []byte("# Ours, by hand\n"))
+				accesstest.PutFile(t, cn.Access, group, []byte("# Ours, by hand\n"))
 			}
 			ph := sharedtest.HoldPages(t, cn)
 			cn.Cfg.Sync = true

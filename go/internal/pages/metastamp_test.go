@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -116,7 +117,7 @@ func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 	if cn.IsNoshare("main/notes/a") {
 		t.Fatal("notes/a is noshare before its tag")
 	}
-	storeByHand(t, cn, "main/notes/a.md", storeText("---\ntags: noshare\n---\n# A\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes/a.md", storeText("---\ntags: noshare\n---\n# A\n"))
 	if !cn.IsNoshare("main/notes/a") {
 		t.Error("notes/a tagged noshare since it was asked: still for sharing")
 	}
@@ -184,7 +185,7 @@ func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	storeByHand(t, cn, "main/a.md", storeText("# Again\n"))
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# Again\n"))
 	now, err := cn.PageStore().Stat(ctx, "main/a")
 	if err != nil {
 		t.Fatal(err)

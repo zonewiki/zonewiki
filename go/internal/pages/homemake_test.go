@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -61,13 +62,13 @@ func TestAHomeMadeByHandAfterItsLookIsLeft(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); made || !ok || r.Kind != refusal.RefusedExists || pagefiles.WrittenAnyway(err) {
 		t.Errorf("made %v, %v: want notes refused as there", made, err)
 	}
-	if got, _ := moveDataFile(t, cn, "main/notes.md"); got != hand {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != hand {
 		t.Errorf("notes.md holds %q, want the hand's %q", got, hand)
 	}
 	if made, err := cn.MakeHomeOp(ph, access.AsUser("alice"), "main/notes", "# Notes\n"); made || err != nil {
 		t.Errorf("a home there: made %v, %v", made, err)
 	}
-	if got, _ := moveDataFile(t, cn, "main/notes.md"); got != hand {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != hand {
 		t.Errorf("notes.md holds %q, want the hand's %q", got, hand)
 	}
 }
@@ -87,7 +88,7 @@ func TestAnEnsuredHomeMadeByHandAfterItsLookIsOpened(t *testing.T) {
 	if made, err := cn.makeHomeIn(ph, access.AsUser("alice"), "main/notes", "# Notes\n", late, true); made || err != nil {
 		t.Errorf("made %v, %v: want the home there, no refusal", made, err)
 	}
-	if got, _ := moveDataFile(t, cn, "main/notes.md"); got != hand {
+	if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != hand {
 		t.Errorf("notes.md holds %q, want the hand's %q", got, hand)
 	}
 }

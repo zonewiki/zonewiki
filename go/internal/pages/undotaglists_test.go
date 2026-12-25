@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -15,8 +16,8 @@ import (
 // whole: no way of asking puts it among those.
 func TestAnUndoNeverTakesARegistryAsAFile(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
-	withGroups(t, pg, nil, "alice:dev,main", "bob:main")
-	writeSpace(t, pg, "dev", "members = alice:owns, bob:reads\n")
+	accesstest.Groups(t, pg.Access, nil, "alice:dev,main", "bob:main")
+	accesstest.WriteSpace(t, pg.Access, "dev", "members = alice:owns, bob:reads\n")
 	const reg = "dev/_tasks/lists.json"
 	undoMovedPartCommitSaying(t, pg, "dev", reg, `{"lists": []}`, "Rename tag #a to #b", "Zone-Step: 0123456789abcdef")
 	if v, err := undoMovedPartAsked(t, pg, "alice", "dev"); err == nil {

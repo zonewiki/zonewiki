@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
@@ -69,8 +70,8 @@ func TestMoveAcrossStoresPartsSayNoSummary(t *testing.T) {
 	if err := movedAcrossWaitsRename(pg, "main/a", "dev/a"); err != nil {
 		t.Fatalf("renaming it back: %v", err)
 	}
-	if storePage(pg, "dev/a.md") == "" || storePage(pg, "main/a.md") != "" {
-		t.Errorf("renamed back, dev/a %q, main/a %q", storePage(pg, "dev/a.md"), storePage(pg, "main/a.md"))
+	if accesstest.Text(pg.Access, "dev/a.md") == "" || accesstest.Text(pg.Access, "main/a.md") != "" {
+		t.Errorf("renamed back, dev/a %q, main/a %q", accesstest.Text(pg.Access, "dev/a.md"), accesstest.Text(pg.Access, "main/a.md"))
 	}
 }
 

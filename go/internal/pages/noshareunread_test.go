@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
@@ -29,7 +30,7 @@ func TestSharingModeHidesAPageItCantRead(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
 			cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n", "main/notes/plain": "# Plain\n\nNothing secret.\n"})
-			withUsers(t, cn, "alice")
+			accesstest.Users(t, cn.Access, "alice")
 			p := filepath.Join(cn.Cfg.Data, "main", "notes", "plain.md")
 			if what == "folder" {
 				p = filepath.Dir(p)
@@ -70,7 +71,7 @@ func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	storeOnDiskOnly(t, "a folder named as a page's file")
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", "notes", "dir.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -112,8 +113,8 @@ func TestOnSQLiteSharingModeHidesAPageItCantRead(t *testing.T) {
 	for _, op := range []string{"Read", "Stat"} {
 		t.Run(op, func(t *testing.T) {
 			cn, fail := x3FailingWiki(t, "", nil)
-			withUsers(t, cn, "alice")
-			storeLand(t, cn, "alice", "Create", map[string]string{"main/notes/index.md": "# Notes\n", "main/notes/plain.md": "# Plain\n\nNothing secret.\n"})
+			accesstest.Users(t, cn.Access, "alice")
+			accesstest.Land(t, cn.Access, "alice", "Create", map[string]string{"main/notes/index.md": "# Notes\n", "main/notes/plain.md": "# Plain\n\nNothing secret.\n"})
 			*fail = op + " main/notes/plain"
 			if noshare, hidden, listed := noshareUnreadAsk(cn); !noshare || !hidden || listed {
 				t.Errorf("%s fails: noshare %v, hidden %v, listed %v", op, noshare, hidden, listed)
@@ -133,8 +134,8 @@ func TestOnSQLiteSharingModeHidesAPageItCantRead(t *testing.T) {
 func TestSharingModeHidesAPagePastAFile(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
-	withUsers(t, cn, "alice")
-	storeLand(t, cn, "alice", "Add a file", map[string]string{"main/notes/file": "x"})
+	accesstest.Users(t, cn.Access, "alice")
+	accesstest.Land(t, cn.Access, "alice", "Add a file", map[string]string{"main/notes/file": "x"})
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	for range 2 {
 		if !cn.IsNoshare("main/notes/file/x") || !cn.HiddenPage(rq, "main/notes/file/x") {
@@ -146,7 +147,7 @@ func TestSharingModeHidesAPagePastAFile(t *testing.T) {
 func TestHiddenPageAndSharing(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/secret/x": "# X\n"}) // noshare secret/ (testPages)
-	withUsers(t, cn, "alice")
+	accesstest.Users(t, cn.Access, "alice")
 	alice, aliceSharing := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	if cn.HiddenPage(alice, layouttest.Own("alice", "x")) || !cn.HiddenPage(&shared.Req{User: access.AsUser("bob")}, layouttest.Own("alice", "x")) {
 		t.Error("private")

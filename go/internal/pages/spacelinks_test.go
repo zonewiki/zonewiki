@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -66,11 +67,11 @@ func TestLinkNewOpLeavesTheOtherLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "# Notes\n\nSee [[/main/plan|plan]], [[orchard]] and [[/main/pears]].\n"
-	if got := storeFile(t, cn, p); got != want {
+	if got := accesstest.File(t, cn.Access, p); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
-	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/pears"); err == nil || storeFile(t, cn, p) != want {
-		t.Errorf("a link from the top pointed into the space: %v, %q", err, storeFile(t, cn, p))
+	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/pears"); err == nil || accesstest.File(t, cn.Access, p) != want {
+		t.Errorf("a link from the top pointed into the space: %v, %q", err, accesstest.File(t, cn.Access, p))
 	}
 }
 
