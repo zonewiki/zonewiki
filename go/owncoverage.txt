@@ -1,7 +1,7 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
-. 2090/2418 86.4%
-internal/access 2842/3160 89.9%
+. 2198/2529 86.9%
+internal/access 2853/3170 90.0%
 internal/adopt 325/342 95.0%
 internal/asker 9/10 90.0%
 internal/atomicfile 212/229 92.6%
@@ -11,8 +11,8 @@ internal/commitwords 46/56 82.1%
 internal/content 775/835 92.8%
 internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
-internal/gitrepo 1398/1445 96.7%
-internal/gitstore 2381/2498 95.3%
+internal/gitrepo 1591/1644 96.8%
+internal/gitstore 2396/2513 95.3%
 internal/history 503/602 83.6%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
@@ -23,7 +23,7 @@ internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
 internal/pagefiles 222/298 74.5%
-internal/pages 4682/5026 93.2%
+internal/pages 4727/5073 93.2%
 internal/people 1124/1209 93.0%
 internal/place 770/776 99.2%
 internal/plaintest 0/45 0.0%
@@ -36,23 +36,23 @@ internal/said 3/3 100.0%
 internal/search 1007/1140 88.3%
 internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
-internal/shared 1020/1460 69.9%
+internal/shared 1020/1458 70.0%
 internal/shared/sharedtest 42/57 73.7%
-internal/spaces 2284/2470 92.5%
+internal/spaces 2458/2642 93.0%
 internal/storage 376/381 98.7%
 internal/storage/storagetest 0/1596 0.0%
 internal/store 5363/5852 91.6%
 internal/store/storetest 173/424 40.8%
 internal/taskfiles 2311/2443 94.6%
-internal/tasklogic 572/698 81.9%
+internal/tasklogic 730/864 84.5%
 internal/taskmodel 208/215 96.7%
-internal/tasks 3261/3645 89.5%
+internal/tasks 3453/3807 90.7%
 internal/tasksyntax 581/689 84.3%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 7193/8272 87.0%
+internal/web 7193/8172 88.0%
 internal/wiki 362/460 78.7%
 internal/wiki/wikitest 226/561 40.3%
-internal/wikiarchive 320/334 95.8%
+internal/wikiarchive 322/336 95.8%
