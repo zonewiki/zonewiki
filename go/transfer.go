@@ -1325,6 +1325,11 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}
+	if r.spaces.logMissing {
+		fmt.Fprintf(r.stdout, "The archive holds no log of the changes to its spaces (%s/%s): who is in each space is as its file says, "+
+			"but who was put in or taken out before, when and by whom, isn't known here. Where the wiki it came from still has the file, "+
+			"keep a copy.\n", people.StateDirName, wikiarchive.SpacesLog)
+	}
 	if len(r.users) > 0 && len(r.spaces.files) == 0 && !r.found.Unnamed { // the naming writes the main space's
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")

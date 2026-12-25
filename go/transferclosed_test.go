@@ -191,6 +191,51 @@ func TestReadSpaceFilesRefusesALogItCantRead(t *testing.T) {
 	}
 }
 
+// An import says that the log of the spaces' changes isn't in the archive
+// where the archive has a space whose changes it would hold; not where the
+// log is there, nor where only a space deleted for good, a private one or
+// none came along, as from a wiki not named yet. The lists come either way.
+func TestImportSaysTheSpacesLogIsMissing(t *testing.T) {
+	const line = `{"at":"2026-01-02T03:04:05Z","by":"alice","space":"dev","added":["alice:owns"]}` + "\n"
+	for name, tc := range map[string]struct {
+		files map[string]string // beside the settings, in the archive's .zone/
+		said  bool
+	}{
+		"a space, no log":     {map[string]string{"spaces/dev": "members = alice:owns\n"}, true},
+		"the main space's":    {map[string]string{"spaces/main": "members = everyone:writes\n"}, true},
+		"a space and its log": {map[string]string{"spaces/dev": "members = alice:owns\n", "spaces.log": line}, false},
+		"deleted for good":    {map[string]string{"spaces/gone": "ended = erased\n"}, false},
+		"a private space":     {map[string]string{"spaces/~alice/diary": "title = Diary\n"}, false},
+		"no space's file":     {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			transferSpacesWrite(t, filepath.Join(src, ".zone"), tc.files)
+			f := readSpaceFiles(src, "[user alice]\npassword = "+people.HashPassword("p")+"\n")
+			if err := f.reposKnown(nil, []string{"alice"}); err != nil {
+				t.Errorf("refused: %v", err)
+			}
+			if f.logMissing != tc.said {
+				t.Errorf("the log said missing: %v, want %v", f.logMissing, tc.said)
+			}
+		})
+	}
+
+	for _, log := range []string{"", line} {
+		data, to := transferSpacesWiki(t, nil), filepath.Join(t.TempDir(), "w")
+		if log != "" {
+			transferSpacesWrite(t, data, map[string]string{".zone/spaces.log": log})
+		}
+		var out, errs bytes.Buffer
+		if code := importMain(wiki.NewWiki(), []string{transferSpacesExport(t, data)}, transferSpacesEnv(to), strings.NewReader(""), &out, &errs); code != 0 {
+			t.Fatalf("the import: %d %s", code, errs.String())
+		}
+		if said := strings.Contains(out.String(), "The archive holds no log of the changes to its spaces (.zone/spaces.log)"); said != (log == "") {
+			t.Errorf("log %q: said missing: %v: %s", log, said, out.String())
+		}
+	}
+}
+
 // An export refuses while a space is being deleted for good, at every
 // stage, and where the intents can't be read, one of an older version's
 // direction too. Asked

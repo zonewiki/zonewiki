@@ -203,6 +203,7 @@ Afterwards:
 
 Only text in the history moves: if pages hold changes not committed yet, the export says so; open them, choose **Done**, and export again.
 If the export stops, it says what to do.
+The import lists what it left out, and says if the file has no record of earlier changes to who is in each space; who is in them now moves all the same.
 
 > [!WARNING]
 > The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.

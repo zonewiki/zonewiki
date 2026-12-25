@@ -365,7 +365,11 @@ type spaceFiles struct {
 	// logUnread: why the archive's log of the spaces' changes can't be read;
 	// nil where it is read, or isn't there.
 	logUnread error
-	closed    int // how many of the spaces that come along are closed, the private ones too
+	// logMissing: the archive has no log of the changes, though it has the
+	// file of a space not deleted for good, whose making the log would hold:
+	// who is in it is as its file says, who came and went before isn't known.
+	logMissing bool
+	closed     int // how many of the spaces that come along are closed, the private ones too
 }
 
 // reposKnown: each of the repositories repos, at a store's place, is one
@@ -462,7 +466,9 @@ func readSpaceFiles(src, config string) spaceFiles {
 		return out
 	}
 	raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		out.logMissing = len(out.files) > len(out.erased)
+	} else if err != nil {
 		out.logUnread = err
 	}
 	if err == nil {
