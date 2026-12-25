@@ -99,7 +99,7 @@ func TestAWriterLosesNothingWhicheverListingFails(t *testing.T) {
 					n = 0
 					r := broken.run(t, all, 0, partKill)
 					unchanged := maps.Equal(r.after.bytes, r.before.bytes)
-					ok := unchanged || r.err == nil && maps.Equal(r.after.bytes, whole.after.bytes)
+					ok := unchanged && r.err != nil || r.err == nil && maps.Equal(r.after.bytes, whole.after.bytes)
 					if c.start || !c.now.IsZero() && !all && r.err == nil && len(changedFiles(r)) > 0 {
 						ok = !slices.ContainsFunc(changedFiles(r), func(rel string) bool { return r.after.bytes[rel] != whole.after.bytes[rel] })
 					}

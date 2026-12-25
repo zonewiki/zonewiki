@@ -171,6 +171,33 @@ func TestARemovalIsRefusedWhicheverListingFails(t *testing.T) {
 	}
 }
 
+// Who writes a space takes a list's last task away, open, closed or in an
+// archive, where one listing of the write, whichever, leaves the lists'
+// folders out: the write says done only when the task is gone, else it is
+// refused with nothing changed.
+func TestALastTaskRemovedIsGoneWhereItsListCantBeListed(t *testing.T) {
+	for _, id := range []string{"y1", "gc", "a1"} {
+		for _, all := range []bool{false, true} {
+			n, k := 0, 0
+			c := partCase{name: "a removal", ids: []string{id}, hand: func(_ *testing.T, f *fixture) {
+				f.counted(countedFiles{n: &n, fails: func(n int) bool { return n == k }, skips: true})
+			}, change: func(_ *fixture, a, cl []*Task) ([]*Task, []*Task) {
+				is := func(x *Task) bool { return x.ID == id }
+				return slices.DeleteFunc(a, is), slices.DeleteFunc(cl, is)
+			}}
+			for most := 0; k <= most; k++ { // the first with none failing: how many it makes, one refused fewer
+				n = 0
+				r := c.run(t, all, 0, partKill)
+				most = max(most, n)
+				gone := len(r.after.tasks[id]) == 0
+				if k == 0 && r.err != nil || gone != (r.err == nil) || !gone && len(changedFiles(r)) > 0 {
+					t.Errorf("%s (every task read: %v), listing %d fails: err %v, gone %v, changed %q", id, all, k, r.err, gone, changedFiles(r))
+				}
+			}
+		}
+	}
+}
+
 // Who only reads a space writes their other tasks where one of its folders
 // is a link or couldn't be listed, though its files would be refiled (two of
 // one id): they are as the write read them, by the listing it has. Their own
