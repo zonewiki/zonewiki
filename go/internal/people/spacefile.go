@@ -23,10 +23,13 @@
 package people
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -955,6 +958,20 @@ type SpaceLogLine struct {
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`
 	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the --rename of Zonewiki 0.9's format gave it Space; nothing writes it now
+}
+
+// SpacesLogMayName: the spaces' log (log) has a line of the space name's
+// file, so there was one; true too where it can't be read to its end.
+func SpacesLogMayName(log io.Reader, name string) bool {
+	sc := bufio.NewScanner(log)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var l SpaceLogLine
+		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Space == name {
+			return true
+		}
+	}
+	return sc.Err() != nil
 }
 
 // Diff: what the list now, entries, changes of was's.

@@ -804,7 +804,9 @@ class TestWhatUsersKeep:
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(archive, lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
         assert r.returncode == 0, r.stderr
-        assert "came along" not in r.stdout.decode() and not (dest / ".zone" / "watch").exists()
+        said = r.stdout.decode()
+        assert "What they watch" not in said and not (dest / ".zone" / "watch").exists()
+        assert "Who is in each space came along (1 space)" in said, "the main space's list, which names no person"
 
 
 class TestSpacesMove:

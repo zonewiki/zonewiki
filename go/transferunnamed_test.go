@@ -200,3 +200,71 @@ func TestExportSaysMainsListTooBigClosesIt(t *testing.T) {
 		t.Errorf("dev's file over 1 MB: %v, want refused", err)
 	}
 }
+
+// An archive without the main space's file, as an older Zonewiki's export
+// left one over 1 MB out: where the log of the spaces' changes names it,
+// or can't be read to its end, the import writes an empty list, which the
+// naming leaves no one's; where nothing tells of one, the import says that
+// every user will write there.
+func TestImportWithoutMainsFile(t *testing.T) {
+	userAddLostSkip(t)
+	config := "[user alice]\npassword = " + people.HashPassword("p") + "\nrole = admin\n"
+	main := people.SpaceFileName(place.MainSpaceFile)
+	line := `{"at":"2026-01-02T03:04:05Z","by":"","space":"%s","added":["admins:owns"]}` + "\n"
+	for name, tc := range map[string]struct {
+		log  string
+		shut bool
+	}{
+		"named in the log": {fmt.Sprintf(line, "main"), true},
+		"a line too long":  {strings.Repeat("x", 1<<20+1) + "\n", true},
+		"another space's":  {fmt.Sprintf(line, "dev"), false},
+		"no log":           {"", false},
+	} {
+		for _, users := range []string{config, ""} {
+			dir, to := t.TempDir(), filepath.Join(t.TempDir(), "w")
+			userAddLostStarted(t, dir, "").Settle()
+			files := map[string]string{people.ConfigName(): users}
+			if tc.log != "" {
+				files[people.StateDirName+"/"+people.SpacesLogName] = tc.log
+			}
+			transferSpacesWrite(t, dir, files)
+			var out, errs bytes.Buffer
+			if code := importMain(wiki.NewWiki(), []string{transferSpacesExport(t, dir)}, transferSpacesEnv(to), strings.NewReader(""), &out, &errs); code != 0 {
+				t.Fatalf("%s: the import: %d %s", name, code, errs.String())
+			}
+			at := fmt.Sprintf("%s, users %v", name, users != "")
+			closed := strings.Contains(out.String(), "the space is no one's until an admin says who is in it")
+			open := strings.Contains(out.String(), "every user it gets may read and write there")
+			if closed != tc.shut || open == tc.shut {
+				t.Errorf("%s: said closed: %v, open: %v: %s", at, closed, open, out.String())
+			}
+			if got, _ := os.ReadFile(filepath.Join(to, filepath.FromSlash(main))); (string(got) == "members =\n") != tc.shut {
+				t.Errorf("%s: arrives as %q", at, got)
+			}
+			wk, alice := userAddLostStarted(t, to, config), access.AsUser("alice")
+			if sees, writes := wk.Access.Sees(place.Everyone(), alice), wk.Access.Writes(place.Everyone(), alice); sees == tc.shut || writes == tc.shut {
+				t.Errorf("%s: alice reads the main space: %v, writes: %v", at, sees, writes)
+			}
+		}
+	}
+}
+
+// A named wiki whose one list, the main space's, is empty: the import says
+// that it is no one's, not that the archive holds no list.
+func TestImportSaysMainsEmptyListOnce(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	files := filepath.Join(data, people.StateDirName, people.SpaceFilesDir)
+	for _, gone := range []string{filepath.Join(files, "dev"), filepath.Join(data, "dev")} {
+		if err := os.RemoveAll(gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName(place.MainSpaceFile): "members =\n"})
+	var out, errs bytes.Buffer
+	if code := importMain(wiki.NewWiki(), []string{transferSpacesExport(t, data)}, transferSpacesEnv(filepath.Join(t.TempDir(), "w")), strings.NewReader(""), &out, &errs); code != 0 {
+		t.Fatalf("the import: %d %s", code, errs.String())
+	}
+	if got := out.String(); !strings.Contains(got, "the space is no one's until") || strings.Contains(got, "holds no space's member list") {
+		t.Errorf("the import said %s", got)
+	}
+}

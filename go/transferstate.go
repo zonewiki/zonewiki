@@ -375,7 +375,8 @@ type spaceFiles struct {
 	refused []string        // files that may say a space is closed or deleted, which can't be told: no wiki is made without them
 	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
 	// shut: the main space's file, by its name, where the archive's can't be
-	// read or its list names no one here: an empty list, no one's, as with
+	// read, its list names no one here, or it is missing though the log names
+	// it: an empty list, no one's, as with
 	// none there the naming of a wiki not named yet would write its first
 	// list, everyone's. Else none.
 	shut map[string]string
@@ -443,6 +444,9 @@ func (f spaceFiles) has(space string) bool {
 	return ok
 }
 
+// hasMain: the main space's file is written, with its list or empty (shut).
+func (f spaceFiles) hasMain() bool { return f.has(place.MainSpaceFile) || len(f.shut) > 0 }
+
 // readSpaceFiles reads the spaces' files an archive was unpacked with
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no
@@ -481,21 +485,34 @@ func readSpaceFiles(src, config string) spaceFiles {
 			out.readMade(dir, e.Name(), s)
 		}
 	}
-	if s.Users == nil {
-		return out
-	}
 	raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog))
+	out.takeLog(raw, err, s.Users != nil)
+	return out
+}
+
+// takeLog takes the archive's log of the spaces' changes, raw as read (or
+// err), once its spaces' files are read: with users in the settings alone.
+// Where it names the main space's file and the archive has none, the list
+// is lost, and an empty one is written in its place (shut).
+func (f *spaceFiles) takeLog(raw []byte, err error, users bool) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		out.logUnread = err
+		f.logUnread = err
 	}
-	out.logMissing = out.logged && out.logUnread == nil && len(bytes.TrimSpace(raw)) == 0
+	if !f.hasMain() && people.SpacesLogMayName(bytes.NewReader(raw), place.MainSpaceFile) {
+		f.shut = map[string]string{place.MainSpaceFile: noOnesList}
+		f.left = append(f.left, "who is in the main space, whose file the archive doesn't hold though its log of the spaces' changes names it "+
+			"(an older export left one over 1 MB out): the space is no one's until an admin says who is in it")
+	}
+	if !users {
+		return
+	}
+	f.logMissing = f.logged && f.logUnread == nil && len(bytes.TrimSpace(raw)) == 0
 	if err == nil {
 		var n int
-		if out.log, n = spaces.ImportedSpacesLog(raw); n > 0 {
-			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), spaces.SpacesLogFile))
+		if f.log, n = spaces.ImportedSpacesLog(raw); n > 0 {
+			f.left = append(f.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), spaces.SpacesLogFile))
 		}
 	}
-	return out
 }
 
 // readMade reads the file name of the archive's .zone/spaces (dir), a made

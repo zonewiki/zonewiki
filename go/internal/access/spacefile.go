@@ -7,7 +7,6 @@
 package access
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -483,15 +482,7 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 		return false
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(nil, 1<<20)
-	for sc.Scan() {
-		var l people.SpaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Space == name {
-			return false
-		}
-	}
-	return sc.Err() == nil
+	return !people.SpacesLogMayName(f, name)
 }
 
 // WriteGroupSpaces: a space's file for each group the settings s name

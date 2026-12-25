@@ -1333,15 +1333,26 @@ func (r *importRun) report(wk *wiki.Wiki) {
 			"but who was put in or taken out before, when and by whom, isn't known here. Where the wiki it came from still has the file, "+
 			"keep a copy.\n", people.StateDirName, wikiarchive.SpacesLog)
 	}
-	if len(r.users) > 0 && len(r.spaces.files) == 0 && !r.found.Unnamed { // the naming writes the main space's
-		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
-			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
-	}
+	r.reportNoLists()
 	if len(r.users) > 0 {
 		fmt.Fprintln(r.stdout, "Everyone signs in again, with the password they had. An assistant that was connected by "+
 			"signing in connects again; an MCP token works as before, at this Zonewiki's address.")
 	}
 	fmt.Fprintln(r.stdout, "Start Zonewiki on it now.")
+}
+
+// reportNoLists: what report says of an archive without the main space's
+// list, or without any: who gets in there now.
+func (r *importRun) reportNoLists() {
+	if r.found.Unnamed && !r.spaces.hasMain() {
+		fmt.Fprintf(r.stdout, "The archive holds no member list of the main space, as a wiki without users may have none: every user it gets "+
+			"may read and write there. If the wiki it came from had a list (an older export left one over 1 MB out), "+
+			"write it into %s before you start Zonewiki.\n", people.SpaceFileName(place.MainSpaceFile))
+	}
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && !r.spaces.hasMain() && !r.found.Unnamed { // the naming writes the main space's
+		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
+			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
+	}
 }
 
 // headRE: what .git/HEAD says when a branch is checked out.

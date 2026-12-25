@@ -1387,7 +1387,7 @@ var peopleForAnyone = []string{
 	// What a word or a file says, with no settings asked. SpacesChange says which
 	// spaces' files changed between two books, for the log, not who is in them.
 	"SpaceEntry.String", "SpaceRole.String", "SpaceLogLine.Diff", "SpaceReads", "SpaceWrites", "SpaceOwns", "ParseSpaceEntry", "MainFirstList",
-	"SpaceKeys", "SpaceFileName", "SpaceFilesDir", "SpacesLogName", "ListSpaceFiles", "SpaceFileEmpty", "SpaceTitleBad", "DefaultTitle",
+	"SpaceKeys", "SpaceFileName", "SpaceFilesDir", "SpacesLogName", "SpacesLogMayName", "ListSpaceFiles", "SpaceFileEmpty", "SpaceTitleBad", "DefaultTitle",
 	"MainSpaceTitle", "EndedPrivate", "EndedErased", "SpaceRepoKey", "SpacesChange", "MsgSpaceEntryBad", "MsgSpaceEntryTwice", "MsgSpaceFileBroken",
 	"MsgSpaceFileEmpty", "MsgSpaceNoFile", "MsgGroupNameInvalid", "MsgGroupNameRule",
 	// Groups: who is in a group (not a place) is held by
