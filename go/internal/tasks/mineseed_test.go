@@ -32,7 +32,7 @@ func mineSeedWiki(t *testing.T) (*Tasks, *[]store.Commit) {
 }
 
 // storeSubjectsOf: the first lines of the store key's versions (its
-// history's, as x3Subjects gives main's), newest first, as "author
+// history's, main's as any other), newest first, as "author
 // subject": a user's registry is committed in their own store.
 func storeSubjectsOf(t *testing.T, cn *Tasks, key storage.StoreKey) []string {
 	t.Helper()

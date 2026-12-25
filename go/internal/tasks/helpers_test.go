@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1353,29 +1352,6 @@ func x1LandDraft(t *testing.T, cn *Tasks, rel, user, text string) {
 	}
 }
 
-// x1LogNames: the last n versions as git log -n --name-only --format=%s
-// says them: each one's subject, a blank line, its files a line each.
-func x1LogNames(t *testing.T, cn *Tasks, n int) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return storeKeyRels("main", storeGitMain(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout)
-	}
-	var b strings.Builder
-	for i, c := range x1Versions(t, cn, "") {
-		if i == n {
-			break
-		}
-		subject, _, _ := strings.Cut(c.Message, "\n")
-		files := []string{}
-		for _, f := range c.Files {
-			files = append(files, f.Rel)
-		}
-		slices.Sort(files)
-		b.WriteString(subject + "\n\n" + strings.Join(files, "\n") + "\n")
-	}
-	return b.String()
-}
-
 // x1LookAtTasks: lookAtTasks's d filled from the wiki's store (a store
 // other than git's): every task file's tasks, by id, and whose
 // _tasks/files/<id>/ holds a file, by id.
@@ -1550,32 +1526,6 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Task
 	return cn, fail
 }
 
-// x3Files: the rels the version v changed.
-func x3Files(t testing.TB, cn *Tasks, v string) []string {
-	t.Helper()
-	var rels []string
-	for _, f := range x3Version(t, cn, v).Files {
-		rels = append(rels, f.Rel)
-	}
-	return rels
-}
-
-// x3Subjects: the first lines of the history's versions, newest first, as
-// "author subject".
-func x3Subjects(t testing.TB, cn *Tasks) []string {
-	t.Helper()
-	var out []string
-	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
-		subject, _, _ := strings.Cut(c.Message, "\n")
-		out = append(out, c.Author+" "+subject)
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 // x4ReadDisk: the file at p on disk (a cache of Zonewiki's own, kept
 // beside any store), "" where it isn't there.
 func x4ReadDisk(t *testing.T, p string) string {
@@ -1598,14 +1548,6 @@ func x4TaskFileOf(t *testing.T, cn *Tasks, title string) string {
 	}
 	t.Fatalf("no task file of the newest version holds %q", title)
 	return ""
-}
-
-// x5Commit: the subject of the version back versions before the wiki's
-// last and the files it changed, in the order of their names (x5Show's).
-func x5Commit(t testing.TB, cn *Tasks, back int) (string, []string) {
-	t.Helper()
-	subject, rest, _ := strings.Cut(strings.TrimSpace(x5Show(t, cn, back)), "\n")
-	return subject, strings.Fields(rest)
 }
 
 // storeChangeIn: the version back versions before the last of the store
@@ -1639,24 +1581,6 @@ func x5CommitIn(t testing.TB, cn *Tasks, key storage.StoreKey, back int) (string
 	}
 	slices.Sort(rels)
 	return subject, rels
-}
-
-// x5Show: the version back versions before the wiki's last as git show
-// --name-only --format=%s shows it: its subject, a blank line, the files
-// it changed one a line in the order of their names (storeHeadFiles); on
-// git that show.
-func x5Show(t testing.TB, cn *Tasks, back int) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return storeKeyRels("main", storeGitMain(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout)
-	}
-	v := x5Back(t, cn, back)
-	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, _, _ := strings.Cut(c.Message, "\n")
-	return subject + "\n\n" + strings.Join(storeHeadFiles(t, cn, v), "\n") + "\n"
 }
 
 // x5Untouched: a check that nothing was written since it was made: on
@@ -1746,14 +1670,6 @@ func listsContentTaskFilesText(t *testing.T, cn *Tasks) string {
 	return out
 }
 
-func pastContentWriteRel(t *testing.T, cn *Tasks, rel, text string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
-		t.Fatal("can't write", rel)
-	}
-}
-
 // storeLandByHand: writes landed in the SQLite store's database through a
 // handle of its own, no hook told (wikitest.ByHand's way), as user's
 // version with message ("": "By hand"; any name, an upload too, a move by
@@ -1815,26 +1731,6 @@ func x1Versions(t *testing.T, cn *Tasks, prefix string) []storage.Change {
 	return out
 }
 
-// x3Version: the version v of the wiki's history, read through its store.
-func x3Version(t testing.TB, cn *Tasks, v string) storage.Change {
-	t.Helper()
-	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-// x5Back: the id of the version back versions before the wiki's last,
-// following first parents (storeBack; git: rev-parse HEAD~back).
-func x5Back(t testing.TB, cn *Tasks, back int) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return strings.TrimSpace(storeGitMain(t, cn, "rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
-	}
-	return storeBack(t, cn, back)
-}
-
 // x5Unversioned: what the wiki holds that its newest version doesn't
 // (git: status --porcelain), one a line; "" where nothing is.
 func x5Unversioned(t testing.TB, cn *Tasks) string {
@@ -1855,28 +1751,6 @@ func x5Unversioned(t testing.TB, cn *Tasks) string {
 		out = append(out, fmt.Sprintf("%c %s", u.How, u.Rel))
 	}
 	return strings.Join(out, "\n")
-}
-
-// storeBack: the version back versions before the wiki's last, following
-// first parents (back < 0: the first version); the test fails where the
-// history holds fewer.
-func storeBack(t testing.TB, cn *Tasks, back int) string {
-	t.Helper()
-	v := storage.Version(storeHead(t, cn))
-	for n := 0; n != back; n++ {
-		c, err := storeMainHistory(t, cn).Change(context.Background(), v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(c.Parents) == 0 {
-			if back < 0 {
-				break
-			}
-			t.Fatalf("no version %d back from the last: %s has no parent", back, v)
-		}
-		v = c.Parents[0]
-	}
-	return string(v)
 }
 
 // storeLandByHandAs: storeLandByHand with the author's address email, as

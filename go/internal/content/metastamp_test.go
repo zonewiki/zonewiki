@@ -2,7 +2,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -13,21 +12,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
-
-// metaStampEnding: a context that ends after its Err was asked left
-// times: a listing that hands out pages and then fails as a whole.
-type metaStampEnding struct {
-	context.Context
-	left int
-}
-
-// Err: nil left times, then context.Canceled.
-func (c *metaStampEnding) Err() error {
-	if c.left--; c.left < 0 {
-		return context.Canceled
-	}
-	return nil
-}
 
 // metaStampWiki: a wiki of n pages in folders of 100, each linking to
 // the next, its meta cache filled.
@@ -69,50 +53,6 @@ func BenchmarkPageMetaByStamp(b *testing.B) {
 			}
 		})
 	}
-}
-
-// metaStampUnread: the wiki's pages, but every Read fails (not "not
-// there") after its Stat answered, as for a file without permission, for
-// root too.
-type metaStampUnread struct{ storage.Pages }
-
-// Read: an error, never the text.
-func (metaStampUnread) Read(context.Context, string) (string, storage.Stamp, error) {
-	return "", storage.Stamp{}, errors.New("permission denied")
-}
-
-// metaStampSwapReads: the wiki's pages, during running in each Read
-// before the text is handed back.
-type metaStampSwapReads struct {
-	storage.Pages
-	during func()
-}
-
-// Read: the page's text, after during.
-func (r metaStampSwapReads) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
-	r.during()
-	return r.Pages.Read(ctx, slug)
-}
-
-// fillPageMetaAsking: a context whose first Err (git's walk asks it
-// between pages) puts an entry for slug in the meta cache, as a page asked
-// for while the fill reads every page.
-type fillPageMetaAsking struct {
-	context.Context
-	cn    *Content
-	slug  string
-	asked bool
-}
-
-// Err: nil; the first time, the entry put first.
-func (c *fillPageMetaAsking) Err() error {
-	if !c.asked {
-		c.asked = true
-		c.cn.MetaMu.Lock()
-		c.cn.MetaCache[c.slug] = pagefiles.PageMetaEntry{Title: "Asked"}
-		c.cn.MetaMu.Unlock()
-	}
-	return nil
 }
 
 // metaEntryTexts: pages with both kinds of the tasks' embeds, in prose, in

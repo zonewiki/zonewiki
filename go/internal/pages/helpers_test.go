@@ -534,19 +534,6 @@ func moveFollowed(t *testing.T, cn *Pages, files map[string]string) map[string]b
 	return out
 }
 
-// moveFollowedTo: the places of files whose page now links to target.
-func moveFollowedTo(t *testing.T, cn *Pages, files map[string]string, target string) []string {
-	t.Helper()
-	var out []string
-	for f, p := range files {
-		if strings.Contains(storeFile(t, cn, p), "[["+target+"]]") {
-			out = append(out, f)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
 // moveGitOpsContent: membersWiki (alice in dev and ops, bob in design,
 // carol in dev and disabled, dana an admin in no group, vera a viewer in
 // ops) with frank, an editor in no group, and the space garden that alice

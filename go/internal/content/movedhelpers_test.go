@@ -55,17 +55,6 @@ func copiesSaid(plan pages.UploadPlan) []string {
 	return out
 }
 
-// gitOf: what git says in the wiki's folder, asked args: a wiki kept
-// whole; a space's repository is storetest.GitIn's.
-func gitOf(t *testing.T, cn *Content, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", cn.Cfg.Data}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v %s", args, err, out)
-	}
-	return string(out)
-}
-
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
 // starting over in it.
 func lastCommitsWiki(t *testing.T) *Content {
