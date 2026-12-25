@@ -263,7 +263,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		existing[strings.ToLower(t.ID)] = true
 		others[t.ID] = !known
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		if !known {
+		if !known || !tk.inListOf(user, t, snap) {
 			tk.importedAnew(user, t)
 		}
 		// Imported as no one's, though the file names someone (who can't be
@@ -297,6 +297,15 @@ func (tk *Tasks) importedAnew(user access.Asker, t *access.Task) {
 		t.Assignee = ""
 	}
 	tk.logListed(t, user.Name)
+}
+
+// inListOf: the imported task t was put into the list its file, snap, names.
+func (tk *Tasks) inListOf(user access.Asker, t *access.Task, snap jsonobj.Obj) bool {
+	private := jsonobj.True(snap["private"])
+	ref, _ := jsonobj.As[string](snap["list"])
+	home, readable := tk.snapshotHome(user, snap, private)
+	owner, name, named := tasksyntax.AddressedList(ref, home, tk.InboxOwner(user))
+	return readable && named && owner == t.Owner && name == t.List
 }
 
 // importSkips: the import leaves t out, counted in got: its id is one of

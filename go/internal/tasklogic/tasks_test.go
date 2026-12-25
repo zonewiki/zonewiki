@@ -169,7 +169,7 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"the task followed since", func(s *taskmodel.Task) { s.Followers = nil }, true},
 		{"a new comment", func(s *taskmodel.Task) { s.Comments = append(s.Comments, taskmodel.Comment{ID: "c2", Text: "new"}) }, false},
 	} {
-		if got := UntouchedSpawn(spawned(c.change), &task); got != c.want {
+		if got := UntouchedSpawn(spawned(c.change), &task, task.Owner); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

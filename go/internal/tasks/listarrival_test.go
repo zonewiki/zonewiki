@@ -3,6 +3,7 @@ package tasks
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,24 @@ func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 	if got := imported(string(file), "board"); got != "created" {
 		t.Errorf("deleted and imported back: %q", got)
 	}
+	if err := cn.DeleteTask(alice, task.ID, "Delete"); err != nil {
+		t.Fatal(err)
+	}
+	if got := imported(string(file), "later"); got != "created listed" {
+		t.Errorf("deleted and imported into another list: %q", got)
+	}
+	// Nor does it stay someone's who isn't in the other list's space.
+	carols := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "board", "assignee", "carol")
+	if file, err = json.Marshal([]any{cn.APITaskFor(alice, carols)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.DeleteTask(alice, carols.ID, "Delete"); err != nil {
+		t.Fatal(err)
+	}
+	imported(string(file), "garden/beds")
+	if got := cn.TaskFiles.Find(carols.ID); got.Owner.Shared() || got.Assignee != "" {
+		t.Errorf("imported into garden, which carol isn't in: in %q, assigned to %q", got.Owner, got.Assignee)
+	}
 }
 
 // The undo of a move within a space takes its entry back, and leaves none
@@ -212,5 +231,120 @@ func TestAListsMoveReadsNoneOfItsTasksNews(t *testing.T) {
 				t.Errorf("in %q of %q, alice is told %q", got.List, got.Owner, said)
 			}
 		})
+	}
+}
+
+// A narrowed connection of bob's, who follows a list in each of two spaces,
+// is told of the tasks that come into the one it was given, and nothing of
+// the other's: neither added, nor taken, nor closed.
+func TestANarrowedConnectionHearsOfNoListOutsideIt(t *testing.T) {
+	t.Parallel()
+	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store) // a move across spaces needs history
+	now := clock(t, cn, time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC))
+	ph := sharedtest.HoldPages(t, cn)
+	bob := access.AsUser("bob")
+	for _, l := range []string{"board", "garden/beds"} {
+		if _, err := cn.FollowListOp(bob, l, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	*now = now.Add(time.Hour)
+	for title, way := range map[string][2]string{"In": {"garden/beds", "board"}, "Out": {"later", "garden/beds"}, "Shut": {"later", "garden/beds"}} {
+		task := newTestTask(t, ph, cn, "alice", title, false, "list", way[0])
+		err := moveTask(cn, "alice", task.ID, way[1], "")
+		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+			err = moveTask(cn, "alice", task.ID, way[1], ask.Yes())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		*now = now.Add(time.Hour)
+		then := `{"assignee": "alice"}`
+		if title == "Shut" {
+			then = `{"completed": true}`
+		}
+		if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, changeTaskData(then), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for want, who := range map[string]access.Asker{
+		"In: alice added it, alice took it":                                         bob.WithSpaces([]string{"main"}),
+		"Out: alice added it, alice took it; Shut: alice added it, alice closed it": bob.WithSpaces([]string{"garden"}),
+		"": bob.WithSpaces(nil),
+		"In: alice added it, alice took it; Out: alice added it, alice took it; Shut: alice added it, alice closed it": bob,
+	} {
+		var said []string
+		for _, x := range cn.UpdatesFor(who, cn.TaskFiles.Open(who), cn.RecentUpdates(who)) {
+			said = append(said, x.Title+": "+tasklogic.NewsText(cn.NewsAll(x, who), "you", ", "))
+		}
+		slices.Sort(said)
+		if got := strings.Join(said, "; "); got != want {
+			t.Errorf("%+v is told %q, want %q", who, got, want)
+		}
+	}
+}
+
+// Reopening takes the next occurrence away where both went with their list,
+// also on the way to another space; one that was moved alone stays, wherever
+// the reopened task goes in that write.
+func TestAReopenAfterItsListWent(t *testing.T) {
+	t.Parallel()
+	gone := func(to string) func(*Tasks, shared.PagesHeld, string, string, *shared.AskError) error {
+		return func(cn *Tasks, ph shared.PagesHeld, _, _ string, ask *shared.AskError) error {
+			yes := ""
+			if ask != nil {
+				yes = ask.Digest()
+			}
+			_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "later", to, false, yes, "")
+			return err
+		}
+	}
+	alone := func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
+		return listArrivalMove("garden/beds")(cn, ph, next, ask)
+	}
+	for name, c := range map[string]struct {
+		way    func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error
+		reopen string
+		stays  bool
+	}{
+		"its list deleted into another":                      {gone("board"), `{"completed": false}`, false},
+		"its list deleted into another space's":              {gone("garden/beds"), `{"completed": false}`, false},
+		"its list deleted, reopened on its way to the board": {gone("garden/beds"), `{"completed": false, "list": "board"}`, false},
+		"the next moved alone":                               {alone, `{"completed": false}`, true},
+		"the next moved alone, reopened on its way after it": {alone, `{"completed": false, "list": "garden/beds"}`, true},
+	} {
+		for _, closing := range []string{`{"completed": true}`, `{"skip": true}`} {
+			cn := taskMoveWiki(t)
+			storetest.GitOn(t, cn.Store) // a move across spaces needs history
+			ph := sharedtest.HoldPages(t, cn)
+			task := seriesTask(t, cn, `{"title": "Water", "list": "later", "due_date": "2026-12-08", "rec_type": "daily"}`)
+			next := seriesNext(t, cn, task.ID, closing)
+			reopen := changeTaskData(c.reopen)
+			for _, do := range []func(ask *shared.AskError) error{
+				func(ask *shared.AskError) error { return c.way(cn, ph, task.ID, next.ID, ask) },
+				func(ask *shared.AskError) error {
+					if ask != nil {
+						reopen.Set("confirm", ask.Yes())
+					}
+					_, err := cn.UpdateTask(access.AsUser("alice"), task.ID, reopen, "")
+					return err
+				},
+			} {
+				err := do(nil)
+				if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+					err = do(ask)
+				}
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+			}
+			if !cn.TaskFiles.Find(task.ID).IsOpen() {
+				t.Errorf("%s, %s: not reopened", name, closing)
+			}
+			if stays := cn.TaskFiles.Find(next.ID) != nil; stays != c.stays {
+				t.Errorf("%s, %s: the next occurrence stays %v, want %v", name, closing, stays, c.stays)
+			}
+		}
 	}
 }

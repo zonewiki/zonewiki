@@ -788,7 +788,7 @@ func (tk *Tasks) uncompleteTask(m *statusMoves, t *access.Task, from access.Owne
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !m.protect[a.ID] && !tk.staysThere(m, a, from) {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t, from) && !m.protect[a.ID] && !tk.staysThere(m, a, from) {
 				continue
 			}
 			kept = append(kept, a)
