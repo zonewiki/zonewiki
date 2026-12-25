@@ -17,4 +17,5 @@ const (
 const (
 	MsgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
 	msgRemovalNotNoted     message = "%s couldn't be noted as removed in %s/removed-users, so isn't removed: %s"
+	msgRemovalGrantsLeft   message = "%s isn't removed, as their assistants' connections (%s/grants) can't be read or ended: %s"
 )

@@ -35,6 +35,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
@@ -268,19 +269,39 @@ func (wk *Wiki) Settle() {
 	wk.Store.ClosePages()
 }
 
-// RemovalNotNoted: the answer to a removal whose name NoteRemoved couldn't
-// note (err), on the Users tab and from zonewiki user remove: the file by
-// its name in the wiki's folder and why, never the server's path to it (a
-// file's or a link's error names it: only its reason is said; the Users
-// tab logs the whole error).
-func RemovalNotNoted(name string, err error) error {
+// BeginRemoval: what comes before a user is taken out of the settings, on
+// the Users tab and by zonewiki user remove: their name noted (NoteRemoved)
+// and their assistants' connections ended. An error, for who removes them,
+// where either can't be done, and they aren't removed: a connection left
+// would be there again for whoever gets the name later. One that can't be
+// read is found first, before anything is changed.
+func (wk *Wiki) BeginRemoval(name string) error {
+	_, err := wk.Access.ReadGrants()
+	if err == nil {
+		if err := wk.Spaces.NoteRemoved(name); err != nil {
+			oplog.Logf("noting %s removed: %v", name, err)
+			return errors.New(msgRemovalNotNoted.With(name, people.StateDirName, reasonAlone(err)).String())
+		}
+		_, err = wk.Access.RevokeGrantsOf(name)
+	}
+	if err != nil {
+		oplog.Logf("ending the connections of %s, to be removed: %v", name, err)
+		return errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, reasonAlone(err)).String())
+	}
+	return nil
+}
+
+// reasonAlone: err without the server's path to the file, which a file's or
+// a link's error names: for the answer to a removal BeginRemoval refuses,
+// which names the file as it lies in the wiki's folder.
+func reasonAlone(err error) error {
 	var path *fs.PathError
 	var link *os.LinkError
 	switch {
 	case errors.As(err, &path):
-		err = path.Err
+		return path.Err
 	case errors.As(err, &link):
-		err = link.Err
+		return link.Err
 	}
-	return errors.New(msgRemovalNotNoted.With(name, people.StateDirName, err).String())
+	return err
 }

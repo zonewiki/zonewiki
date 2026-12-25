@@ -272,7 +272,7 @@ func TestAWriteIsAskedUnderBothSettings(t *testing.T) {
 // with adminOnly. A GET that writes isn't seen here: a GET writes nothing.
 func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	today := map[string]int{
-		"internal/web/admin.go Server.userRemoveRoute":              3, // NoteRemoved in adminChange's edit; RevokeLink and RevokeGrantsOf follow a removal made
+		"internal/web/admin.go Server.userRemoveRoute":              2, // BeginRemoval in adminChange's edit; RevokeLink follows a removal made
 		"internal/web/assistant.go Server.assistantDisconnectRoute": 1, // a user's own connection
 		"internal/web/oauth.go Server.endCopied":                    1, // Zonewiki's own: a connection whose code was used twice
 		"internal/web/assistant.go Server.setToken":                 1, // a user's own MCP token
@@ -285,7 +285,7 @@ func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	}
 	s, found := readSource(t), map[string][]string{}
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		return s.of(n, "Spaces", "ChangeSettings", "SaveConfig", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrants", "RevokeGrantsOf")
+		return s.of(n, "Spaces", "ChangeSettings", "SaveConfig", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrants", "RevokeGrantsOf") || s.of(n, "Wiki", "BeginRemoval")
 	}) {
 		if strings.HasPrefix(where, "internal/web/") {
 			found[where] = at

@@ -717,7 +717,8 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	}
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
-	// noted isn't removed (noted and still a user is the same as before).
+	// noted isn't removed (noted and still a user is the same as before),
+	// nor one whose assistants' connections can't be ended (BeginRemoval).
 	// Their assistants' connections and an open link of theirs (an invite
 	// not taken, a reset), no way in for whoever is added by that name
 	// later, end under the same lock, before the save: a save refused
@@ -726,16 +727,15 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if !ok {
 		return 1
 	}
-	err := wk.Spaces.NoteRemoved(c.name)
+	err := wk.BeginRemoval(c.name)
 	if err == nil {
-		_, _ = wk.Access.RevokeGrantsOf(c.name) // grants.go; a failure is logged, and the start's sweep ends them
 		if _, lerr := wk.Spaces.RevokeLink(c.name); lerr != nil {
 			fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, lerr)
 		}
 	}
 	unlock()
 	if err != nil {
-		return c.fail("%v", wiki.RemovalNotNoted(c.name, err))
+		return c.fail("%v", err)
 	}
 	spaces.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)

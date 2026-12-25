@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 )
 
 // The answer to a removal that couldn't be noted says why, never the
@@ -18,7 +19,7 @@ func TestRemovalNotNotedNamesNoPath(t *testing.T) {
 		&fs.PathError{Op: "open", Path: "/srv/secret/removed-users", Err: why},
 		&os.LinkError{Op: "rename", Old: "/srv/secret/a", New: "/srv/secret/b", Err: why},
 	} {
-		got := RemovalNotNoted("carol", err).Error()
+		got := msgRemovalNotNoted.With("carol", people.StateDirName, reasonAlone(err)).String()
 		if !strings.Contains(got, "carol") || !strings.Contains(got, ".zone/removed-users") || !strings.Contains(got, why.Error()) {
 			t.Errorf("%T: %q doesn't say who, where and why", err, got)
 		}

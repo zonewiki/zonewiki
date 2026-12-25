@@ -116,6 +116,29 @@ func TestAdminRemovalSaysWhatStays(t *testing.T) {
 	}
 }
 
+// A user isn't removed while the assistants' connections can't be read (a
+// folder in the file's place): the tab says which file, not where it lies,
+// and nothing is changed.
+func TestAdminRemovalRefusedWhileTheGrantsCantBeRead(t *testing.T) {
+	sv := removalWiki(t)
+	if err := os.Mkdir(sv.wk.Store.StatePath("grants"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := withUser(httptest.NewRequest("POST", "/admin/users/carol/remove", nil), "dana")
+	r.SetPathValue("name", "carol")
+	w := httptest.NewRecorder()
+	sv.writesPages(sv.userRemoveRoute)(w, r)
+	if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, ".zone/grants") || strings.Contains(b, sv.wk.Store.Cfg.Data) {
+		t.Errorf("%d, want 409 naming .zone/grants alone: %.300s", w.Code, b)
+	}
+	if sv.wk.Store.Settings().Users["carol"] == nil {
+		t.Error("carol is removed")
+	}
+	if _, err := os.Lstat(sv.wk.Store.StatePath("removed-users")); !os.IsNotExist(err) {
+		t.Errorf("carol is noted as removed: %v", err)
+	}
+}
+
 // Where the listing fails, each Remove dialog says that what stays
 // couldn't be read, and none that it stays.
 func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {

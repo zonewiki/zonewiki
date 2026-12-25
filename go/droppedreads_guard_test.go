@@ -32,8 +32,6 @@ var droppedReadsHarmless = map[string]struct {
 	n   int
 	why string
 }{
-	"commands.go userCommand.remove: (*access.Access).RevokeGrantsOf":                {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
-	"internal/web/admin.go Server.userRemoveRoute: (*access.Access).RevokeGrantsOf":  {1, "logged by RevokeGrantsOf, and the sweep of users gone ends them"},
 	"internal/gitrepo/gitrepo.go Repo.packs: path/filepath.Glob":                     {1, "nothing is joined"},
 	"internal/spaces/links.go UseLink: (*access.Access).RevokeGrantsOf":              {1, "logged by RevokeGrantsOf; those from before the reset ended or refused it (resetEnds), one allowed as it ran lives on, as UseLink says"},
 	"internal/spaces/spaceops.go SpaceNameTaken: (*access.Access).SpaceFileThere":    {1, "SpaceFileThere answers there with its error: the name is taken"},

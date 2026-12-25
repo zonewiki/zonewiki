@@ -315,7 +315,7 @@ func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 // refuseChange: the change wasn't made; the list again, saying why
 // (withoutDataPath: the settings file a change reads and writes,
 // ChangeSettings, by its name in the wiki's folder, as a removal not
-// noted is, RemovalNotNoted).
+// begun is, BeginRemoval).
 func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (SaveConfig): no refusal of a kind
 	if ref, ok := refusal.RefusalOf(err); ok {
@@ -418,10 +418,9 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 	}
 	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
 		// Noted first, so no stranger signs up as them; a name that can't be
-		// noted isn't removed.
-		if err := sv.wk.Spaces.NoteRemoved(u.Name); err != nil {
-			oplog.Logf("noting %s removed: %v", u.Name, err)
-			return wiki.RemovalNotNoted(u.Name, err)
+		// noted isn't removed, nor one whose connections can't be ended.
+		if err := sv.wk.BeginRemoval(u.Name); err != nil {
+			return err
 		}
 		spaces.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
@@ -432,7 +431,6 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
 		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
-	_, _ = sv.wk.Access.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, done, u.Name)
 }
 
