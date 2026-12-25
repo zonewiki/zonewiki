@@ -102,6 +102,12 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
 		t.Errorf("taken off: %v %q", err, tags(a))
 	}
+	if updated, changed, err := cn.TagTasks(alice, []string{a, b, "gone"}, []string{"HOME"}, nil, "Tag tasks"); err != nil || len(updated) != 2 || changed != 1 {
+		t.Errorf("one had it, one is gone: %v, %d tasks, %d changed", err, len(updated), changed)
+	}
+	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"home"}, "Tag tasks"); err != nil {
+		t.Error(err)
+	}
 	head, own := storeHead(t, cn), len(storeSubjectsOf(t, cn, "~/alice/home"))
 	for what, c := range map[string]struct{ ids, add, remove []string }{
 		"no ids":  {nil, []string{"x"}, nil},

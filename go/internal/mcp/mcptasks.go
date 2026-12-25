@@ -1126,9 +1126,6 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	}
 	tagged, err := tl.tagBatch(args, b, found, user)
 	if err != nil {
-		if b.pos != nil {
-			err = notTheRest("The tasks were moved", err)
-		}
 		return "", err
 	}
 	return strings.Join(append(out, tagged), "\n\n"), nil
