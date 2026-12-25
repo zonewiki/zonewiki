@@ -275,7 +275,7 @@ func TestMendHistoryGoesBackToTheLastKnownPlace(t *testing.T) { handMendAll(t, p
 // a line is missing, and doesn't where a whole line shows all.
 func TestMendHistorySaysWhereMoreMayBeLost(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
-	want := map[string]bool{"1": false, "2": true, "5": true, "6": false, "6, torn": true, "3": true, "4": true, "4, with a note": true, "7": false, "8": true,
+	want := map[string]bool{"1": false, "1, an older file": true, "2": true, "5": true, "6": false, "6, torn": true, "3": true, "4": true, "4, with a note": true, "7": false, "8": true,
 		"9": true, "10": false, "11": false, "14, torn": true, "two in a row": false}
 	for _, c := range slices.Concat(handCuts, placeCuts) {
 		if unknown, asked := want[c.name]; asked {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,26 @@ func (h *mendHist) handPicked(words string) (under, lost string) {
 	return under, lost
 }
 
+// handBehind: two saves and what do commits on them, each lost, with the
+// branch's file still as it was n commits before the last: the commit under them,
+// and them.
+func (h *mendHist) handBehind(n int, do func()) (back, lost string) {
+	h.t.Helper()
+	back = h.git("rev-parse", "HEAD")
+	h.save(7)
+	h.save(8)
+	do()
+	ids := strings.Fields(h.git("rev-list", back+"..HEAD"))
+	at, err := strconv.ParseInt(h.git("show", "-s", "--format=%ct", ids[n]), 10, 64)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.oldFile(ids[n])
+	h.wrote(at)
+	h.empty(ids...)
+	return back, strings.Join(ids, " ")
+}
+
 // handCuts: what the branch's log alone mends, by the design's rows: the file
 // names the lost commit (1), is torn (2), and the same behind a person's
 // whole one (6); only the file is torn (5).
@@ -98,6 +119,25 @@ var handCuts = []handCut{
 	}},
 	{"1, picked", func(h *mendHist) (string, string) { return h.handPicked("") }},
 	{"1, picked by commit", func(h *mendHist) (string, string) { return h.handPicked("commit (cherry-pick): a") }},
+	{"1, an older file", func(h *mendHist) (string, string) { return h.handBehind(2, func() { h.typed("a") }) }},
+	{"1, an older file, at the last save's", func(h *mendHist) (string, string) { return h.handBehind(1, func() { h.typed("a") }) }},
+	{"1, an older file, at a person's", func(h *mendHist) (string, string) { return h.handBehind(1, func() { h.typed("a"); h.typed("b") }) }},
+	{"1, an older file, no note", func(h *mendHist) (string, string) {
+		back, lost := h.handBehind(2, func() { h.typed("a") })
+		h.noNote()
+		return back, lost
+	}},
+	{"1, an older file, only its tree lost", func(h *mendHist) (string, string) {
+		var own string
+		var object []byte
+		back, lost := h.handBehind(2, func() {
+			h.typed("a")
+			own, object = h.object("HEAD"), mendIndexRead(h.t, h.object("HEAD"))
+			h.empty("HEAD^{tree}")
+		})
+		mendIndexWrite(h.t, own, object)
+		return back, lost
+	}},
 	{"2", func(h *mendHist) (string, string) {
 		back, lost := h.handLost("a")
 		h.tear(h.now)
@@ -690,6 +730,58 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h := whole.copied(t)
 			do(h)
 			h.cantTell("saves there may not be committed")
+		})
+	}
+}
+
+// So does an older file of the branch where a reset may have written it, or
+// where what the log ends at is no lost commit made by hand on the file's.
+func TestMendHistoryDoubtsAnOlderFile(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	behind := func(h *mendHist) (own string) {
+		_, lost := h.handBehind(2, func() { h.typed("a") })
+		return strings.Fields(lost)[0]
+	}
+	for name, do := range map[string]func(h *mendHist){
+		"in its second": func(h *mendHist) { behind(h); h.wrote(h.now) },
+		"from later":    func(h *mendHist) { behind(h); h.wrote(h.now + 1) },
+		"ORIG_HEAD": func(h *mendHist) {
+			mendIndexWrite(h.t, h.path("ORIG_HEAD"), []byte(behind(h)+"\n"))
+		},
+		"a reset in HEAD's log": func(h *mendHist) {
+			own := behind(h)
+			log := string(mendIndexRead(h.t, h.path("logs/HEAD")))
+			mendIndexWrite(h.t, h.path("logs/HEAD"), []byte(log+own+" "+h.last().Made+" a <a@example.org> 1790000009 +0000\treset: moving to HEAD~1\n"))
+		},
+		"whole itself": func(h *mendHist) {
+			var own string
+			var object []byte
+			h.handBehind(2, func() { h.typed("a"); own, object = h.object("HEAD"), mendIndexRead(h.t, h.object("HEAD")) })
+			mendIndexWrite(h.t, own, object)
+		},
+		"a whole one on it": func(h *mendHist) {
+			h.handBehind(2, func() { h.aside(-99, "HEAD", h.typed("a")) })
+		},
+		"a whole one on the place":                   func(h *mendHist) { h.aside(-99, "HEAD", "HEAD"); behind(h) },
+		"a whole one beside the place":               func(h *mendHist) { h.aside(-99, "HEAD", "HEAD~1"); behind(h) },
+		"one from just before the file's, elsewhere": func(h *mendHist) { h.aside(-30, "HEAD", "HEAD~3"); behind(h) },
+		"a pull": func(h *mendHist) {
+			h.handBehind(2, func() { h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD")) })
+		},
+		"at one elsewhere": func(h *mendHist) {
+			other := h.aside(1, "HEAD", "HEAD~3")
+			at := h.now
+			behind(h)
+			h.empty(other)
+			h.oldFile(other)
+			h.wrote(at)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := whole.copied(t)
+			do(h)
+			h.cantTell("was left as it is")
 		})
 	}
 }

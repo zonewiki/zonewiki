@@ -301,8 +301,9 @@ func (m *historyMend) since() int64 {
 // unloggedSince: since, but where the branch's log may have lost its end and
 // the note doesn't say where the branch was after that (landed): from the
 // log's last line on, or as long before what is lost as a cut reaches; from a
-// minute before a torn file's time, where that is earlier: a clock set back
-// may have dated the last commit so. No log at all: from the last landing on.
+// minute before a torn or an older file's time, where that is earlier: a clock
+// set back may have dated the last commit so. No log at all: from the last
+// landing on.
 func (m *historyMend) unloggedSince() int64 {
 	since := m.since()
 	switch {
@@ -311,7 +312,7 @@ func (m *historyMend) unloggedSince() int64 {
 	case len(m.lines) > 0:
 		end := m.lines[len(m.lines)-1].at
 		since = min(since, max(since-lostSpan, end))
-		if m.torn && m.written.Unix() < end {
+		if (m.torn || m.older) && m.written.Unix() < end {
 			since = min(since, m.written.Unix()-landingTakes)
 		}
 		return since
@@ -381,16 +382,17 @@ func (m *historyMend) notedSince(id string) bool {
 // shows how the branch went on from there), those given up that
 // no landing made, and where neither the note nor the log says from where the
 // branch came to one given up, the one under that: an amend may have left it.
-// And the one the way by the log leads to (walk); where the file is torn, also
-// what to, where the way ends, stands on: a lost line may have been an amend,
-// whatever its date. By the note's way only where the file was written since.
+// And the one the way by the log leads to (walk); where the file is torn or
+// older, also what to, where the way ends, stands on: a lost line may have been
+// an amend, whatever its date. By the note's way only where the file was
+// written since.
 func (m *historyMend) stoodOn(to string) map[string]bool {
 	on := map[string]bool{}
 	if m.landed || len(m.landings) > 0 && m.logShort() {
 		on[m.last().Head], on[m.last().Made], on[m.passed] = true, true, true
 	}
 	on[m.place] = true
-	if m.torn && (m.place != "" || m.writtenSince()) {
+	if (m.torn || m.older) && (m.place != "" || m.writtenSince()) {
 		for _, p := range m.commits[to].parents {
 			on[p] = true
 		}

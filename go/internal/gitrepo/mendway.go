@@ -71,7 +71,7 @@ func (m *historyMend) savedOn(id string) (times []int64) {
 // startAnew: no step of a way is taken yet.
 func (m *historyMend) startAnew() {
 	m.steps, m.landed, m.byLog, m.anyAge, m.unknown, m.ahead = nil, false, false, false, false, len(m.landings)
-	m.place, m.placeAt = "", 0
+	m.place, m.placeAt, m.older = "", 0, false
 }
 
 // walk: the way back from to, a step (before) at a time, beside what is given
@@ -120,17 +120,19 @@ func (m *historyMend) walk(to string, given []string, times []int64) (string, []
 // to the one before), past others that are broken by themselves. Not where the
 // last save's line is open and no commit of it is known: the lost one may be
 // that save's; nor where the branch names one that can be read: wayStart goes by
-// what that stands on. beside is asked of it, as of any way.
+// what that stands on. An older file's commit is one of those given up. beside
+// is asked of it, as of any way.
 func (m *historyMend) byHand() (to string, given []string, ok bool) {
 	m.startAnew()
 	end, ok := m.handLine()
 	if !ok {
 		return "", nil, false
 	}
-	m.byLog, m.unknown, m.loss = true, m.torn, true
+	m.older = !m.torn && m.id != end.to
+	m.byLog, m.unknown, m.loss = true, m.torn || m.older, true
 	to = end.to
 	if whole, broken := m.looked(end.to); !whole {
-		if _, read := m.commits[end.to]; !broken || m.killed() || read && !m.torn {
+		if _, read := m.commits[end.to]; !broken || m.killed() || read && m.id == end.to {
 			return "", nil, false
 		}
 		if to = m.stepFrom(end); to == "" {
@@ -142,7 +144,7 @@ func (m *historyMend) byHand() (to string, given []string, ok bool) {
 		return "", nil, false
 	}
 	to, given, err := m.walk(to, given, []int64{end.at})
-	return to, given, err == nil && !slices.ContainsFunc(given, func(id string) bool {
+	return to, given, err == nil && (!m.older || slices.Contains(given, m.id)) && !slices.ContainsFunc(given, func(id string) bool {
 		_, broken := m.alone(id)
 		return !broken
 	})
@@ -157,7 +159,9 @@ func (m *historyMend) killed() bool {
 // a commit was made by hand, and nothing speaks for one after it: the branch
 // names that commit, or its torn file wasn't written later than a minute after
 // the line. One from before says nothing against that: the cut took the time of
-// its last write too. With a note, only where the log leads to it (ledByHand).
+// its last write too. Or its file is an older one: git writes the line first, so
+// it is from an earlier second, where that of a reset, whose line may be lost,
+// isn't. With a note, only where the log leads to it (ledByHand).
 func (m *historyMend) handLine() (end logLine, ok bool) {
 	if len(m.lines) == 0 {
 		return end, false
@@ -172,7 +176,7 @@ func (m *historyMend) handLine() (end logLine, ok bool) {
 		return end, false
 	case m.torn && (m.written.IsZero() || m.written.Unix() > end.at+landingTakes):
 		return end, false
-	case !m.torn && m.id != end.to:
+	case !m.torn && m.id != end.to && (m.written.IsZero() || m.written.Unix() >= end.at || m.maybeReset(end.to)):
 		return end, false
 	}
 	return end, len(m.landings) == 0 || ledByHand(m.lines, m.last())

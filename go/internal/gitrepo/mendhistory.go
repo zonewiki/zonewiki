@@ -103,6 +103,7 @@ type historyMend struct {
 	placeAt  int64                   // since when a commit beside place may be one the branch had
 	ahead    int                     // how many landings the way has not yet passed (prior)
 	byLog    bool                    // a step of the way was the log's, not the note's
+	older    bool                    // the branch's file is from before the commit made by hand at which its log ends (byHand)
 	anyAge   bool                    // a step was taken without a line that shows it: every whole commit beside counts
 	unknown  bool                    // more may have been lost there than is known
 
@@ -663,7 +664,7 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
-	if x == m.id && !m.noted(x) { // the start is byHand's, or byPlace's; not where a save stands on it
+	if x == m.id && !m.noted(x) && !m.older { // the start is byHand's, or byPlace's; not where a save's or a later one stands on it
 		return "", 0, notKnown(x)
 	}
 	return m.beforeLost(x)
