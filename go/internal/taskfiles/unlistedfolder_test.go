@@ -266,6 +266,7 @@ func TestAFailedFolderIsLoggedOnce(t *testing.T) {
 				if _, _, err := f.ReadAllStrict(alice); err != nil {
 					got++
 				}
+				_, _ = f.OpenOf(taskmodel.SharedOwner()) // not refused for an archive's link, and says it no second time
 			})
 			if got != errs {
 				t.Errorf("a link: %v: %d refused, want %d", disk, got, errs)

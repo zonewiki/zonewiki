@@ -102,7 +102,7 @@ func (s *Store) OpenOf(owner Owner) ([]*Task, error) {
 		return nil, err
 	}
 	folders, err := s.taskFoldersOf(owner)
-	if s.saidUnlisted(owner, err); err != nil {
+	if s.saidUnlisted(owner, folders.untold()); err != nil {
 		return nil, ErrCorrupt
 	}
 	return s.openStrict(owner, folders.dirs)
