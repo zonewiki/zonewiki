@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"zonewiki/internal/content"
+	"zonewiki/internal/oplog"
 )
 
 // News is a wiki's news: what the process keeps for it beside the files,
@@ -27,11 +28,13 @@ type News struct {
 	*content.Content
 
 	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
-	// folder, the next morning's mail tells of the last day.
+	// folder, the next morning's mail tells of the last day. by is nil until
+	// the file was read; said: what the log has of one that can't be.
 	digestState struct {
 		sync.Mutex
-		dir string
-		by  map[string]digestSent
+		dir  string
+		by   map[string]digestSent
+		said oplog.Said
 	}
 	// DigestsRunning: the morning's mails are being made or sent: Zonewiki
 	// doesn't exit for being idle meanwhile (idleLongEnough).

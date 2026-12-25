@@ -496,7 +496,6 @@ var complexFuncs = map[string]int{
 	"internal/people/configfile.go fileUsers":               29,
 	"internal/people/configfile.go userChanges":             23,
 	"internal/news/digest.go digest.mail":                   26,
-	"internal/news/digest.go digestFor":                     17,
 	"internal/store/mail.go loadMailWay":                    24,
 	"internal/store/mail.go Store.SendLetter":               16,
 	"internal/pages/pageopsrename.go checkFolderPages":      21,

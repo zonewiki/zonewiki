@@ -10,7 +10,9 @@ package news
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"sort"
@@ -48,17 +50,46 @@ type digestSent struct {
 	At  int64  `json:"at"`
 }
 
+// since: from when the mail at t tells what is new: up to where the last one
+// told, for a first one the last 24 hours.
+func (last digestSent) since(t time.Time) time.Time {
+	if last.At == 0 {
+		return t.Add(-24 * time.Hour)
+	}
+	return time.Unix(last.At, 0)
+}
+
 func (nw *News) digestPath() string { return nw.StatePath("digest.json") }
 
-// loadDigests reads the file once for a wiki's folder (digestState locked).
-func (nw *News) loadDigests() {
-	if nw.digestState.by != nil && nw.digestState.dir == nw.Cfg.Data {
-		return
+// loadDigests reads the file once for a wiki's folder (digestState locked);
+// none there is a first start's. An error where it is there but can't be
+// read, or holds something else: who was told what isn't known, so nothing
+// is taken (by stays nil) and the next look reads it again; logged once per
+// cause.
+func (nw *News) loadDigests() error {
+	st := &nw.digestState
+	if st.by != nil && st.dir == nw.Cfg.Data {
+		return nil
 	}
-	nw.digestState.dir, nw.digestState.by = nw.Cfg.Data, map[string]digestSent{}
-	if raw, err := os.ReadFile(nw.digestPath()); err == nil {
-		_ = json.Unmarshal(raw, &nw.digestState.by)
+	path := nw.digestPath()
+	st.dir, st.by = nw.Cfg.Data, nil
+	by := map[string]digestSent{}
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(raw, &by)
+	} else if errors.Is(err, fs.ErrNotExist) {
+		err = nil
 	}
+	if err == nil && by == nil {
+		err = errors.New("it holds null")
+	}
+	if err != nil {
+		st.said.Failed(path, "", fmt.Sprintf("the morning's mail: %s can't be read, so nobody gets one until it can be, or is deleted: %v", path, err))
+		return err
+	}
+	st.said.Answered(path, "")
+	st.by = by
+	return nil
 }
 
 // StartDigests looks every minute whether the morning's mail is due, from
@@ -102,10 +133,11 @@ func (nw *News) Kicked() bool {
 // sendDigests sends the morning's mail of the day t is in to every user
 // who turned it on and wasn't looked into today, when t is in the morning.
 // A user is noted as looked into before their mail goes out: a mail is
-// rather lost than sent twice. The round can last, each mail waiting for
-// the mail server, so each user is asked of the settings in effect as their
-// turn comes (digestMail): who was removed or disabled since it began gets
-// none.
+// rather lost than sent twice; while the file that says who was can't be
+// read, nobody is sent one, and it isn't written over. The round can last,
+// each mail waiting for the mail server, so each user is asked of the
+// settings in effect as their turn comes (digestMail): who was removed or
+// disabled since it began gets none.
 func (nw *News) sendDigests(t time.Time) {
 	s := nw.Current.Load()
 	if !nw.Cfg.Mail.On() || t.Hour() < digestFrom || t.Hour() >= digestUntil {
@@ -131,7 +163,10 @@ func (nw *News) sendDigests(t time.Time) {
 			continue
 		}
 		nw.digestState.Lock()
-		nw.loadDigests()
+		if nw.loadDigests() != nil { // logged there
+			nw.digestState.Unlock()
+			return
+		}
 		last := nw.digestState.by[name]
 		if last.Day == day {
 			nw.digestState.Unlock()
@@ -149,11 +184,7 @@ func (nw *News) sendDigests(t time.Time) {
 			oplog.Logf("the morning's mail: %s could not be written, so no mail to %s: %v", nw.digestPath(), name, err)
 			continue
 		}
-		since := time.Unix(last.At, 0)
-		if last.At == 0 {
-			since = t.Add(-24 * time.Hour)
-		}
-		to, subject, body := nw.digestMail(name, since, t)
+		to, subject, body := nw.digestMail(name, last.since(t), t)
 		if to == "" {
 			continue
 		}
@@ -201,7 +232,7 @@ func (nw *News) nextWake(s *people.Settings, t time.Time) (at time.Time, ok bool
 	day := tasksyntax.IsoDay(t)
 	wants, waits := false, false
 	nw.digestState.Lock()
-	nw.loadDigests()
+	_ = nw.loadDigests() // unread, each still waits: whoever starts Zonewiki has it look again
 	for name := range s.Users {
 		if nw.Mails(s, name, "digest") {
 			wants = true
@@ -266,9 +297,17 @@ type digest struct {
 	// pagesUnread: the line that some of what they watch couldn't be read
 	// (WatchUnread), "" where all could.
 	pagesUnread string
+	// tasksUnread: the line that some tasks the user sees couldn't be read
+	// (tasksUnreadSaid), "" where all could, and for a viewer.
+	tasksUnread string
 	// DueToday and Overdue: of My tasks.
 	DueToday, Overdue []digestTask
 }
+
+// tasksUnreadSaid: the line for tasks that couldn't be read
+// (SeesUnreadTasks), as watchUnreadSaid is for pages: it names no space, list
+// or task.
+const tasksUnreadSaid = "Some tasks couldn't be read just now. What is new on them, or due, shows once they can be."
 
 // digestTask: a task in the mail: its title, what is to say of it (what
 // happened; since when it is overdue), and its id for the link.
@@ -279,8 +318,8 @@ type digestPage struct{ Slug, By string }
 
 // worthSending: something is new since the last mail, or due today. What
 // is only overdue, or was told before and not read, sends no mail of its
-// own: it would be the same mail every morning; nor do watched pages that
-// couldn't be read.
+// own: it would be the same mail every morning; nor do watched pages or
+// tasks that couldn't be read.
 func (d digest) worthSending() bool {
 	return len(d.Updates)+len(d.Mentions)+len(d.Pages)+len(d.DueToday) > 0
 }
@@ -340,11 +379,22 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 	}
 	d.pagesUnread = nw.WatchUnread(user)
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
-	// What is due, of My tasks: the earliest first.
+	if tasks {
+		nw.addDue(&d, user, open, day)
+		if nw.SeesUnreadTasks(user) { // asked after the tasks themselves
+			d.tasksUnread = tasksUnreadSaid
+		}
+	}
+	return d
+}
+
+// addDue puts into d what is due on day of user's My tasks, among the open
+// tasks they see: the earliest first.
+func (nw *News) addDue(d *digest, user access.Asker, open []*access.Task, day string) {
 	mine := nw.MineFilter(user, nw.TaskLists(user))
 	var due []*access.Task
 	for _, task := range open {
-		if tasks && task.DueDate != "" && task.DueDate <= day && mine(task) {
+		if task.DueDate != "" && task.DueDate <= day && mine(task) {
 			due = append(due, task)
 		}
 	}
@@ -356,7 +406,6 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 			d.DueToday = append(d.DueToday, digestTask{task.ID, store.OneLine(task.Title), ""})
 		}
 	}
-	return d
 }
 
 // subject: the mail's subject, what is new counted ("Zonewiki: 2 updates,
@@ -406,13 +455,7 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 		}
 	}
 	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, store.AppName, d.since.Format("Jan 2, 15:04"))
-	tasks("UPDATES ON YOUR TASKS", d.Updates)
-	if d.OlderUpdates > 0 && len(d.Updates) > 0 {
-		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, history.Plural(d.OlderUpdates, "update"))
-	}
-	if len(d.Updates) > 0 && s.BaseURL != "" {
-		b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
-	}
+	d.updatesPart(&b, s.BaseURL, tasks)
 	if len(d.Mentions) > 0 {
 		b.WriteString("\nMENTIONS\n")
 		for i, m := range d.Mentions {
@@ -449,6 +492,30 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 		b.WriteString(MailFooter(s, "on a morning that has something new for you or due today"))
 	}
 	return subject, b.String()
+}
+
+// updatesPart writes the mail's part of the tasks' updates: the line that
+// some tasks couldn't be read, which holds for what is due too, and the
+// updates. base: Zonewiki's own address ("" not known); tasks writes a
+// heading and its tasks, nothing without any.
+func (d digest) updatesPart(b *strings.Builder, base string, tasks func(heading string, list []digestTask)) {
+	heading := "UPDATES ON YOUR TASKS"
+	if d.tasksUnread != "" {
+		heading += "\n\n  " + d.tasksUnread
+	}
+	if len(d.Updates) == 0 {
+		if d.tasksUnread != "" {
+			b.WriteString("\n" + heading + "\n")
+		}
+		return
+	}
+	tasks(heading, d.Updates)
+	if d.OlderUpdates > 0 {
+		fmt.Fprintf(b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, history.Plural(d.OlderUpdates, "update"))
+	}
+	if base != "" {
+		b.WriteString("\n  All of them: " + base + tasklogic.UpdatesHref + "\n")
+	}
 }
 
 // pagesPart writes the mail's part of the watched pages: the line that some
