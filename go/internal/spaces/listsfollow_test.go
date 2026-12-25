@@ -493,3 +493,26 @@ func TestACommandsRemovalTakesItsEntriesOut(t *testing.T) {
 		t.Errorf("the log: %s", log)
 	}
 }
+
+// A members form opened before a renaming and sent once the new settings are
+// written is refused, as its name is gone from the file, whether they have
+// been looked at or not: written, it would shut the renamed group out.
+func TestAnOldMembersFormDuringARenamingIsRefused(t *testing.T) {
+	old := []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceWrites}}
+	for name, look := range map[string]bool{"before the look": false, "after the look": true} {
+		t.Run(name, func(t *testing.T) {
+			wk := twinsWiki(t)
+			st := followRename(t, wk, "dev", "build")
+			if look {
+				followLook(wk)
+			}
+			err := wk.SpaceMembersOp(access.AsUser("root"), "barn", old, "")
+			if err == nil || !strings.Contains(err.Error(), "@dev") {
+				t.Errorf("the old form: %v, want a refusal naming @dev", err)
+			}
+			followEnd(t, wk, st, renameMade)
+			twinsLists(t, wk, "ended", "root:owns, @build:writes", "@build:owns")
+			followIn(t, wk, "ended", "ann ben", "ann ben")
+		})
+	}
+}
