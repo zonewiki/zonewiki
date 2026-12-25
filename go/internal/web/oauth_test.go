@@ -200,7 +200,7 @@ func TestAConnectionsReach(t *testing.T) {
 	// What she doesn't have is refused, the same for a space she isn't in
 	// (hr, made for carol), one that isn't (qa), a group's name and a
 	// choice that is none.
-	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:hr")
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:hr", "dave")
 	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
 	for _, see := range [][]string{{"space:hr"}, {"space:qa"}, {"group:dev"}, {"space:"}, {"everything"}, {"space:main", "space:dev", "space:ops", "space:hr"}} {
 		if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
@@ -229,6 +229,22 @@ func TestAConnectionsReach(t *testing.T) {
 	}
 	if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
 		t.Error("the main space given by who isn't in it")
+	}
+	// In no space now, dave is offered none: none ticked is none, not every
+	// space he joins later. A form without the choice leaves it as it is.
+	for _, c := range []struct {
+		name string
+		form url.Values
+		want access.Less
+	}{
+		{"nothing ticked", form("write"), access.Less{NoPrivate: true, Spaces: spaces()}},
+		{"his private pages alone", form("write", "private"), access.Less{Spaces: spaces()}},
+		{"not asked what it sees", url.Values{"may": {"write"}}, everything},
+	} {
+		f, got, ok := web(wk).chooseReach(wk.Store.Settings(), access.AsUser("dave"), everything, c.form)
+		if !ok || len(f.Spaces) != 0 || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("in no space, %s: %+v (ok %v, offered %+v), want %+v", c.name, got, ok, f.Spaces, c.want)
+		}
 	}
 	// A viewer's only reads, whatever the form says.
 	if f, got, _ := web(wk).chooseReach(wk.Store.Settings(), access.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {

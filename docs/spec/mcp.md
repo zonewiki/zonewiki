@@ -219,6 +219,7 @@ The question asks **What may it see?**, a box each, all ticked: **each space the
 
 The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
 All spaces ticked means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
+No space ticked is no space, also for a user who is in none and so was offered none: one they join later isn't given.
 A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
 
 A space that wasn't given is, to that connection, what a space its user isn't in is to anyone: a page, list, task or upload of it is "No page …", as one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing either way; no search result, count, version or commit message names it, at any tool or route its token reaches.

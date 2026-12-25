@@ -361,7 +361,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 	if chosen {
 		ok = seesOffered(form["see"], names)
 	}
-	return f, givenReach(f, had, spaces, gained), ok
+	return f, givenReach(f, had, spaces, gained, chosen), ok
 }
 
 // reachSpaces: the spaces of names (titles: theirs) in f, each as had has
@@ -395,10 +395,12 @@ func seesOffered(see, names []string) bool {
 }
 
 // givenReach: what the connection is given of f: the spaces given alone
-// where some aren't, or where it had some and gained none.
-func givenReach(f reach, had access.Less, spaces []string, gained bool) access.Less {
+// where some aren't, where it had some and gained none, or where none was
+// chosen: also of none offered (a user in no space now), or it would have
+// every space they join later.
+func givenReach(f reach, had access.Less, spaces []string, gained, chosen bool) access.Less {
 	given := access.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
-	if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
+	if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained || chosen && len(spaces) == 0 {
 		if spaces == nil {
 			spaces = []string{}
 		}
