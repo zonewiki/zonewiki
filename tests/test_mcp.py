@@ -2174,6 +2174,17 @@ class TestUpdateTask:
         text, _ = call(client, "update_task", id=b, status="skip")
         assert "status: won't do" in text and "Next occurrence" in text
 
+    def test_a_closed_task_takes_no_other_closed_status(self, client, wiki_dir):
+        """A tool error, not "Updated.", and the comment beside it isn't written."""
+        tid = _task_id(call(client, "create_task", title="Maybe")[0])
+        call(client, "update_task", id=tid, status="done")
+        text, err = call(client, "update_task", id=tid, status="wont_do", comment="Not after all")
+        assert err and "The task is already done: reopen it first" in text
+        text, err = call(client, "update_task", id=tid, status="done")
+        assert not err and "status: done" in text and "Not after all" not in text
+        call(client, "update_task", id=tid, status="open")
+        assert "status: won't do" in call(client, "update_task", id=tid, status="wont_do")[0]
+
     def test_ids_links_and_refs_name_the_task(self, client, wiki_dir):
         full = client.post("/api/tasks", json={"title": "By id"}, headers=HOST).get_json()["id"]
         for ref in (full, full[:8], f"[[task:{full[:8]}]]", f"http://localhost:5000/tasks?task={full}",

@@ -15,6 +15,12 @@ const (
 	msgTaskCommentsNotList message = "comments must be a list"
 )
 
+// Closing a closed task another way (closedOtherwise).
+const (
+	msgTaskAlreadyDone   message = "The task is already done: reopen it first"
+	msgTaskAlreadyWontDo message = "The task is already closed as won't do: reopen it first"
+)
+
 // Ticking a checkbox of a task's notes (ToggleNoteCheck).
 const msgTaskCheckGone message = "The task's notes changed, so nothing was ticked. Look at them again, then tick."
 

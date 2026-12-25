@@ -1367,6 +1367,9 @@ Cards have no ✗ button.
 Completing catches up to today instead.
 Both show an undo toast; reopening a skipped entry removes its spawn (while untouched, as for un-completing).
 
+A closed task is reopened before it is closed another way: Won't do on a done one, Done on a won't do, Skip on either is refused, whole, with whatever else the write sends ("The task is already done: reopen it first"; `closedOtherwise` in `go/internal/tasks/tasks.go`), and the browser says so in a notice.
+The status it has already is no error and changes nothing (a second click on Skip, a tick on a page drawn before).
+
 ### Deleting a task for good
 
 Who made a task, and its space's owners, can delete it for good: **Delete for good…** is in a closed task's ⋯ menu (`mayDelete` in `js/taskmenu.js`, its space's owners told by the list's `owns` in the page's lists, `listChoice`), for a task made by mistake, or shared by mistake.

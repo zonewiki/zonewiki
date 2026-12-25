@@ -729,6 +729,8 @@ It takes `create_task`'s fields, and:
 - `skip`: won't do this occurrence, the series goes on.
 - `open`: reopen; the spawned occurrence goes again unless it was changed since.
 
+A closed task takes another closed status only once it is open again: a tool error, nothing of the call written (Won't do and Skip in `docs/spec/tasks.md`).
+
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
 **`comment`**: a dated status line, in the commit of the fields or the position given with it (`ChangeTask`), alone in one "Comment on task"; checked before anything is written, so an empty one changes nothing.

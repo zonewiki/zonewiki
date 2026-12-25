@@ -345,22 +345,47 @@ func FirstOfIDs(tasks []*taskmodel.Task, ids map[string]bool, may func(*taskmode
 	return SelectTasks(tasks, func(t *taskmodel.Task) bool { return first[t.ID] == t })
 }
 
-// StatusChange: the status a write of a task asks for, from its skip,
-// wont_do and completed (each false when not given: whether it was is
-// asked of the data).
-type StatusChange struct{ Skip, WontDo, Done bool }
+// Status: the status a write of a task asks for (StatusAsked).
+type Status int
 
-// StatusAsked: the status data asks for, refused where one of its fields
-// is no yes or no.
-func StatusAsked(data jsonobj.Obj) (StatusChange, error) {
-	var status [3]bool
-	for i, k := range []string{"skip", "wont_do", "completed"} {
-		var err error
-		if status[i], err = BoolField(data, k); err != nil {
-			return StatusChange{}, err
+// The statuses a write asks for: none, open (again), done, closed as won't
+// do, and skipped, which closes a repeating task's occurrence as won't do
+// and goes on with the next.
+const (
+	StatusNone Status = iota
+	StatusOpen
+	StatusDone
+	StatusWontDo
+	StatusSkip
+)
+
+// StatusAsked: the one status data asks for by its skip, wont_do and
+// completed, refused where one of them is no yes or no, or where they ask
+// for two. wont_do false and completed false both ask for open; skip false
+// asks for nothing.
+func StatusAsked(data jsonobj.Obj) (Status, error) {
+	asked := StatusNone
+	for _, f := range []struct {
+		key     string
+		yes, no Status
+	}{{"skip", StatusSkip, StatusNone}, {"wont_do", StatusWontDo, StatusOpen}, {"completed", StatusDone, StatusOpen}} {
+		if !data.Has(f.key) {
+			continue
 		}
+		on, err := AsBool(data[f.key], f.key)
+		if err != nil {
+			return StatusNone, err
+		}
+		st := f.no
+		if on {
+			st = f.yes
+		}
+		if st != StatusNone && asked != StatusNone && st != asked {
+			return StatusNone, refusal.Refuse(msgTaskTwoStatuses)
+		}
+		asked = max(asked, st)
 	}
-	return StatusChange{Skip: status[0], WontDo: status[1], Done: status[2]}, nil
+	return asked, nil
 }
 
 // MovedMessage: the commit message of a write that moved a task (tasks:
@@ -378,22 +403,20 @@ func MovedMessage(msg string, tasks bool) string {
 	return and.Say(strings.ToLower(msg[:1]) + msg[1:])
 }
 
-// StatusMessage: the commit message of a task's update, by the status
-// data asked for (didSkip: it was skipped).
-func StatusMessage(data jsonobj.Obj, st StatusChange, didSkip bool) string {
+// StatusMessage: the commit message of a task's update, by the status st
+// that data asked for (didSkip: it was skipped).
+func StatusMessage(data jsonobj.Obj, st Status, didSkip bool) string {
 	switch {
 	case didSkip:
 		return commitwords.TaskSkipped.Say()
-	case data.Has("wont_do"):
-		if !st.WontDo {
-			return commitwords.TaskReopened.Say()
-		}
+	case st == StatusWontDo:
 		return commitwords.TaskClosedWontDo.Say()
-	case data.Has("completed"):
-		if !st.Done {
-			return commitwords.TaskUncompleted.Say()
-		}
+	case st == StatusDone:
 		return commitwords.TaskCompleted.Say()
+	case st == StatusOpen && data.Has("wont_do"):
+		return commitwords.TaskReopened.Say()
+	case st == StatusOpen:
+		return commitwords.TaskUncompleted.Say()
 	}
 	return commitwords.TaskUpdated.Say()
 }

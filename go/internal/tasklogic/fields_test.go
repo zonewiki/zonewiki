@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 )
 
@@ -83,4 +84,41 @@ func TestTheFieldsOfAWrite(t *testing.T) {
 			t.Errorf("%s: %v, want refused", body, err)
 		}
 	}
+}
+
+// The status a write asks for: one, whatever its fields; two different
+// ones are refused, and false beside one of them is a status too, but
+// skip's, which asks for nothing.
+func TestStatusAskedIsOneStatus(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]Status{
+		`{}`: StatusNone, `{"title": "x"}`: StatusNone, `{"skip": false}`: StatusNone,
+		`{"skip": true}`: StatusSkip, `{"wont_do": true}`: StatusWontDo, `{"completed": true}`: StatusDone,
+		`{"wont_do": false}`: StatusOpen, `{"completed": false}`: StatusOpen, `{"wont_do": false, "completed": false}`: StatusOpen,
+		`{"skip": false, "completed": true}`: StatusDone,
+	} {
+		if got, err := StatusAsked(statusAskedData(raw)); err != nil || got != want {
+			t.Errorf("%s: %v, %v, want %v", raw, got, err, want)
+		}
+	}
+	for raw, says := range map[string]string{
+		`{"wont_do": true, "completed": true}`:               string(msgTaskTwoStatuses),
+		`{"wont_do": false, "completed": true}`:              string(msgTaskTwoStatuses),
+		`{"wont_do": true, "completed": false}`:              string(msgTaskTwoStatuses),
+		`{"skip": true, "completed": true}`:                  string(msgTaskTwoStatuses),
+		`{"skip": true, "wont_do": false}`:                   string(msgTaskTwoStatuses),
+		`{"skip": true, "wont_do": true, "completed": true}`: string(msgTaskTwoStatuses),
+		`{"skip": null}`:                                     "skip must be true or false", `{"completed": 1}`: "completed must be true or false",
+	} {
+		got, err := StatusAsked(statusAskedData(raw))
+		if rf, ok := refusal.RefusalOf(err); !ok || rf.Text() != says || got != StatusNone {
+			t.Errorf("%s: %v, %v, want %q", raw, got, err, says)
+		}
+	}
+}
+
+// statusAskedData: a write's fields from their JSON.
+func statusAskedData(raw string) jsonobj.Obj {
+	data, _ := jsonobj.As[jsonobj.Obj](json.RawMessage(raw))
+	return data
 }

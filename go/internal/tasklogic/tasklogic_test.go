@@ -1,6 +1,7 @@
 package tasklogic
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -11,17 +12,17 @@ import (
 
 // oldStatusMessage and oldMovedMessage: StatusMessage and MovedMessage
 // as they were before the table.
-func oldStatusMessage(data jsonobj.Obj, st StatusChange, didSkip bool) string {
+func oldStatusMessage(data jsonobj.Obj, didSkip bool) string {
 	switch {
 	case didSkip:
 		return "Skip task"
 	case data.Has("wont_do"):
-		if !st.WontDo {
+		if !jsonobj.True(data["wont_do"]) {
 			return "Reopen task"
 		}
 		return "Close task as won't do"
 	case data.Has("completed"):
-		if !st.Done {
+		if !jsonobj.True(data["completed"]) {
 			return "Uncomplete task"
 		}
 		return "Complete task"
@@ -46,23 +47,19 @@ func oldMovedMessage(msg string, tasks bool) string {
 // every status asked and any suffix; the batches' words of the web
 // (commitwords.TasksUpdated and the rest) go through MovedMessage the same way.
 func TestTaskUpdateSubjectsAreSpelledAsBefore(t *testing.T) {
-	var datas []jsonobj.Obj
-	for _, keys := range [][]string{nil, {"wont_do"}, {"completed"}, {"wont_do", "completed"}} {
-		d := jsonobj.Obj{}
-		for _, k := range keys {
-			d.Set(k, true)
-		}
-		datas = append(datas, d)
-	}
 	var said []string
-	for _, d := range datas {
-		for _, st := range []StatusChange{{}, {WontDo: true}, {Done: true}, {WontDo: true, Done: true}} {
-			for _, skip := range []bool{false, true} {
-				if got, want := StatusMessage(d, st, skip), oldStatusMessage(d, st, skip); got != want {
-					t.Errorf("StatusMessage(%v, %+v, %v) = %q, was %q", d, st, skip, got, want)
-				}
-				said = append(said, StatusMessage(d, st, skip))
+	for _, raw := range []string{`{}`, `{"title": "x"}`, `{"skip": true}`, `{"wont_do": true}`, `{"wont_do": false}`,
+		`{"completed": true}`, `{"completed": false}`, `{"wont_do": false, "completed": false}`} {
+		d, _ := jsonobj.As[jsonobj.Obj](json.RawMessage(raw))
+		st, err := StatusAsked(d)
+		if err != nil {
+			t.Fatal(raw, err)
+		}
+		for _, skip := range []bool{false, true} {
+			if got, want := StatusMessage(d, st, skip), oldStatusMessage(d, skip); got != want {
+				t.Errorf("StatusMessage(%s, %v, %v) = %q, was %q", raw, st, skip, got, want)
 			}
+			said = append(said, StatusMessage(d, st, skip))
 		}
 	}
 	for _, w := range []commitwords.Word{commitwords.TasksUpdated, commitwords.TasksReopened, commitwords.TasksClosedWontDo, commitwords.TasksCompleted} {

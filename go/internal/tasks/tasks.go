@@ -700,8 +700,8 @@ func (tk *Tasks) tellTaskWritten(w TaskWrite) {
 
 // updateTaskLocked: ChangeTask under the task files' lock, which the caller
 // holds, c's comment as CommentText gives it: what is asked is read (the
-// status, the position), the task found, a look at it noted or taken back
-// (applySeen), its fields changed, its status moved (MoveStatus) and its
+// status, the position), the task found, a status it can't take refused
+// (closedOtherwise), a look at it noted or taken back (applySeen), its fields changed, its status moved (MoveStatus) and its
 // place in the order, the comment added (after the next copy of a repeating
 // task is made: it isn't that one's), its place in My tasks asked
 // (minePlaceRefused); then it is written in a commit that says what changed
@@ -721,6 +721,9 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	if err != nil {
 		return nil, err
 	}
+	if err := closedOtherwise(t, st); err != nil {
+		return nil, err
+	}
 	before, space := AssignedBefore{t.ID: t.Assignee}, t.Owner
 	if err := tk.applySeen(user, t, data); err != nil {
 		return nil, err
@@ -729,12 +732,12 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	if err != nil {
 		return nil, err
 	}
-	didSkip := st.Skip && t.IsOpen()
+	didSkip := st == tasklogic.StatusSkip && t.IsOpen()
 	was := map[string]bool{} // the open tasks before: a copy the write makes is none of them
 	for _, x := range active {
 		was[x.ID] = true
 	}
-	active, closed = tk.MoveStatus(user, t, space, data, st, active, closed)
+	active, closed = tk.MoveStatus(user, t, space, st, active, closed)
 	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
 		return nil, err
 	}
@@ -820,59 +823,79 @@ func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) 
 	return nil
 }
 
-// MoveStatus: the task t with the status st that data asks for, between
-// the open tasks (active) and the closed ones, which it returns: skipped
-// (the next occurrence spawned), closed as won't do, completed (a keep task
-// back in the pool), or reopened. A status it has already changes nothing.
+// closedOtherwise: refused where st would close the closed task t another
+// way than it is: it is reopened first, which also takes away the next
+// occurrence its closing made. The status it has already is no refusal: for
+// Skip that is a task whose last closing was one.
+func closedOtherwise(t *access.Task, st tasklogic.Status) error {
+	if t.IsOpen() || st == tasklogic.StatusNone || st == tasklogic.StatusOpen {
+		return nil
+	}
+	if !t.WontDo {
+		if st == tasklogic.StatusDone {
+			return nil
+		}
+		return refusal.Refuse(msgTaskAlreadyDone)
+	}
+	if st == tasklogic.StatusWontDo || st == tasklogic.StatusSkip && lastClosing(t) == "skipped" {
+		return nil
+	}
+	return refusal.Refuse(msgTaskAlreadyWontDo)
+}
+
+// lastClosing: the event of t's history that closed it last (done, wontdo,
+// skipped), "" where it says none.
+func lastClosing(t *access.Task) string {
+	for _, e := range slices.Backward(t.History) {
+		if e.Event == "done" || e.Event == "wontdo" || e.Event == "skipped" {
+			return e.Event
+		}
+	}
+	return ""
+}
+
+// MoveStatus: the task t with the status st, between the open tasks
+// (active) and the closed ones, which it returns: skipped (the next
+// occurrence spawned), closed as won't do, completed (a keep task back in
+// the pool), or reopened. A status it has already changes nothing; one a
+// closed task can't take is refused before (closedOtherwise).
 // from: whose it was as the write read it (UncompleteTask).
-func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, from access.Owner, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
-	switch {
-	case st.Skip && t.IsOpen():
+func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+	if !t.IsOpen() {
+		if st == tasklogic.StatusOpen {
+			// Reopen (also takes away what a skip spawned).
+			active = append(tk.UncompleteTask(user, t, from, active, nil), t)
+			closed = tasklogic.Without(closed, t)
+			tasklogic.PlaceReopened(active, []*access.Task{t})
+		}
+		return active, closed
+	}
+	var spawned *access.Task
+	switch st {
+	case tasklogic.StatusSkip:
 		// Skip this occurrence: archived as won't-do, the next one spawned
 		// (a plain won't-do ends the series).
 		tk.LogEvent(t, user.Name, "skipped", "", "")
-		spawned := tk.spawnRecurring(user, t, active, true)
-		t.ClosedAt = tk.Timestamp()
-		t.WontDo = true
-		active = tasklogic.Without(active, t)
-		closed = append(closed, t)
-		if spawned != nil {
-			active = append(active, spawned)
-		}
-	case data.Has("wont_do"):
-		if st.WontDo && t.IsOpen() {
-			// Won't do: to closed, abandoned; no next occurrence.
-			t.ClosedAt = tk.Timestamp()
-			t.WontDo = true
-			tk.LogEvent(t, user.Name, "wontdo", "", "")
-			active = tasklogic.Without(active, t)
-			closed = append(closed, t)
-		} else if !st.WontDo && !t.IsOpen() {
-			// Reopen (also takes away what a skip spawned).
-			active = tk.UncompleteTask(user, t, from, active, nil)
-			closed = tasklogic.Without(closed, t)
-			active = append(active, t)
-			tasklogic.PlaceReopened(active, []*access.Task{t})
-		}
-	case data.Has("completed"):
-		switch {
-		case st.Done && t.Keep && t.IsOpen():
+		spawned = tk.spawnRecurring(user, t, active, true)
+		t.ClosedAt, t.WontDo = tk.Timestamp(), true
+	case tasklogic.StatusWontDo:
+		// Won't do: to closed, abandoned; no next occurrence.
+		t.ClosedAt, t.WontDo = tk.Timestamp(), true
+		tk.LogEvent(t, user.Name, "wontdo", "", "")
+	case tasklogic.StatusDone:
+		if t.Keep {
 			tk.KeepDone(user, t) // stays open, back in the pool
-		case st.Done && t.IsOpen():
-			spawned := tk.CompleteTask(user, t, "", active)
-			active = tasklogic.Without(active, t)
-			closed = append(closed, t)
-			if spawned != nil {
-				active = append(active, spawned)
-			}
-		case !st.Done && !t.IsOpen():
-			active = tk.UncompleteTask(user, t, from, active, nil)
-			closed = tasklogic.Without(closed, t)
-			active = append(active, t)
-			tasklogic.PlaceReopened(active, []*access.Task{t})
+			return active, closed
 		}
+		spawned = tk.CompleteTask(user, t, "", active)
+	default:
+		return active, closed
 	}
-	return active, closed
+	active = tasklogic.Without(active, t)
+	if spawned != nil {
+		active = append(active, spawned)
+	}
+	return active, append(closed, t)
 }
 
 // OtherSpace: a task of from that goes to to changes its space.

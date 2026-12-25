@@ -513,7 +513,6 @@ var complexFuncs = map[string]int{
 	"internal/tasks/tasklists.go listDeleteTarget":          19,
 	"internal/tasklogic/tasklogic.go newsReader.ofHistory":  36,
 	"internal/tasks/tasks.go CreateTask":                    20,
-	"internal/tasks/tasks.go MoveStatus":                    18,
 	"internal/tasks/tasks.go applyList":                     32,
 	"internal/tasklogic/tasks.go ApplyRecurrence":           22,
 	"internal/tasklogic/tasks.go manualOrder.makeRoom":      24,

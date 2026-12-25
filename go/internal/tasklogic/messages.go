@@ -33,6 +33,11 @@ const (
 	msgTaskCommentTooLong  said.Message = "A comment has at most %d characters, this one has %d" // commentTooLong in public/tasks-core.js says it too
 )
 
+// The status a write asks for (StatusAsked).
+const (
+	msgTaskTwoStatuses said.Message = "completed, wont_do and skip ask for one status: send one of them"
+)
+
 const (
 	msgTaskImportanceInvalid said.Message = "importance must be high, normal or low"
 )
