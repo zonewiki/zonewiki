@@ -867,17 +867,17 @@ func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
 
 // UploadsAsLeft: ApplyUndo's check that each upload of
 // plan is still as these changes left it (refused where one changed
-// since, or holds what isn't committed, or git can't say).
+// since, or holds what isn't committed, or git can't say). The history is
+// asked as for the plan, by all its files of the store (UndoLookups): a few
+// uploads of a large undo are then looked up at once, too.
 func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 	type lookups struct {
 		history history.FileHistory
 		dirty   Uncommitted
 	}
-	of, uploads := map[storage.StoreKey]lookups{}, map[storage.StoreKey][]string{} // each store's, asked once
+	of, files := map[storage.StoreKey]lookups{}, map[storage.StoreKey][]string{} // each store's, asked once
 	for _, s := range plan.Steps {
-		if s.Upload != "" {
-			uploads[s.store] = append(uploads[s.store], s.Upload)
-		}
+		files[s.store] = append(files[s.store], cmp.Or(s.Upload, s.Slug+".md"))
 	}
 	for _, s := range plan.Steps {
 		if s.Upload == "" {
@@ -885,7 +885,7 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 		}
 		key := s.store
 		if _, ok := of[key]; !ok {
-			h, d, err := pg.UndoLookups(key, shasIn(plan.Commits, key), uploads[key])
+			h, d, err := pg.UndoLookups(key, shasIn(plan.Commits, key), files[key])
 			if err != nil {
 				return err
 			}
