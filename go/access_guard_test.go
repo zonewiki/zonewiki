@@ -2574,10 +2574,7 @@ var layerMembersToday = map[string][]string{
 // Not seen: a member called through an interface that *Store satisfies
 // (wk.Store handed as a Throttle's clock).
 func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
-	readTypedSource(t)
-	shared := typedSource.im
-	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
-		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	im := testedImporter(t)
 	members := map[types.Object]string{} // a member → "Type.member"
 	insideOf := map[types.Object][]string{}
 	for _, r := range reachedThroughLayer {
@@ -2604,7 +2601,7 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	found, selections := map[string][]string{}, 0
 	var checked []string
 	for _, dir := range layerFoldersOutside(t) {
-		info := checkLayerFolderWithTests(t, im, dir)
+		info := readTestedFolder(t, dir).info
 		checked, selections = append(checked, dir), selections+len(info.Selections)
 		for id, obj := range info.Uses {
 			if what, ok := members[obj]; ok && !slices.Contains(insideOf[obj], dir) {
@@ -2739,10 +2736,16 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 	conf := types.Config{Importer: im, Error: im.failed}
 	pkg, _ := conf.Check(pkgPath, im.s.fset, byName[own], info)
 	if ext := byName[own+"_test"]; ext != nil {
-		before := im.pkgs[pkgPath]
-		im.pkgs[pkgPath] = pkg // the external tests see the package with its tests, as go test builds it
+		// The external tests see the package with its tests, as go test
+		// builds it. What they import first is checked against that one, so
+		// it isn't kept in im's packages: a later folder's values through it
+		// would have types the guards don't know.
+		ofTests := *im
+		ofTests.pkgs = maps.Clone(im.pkgs)
+		ofTests.pkgs[pkgPath] = pkg
+		conf = types.Config{Importer: &ofTests, Error: ofTests.failed}
 		conf.Check(pkgPath+"_test", im.s.fset, ext, info)
-		im.pkgs[pkgPath] = before
+		im.errs = ofTests.errs
 	}
 	if len(im.errs) > 0 {
 		t.Fatalf("%s didn't type-check with its tests (%d errors), so the guard can't tell what a name is:\n%s",

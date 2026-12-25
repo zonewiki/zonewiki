@@ -147,7 +147,7 @@ var doorsRules = []doorsRule{
 
 // doorsFolder: a folder as the doors guards read it, once for all rules:
 // its code and tests type-checked with the tag faultpoints too
-// (checkLayerFolderWithTests), and the files that build doesn't take (the
+// (readTestedFolder), and the files that build doesn't take (the
 // sqlitestore ones, today) parsed as written.
 type doorsFolder struct {
 	info   *types.Info
@@ -171,10 +171,7 @@ type doorsFolder struct {
 // pages.New), which the doors would name as wiki.X; TestTheDoorsListsHold
 // holds the lists themselves.
 func TestOnlyTheWikiMakes(t *testing.T) {
-	readTypedSource(t)
-	typed := typedSource.im
-	im := &internalImporter{t: t, pkgs: maps.Clone(typed.pkgs), std: typed.std,
-		s: &source{fset: typed.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	im := testedImporter(t)
 	folders := map[string]*doorsFolder{}
 	read := func(t *testing.T, dir string) *doorsFolder {
 		if folders[dir] == nil {
@@ -184,7 +181,6 @@ func TestOnlyTheWikiMakes(t *testing.T) {
 	}
 	for _, rule := range doorsRules {
 		t.Run(rule.name, func(t *testing.T) {
-			im.t = t // a failed import fails the subtest that read it
 			checkDoorsRule(t, im, rule, read)
 		})
 	}
@@ -200,13 +196,13 @@ func TestOnlyTheWikiMakes(t *testing.T) {
 // faultpoints, and its files that build doesn't take parsed.
 func readDoorsFolder(t *testing.T, im *internalImporter, dir string) *doorsFolder {
 	t.Helper()
-	folder := &doorsFolder{info: checkLayerFolderWithTests(t, im, dir, "faultpoints")}
+	folder := &doorsFolder{info: readTestedFolder(t, dir, "faultpoints").info}
 	ctx := build.Default
 	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), "faultpoints")
 	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 	for _, name := range names {
 		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil || match {
-			continue // type-checked (an error failed checkLayerFolderWithTests)
+			continue // type-checked (an error failed readTestedFolder)
 		}
 		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
 		if err != nil {

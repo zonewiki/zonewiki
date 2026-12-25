@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,6 +72,65 @@ func readTaggedSource(t *testing.T) *source {
 var taggedSource struct {
 	once sync.Once
 	s    *source
+}
+
+// testedFolder: a folder type-checked with its tests
+// (checkLayerFolderWithTests), and the files read for it by their paths
+// from go/ (its own, and those of packages first imported there).
+type testedFolder struct {
+	info  *types.Info
+	files map[string]*ast.File
+}
+
+// testedFolders: what readTestedFolder read, for the guards after the first.
+var testedFolders struct {
+	im     *internalImporter
+	byRead map[string]*testedFolder // by the folder and the files taken of it
+}
+
+// readTestedFolder: dir type-checked with its tests and the files of tags,
+// against readTypedSource's packages, once for a test run: a guard that
+// asks for the same files of dir is handed the same, and only reads it. A
+// folder in which the tags take other files (faultpoints) is read for each
+// choice. A reading that failed isn't kept, and its type errors fail every
+// later one (internalImporter's errs).
+func readTestedFolder(t *testing.T, dir string, tags ...string) *testedFolder {
+	t.Helper()
+	im := testedImporter(t)
+	ctx := build.Default
+	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), tags...)
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	key := dir
+	for _, name := range names {
+		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil {
+			t.Fatal(err)
+		} else if match {
+			key += "\n" + name
+		}
+	}
+	if folder := testedFolders.byRead[key]; folder != nil {
+		return folder
+	}
+	im.s.files = map[string]*ast.File{}
+	folder := &testedFolder{info: checkLayerFolderWithTests(t, im, dir, tags...), files: im.s.files}
+	testedFolders.byRead[key] = folder
+	return folder
+}
+
+// testedImporter: the packages readTestedFolder's folders are checked
+// against, readTypedSource's and those only tests import; a failed import
+// fails t.
+func testedImporter(t *testing.T) *internalImporter {
+	t.Helper()
+	readTypedSource(t)
+	if testedFolders.im == nil {
+		typed := typedSource.im
+		testedFolders.im = &internalImporter{pkgs: maps.Clone(typed.pkgs), std: typed.std,
+			s: &source{fset: typed.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+		testedFolders.byRead = map[string]*testedFolder{}
+	}
+	testedFolders.im.t = t
+	return testedFolders.im
 }
 
 // checkTypedSource does readTypedSource's reading and checking, of the

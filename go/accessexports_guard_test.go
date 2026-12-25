@@ -229,10 +229,7 @@ var accessForDoors = []string{
 // its own is handed the variable: access's errors have no field it could
 // set).
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
-	readTypedSource(t)
-	shared := typedSource.im
-	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
-		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	im := testedImporter(t)
 	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"], im.pkgs["zonewiki/internal/access"])
 	deniedMethods := map[string]bool{}
 	for _, name := range accessExports {
@@ -260,15 +257,16 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			continue
 		}
 		if dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" {
-			info := checkLayerFolderWithTests(t, im, dir, "faultpoints") // content's and the wiki's fault points' tests too
-			varUses += accessVarUses(im.s.fset, im.s.files, dir, accessObjOf(info), named)
+			folder := readTestedFolder(t, dir, "faultpoints") // content's and the wiki's fault points' tests too
+			varUses += accessVarUses(im.s.fset, folder.files, dir, accessObjOf(folder.info), named)
 			if dir != accessMaker {
-				accessMadeIn(im.s.fset, info, newAccess, &made)
+				accessMadeIn(im.s.fset, folder.info, newAccess, &made)
 			}
 			continue
 		}
-		info := checkLayerFolderWithTests(t, im, dir)
-		varUses += accessVarUses(im.s.fset, im.s.files, dir, accessObjOf(info), named)
+		folder := readTestedFolder(t, dir)
+		info := folder.info
+		varUses += accessVarUses(im.s.fset, folder.files, dir, accessObjOf(info), named)
 		checked, uses = append(checked, dir), uses+len(info.Uses)
 		// An interface of the package's own with a method named as one of
 		// Access's would let it ask that method through a *wiki.Wiki held
