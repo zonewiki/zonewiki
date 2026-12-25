@@ -823,19 +823,20 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 }
 
 // finishPlaced: part i of in (its file f), all in place (j): noted with
-// its commit (placedVersion), those of its files the commit was made without
+// its commit (placedVersions), those of its files the commit was made without
 // (storage.ErrPutBack; lacking), in place again since, taken into one
 // now; with no commit found, all that are uncommitted, as a kill left them.
 // An error where the commit, or what it holds, can't be told.
 func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, j judged) error {
-	v, moved, err := st.placedVersion(ctx, pages, in, i)
+	made, moved, err := st.placedVersions(ctx, pages, in, i)
 	switch {
 	case errors.Is(err, storage.ErrNoVersion): // its history rewritten: no text is put again, only what is uncommitted taken in
 		moved = true
 	case err != nil:
 		return fmt.Errorf("its part in the store %q is in place, its commit can't be told (%w): nothing after it lands", f.Store, err)
-	case v != "":
-		lacks, err := lacking(ctx, pages, f, v)
+	case len(made) > 0:
+		v := made[0]
+		lacks, err := lacking(ctx, pages, f, made)
 		if err != nil {
 			return fmt.Errorf("its part in the store %q is in place, what its commit %s holds can't be told (%w): nothing after it lands", f.Store, v, err)
 		}
@@ -851,33 +852,44 @@ func (st *Store) finishPlaced(ctx context.Context, pages Pages, in *sequenceInte
 	return st.replayPart(ctx, in, i, f, j, "")
 }
 
-// lacking: the rels f, all in place, writes or takes away that its commit v
-// doesn't hold as they lie; an error where that can't be told.
-func lacking(ctx context.Context, pages Pages, f partFile, v storage.Version) ([]string, error) {
+// lacking: the rels f, all in place, writes or takes away that none of its
+// commits made holds as they lie; an error where that can't be told. Asked of
+// each: an earlier start's own, killed before it was noted, stands on what a
+// person committed after the first.
+func lacking(ctx context.Context, pages Pages, f partFile, made []storage.Version) ([]string, error) {
 	h, err := pages.HistoryOf(f.Store)
 	if err != nil {
 		return nil, err
 	}
-	end, rels := partEnds(f)
-	var lacks []string
-	for _, rel := range rels {
-		var held bool
-		if end[rel].gone {
-			_, err = h.SizeAt(ctx, v, rel)
-		} else {
-			held, err = h.SameAt(ctx, v, rel)
+	end, lacks := partEnds(f)
+	for _, v := range made {
+		var still []string
+		for _, rel := range lacks {
+			held, err := heldAt(ctx, h, v, rel, end[rel].gone)
+			if err != nil {
+				return nil, err
+			}
+			if !held {
+				still = append(still, rel)
+			}
 		}
-		if errors.Is(err, storage.ErrNotExist) {
-			held, err = end[rel].gone, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !held {
-			lacks = append(lacks, rel)
-		}
+		lacks = still
 	}
 	return lacks, nil
+}
+
+// heldAt: the version v of h has rel as it lies now, gone or a file; an error
+// where that can't be told.
+func heldAt(ctx context.Context, h storage.History, v storage.Version, rel string, gone bool) (held bool, err error) {
+	if gone {
+		_, err = h.SizeAt(ctx, v, rel)
+	} else {
+		held, err = h.SameAt(ctx, v, rel)
+	}
+	if errors.Is(err, storage.ErrNotExist) {
+		return gone, nil
+	}
+	return held, err
 }
 
 // finishFirst: part 1 of in (files[0], judged j), every part pending: a
@@ -894,12 +906,12 @@ func lacking(ctx context.Context, pages Pages, f partFile, v storage.Version) ([
 // after the judging fails its expect (replayPart).
 func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceIntent, files []partFile, j judged) (bool, error) {
 	f, whole := files[0], j.placed == j.of
-	v, moved, err := st.placedVersion(ctx, pages, in, 0)
+	made, moved, err := st.placedVersions(ctx, pages, in, 0)
 	lost := errors.Is(err, storage.ErrNoVersion) // its history rewritten since
 	switch {
 	case err != nil && !lost:
 		return false, fmt.Errorf("its first part in the store %q has %d of its %d files placed, its commit can't be told: %w", f.Store, j.placed, j.of, err)
-	case v == "" && (j.placed == 0 || j.why != ""):
+	case len(made) == 0 && (j.placed == 0 || j.why != ""):
 		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed in the store %q: %v): nothing taken away", in.f.ID, j.placed, j.of, f.Store, slices.Sorted(maps.Keys(j.done)))
 		return true, in.remove()
 	}
@@ -907,7 +919,7 @@ func (st *Store) finishFirst(ctx context.Context, pages Pages, in *sequenceInten
 	switch {
 	case err != nil:
 		return false, err
-	case why != "" || !whole && (v != "" || lost || j.expect == nil):
+	case why != "" || !whole && (len(made) > 0 || lost || j.expect == nil):
 		return false, in.leave(0, files, cmp.Or(why, j.why))
 	case whole:
 		return false, st.finishPlaced(ctx, pages, in, 0, f, j)
@@ -1087,19 +1099,19 @@ func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent,
 	return in.note(i, partLanded, "", nil, "")
 }
 
-// placedVersion: the version of part i of in, looked for in its store's
-// commits after the last one the intent knows of (the version noted by the
+// placedVersions: the versions of part i of in, newest first, looked for
+// in its store's commits after the last one the intent knows of (the version noted by the
 // latest earlier part in the same store, Before where there is none), up
-// to the head: the newest whose message marks the sequence (Zone-Move or
+// to the head: those whose message marks the sequence (Zone-Move or
 // Zone-Step: the part's own commit, as nothing of the sequence lands after
-// it before the start), others' commits after it or not; "" where none
-// does (placed without a commit of its own, or taken into one made by hand
+// it before the start, and what an earlier start committed of it), others'
+// commits after them or not; none where none does (placed without a commit of its own, or taken into one made by hand
 // since: replayPart then takes what is uncommitted into a version); moved
 // where the head isn't that last commit. An error where the head or the
 // commits can't be read, storage.ErrNoVersion where the history no longer
 // has the known one: never "not committed", but where a power cut took that
 // one (cutTook): the part's own stood on it, and is gone too.
-func (st *Store) placedVersion(ctx context.Context, pages Pages, in *sequenceIntent, i int) (v storage.Version, moved bool, err error) {
+func (st *Store) placedVersions(ctx context.Context, pages Pages, in *sequenceIntent, i int) (made []storage.Version, moved bool, err error) {
 	p := in.f.Parts[i]
 	known := p.Before
 	for _, q := range in.f.Parts[:i] {
@@ -1109,30 +1121,30 @@ func (st *Store) placedVersion(ctx context.Context, pages Pages, in *sequenceInt
 	}
 	h, err := pages.HistoryOf(p.Store)
 	if err != nil {
-		return "", false, err
+		return nil, false, err
 	}
 	head, err := h.Head(ctx)
 	switch {
 	case err != nil:
-		return "", false, err
+		return nil, false, err
 	case string(head) == known:
-		return "", false, nil
+		return nil, false, nil
 	case head == "":
-		return "", true, fmt.Errorf("no version there, %s known: %w", known, storage.ErrNoVersion)
+		return nil, true, fmt.Errorf("no version there, %s known: %w", known, storage.ErrNoVersion)
 	}
 	err = h.Log(ctx, storage.LogAsk{In: storage.Whole(), After: storage.Version(known), Upto: head}, func(c storage.Change) bool {
 		if m := history.CommitMarkOfMessage(c.Message); m.Move == in.f.ID || m.Step == in.f.ID {
-			v = c.ID
+			made = append(made, c.ID)
 		}
-		return v == ""
+		return true
 	})
 	switch {
 	case errors.Is(err, storage.ErrNoVersion) && st.cutTook(p.Store, string(head), known):
-		return "", true, nil
+		return nil, true, nil
 	case err != nil:
-		return "", true, err
+		return nil, true, err
 	}
-	return v, true, nil
+	return made, true, nil
 }
 
 // cutTook: whether the commit known, not in the history of the store key,

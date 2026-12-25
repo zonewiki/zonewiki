@@ -427,7 +427,7 @@ One whose writing failed and whose files could be taken back only in part (`ErrT
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
 A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: a later part is left the same way, and the first ends the change, its record removed.
-Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`), but nothing the found commit holds: what a person left uncommitted since stays so, and where git can't say what the commit holds the part waits for the next start.
+Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`), but nothing the found commit holds, nor, where an earlier start was killed after its own, any of the two: what a person left uncommitted since stays so, and where git can't say what they hold the part waits for the next start.
 
 So a page edited at its old place before that start stays there whole with the edit, and the new space gets it as it was moved.
 An edit made on disk before the move is no such edit: what the change found is synced before its record is written (Which writes are synced, `docs/spec/deployment.md`), so a power cut doesn't bring an older text back.
@@ -452,7 +452,7 @@ What an admin does:
 
 A copied task has the id of the one at the old place, so what goes by a task's id reaches both: a task deleted or closed in one space (also as won't do, with its list) goes from the other too.
 To be rid of one copy, take its files away on the host (the list's folder in `_tasks/lists/`, and only its entry out of `lists.json`, which holds the space's other lists).
-Whether the first commit was made is looked for in the repository's commits since the move began, others' after it or not; where its history no longer has the version before it, nothing is put again (`placedVersion`).
+Whether the first commit was made is looked for in the repository's commits since the move began, others' after it or not; where its history no longer has the version before it, nothing is put again (`placedVersions`).
 Where git fails on that version, as a power cut took a commit before it, the history itself is walked (`inLine` in `go/internal/gitstore/historylog.go`): one that is whole and doesn't list it no longer has it; one that can't be walked either tells nothing, and the change waits for the next start.
 Neither commit is undone alone, which would leave the page in both spaces or in neither: Changes offers no **Undo** on either, and an undo asked of one is refused by its trailer ("rename it back instead"; What can be undone in `docs/spec/rendering.md`).
 Where the old copy changed meanwhile, or its removal failed and could be taken back only in part, or a write beside it failed, it stays at its old name and the move answers so ("its old copy is still at the old name"); where taking it away failed otherwise, or noting that the gain landed failed with the old copy noted as waiting, the answer says the next start takes it away; where that note can't be read back, it says whether the old copy is taken away can't be told, to check after the next start.

@@ -162,15 +162,19 @@ func TestSequenceKilledAfterACommitWithoutAFileIsCommittedAtTheStart(t *testing.
 			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); !errors.Is(err, storage.ErrPutBack) {
 				t.Fatalf("%v, want ErrPutBack", err)
 			}
-			finishRestore(t, st, snap) // the kill: nothing noted since the first part's commit
+			finishRestore(t, st, snap)                   // the kill: nothing noted since the first part's commit
+			dev.RunGit("rm", "-q", "--cached", "one.md") // a person's, as in the test below
+			dev.RunGit("commit", "-q", "-m", "Not in the history")
 			finishFirstPut(t, dev, "dev/two.md", "two\n")
 			finishStart(t, st)
-			finishRestore(t, st, snap) // that start killed too, before it noted its commits
+			finishRestore(t, st, snap)                    // that start killed too, before it noted its commits
+			main.RunGit("reset", "-q", "--soft", "HEAD^") // the loss's commit made without one of its files
+			main.RunGit("reset", "-q", "HEAD", "--", "two.md")
+			main.RunGit("commit", "-q", "-m", "Move\n\nZone-Move: "+string(snap[""]))
 			finishStart(t, st)
 			takenBackMoved(t, st, main, dev)
-			for _, r := range []*repo{main, dev} {
-				finishCommitted(t, r, string(snap[""]), "")
-			}
+			finishCommitted(t, main, string(snap[""]), "")
+			finishCommitted(t, dev, string(snap[""]), "?? one.md\n")
 			if made := finishMoveTrailers(dev); len(made) != 2 {
 				t.Errorf("dev's commits of the move: %q, want the cut one and the start's", made)
 			}
