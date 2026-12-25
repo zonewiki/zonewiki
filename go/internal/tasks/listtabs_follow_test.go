@@ -190,7 +190,7 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 // ListTabs draws a list's shared set for each who sees it, and beside it
 // one's own tabs of it from one's own registry alone: bob's to bob, none to
 // alice, nil to a connection not given bob's private place; who may save
-// own tabs is OwnListTabsRefused's: not a read-only connection nor one not
+// own tabs is OwnRegistryRefused's: not a read-only connection nor one not
 // given that place.
 func TestListTabsDrawnAreOnesOwn(t *testing.T) {
 	t.Parallel()
@@ -218,7 +218,7 @@ func TestListTabsDrawnAreOnesOwn(t *testing.T) {
 		if !slices.Equal(gotShared, shared) || !slices.Equal(gotOwn, c.own) || (gotOwn == nil) != (c.own == nil) {
 			t.Errorf("%+v: shared %+v, own %+v", c.who, gotShared, gotOwn)
 		}
-		if err := cn.OwnListTabsRefused(c.who); (err != nil) != c.refused {
+		if err := cn.OwnRegistryRefused(c.who); (err != nil) != c.refused {
 			t.Errorf("%+v: refused %v", c.who, err)
 		}
 	}

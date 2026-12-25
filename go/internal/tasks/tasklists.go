@@ -112,10 +112,12 @@ func (tk *Tasks) ListRefsOn(page string, lists map[string]tasksyntax.ListInfo) [
 // browser reads its embeds' filter words in.
 func (tk *Tasks) ListHomeOf(page string) string { return tasksyntax.ListSpace(tk.ListsOwnerAt(page)) }
 
-// InboxOwner: whose files hold the tasks of user's Inbox: their own. One
-// with no private folder (Zonewiki, a visitor, a nameless asker) has no
-// Inbox: the shared owner, which no write puts a task in no list of
-// (inboxRefused).
+// InboxOwner: whose files hold the tasks of user's Inbox, and whose
+// registry their pins and the settings, tabs and order of their own views:
+// their own. One with no private folder (Zonewiki, a visitor, a nameless
+// asker) has none of these: the shared owner, which no write puts a task
+// in no list of (inboxRefused), nor anything of one user's
+// (OwnRegistryRefused).
 func (tk *Tasks) InboxOwner(user access.Asker) access.Owner {
 	if tk.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
@@ -184,7 +186,7 @@ func (tk *Tasks) intoInbox(user access.Asker, t *access.Task) error {
 // switcher, and nothing else. A user's pins are their own (their registry;
 // none until they pin one); one with no private folder has none.
 func (tk *Tasks) PinnedLists(user access.Asker, lists map[string]tasksyntax.ListInfo) []tasksyntax.ListInfo {
-	owner := tk.pinOwner(user)
+	owner := tk.InboxOwner(user)
 	if owner.Shared() || tk.LacksPrivate(user) {
 		return nil
 	}
@@ -249,27 +251,18 @@ func (tk *Tasks) ScopeFilter(user access.Asker, scope string, lists map[string]t
 	return func(t *access.Task) bool { return tasksyntax.InScope(t, scope, lists, inbox) }
 }
 
-// MineOwner: whose registry holds user's settings of My tasks: their own
-// (one with no private folder has none to write: inboxRefused).
-func (tk *Tasks) MineOwner(user access.Asker) access.Owner {
-	if tk.PrivateFolder(user) != "" {
-		return taskmodel.UserOwner(user.Name)
-	}
-	return taskmodel.SharedOwner()
-}
-
 // mineRegistry: the registry My tasks' settings and order are in
-// (MineOwner's: the user's own), as user reads it: an empty one
+// (InboxOwner's: the user's own), as user reads it: an empty one
 // for an asker its user's private place isn't there for.
 func (tk *Tasks) mineRegistry(user access.Asker) *taskfiles.Registry {
 	if tk.LacksPrivate(user) {
 		return &taskfiles.Registry{}
 	}
-	return tk.TaskFiles.ReadLists(tk.MineOwner(user))
+	return tk.TaskFiles.ReadLists(tk.InboxOwner(user))
 }
 
 // MineParams: the params of My tasks (/tasks?list=mine) for user: its own
-// settings ("mine" in MineOwner's registry: the tab, Plan), of the source
+// settings ("mine" in InboxOwner's registry: the tab, Plan), of the source
 // list=mine. A value that can't be read is left out, the others stay
 // (ValidSettings).
 func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
@@ -297,7 +290,7 @@ func (tk *Tasks) ownViewParams(user access.Asker, settings map[string]string) ta
 	// What mail a user wants was kept here once; it is in their watch file
 	// now (news's notify.go), and what is left here says nothing.
 	delete(settings, "mail")
-	set := tasksyntax.ValidSettings(settings, tasksyntax.MineSettingKeys, tk.TaskFiles.ListsPath(tk.MineOwner(user)))
+	set := tasksyntax.ValidSettings(settings, tasksyntax.MineSettingKeys, tk.TaskFiles.ListsPath(tk.InboxOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw)
 	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
@@ -314,7 +307,7 @@ func (tk *Tasks) SeesShared(user access.Asker) bool {
 // TabsOf: set s of user's tabs as a view shows them (TabsIn), what the page
 // draws and a save of them compares with (SetTabs' was): My tasks' and the
 // Inbox's from user's own registry, to who has one (inboxRefused: never the
-// shared registry's, where MineOwner would point one with no private
+// shared registry's, where InboxOwner would point one with no private
 // folder); those of All tasks as AllTabs gives them. nil: not user's to
 // see, whom the view shows its default (or nothing of their own) instead.
 func (tk *Tasks) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.TaskTab {
@@ -322,7 +315,7 @@ func (tk *Tasks) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.Tas
 		if tk.inboxRefused(user) != nil {
 			return nil
 		}
-		return tasksyntax.TabsIn(tk.mineRegistry(user), s, tk.TaskFiles.ListsPath(tk.MineOwner(user)))
+		return tasksyntax.TabsIn(tk.mineRegistry(user), s, tk.TaskFiles.ListsPath(tk.InboxOwner(user)))
 	}
 	shared, own := tk.AllTabs(user)
 	if s == tasksyntax.SharedAllTabs {
@@ -372,23 +365,26 @@ func (tk *Tasks) SetInboxParams(user access.Asker, was string, set map[string]st
 	return tk.setOwnViewParams(user, was, set, true)
 }
 
-// OwnViewSettingsRefused: why user may not change My tasks' or the
-// Inbox's settings, nil when they may: they are kept in their own
-// registry (MineOwner's), written where CapRefused and inboxRefused let
-// them. The settings dialog is drawn where this passes (embedSettingsFor).
-func (tk *Tasks) OwnViewSettingsRefused(user access.Asker) error {
-	if err := tk.CapRefused(user, tk.OwnerPlace(tk.MineOwner(user))); err != nil {
+// OwnRegistryRefused: why user may not write their own registry (their
+// pins, My tasks' order, the settings and tabs of My tasks and the Inbox,
+// their own tabs of All tasks and of lists), nil when they may: what every
+// such write asks before it reads a list or a registry, and what a page
+// offers the settings and tabs by. The account and the connection first
+// (CapRefused), so that who changes nothing anywhere is told that alone,
+// nothing of their private place; then whether there is one to write
+// (inboxRefused).
+func (tk *Tasks) OwnRegistryRefused(user access.Asker) error {
+	if err := tk.CapRefused(user, tk.OwnerPlace(tk.InboxOwner(user))); err != nil {
 		return err
 	}
 	return tk.inboxRefused(user)
 }
 
 // setOwnViewParams: SetMineParams, or SetInboxParams with inbox: who may
-// (OwnViewSettingsRefused), the settings checked (MineSettingKeys), was
+// (OwnRegistryRefused), the settings checked (MineSettingKeys), was
 // compared under the lock, in a commit by user.
 func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]string, inbox bool) error {
-	owner := tk.MineOwner(user)
-	if err := tk.OwnViewSettingsRefused(user); err != nil {
+	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.MineSettingKeys)
@@ -399,7 +395,7 @@ func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]
 	if inbox {
 		words, shown = commitwords.InboxSettingsChanged.Say(), tk.InboxParams
 	}
-	return tk.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
+	return tk.changeRegistry(user, tk.InboxOwner(user), words, func(reg *taskfiles.Registry) error {
 		if shown(user).Src.Raw != was {
 			return tasksyntax.ErrEmbedChanged
 		}
@@ -471,25 +467,12 @@ func (tk *Tasks) AllTasksRefused(user access.Asker) error {
 // Everyone's of All tasks are the shared registry's (AllTasksRefused); My
 // tasks', the Inbox's and one's own of All tasks are in user's registry, so one with
 // no private folder, or not given it, has none and is refused before any
-// registry is named (MineOwner would name the shared one).
+// registry is named (InboxOwner would name the shared one).
 func (tk *Tasks) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
 	if s == tasksyntax.SharedAllTabs {
 		return tk.AllTasksRefused(user)
 	}
-	return tk.OwnListTabsRefused(user)
-}
-
-// OwnListTabsRefused: why user may not change tabs of their own (My
-// tasks', theirs of All tasks or of a list they see), nil when they may:
-// those are in user's registry, so one with no private folder, or not
-// given it, has none (inboxRefused), and a viewer or a read-only
-// connection writes none (CapRefused); asked before any list is read, so
-// an unseen list and an unknown one are refused alike afterwards.
-func (tk *Tasks) OwnListTabsRefused(user access.Asker) error {
-	if err := tk.inboxRefused(user); err != nil {
-		return err
-	}
-	return tk.CapRefused(user, tk.OwnerPlace(taskmodel.UserOwner(user.Name)))
+	return tk.OwnRegistryRefused(user)
 }
 
 // SetTabs writes set s of user's tabs (My tasks', the Inbox's, everyone's
@@ -553,49 +536,37 @@ func (tk *Tasks) MineOrder(user access.Asker) []string {
 // (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
 // or that can't be read now, keeps its place in it.
 func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
-	owner, err := tk.mineOrderOwner(user)
-	if err != nil {
+	if err := tk.mineOrderRefused(user); err != nil {
 		return err
 	}
 	// Read before the lock (Store.Lock): a task made or reopened since is one
 	// not seen, and keeps its place.
 	open, in := tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user))
-	tk.TaskFiles.Lock()
-	defer tk.TaskFiles.Unlock()
-	reg, err := tk.TaskFiles.ReadListsStrict(owner)
-	if err != nil {
-		return err
-	}
-	shown := tasksyntax.MineOrderOf(reg, open, in, tk.SpaceOrder(user))
-	made, err := moves(slices.Clone(shown))
-	if err != nil {
-		return err
-	}
-	closed := map[string]bool{} // as of now, under the lock: what is let go is closed
-	_, done := tk.taskRecords(user)
-	for _, d := range done {
-		closed[d.Task.ID] = true
-	}
-	order := tasksyntax.MineOrderToSave(reg, shown, closed)
-	reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true
-	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
-	if err != nil {
-		return err
-	}
-	return tk.CommitLists(user, message, path)
+	return tk.changeRegistry(user, tk.InboxOwner(user), message, func(reg *taskfiles.Registry) error {
+		shown := tasksyntax.MineOrderOf(reg, open, in, tk.SpaceOrder(user))
+		made, err := moves(slices.Clone(shown))
+		if err != nil {
+			return err
+		}
+		closed := map[string]bool{} // as of now, under the lock: what is let go is closed
+		_, done := tk.taskRecords(user)
+		for _, d := range done {
+			closed[d.Task.ID] = true
+		}
+		order := tasksyntax.MineOrderToSave(reg, shown, closed)
+		reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true
+		return nil
+	})
 }
 
-// mineOrderOwner: whose registry holds the order of user's My tasks, or
-// why they can't change it.
-func (tk *Tasks) mineOrderOwner(user access.Asker) (access.Owner, error) {
-	owner := tk.MineOwner(user)
-	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
-		return owner, err
+// mineOrderRefused: why user can't change the order of their My tasks:
+// OwnRegistryRefused, but in the order's own words to one whose private
+// place not being there for them is all there is against it (LacksPrivate).
+func (tk *Tasks) mineOrderRefused(user access.Asker) error {
+	if tk.LacksPrivate(user) && tk.CapRefused(user, tk.OwnerPlace(tk.InboxOwner(user))) == nil {
+		return refusal.Refuse(msgListMineNoPrivate)
 	}
-	if tk.LacksPrivate(user) {
-		return owner, refusal.Refuse(msgListMineNoPrivate)
-	}
-	return owner, tk.inboxRefused(user)
+	return tk.OwnRegistryRefused(user)
 }
 
 // minePlaceRefused: what PositionMine would refuse to put the task id at
@@ -603,11 +574,10 @@ func (tk *Tasks) mineOrderOwner(user access.Asker) (access.Owner, error) {
 // the task files' lock the caller holds, so that the task isn't changed by
 // a call that is then refused. Its registry unread is an error too.
 func (tk *Tasks) minePlaceRefused(user access.Asker, open []*access.Task, id string, pos tasklogic.OrderPos) error {
-	owner, err := tk.mineOrderOwner(user)
-	if err != nil {
+	if err := tk.mineOrderRefused(user); err != nil {
 		return err
 	}
-	reg, err := tk.TaskFiles.ReadListsStrict(owner)
+	reg, err := tk.TaskFiles.ReadListsStrict(tk.InboxOwner(user))
 	if err != nil {
 		return err
 	}
@@ -736,15 +706,6 @@ func (tk *Tasks) CommitLists(user access.Asker, message string, paths []string) 
 		return nil
 	}
 	return listsLanded(tk.TaskFiles.CommitFilesLocked(user, message, false, paths...))
-}
-
-// pinOwner: whose registry holds user's pins: their own; for one with no
-// private folder the shared one, which holds no one's (inboxRefused).
-func (tk *Tasks) pinOwner(user access.Asker) access.Owner {
-	if tk.PrivateFolder(user) != "" {
-		return taskmodel.UserOwner(user.Name)
-	}
-	return taskmodel.SharedOwner()
 }
 
 // cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
@@ -981,7 +942,7 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	}
 	paths := path
 	if pins != reg {
-		if path, err = tk.TaskFiles.WriteListsLocked(user, tk.pinOwner(user), pins); err != nil {
+		if path, err = tk.TaskFiles.WriteListsLocked(user, tk.InboxOwner(user), pins); err != nil {
 			return "", err
 		}
 		paths = append(paths, path...)
@@ -1007,9 +968,9 @@ func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list strin
 		return reg, nil
 	}
 	pins := reg
-	if tk.pinOwner(user) != owner {
+	if tk.InboxOwner(user) != owner {
 		var err error
-		if pins, err = tk.TaskFiles.ReadListsStrict(tk.pinOwner(user)); err != nil {
+		if pins, err = tk.TaskFiles.ReadListsStrict(tk.InboxOwner(user)); err != nil {
 			return nil, err
 		}
 	}
@@ -1590,11 +1551,7 @@ func (tk *Tasks) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
 // (their registry); one with no private folder has none (inboxRefused).
 func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
-	owner := tk.pinOwner(user)
-	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
-		return err
-	}
-	if err := tk.inboxRefused(user); err != nil {
+	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
 	tk.TaskFiles.Lock()
@@ -1604,32 +1561,30 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 	if !ok {
 		return tk.noList(user, ref)
 	}
-	reg, err := tk.TaskFiles.ReadListsStrict(owner)
-	if err != nil {
-		return err
-	}
 	is := func(r string) bool { x, ok := tasksyntax.ResolveList(r, lists); return ok && x.Ref == l.Ref }
-	msg := commitwords.ListPinned.Say(l.Name)
+	words := commitwords.ListPinned.Say(l.Name)
 	switch pin {
 	case "0":
-		reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
-		msg = commitwords.ListUnpinned.Say(l.Name)
-	case "1":
-		if !slices.ContainsFunc(reg.Pinned, is) {
-			reg.Pinned = append(reg.Pinned, l.Ref)
-		}
+		words = commitwords.ListUnpinned.Say(l.Name)
 	case "first":
-		reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
-		msg = commitwords.ListPinnedFirst.Say(l.Name)
-	default:
-		return refusal.Refuse(msgListPinInvalid)
+		words = commitwords.ListPinnedFirst.Say(l.Name)
 	}
-	reg.PinsSet = true
-	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
-	if err != nil {
-		return err
-	}
-	return tk.CommitLists(user, msg, path)
+	return tk.changeRegistryLocked(user, tk.InboxOwner(user), words, func(reg *taskfiles.Registry) error {
+		switch pin {
+		case "0":
+			reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
+		case "1":
+			if !slices.ContainsFunc(reg.Pinned, is) {
+				reg.Pinned = append(reg.Pinned, l.Ref)
+			}
+		case "first":
+			reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
+		default:
+			return refusal.Refuse(msgListPinInvalid)
+		}
+		reg.PinsSet = true
+		return nil
+	})
 }
 
 // PinOrderOp puts user's pinned lists in the order refs names them (the
@@ -1639,29 +1594,17 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 // connection not given it) stays at its place among them (pinsReordered).
 // An order that is the one they have writes nothing.
 func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
-	owner := tk.pinOwner(user)
-	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
+	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
-	if err := tk.inboxRefused(user); err != nil {
-		return err
-	}
-	tk.TaskFiles.Lock()
-	defer tk.TaskFiles.Unlock()
-	reg, err := tk.TaskFiles.ReadListsStrict(owner)
-	if err != nil {
-		return err
-	}
-	pins, changed := pinsReordered(reg.Pinned, refs, tk.TaskLists(user))
-	if !changed {
+	return tk.changeRegistry(user, tk.InboxOwner(user), commitwords.PinsReordered.Say(), func(reg *taskfiles.Registry) error {
+		pins, changed := pinsReordered(reg.Pinned, refs, tk.TaskLists(user))
+		if !changed {
+			return errRegistryUnchanged
+		}
+		reg.Pinned, reg.PinsSet = pins, true
 		return nil
-	}
-	reg.Pinned, reg.PinsSet = pins, true
-	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
-	if err != nil {
-		return err
-	}
-	return tk.CommitLists(user, commitwords.PinsReordered.Say(), path)
+	})
 }
 
 // pinsReordered: the saved pins with those of lists (what the user sees) in
@@ -1783,7 +1726,7 @@ func (tk *Tasks) SetListTabs(user access.Asker, ref string, was, tabs []tasksynt
 // registry's list_tabs, under the list's key (l.Ref) alone, in a commit by
 // user. Who sees the list may, one who reads its space alone too; who has
 // no own registry, a viewer and a read-only connection are refused before
-// any list is read (OwnListTabsRefused), and then an unseen list and an
+// any list is read (OwnRegistryRefused), and then an unseen list and an
 // unknown one alike (noList); a private list has no own tabs (ListTabs),
 // so those are refused too (msgListPrivateOwnTabs). was: the tabs as the page showed them
 // (OwnListTabs), compared under the lock with a strict read of user's
@@ -1792,7 +1735,7 @@ func (tk *Tasks) SetListTabs(user access.Asker, ref string, was, tabs []tasksynt
 // key is touched, none pruned for a list TaskLists didn't give: a group
 // registry it couldn't read would lose good tabs.
 func (tk *Tasks) SetOwnListTabs(user access.Asker, ref string, was, tabs []tasksyntax.TaskTab) error {
-	if err := tk.OwnListTabsRefused(user); err != nil {
+	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
 	tabs, err := tasksyntax.CheckTabs(tabs, tasksyntax.OwnAllTabs)
@@ -1859,22 +1802,11 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 	if err != nil {
 		return err
 	}
-	reg, err := tk.TaskFiles.ReadListsStrict(l.Owner)
-	if err != nil {
-		return err
-	}
-	entry := reg.Find(l.Name)
-	if entry == nil {
-		return ErrListsChanged
-	}
-	if err := change(l, entry); errors.Is(err, errRegistryUnchanged) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	path, err := tk.TaskFiles.WriteListsLocked(user, l.Owner, reg)
-	if err != nil {
-		return err
-	}
-	return tk.CommitLists(user, words.Say(l.Name), path)
+	return tk.changeRegistryLocked(user, l.Owner, words.Say(l.Name), func(reg *taskfiles.Registry) error {
+		entry := reg.Find(l.Name)
+		if entry == nil {
+			return ErrListsChanged
+		}
+		return change(l, entry)
+	})
 }

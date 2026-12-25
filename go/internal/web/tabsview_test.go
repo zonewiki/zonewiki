@@ -57,7 +57,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 		name, filter, _ := strings.Cut(tab, "=")
 		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter, Open: i == 0 && s != tasksyntax.OwnAllTabs})
 	}
-	owner := wk.Tasks.MineOwner(who)
+	owner := wk.Tasks.InboxOwner(who)
 	if s == tasksyntax.SharedAllTabs {
 		owner = taskmodel.SharedOwner()
 	}
@@ -213,9 +213,9 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	// dave has no saved set, only My tasks' old labels, which nothing reads:
 	// his default is Open alone.
 	dave := access.AsUser("dave")
-	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
+	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.InboxOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
-	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
+	if _, err := storetest.PendingListsLanded(wk.Access.TaskFiles, wk.Tasks.InboxOwner(dave), reg); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -546,7 +546,7 @@ func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
 }
 
 // My tasks' and the Inbox's settings dialog is drawn only where its save
-// passes (OwnViewSettingsRefused): never to a connection not given the
+// passes (OwnRegistryRefused): never to a connection not given the
 // private folder nor to a read-only one, whose save would be refused. The
 // asker is an admin with My tasks, so a view taken for All tasks' would
 // draw a dialog: nil is the own views' check, not All tasks'.

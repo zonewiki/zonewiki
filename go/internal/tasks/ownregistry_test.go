@@ -44,6 +44,9 @@ func ownRegistryWrites(cn *Tasks, who access.Asker) map[string]error {
 // private place, a viewer, a connection that only reads and one whose home
 // is being deleted are each refused in the same words, the order of My
 // tasks alone saying its own of the private place; no registry is written.
+// Who changes nothing anywhere (a visitor, a viewer, one disabled meanwhile, a
+// connection that only reads) is told that before anything of the private
+// place: not that the connection wasn't given it, nor that it is going.
 func TestOwnRegistryRefusedAlikeAtEveryDoor(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
@@ -56,17 +59,23 @@ func TestOwnRegistryRefusedAlikeAtEveryDoor(t *testing.T) {
 	}
 	paths = append(paths, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	before := ownListTabsSaveFiles(t, cn, paths)
+	gone := access.Asker{Name: "carol", Since: s} // in a request let in before her account was disabled
 	for what, c := range map[string]struct {
 		who   access.Asker
 		kind  refusal.Refusal
 		says  string
 		order string // what ownRegistryOrder says, where it says its own
 	}{
-		"nameless":        {access.Asker{}, refusal.RefusedInvalid, MsgTaskNoInbox.With().String(), ""},
-		"without private": {access.Asker{Name: "alice", NoPrivate: true}, refusal.RefusedInvalid, access.MsgNoPrivate.With().String(), string(msgListMineNoPrivate)},
-		"home going":      {access.AsUser("bob"), refusal.RefusedConflict, access.MsgPrivateGoing.With().String(), string(msgListMineNoPrivate)},
-		"viewer":          {access.AsUser("vera"), refusal.RefusedReadOnly, access.MsgReadOnly.With().String(), ""},
-		"read only":       {access.Asker{Name: "alice", ReadOnly: true}, refusal.RefusedReadOnly, access.MsgReadOnlyConnection.With().String(), ""},
+		"nameless":                  {access.Asker{}, refusal.RefusedInvalid, MsgTaskNoInbox.With().String(), ""},
+		"without private":           {access.Asker{Name: "alice", NoPrivate: true}, refusal.RefusedInvalid, access.MsgNoPrivate.With().String(), string(msgListMineNoPrivate)},
+		"home going":                {access.AsUser("bob"), refusal.RefusedConflict, access.MsgPrivateGoing.With().String(), string(msgListMineNoPrivate)},
+		"viewer":                    {access.AsUser("vera"), refusal.RefusedReadOnly, access.MsgReadOnly.With().String(), ""},
+		"read only":                 {access.Asker{Name: "alice", ReadOnly: true}, refusal.RefusedReadOnly, access.MsgReadOnlyConnection.With().String(), ""},
+		"visitor":                   {access.AsUser(store.Visitor), refusal.RefusedReadOnly, access.MsgVisitor.With().String(), ""},
+		"viewer without private":    {access.Asker{Name: "vera", NoPrivate: true}, refusal.RefusedReadOnly, access.MsgReadOnly.With().String(), ""},
+		"read only without private": {access.Asker{Name: "alice", ReadOnly: true, NoPrivate: true}, refusal.RefusedReadOnly, access.MsgReadOnlyConnection.With().String(), ""},
+		"read only, home going":     {access.Asker{Name: "bob", ReadOnly: true}, refusal.RefusedReadOnly, access.MsgReadOnlyConnection.With().String(), ""},
+		"disabled meanwhile":        {gone, refusal.RefusedReadOnly, cn.WriteRefused(gone, place.Place{}).String(), ""},
 	} {
 		for door, err := range ownRegistryWrites(cn, c.who) {
 			kind, says := c.kind, c.says

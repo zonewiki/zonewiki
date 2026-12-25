@@ -294,7 +294,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 // sourceSettingsAt: where the settings of a view that is no page's embed
 // (params.Src.Index < 0) go, marked by what they are: My tasks' and the
 // Inbox's, kept with the user's own lists (SetMineParams, SetInboxParams),
-// where user's save of them would pass (OwnViewSettingsRefused); All
+// where user's save of them would pass (OwnRegistryRefused); All
 // tasks', in the shared registry, the main space's, where user owns it
 // (setsAllTasks, setAllTasksParams), and a list's page alike, unmarked
 // (its list's settings are withListSettings'). nil: user may set none.
@@ -305,7 +305,7 @@ func (sv *Server) sourceSettingsAt(user asker.Asker, params wiki.TasksParams, sh
 	inbox := !shown && tasksyntax.IsInbox(scope, lists)
 	sets := sv.setsAllTasks(user)
 	if mine || inbox {
-		sets = sv.wk.Tasks.OwnViewSettingsRefused(user) == nil
+		sets = sv.wk.Tasks.OwnRegistryRefused(user) == nil
 	}
 	if !sets {
 		return nil
@@ -553,7 +553,7 @@ func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page stri
 
 // listTabs: the tabs of the list l for user: its shared set, then their
 // own of it (ListTabs), as All tasks merges them; whose: "shared" for who
-// manages l (CanManageList), "own" where OwnListTabsRefused lets them, as
+// manages l (CanManageList), "own" where OwnRegistryRefused lets them, as
 // the saves ask, but on a private list, whose tabs are the list's alone
 // (its owner manages it): a new tab there asks no Just me / Everyone.
 func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
@@ -563,7 +563,7 @@ func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
 		v.Own = string(tasksyntax.EncodeTabs(own, 4))
 	}
 	var whose []string
-	if !l.Private() && sv.wk.Tasks.OwnListTabsRefused(user) == nil {
+	if !l.Private() && sv.wk.Tasks.OwnRegistryRefused(user) == nil {
 		whose = append(whose, "own")
 	}
 	if sv.wk.Access.CanManageList(user, l) {

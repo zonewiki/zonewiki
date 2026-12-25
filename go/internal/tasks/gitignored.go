@@ -39,7 +39,7 @@ func (tk *Tasks) GitIgnoredList(user access.Asker, ref string) ([]string, error)
 // GitIgnoredOrder: as GitIgnoredTasks, the file of user's own order of My
 // tasks (ReorderMine).
 func (tk *Tasks) GitIgnoredOrder(user access.Asker) ([]string, error) {
-	return tk.gitIgnored(tk.TaskFiles.ListsPath(tk.MineOwner(user)))
+	return tk.gitIgnored(tk.TaskFiles.ListsPath(tk.InboxOwner(user)))
 }
 
 // gitIgnored: Shared.GitIgnored of the files at paths, each asked once.

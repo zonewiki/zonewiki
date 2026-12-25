@@ -399,7 +399,7 @@ So a set saved elsewhere (a box on another page, another browser tab) that puts 
 ### Saving and editing tabs
 
 My tasks' tabs are yours; All tasks' are everyone's set, changed by the main space's owners, and each user's own beside it.
-A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), edited as All tasks' are.
+A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnRegistryRefused`), edited as All tasks' are.
 Their saves name the list by `data-tabs-list` (`{list}`, `{list, own: true}`), never All tasks' sets nor a name taken from elsewhere.
 A list's view whose tab control lacks `data-tabs-list` offers no edit at all, rather than save to All tasks'.
 A `list=mine` embed on a page draws the reader's own My tasks tabs and edits them as My tasks does (`data-tabs-whose` `mine`, saves `{mine: true}`), whoever wrote the page.
@@ -760,7 +760,7 @@ Of those, a viewer's list on `/tasks` or on a page view keeps its ⋯ menu, with
 
 The app says where its settings go in `data-settings-*` on `.tasks-app`, from `buildTasksEmbed`: `-page`, `-index`, `-raw` and `-embed` for an embed's `[[tasks: …]]` on a page, as written there; `-list` and `-list-set` for the list shown: its ref and its own settings as JSON; `-all` for All tasks, `-mine` for My tasks, `-inbox` for the Inbox, `-home` where Leave out of My tasks is offered, `-mail` where Zonewiki could mail you.
 Each place is saved to by its own marker alone (`js/tasksettings.js`): a view with none of them has no List settings…, so nothing goes to All tasks, everyone's, for want of another marker.
-My tasks' and the Inbox's dialog is drawn only where their save passes (`OwnViewSettingsRefused`: a private folder, and one's own registry writable), so not to an asker with none.
+My tasks' and the Inbox's dialog is drawn only where their save passes (`OwnRegistryRefused`: a private folder, and one's own registry writable), so not to an asker with none.
 Where its tabs go it says on the tabs' control (`data-tabs-*`: The tabs and the Open tab's control).
 
 | What | Kept in | Example |
@@ -804,9 +804,9 @@ The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or
 A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, Open alone, until one is saved).
 A body without `was_tabs`, or with something other than such a list in either, is refused (400).
 `tabs` goes with nothing else: with `set`, `page`, `index` or `was`, without exactly one of `mine`, `inbox`, `all` and `list`, or `own` without `all` or `list`, the body is refused (400) before anything is read.
-My tasks', the Inbox's and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
+My tasks', the Inbox's and your own tabs are refused, before any registry is named, to a visitor, a viewer or a read-only connection (403), who is told that alone, and then to one with no private folder or a connection not given it (400), as every write into your own registry is (`OwnRegistryRefused`: pins, My tasks' order, both views' settings); everyone's to who isn't in the main space (404) or doesn't own it (403).
 A list's shared tabs are refused as its settings are (`listForManage`): a list you don't see, one there is none of and the Inbox are no list (404); one whose tasks you may not write (a viewer, one who reads its space alone) or that you don't manage is refused (403).
-Your own tabs of a list are refused as your own tabs of All tasks are, before any list is read (`OwnListTabsRefused`); then a list you don't see, one there is none of and the Inbox are no list (404), in the same words; a private list has no own tabs, its tabs are the list's alone: they are refused (400), and own ones stored before it was made private are neither drawn nor deleted (`ListTabs`).
+Your own tabs of a list are refused as your own tabs of All tasks are, before any list is read (`OwnRegistryRefused`); then a list you don't see, one there is none of and the Inbox are no list (404), in the same words; a private list has no own tabs, its tabs are the list's alone: they are refused (400), and own ones stored before it was made private are neither drawn nor deleted (`ListTabs`).
 Where the lists of the space the name means can't be read, whether there is one can't be told: who sees that space gets a 503 (`ErrCorrupt`'s words) instead of "no list", for any name in it, and who doesn't the same 404 as ever (`ListUnread`); so for a list's settings, and its rename, delete, share and move.
 Who sees a list may save their own tabs of it, one who reads its space alone too: they are in your registry and shown to you alone.
 Such a save changes the list's key alone: every other key stays, also one of a list Zonewiki couldn't read just then, never pruned; a `list_tabs` that is no object refuses it (503) and stays as it is.
