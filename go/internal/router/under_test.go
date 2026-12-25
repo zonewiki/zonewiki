@@ -23,7 +23,10 @@ type underFake struct {
 	diff    storage.DiffAsk
 	deleted storage.DeletedAsk
 	unver   storage.UnversionedAsk
-	grep    storage.GrepAsk
+	texts   []storage.At
+	// textsErr: what TextsAt fails with after its texts
+	textsErr error
+	grep     storage.GrepAsk
 }
 
 // underSkipped: the fake's listing's error, a Skipped of its own names.
@@ -94,6 +97,15 @@ func (f *underFake) Changes(_ context.Context, _ []storage.Version, _ storage.Ch
 func (f *underFake) TextAt(_ context.Context, _ storage.Version, rel string) (string, error) {
 	f.rel = rel
 	return "text", nil
+}
+func (f *underFake) TextsAt(_ context.Context, ask []storage.At, see func(int, string, error) bool) error {
+	f.texts = ask
+	for i, a := range ask {
+		if !see(i, "text of "+a.Rel, nil) {
+			return nil
+		}
+	}
+	return f.textsErr
 }
 func (f *underFake) OpenAt(_ context.Context, _ storage.Version, rel string) (io.ReadCloser, error) {
 	f.rel = rel
@@ -228,6 +240,11 @@ var underFields = map[string]func(t *testing.T, st storage.Store, f *underFake){
 		underWant(t, "Unversioned", f.unver.Rel, "", f.unver.In, storage.In(""), err)
 	},
 	"Unversioned.Rel": underUnversionedCheck,
+	"At.Rel": func(t *testing.T, st storage.Store, f *underFake) {
+		var got []string
+		err := st.TextsAt(underCtx, []storage.At{{Version: "v1", Rel: "dev/a.md"}}, func(_ int, text string, _ error) bool { got = append(got, text); return true })
+		underWant(t, "TextsAt", f.texts, []storage.At{{Version: "v1", Rel: "a.md"}}, got, []string{"text of a.md"}, err)
+	},
 	"FileInfo.Rel": func(t *testing.T, st storage.Store, f *underFake) {
 		fi, err := st.Files().Stat(underCtx, "dev/_assets/f.png")
 		underWant(t, "Files().Stat", f.rel, "_assets/f.png", fi.Rel, "dev/_assets/f.png", err)
@@ -367,6 +384,39 @@ func underGrepCheck(t *testing.T, st storage.Store, f *underFake) {
 		[]storage.GrepHit{{Slug: "dev/a", Number: 1, Line: "a/b"}}, err)
 }
 
+// TextsAt keeps each file's place in the ask, with names of other stores
+// among them (not there, in their turn, the store never asked), hands the
+// store's failure on with none of the files after it called not there, and
+// stops where see says so.
+func TestUnderKeepsEachTextsPlace(t *testing.T) {
+	t.Parallel()
+	ask := []storage.At{{Version: "v1", Rel: "main/a.md"}, {Version: "v1", Rel: "dev/b.md"}, {Version: "v2", Rel: "devs/a.md"},
+		{Version: "v2", Rel: "dev/c.md"}, {Version: "v1", Rel: "main/d.md"}}
+	want := []string{"0 not there", "1 text of b.md", "2 not there", "3 text of c.md", "4 not there"}
+	read := func(f *underFake, stopAt int) (got []string, err error) {
+		err = under("dev", f).TextsAt(underCtx, ask, func(i int, text string, err error) bool {
+			if errors.Is(err, storage.ErrNotExist) && text == "" {
+				text = "not there"
+			}
+			got = append(got, fmt.Sprintf("%d %s", i, text))
+			return i != stopAt
+		})
+		return got, err
+	}
+	f := &underFake{}
+	if got, err := read(f, -1); err != nil || !slices.Equal(got, want) || !slices.Equal(f.texts, []storage.At{{Version: "v1", Rel: "b.md"}, {Version: "v2", Rel: "c.md"}}) {
+		t.Errorf("TextsAt: %q %v, the store asked %+v; want %q", got, err, f.texts, want)
+	}
+	for stopAt := range ask {
+		if got, err := read(&underFake{}, stopAt); err != nil || !slices.Equal(got, want[:stopAt+1]) {
+			t.Errorf("TextsAt stopped at %d: %q %v", stopAt, got, err)
+		}
+	}
+	if got, err := read(&underFake{textsErr: io.ErrUnexpectedEOF}, -1); !errors.Is(err, io.ErrUnexpectedEOF) || !slices.Equal(got, want[:4]) {
+		t.Errorf("TextsAt of a failing store: %q %v; want its failure, nothing said of the last", got, err)
+	}
+}
+
 // under translates every field it lists, in and out, between the wiki's
 // literal dev/… rels and the store's (design-router 1.2).
 func TestUnderTranslatesEachRelField(t *testing.T) {
@@ -478,6 +528,7 @@ var underUntouched = map[string]string{
 	"Change.Author":       "a user's name",
 	"Change.Email":        "an address",
 	"Change.Message":      "the commit's words",
+	"At.Version":          "a version",
 	"LogAsk.Author":       "a user's name",
 	"LogAsk.After":        "a version",
 	"LogAsk.Upto":         "a version",

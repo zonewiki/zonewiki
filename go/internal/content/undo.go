@@ -127,6 +127,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 		if err != nil {
 			return nil, err
 		}
+		plan.ReadTexts(cn.Pages, a, key, files, history)
 		for _, rel := range files {
 			if err := plan.File(cn.Pages, a, key, rel, history, dirty); err != nil {
 				return nil, err

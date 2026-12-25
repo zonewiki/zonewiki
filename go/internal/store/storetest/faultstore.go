@@ -19,8 +19,8 @@ import (
 // rel), "Files.List" (arg: the folder), "Files.Entries" (arg: each of
 // the scope's prefixes, the walk failing; then each entry's rel, a failed
 // one skipped as an entry the store can't read, storage.Skipped.Files),
-// "Unversioned" (arg: the ask's Rel), "At" (TextAt, OpenAt, CopyAt,
-// SizeAt, SameAt; arg: "version:rel"), "Log" (arg: the ask's Rel),
+// "Unversioned" (arg: the ask's Rel), "At" (TextAt, TextsAt, OpenAt,
+// CopyAt, SizeAt, SameAt; arg: "version:rel"), "Log" (arg: the ask's Rel),
 // "Change" (arg: the version), "Changes", "Head", "Diff" (arg: the ask's
 // FromRel), "Land" (arg: the landing's message).
 type Fault func(op, arg string) error
@@ -47,6 +47,20 @@ func (s FaultStore) TextAt(ctx context.Context, v storage.Version, rel string) (
 		return "", err
 	}
 	return s.Store.TextAt(ctx, v, rel)
+}
+
+// TextsAt: each file's fault asked as TextAt's is, before any is read.
+func (s FaultStore) TextsAt(ctx context.Context, ask []storage.At, see func(i int, text string, err error) bool) error {
+	faults := make([]error, len(ask))
+	for i, a := range ask {
+		faults[i] = FaultAsk(s.Fault, "At", FaultAt(a.Version, a.Rel))
+	}
+	return s.Store.TextsAt(ctx, ask, func(i int, text string, err error) bool {
+		if faults[i] != nil {
+			return see(i, "", faults[i])
+		}
+		return see(i, text, err)
+	})
 }
 
 func (s FaultStore) OpenAt(ctx context.Context, v storage.Version, rel string) (io.ReadCloser, error) {

@@ -1,12 +1,14 @@
 // The git store's history, the files of its versions (storage.History,
-// B6.4a1): a file as a version has it (TextAt, OpenAt, judged by ls-tree
-// where git can't give it: missing apart from damaged), a diff, what the
+// B6.4a1): a file as a version has it (TextAt, OpenAt; many at once,
+// TextsAt; judged by ls-tree where git can't give it: missing apart from
+// damaged), a diff, what the
 // versions took away (Deleted), and what is not yet in a version
 // (Unversioned). The versions themselves are historylog.go's.
 
 package gitstore
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -24,6 +26,107 @@ import (
 func (s *Store) TextAt(ctx context.Context, v storage.Version, rel string) (string, error) {
 	b, err := s.blobAt(ctx, v, rel)
 	return pagefiles.Newlines(string(b)), err
+}
+
+// TextsAt: storage.History's TextsAt, from one git cat-file --batch, read
+// as it comes; a file whose name has a line break is asked by itself, as
+// the batch takes one a line.
+func (s *Store) TextsAt(ctx context.Context, ask []storage.At, see func(i int, text string, err error) bool) error {
+	var lines strings.Builder
+	for _, a := range ask {
+		if s.inBatch(a) {
+			lines.WriteString(batchLine(a) + "\n")
+		}
+	}
+	repo, call, err := s.historyRepo(ctx)
+	if err != nil {
+		return err
+	}
+	stopped := false
+	answers := func(out *bufio.Reader) error {
+		for i, a := range ask {
+			var text string
+			var fileErr error
+			if s.inBatch(a) {
+				var err error
+				if text, fileErr, err = s.batchText(ctx, out, a); err != nil {
+					return err
+				}
+			} else {
+				text, fileErr = s.TextAt(ctx, a.Version, a.Rel)
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if stopped = !see(i, text, fileErr); stopped {
+				return nil
+			}
+		}
+		return nil
+	}
+	if lines.Len() == 0 { // nothing to ask a batch
+		return answers(nil)
+	}
+	call.Input = lines.String()
+	var readErr error
+	r := repo.Stream(ctx, call, func(out io.Reader) bool {
+		readErr = answers(bufio.NewReader(out))
+		return stopped
+	}, append(append([]string{}, logConfig...), "cat-file", "--batch")...)
+	if r.Code != 0 {
+		return gitFailed("cat-file --batch", r)
+	}
+	return readErr
+}
+
+// inBatch: a can be asked in a line of cat-file --batch: a file a version
+// can have (atRule), no line break in its name.
+func (s *Store) inBatch(a storage.At) bool {
+	return s.atRule(a.Version, a.Rel) == nil && !strings.ContainsAny(a.Rel, "\n\r")
+}
+
+// batchLine: a as cat-file --batch is asked for it.
+func batchLine(a storage.At) string { return string(a.Version) + "^{commit}:" + a.Rel }
+
+// batchText: the next answer of a cat-file --batch, a's: its text; or
+// fileErr, why git has none (missing: not there apart from damaged). err
+// where out ended, or said what no answer to a is: nothing after it can be
+// told apart then.
+func (s *Store) batchText(ctx context.Context, out *bufio.Reader, a storage.At) (text string, fileErr, err error) {
+	line, err := out.ReadString('\n')
+	if err != nil {
+		return "", nil, fmt.Errorf("gitstore: cat-file --batch ended before %q in %s: %w", a.Rel, a.Version, err)
+	}
+	line = strings.TrimSuffix(line, "\n")
+	none := func() error {
+		return s.missing(ctx, string(a.Version), a.Rel, fmt.Errorf("cat-file said %q", line))
+	}
+	f := strings.Split(line, " ")
+	if line == batchLine(a)+" missing" || line == batchLine(a)+" ambiguous" || len(f) == 2 && versionRE.MatchString(f[0]) && f[1] == "submodule" {
+		return "", none(), nil
+	}
+	// "<id> <type> <size>", the object's bytes and a line break: a folder's
+	// tree too, whose bytes are passed over.
+	size := int64(-1)
+	if len(f) == 3 && versionRE.MatchString(f[0]) {
+		if n, err := strconv.ParseInt(f[2], 10, 64); err == nil {
+			size = n
+		}
+	}
+	if size < 0 {
+		return "", nil, fmt.Errorf("gitstore: cat-file --batch said %q for %q in %s", line, a.Rel, a.Version)
+	}
+	var b bytes.Buffer
+	if _, err := io.CopyN(&b, out, size); err != nil {
+		return "", nil, fmt.Errorf("gitstore: cat-file --batch ended within %q in %s: %w", a.Rel, a.Version, err)
+	}
+	if end, err := out.ReadByte(); err != nil || end != '\n' {
+		return "", nil, fmt.Errorf("gitstore: cat-file --batch gave %q in %s another length than it said (%v)", a.Rel, a.Version, err)
+	}
+	if f[1] != "blob" {
+		return "", none(), nil
+	}
+	return pagefiles.Newlines(b.String()), nil, nil
 }
 
 // OpenAt: storage.History's OpenAt.
@@ -362,56 +465,17 @@ func (s *Store) movedTo(ctx context.Context, v storage.Version, rel string) (str
 	return "", nil
 }
 
-// removedTexts: each removal's text as its Parent has it, from one git
-// cat-file --batch; a file it calls missing judged (missing) into TextErr,
-// so that a damaged one is never "none". An error where git failed.
+// removedTexts: each removal's text as its Parent has it (TextsAt), or
+// why it can't be read (TextErr). An error where git failed.
 func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
-	var ask strings.Builder
+	ask := make([]storage.At, len(rs))
 	for i, rm := range rs {
-		if strings.ContainsAny(string(rm.Parent)+rm.Rel, "\n\r") {
-			rs[i].TextErr = fmt.Errorf("gitstore: %q: a name with a line break isn't asked", rm.Rel)
-			continue
-		}
-		ask.WriteString(string(rm.Parent) + ":" + rm.Rel + "\n")
+		ask[i] = storage.At{Version: rm.Parent, Rel: rm.Rel}
 	}
-	if ask.Len() == 0 {
-		return nil
-	}
-	repo, call, err := s.historyRepo(ctx)
-	if err != nil {
-		return err
-	}
-	call.Input = ask.String()
-	var out []byte
-	var readErr error
-	r := repo.Stream(ctx, call, func(o io.Reader) bool {
-		out, readErr = io.ReadAll(o)
-		return false
-	}, append(append([]string{}, logConfig...), "cat-file", "--batch")...)
-	if readErr != nil {
-		return readErr
-	} else if r.Code != 0 {
-		return gitFailed("cat-file --batch", r)
-	}
-	for i, rm := range rs {
-		if rs[i].TextErr != nil {
-			continue
-		}
-		line, rest, _ := bytes.Cut(out, []byte("\n"))
-		f := strings.Fields(string(line))
-		if len(f) == 3 && f[1] == "blob" {
-			size, err := strconv.Atoi(f[2])
-			if err != nil || size > len(rest) {
-				return fmt.Errorf("gitstore: cat-file --batch said %q", line)
-			}
-			rs[i].Text = pagefiles.Newlines(string(rest[:size]))
-			out = bytes.TrimPrefix(rest[size:], []byte("\n"))
-			continue
-		}
-		out = rest
-		rs[i].TextErr = s.missing(ctx, string(rm.Parent), rm.Rel, fmt.Errorf("cat-file said %q", line))
-	}
-	return nil
+	return s.TextsAt(ctx, ask, func(i int, text string, err error) bool {
+		rs[i].Text, rs[i].TextErr = text, err
+		return true
+	})
 }
 
 // Unversioned: storage.History's Unversioned, as git status says it,

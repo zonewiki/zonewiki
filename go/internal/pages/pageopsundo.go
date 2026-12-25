@@ -449,6 +449,7 @@ type UndoPlan struct {
 	Tasks   []*tasklogic.TaskUndo
 	Done    *history.Undone
 	parents map[[2]string]storage.Version // of a change (its store, its hash), its first parent: what was before it (parentOf)
+	texts   map[undoText]undoTextRead     // the pages' texts from before, read together (ReadTexts)
 	Unread  string                        // an upload whose bytes from before the history couldn't give as they were written (its body)
 }
 
@@ -473,13 +474,79 @@ func (p *UndoPlan) parentOf(ctx context.Context, h storage.History, key storage.
 	return c.Parents[0], nil
 }
 
+// undoText: a page's text in a store's history (UndoPlan.texts).
+type undoText struct {
+	store storage.StoreKey
+	at    storage.At
+}
+
+// undoTextRead: what the history gave for an undoText: the text, or why it
+// couldn't be read.
+type undoTextRead struct {
+	text string
+	err  error
+}
+
+// ReadTexts: the texts of the pages among files (a's, the store key's)
+// from before the changes, asked of the history at once (TextsAt), where
+// history (UndoLookups) says what changed each since; without it nothing:
+// before asks page by page. It refuses nothing: a text not read is kept
+// with its error, which File refuses the page's undo with in its turn,
+// after its checks, and a page File refuses anyway isn't asked.
+func (p *UndoPlan) ReadTexts(pg *Pages, a *UndoAsk, key storage.StoreKey, files []string, history history.FileHistory) {
+	if history == nil {
+		return
+	}
+	var ask []storage.At
+	var h storage.History
+	for _, rel := range files {
+		ours, last := a.How[rel], history[rel]
+		if _, isUpload := a.Uploads[rel]; isUpload || len(last) < len(ours) {
+			continue
+		}
+		oldest := last[len(ours)-1]
+		if how := ours[oldest]; how == 0 || how == 'A' {
+			continue
+		}
+		in, parent, err := p.parentIn(pg, key, oldest)
+		if err != nil {
+			break // before asks again, and says so of the page it is of
+		}
+		h = in
+		ask = append(ask, storage.At{Version: parent, Rel: rel})
+	}
+	if len(ask) == 0 {
+		return
+	}
+	if p.texts == nil {
+		p.texts = map[undoText]undoTextRead{}
+	}
+	err := h.TextsAt(context.Background(), ask, func(i int, text string, err error) bool {
+		p.texts[undoText{key, ask[i]}] = undoTextRead{text, err}
+		return true
+	})
+	if err == nil {
+		return
+	}
+	// The history failed: at the first page not handed out, or once all
+	// were, which the last doesn't pass for read then.
+	for i, at := range ask {
+		if _, ok := p.texts[undoText{key, at}]; !ok || i == len(ask)-1 {
+			p.texts[undoText{key, at}] = undoTextRead{err: err}
+		}
+	}
+}
+
 // before: the page rel as it was before the change sha of the store key
-// (its line ends "\n", TextAt); an error where it can't be read (never an
-// empty text in its place).
+// (its line ends "\n", TextAt), as ReadTexts read it where it did; an
+// error where it can't be read (never an empty text in its place).
 func (p *UndoPlan) before(pg *Pages, key storage.StoreKey, sha, rel string) (string, error) {
 	h, parent, err := p.parentIn(pg, key, sha)
 	if err != nil {
 		return "", err
+	}
+	if read, ok := p.texts[undoText{key, storage.At{Version: parent, Rel: rel}}]; ok {
+		return read.text, read.err
 	}
 	return h.TextAt(context.Background(), parent, rel)
 }
@@ -783,8 +850,8 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 }
 
 // UndoBatch: from how many files on an undo asks the history about all of
-// them at once (undoFilesSince, Unversioned) rather than file by file: an import
-// undone is thousands of files, two git processes each; an old change of
+// them at once (undoFilesSince, Unversioned, ReadTexts) rather than file by file: an import
+// undone is thousands of files, three git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
 const UndoBatch = 20
 

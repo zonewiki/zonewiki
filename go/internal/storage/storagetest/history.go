@@ -94,6 +94,7 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		"VersionForm":    historyVersionForm,
 		"Changes":        historyBatch,
 		"TextAt":         historyTextAt,
+		"TextsAt":        historyTextsAt,
 		"CopySizeSameAt": historyCopySizeSameAt,
 		"Diff":           historyDiff,
 		"Deleted":        historyDeleted,
@@ -679,6 +680,54 @@ func historyTextAt(t *testing.T, h storage.History, v []storage.Version) {
 	}
 }
 
+// historyTextsRead: what TextsAt hands out for ask, and its error; the
+// test fails where it isn't in the order asked, or an error comes with a
+// text.
+func historyTextsRead(t *testing.T, h storage.History, ask []storage.At) (texts []string, errs []error, err error) {
+	t.Helper()
+	err = h.TextsAt(context.Background(), ask, func(i int, text string, err error) bool {
+		if i != len(texts) || err != nil && text != "" {
+			t.Errorf("TextsAt handed %d (%q, %v) after %d others", i, text, err, len(texts))
+		}
+		texts, errs = append(texts, text), append(errs, err)
+		return true
+	})
+	return texts, errs, err
+}
+
+// TextsAt: each file of a list as TextAt gives it, in the order asked:
+// files there and not (one missing, a folder, a name no version can have,
+// a version not known), one twice, one with a line break in its name.
+func historyTextsAt(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	const unknown = "0000000000000000000000000000000000000001"
+	ask := []storage.At{
+		{Version: v[0], Rel: "main/notes/a.md"}, {Version: v[0], Rel: "main/none.md"}, {Version: v[1], Rel: "main/notes/a.md"},
+		{Version: v[0], Rel: "main/notes"}, {Version: v[0], Rel: "main/index.md"}, {Version: unknown, Rel: "main/index.md"},
+		{Version: v[0], Rel: "main/no\nne.md"}, {Version: v[2], Rel: "main/notes/c.md"}, {Version: v[0], Rel: "../x.md"},
+		{Version: "HEAD", Rel: "main/index.md"}, {Version: v[0], Rel: "main/a b missing"}, {Version: v[0], Rel: "main/x blob 3"},
+		{Version: v[0], Rel: "main/notes/a.md"}, {Version: v[3], Rel: "main/notes/a.md"}, {Version: v[0], Rel: "main/_tasks/t.json"},
+	}
+	texts, errs, err := historyTextsRead(t, h, ask)
+	if err != nil || len(texts) != len(ask) {
+		t.Fatalf("TextsAt: %d texts, %v; want %d", len(texts), err, len(ask))
+	}
+	for i, a := range ask {
+		text, err := h.TextAt(ctx, a.Version, a.Rel)
+		if texts[i] != text || (errs[i] == nil) != (err == nil) || errors.Is(errs[i], storage.ErrNotExist) != errors.Is(err, storage.ErrNotExist) ||
+			errors.Is(errs[i], storage.ErrNoVersion) != errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("TextsAt's %q in %s: %q %v; TextAt says %q %v", a.Rel, a.Version, texts[i], errs[i], text, err)
+		}
+	}
+	n := 0
+	if err := h.TextsAt(ctx, ask, func(int, string, error) bool { n++; return n < 3 }); err != nil || n != 3 {
+		t.Errorf("TextsAt stopped by see at the third: %d handed, %v", n, err)
+	}
+	if texts, _, err := historyTextsRead(t, h, nil); err != nil || texts != nil {
+		t.Errorf("TextsAt of nothing: %q %v", texts, err)
+	}
+}
+
 // CopyAt, SizeAt, SameAt: a file as a version has it, streamed byte for
 // byte, its size, and whether the file on hand now holds it; ErrNotExist
 // where the version hasn't it (a folder neither); SameAt an error, never
@@ -914,6 +963,16 @@ func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke f
 	historyNoAnswer(t, "TextAt", err)
 	_, err = h.TextAt(ctx, v[1], "main/none.md")
 	historyNoAnswer(t, "TextAt of a file not there", err)
+	// The call's error, or each file's: never a text, nor "not there".
+	texts, errs, err := historyTextsRead(t, h, []storage.At{{Version: v[1], Rel: "main/notes/a.md"}, {Version: v[1], Rel: "main/none.md"}})
+	if err != nil {
+		errs = append(errs, err)
+	} else if len(texts) != 2 {
+		t.Errorf("TextsAt of a broken store: %d files handed out and no error", len(texts))
+	}
+	for _, err := range errs {
+		historyNoAnswer(t, "TextsAt", err)
+	}
 	_, err = h.OpenAt(ctx, v[1], "main/notes/a.md")
 	historyNoAnswer(t, "OpenAt", err)
 	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "main/notes/a.md"})
@@ -960,6 +1019,11 @@ func historyLostText(t *testing.T, h storage.History, v []storage.Version, lose 
 	historyNoAnswer(t, "TextAt of a lost text", err)
 	_, err = h.OpenAt(ctx, v[2], "main/notes/a.md")
 	historyNoAnswer(t, "OpenAt of a lost text", err)
+	texts, errs, err := historyTextsRead(t, h, []storage.At{{Version: v[2], Rel: "main/notes/c.md"}, {Version: v[2], Rel: "main/notes/a.md"}, {Version: v[0], Rel: "main/notes/a.md"}})
+	if err != nil || !slices.Equal(texts, []string{"# B\nmoved text\n", "", "# A\nold\n"}) || errs[0] != nil || errs[2] != nil {
+		t.Fatalf("TextsAt with a lost text: %q %v, %v; want the two others", texts, errs, err)
+	}
+	historyNoAnswer(t, "TextsAt of a lost text", errs[1])
 	var got []storage.Removal
 	err = h.Deleted(ctx, storage.DeletedAsk{Rel: "main/notes/a.md", Texts: true}, func(r storage.Removal) bool { got = append(got, r); return true })
 	if err != nil {
@@ -1034,6 +1098,7 @@ func historyEndedContext(t *testing.T, h storage.History, v []storage.Version) {
 	historyNoAnswer(t, "Change", err)
 	_, err = h.TextAt(ctx, v[1], "main/none.md")
 	historyNoAnswer(t, "TextAt", err)
+	historyNoAnswer(t, "TextsAt", h.TextsAt(ctx, []storage.At{{Version: v[1], Rel: "main/none.md"}}, func(int, string, error) bool { return true }))
 	_, err = h.OpenAt(ctx, v[1], "main/notes/a.md")
 	historyNoAnswer(t, "OpenAt", err)
 	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "main/notes/a.md"})

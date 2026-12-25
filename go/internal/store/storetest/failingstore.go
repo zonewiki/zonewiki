@@ -98,6 +98,15 @@ func (f FailingStore) TextAt(ctx context.Context, v storage.Version, rel string)
 	return f.Store.TextAt(ctx, v, rel)
 }
 
+func (f FailingStore) TextsAt(ctx context.Context, ask []storage.At, see func(i int, text string, err error) bool) error {
+	return f.Store.TextsAt(ctx, ask, func(i int, text string, err error) bool {
+		if f.Fail.is("TextAt", "TextAt "+ask[i].Rel) {
+			return see(i, "", ErrFailing)
+		}
+		return see(i, text, err)
+	})
+}
+
 func (f FailingStore) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(storage.Removal) bool) error {
 	if ask.Texts && f.Fail.is("Deleted texts") {
 		return ErrFailing

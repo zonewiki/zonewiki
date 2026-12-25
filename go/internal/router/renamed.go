@@ -398,6 +398,35 @@ func (r *renamed) TextAt(ctx context.Context, v storage.Version, rel string) (st
 	return text, r.n.err(err)
 }
 
+// TextsAt: the texts of files at their versions, each handed on at its
+// place in ask; a name outside the store is not there, in its turn.
+func (r *renamed) TextsAt(ctx context.Context, ask []storage.At, see func(i int, text string, err error) bool) error {
+	var inner []storage.At
+	var places []int // of each of inner, in ask
+	for i, a := range ask {
+		if rel, ok := r.n.Inner(a.Rel); ok {
+			inner, places = append(inner, storage.At{Version: a.Version, Rel: rel}), append(places, i)
+		}
+	}
+	next, more := 0, true
+	outside := func(upto int) {
+		for ; more && next < upto; next++ {
+			more = see(next, "", r.notThere())
+		}
+	}
+	err := r.st.TextsAt(ctx, inner, func(i int, text string, err error) bool {
+		if outside(places[i]); more {
+			next, more = places[i]+1, see(places[i], text, r.n.err(err))
+		}
+		return more
+	})
+	if err != nil {
+		return r.n.err(err)
+	}
+	outside(len(ask))
+	return nil
+}
+
 // OpenAt: a file at v to read; a name outside the store is not there.
 func (r *renamed) OpenAt(ctx context.Context, v storage.Version, rel string) (io.ReadCloser, error) {
 	inner, ok := r.n.Inner(rel)

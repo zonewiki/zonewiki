@@ -95,6 +95,32 @@ func (s *Store) TextAt(ctx context.Context, v storage.Version, rel string) (stri
 	return pagefiles.Newlines(string(b)), nil
 }
 
+// TextsAt: storage.History's TextsAt, read in one transaction.
+func (s *Store) TextsAt(ctx context.Context, ask []storage.At, see func(i int, text string, err error) bool) error {
+	tx, err := s.readTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, a := range ask {
+		var text string
+		id, _, _, err := blobAt(ctx, tx, s.rules, a.Version, a.Rel)
+		if err == nil {
+			text, err = textOf(ctx, tx, sql.NullInt64{Int64: id, Valid: true}, a.Rel)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			text = ""
+		}
+		if !see(i, text, err) {
+			return nil
+		}
+	}
+	return ctx.Err()
+}
+
 // OpenAt: storage.History's OpenAt.
 func (s *Store) OpenAt(ctx context.Context, v storage.Version, rel string) (io.ReadCloser, error) {
 	r, err := s.openAt(ctx, v, rel)

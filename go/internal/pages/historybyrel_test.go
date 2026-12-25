@@ -115,6 +115,22 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("dev/b.md before dev's head: %q, %v", text, err)
 	}
+	// Read together, the text before dev's head is kept under its name; before
+	// a change with none before it, and in no store, nothing is, and the page
+	// asked by itself says why.
+	first := string(log[1].Sha.ID)
+	for _, c := range []struct {
+		key  storage.StoreKey
+		sha  string
+		read int
+	}{{"dev", devHead, 1}, {"dev", first, 0}, {"ops", devHead, 0}} {
+		plan := &UndoPlan{}
+		plan.ReadTexts(pg, &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {c.sha: 'M'}}}, c.key, []string{"dev/b.md"}, history.FileHistory{"dev/b.md": {c.sha}})
+		text, err := plan.before(pg, c.key, c.sha, "dev/b.md")
+		if len(plan.texts) != c.read || (err == nil) != (c.read == 1) || err == nil && text != "- [ ] b\n" {
+			t.Errorf("the text before %s of %q: %q %v, %d read together; want %d", c.sha, c.key, text, err, len(plan.texts), c.read)
+		}
+	}
 	if !pg.IsCurrent(ctx, "dev/b", log) {
 		t.Error("IsCurrent of dev/b at its newest version: false")
 	}

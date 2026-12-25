@@ -114,6 +114,12 @@ type Removal struct {
 	TextErr error
 }
 
+// At: a file as a version has it (TextsAt).
+type At struct {
+	Version Version
+	Rel     string
+}
+
 // DeletedAsk: which removals Deleted hands out.
 type DeletedAsk struct {
 	Rel   string  // one file; or
@@ -208,6 +214,14 @@ type History interface {
 	Changes(ctx context.Context, ids []Version, ask ChangesAsk, see func(Change) bool) error
 	// TextAt: the file rel as v has it, its line ends "\n".
 	TextAt(ctx context.Context, v Version, rel string) (string, error)
+	// TextsAt: the text of each file of ask, as TextAt gives it, read
+	// together (git: one cat-file of them all), handed to see in the
+	// order asked, i its place in ask: each with its own error (as
+	// TextAt's), never an empty text for one not read. An error where the
+	// store itself failed: the files not handed to see by then are not
+	// read, and none of them is "not there". nil only where every file
+	// was handed out, or see said stop (false).
+	TextsAt(ctx context.Context, ask []At, see func(i int, text string, err error) bool) error
 	// OpenAt: the file rel as v has it, byte for byte.
 	OpenAt(ctx context.Context, v Version, rel string) (io.ReadCloser, error)
 	// CopyAt: the file rel as v has it, byte for byte, written into w as
