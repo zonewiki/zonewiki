@@ -585,6 +585,25 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.oldFile(first)
 			h.logCut(2)
 		},
+		"an older file, at a lost save, the ones on a person's far apart": func(h *mendHist) {
+			h.save(7)
+			first := h.last().Made
+			own := h.typed("a")
+			h.save(8)
+			h.now += lostSpan
+			h.save(9)
+			h.empty(first, own)
+			h.oldFile(first)
+		},
+		"an older file, at a person's without its tree, the saves on the next far apart": func(h *mendHist) {
+			own := h.typed("a")
+			next := h.typed("b")
+			h.save(7)
+			h.now += lostSpan
+			h.save(8)
+			h.empty(next, own+"^{tree}")
+			h.oldFile(own)
+		},
 
 		// The torn file's time.
 		"torn from before, a reset's line lost": torn(-1, func(h *mendHist) {
@@ -745,6 +764,14 @@ func TestMendHistoryDoubtsAnOlderFile(t *testing.T) {
 	for name, do := range map[string]func(h *mendHist){
 		"in its second": func(h *mendHist) { behind(h); h.wrote(h.now) },
 		"from later":    func(h *mendHist) { behind(h); h.wrote(h.now + 1) },
+		"in packed-refs alone": func(h *mendHist) {
+			behind(h)
+			ref, id := HeadID(h.path(""))
+			mendIndexWrite(h.t, h.path("packed-refs"), []byte(id+" "+ref+"\n"))
+			if err := os.Remove(h.path(ref)); err != nil {
+				h.t.Fatal(err)
+			}
+		},
 		"ORIG_HEAD": func(h *mendHist) {
 			mendIndexWrite(h.t, h.path("ORIG_HEAD"), []byte(behind(h)+"\n"))
 		},

@@ -187,11 +187,12 @@ func (b *besideWay) onNoRef() (ids []string) {
 }
 
 // onRefs: what the refs but the branch itself, and names for others, are at,
-// and what that stands on as far as whole commits lead. A ref that git doesn't
-// list, or no answer, says nothing: the commits then count as on none.
+// and what that stands on as far as whole commits lead. The branch is left out
+// of git's list too, which ends at a lost commit. A ref that git doesn't list, or
+// no answer, says nothing: the commits then count as on none.
 func (m *historyMend) onRefs() map[string]bool {
 	var ids []string
-	listed := m.ask("for-each-ref", "--format=%(if)%(symref)%(then)%(else)%(refname) %(objectname) %(*objectname)%(end)")
+	listed := m.ask("for-each-ref", "--exclude="+m.ref, "--format=%(if)%(symref)%(then)%(else)%(refname) %(objectname) %(*objectname)%(end)")
 	for line := range strings.Lines(listed.Stdout) {
 		if f := strings.Fields(line); len(f) > 1 && f[0] != m.ref {
 			ids = append(ids, f[1:]...)

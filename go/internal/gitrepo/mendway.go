@@ -54,9 +54,13 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 }
 
 // savedOn: when the landings since the first that found the branch at the
-// commit id made theirs: an older file of the branch may name what they stand on.
+// commit id, or made it, made theirs: an older file of the branch may name what
+// they stand on. Where none did, a person's commit, those since its time.
 func (m *historyMend) savedOn(id string) (times []int64) {
-	first := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return id != "" && l.Head == id })
+	first := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return id != "" && (l.Head == id || l.Made == id) })
+	if c, there := m.commits[id]; first < 0 && there {
+		first = slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.At >= c.at })
+	}
 	if first < 0 {
 		return nil
 	}

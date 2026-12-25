@@ -240,6 +240,24 @@ func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 	}
 }
 
+// A whole save given up with the last one is named, also where another branch
+// has it too.
+func TestMendHistoryNamesAGivenUpSaveOnAnotherBranchToo(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.save(7)
+	first := h.last().Made
+	h.save(8)
+	between := h.last().Made
+	h.save(9)
+	h.git("branch", "x")
+	h.empty(first)
+	h.oldFile(first)
+	up := strings.Join([]string{"; commits given up: 3:", h.last().Made, first, between}, " ") + ";"
+	if state, said := h.mend(); state != HistoryBack || !strings.Contains(said, up) {
+		t.Errorf("state %d, want back with %q: %s", state, up, said)
+	}
+}
+
 // A save on another branch, which has it still, isn't named as given up.
 func TestMendHistoryNamesNoSaveOfAnotherBranch(t *testing.T) {
 	h := mendHistRepo(t, 0, 1)
@@ -255,4 +273,20 @@ func TestMendHistoryNamesNoSaveOfAnotherBranch(t *testing.T) {
 		t.Errorf("state %d, at %s, want back at %s: %s", state, id, back, said)
 	}
 	h.handSays(said, "; commits given up: 1: "+lost+";", true)
+}
+
+// Nor is another branch's old commit named as on none, where git can't read the
+// lost one that the branch names.
+func TestMendHistoryNamesNoCommitOfAnotherBranch(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.git("branch", "x", h.aside(-3000, "HEAD", "HEAD~3"))
+	h.save(7)
+	first := h.last().Made
+	h.save(8)
+	h.empty(first)
+	h.oldFile(first)
+	h.logCut(2)
+	if state, said := h.mend(); state != HistoryBack || strings.Contains(said, "on no branch") {
+		t.Errorf("state %d, want back, naming no commit on none: %s", state, said)
+	}
 }
