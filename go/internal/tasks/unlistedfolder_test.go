@@ -36,7 +36,7 @@ func TestADeleteBesideAFailedFolderIsntDoneOnEveryStore(t *testing.T) {
 			return cn.DeleteTasksLocked(alice, map[string]bool{id: true, "here": true}, "Delete")
 		},
 		"a tagging": func(cn *Tasks, id string) error {
-			_, err := cn.TagTasks(alice, []string{id, "here"}, []string{"x"}, nil, "Tag")
+			_, _, err := cn.TagTasks(alice, []string{id, "here"}, []string{"x"}, nil, "Tag")
 			return err
 		},
 		"a reorder": func(cn *Tasks, id string) error {

@@ -980,28 +980,34 @@ func (tk *Tasks) mayDeleteEach(user access.Asker, gone []*access.Task) error {
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them
 // (case ignored; a tag a task has keeps its spelling), open and closed,
-// in one commit; the batch-tag route and the MCP tools share it.
-func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string) ([]*access.Task, error) {
+// in one commit; the batch-tag route and the MCP tools share it. Returns
+// the tasks, without those no longer there, and on how many of them the
+// tags changed.
+func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string) (updated []*access.Task, changed int, err error) {
 	set := tasklogic.IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
-		return nil, refusal.Refuse(msgTaskTagsMissing)
+		return nil, 0, refusal.Refuse(msgTaskTagsMissing)
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	updated := []*access.Task{}
+	updated = []*access.Task{}
 	for _, t := range slices.Concat(active, closed) {
 		if !set[t.ID] {
 			continue
 		}
-		t.Tags = tasksyntax.Retag(t.Tags, addTags, removeTags)
+		tags := tasksyntax.Retag(t.Tags, addTags, removeTags)
+		if !slices.Equal(tags, t.Tags) {
+			changed++
+		}
+		t.Tags = tags
 		updated = append(updated, t)
 	}
-	return updated, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
+	return updated, changed, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
 }
 
 // ---- the manual order ----

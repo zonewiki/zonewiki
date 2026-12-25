@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
@@ -1008,10 +1009,11 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 }
 
 // applyTaskUpdate: u written, each write in its commit; the task as it is
-// after them.
+// after them. One refused after another was written says so (notTheRest).
 func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task, error) {
 	task, data, pos := u.task, u.data, u.pos
 	var err error
+	written := "" // what of the call is
 	// A position goes with the fields, in their commit; alone it is a move
 	// in the manual order, as a drop in a list's view is. One in My tasks'
 	// order is the user's own, kept apart from the tasks: its own commit.
@@ -1023,24 +1025,39 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task,
 		if task, err = tl.wk.Tasks.UpdateTask(user, task.ID, data, u.suffix); err != nil {
 			return nil, moveHint(err)
 		}
+		written = "The fields were changed"
 	case pos != nil && !u.mine:
 		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{task.ID}, *pos, commitwords.TasksReordered.Say()+u.suffix)
 		if err != nil {
 			return nil, err
 		}
 		task = moved[0]
+		written = "The task was moved"
 	}
 	if u.mine {
 		if err := tl.wk.Tasks.PositionMine(user, []string{task.ID}, *pos, commitwords.MyTasksReordered.Say()+u.suffix); err != nil {
-			return nil, err
+			return nil, notTheRest(written, err)
+		}
+		if written = "The task was moved"; len(data) > 0 {
+			written = "The fields were changed and the task moved"
 		}
 	}
 	if u.comment != nil {
 		if task, err = tl.wk.Tasks.AddComment(user, task.ID, *u.comment, commitwords.TaskCommented.Say()+u.suffix); err != nil {
-			return nil, err
+			return nil, notTheRest(written, err)
 		}
 	}
 	return task, nil
+}
+
+// notTheRest: err, a write's refusal, as a tool says it when something of
+// the call was written before (written; "" for nothing): else the
+// assistant takes all of it for undone.
+func notTheRest(written string, err error) error {
+	if rf, ok := refusal.RefusalOf(err); ok && written != "" {
+		return ToolErr(written + ", but not the rest: " + rf.Text())
+	}
+	return err
 }
 
 // taskUpdateText: update_task's answer for one task: what was done, where
@@ -1063,6 +1080,9 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, u
 		head += " " + tl.minePositionText(task, user)
 	} else if u.pos != nil {
 		head += " " + tl.positionText(task, user)
+	}
+	if (u.data.Has("rec_interval") || u.data.Has("rec_from")) && !u.data.Has("rec_type") && task.Recurrence == nil {
+		head += " It doesn't repeat, so repeat_every and repeat_from changed nothing: give repeat with them."
 	}
 	lists := tl.wk.Tasks.TaskLists(user)
 	out := head + "\n\n" + tl.mcpTaskText(task, base, user, lists)
@@ -1089,7 +1109,7 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	if err != nil {
 		return "", err
 	}
-	found, before, err := tl.batchTasks(b, user)
+	found, err := tl.batchTasks(b, user)
 	if err != nil {
 		return "", err
 	}
@@ -1104,8 +1124,11 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	if len(b.add) == 0 && len(b.remove) == 0 {
 		return out[0], nil
 	}
-	tagged, err := tl.tagBatch(args, b, found, before, user)
+	tagged, err := tl.tagBatch(args, b, found, user)
 	if err != nil {
+		if b.pos != nil {
+			err = notTheRest("The tasks were moved", err)
+		}
 		return "", err
 	}
 	return strings.Join(append(out, tagged), "\n\n"), nil
@@ -1145,6 +1168,9 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 	if b.remove, err = tagListArg(args, "remove_tags"); err != nil {
 		return nil, err
 	}
+	// As TagTasks takes them: one with nothing left ("-") is none here, not
+	// a refusal after the move.
+	b.add, b.remove = taskmodel.CleanTags(b.add), taskmodel.CleanTags(b.remove)
 	if b.pos, err = tl.positionArg(args, user); err != nil {
 		return nil, err
 	}
@@ -1157,26 +1183,24 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 	return b, nil
 }
 
-// batchTasks: the tasks b's ids name, each once, in the order first named,
-// with each one's tags before the call; an unknown id fails the whole
-// call, and so does a closed task where b moves them.
-func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, map[string][]string, error) {
+// batchTasks: the tasks b's ids name, each once, in the order first named;
+// an unknown id fails the whole call, and so does a closed task where b
+// moves them.
+func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 	var found []string
-	before := map[string][]string{}
 	for _, raw := range b.ids {
 		t, err := tl.findTask(raw, user)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if b.pos != nil && !t.IsOpen() {
-			return nil, nil, ToolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
+			return nil, ToolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
 		}
-		if _, ok := before[t.ID]; !ok {
+		if !slices.Contains(found, t.ID) {
 			found = append(found, t.ID)
-			before[t.ID] = append([]string{}, t.Tags...)
 		}
 	}
-	return found, before, nil
+	return found, nil
 }
 
 // moveBatch: the tasks found moved to b's position, in the user's own order
@@ -1216,36 +1240,30 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 }
 
 // tagBatch: b's tags added to and taken off the tasks found, in one commit;
-// what it says: on how many the tags changed (before: their tags before
-// the call), and each one's tags now.
-func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, before map[string][]string, user asker.Asker) (string, error) {
+// what it says: on how many the tags changed, how many are gone since they
+// were found, and each one's tags now.
+func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
 	msg, err := commitMsg(commitwords.TasksTagged.Say(), args)
 	if err != nil {
 		return "", err
 	}
-	tasks, err := tl.wk.Tasks.TagTasks(user, found, b.add, b.remove, msg)
+	tasks, changed, err := tl.wk.Tasks.TagTasks(user, found, b.add, b.remove, msg)
 	if err != nil {
 		return "", err
 	}
-	changed := 0
 	var lines []string
 	for _, t := range tasks {
 		tags := t.Tags
-		if !slices.Equal(tags, before[t.ID]) {
-			changed++
-		}
 		shown := "no tags"
 		if len(tags) > 0 {
 			shown = "#" + strings.Join(tags, " #")
 		}
 		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+"): "+shown)
 	}
-	s := ""
-	if len(tasks) != 1 {
-		s = "s"
-	}
-	head := fmt.Sprintf("Tags changed on %d of %d task%s", changed, len(tasks), s)
-	if changed < len(tasks) {
+	head := fmt.Sprintf("Tags changed on %d of %d %s", changed, len(found), history.Plural(len(found), "task"))
+	if gone := len(found) - len(tasks); gone > 0 {
+		head += fmt.Sprintf(" (%d had them so already, %d no longer there)", len(tasks)-changed, gone)
+	} else if changed < len(tasks) {
 		head += " (the others had them so already)"
 	}
 	return head + ".\n\n" + strings.Join(lines, "\n"), nil

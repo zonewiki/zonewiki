@@ -31,7 +31,7 @@ func TestAnUndoOverAHandEditOfUnnamedTasksIsRefused(t *testing.T) {
 	path := wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
 	tag := func(name string) {
 		t.Helper()
-		if _, err := wk.Tasks.TagTasks(access.AsUser("alice"), []string{id}, []string{name}, nil, "Tag"); err != nil {
+		if _, _, err := wk.Tasks.TagTasks(access.AsUser("alice"), []string{id}, []string{name}, nil, "Tag"); err != nil {
 			t.Fatal(err)
 		}
 	}

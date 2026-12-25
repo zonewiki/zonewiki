@@ -35,7 +35,7 @@ func TestTaskWritesAtOnceKeepEveryTagOnEveryStore(t *testing.T) {
 				}
 			})
 			writes.Go(func() {
-				if _, err := cn.TagTasks(alice, []string{task.ID}, []string{fmt.Sprint("b", i)}, nil, "Tag"); err != nil {
+				if _, _, err := cn.TagTasks(alice, []string{task.ID}, []string{fmt.Sprint("b", i)}, nil, "Tag"); err != nil {
 					t.Error(err)
 				}
 			})

@@ -207,3 +207,86 @@ func TestUpdateTaskNullAssigneeKeepsIt(t *testing.T) {
 		}
 	}
 }
+
+// The answer to a batch counts what its own write changed, not what
+// someone else did since the tasks were looked up, and says how many tasks
+// are gone by then.
+func TestTagBatchCountsItsOwnChanges(t *testing.T) {
+	alice := access.AsUser("alice")
+	wk, tl, task := underLockTask(t, `{"title": "Report", "tags": ["old"]}`)
+	other, err := wk.Tasks.CreateTask(alice, underLockObj(t, `{"title": "Letter"}`), "Add")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := underLockObj(t, `{"ids": ["`+task.ID+`", "`+other.ID+`"], "add_tags": ["old"]}`)
+	b, err := tl.tasksBatchAsked(args, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := tl.batchTasks(b, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Tasks.UpdateTask(alice, task.ID, underLockObj(t, `{"add_tags": ["theirs"]}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	said, err := tl.tagBatch(args, b, found, alice)
+	if err != nil || !strings.HasPrefix(said, "Tags changed on 1 of 2 tasks (the others had them so already).") {
+		t.Errorf("%v: %s", err, said)
+	}
+	if err := wk.Tasks.DeleteTask(alice, other.ID, "Delete"); err != nil {
+		t.Fatal(err)
+	}
+	said, err = tl.tagBatch(args, b, found, alice)
+	if err != nil || !strings.HasPrefix(said, "Tags changed on 0 of 2 tasks (1 had them so already, 1 no longer there).") {
+		t.Errorf("with one gone: %v: %s", err, said)
+	}
+}
+
+// A refusal after a part of the call was written says what was: a retry
+// then doesn't write it twice, and nobody takes it for undone. What can be
+// told before is refused with nothing written.
+func TestUpdateTaskSaysWhatWasWrittenBeforeARefusal(t *testing.T) {
+	alice := access.AsUser("alice")
+	wk, tl, task := underLockTask(t, `{"title": "Report", "list": "general", "tags": ["old"]}`)
+	_, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "title": "Plan", "position": "top", "mine": true, "comment": "Called."}`), "", alice)
+	now := underLockNow(t, wk, task.ID)
+	if now.Title != "Plan" || len(now.Comments) != 0 {
+		t.Fatalf("written: %q, %d comments", now.Title, len(now.Comments))
+	}
+	if err == nil || !strings.HasPrefix(err.Error(), "The fields were changed, but not the rest: ") || !strings.Contains(err.Error(), "in My tasks") {
+		t.Errorf("a position refused after the fields: %v", err)
+	}
+	_, err = tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "position": "top", "mine": true}`), "", alice)
+	if err == nil || strings.Contains(err.Error(), "not the rest") {
+		t.Errorf("a position refused alone: %v", err)
+	}
+	_, err = tl.updateTaskTool(underLockObj(t, `{"ids": ["`+task.ID+`"], "add_tags": ["-"]}`), "", alice)
+	if err == nil || !strings.HasPrefix(err.Error(), "Give add_tags, remove_tags or a position") {
+		t.Errorf("a tag of no letters: %v", err)
+	}
+	said, err := tl.updateTaskTool(underLockObj(t, `{"ids": ["`+task.ID+`"], "position": "top", "add_tags": ["-"]}`), "", alice)
+	if err != nil || !strings.HasPrefix(said, "Moved 1 task") || strings.Contains(said, "Tags changed") {
+		t.Errorf("moved with a tag of no letters: %v: %s", err, said)
+	}
+}
+
+// repeat_every or repeat_from on a task that doesn't repeat changes nothing
+// of it: the answer says so.
+func TestUpdateTaskSaysThereIsNoRepeat(t *testing.T) {
+	_, tl, task := underLockTask(t, `{"title": "Report", "due_date": "2099-01-05"}`)
+	for args, says := range map[string]bool{
+		`"repeat_every": 3`:                    true,
+		`"repeat_from": "completion"`:          true,
+		`"repeat": "none", "repeat_every": 3`:  false,
+		`"repeat": "daily", "repeat_every": 3`: false,
+	} {
+		said, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", `+args+`}`), "", access.AsUser("alice"))
+		if err != nil || strings.Contains(said, "It doesn't repeat") != says {
+			t.Errorf("%s: %v: %s", args, err, said)
+		}
+		if _, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "repeat": "none"}`), "", access.AsUser("alice")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

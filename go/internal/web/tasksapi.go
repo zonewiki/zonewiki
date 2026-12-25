@@ -534,7 +534,7 @@ func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	tasks, err := sv.wk.Tasks.TagTasks(userOf(r), ids, tags[0], tags[1], commitwords.TasksTagged.Say())
+	tasks, _, err := sv.wk.Tasks.TagTasks(userOf(r), ids, tags[0], tags[1], commitwords.TasksTagged.Say())
 	if err != nil {
 		return err
 	}

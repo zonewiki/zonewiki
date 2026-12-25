@@ -84,13 +84,13 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	a := newTestTask(t, ph, cn, "alice", "A", true).ID
 	b := newTestTask(t, ph, cn, "alice", "B", false).ID
-	if _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
+	if _, _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
-	updated, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks")
-	if err != nil || len(updated) != 2 {
-		t.Fatalf("tagged: %v, %d", err, len(updated))
+	updated, changed, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks")
+	if err != nil || len(updated) != 2 || changed != 2 {
+		t.Fatalf("tagged: %v, %d, changed %d", err, len(updated), changed)
 	}
 	tags := func(id string) []string { return openByID(cn, "alice")[id].Tags }
 	if !slices.Equal(tags(a), []string{"Home", "Work"}) || !slices.Equal(tags(b), []string{"home", "Work"}) {
@@ -99,7 +99,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if !storeOneAfter(t, cn, head) {
 		t.Errorf("not one commit after %s", head)
 	}
-	if _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
+	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
 		t.Errorf("taken off: %v %q", err, tags(a))
 	}
 	head, own := storeHead(t, cn), len(storeSubjectsOf(t, cn, "~/alice/home"))
@@ -108,14 +108,14 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 		"no tags": {[]string{a}, nil, nil},
 		"a blank": {[]string{a}, []string{" "}, nil},
 	} {
-		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
+		if _, _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
 	if storeHead(t, cn) != head || len(storeSubjectsOf(t, cn, "~/alice/home")) != own {
 		t.Error("a refused batch was committed")
 	}
-	if updated, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {
+	if updated, _, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {
 		t.Errorf("bob tagged alice's private task: %+v", updated[0])
 	}
 	if !slices.Equal(tags(a), []string{"Work"}) {

@@ -1123,7 +1123,7 @@
      "type": "integer",
      "minimum": 1,
      "maximum": 999,
-     "description": "Repeat every N days/weeks/months/years (default 1)."
+     "description": "Repeat every N days/weeks/months/years; without it the task's own stays, also when repeat changes."
     },
     "repeat_from": {
      "type": "string",
@@ -1131,7 +1131,7 @@
       "due",
       "completion"
      ],
-     "description": "Next occurrence counted from the due date (default) or from when it was done."
+     "description": "As create_task's; without it the task's own stays."
     },
     "keep": {
      "type": "boolean",

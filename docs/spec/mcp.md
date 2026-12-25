@@ -709,7 +709,7 @@ It takes `create_task`'s fields, and:
 | Argument | Does |
 |----------|------|
 | `add_tags`, `remove_tags` | Work on the tags the task has when it is written (case ignored), so several calls at once lose none; not beside `tags`, which replaces them all: a tool error, nothing written. |
-| `repeat_every`, `repeat_from` | Alone, keep the task's repeat type; `repeat` alone keeps these two. |
+| `repeat_every`, `repeat_from` | Alone, keep the task's repeat type; `repeat` alone keeps these two. On a task that doesn't repeat they change nothing, and the answer says so. |
 | `list`, `confirm` | Move the task to another list; to another space with the yes the first try's refusal gave (`create_task`, Lists). |
 | `position`, `after`, `before` | Its place in the manual order (`create_task`, A task's place in the order). |
 | `follow` | `true`, `false`: the user follows the shared task, or no longer (Following a task in `docs/spec/tasks.md`); only the user themselves, the tool names no one. |
@@ -727,6 +727,7 @@ It takes `create_task`'s fields, and:
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
 **`comment`**: `AddComment`, a dated status line, its own commit "Comment on task" after the fields' (checked before anything is written, so an empty one changes nothing).
+A write refused after another of the call was made (`mine` for a task that isn't in My tasks, after its fields) says what was written: "The fields were changed, but not the rest: …" (`notTheRest`).
 
 **A place alone** (`position`, `after` or `before` and no field) is a move in the manual order, as a drop in a list's view: `ReorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
 
@@ -737,7 +738,7 @@ So one call puts a whole list in order (`ids` in that order, `position: "top"`);
 - Only `add_tags`, `remove_tags`, `position`, `after`, `before` and `summary` go with it, anything else is refused.
 - Case is ignored; a tag a task has keeps its spelling; a leading `#` is dropped.
 - An unknown or ambiguous id fails the whole call, before anything is written; at most 200 per call.
-- The result says on how many tasks the tags changed (and that the others had them so already) and lists each task's tags; a move lists the tasks in their new order.
+- The result says on how many tasks this call changed the tags (and that the others had them so already, or are no longer there) and lists each task's tags; a move lists the tasks in their new order.
 
 Runs under the tasks lock, so add/remove tags see the current tags.
 Annotated destructive, as it changes and deletes.
