@@ -8,11 +8,13 @@
 package tasks
 
 import (
+	"errors"
 	"slices"
 	"sort"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -164,6 +166,19 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) e
 		return errFollowNotKept
 	}
 	return nil
+}
+
+// listStands: owner's list name is still there by that name after a landing
+// that was to rename, move or delete it answered err: taken back or put back
+// in part (storage.ErrTakeBack), and its place's registry not placed (still
+// pending), naming the list, or not to be read. Who follows it then stays
+// with it; false of any other err. Under the task files' lock.
+func (tk *Tasks) listStands(owner access.Owner, name string, err error) bool {
+	if !errors.Is(err, storage.ErrTakeBack) {
+		return false
+	}
+	reg, unread := tk.TaskFiles.ReadListsStrict(owner)
+	return tk.TaskFiles.RegistryPending(owner) || unread != nil || reg.Find(name) != nil
 }
 
 // listFollowsMoved: the list owner's name is now newOwner's newName (a

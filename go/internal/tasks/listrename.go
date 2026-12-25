@@ -391,7 +391,9 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
-	tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	if !tk.listStands(l.Owner, l.Name, err) {
+		tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	}
 	return plan.Done, errors.Join(err, tk.LandApart(ph, user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
 }
 

@@ -1297,7 +1297,8 @@ func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, targ
 // another store, a part there in neutral words: listOwnStoreSays), and
 // the pins it drops from users' own
 // registries in Zonewiki's commits right after (listFilesApart); then,
-// once the delete is placed (committed or not), nobody follows the list
+// once the delete is placed (committed or not; not where it was taken back
+// in part and the list still stands: listStands), nobody follows the list
 // any more, whatever the unpins' landings do; so too where only the list
 // is gone and a part after it isn't made (taskfiles.ErrListGone), which is
 // answered as it is. Its landing's errors as
@@ -1322,8 +1323,11 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	if err != nil && !gone && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
+	stands := tk.listStands(l.Owner, l.Name, err)
 	unpinned := tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil)
-	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
+	if !stands {
+		tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
+	}
 	if gone {
 		if unpinned != nil {
 			oplog.Logf("a deleted list's pins stay: %v", unpinned)
@@ -1455,7 +1459,8 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // place it leaves too. Stopped or refused before its own landing, it
 // leaves nothing anywhere: no place names an address no list has. Once
 // that is placed, who followed it and sees it there follows it there
-// (listFollowsMoved), whatever the other places' landings do; so too
+// (listFollowsMoved), but where that was taken back in part and the list
+// still stands (listStands), whatever the other places' landings do; so too
 // where a sequence's later part failed (shared.ErrTasksMadeInPart),
 // which is answered not saved all the same (msgListMoveInPart): the
 // list is in both places until the start takes it from the old one, or
@@ -1508,7 +1513,9 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
 		return err
 	}
-	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
+	if !tk.listStands(l.Owner, l.Name, err) {
+		tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
+	}
 	return errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 

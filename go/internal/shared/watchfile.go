@@ -483,7 +483,9 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, em
 // does a folder's watch follow from or to a name the mover couldn't have
 // named to watch (WatchesFolder): an assistant's connection given less
 // carries none to a folder it doesn't reach, nor away from one (spaces/
-// itself, moved with its one group's pages); nor the watch of mover's own
+// itself, moved with its one group's pages); nor, where a move is in place
+// only in part, the watch of a page still at its old name (moves has it at
+// itself), or of a folder that holds one; nor the watch of mover's own
 // private space whole (OwnPrivateTop), which stays, as the space does: at
 // another space's top it would be a watch of all of that. all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
@@ -556,12 +558,18 @@ func heldFolders(moves map[string]string, folder string) map[string]bool {
 // watchMoveTo: where WatchesMoved moves a watch's key, for every user, and
 // whether it moves at all.
 func (sh *Shared) watchMoveTo(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
-	held := heldFolders(moves, folder)
+	held, stay := heldFolders(moves, folder), map[string]string{}
+	for slug, n := range moves {
+		if n == slug {
+			stay[slug] = n
+		}
+	}
+	stays := heldFolders(stay, "")
 	return func(key string) (string, bool) {
 		if n, ok := moves[key]; ok {
-			return n, true
+			return n, n != key
 		}
-		if folder == "" || !strings.HasPrefix(key, folder+"/") {
+		if folder == "" || !strings.HasPrefix(key, folder+"/") || stays[key] {
 			return "", false
 		}
 		n := newFolder + key[len(folder):]

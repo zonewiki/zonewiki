@@ -5,6 +5,8 @@ package pages
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -40,11 +42,30 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
-	pg.WatchesMoved(user, moves, "", "", false)
+	pg.WatchesMoved(user, pg.namesMoved(moves, err), "", "", false)
 	if err != nil {
 		return changed, err
 	}
 	return changed, linkErr
+}
+
+// namesMoved: moves as WatchesMoved is told them, their landing having
+// answered err: as they are where it is whole in place, committed or not
+// (storage.ErrNotCommitted); where only in part (a failed write not taken
+// back, storage.ErrTakeBack, files another git put back, a later part of a
+// sequence not landed), each page still at its old name, or of which that
+// can't be told, stays there (slug to itself).
+func (pg *Pages) namesMoved(moves map[string]string, err error) map[string]string {
+	if err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
+		return moves
+	}
+	names := maps.Clone(moves)
+	for slug := range moves {
+		if there, err := storage.Exists(context.Background(), pg.PageStore(), slug); there || err != nil {
+			names[slug] = slug
+		}
+	}
+	return names
 }
 
 // othersFirst: what an operation that writes many pages does once it may
@@ -119,7 +140,7 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, nil, err
 	}
-	pg.WatchesMoved(user, moved, folder, newFolder, false)
+	pg.WatchesMoved(user, pg.namesMoved(moved, err), folder, newFolder, false)
 	if err != nil {
 		return moves, changed, err
 	}
