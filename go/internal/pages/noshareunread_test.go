@@ -158,3 +158,35 @@ func TestHiddenPageAndSharing(t *testing.T) {
 		t.Error("no request (Zonewiki itself) sees everything")
 	}
 }
+
+// A .md file that is no page and can't be read (an uploaded one, a folder
+// or a link at such a name) is hidden in sharing mode, once it reads by its
+// tags; where the setting names no tag it is shown, as a page is.
+func TestSharingModeHidesAFileItCantRead(t *testing.T) {
+	storeOnDiskOnly(t, "files that can't be read")
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
+	uploads := filepath.Join(cn.Cfg.Data, "main", "_assets")
+	if err := os.MkdirAll(filepath.Join(uploads, "dir.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uploads, "plain.md"), []byte("# Plain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("plain.md", filepath.Join(uploads, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	for slug, want := range map[string]bool{"main/_assets/dir": true, "main/_assets/link": true, "main/_assets/plain": false} {
+		if got := cn.IsNoshare(slug); got != want {
+			t.Errorf("%s: noshare %v, want %v", slug, got, want)
+		}
+	}
+	untagged := noshareSwapTo(cn, nil)
+	if cn.noshareIn(untagged, cn.PageStore(), "main/_assets/dir") {
+		t.Error("a file that can't be read is hidden where the setting names no tag")
+	}
+	modetest.Unreadable(t, filepath.Join(uploads, "plain.md"))
+	if !cn.IsNoshare("main/_assets/plain") {
+		t.Error("an unreadable file is shown")
+	}
+}

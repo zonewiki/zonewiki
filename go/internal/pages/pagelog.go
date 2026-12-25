@@ -376,8 +376,9 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 
 // ShownAt: whether a door shows the reader of past the file at path in
 // a commit, any alike: one they see there (CanSeeInHistory), in sharing mode
-// no page that isn't shared (as the page is now) and no other file of a
-// folder that isn't (an upload, a task's file, one put there by hand),
+// no page that isn't shared (as the page is now) and no other file that
+// isn't (an upload, a task's file, one put there by hand: by its folder,
+// a .md file by its tags now too),
 // both asked of one set of settings (ShownTo). But the tasks and lists
 // themselves (taskfiles.TaskRel), whose names tell nothing: noshare hides
 // no task, and Changes leaves out a commit with a file not shown.

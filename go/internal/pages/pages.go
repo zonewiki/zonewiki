@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"slices"
@@ -113,8 +114,9 @@ func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 // for sharing: true, and not kept, so the next ask reads again (one
 // already cached as not noshare keeps that only while its stamp is the one
 // the store gives now). A page with no file (a deleted one Changes names)
-// has no tags: its folder alone says, as for a name the page rules refuse
-// (SafePath's, which the store holds: not there to it). A name every store
+// has no tags: its folder alone says. A name the page rules refuse is that
+// of a file (an upload, one put there by hand), judged by the text of the
+// .md file there (fileNoshare). A name every store
 // refuses whatever the rules say (storage.CleanRel: lost+found at the top,
 // a .git folder), which SafePath may take, is a page the store won't read:
 // true; so is a name the rules take whose file the store can't judge (a
@@ -134,7 +136,8 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 	if pg.inNoshareFolder(s, slug) {
 		return true
 	}
-	if len(s.NoshareTags) == 0 {
+	tags := s.NoshareTags
+	if len(tags) == 0 {
 		return false
 	}
 	clean := path.Clean(slug)
@@ -142,13 +145,13 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 		return true
 	}
 	if !pg.PageNamed(slug) {
-		// No page's name: no page. A name whose file the store can't
+		// No page's name: a file's. A name whose file the store can't
 		// judge (a link on the way, a path it can't follow, a store not
 		// opened): hidden (the store's Stat below takes a link on the way
 		// for no page). A store that keeps no file for any page (SQLite)
 		// is asked below.
 		_, named := pg.SafeSlug(slug)
-		return named
+		return named || pg.fileNoshare(tags, clean+".md")
 	}
 	ctx := context.Background()
 	pi, err := pages.Stat(ctx, clean)
@@ -169,13 +172,7 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 	if err != nil {
 		return !errors.Is(err, storage.ErrNotExist)
 	}
-	hidden := false
-	meta, _ := mdtext.ParseFrontmatter(text)
-	for _, t := range meta.Tags {
-		if s.NoshareTags[strings.ToLower(t)] {
-			hidden = true
-		}
-	}
+	hidden := noshareTagged(tags, text)
 	// Asked again: the settings may have been swapped while the page was read.
 	pg.noshareMu.Lock()
 	if pg.noshareKeptFor(s) {
@@ -183,6 +180,33 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 	}
 	pg.noshareMu.Unlock()
 	return hidden
+}
+
+// noshareTagged: text's frontmatter has one of tags, in any case.
+func noshareTagged(tags map[string]bool, text string) bool {
+	meta, _ := mdtext.ParseFrontmatter(text)
+	return slices.ContainsFunc(meta.Tags, func(t string) bool { return tags[strings.ToLower(t)] })
+}
+
+// fileNoshare: noshareIn by its tags, for the .md file at rel, whose name is no
+// page's: an upload, or one put there by hand. Read each time, none kept.
+// One that is there and can't be read is not known to be for sharing:
+// true, as for a page. So is one at a name the store's File rule refuses
+// (main/a:b.md): the store reads none of those and says "not there", so
+// whether it is there is asked apart (FolderLies, which counts what it
+// can't tell as there); an upload's name the rule takes.
+func (pg *Pages) fileNoshare(tags map[string]bool, rel string) bool {
+	f, err := pg.FileStore().Open(context.Background(), rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		_, _, upload := pg.UploadOf(rel)
+		return !upload && pg.FolderLies(rel)
+	}
+	if err != nil {
+		return true
+	}
+	defer func() { _ = f.Close() }()
+	text, err := io.ReadAll(f)
+	return err != nil || noshareTagged(tags, pagefiles.Newlines(string(text)))
 }
 
 // noshareKeptFor: whether NoshareCache may be read and written for a

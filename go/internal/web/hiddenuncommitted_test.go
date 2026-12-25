@@ -17,13 +17,16 @@ const hiddenUncommittedTask = "d0000000-0000-4000-8000-00000000000d"
 // hiddenUncommittedFiles: files not for sharing, no page of them: of dev two
 // uploads, one of them markdown, a task's file and one put there by hand;
 // and a .md file put by hand at a name no page may have, that of a folder
-// not for sharing (as a page of that name isn't either).
+// not for sharing (as a page of that name isn't either). The last two, in
+// main, by the noshare tag in their text alone.
 var hiddenUncommittedFiles = []string{
 	layouttest.Uploads(layouttest.Space("dev"), "quince.pdf"),
 	layouttest.Uploads(layouttest.Space("dev"), "quincenotes.md"),
 	layouttest.TaskUpload(layouttest.Space("dev"), hiddenUncommittedTask, "quincetask.pdf"),
 	layouttest.Space("dev", "quincehand.csv"),
 	"main/quince:2026.md",
+	layouttest.Uploads(layouttest.Main, "quincetagged.md"),
+	"main/tagged:quince.md",
 }
 
 // hiddenUncommittedWiki: dev's folder and main/quince:2026/ are not for sharing, and
@@ -41,7 +44,7 @@ func hiddenUncommittedWiki(t *testing.T) (wk *wiki.Wiki, ask func(method, path, 
 		layouttest.ListsFile("dev"): `{"lists":[{"name":"general"}]}`,
 	}
 	for _, rel := range hiddenUncommittedFiles {
-		texts[rel] = "text"
+		texts[rel] = "---\ntags: noshare\n---\ntext"
 	}
 	for rel, text := range texts {
 		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
@@ -72,12 +75,12 @@ func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
 		}
 	}
 	_, list := ask("GET", "/uncommitted", "1")
-	if !strings.Contains(list, "7 files not for sharing") || !strings.Contains(list, `data-not-shared="7"`) || !strings.Contains(list, "main/_assets/pear.pdf") {
+	if !strings.Contains(list, "9 files not for sharing") || !strings.Contains(list, `data-not-shared="9"`) || !strings.Contains(list, "main/_assets/pear.pdf") {
 		t.Errorf("the list in sharing mode: %s", list)
 	}
 	_, badge := ask("GET", "/api/uncommitted", "1")
 	code, answer := ask("POST", "/api/commit-all", "1")
-	if code != http.StatusOK || !strings.Contains(answer, `"committed":9`) || !strings.Contains(answer, "main/pear.md") {
+	if code != http.StatusOK || !strings.Contains(answer, `"committed":11`) || !strings.Contains(answer, "main/pear.md") {
 		t.Errorf("Commit All: %d %s", code, answer)
 	}
 	_, changes := ask("GET", "/changes", "1")
@@ -140,7 +143,7 @@ func TestCommitAllFailingNamesNoFileNotForSharing(t *testing.T) {
 	}
 	code, body := ask("POST", "/api/commit-all", "1")
 	if code != http.StatusInternalServerError || !strings.Contains(body, "A file not for sharing couldn't be committed (see Zonewiki's log)") ||
-		strings.Contains(body, "quince") || strings.Contains(body, "alice") || !strings.Contains(body, `"committed":9`) {
+		strings.Contains(body, "quince") || strings.Contains(body, "alice") || !strings.Contains(body, `"committed":11`) {
 		t.Errorf("Commit All, her space's repository locked: %d %s", code, body)
 	}
 }

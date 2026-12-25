@@ -544,7 +544,8 @@ func uncommittedUnknown(r *http.Request, err error) string {
 // as HiddenPage says, other files (uploads, a .md one too, whose name no
 // page has: SafeSlug; tasks files) as CanSeePath, a .md one asked of
 // sharing mode by its slug, as Changes asks (ShownAt: a folder not for
-// sharing hides the .md file of its own name too);
+// sharing hides the .md file of its own name too, and a tag in its text
+// hides it as it does a page);
 // and apart (notShared) those of the others that sharing mode hides, whose
 // names no answer may tell. A page it hides is in neither.
 func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) (shown, notShared []wiki.UncommittedFile) {

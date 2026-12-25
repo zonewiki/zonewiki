@@ -164,3 +164,25 @@ func TestAHiddenFileTellsNothingOfWhatIsThere(t *testing.T) {
 		t.Error("a hidden file that isn't there answers otherwise than one that is")
 	}
 }
+
+// An uploaded .md file with a noshare tag in its text is hidden when opened
+// by itself, wherever it is; one without is not, and one that isn't there is
+// 404 as ever.
+func TestAnUploadWithANoshareTagIsHiddenWhenOpened(t *testing.T) {
+	wk, h := hiddenFileWiki(t)
+	for name, text := range map[string]string{"quince.md": "---\ntags: noshare\n---\nbytes of main", "pear.md": "# Pear\n"} {
+		wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Main, name), &text)
+	}
+	opened := http.Header{"Sec-Fetch-Dest": {"document"}}
+	for path, want := range map[string]int{"/uploads/main/quince.md": 200, "/uploads/main/pear.md": 200, "/uploads/main/gone.md": 404} {
+		if code, _, _ := hiddenFileAsk(t, wk, h, "alice", "GET", path, "0", opened); code != want {
+			t.Errorf("%s, not sharing: %d, want %d", path, code, want)
+		}
+		code, body, head := hiddenFileAsk(t, wk, h, "alice", "GET", path, "1", opened)
+		if strings.Contains(path, "quince") {
+			hiddenFileSaid(t, path, "GET", code, body, head)
+		} else if code != want {
+			t.Errorf("%s in sharing mode: %d, want %d", path, code, want)
+		}
+	}
+}
