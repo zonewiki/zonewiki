@@ -158,7 +158,9 @@ With them goes a text you had saved and then changed again or deleted in that ti
 
 The next start repairs the history by itself in nearly all cases.
 What lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
-A commit you made yourself with `git` just before the power cut may be lost too: its changes are still in the files, and the log names it, so commit them again.
+A commit you made yourself with `git` just before the power cut may be lost too.
+Its message and author are gone, but its changes are still in the files: commit them again.
+The log names the lost commit, or says that it isn't known what was lost.
 Where the start can't repair the history, it changes nothing, and the log says what helps.
 If saves in a space stay uncommitted after a power cut, restart Zonewiki.
 The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-power-cut-broke).

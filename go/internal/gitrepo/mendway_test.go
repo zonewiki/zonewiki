@@ -3,8 +3,10 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,47 +157,76 @@ var handCuts = []handCut{
 // A person's lost commit is given up and named, and a whole one kept, where
 // the branch's log has a whole line that says git commit made it; also by the
 // next start where the run was stopped after any step. No file is changed.
-func TestMendHistoryGoesBackByAPersonsLine(t *testing.T) {
+func TestMendHistoryGoesBackByAPersonsLine(t *testing.T) { handMendAll(t, handCuts) }
+
+// handMendAll mends each cut, whole or stopped after any step and run again.
+func handMendAll(t *testing.T, cuts []handCut) {
+	t.Helper()
 	whole := mendHistRepo(t, 0, 1)
 	whole.git("commit-graph", "write", "--reachable")
-	for _, c := range handCuts {
-		for _, stop := range []string{"", "found", "graph", "ref"} {
+	for _, c := range cuts {
+		for _, stop := range []string{"", "found", "graph", "index", "ref"} {
 			t.Run(c.name+", stop "+stop, func(t *testing.T) {
 				t.Parallel()
-				h := whole.copied(t)
-				back, lost := c.do(h)
-				was, said := h.handFiles(), ""
-				if stop != "" {
-					_, _, said = h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
-						if step == stop {
-							return errors.New("the power went")
-						}
-						return nil
-					})
-					if !strings.Contains(said, "the power went") {
-						t.Fatalf("not stopped: %s", said)
-					}
-					h.r.MendIndex(context.Background(), time.Minute) // the next start's
-				}
-				state, said := h.mend()
-				if _, id := HeadID(h.path("")); id != back || state == HistoryCantTell || stop != "ref" && state != HistoryBack {
-					t.Fatalf("state %d, at %s, want %s: %s", state, id, back, said)
-				}
-				for _, words := range []string{"; commits given up: 1: " + lost, "; not noted as Zonewiki's: " + lost + ": "} {
-					if stop != "ref" && strings.Contains(said, words) != (lost != "") {
-						t.Errorf("it says %q; %q in it: %v", said, words, lost == "")
-					}
-				}
-				if state, said := h.mend(); state != HistoryWhole || said != "" {
-					t.Errorf("a further run: state %d, %q", state, said)
-				}
-				if got := h.handFiles(); got != was {
-					t.Errorf("the files are %q, not %q", got, was)
-				}
-				h.git("fsck", "--no-full", "--no-dangling", "--cache", "HEAD")
-				h.git("reflog", "expire", "--stale-fix", "--expire=never", "--all")
+				whole.copied(t).handMends(c, stop)
 			})
 		}
+	}
+}
+
+// handMends: the cut c mended by the start after one stopped after stop ("":
+// none was): the place, what is named, the files, the index, and that a further
+// run finds nothing.
+func (h *mendHist) handMends(c handCut, stop string) {
+	h.t.Helper()
+	back, lost := c.do(h)
+	was := h.handFiles()
+	if stop != "" {
+		_, _, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
+			if step == stop {
+				return errors.New("the power went")
+			}
+			return nil
+		})
+		if !strings.Contains(said, "the power went") {
+			h.t.Fatalf("not stopped: %s", said)
+		}
+	}
+	state, said := h.mend()
+	h.r.MendIndex(context.Background(), time.Minute)
+	if _, id := HeadID(h.path("")); id != back || state == HistoryCantTell || stop != "ref" && state != HistoryBack {
+		h.t.Fatalf("state %d, at %s, want %s: %s", state, id, back, said)
+	}
+	var byHand []string
+	for _, id := range strings.Fields(lost) {
+		if !slices.ContainsFunc(h.landings, func(l SavedLanding) bool { return l.Made == id }) {
+			byHand = append(byHand, id)
+		}
+	}
+	if stop != "ref" {
+		h.handSays(said, fmt.Sprintf("; commits given up: %d: %s;", len(strings.Fields(lost)), lost), lost != "")
+		if len(byHand) < 2 || len(h.landings) == 0 || h.last().Closed { // the commit of an open line may be the save's
+			h.handSays(said, "; not noted as Zonewiki's: "+strings.Join(byHand, " ")+": ", len(byHand) > 0)
+		}
+	}
+	if state, said := h.mend(); state != HistoryWhole || said != "" {
+		h.t.Errorf("a further run: state %d, %q", state, said)
+	}
+	if got := h.handFiles(); got != was {
+		h.t.Errorf("the files are %q, not %q", got, was)
+	}
+	if staged := h.git("diff", "--cached", "--name-only", "HEAD"); staged != "" {
+		h.t.Errorf("the index isn't the branch's: %s", staged)
+	}
+	h.git("fsck", "--no-full", "--no-dangling", "--cache", "HEAD")
+	h.git("reflog", "expire", "--stale-fix", "--expire=never", "--all")
+}
+
+// handSays: words are in said, or not.
+func (h *mendHist) handSays(said, words string, want bool) {
+	h.t.Helper()
+	if strings.Contains(said, words) != want {
+		h.t.Errorf("it says %q; want %q in it: %v", said, words, want)
 	}
 }
 
@@ -227,7 +258,12 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 	lose := func(h *mendHist) { h.handLost("a") }
 	for name, do := range map[string]func(h *mendHist){
 		// The words.
-		"amended":       func(h *mendHist) { h.typed("a", "--amend"); h.empty("HEAD") },
+		"amended, the one before lost too": func(h *mendHist) {
+			was := h.object("HEAD")
+			h.typed("a", "--amend")
+			h.empty("HEAD")
+			mendIndexWrite(h.t, h.madeWritable(was), nil)
+		},
 		"amended, torn": torn(0, func(h *mendHist) { h.typed("a", "--amend") }),
 		"a merge": func(h *mendHist) {
 			h.merge(h.aside(-9, "HEAD", "HEAD~3"))
@@ -245,10 +281,34 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		"a reset, torn":     torn(0, func(h *mendHist) { h.typed("a"); h.person("reset", "-q", "--soft", "HEAD~3") }),
 
 		// The line.
-		"no note":                           func(h *mendHist) { lose(h); h.noNote() },
-		"no line":                           func(h *mendHist) { lose(h); h.logCut(1) },
-		"no note, no line":                  torn(0, func(h *mendHist) { h.typed("a"); h.noNote(); h.logCut(1) }),
-		"no note, a log that can't be read": torn(0, func(h *mendHist) { h.typed("a"); h.noNote(); h.unread(h.log()) }),
+		"no note, a pull": func(h *mendHist) {
+			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD"))
+			h.empty("HEAD")
+			h.noNote()
+		},
+		"no line, an old one elsewhere": func(h *mendHist) { h.aside(-99, "HEAD", "HEAD~3"); lose(h); h.logCut(1) },
+		"no line, a whole one on it":    func(h *mendHist) { h.aside(-99, "HEAD", h.typed("a")); h.empty("HEAD"); h.logCut(1) },
+		"no line, a whole one before it": func(h *mendHist) {
+			h.typed("a")
+			h.handLost("b")
+			h.logCut(2)
+		},
+		"no line, no log": func(h *mendHist) { lose(h); h.remove(h.log()) },
+		"no line, a reset at the log's end": func(h *mendHist) {
+			h.person("reset", "-q", "--soft", "HEAD~2")
+			lose(h)
+			h.logCut(1)
+		},
+		"no line, the file from before the save": func(h *mendHist) { lose(h); h.logCut(1); h.wrote(h.last().At - 1) },
+		"no line, a reset and one undoing it, whose line is lost too": func(h *mendHist) {
+			own := h.typed("a")
+			h.person("reset", "-q", "--soft", "HEAD~1")
+			h.person("reset", "-q", "--soft", own)
+			h.handLost("b")
+			h.logCut(2)
+		},
+		"no note, no line":                             torn(0, func(h *mendHist) { h.typed("a"); h.noNote(); h.logCut(1) }),
+		"no note, a log that can't be read":            torn(0, func(h *mendHist) { h.typed("a"); h.noNote(); h.unread(h.log()) }),
 		"no note, a whole one amended and whole, torn": torn(0, func(h *mendHist) { h.typed("a"); h.typed("b", "--amend"); h.noNote() }),
 		"no note, a merge, torn":                       torn(0, func(h *mendHist) { h.merge(h.aside(-9, "HEAD", "HEAD~3")); h.noNote() }),
 		"no note, a reset, torn":                       torn(0, func(h *mendHist) { h.person("reset", "-q", "--soft", "HEAD~2"); h.noNote() }),
@@ -257,15 +317,26 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD"))
 			h.noNote()
 		}),
-		"cut in its words": func(h *mendHist) {
-			lose(h)
-			log(h, func(log string) string { return log[:len(log)-1] })
-		},
-		"cut in its words, torn, no note": torn(0, func(h *mendHist) {
-			lose(h)
-			h.noNote()
-			log(h, func(log string) string { return log[:len(log)-1] })
+		"a reset, cut in the id it went to, torn": torn(0, func(h *mendHist) {
+			h.person("reset", "-q", "--soft", "HEAD~3")
+			h.lineCut(50)
 		}),
+		"a reset, cut behind its ids, torn, no note": torn(0, func(h *mendHist) {
+			h.person("reset", "-q", "--soft", "HEAD~3")
+			h.noNote()
+			h.lineCut(82)
+		}),
+		"cut in the words of a pull": func(h *mendHist) {
+			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD"))
+			h.empty("HEAD")
+			h.lineCut(-3)
+		},
+		"cut, to another than the branch's": func(h *mendHist) {
+			lose(h)
+			h.lineCut(50)
+			h.oldFile(strings.Repeat("1", 40))
+		},
+		"cut, an old one elsewhere": func(h *mendHist) { h.aside(-99, "HEAD", "HEAD~3"); lose(h); h.lineCut(-1) },
 		"another's zeros behind it": func(h *mendHist) {
 			lose(h)
 			log(h, func(log string) string { return log + strings.Repeat("\x00", 99) })
@@ -329,23 +400,78 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 		},
 
 		// The torn file's time.
-		"torn from before":                 torn(-1, lose),
-		"torn over a minute later":         torn(landingTakes+1, lose),
-		"whole, torn over a minute later":  torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
-		"no note, torn over a minute late": torn(landingTakes+1, func(h *mendHist) { h.typed("a"); h.noNote() }),
+		"torn from before":                torn(-1, lose),
+		"torn over a minute later":        torn(landingTakes+1, lose),
+		"whole, torn over a minute later": torn(landingTakes+1, func(h *mendHist) { h.typed("a") }),
+		"no note, torn over a minute late, an old one elsewhere": torn(landingTakes+1, func(h *mendHist) {
+			h.aside(-99, "HEAD", "HEAD~3")
+			h.typed("a")
+			h.noNote()
+		}),
 
 		// What it stands on.
-		"on a save's lost one": func(h *mendHist) { h.typed("a"); h.empty("HEAD", "HEAD~1") },
-		"on a person's lost one": func(h *mendHist) {
+		"on a save's whole one, on a lost one": func(h *mendHist) { h.typed("a"); h.empty("HEAD", "HEAD~2") },
+		"on a person's whole one, on a lost one": func(h *mendHist) {
 			h.typed("a")
 			h.typed("b")
+			h.empty("HEAD", "HEAD~2")
+		},
+		"under a save's, whole, on a lost one": func(h *mendHist) {
+			h.typed("a")
+			h.typed("b")
+			h.save(7)
+			h.empty("HEAD", "HEAD~2")
+		},
+		"under a save's, no line, an old one elsewhere": func(h *mendHist) {
+			h.aside(-99, "HEAD", "HEAD~3")
+			own := h.typed("a")
+			h.save(7)
+			h.empty("HEAD", "HEAD~1")
+			h.withoutLineTo(own)
+		},
+		"under a save's, a reset before it": func(h *mendHist) {
+			h.person("reset", "-q", "--soft", "HEAD~2")
+			h.placeUnder()
+		},
+		"under a save's, no line, one left just before": func(h *mendHist) {
+			h.typed("b")
+			h.person("reset", "-q", "--soft", "HEAD~1")
+			_, lost := h.placeUnder()
+			h.withoutLineTo(strings.Fields(lost)[1])
+		},
+		"no line, a whole one under a save's, whose lines are lost": func(h *mendHist) {
+			h.typed("b")
+			h.save(7)
+			h.person("reset", "-q", "--soft", "HEAD~3")
+			h.now += lostSpan
+			h.save(8)
+			_, line := h.logLast()
+			lose(h)
+			mendIndexWrite(h.t, h.log(), []byte(line+"\n"))
+		},
+		"no line, the save's line lost too, HEAD written since": func(h *mendHist) {
+			lose(h)
+			h.logCut(2)
+			h.headAt(h.now)
+		},
+		"no note, torn, an amend dated long before, its line lost": torn(1, func(h *mendHist) {
+			h.typed("a")
+			h.now -= 5000
+			h.git("commit", "-q", "--amend", "-m", "amended")
+			h.now += 5000
+			h.logCut(1)
+			h.noNote()
+		}),
+		"under a save's, a pull": func(h *mendHist) {
+			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD"))
+			h.now++
+			h.save(7)
 			h.empty("HEAD", "HEAD~1")
 		},
-		"whole, on a lost one, torn":     torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD~1") }),
-		"whole, on a person's lost one":  torn(0, func(h *mendHist) { h.typed("a"); h.typed("b"); h.empty("HEAD~1") }),
-		"on a killed save's":             func(h *mendHist) { h.handKilled(); lose(h) },
-		"without its tree, torn":         torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD^{tree}") }),
-		"a text of the one under it too": func(h *mendHist) { h.typed("a"); h.empty("HEAD", "HEAD~1:same.md") },
+		"whole, on a lost one, torn":    torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD~1") }),
+		"whole, on a person's lost one": torn(0, func(h *mendHist) { h.typed("a"); h.typed("b"); h.empty("HEAD~1") }),
+		"on a killed save's":            func(h *mendHist) { h.handKilled(); lose(h) },
+		"without its tree, torn":        torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD^{tree}") }),
 
 		// Beside it.
 		"a whole one on it": func(h *mendHist) { lost := h.typed("a"); h.aside(1, "HEAD", lost); h.empty("HEAD") },
@@ -406,12 +532,8 @@ func TestMendHistoryGoesBackBesideOldOnes(t *testing.T) {
 // Of a SHA-256 id the log's line is read whole.
 func TestMendHistoryGoesBackByAPersonsLineSHA256(t *testing.T) {
 	whole := mendSha256(t)
-	for _, c := range handCuts {
-		t.Run(c.name, func(t *testing.T) {
-			h := whole.copied(t)
-			back, _ := c.do(h)
-			h.back(back)
-		})
+	for _, c := range slices.Concat(handCuts, placeCuts) {
+		t.Run(c.name, func(t *testing.T) { whole.copied(t).handMends(c, "") })
 	}
 }
 

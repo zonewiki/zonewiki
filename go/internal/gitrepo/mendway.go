@@ -1,71 +1,152 @@
-// The way back by the branch's log (MendHistory), where the last commits were
-// made by hand, by git commit, and no line of the saved note says how they came
-// to be: the log's last line does, where it is whole. Only the last of them may
-// be lost, on a whole one. Any other way is wayBack's, which leaves a lost
-// commit that isn't Zonewiki's to the admin.
+// The way back to the newest whole commit (MendHistory), a step at a time: by
+// the saved note, and where no line of it says how a commit came to be, by the
+// branch's log. Where a person committed last, the log's last line is where the
+// way starts (byHand). Where the log has no whole line for what is lost, see
+// mendplace.go.
 
 package gitrepo
 
 import (
 	"cmp"
+	"errors"
 	"os"
 	"slices"
 	"strings"
 )
 
 // handWords: how git's words for a commit made by hand on the one before
-// begin; aloneWords: those that show the step also without a note. Not a
-// merge, a pull, a rebase or a reset.
+// begin; stepWords: those, and an amend's, which was made of the one before;
+// aloneWords: those that show the step also without a note. Not a merge, a
+// pull, a rebase or a reset.
 var (
 	handWords  = []string{"commit:", "commit (cherry-pick):", "cherry-pick:", "revert:"}
-	aloneWords = []string{"commit:", "commit (amend):"}
+	stepWords  = append(slices.Clip(handWords), amendWords)
+	aloneWords = []string{"commit:", amendWords}
 )
+
+const amendWords = "commit (amend):"
+
+// wayBack: the newest whole commit and the ids given up ("": not known). An
+// error where a step isn't known, or the commits given up lie more than
+// lostSpan apart: no cut's.
+func (m *historyMend) wayBack() (to string, given []string, err error) {
+	if to, given, ok := m.byHand(); ok {
+		return to, given, nil
+	}
+	m.startAnew()
+	if to, given, err = m.wayStart(); err == nil {
+		var times []int64
+		if m.torn && len(given) > 0 {
+			times = append(times, m.last().At)
+		}
+		to, given, err = m.walk(to, given, times)
+	}
+	if err == nil {
+		return to, given, nil
+	}
+	loss := m.loss
+	m.startAnew()
+	if to, given, ok := m.byPlace(); ok {
+		return to, given, nil
+	}
+	m.loss = loss
+	return "", nil, err
+}
+
+// startAnew: no step of a way is taken yet.
+func (m *historyMend) startAnew() {
+	m.steps, m.landed, m.byLog, m.anyAge, m.unknown, m.ahead = nil, false, false, false, false, len(m.landings)
+	m.place, m.placeAt = "", 0
+}
+
+// walk: the way back from to, a step (before) at a time, beside what is given
+// up already, whose times are times. Where the log showed a step, it says for
+// beside where that led.
+func (m *historyMend) walk(to string, given []string, times []int64) (string, []string, error) {
+	for {
+		if slices.Contains(given, to) {
+			if _, whole := m.commits[to]; !whole && !m.made(to) {
+				return "", nil, notKnown(to) // before went on from it to the last landing, which stands on it
+			}
+			return "", nil, errors.New("the saved note leads round in a circle")
+		}
+		checked := m.check(to)
+		if checked.Code == 0 {
+			break
+		}
+		parent, at, err := m.before(to, checked)
+		if err != nil {
+			return "", nil, err
+		}
+		given, m.steps = append(given, to), append(m.steps, backStep{to, parent, at})
+		if at != 0 { // not known where no line shows the step
+			times = append(times, at)
+		}
+		if len(times) > 0 && slices.Max(times)-slices.Min(times) > lostSpan {
+			return "", nil, errors.New("the commits that would be given up lie more than 10 minutes apart")
+		}
+		to = parent
+	}
+	if m.byLog {
+		m.place = to
+		if len(m.landings) > 0 {
+			times = append(times, m.last().At)
+		}
+		if !m.anyAge && len(times) > 0 {
+			m.placeAt = slices.Min(times)
+		}
+	}
+	return to, given, nil
+}
 
 // byHand: the way back where the log's last commit was made by hand
 // (handLine): to that commit where it is whole (only the branch's file is torn),
-// else, where it is lost, to the whole one it was made on. Not where the last
-// save's line is open and no commit of it is known: the lost one may be that
-// save's. beside is asked of it, as of any way.
+// else, where it is lost, to the newest whole one under it (of an amended one,
+// to the one before), past others that are broken by themselves. Not where the
+// last save's line is open and no commit of it is known: the lost one may be
+// that save's. beside is asked of it, as of any way.
 func (m *historyMend) byHand() (to string, given []string, ok bool) {
+	m.startAnew()
 	end, ok := m.handLine()
 	if !ok {
 		return "", nil, false
 	}
-	if whole, _ := m.looked(end.to); whole {
-		to = end.to
-	} else if lost, err := m.lost(Result{}, end.to); err != nil || len(lost) == 0 {
-		return "", nil, false
-	} else if len(m.landings) > 0 && m.last().Made == "" && !m.last().Closed {
-		return "", nil, false
-	} else {
-		to, given = m.readable(end.from), []string{end.to}
-		if to == "" {
+	m.byLog, m.unknown, m.loss = true, m.torn, true
+	to = end.to
+	if whole, _ := m.looked(end.to); !whole {
+		if lost, err := m.lost(Result{}, end.to); err != nil || len(lost) == 0 || m.killed() {
 			return "", nil, false
 		}
-		if whole, _ := m.looked(to); !whole {
+		if to = m.stepFrom(end); to == "" {
 			return "", nil, false
 		}
+		given = []string{end.to}
 		m.steps = append(m.steps, backStep{end.to, to, end.at})
+	} else if len(m.landings) > 0 && end.says([]string{amendWords}) {
+		return "", nil, false
 	}
-	m.loss = true
-	m.place, m.placeAt = to, end.at
-	if len(m.landings) > 0 {
-		m.placeAt = min(end.at, m.last().At)
-	}
-	return to, given, true
+	to, given, err := m.walk(to, given, []int64{end.at})
+	return to, given, err == nil && !slices.ContainsFunc(given, func(id string) bool {
+		_, broken := m.alone(id)
+		return !broken
+	})
+}
+
+// killed: whether the last landing's line is open and no commit of it known.
+func (m *historyMend) killed() bool {
+	return len(m.landings) > 0 && m.last().Made == "" && !m.last().Closed
 }
 
 // handLine: the last line of the branch's log, where it is whole and says that
 // a commit was made by hand, and nothing speaks for one after it: the branch
 // names that commit, or its torn file was written up to a minute after the
-// line. With a note, only where the log leads to it (ledByHand); without one,
-// only where the file is torn.
+// line. With a note, only where the log leads to it (ledByHand).
 func (m *historyMend) handLine() (end logLine, ok bool) {
 	if len(m.lines) == 0 {
 		return end, false
 	}
 	end = m.lines[len(m.lines)-1]
-	written, words := m.written.Unix(), handWords
+	written, words := m.written.Unix(), stepWords
 	if len(m.landings) == 0 {
 		words = aloneWords
 	}
@@ -74,20 +155,19 @@ func (m *historyMend) handLine() (end logLine, ok bool) {
 		return end, false
 	case m.torn && (written < end.at || written > end.at+landingTakes):
 		return end, false
-	case !m.torn && (m.id != end.to || len(m.landings) == 0):
+	case !m.torn && m.id != end.to:
 		return end, false
 	}
-	return end, len(m.landings) == 0 || m.ledByHand()
+	return end, len(m.landings) == 0 || ledByHand(m.lines, m.last())
 }
 
-// ledByHand: whether the log's lines lead from where the last landing left the
-// branch to the log's end, each a commit made by hand on the one before and
-// none older than the landing.
-func (m *historyMend) ledByHand() bool {
-	last := m.last()
+// ledByHand: whether the lines of the branch's log lead from where the landing
+// last left the branch to their end, each a commit made or amended by hand on
+// the one before and none older than the landing.
+func ledByHand(lines []logLine, last SavedLanding) bool {
 	from := cmp.Or(last.Made, last.Head)
-	for i, l := range slices.Backward(m.lines) {
-		if !l.says(handWords) || l.at < last.At || i < len(m.lines)-1 && !strings.HasSuffix(l.to, m.lines[i+1].from) {
+	for i, l := range slices.Backward(lines) {
+		if !l.says(stepWords) || l.at < last.At || i < len(lines)-1 && !strings.HasSuffix(l.to, lines[i+1].from) {
 			return false
 		}
 		if strings.HasSuffix(from, l.from) {
@@ -97,20 +177,94 @@ func (m *historyMend) ledByHand() bool {
 	return false
 }
 
+// beforeLost: before of the lost commit x under others, which no landing made:
+// by the last line of the branch's log to it, where that is whole, and leads
+// to it from the landing before (prior); without such a line, where the branch
+// was last known to be (lastPlace).
+func (m *historyMend) beforeLost(x string) (to string, at int64, err error) {
+	prior := m.prior(x)
+	i := len(m.lines) - 1
+	for i >= 0 && m.lines[i].to != x {
+		i--
+	}
+	if i < 0 {
+		lines := m.lines
+		if on := slices.IndexFunc(lines, func(l logLine) bool { return strings.HasSuffix(x, l.from) }); on >= 0 {
+			lines = lines[:on]
+		}
+		if to = m.lastPlace(lines, prior); to == "" {
+			return "", 0, notKnown(x)
+		}
+		m.byLog, m.anyAge, m.unknown = true, true, true
+		return to, 0, nil
+	}
+	l, words := m.lines[i], stepWords
+	if len(prior) == 0 {
+		words = aloneWords
+	}
+	to = m.stepFrom(l)
+	if to == "" || !l.says(words) || len(prior) > 0 && !ledByHand(m.lines[:i+1], prior[len(prior)-1]) {
+		return "", 0, notKnown(x)
+	}
+	m.byLog = true
+	return to, l.at, nil
+}
+
+// stepFrom: wholeFrom, but of an amend only a version that is whole.
+func (m *historyMend) stepFrom(l logLine) string {
+	from := m.wholeFrom(l)
+	if l.says([]string{amendWords}) && !m.isWhole(from) {
+		return ""
+	}
+	return from
+}
+
+// prior: the landings from before the commit x of the way back: those before
+// the first that found the branch at it, or as for the commit after it.
+func (m *historyMend) prior(x string) []SavedLanding {
+	if i := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.Head == x }); i >= 0 {
+		m.ahead = i
+	}
+	return m.landings[:m.ahead]
+}
+
 // says: whether the line's words begin with one of begin.
 func (l logLine) says(begin []string) bool {
 	return slices.ContainsFunc(begin, func(words string) bool { return strings.HasPrefix(l.words, words) })
 }
 
-// logEndsIn: whether the branch's log ends in the line l, whole and with
-// nothing else in it: no part of an earlier line or zeros before its ids, nor
-// zeros or another line's ids in its words.
+// logEndsIn: whether the branch's log ends in the line l, whole (cleanLine).
 func (m *historyMend) logEndsIn(l logLine) bool {
 	b, err := os.ReadFile(m.path("logs", m.ref))
 	log, ended := strings.CutSuffix(string(b), "\n")
-	line := log[strings.LastIndex(log, "\n")+1:]
-	from, _, _ := strings.Cut(line, " ")
-	return err == nil && ended && slices.Equal(logLines(line), []logLine{l}) &&
-		len(from) == len(l.to) && strings.HasSuffix(from, l.from) &&
-		!strings.Contains(line, "\x00") && !strings.Contains(l.words, l.to[len(l.to)-len(l.from):])
+	return err == nil && ended && cleanLine(log[strings.LastIndex(log, "\n")+1:], l) != ""
+}
+
+// wholeFrom: the whole id that the line l of the branch's log took the branch
+// from; "": it has no such line that is whole (cleanLine), or began there.
+func (m *historyMend) wholeFrom(l logLine) string {
+	b, err := os.ReadFile(m.path("logs", m.ref))
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(b)) {
+		if text, ended := strings.CutSuffix(line, "\n"); ended {
+			if from := cleanLine(text, l); strings.Trim(from, "0") != "" {
+				return from
+			}
+		}
+	}
+	return ""
+}
+
+// cleanLine: the first id of a log's line that is l and nothing else: no part of
+// an earlier line or zeros before its ids, nor zeros or another line's ids in
+// its words; "": it isn't.
+func cleanLine(line string, l logLine) (from string) {
+	from, _, _ = strings.Cut(line, " ")
+	if slices.Equal(logLines(line), []logLine{l}) && len(from) == len(l.to) && strings.HasSuffix(from, l.from) &&
+		!strings.Contains(line, "\x00") && !strings.Contains(l.words, l.to[len(l.to)-len(l.from):]) {
+		return from
+	}
+	return ""
 }

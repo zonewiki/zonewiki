@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"zonewiki/internal/atomicfile"
 )
 
 // MendIndex builds .git/index anew from the last commit where git says it
@@ -65,7 +66,9 @@ func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was 
 	if err == nil && was != "missing" {
 		var kept string
 		if kept, err = renameFree(index, index+".damaged"); err == nil {
-			was += ", now kept as " + kept
+			was = keptAs(was, kept)
+		} else if errors.Is(err, fs.ErrNotExist) { // indexAside's
+			err = nil
 		}
 	}
 	if err == nil {
@@ -77,6 +80,56 @@ func (r Repo) buildIndex(ctx context.Context, timeout time.Duration, index, was 
 	}
 	return fmt.Sprintf("built git's index %s anew from the last commit (it was %s): files changed since show as uncommitted, "+
 		"and what was only staged with git has to be staged again", index, was), true
+}
+
+// keptAs: was, and the name an index is kept by.
+func keptAs(was, kept string) string { return was + ", now kept as " + kept }
+
+// indexAside puts the index aside as index.damaged, on disk, and gives the
+// name it has there; "": there was none. Where the disk refuses the sync, the
+// next start looks again.
+func (m *historyMend) indexAside() (kept string, err error) {
+	index := m.path("index")
+	kept, err = renameFree(index, index+".damaged")
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	if err := atomicfile.SyncDirs(m.path(), index); err != nil {
+		m.undone = true
+	}
+	return kept, nil
+}
+
+// indexBack puts an index back that lies at kept ("": there was none), not
+// over another.
+func (m *historyMend) indexBack(kept string) error {
+	if kept == "" {
+		return nil
+	}
+	index := m.path("index")
+	if _, err := os.Lstat(index); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the index that was %s stays at %s: another is there, or that can't be told (%v)", index, kept, err)
+	}
+	return os.Rename(kept, index)
+}
+
+// indexAnew: the index, which was was, built anew from the last commit (put
+// aside as kept already, or "": still there); where git can't, the old one is
+// put back, and that noted.
+func (m *historyMend) indexAnew(was, kept string) (said string) {
+	if kept != "" {
+		was = keptAs(was, kept)
+	}
+	said, ok := m.buildIndex(m.ctx, m.timeout, m.path("index"), was)
+	if !ok {
+		m.undone = true
+		if err := m.indexBack(kept); err != nil {
+			said += fmt.Sprintf("; %v", err)
+		}
+	}
+	return said
 }
 
 // renameFree renames from to to, or where that is taken to the first free

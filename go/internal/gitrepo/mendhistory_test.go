@@ -497,7 +497,7 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "no folder"},
-		{"no saved note", loose, func(h *mendHist) { lose(h); h.landings = nil }, "isn't Zonewiki's"},
+		{"no saved note, no log", loose, func(h *mendHist) { lose(h); h.remove(h.log()); h.landings = nil }, "isn't Zonewiki's"},
 		{"no saved note, no log, the branch torn", loose, func(h *mendHist) { h.remove(h.log()); h.tear(h.now); h.landings = nil }, "(the branch's file is torn, and no line of a saved note can be read)"},
 		{"a note in a circle", loose, func(h *mendHist) {
 			h.emptySince(2)
@@ -944,10 +944,10 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.empty("HEAD", "HEAD~1")
 			tear(h)
 		}, ""},
-		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, ""},
-		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, ""},
-		{"a commit lost, in a line of the log cut in its id", func(h *mendHist) { cutLine(h, len(lastLine(h))-61) }, ""},
-		{"a commit lost, in a line of the log cut in the id before its", func(h *mendHist) { cutLine(h, len(lastLine(h))-20) }, ""},
+		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, made(6)},
+		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, made(6)},
+		{"a commit lost, in a line of the log cut in its id", func(h *mendHist) { cutLine(h, len(lastLine(h))-61) }, made(6)},
+		{"a commit lost, in a line of the log cut in the id before its", func(h *mendHist) { cutLine(h, len(lastLine(h))-20) }, made(6)},
 		{"a commit lost, in the log without words behind half a line", func(h *mendHist) {
 			b := mendIndexRead(h.t, h.log())
 			mendIndexWrite(h.t, h.log(), b[:len(b)-3])
@@ -1415,7 +1415,7 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	torn := func(h *mendHist) { h.tear(h.now); h.remove(h.log()) }
 	for name, do := range map[string]func(h *mendHist){
-		"the commit lost":      func(h *mendHist) { h.empty("HEAD") },
+		"the commit lost":      func(h *mendHist) { h.empty("HEAD"); h.remove(h.log()) },
 		"the branch torn":      torn,
 		"the branch cut short": func(h *mendHist) { mendIndexWrite(t, h.ref(), []byte("abc123")) },
 		"the index empty too": func(h *mendHist) {
@@ -1593,7 +1593,8 @@ func TestMendHistoryAsksForNoReplacedCommit(t *testing.T) {
 }
 
 // What a person did to the branch between two landings, or after the last,
-// is no step of the way back: where it is lost, nothing is touched.
+// is a step of the way back only where the branch's log says that it was made
+// by git commit: else, where it is lost, nothing is touched.
 func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	head := func(h *mendHist) string { return h.git("rev-parse", "HEAD") }
@@ -1610,7 +1611,7 @@ func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 			h := whole.copied(t)
 			do(h)
 			h.empty("HEAD")
-			if name == "commit" { // the branch's log says that it was made on the last save's
+			if name != "another line" { // the branch's log says that it was made on or of the last save's
 				h.back(whole.landings[5].Made)
 			} else {
 				h.cantTell("isn't Zonewiki's")
@@ -1638,7 +1639,11 @@ func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 				h.emptySince(1)
 				h.empty(own)
 				h.logCut(1)
-				h.cantTell("isn't Zonewiki's")
+				if name != "another line" {
+					h.back(whole.landings[5].Made)
+				} else {
+					h.cantTell("isn't Zonewiki's")
+				}
 			})
 		}
 	}
