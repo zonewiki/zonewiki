@@ -101,10 +101,11 @@ func (m *historyMend) walk(to string, given []string, times []int64) (string, []
 
 // byHand: the way back where the log's last commit was made by hand
 // (handLine): to that commit where it is whole (only the branch's file is torn),
-// else, where it is lost, to the newest whole one under it (of an amended one,
+// else, where it or a part of it is lost, to the newest whole one under it (of an amended one,
 // to the one before), past others that are broken by themselves. Not where the
 // last save's line is open and no commit of it is known: the lost one may be
-// that save's. beside is asked of it, as of any way.
+// that save's; nor where the branch names one that can be read: wayStart goes by
+// what that stands on. beside is asked of it, as of any way.
 func (m *historyMend) byHand() (to string, given []string, ok bool) {
 	m.startAnew()
 	end, ok := m.handLine()
@@ -113,8 +114,8 @@ func (m *historyMend) byHand() (to string, given []string, ok bool) {
 	}
 	m.byLog, m.unknown, m.loss = true, m.torn, true
 	to = end.to
-	if whole, _ := m.looked(end.to); !whole {
-		if lost, err := m.lost(Result{}, end.to); err != nil || len(lost) == 0 || m.killed() {
+	if whole, broken := m.looked(end.to); !whole {
+		if _, read := m.commits[end.to]; !broken || m.killed() || read && !m.torn {
 			return "", nil, false
 		}
 		if to = m.stepFrom(end); to == "" {

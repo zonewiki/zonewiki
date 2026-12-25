@@ -35,6 +35,18 @@ func (h *mendHist) handLost(name string) (under, lost string) {
 	return under, lost
 }
 
+// handLacks: a person's commit that lacks what, its own object whole, and the
+// branch's file torn, written after by seconds: the commit under it (that it
+// amended), and it.
+func (h *mendHist) handLacks(what string, after int64, more ...string) (under, broken string) {
+	h.t.Helper()
+	under = h.git("rev-parse", "HEAD")
+	broken = h.typed("a", more...)
+	h.empty(broken + what)
+	h.tear(h.now + after)
+	return under, broken
+}
+
 // handPicked: a commit older than the last save, picked from another branch, its
 // object lost, with git's own words in the branch's log, or with these (git
 // commit's after a conflict): the commit under it, and it.
@@ -127,6 +139,11 @@ var handCuts = []handCut{
 		h.tear(h.now)
 		return own, lost
 	}},
+	{"2, only its tree lost", func(h *mendHist) (string, string) { return h.handLacks("^{tree}", 0) }},
+	{"2, only a text of it lost", func(h *mendHist) (string, string) { return h.handLacks(":a", 0) }},
+	{"2, only a text of it lost, the file from before", func(h *mendHist) (string, string) { return h.handLacks(":a", -99) }},
+	{"2, only a text of it lost, no note", func(h *mendHist) (string, string) { h.noNote(); return h.handLacks(":a", 0) }},
+	{"2, only a text of it lost, amended", func(h *mendHist) (string, string) { return h.handLacks(":a", 0, "--amend") }},
 	{"5", func(h *mendHist) (string, string) {
 		own := h.typed("a")
 		h.tear(h.now)
@@ -570,10 +587,14 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.save(7)
 			h.empty("HEAD", "HEAD~1")
 		},
-		"whole, on a lost one, torn":    torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD~1") }),
-		"whole, on a person's lost one": torn(0, func(h *mendHist) { h.typed("a"); h.typed("b"); h.empty("HEAD~1") }),
-		"on a killed save's":            func(h *mendHist) { h.handKilled(); lose(h) },
-		"without its tree, torn":        torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD^{tree}") }),
+		"whole, on a lost one, torn":                 torn(0, func(h *mendHist) { h.typed("a"); h.empty("HEAD~1") }),
+		"whole, on a person's lost one":              torn(0, func(h *mendHist) { h.typed("a"); h.typed("b"); h.empty("HEAD~1") }),
+		"on a killed save's":                         func(h *mendHist) { h.handKilled(); lose(h) },
+		"without its tree, torn, on a killed save's": func(h *mendHist) { h.handKilled(); h.handLacks("^{tree}", 0) },
+		"without a text, torn, a whole one on it": func(h *mendHist) {
+			_, own := h.handLacks(":a", 0)
+			h.git("commit-tree", h.landings[2].Made+"^{tree}", "-p", own, "-m", "on it")
+		},
 
 		// Beside it.
 		"a whole one on it": func(h *mendHist) { lost := h.typed("a"); h.aside(1, "HEAD", lost); h.empty("HEAD") },
