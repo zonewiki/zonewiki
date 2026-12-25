@@ -634,40 +634,25 @@ func (s *Store) filesNow(r *writeRead) bool {
 
 // readAgain: owner's tasks as the read of the write in progress gave them,
 // from the files as they are now: the open ones and, withClosed, the closed
-// ones of the files it read (writeRead), in the order it met them (closedLook:
-// this month's, then the archives, the newest first), or all of them.
-// ErrCorrupt where one of the owner's folders can't be listed: what it holds
-// would be missing here without a word.
+// ones of the files it read (writeRead), in the order it read them, or all of
+// them. By the write's one listing, so a file is missing here only where it is
+// missing from the write's plan too.
 func (s *Store) readAgain(r *writeRead, owner Owner, withClosed bool) (active, closed []*Task, err error) {
 	if withClosed && r.every {
-		return s.readOwnerStrict(owner)
+		return s.readFoldersStrict(owner, r.folders[owner])
 	}
-	folders, err := s.taskFoldersOf(owner)
-	dirs := folders.dirs
-	if s.saidUnlisted(owner, folders.untold()); err != nil {
-		return nil, nil, ErrCorrupt
-	}
-	if active, err = s.openStrict(owner, dirs); err != nil {
+	if active, err = s.openStrict(owner, r.folders[owner].dirs); err != nil {
 		return nil, nil, err
 	}
-	if withClosed {
-		var paths []string
-		for _, d := range dirs {
-			for _, f := range r.closed {
-				if filepath.Dir(f.path) == d {
-					paths = append(paths, f.path)
-				}
-			}
+	for _, f := range r.closed {
+		if !withClosed || f.owner != owner {
+			continue
 		}
-		// closed.json sorts after every closed-YYYY-MM.json.
-		slices.SortStableFunc(paths, func(a, b string) int { return cmp.Compare(filepath.Base(b), filepath.Base(a)) })
-		for _, p := range paths {
-			tasks, err := s.ReadStrict(p)
-			if err != nil {
-				return nil, nil, err
-			}
-			closed = append(closed, tasks...)
+		tasks, err := s.ReadStrict(f.path)
+		if err != nil {
+			return nil, nil, err
 		}
+		closed = append(closed, tasks...)
 	}
 	for _, t := range slices.Concat(active, closed) {
 		t.Owner = owner

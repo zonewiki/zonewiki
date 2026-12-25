@@ -233,12 +233,21 @@ func TestAWriteListsEachSpaceOnce(t *testing.T) {
 	}
 	ended := editCase("o1")
 	ended.name, ended.now = "by id after a month ended", july
-	for _, c := range []partCase{open, editCase("o1"), editCase("c1"), editCase("a1"), ended, {name: "a start's filing", start: true, now: july}} {
+	refiled := editCase("o1")
+	refiled.name, refiled.reads = "beside a space only read whose file is out of order", []Owner{garden}
+	refiled.hand = gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", ""))
+	for _, c := range []partCase{open, refiled, editCase("o1"), editCase("c1"), editCase("a1"), ended, {name: "a start's filing", start: true, now: july}} {
+		hand := c.hand
 		for _, all := range []bool{false, true} {
 			if all && (c.start || c.openOnly) {
 				continue
 			}
-			c.hand = func(t *testing.T, f *fixture) { f.counted(countedFiles{n: &n}) }
+			c.hand = func(t *testing.T, f *fixture) {
+				if hand != nil {
+					hand(t, f)
+				}
+				f.counted(countedFiles{n: &n})
+			}
 			n = 0
 			r := c.run(t, all, 0, partKill)
 			if r.err != nil || r.commits != 1 || n != 4 { // main's, alice's own, garden's, yard's

@@ -148,17 +148,62 @@ func (u onceUnlisted) Entries(ctx context.Context, in storage.Scope, see func(st
 	return u.Files.Entries(ctx, in, see)
 }
 
-// And where one listing of the space's folders alone fails, whichever it is:
-// a closed file missing from the second read isn't a file without the task.
+// And where one listing of the space's folders alone fails, whichever it is,
+// from the write's read on: a closed file nobody listed isn't a file without
+// the task.
 func TestARemovalIsRefusedWhicheverListingFails(t *testing.T) {
-	for k, n := 1, 1; n >= k-1; k++ { // until the write lists less often than k
-		n = 0
-		c := partCase{name: "a removal", ids: []string{"gc"}, reads: []Owner{garden}, hand: gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", "")),
-			change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+	for _, all := range []bool{false, true} {
+		k := 1
+		for n := 1; n >= k-1; k++ { // until the write lists less often than k
+			n = 0
+			c := partCase{name: "a removal", ids: []string{"gc"}, reads: []Owner{garden}, hand: func(t *testing.T, f *fixture) {
+				gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", ""))(t, f)
 				files := f.Storage()
 				f.Storage = func() storage.Files { return onceUnlisted{files, &k, &n} }
+			}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
 				return a, slices.DeleteFunc(cl, func(x *Task) bool { return x.ID == "gc" })
 			}}
-		refusedWhole(t, c, "a listing that fails once", false)
+			refusedWhole(t, c, "a listing that fails once", all)
+		}
+		if k <= 4 { // main's, alice's own, garden's and yard's
+			t.Errorf("every task read: %v: only %d listings failed", all, k-1)
+		}
+	}
+}
+
+// Who only reads a space writes their other tasks where one of its folders
+// is a link or couldn't be listed, though its files would be refiled (two of
+// one id): they are as the write read them, by the listing it has. Their own
+// files alone are written.
+func TestAReadersWriteBesideALinkGoesThrough(t *testing.T) {
+	for name, stands := range map[string]func(t *testing.T, f *fixture){
+		"a link":              linkedAt("garden/_tasks/lists/away", "main/_tasks/lists/board"),
+		"a link in archive's": linkedAt("garden/_tasks/lists/beds/closed-2026-02.json", "main/_tasks/tasks.json"),
+		"a folder not listed": func(_ *testing.T, f *fixture) {
+			files := f.Storage
+			f.Storage = func() storage.Files { return unlistedFiles{files(), "beds"} }
+		},
+		"nothing in the way": func(*testing.T, *fixture) {},
+	} {
+		if strings.HasPrefix(name, "a link") && !TasksFilesOnDisk {
+			continue
+		}
+		for _, id := range []string{"o1", "c1", "p1"} {
+			f, _ := unlistedStore(t, func(t *testing.T, f *fixture) {
+				gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", ""))(t, f)
+			})
+			before := f.look(t).bytes
+			stands(t, f)
+			f.MayWrite = func(_ asker.Asker, owners ...Owner) error {
+				if slices.Contains(owners, garden) {
+					return errors.New("only reads garden")
+				}
+				return nil
+			}
+			err := f.writeOf(id, func(a, c []*Task) { retitle(a, c, id) })
+			if changed := f.changed(t, before); err != nil || len(changed) != 1 || inGarden(changed[0]) {
+				t.Errorf("%s, %s: err %v, changed %q", name, id, err, changed)
+			}
+		}
 	}
 }

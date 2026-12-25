@@ -112,20 +112,11 @@ var Everyone = asker.Asker{Name: "\x00everyone"}
 // kept**: whose files a user reads and writes is Owners, so a write never
 // touches the files of a place its user doesn't see. A lists folder that
 // can't be listed shows the tasks of the others; what reads strictly
-// (readOwnerStrict: a write, a start's filing) is refused by listedDirs.
+// (readOwnerStrict: a write, a start's filing) asks taskFoldersOf for its
+// error.
 func (s *Store) dirs(who asker.Asker, owner Owner) []string {
-	out, _ := s.listedDirs(owner)
-	return out
-}
-
-// listedDirs: dirs, and the error of a lists folder that is there and
-// can't be listed (none where there is no such folder), or holds a link
-// (a link to a list's folder or in one: the store reads through none, so
-// its tasks can't be told): its lists' tasks are not among them
-// (taskFoldersOf).
-func (s *Store) listedDirs(owner Owner) ([]string, error) {
-	f, err := s.taskFoldersOf(owner)
-	return f.dirs, err
+	f, _ := s.taskFoldersOf(owner)
+	return f.dirs
 }
 
 // taskFolders: an owner's task folders as one walk of the store found
@@ -261,7 +252,7 @@ func (s *Store) archivesIn(dir string) []string {
 // archivesListed: archivesIn, and the error of a folder that is there and
 // can't be listed (none where there is no such folder), or holds a link in
 // an archive's name (the store reads through none): its archives are not
-// among them. Through the store's Entries, as listedDirs.
+// among them. Through the store's Entries.
 func (s *Store) archivesListed(dir string) ([]string, error) {
 	rel, err := s.relOf(dir)
 	if err != nil {
