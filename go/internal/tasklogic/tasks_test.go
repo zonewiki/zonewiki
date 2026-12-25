@@ -626,6 +626,28 @@ func TestPutOnTopTakesTheTasksThemselves(t *testing.T) {
 	}
 }
 
+// The tasks a move's write is about: those moved, and the one they are put
+// beside where there is one; the ids given stay as they are.
+func TestAMovesTasksAreThoseMovedAndTheOneBeside(t *testing.T) {
+	ids := append(make([]string, 0, 3), "a", "b") // room for one more: an append in place would show
+	for _, c := range []struct {
+		pos  OrderPos
+		want string
+	}{
+		{OrderPos{}, "a b"},
+		{OrderPos{At: "top"}, "a b"},
+		{OrderPos{At: "after", Task: "c"}, "a b c"},
+		{OrderPos{At: "before", Task: "d"}, "a b d"},
+	} {
+		if got := strings.Join(c.pos.IDs(ids), " "); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.pos, got, c.want)
+		}
+	}
+	if beside := ids[:3][2]; beside != "" {
+		t.Errorf("the ids given were written past their end: %q", beside)
+	}
+}
+
 // Tasks put at a position in their space's manual order: on top, at the
 // bottom, after or before a task, several in the order asked; refused with
 // nothing changed when a task is not open, the task to put them by is
