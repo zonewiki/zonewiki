@@ -3,17 +3,19 @@ epoch on what a cut of another left (tests/crash/epoch.py Onward, hunt.py
 Chain). On folders and repositories made by hand; no server, no strace."""
 
 import json
+import random
 import shutil
 import subprocess
+from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
 from tests import test_crash_asked, test_crash_judged
 from tests import test_crash_spaces as made
-from tests.crash import again, epoch, hunt, limits, oracles
+from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
-from tests.crash.ledger import VERSION
+from tests.crash.ledger import DRAFT, PERSONS, PLACE, SAFE, VERSION, Brought, look
 from tests.crash.oracles import REPAIRED, History
 
 asked = test_crash_asked.asked
@@ -206,7 +208,7 @@ def test_an_epochs_cuts_are_judged_with_the_lines_of_its_base(tmp_path, monkeypa
 
 class Settled:
     """The start of its own that a base not taken as it lay gets."""
-    up, late, starts = True, False, []
+    up, late, took, starts = True, False, 0.1, []
 
     def __init__(self, folder, log):
         self.starts.append(folder)
@@ -217,7 +219,8 @@ class Settled:
 
 @pytest.fixture
 def onward(tmp_path, monkeypatch):
-    monkeypatch.setattr(epoch, "Serving", type("Served", (Settled,), {"starts": []}))
+    served = type("Served", (Settled,), {"starts": []})
+    monkeypatch.setattr(oracles, "Serving", served)
     left = tmp_path / "image-0"
     (left / ".zone").mkdir(parents=True)
     (left / "p").write_text("as cut")
@@ -231,7 +234,7 @@ def onward(tmp_path, monkeypatch):
         got = o.take(verdict, ledger, k, "cut 3", killed, tmp_path / "config", {"main": [["b", 2]]}, {"main": [[["a", 1]]]})
         if got:
             o.copy(left, killed)        # one is enough
-        return got, epoch.Serving.starts
+        return got, served.starts
 
     take.next = tmp_path / "next"
     return take
@@ -252,7 +255,7 @@ def test_a_cut_move_is_finished_before_the_next_epoch(onward):
     cut_move = made.spaces_ledger(made.moved(answered=7))
     started = made.spaces_ledger(made.moved(None, []), ("start", "", 6, 8, []))
     for ledger, k, more, settled in ((started, 7, {}, 1), (started, 9, {}, 0), (cut_move, 5, {}, 1), (cut_move, 8, {}, 0), (made.spaces_ledger(), 5, {"as_left": False}, 1)):
-        epoch.Serving.starts.clear()
+        oracles.Serving.starts.clear()
         got, starts = onward(ledger, k, **more)
         assert len(starts) == settled and (got["given"] == {}) == bool(settled)
 
@@ -260,15 +263,30 @@ def test_a_cut_move_is_finished_before_the_next_epoch(onward):
 def test_a_change_left_open_is_finished_before_the_next_epoch(onward, monkeypatch):
     left = onward.next.parent / "image-0"
     made.record_in(left)
-    monkeypatch.setattr(epoch.Serving, "stop", lambda self: shutil.rmtree(onward.next / ".zone/sequences"))
-    assert onward()[0]["given"] == {} and len(epoch.Serving.starts) == 1
+    monkeypatch.setattr(oracles.Serving, "stop", lambda self: shutil.rmtree(onward.next / ".zone/sequences"))
+    assert onward()[0]["given"] == {} and len(oracles.Serving.starts) == 1
 
 
 def test_a_base_whose_own_start_fails_is_said(onward):
-    epoch.Serving.up = False
-    (onward.next.parent / "next.log").write_text("it broke")
-    with pytest.raises(epoch.HarnessError, match="it broke"):
+    oracles.Serving.up = False
+    with pytest.raises(epoch.Unsettled) as said:
         onward(as_left=False)
+    assert test_crash_asked.keys(said.value.verdict) == ["O7 another start on the same: refused to start"] and not onward.next.exists()
+
+
+def test_an_epoch_goes_on_with_what_it_brings_along(onward):
+    left = onward.next.parent / "image-0"
+    for name, text in (("main/a.md", "mine"), ("main/b.md", "zqt-7-1.")):
+        (left / name).parent.mkdir(exist_ok=True)
+        (left / name).write_text(text)
+    subprocess.run(["git", "init", "-q", str(left / "main")], check=True)
+    ledger = made.spaces_ledger(("save", VERSION, 1, 2, [["page", "main/a.md", "mine"]]), base={("page", "main/b.md"): ["zqt-7-1."]})
+    ledger.brought = Brought(held={"main": {"zqt-6-1."}})
+    for as_left in (True, False):
+        got = Brought.of(onward(ledger, as_left=as_left)[0]["brought"])
+        assert got == Brought({("page", "main/a.md"): (VERSION, "save")}, {"main": ["main/a.md", "main/b.md"]}, {"main": {"zqt-6-1.", "zqt-7-1."}})
+    (left / "main/.git/index").write_bytes(b"no index")
+    assert onward(ledger)[0]["brought"]["open"] == {"main": None}
 
 
 def test_a_chain_is_six_epochs_numbered_whatever_the_jobs(tmp_path, monkeypatch):
@@ -306,7 +324,7 @@ def test_a_finding_names_and_keeps_its_base(tmp_path, monkeypatch):
     rec = SimpleNamespace(folder=tmp_path / "rec", marks=ledger.marks, log=ledger.log)
     (rec.folder / "base").mkdir(parents=True)
     (rec.folder / "base/p").write_text("the base")
-    for name, text in (("trace", "t"), ("recording.json", "{}"), ("lines.json", "{}"), ("given.json", '{"main": []}'), ("server.log", "")):
+    for name, text in (("trace", "t"), ("recording.json", "{}"), ("lines.json", "{}"), ("given.json", '{"main": []}'), ("brought.json", "{}"), ("server.log", "")):
         (rec.folder / name).write_text(text)
     monkeypatch.setattr(epoch, "ledger_of", lambda rec: ledger)
     (before := tmp_path / "before").mkdir()
@@ -323,3 +341,272 @@ def test_a_finding_names_and_keeps_its_base(tmp_path, monkeypatch):
     monkeypatch.setattr(epoch, "judge", lambda *args: said.append(args[-2:]) or oracles.Verdict())
     epoch.judge_again(to, tmp_path / "work")
     assert said == [(True, {"main": [[["a", 1]]]})]
+
+
+# What the base brought along of the epochs before it (ledger.Brought).
+
+A = "main/a.md"
+SAVE = ("save", VERSION, 3, 4, [["page", A, "new"]])
+START = ("start", "", 0, 1, [])
+
+
+def chained_ledger(*marks, base="mine", **brought):
+    """A ledger whose base brought main/a.md along."""
+    ledger = made.spaces_ledger(*marks, base={("page", A): [base]} if base is not None else {})
+    ledger.brought = Brought(**brought)
+    return ledger
+
+
+def kept(ledger):
+    return [(k.value, k.alone and k.alone["name"]) for k in ledger.kept(9, {("page", A): ["new"]})]
+
+
+@pytest.mark.parametrize("how", [SAFE, PLACE])
+def test_a_hand_edit_of_the_base_written_over_is_asked(how):
+    ask = lambda opened, *marks: kept(chained_ledger(*marks, SAVE, made={("page", A): (how, "edit by hand")}, open={"main": opened}))
+    assert ask([A]) == [("mine", None)] and ask([]) == []       # its commit in the base is on the disk: O5's
+    left = ("start", "", 0, 1, [], {"open": [A]})
+    assert ask(None, left) == [("mine", None)]                  # git couldn't say, and the start left it uncommitted
+    assert ask(None, START) == [("mine", "start")]              # or in a commit
+
+
+def test_a_text_of_the_base_zonewiki_made_is_asked_once_it_is_committed():
+    ask = lambda how, *marks: kept(chained_ledger(*marks, SAVE, made={("page", A): (how, "x")}, open={"main": [A]}))
+    for how in (VERSION, DRAFT):
+        assert ask(how) == [] and ask(how, START) == [("mine", "start")]
+
+
+def test_o2_finds_a_text_of_the_base_in_no_version(repo):
+    repo.save("new", "a.md")
+    ledger = chained_ledger(SAVE, made={("page", A): (SAFE, "edit by hand")}, open={"main": [A]})
+    found, _ = oracles.o2(ledger, 9, look(repo.wiki), oracles.history(repo.repo).objects)
+    assert [(f.op, f.lost) for f in found] == [("save", "safe text kept for the write")]
+
+
+def test_o6_asks_for_a_save_the_base_brought_along(repo):
+    """Its commit lost in the cut of the epoch before, its note gone before the repair was on the disk."""
+    repo.save("old", "a.md")
+    (repo.repo / "a.md").write_text("mine")
+    objects = oracles.history(repo.repo).objects
+
+    def ask(how=VERSION, *marks, left=None, base="mine"):
+        ledger = chained_ledger(*marks, base=base, made={("page", A): (how, "append")}, open={"main": [A]})
+        return [(f.op, f.lost) for f in oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=left)]
+
+    assert ask() == ask(VERSION, START, left=2.0) == [("append", "page uncommitted")]
+    assert ask(SAFE) == ask(DRAFT) == []
+    assert ask(VERSION, START, left=-1.0) == ask(left=2.0) == []        # the repair may be among the last 40 s, or not made yet
+    assert ask(VERSION, ("save", VERSION, 1, None, [["page", A, "mine"]])) == []       # this epoch's, not answered
+    (repo.repo / "a.md").unlink()
+    assert ask(base=None) == [("append", "page uncommitted")]       # a deletion
+    assert ask(VERSION, ("commit by hand", PERSONS, 1, 2, [], {"sha": "x"}), base=None) == []
+
+
+def test_what_an_epoch_hands_on():
+    page = lambda name: ("page", f"main/{name}.md")
+    marks = [("save", VERSION, 0, 1, [[*page("saved"), "s"], [*page("gone"), None]]), ("edit by hand", SAFE, 1, 2, [[*page("safe"), "h"]]),
+             ("edit by hand", PLACE, 2, 3, [[*page("torn"), "whole"]]), ("edit by hand", SAFE, 3, 4, [[*page("undone"), "lost"]]),
+             ("save", VERSION, 4, None, [[*page("cut"), "c"]])]
+    ledger = made.spaces_ledger(*marks, base={page("undone"): ["was"], page("still"): ["still"]})
+    ledger.brought = Brought({page("undone"): (VERSION, "append"), page("away"): (VERSION, "delete")})
+    there = {page("saved"): ["s"], page("safe"): ["h"], page("torn"): ["wh"], page("undone"): ["was"], page("cut"): ["c"], page("still"): ["still"]}
+    got = ledger.hand_on(9, there, False, {"main": [A]}, {"main": {"t"}})
+    assert got.made == {page("saved"): (VERSION, "save"), page("gone"): (VERSION, "save"), page("safe"): (SAFE, "edit by hand"),
+                        page("torn"): (PLACE, "edit by hand"), page("undone"): (VERSION, "append"), page("away"): (VERSION, "delete")}
+    assert Brought.of(json.loads(json.dumps(got.said()))) == got
+    ledger = made.spaces_ledger(*marks[:1], ("commit by hand", PERSONS, 5, 6, [], {"sha": "x"}), base={})
+    assert page("gone") not in ledger.hand_on(9, {page("saved"): ["s"]}, False, {}, {}).made      # git may have the person's
+
+
+def moved_before(asked, monkeypatch, brought):
+    """bob is shown dev/a.md's text, which lay in main an epoch earlier."""
+    spaces_ledger = made.spaces_ledger
+
+    def ledger(*marks, **more):
+        out = spaces_ledger(*marks, **more)
+        out.brought = brought
+        return out
+
+    monkeypatch.setattr(made, "spaces_ledger", ledger)
+    return asked(shown={("bob", "/changes"): (200, test_crash_asked.FILES["dev/a.md"])})
+
+
+def test_a_text_that_moved_away_an_epoch_earlier_is_no_leak(asked, monkeypatch):
+    assert test_crash_asked.keys(moved_before(asked, monkeypatch, Brought(held={"main": {"zqt-1-2."}}))) == []
+
+
+def test_one_that_didnt_is(asked, monkeypatch):
+    assert test_crash_asked.keys(moved_before(asked, monkeypatch, Brought(held={"main": {"zqt-1-9."}}))) == [test_crash_asked.LEAKED[1]]
+
+
+def test_a_text_that_went_from_a_space_an_epoch_earlier_is_still_secret(asked, monkeypatch):
+    monkeypatch.setitem(test_crash_asked.FILES, "dev/a.md", "zqt-0-5.")      # lies nowhere now
+    assert test_crash_asked.keys(moved_before(asked, monkeypatch, Brought(held={"dev": {"zqt-0-5."}}))) == [test_crash_asked.LEAKED[1]]
+
+
+def test_what_an_older_folder_doesnt_say_is_counted_as_not_asked(asked, repo, monkeypatch):
+    verdict = moved_before(asked, monkeypatch, None)
+    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked] == ["O3"]
+    monkeypatch.undo()
+    # O2 and O6: only where the text is in no version.
+    ledger, unasked = made.spaces_ledger(SAVE, base={("page", A): ["mine"]}), Counter()
+    ledger.brought = None
+    for text, n in (("mine", 0), ("new", 1)):
+        repo.save(text, "a.md")
+        objects = {oracles.blob(text)}
+        assert oracles.o2(ledger, 9, look(repo.wiki), objects, unasked=unasked)[0] == [] and unasked.total() == n
+    (repo.repo / "a.md").write_text("mine")
+    assert oracles.o6(ledger, 9, repo.wiki, "main", {}, look(repo.wiki), objects, unasked=unasked) == []
+    assert sorted(said[:2] for said in unasked) == ["O2", "O6"]
+
+
+def test_a_text_written_over_by_several_is_counted_as_not_asked():
+    group = lambda at: {"group": {"at": at, "size": 2}, "outcomes": []}
+    ledger = made.spaces_ledger(("edit by hand", SAFE, 0, 1, [["page", A, "mine"]]), ("edit by hand", SAFE, 3, 4, [["page", A, "x"]], group(0)),
+                                ("save", VERSION, 3, 4, [["page", A, "new"]], group(1)), base={("page", A): ["old"]})
+    for objects, n in ((set(), 1), ({oracles.blob("mine"), oracles.blob("x")}, 0)):
+        unasked = Counter()
+        assert oracles.o2(ledger, 9, {("page", A): ["new"]}, objects, unasked=unasked)[0] == [] and unasked.total() == n
+
+
+# The starts in the run.
+
+def test_a_later_start_of_the_run_that_gives_up_a_commit_is_found(repo):
+    whole, lost = repo.save("one"), repo.save("two")
+
+    class Server:
+        marks = []
+
+        def length(self):
+            return 1
+
+        def start(self):
+            repo.git("reset", "-q", "--soft", whole)
+
+    plan = ops.Epoch(random.Random(1), "zqt-1")
+    plan.s, plan.wiki, plan.there, plan.open, plan.cut, plan.stopped = Server(), repo.wiki, look(repo.wiki), [], None, False
+    plan.start(False)
+    again, = plan.s.marks
+    assert [sha for sha, _ in again["gave_up"]["main"]] == [lost]
+    repo.save("three")
+    lines, first = oracles.lines_of(repo.wiki), {**again, "gave_up": {}}
+    ask = lambda *marks: [(f.oracle, f.op, f.lost) for f in oracles.o5_run(list(marks), repo.wiki / "none", {}, lines)]
+    assert ask(first) == [] and ask(first, again) == [("O5", "start", "a whole commit given up")]
+
+
+def test_the_runs_first_start_goes_back_no_further_than_it_must(repo, tmp_path):
+    shas = [repo.save(text) for text in ("one", "two", "three")]
+    shutil.copytree(repo.repo, tmp_path / "base/main")
+    base, line = made_repo(tmp_path / "base"), [[sha, 1] for sha in reversed(shas)]
+    base.torn(shas[2])                                  # as the cut of the epoch before left it
+    repo.git("reset", "-q", "--soft", shas[1])
+    start = {"name": "start", "run": 1, "ended": 5, "gave_up": {"main": [[shas[2], 1]]}}
+    ask = lambda *more: [f.lost for f in oracles.o5_run([start, *more], tmp_path / "base", {"main": [line]}, oracles.lines_of(repo.wiki))]
+    assert ask() == []
+    repo.git("reset", "-q", "--soft", shas[0])
+    assert ask() == ["a whole commit given up"]
+    later = {**start, "gave_up": {"main": [[shas[1], 1]]}}
+    assert ask(later) == ["a whole commit given up"]    # the later one's alone
+
+
+def made_repo(folder):
+    out = test_crash_judged.JudgedRepo.__new__(test_crash_judged.JudgedRepo)
+    out.wiki, out.repo = folder, folder / "main"
+    return out
+
+
+# Around an epoch.
+
+def one_epoch(tmp_path, monkeypatch, judge, **spec):
+    """epoch.run with one cut, judged by judge; what it wrote."""
+    for name in ("base/.zone", "out", "rec/base/.zone"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "rec/base/.zone/config").write_text("c")
+    for name, text in (("trace", "t"), ("recording.json", "{}"), ("server.log", "")):
+        (tmp_path / "rec" / name).write_text(text)
+    ledger = made.spaces_ledger()
+
+    def image(log, cut, folder):
+        (folder / ".zone").mkdir(parents=True)
+
+    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log))
+    monkeypatch.setattr(epoch, "pick", lambda *args: epoch.whole(ledger.log))
+    monkeypatch.setattr(epoch, "image", image)
+    monkeypatch.setattr(epoch, "judge", judge)
+    epoch.run({"seed": 1, "epoch": 2, "base": str(tmp_path / "base"), "out": str(tmp_path / "out"), "cuts": 1, "known": [], **spec})
+    return json.loads((tmp_path / "out/result.json").read_text())
+
+
+def test_an_epochs_cuts_are_judged_with_what_its_base_brought(tmp_path, monkeypatch):
+    brought, seen = Brought({("page", A): (SAFE, "edit by hand")}, {"main": None}, {"main": {"zqt-1-1."}}), []
+    result = one_epoch(tmp_path, monkeypatch, lambda folder, ledger, *args, **more: seen.append(ledger.brought) or oracles.Verdict(), brought=brought.said())
+    assert seen == [brought] and not result["cut_errors"] and not result["harness"]
+
+
+@pytest.mark.parametrize("judge, said", [
+    (lambda *args, **more: oracles.Verdict(errors=["the pages served: it broke"]), "it broke"),
+    (lambda *args, **more: 1 / 0, "ZeroDivisionError")])
+def test_an_error_of_the_judging_keeps_its_image(tmp_path, monkeypatch, judge, said):
+    result = one_epoch(tmp_path, monkeypatch, judge)
+    error, = result["kept_errors"]
+    assert result["findings"] == [] and said in result["cut_errors"][0] and error["key"].startswith("harness | ")
+    folder = tmp_path / "out/found-0"
+    assert error["folder"] == str(folder) and (folder / "image.tar.gz").exists() and (folder / "brought.json").exists()
+    assert said in json.loads((folder / "finding.json").read_text())["key"]
+
+
+def test_a_kept_error_is_no_finding_and_is_in_the_summary(tmp_path, capsys):
+    (there := tmp_path / "found-0").mkdir()
+    (keep := tmp_path / "keep").mkdir()
+    error = {"key": "harness | it broke", "said": "it broke", "folder": str(there)}
+    (tmp_path / "result.json").write_text(json.dumps({"cuts": 200, "cut_errors": ["cut 1: it broke"], "kept_errors": [error]}))
+    h = hunt.Hunt(tmp_path, 1, 1, keep)
+    h.totals.add(h.result(hunt.Running(1, SimpleNamespace(returncode=0), tmp_path, 0), ""))
+    kept, = keep.iterdir()
+    assert h.totals.code() == hunt.NOTHING and not h.seen and "FINDING" not in capsys.readouterr().out
+    assert str(kept) in h.totals.summary(60) and h.totals.folders == {error["key"]: [str(kept)]}
+
+
+@pytest.mark.parametrize("broken", ["refused to start", "a record left open"])
+def test_another_start_that_fails_is_a_finding_with_its_folder(tmp_path, monkeypatch, broken):
+    def serving(folder, log):
+        log.write_text("it broke")
+        if broken != "refused to start":
+            made.record_in(folder)
+        return SimpleNamespace(up=broken != "refused to start", late=False, took=0.1, stop=lambda: None)
+
+    monkeypatch.setattr(oracles, "Serving", serving)
+    draw = epoch.Onward.__init__
+
+    def init(self, spec, out):
+        draw(self, spec, out)
+        self.after, self.as_left = 0, False
+
+    monkeypatch.setattr(epoch.Onward, "__init__", init)
+    result = one_epoch(tmp_path, monkeypatch, lambda *args, **more: oracles.Verdict(mended=True))
+    found, = result["findings"]
+    assert found["key"].startswith(f"O7 | none | another start on the same: {broken}") and not result["cut_errors"] and not result["next"]
+    assert (tmp_path / "out/found-0/image.tar.gz").exists() and found["folder"] == str(tmp_path / "out/found-0")
+    assert "it broke" in (tmp_path / "out/found-0/judge.log").read_text()
+
+
+@pytest.mark.parametrize("base, brought, known", [(epoch.FRESH, None, True), ("what cut 3 of epoch 1 left", None, False),
+                                                  ("what cut 3 of epoch 1 left", Brought({("page", A): (SAFE, "x")}), True)])
+def test_a_folder_is_judged_again_with_what_its_base_brought(tmp_path, monkeypatch, base, brought, known):
+    """One of before says nothing of it: unknown but for a fresh base."""
+    ledger = made.spaces_ledger()
+    rec = SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log)
+    (rec.folder / "base").mkdir(parents=True)
+    for name in ("trace", "recording.json", "lines.json", "given.json", "brought.json", "server.log"):
+        (rec.folder / name).write_text("{}")
+    if brought:
+        (rec.folder / "brought.json").write_text(json.dumps(brought.said()))
+    (before := tmp_path / "before").mkdir()
+    to = epoch.keep(tmp_path, {"seed": 1, "epoch": 2, "begins": base}, rec, epoch.whole(ledger.log), True, oracles.Verdict([oracles.Finding("O1", "save", "x", "")]), before)
+    if not brought:
+        (to / "brought.json").unlink()
+    seen = []
+    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=[], log=ledger.log))
+    monkeypatch.setattr(epoch, "judge", lambda folder, ledger, *args: seen.append(ledger.brought) or oracles.Verdict())
+    epoch.judge_again(to, tmp_path / "work")
+    assert seen == [(brought or Brought()) if known else None]

@@ -680,7 +680,7 @@ def test_the_cuts_drawn_are_possible(seed):
 
 
 def found_in(tmp_path):
-    result = {"limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None}
+    result = {"limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "kept_errors": [], "harness": None}
     return epoch.Found({"known": ["O5 | none | known"]}, tmp_path, result), result
 
 

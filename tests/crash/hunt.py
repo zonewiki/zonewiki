@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.crash import plants
-from tests.crash.epoch import judge_again
+from tests.crash.epoch import judge_again, kind
 from tests.crash.limits import SAID
 from tests.crash.ops import make_base, set_up
 from tests.crash.oracles import SPEC, Serving, reachable, spaces
@@ -101,17 +101,14 @@ class Totals:
         for what, errors in (("epochs", self.errors), ("cuts", self.cut_errors)):
             if errors:
                 out.append(f"harness errors, {what}:")
-                out += [f"  {n:6} {said}" for said, n in Counter(_kind(e) for e in errors).most_common(12)]
+                out += [f"  {n:6} {said}" for said, n in Counter(kind(e) for e in errors).most_common(12)]
+        for key, folders in self.folders.items():
+            if key.startswith("harness | "):
+                out += [f"kept of {key}:", *(f"         {folder}" for folder in folders)]
         code = self.code()
         out.append({NOTHING: "ended: nothing found", FOUND: "ended: findings about Zonewiki",
                     FAILED: "ended: THE HARNESS FAILED (over 1 % errors, no cut judged, or half of the time spent waiting)"}[code] + f" (exit code {code})")
         return "\n".join(out)
-
-
-def _kind(error: str) -> str:
-    """An error's first lines without what differs each time."""
-    said = re.sub(r"cut \d+: ", "", " ".join(error.split("\n")[:3]))
-    return re.sub(r"[0-9a-f]{12,}|\d+", "N", said)[:300]
 
 
 # Where failures are kept.
@@ -301,7 +298,7 @@ class Hunt:
         self.resting.append(chain)
 
     def result(self, r: Running, why: str) -> dict:
-        empty = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "harness": None}
+        empty = {"cuts": 0, "kills": 0, "limits": {}, "unasked": {}, "findings": [], "cut_errors": [], "kept_errors": [], "harness": None}
         try:
             result = {**empty, **json.loads((r.out / "result.json").read_text())}
         except (OSError, ValueError):
@@ -312,16 +309,19 @@ class Hunt:
         if why:
             result["harness"] = f"{why}; its output ends: " + (r.out / "epoch.log").read_text(errors="replace")[-1500:]
         for f in result["findings"]:
+            self.seen.append(f)
             self.keep_one(r, f)
+        for error in result["kept_errors"]:
+            self.keep_one(r, error, "HARNESS ERROR")
         return result
 
-    def keep_one(self, r: Running, found: dict) -> None:
-        """The finding's folder to the failures', while there is room."""
-        self.seen.append(found)
+    def keep_one(self, r: Running, found: dict, what: str = "FINDING") -> None:
+        """The folder of a finding, or of an error of the judging, to the
+        failures', while there is room."""
         new = found["key"] not in self.totals.found and found["key"] not in self.totals.folders
         folders = self.totals.folders.setdefault(found["key"], [])
         if new:
-            print(f"FINDING {found['key']} (seed {self.seed}, epoch {r.epoch})\n  {found['said'][:1000]}", flush=True)
+            print(f"{what} {found['key']} (seed {self.seed}, epoch {r.epoch})\n  {found['said'][:1000]}", flush=True)
         if not self.keep or not found["folder"] or len(folders) >= SAME:
             return
         if there := self.moved.get((r.epoch, found["folder"])):     # another finding of the same cut

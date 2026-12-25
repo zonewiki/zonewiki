@@ -69,6 +69,11 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, timeout=60)
 
 
+def line_of(repo: Path) -> list[list]:
+    """The commits from HEAD back, each with its time, as far as git reads them."""
+    return [[sha, int(at)] for sha, at in (line.split() for line in git(repo, "log", "--format=%H %ct", "HEAD").stdout.decode().splitlines())]
+
+
 class GitFault(HarnessError):
     """git can't read a repository Zonewiki left. By itself no fault of the
     harness: whoever asks says what it means."""
@@ -381,7 +386,10 @@ class Epoch:
         # Each thing of a move cut short is as it was found, or as the move
         # leaves it; that they fit together is asked next.
         want = {thing: {value, *self._values(thing)} for thing, value in gives(self.cut).items()} if self.cut else {}
+        lines = {space: line_of(self.wiki / space) for space in places(self.wiki) if (self.wiki / space / ".git").is_dir()}
         self.do("start", "", begin, want)
+        now = {space: {sha for sha, _ in line_of(self.wiki / space)} for space in lines}
+        self.s.marks[-1]["gave_up"] = {space: gone for space, line in lines.items() if (gone := [c for c in line if c[0] not in now[space]])}
         if self.stopped:
             self._add_wrong("the server didn't start")
         elif self.cut:

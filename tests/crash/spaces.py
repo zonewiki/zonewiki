@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from tests.crash import limits
 from tests.crash.finding import Finding, folded
-from tests.crash.ledger import Allowed, Ledger, gives, held, places, short, space_of
+from tests.crash.ledger import OLDER, Allowed, Ledger, gives, held, places, short, space_of
 
 if TYPE_CHECKING:
     from tests.crash.oracles import Verdict
@@ -127,6 +127,8 @@ class Rights:
                     at_most.setdefault(space, set()).update(tokens)
                     surely.setdefault(space, set()).update(tokens if sure else tokens & self.past(space))
 
+        for space, tokens in self.ledger.brought.held.items() if self.ledger.brought else ():
+            at_most[space], surely[space] = set(tokens), set(tokens)
         for (kind, name), values in (*self.ledger.base.items(), *self.there.items()):
             for value in values:
                 lay(kind, name, value)
@@ -142,6 +144,11 @@ class Rights:
             for (kind, name), value in gives(mark["move"]).items() if "move" in mark else ():
                 lay(kind, name, value, self.ledger.is_answered(i, self.k))
         return surely, at_most
+
+    def of_base(self) -> set[str]:
+        """The tokens of which an older folder doesn't say where they lay before."""
+        texts = () if self.ledger.brought else (v for (kind, _), values in self.ledger.base.items() if kind in ("page", "task") for v in values)
+        return {token for text in texts for token in TOKEN.findall(text)}
 
     def names(self) -> dict[str, set[str]]:
         """The addresses of the pages that may ever have lain in each space."""
@@ -167,10 +174,14 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
     surely, at_most = rights.tokens()
     seen = set().union(*(said for space, said in surely.items() if rights.ever(user, space)))
     secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
+    untold = rights.of_base()
     hidden = {name: space for space, names in rights.names().items() if not rights.ever(user, space) for name in names}
 
     def shown(path: str, text: str) -> None:
-        if told := sorted(secret.keys() & set(TOKEN.findall(text))):
+        told = secret.keys() & set(TOKEN.findall(text))
+        if told & untold:
+            v.skip("O3", f"whether a text shown had lain where the user may read, {OLDER}")
+        if told := sorted(told - untold):
             space = secret[told[0]]
             out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
                                f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))

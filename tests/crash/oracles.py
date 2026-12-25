@@ -37,7 +37,7 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, PERSONS, VERSION, Kept, Ledger, look, places, short, space_of
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, VERSION, Kept, Ledger, look, places, short, space_of
 from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
 from tests.goserver import REPO, GoClient, _flags, _settings, binary
 
@@ -296,10 +296,10 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, met: Counter |
     return out
 
 
-def o2(ledger: Ledger, k: int, there: dict, objects: set[str], space: str = "main") -> tuple[list[Finding], Counter]:
-    """objects: the space's history's."""
-    out, met = [], Counter()
-    for kept in ledger.kept(k, there):
+def o2(ledger: Ledger, k: int, there: dict, objects: set[str], space: str = "main", unasked: Counter | None = None) -> tuple[list[Finding], Counter]:
+    """objects: the space's history's. unasked: where what can't be asked is counted."""
+    out, met, unsure = [], Counter(), []
+    for kept in ledger.kept(k, there, unsure):
         if space_of(kept.name) != space or blob(kept.value) in objects:
             continue
         if limits.due_sync(kept, ledger, space):
@@ -307,6 +307,8 @@ def o2(ledger: Ledger, k: int, there: dict, objects: set[str], space: str = "mai
             continue
         out.append(Finding("O2", kept.over["name"], f"{kept.how} text " + ("committed alone" if kept.alone else "kept for the write"),
                            f"{kept.name} held {short(kept.value)}\n  until {kept.over['name']} wrote over it: in no version" + _by(kept)))
+    if unasked is not None:
+        unasked.update({f"O2: {kept.unsure}" for kept in unsure if space_of(kept.name) == space and blob(kept.value) not in objects})
     return out, met
 
 
@@ -332,16 +334,41 @@ def o5_kept(space: str, before: History, whole_one: str, after: History, line: l
     return out
 
 
+def o5_run(marks: list[dict], base: Path, given: dict[str, list], lines: dict[str, list]) -> list[Finding]:
+    """The starts in the run, asked for the newest whole commit of what they
+    found, as the judged one is. The first found the base; a later one what a
+    kill or a stop left, which loses nothing: so all it gave up was whole."""
+    out, starts = [], [m for m in marks if m["name"] == "start" and m["ended"] is not None]
+    given_up = [(m, space, line) for m in starts[1:] for space, line in m.get("gave_up", {}).items()]
+    for space in spaces(base) if starts else ():
+        found = history(base / space, check=False)
+        there = {sha for line in (lines.get(space, []), *(line for _, its, line in given_up if its == space)) for sha, _ in line}
+        whole_one = _newest_of(base / space, found.head, [found.line, *given.get(space, [])])
+        if whole_one and whole_one not in there:
+            out.append(Finding("O5", "start", "a whole commit given up", f"{space}: {whole_one} was whole in the run's base and in the branch's line "
+                                                                          f"(from {found.head}), and the first start went back over it"))
+    return out + [Finding("O5", "start", "a whole commit given up", f"{space}: the start of run {m['run']} gave up {len(line)} commits, the newest {line[0][0]}")
+                  for m, space, line in given_up]
+
+
+def _newest_of(repo: Path, head: str, lines: list[list]) -> str:
+    """newest_whole by the first of lines that says one."""
+    return next(filter(None, (newest_whole(repo, head, [sha for sha, _ in line]) for line in lines)), "")
+
+
 def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list], there: dict, objects: set[str],
-       killed: bool = False, left: float | None = None) -> list[Finding]:
+       killed: bool = False, left: float | None = None, unasked: Counter | None = None) -> list[Finding]:
     """No answered save's text, no task file, and no file as the saved note
     (notes, from before the start) names it, lies there uncommitted. One whose
     text a version has (objects, the history's) may: a person's edit and commit
     after it, the edit lost in the cut and the commit not, leaves git with the
     newer one. After a kill the start commits the task files alone (C8 of the
     design's check). left: the start left this history as it is and commits
-    nothing there, so a save sent after that moment may have lost its entry."""
-    out = []
+    nothing there, so a save sent after that moment may have lost its entry. One
+    of an epoch before is asked for as this one's; its entry may be the first
+    start's. unasked: where what can't be asked is counted."""
+    out, untold = [], False
+    began = next((ledger.time(ledger.answered[i]) for i, _ in ledger.begun_by(k) if ledger.is_answered(i, k)), ledger.time(k))
 
     def may_lack(marks) -> bool:
         return left is not None and any(ledger.time(ledger.sent[i]) > left for i, _ in marks)
@@ -351,15 +378,19 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
         kind = "upload" if "_assets/" in name else "page"
         value = (there.get((kind, path)) or [None])[0]
         by = ledger.last_of(path, value, k, kind)
+        before = "" if by else ledger.saved_before((kind, path), value)
         if (folder / path).is_file():
             if blob((folder / path).read_bytes()) in objects:
                 continue
-        elif by and any(m["how"] == PERSONS for _, m in ledger.begun_by(k)[by[0]:]):
+        elif (by or before) and any(m["how"] == PERSONS for _, m in ledger.begun_by(k)[by[0] if by else 0:]):
             continue
         if by and by[1]["how"] == VERSION and ledger.is_answered(by[0], k):
             if may_lack([by]):
                 continue
             out.append(Finding("O6", by[1]["name"], f"{kind} uncommitted", f"{path} lies as {by[1]['name']} was answered, and is in no version"))
+        elif before:
+            if left is None or began <= left:
+                out.append(Finding("O6", before, f"{kind} uncommitted", f"{path} lies as {before} was answered an epoch before, and is in no version"))
         elif name.startswith("_tasks/"):
             if not may_lack((i, m) for i, m in ledger.begun_by(k) if any(d[0] == "task" for d in m["did"])):
                 out.append(Finding("O6", "none", "task file uncommitted", f"{path} is in no version"))
@@ -372,6 +403,11 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
             if lies in notes[name] if lies else notes[name][-1] is None:
                 out.append(Finding("O6", by[1]["name"] if by else "none", "noted file uncommitted",
                                    f"{path} lies as the saved note named it ({lies}), and is in no version"))
+                continue
+        if unasked is not None and ledger.brought is None and not by and not name.startswith("_tasks/") and value == ledger.value(path, -1, kind):
+            untold = True
+    if untold:
+        unasked[f"O6: {OLDER}"] += 1
     return out
 
 
@@ -495,8 +531,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
     for space in spaces(folder):
         # Head and line alone: a git that finds the history broken says less.
         h = before[space] = history(folder / space, check=False)
-        whole_ones[space] = next(filter(None, (newest_whole(folder / space, h.head, [sha for sha, _ in line])
-                                               for line in (lines.get(space, []), *(given or {}).get(space, [])))), "")
+        whole_ones[space] = _newest_of(folder / space, h.head, [lines.get(space, []), *(given or {}).get(space, [])])
         notes[space] = noted(folder / space)
         standing[space] = on_lost(folder / space, ledger, k, space)
     ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, now, v, killed, given or {})
@@ -595,6 +630,21 @@ def _start(folder: Path, logs: Path, v: Verdict) -> Serving | None:
     v.findings.append(Finding("O7", "none", "no start in time" if slow else "refused to start",
                               f"after {server.took:.0f} s the server doesn't listen; its log ends:\n{_read(logs)[-3000:]}"))
     return None
+
+
+def start_alone(folder: Path, logs: Path) -> Verdict:
+    """A start and a stop on a folder one like it was judged as mended after:
+    what is wrong with them."""
+    v = Verdict()
+    logs.unlink(missing_ok=True)
+    if server := _start(folder, logs, v):
+        _stop(server, v)
+    v.log = _read(logs)
+    v.findings += o7_log(folder, v.log)
+    for f in v.findings:
+        f.lost = f"another start on the same: {f.lost}"
+    v.mended = not v.findings and not v.unasked
+    return v
 
 
 @dataclass
@@ -700,7 +750,7 @@ class _Ask:
             there = {sha for sha, _ in after.line}
             gone = [(sha, self.now - at - 1) for sha, at in line if at + 1 <= self.now and sha not in there]
         v.gone += [age for _, age in gone]
-        found, met = o2(ledger, k, self.there, objects, space)
+        found, met = o2(ledger, k, self.there, objects, space, v.unasked)
         v.findings += found
         v.met += met
         if why:
@@ -714,7 +764,7 @@ class _Ask:
             v.skip("O6", "all saves of a space, as a change across spaces that reaches into it is still open")
             return
         try:
-            v.findings += o6(ledger, k, self.folder, space, self.notes.get(space, {}), self.there, objects, self.killed, left)
+            v.findings += o6(ledger, k, self.folder, space, self.notes.get(space, {}), self.there, objects, self.killed, left, v.unasked)
         except GitFault:
             if not after.broken:
                 raise

@@ -26,11 +26,14 @@ answered by then and none not sent (`outcomes`).
 A person's edits promise less, as nothing of Zonewiki's syncs them: each may
 hold or not until Zonewiki writes or commits the file, or for AGE. One in place
 also spoils what the file held: it may then hold anything (unjudged), but is
-there."""
+there.
+
+An epoch may begin on what a cut of another left. What the marks of the epochs
+before said of that base, and nothing in it shows, comes along (Brought)."""
 
 import hashlib
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log
@@ -191,11 +194,37 @@ class Kept:
     how: str
     over: dict                  # the mark of the write over it
     alone: dict | None          # the mark that committed it by itself; None: committed for that write
+    unsure: str = ""            # why it can't be asked whether it had to be kept
+
+
+SEVERAL = "a text written over by one of several writers at once, in no version"
+OLDER = "what the base brought along, as this older folder doesn't say"
+
+
+@dataclass(frozen=True)
+class Brought:
+    """What the base of an epoch brought along of the ones before it. Of a
+    fresh base there is nothing to say."""
+    # A page or upload, there or gone: how it came so (VERSION: by one answered), and by which operation.
+    made: dict[Thing, tuple[str, str]] = field(default_factory=dict)
+    open: dict[str, list[str] | None] = field(default_factory=dict)         # each space: its files without a commit; None where git couldn't say
+    held: dict[str, set[str]] = field(default_factory=dict)                 # each space: the tokens that surely lay there
+
+    def said(self) -> dict:
+        """For a file."""
+        return {"made": [[*thing, *how] for thing, how in sorted(self.made.items())], "open": self.open,
+                "held": {space: sorted(tokens) for space, tokens in self.held.items()}}
+
+    @staticmethod
+    def of(said: dict) -> "Brought":
+        return Brought({(kind, name): (how, by) for kind, name, how, by in said.get("made", [])}, said.get("open", {}),
+                       {space: set(tokens) for space, tokens in said.get("held", {}).items()})
 
 
 class Ledger:
-    def __init__(self, base: dict[Thing, list[str]], marks: list[dict], log: Log):
-        self.base, self.marks, self.log = base, marks, log
+    def __init__(self, base: dict[Thing, list[str]], marks: list[dict], log: Log, brought: Brought | None = Brought()):
+        """brought: None where it isn't known."""
+        self.base, self.marks, self.log, self.brought = base, marks, log, brought
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
         # The pages a mark took to another space, by its number: the move, or
@@ -307,19 +336,62 @@ class Ledger:
         had them otherwise), not after."""
         if "committed" in self.marks[i]:
             return self.marks[i]["committed"]
-        before = self.marks[i - 1]["open"] if i else []
+        before = self.marks[i - 1]["open"] if i else self.open_first()
         wrote = {name for _, name, _ in self.marks[i]["did"]}
         return [name for name in before if name not in self.marks[i]["open"] and name not in wrote]
 
-    def kept(self, k: int, there: dict[Thing, list[str]]) -> list[Kept]:
+    def open_first(self) -> list[str]:
+        """The base's files without a commit. Where git couldn't say it, all
+        the epochs before made: one the first start leaves with a commit has it
+        on the disk, whoever made it."""
+        if self.brought is None:
+            return []
+        return [name for space, names in self.brought.open.items()
+                for name in (names if names is not None else [name for _, name in self.brought.made if space_of(name) == space])]
+
+    def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict) -> Brought:
+        """What the next epoch's base brings along where it is there, left by a
+        cut at k. opened, held: as Brought has them."""
+        allowed, begun, made = self.allowed(k, killed), self.begun_by(k), {}
+        for thing in allowed.keys() | there.keys() | self._made().keys():
+            kind, name = thing
+            if kind not in ("page", "upload"):
+                continue
+            value, first = (there.get(thing) or [None])[0], 0
+            if by := self.last_of(name, value, k, kind):
+                first, mark = by
+                how = mark["how"] if mark["how"] != VERSION or self.is_answered(first, k) else "", mark["name"]
+            elif value == self.value(name, -1, kind):
+                how = self._made().get(thing, ("", ""))
+            else:       # an edit in place, cut
+                a = allowed.get(thing, Allowed(set()))
+                how = (PLACE if a.unjudged else "", a.last["name"] if a.last else "")
+            # Of one gone git may have a person's newer version (O6).
+            if how[0] and not (value is None and any(m["how"] == PERSONS for _, m in begun[first:])):
+                made[thing] = how
+        return Brought(made, opened, held)
+
+    def _made(self) -> dict[Thing, tuple[str, str]]:
+        return self.brought.made if self.brought else {}
+
+    def saved_before(self, thing: Thing, value: str | None) -> str:
+        """The operation of an epoch before that made it so and was answered,
+        where it lies as the base had it; "" for none."""
+        how, by = self._made().get(thing, ("", ""))
+        return by if how == VERSION and value == self.value(thing[1], -1, thing[0]) else ""
+
+    def kept(self, k: int, there: dict[Thing, list[str]], unsure: list[Kept] | None = None) -> list[Kept]:
         """The texts whose commit must be there after a cut at k that left
         there: a person's edit Zonewiki wrote over, and a text Zonewiki
         committed by itself before it wrote over it (dep "Which writes are
         synced"). The write over it was answered, or its text is there: the
         commit goes before it. A user's own draft saved over isn't kept, nor
-        is a text only a person committed Zonewiki's to keep."""
+        is a text only a person committed Zonewiki's to keep. unsure: takes
+        those of which that can't be told."""
         out = []
-        texts: dict[str, tuple[str | None, str, int]] = {}     # page: its text, how, its mark
+        # page: its text, how, its mark (-1: the base's)
+        texts: dict[str, tuple[str | None, str, int]] = {name: (self.value(name, -1), self._made().get(("page", name), ("",))[0], -1)
+                                                         for name in self.open_first()}
         alone: dict[str, int] = {}                             # page: the mark that committed that text by itself
         later: dict[str, list[tuple[Kept, set[str | None]]]] = {}
         for i, mark in self.begun_by(k):
@@ -330,18 +402,19 @@ class Ledger:
                     continue
                 for _, after in later.get(name, []):
                     after.add(value)
-                was, how, at = texts.get(name, (None, "", 0))
+                older = self.brought is None and name not in texts
+                was, how, at = texts.get(name, (self.value(name, -1) if older else None, "", -1))
                 by = alone.pop(name, None)
                 texts[name] = value, mark["how"], i
                 if was is None or mark["how"] in HAND or name in self.away.get(i, ()):
                     continue
                 if by is not None and self.marks[by]["how"] == PERSONS:
                     continue
-                if by is None and how not in (PLACE, SAFE) and not self._anothers_draft(name, at, i):
+                older = older and by is None
+                if by is None and not older and how not in (PLACE, SAFE) and not self._anothers_draft(name, at, i):
                     continue
-                if self._first_unsure(name, at, i):
-                    continue
-                kept = Kept(name, was, how, mark, None if by is None else self.marks[by])
+                kept = Kept(name, was, how, mark, None if by is None else self.marks[by],
+                            OLDER if older else SEVERAL if self._first_unsure(name, at, i) else "")
                 if self.is_answered(i, k):
                     out.append(kept)
                 else:
@@ -349,12 +422,16 @@ class Ledger:
         for name, waiting in later.items():
             value = (there.get(("page", name)) or [None])[0]
             out += [kept for kept, after in waiting if value in after]
-        return out
+        if unsure is not None:
+            unsure += [kept for kept in out if kept.unsure]
+        return [kept for kept in out if not kept.unsure]
 
     def _anothers_draft(self, name: str, at: int, over: int) -> bool:
         """Whether mark at left a draft that a save of another user's, in the
         same run, wrote over without having seen it (editor.md "Another user's
         draft": it is committed first)."""
+        if at < 0:
+            return False
         draft, by = self.marks[at], self.marks[over]
         others = [self.marks[n] for n in self.group(over) or [over] if any(d[:2] == ["page", name] for d in self.marks[n]["did"])]
         return draft["how"] == DRAFT and draft["run"] == by["run"] and all(
