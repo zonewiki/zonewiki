@@ -69,7 +69,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 
 // My tasks shows the user's saved set, the filter tabs counted from 0,
 // with the set's text and whose it is for the settings' save; an embed of
-// a list shows the default, with no set to save.
+// a list shows its own, here the default.
 func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -89,15 +89,13 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.MineTabs), 4)) || !strings.Contains(raw, `"Next 2 days"`) {
 		t.Errorf("mine's text: %q", raw)
 	}
-	list := tasksyntax.ParseTasksParams("list=x")
-	h = appViewDrawn(sv, &shared.Req{User: alice}, list)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wikitest.MustList(ph, t, wk, "alice", "x", false) })
+	h = listTabsViewOf(sv, &shared.Req{User: alice}, "x", false)
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Open|open" {
 		t.Errorf("a list's tabs: %q", got)
 	}
-	for _, a := range []string{"data-tabs-whose", "data-tabs-mine", "data-tabs-shared", "data-tabs-own"} {
-		if _, ok := tabsViewAttr(h, a); ok {
-			t.Errorf("a list has %s", a)
-		}
+	if _, ok := tabsViewAttr(h, "data-tabs-mine"); ok {
+		t.Error("a list has My tasks' set")
 	}
 }
 
@@ -426,9 +424,10 @@ func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
 }
 
 // A list's tabs reach only who sees it: another user's private list, a
-// visitor, a list sharing mode hides (noshare) draw the defaults, no name
-// or filter of its sets and no data-tabs-list; a registry of one's own that
-// can't be read draws none of one's own tabs, and never another's.
+// visitor (the line that there is none), a list sharing mode hides
+// (noshare: the defaults) draw no name or filter of its sets and no
+// data-tabs-list; a registry of one's own that can't be read draws none of
+// one's own tabs, and never another's.
 func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	for _, c := range []struct {

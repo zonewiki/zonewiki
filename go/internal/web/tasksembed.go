@@ -139,6 +139,14 @@ func (sv *Server) appViewOf(rq *shared.Req, params wiki.TasksParams, page, home 
 // embedded: it is a [[tasks: …]] of a text, no page of its own.
 func (v appView) embedded() bool { return v.params.Src != nil && v.params.Src.Index >= 0 }
 
+// instance: which embed of its text it is, 0 the first and what is no embed.
+func (v appView) instance() int {
+	if v.embedded() {
+		return v.params.Src.Index
+	}
+	return 0
+}
+
 // own: My tasks or the Inbox, each reader's own.
 func (v appView) own() bool { return v.kind == viewMine || v.kind == viewInbox }
 
@@ -190,15 +198,14 @@ func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
 func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) string {
 	user, params := rq.Who(), shown.params
+	if shown.kind == viewUnseen { // else tasks.js takes it for All tasks
+		return sv.noListHTML(rq, tasksyntax.CleanList(params.Get("list")), shown.page, shown.instance())
+	}
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	var settingsAt *embedSettingsAt
 	menus := shown.kind != viewHeadless && rq != nil && !rq.Sharing
 	if menus {
 		settingsAt = sv.embedSettingsFor(user, shown)
-	}
-	instance := 0
-	if shown.embedded() {
-		instance = params.Src.Index
 	}
 	keep := ""
 	if tasksyntax.IsTrue(params.Get("keep")) {
@@ -214,7 +221,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		View: openedTab(own, tabs, sv.openedWhere(rq, shown, shown.page)), SourceView: openedTab(source, tabs, sv.openedWhere(rq, shown, "")),
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), Group: tasksyntax.EmbedGroup(params), Settings: settingsAt, ListHome: shown.home,
-		Limit: openLimit(tabs), Tabs: tabs, InstanceID: instance, Sfx: embedSfx(instance), Headless: shown.kind == viewHeadless,
+		Limit: openLimit(tabs), Tabs: tabs, InstanceID: shown.instance(), Sfx: embedSfx(shown.instance()), Headless: shown.kind == viewHeadless,
 		TabHints: rq != nil && !rq.Sharing,
 		Keep:     keep, Home: shown.own(),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
@@ -318,7 +325,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, v appView) *embedSettingsAt
 	switch src := v.params.Src; {
 	case v.embedded() && v.page != "" && sv.wk.Access.CanWrite(user, v.page):
 		at = &embedSettingsAt{Page: v.page, Index: src.Index, Raw: src.Raw, Embed: true}
-	case src != nil && !v.embedded() && v.page == "":
+	case src != nil && !v.embedded():
 		at = sv.sourceSettingsAt(user, v)
 	}
 	if v.kind == viewList && sv.wk.Access.CanManageList(user, v.list) {

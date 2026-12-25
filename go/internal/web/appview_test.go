@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -169,6 +170,20 @@ func TestEachViewOfTheTasksPage(t *testing.T) {
 			if got != at.want {
 				t.Errorf("%s, %s (%s): %q, want %q", c.who, c.path, at.cookie, got, at.want)
 			}
+		}
+	}
+}
+
+// A list the reader doesn't see is never drawn as every task, whoever asks
+// for the app: it is the line that there is none.
+func TestAViewOfNoListIsNeverEveryTask(t *testing.T) {
+	_, sv := listTabsViewSetup(t)
+	for _, c := range []struct{ who, params, want string }{
+		{"bob", "list=private/journal", "There is no list <code>#private/journal</code>. [create]"},
+		{"carol", "list=nosuch", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
+	} {
+		if got := appViewMarks(appViewDrawn(sv, &shared.Req{User: access.AsUser(c.who)}, tasksyntax.ParseTasksParams(c.params))); got != c.want {
+			t.Errorf("%s, %s: %q, want %q", c.who, c.params, got, c.want)
 		}
 	}
 }

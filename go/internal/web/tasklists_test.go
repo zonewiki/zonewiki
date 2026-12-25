@@ -280,10 +280,15 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 	}
 	if c := web(wk).listTasksCase(rq, tasksyntax.InboxRef); c.list != nil || c.place != tasksyntax.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
 		t.Errorf("the Inbox: %+v", c)
+	} else if v := web(wk).tasksPageViewOf(rq, nil, c); !v.Inbox || v.Mine {
+		t.Errorf("the Inbox's page: Inbox %v, Mine %v", v.Inbox, v.Mine)
 	}
 	c = web(wk).listTasksCase(rq, "nosuch")
 	if c.missing != "nosuch" || c.list != nil || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
 		t.Errorf("a list that isn't there: %+v", c)
+	}
+	if v := web(wk).tasksPageViewOf(rq, nil, c); v.Inbox || v.Mine {
+		t.Errorf("the page of a list that isn't there: Inbox %v, Mine %v", v.Inbox, v.Mine)
 	}
 }
 
