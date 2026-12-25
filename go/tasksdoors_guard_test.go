@@ -13,7 +13,7 @@ var tasksForDoors = []string{
 	"APITask", "AssignedBefore", "Imported", "Look", "Own", "Recurrence",
 	// The errors a door tells apart (ErrListsChanged, ErrListMoveInPart: the
 	// dialog says it from a code, landingRefusals).
-	"ErrListMoveInPart", "ErrListsChanged", "ErrNotYourComment", "OwnNotKept",
+	"ErrListMoveInPart", "ErrListsChanged", "OwnNotKept",
 }
 
 // tasksNotForDoors: the rest of package tasks' exported top-level names,

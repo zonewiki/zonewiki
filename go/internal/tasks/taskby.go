@@ -55,13 +55,13 @@ func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, 
 	})
 }
 
-// ErrNotYourComment: what a change to someone else's comment answers (403).
-var ErrNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
+// errNotYourComment: what a change to someone else's comment answers (403).
+var errNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
 // othersCommentsKept: a write that sends the comments of the task t
 // whole (the undo of a comment's delete or edit) changes only the sender's
 // own: every comment of someone else's was there with that text (in old, and
-// at that time, or taken out of that task before: RememberBy), and none of theirs is
+// at that time, or taken out of that task before: rememberBy), and none of theirs is
 // dropped, but by its space's owners (MayChangeComment).
 func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now []Comment) error {
 	id := t.ID
@@ -79,7 +79,7 @@ func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now 
 		known := tk.seenBy.set[commentKey(id, c)]
 		tk.seenBy.Unlock()
 		if !known {
-			return ErrNotYourComment
+			return errNotYourComment
 		}
 	}
 	for _, c := range old {
@@ -87,7 +87,7 @@ func (tk *Tasks) othersCommentsKept(user access.Asker, t *access.Task, old, now 
 			continue
 		}
 		if n, there := sent[c.ID]; !there && !tk.MayChangeComment(user, t, c, true) || there && !sentAsItWas(n, c) {
-			return ErrNotYourComment
+			return errNotYourComment
 		}
 	}
 	return nil
@@ -103,9 +103,9 @@ func historyKey(taskID string, e HistoryEntry) string {
 	return "h\x00" + taskID + "\x00" + e.At + "\x00" + e.Event + "\x00" + e.From + "\x00" + e.To + "\x00" + e.By
 }
 
-// RememberBy notes who t's comments and history entries are by, before
+// rememberBy notes who t's comments and history entries are by, before
 // they leave the file (a delete) or a request replaces them.
-func (tk *Tasks) RememberBy(tasks ...*access.Task) {
+func (tk *Tasks) rememberBy(tasks ...*access.Task) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	if tk.seenBy.set == nil {
@@ -139,7 +139,7 @@ func (tk *Tasks) RememberBy(tasks ...*access.Task) {
 // knownHistory: the history a client sent for the task id (an
 // undo sends an older one back whole) as it may replace had, the one its
 // file has: only entries Zonewiki has had for the task (in had, or replaced
-// before: RememberBy), so nobody writes an event that wasn't, such as a
+// before: rememberBy), so nobody writes an event that wasn't, such as a
 // "created" in their own name (who made a task may delete it, created_by) or an
 // "assigned" that hands it to whom the history says had it (tasklogic.HadAssignee);
 // and its "created" entry stays, so nobody makes a task no one's by

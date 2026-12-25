@@ -2431,7 +2431,7 @@ A comment is its author's: only they edit or delete it, and its space's owners m
 
 `go/internal/tasks/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/import`) get them from the browser, which could say anything.
 A `by` that is the sender's own stays;
-another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`RememberBy`, in memory, the newest 20 000),
+another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`rememberBy`, in memory, the newest 20 000),
 so the undo that sends them back is believed, and nothing else: a comment of alice's sent to another task, or with other words, is not hers.
 **A task that comes back from a snapshot** (a non-admin's import: `checkArrived`) keeps another's name only when it comes back as Zonewiki had it (its id, title, description, when it was made, who has it and the occurrence before it, `taskKey`):
 a task deleted for good lends its id to no other task that would carry its people's names, and a history entry Zonewiki hasn't had names no one but the sender, also not whom it was given to (`assigned`, `mentioned`: who had a task may be given it again, `hadAssignee`).

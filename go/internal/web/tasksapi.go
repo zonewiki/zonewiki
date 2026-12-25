@@ -584,7 +584,8 @@ func commentWas(data jsonobj.Obj) (*taskmodel.Comment, error) {
 }
 
 // apiEditComment answers PUT /api/tasks/{id}/comments/{cid}: the comment's
-// text {text}; one without an id told by {was}, which gets the id cid.
+// text {text}; one without an id told by {was}, which gets the id cid
+// (EditComment).
 func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -594,29 +595,15 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if text, err = tasklogic.CommentText(text); err != nil {
+	if _, err = tasklogic.CommentText(text); err != nil { // said before what was is
 		return err
 	}
 	was, err := commentWas(data)
 	if err != nil {
 		return err
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
+	t, err := sv.wk.Tasks.EditComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), was, text)
 	if err != nil {
-		return err
-	}
-	i, err := tasklogic.TaskComment(t, r.PathValue("cid"), was)
-	if err != nil {
-		return err
-	}
-	if !sv.wk.Tasks.MayChangeComment(userOf(r), t, t.Comments[i], false) {
-		return tasks.ErrNotYourComment
-	}
-	sv.wk.Tasks.RememberBy(t) // the undo sends the old text back
-	t.Comments[i].Text = text
-	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, sv.apiTask(r, t))
@@ -624,7 +611,8 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiDeleteComment answers DELETE /api/tasks/{id}/comments/{cid}, with a
-// body only for a comment without an id: {was}, as in apiEditComment.
+// body only for a comment without an id: {was}, as in apiEditComment
+// (DeleteComment).
 func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
 	var was *taskmodel.Comment
 	if r.ContentLength != 0 {
@@ -636,22 +624,8 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 			return err
 		}
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
+	t, err := sv.wk.Tasks.DeleteComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), was)
 	if err != nil {
-		return err
-	}
-	i, err := tasklogic.TaskComment(t, r.PathValue("cid"), was)
-	if err != nil {
-		return err
-	}
-	if !sv.wk.Tasks.MayChangeComment(userOf(r), t, t.Comments[i], true) {
-		return tasks.ErrNotYourComment
-	}
-	sv.wk.Tasks.RememberBy(t) // the undo sends it back
-	t.Comments = slices.Delete(t.Comments, i, i+1)
-	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, sv.apiTask(r, t))

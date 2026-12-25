@@ -1781,7 +1781,7 @@ They are kept in `comments` (`[{ id, at, by, text }]`, oldest first;
 an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
-`POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`FindForWriteLocked`).
+`POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`findForWriteLocked`).
 `PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and an import's), dropping entries without a text and renumbering duplicate ids.
 
 ## News on your tasks
@@ -3054,7 +3054,7 @@ They share a second lock, which a write holds alone while the wiki's store place
 Taking it waits for the readers that hold it, under the commit lock, so every landing of the wiki waits as long: a save can wait for a wiki-wide task read (an export, an archive search: `ReadAllStrict`, `EveryStrict`, `All`, `Find` of an id in no open file) to finish, seconds only on a very large wiki whose archives aren't parsed yet (the search index's task records read the files without it).
 So a reader sees every file of a write or none (a task that moves between two files is never in neither), and a page view doesn't stand still while someone's task is committed, nor while a commit waits for the packing: every page view computes the Tasks links' counts.
 
-**A write of tasks reads their own files** (`ReadTasksForWriteLocked`; for one task `ReadTaskForWriteLocked`, `FindForWriteLocked`: a change, a completion, a comment, a ticked subtask; for several a batch, `batch-update`, `batch-complete`, `batch-tag`, and a delete): the open tasks and the closed tasks of the files that hold one of them (this month's files are looked through for each, open or not, so a task left in its open and its closed file by a write that stopped between them is healed by its next write; then the archives, the newest first, until each task is found; a task no file has makes it look through them all, without copying them).
+**A write of tasks reads their own files** (`ReadTasksForWriteLocked`; for one task `ReadTaskForWriteLocked`, `findForWriteLocked`: a change, a completion, a comment, a ticked subtask; for several a batch, `batch-update`, `batch-complete`, `batch-tag`, and a delete): the open tasks and the closed tasks of the files that hold one of them (this month's files are looked through for each, open or not, so a task left in its open and its closed file by a write that stopped between them is healed by its next write; then the archives, the newest first, until each task is found; a task no file has makes it look through them all, without copying them).
 A task that isn't found is no task's only where every file could be told: beside a folder that couldn't be listed, or a closed file or archive that is there and can't be read or is a link, the write is refused with "please retry", so a delete never answers done for a task it couldn't look for (`TestAnIDNotFoundBesideAFailedFolderIsRefused`); so is a reorder that names one (`ReadOpenStrict`).
 One that is found is written, an archive that can be read included.
 A batch that names a task by an empty id is refused (400, nothing written), as nothing tells which of the tasks without an id it means (`IDList`, `TestABatchNamesNoTaskWithoutAnID`).

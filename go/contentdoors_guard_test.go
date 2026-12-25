@@ -113,7 +113,8 @@ var contentDoors = map[string]string{
 	"Tasks.CountsKept": usedByTestsAlone, "Tasks.CountsKept.Of": usedByTestsAlone, "Tasks.EnsureGeneralLocked": usedByTestsAlone,
 	"Tasks.GeneralNameRefused": usedByTestsAlone, "Tasks.Hooks": usedByTestsAlone, "Tasks.ListDeleteAsked": usedByTestsAlone,
 	"Tasks.ListRenameAsked": usedByTestsAlone, "Tasks.MarkSeen": usedByTestsAlone, "Tasks.MayDeleteTask": usedByTestsAlone,
-	"Tasks.MoveListTo": usedByTestsAlone, "Tasks.MoveStatus": usedByTestsAlone,
+	"Tasks.MayChangeComment": usedByTestsAlone,
+	"Tasks.MoveListTo":       usedByTestsAlone, "Tasks.MoveStatus": usedByTestsAlone,
 	"Tasks.NewsFor": usedByTestsAlone, "Tasks.PinnedLists": usedByTestsAlone, "Tasks.PlanListDelete": usedByTestsAlone,
 	"Tasks.PlanListRename": usedByTestsAlone, "Tasks.SaveArchiveDocs": usedByTestsAlone, "Tasks.SeenDir": usedByTestsAlone,
 	"Tasks.TaskFolderElsewhere": usedByTestsAlone, "Tasks.TaskRecs": usedByTestsAlone, "Tasks.TaskRecs.Done": usedByTestsAlone,
@@ -227,12 +228,6 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 			t.Fatalf("no use of a name was read in %s: the guard would pass whatever it says", dir)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(contentDoorsNamedToday)) {
-		if found[name] == nil {
-			t.Errorf("%s: in contentDoorsNamedToday, and nothing above the wiki names it now: take the entry out.", name)
-		}
-		delete(found, name)
-	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
 		t.Errorf("%s is named above the wiki (%s): it is a door of the packages below the wiki that does what it does "+
@@ -271,15 +266,6 @@ func contentMembersUnused(t *testing.T, builds ...*source) []string {
 	}
 	maps.DeleteFunc(unused, func(name string, _ bool) bool { return used[name] })
 	return slices.Sorted(maps.Keys(unused))
-}
-
-// contentDoorsNamedToday: the doors named above the wiki today, by
-// TestNoContentDoorIsNamedAboveIt's name for them, with why; a list that
-// only gets shorter. The web's task writes (tasksapi.go) work under the
-// task files' lock they hold, through the tasks' step for it:
-// FindForWriteLocked asks user itself.
-var contentDoorsNamedToday = map[string]string{
-	"tasks.Tasks.FindForWriteLocked (a landing or a step under a lock the caller holds)": "the web's task writes under the task files' lock (tasksapi.go); it finds only what user sees",
 }
 
 // contentExportObjects: each exported name a package declares, to

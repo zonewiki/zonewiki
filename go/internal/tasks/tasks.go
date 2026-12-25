@@ -614,11 +614,11 @@ func (tk *Tasks) HandOnNote(name string) string {
 	}
 }
 
-// FindForWriteLocked: the task with id (404 when user sees none such), and
+// findForWriteLocked: the task with id (404 when user sees none such), and
 // what a write of it takes: the open tasks user sees and, when it is a
 // closed one, the closed tasks of its file (TaskFiles.ReadTaskForWriteLocked):
 // not every closed task of the wiki.
-func (tk *Tasks) FindForWriteLocked(user access.Asker, id string) (active, closed []*access.Task, task *access.Task, err error) {
+func (tk *Tasks) findForWriteLocked(user access.Asker, id string) (active, closed []*access.Task, task *access.Task, err error) {
 	if active, closed, err = tk.TaskFiles.ReadTaskForWriteLocked(user, id); err != nil {
 		return
 	}
@@ -661,7 +661,7 @@ func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange
 // them, to be told once the task is written (TellMentioned), and what is
 // kept then in user's own files (Own).
 func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, own Own, err error) {
-	tk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
+	tk.rememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
 		return nil, nil, err
 	}
@@ -741,7 +741,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	if err != nil {
 		return nil, err
 	}
-	active, closed, t, err := tk.FindForWriteLocked(user, id)
+	active, closed, t, err := tk.findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
@@ -928,7 +928,7 @@ func (tk *Tasks) OtherSpace(from, to access.Owner) bool {
 func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, key *string, on *bool) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	_, _, t, err := tk.FindForWriteLocked(user, id)
+	_, _, t, err := tk.findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
@@ -953,7 +953,7 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message s
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, closed, t, err := tk.FindForWriteLocked(user, id)
+	active, closed, t, err := tk.findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
@@ -971,6 +971,50 @@ func (tk *Tasks) addComment(user access.Asker, t *access.Task, text string) Task
 	t.Comments = append(tasklogic.CleanCommentList(t.Comments),
 		Comment{ID: tasklogic.NewCommentID(), At: tk.Now().Format("2006-01-02T15:04"), By: user.Name, Text: text})
 	return TaskWrite{By: user.Name, Task: t, Named: tk.logMentions(t, user, "", text), Comment: text, Commented: true}
+}
+
+// EditComment gives the comment cid of the task id, open or closed, the
+// text (CommentText's); one without an id is told by was, and gets the id
+// cid (tasklogic.TaskComment). Only its author may (MayChangeComment).
+func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *Comment, text string) (*access.Task, error) {
+	text, err := tasklogic.CommentText(text)
+	if err != nil {
+		return nil, err
+	}
+	return tk.changeComment(user, id, cid, was, &text)
+}
+
+// DeleteComment takes the comment cid (or was, as in EditComment) off the
+// task id: its author's to do, or the space's owners' (MayChangeComment).
+func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, was *Comment) (*access.Task, error) {
+	return tk.changeComment(user, id, cid, was, nil)
+}
+
+// changeComment: EditComment with the new text, DeleteComment where it is
+// nil. It takes TaskFiles' lock, and tells no one.
+func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, text *string) (*access.Task, error) {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, t, err := tk.findForWriteLocked(user, id)
+	if err != nil {
+		return nil, err
+	}
+	i, err := tasklogic.TaskComment(t, cid, was)
+	if err != nil {
+		return nil, err
+	}
+	if !tk.MayChangeComment(user, t, t.Comments[i], text == nil) {
+		return nil, errNotYourComment
+	}
+	tk.rememberBy(t) // the undo sends the comment, or its old text, back
+	msg := commitwords.TaskCommentDeleted.Say()
+	if text == nil {
+		t.Comments = slices.Delete(t.Comments, i, i+1)
+	} else {
+		t.Comments[i].Text = *text
+		msg = commitwords.TaskCommentEdited.Say()
+	}
+	return t, tk.TaskFiles.WriteBothLocked(user, active, closed, msg)
 }
 
 // noteBrought: user imported the tasks.
@@ -1013,7 +1057,7 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 // DeleteTask deletes the task id for good, as user, in a commit with
 // message, or does nothing where they see none; it takes TaskFiles' lock.
 // Of two owners' tasks of one id it is the first, as for every write by an
-// id (FindForWriteLocked), and the rights are asked for that one.
+// id (findForWriteLocked), and the rights are asked for that one.
 func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1058,13 +1102,13 @@ func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message string) er
 
 // mayDeleteEach: ErrNotYours where user may not delete one of the tasks gone;
 // else each is remembered, so an undo of their delete brings it back
-// (RememberBy).
+// (rememberBy).
 func (tk *Tasks) mayDeleteEach(user access.Asker, gone []*access.Task) error {
 	for _, t := range gone {
 		if !tk.MayDeleteTask(user, t) {
 			return tasklogic.ErrNotYours
 		}
-		tk.RememberBy(t)
+		tk.rememberBy(t)
 	}
 	return nil
 }

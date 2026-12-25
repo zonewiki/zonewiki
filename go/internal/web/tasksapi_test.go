@@ -212,10 +212,7 @@ func TestBatchUpdateChangesTheTagsEachTaskHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for title, want := range map[string]string{"One": "theirs old", "Two": "", "Three": "Work b"} {
-		_, _, task, err := wk.Tasks.FindForWriteLocked(alice, ids[title])
-		if err != nil {
-			t.Fatal(err)
-		}
+		task := wk.Access.TaskFiles.Find(ids[title])
 		if got := strings.Join(task.Tags, " "); got != want {
 			t.Errorf("%s has %q, not %q", title, got, want)
 		}

@@ -48,7 +48,7 @@ func TestTheUndoOfAClosingLeavesAnotherClosing(t *testing.T) {
 		if rf, ok := refusal.RefusalOf(err); !ok || rf.Text() != "The task “Report” was closed again since: undoing would take that along." {
 			t.Errorf("%s, closed anew, undone: %v", closing, err)
 		}
-		_, _, now, err := cn.FindForWriteLocked(alice, task.ID)
+		_, _, now, err := cn.findForWriteLocked(alice, task.ID)
 		if err != nil || len(*commits) != 0 || !reflect.DeepEqual(now, task) || !reflect.DeepEqual(cn.TaskFiles.Open(alice), open) {
 			t.Errorf("%s, closed anew, undone: written %q, %+v, %v", closing, *commits, now, err)
 		}
@@ -78,7 +78,7 @@ func TestTheUndoOfAKeepTasksDoneLeavesAnotherDone(t *testing.T) {
 			}
 		}
 		_, err = cn.UpdateTask(alice, task.ID, changeTaskData(undo), "")
-		_, _, now, e := cn.FindForWriteLocked(alice, task.ID)
+		_, _, now, e := cn.findForWriteLocked(alice, task.ID)
 		if e != nil {
 			t.Fatal(e)
 		}

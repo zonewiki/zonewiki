@@ -49,7 +49,7 @@ func TestAClosedTaskIsReopenedBeforeItIsClosedAnotherWay(t *testing.T) {
 		if rf, ok := refusal.RefusalOf(err); !ok || rf.Text() != c.says {
 			t.Errorf("%s, then %s: %v, want %q", c.closing, c.asked, err, c.says)
 		}
-		_, _, now, err := cn.FindForWriteLocked(bob, task.ID)
+		_, _, now, err := cn.findForWriteLocked(bob, task.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

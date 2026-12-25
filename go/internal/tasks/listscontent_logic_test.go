@@ -370,7 +370,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	before := storeFile(t, cn, path)
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	active, closed, task, err := cn.FindForWriteLocked(alice, mow.ID)
+	active, closed, task, err := cn.findForWriteLocked(alice, mow.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

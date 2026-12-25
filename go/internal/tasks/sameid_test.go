@@ -95,7 +95,7 @@ func TestWhoSeesTwoTasksOfAnIDIsGivenTheFirst(t *testing.T) {
 func findForWriteSameID(cn *Tasks, who access.Asker, id string) (active, closed []*access.Task, t *access.Task, err error) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	return cn.FindForWriteLocked(who, id)
+	return cn.findForWriteLocked(who, id)
 }
 
 // While the open moves can't be told, a moved task's old copy can't be told

@@ -75,7 +75,7 @@ const (
 	msgUndoTaskOtherSpace        message = "The task %s was in another space: move it back instead, which asks first."
 )
 
-// Changing someone else's comment (ErrNotYourComment).
+// Changing someone else's comment (errNotYourComment).
 const (
 	msgTaskCommentNotYours message = "Only its author changes a comment, and only they or its space's owners remove it"
 )

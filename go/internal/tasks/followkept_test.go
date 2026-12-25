@@ -68,7 +68,7 @@ func followKeptTask(t *testing.T, tk *Tasks, id string) *access.Task {
 	t.Helper()
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	_, _, task, err := tk.FindForWriteLocked(access.AsUser("alice"), id)
+	_, _, task, err := tk.findForWriteLocked(access.AsUser("alice"), id)
 	if err != nil {
 		t.Fatal(err)
 	}

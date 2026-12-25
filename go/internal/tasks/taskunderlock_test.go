@@ -41,7 +41,7 @@ func TestTaskWritesAtOnceKeepEveryTagOnEveryStore(t *testing.T) {
 			})
 		}
 		writes.Wait()
-		_, _, now, err := cn.FindForWriteLocked(alice, task.ID)
+		_, _, now, err := cn.findForWriteLocked(alice, task.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestTaskWritesAtOnceKeepEveryTagOnEveryStore(t *testing.T) {
 				t.Errorf("%s no list: %v", k, err)
 			}
 		}
-		if _, _, now, _ = cn.FindForWriteLocked(alice, task.ID); now.Title != "Report" {
+		if _, _, now, _ = cn.findForWriteLocked(alice, task.ID); now.Title != "Report" {
 			t.Errorf("a refused write wrote the title %q", now.Title)
 		}
 	})
