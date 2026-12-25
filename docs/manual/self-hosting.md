@@ -142,48 +142,82 @@ With `sudo`, also write `ZONE_DATA` as a full path: `~` can mean the administrat
 
 A NAS runs Zonewiki from its own container app (Container Manager on a Synology), without `run.sh`.
 It needs an x86 or ARM64 processor and an app that takes a Compose file.
+There are two ways, by where the wiki is kept:
+
+- **In a Docker volume**, the quick way: nothing to look up.
+  You can't open the wiki's files in the NAS's shared folders, and a backup of those folders doesn't include it.
+- **In a folder of yours**: you can open, edit and back up the files, and use a folder of notes you already have.
+  You need SSH once, to look up two numbers.
+
+You can move from a volume to a folder later, with an export and an import.
+
+#### In a Docker volume
+
+1. In the container app, create a project named `zonewiki`, and paste in the text of [`compose.volume.yaml`](https://raw.githubusercontent.com/zonewiki/zonewiki/main/compose.volume.yaml).
+   Set `TZ` to your timezone, such as `Europe/Vienna`.
+2. Start the project.
+   The first start downloads the image (about 1.1 GB).
+3. Open `http://<the NAS's address>:5080` and set the first user and password.
+   Do it right away: until then, anyone on your network can.
+
+For a backup, write the whole wiki to a file over SSH, and keep the file somewhere else:
+
+```bash
+sudo docker exec zonewiki /app/zonewiki export --output - > my-wiki.tar.gz
+```
+
+> [!WARNING]
+> Deleting the volume `zonewiki-data` deletes the wiki, and so does `docker compose down -v`.
+
+To move to a folder later, export the wiki like this, delete the project but not the volume, and do the steps below up to the `.env`.
+Then, in the project folder, read the file in with `sudo docker compose run --rm -T zonewiki /app/zonewiki import - < my-wiki.tar.gz`, and start the project.
+
+#### In a folder of yours
 
 1. Make a folder for the project, such as `/volume1/docker/zonewiki`, and in it one for the wiki, such as `/volume1/docker/zonewiki/wiki`.
-2. Put [`compose.yaml`](https://raw.githubusercontent.com/zonewiki/zonewiki/main/compose.yaml) in the project folder.
-3. Beside it, make a text file named `.env`, with your own folder, IDs and timezone:
+2. Find the numbers of the user who owns the wiki folder: turn on SSH on the NAS, log in as that user and run `id`.
+   It shows them as `uid=` and `gid=`.
+3. Put [`compose.yaml`](https://raw.githubusercontent.com/zonewiki/zonewiki/main/compose.yaml) in the project folder.
+4. Beside it, make a text file named `.env`, with your own folder, numbers and timezone:
 
    ```bash
    ZONE_DATA=/volume1/docker/zonewiki/wiki   # the wiki folder, as a full path
-   ZONE_UID=1026                             # the user who owns the wiki folder
-   ZONE_GID=100                              # and their group
+   ZONE_UID=1026                             # the number after uid=
+   ZONE_GID=100                              # the number after gid=
    TZ=Europe/Vienna
    ZONE_BIND=0.0.0.0                         # opens the port to your network
    ZONE_ALLOW_REMOTE=1                       # lets you open Zonewiki by the NAS's IP address
    ZONE_PORT=5080
    ```
 
-4. In the container app, create a project from that folder and start it.
-   The first start downloads the image (about 1.1 GB).
-5. Open `http://<the NAS's address>:5080` and set the first user and password there.
-   Do it right away: until then, anyone on your network can.
+5. In the container app, create a project from that folder and start it.
+6. Open `http://<the NAS's address>:5080` and set the first user and password, right away here too.
 
-To find the two IDs, turn on SSH on the NAS, log in as the user who owns the folder, and run `id`.
+#### Commands and names on a NAS
 
-To open Zonewiki by a name too, set `hosts` to the name and the NAS's address, over SSH in the project folder:
+For the `user`, `group`, `space` and `config` commands on this page, write `sudo docker exec -it zonewiki /app/zonewiki` instead of `./run.sh`, over SSH.
+To open Zonewiki by a name too, set `hosts` to the name and the NAS's address:
 
 ```bash
-sudo docker compose run --rm zonewiki /app/zonewiki config set hosts nas.local, 192.168.1.20
+sudo docker exec -it zonewiki /app/zonewiki config set hosts nas.local, 192.168.1.20
 ```
 
-The `user`, `group`, `space` and `config` commands on this page work the same way: write `sudo docker compose run --rm zonewiki /app/zonewiki` for `./run.sh`.
 To update, see [Updating Zonewiki](#updating-zonewiki).
 
 #### On a Synology
 
 You need DSM 7.2 or newer, which has Container Manager.
 
-- **The IDs:** SSH is under **Control Panel › Terminal & SNMP**. The first admin user is usually `1026`, and the group `users` is `100`.
-- **The project:** in Container Manager, **Project › Create**, with the project folder as its path. It finds `compose.yaml` there.
+- **The project:** in Container Manager, **Project › Create**. With a wiki folder of yours, choose the project folder as its path: it finds `compose.yaml` there.
+- **The numbers:** SSH is under **Control Panel › Terminal & SNMP**. The first admin user is usually `1026`, and the group `users` is `100`.
 - **HTTPS:** under **Control Panel › Login Portal › Advanced › Reverse Proxy**, send `HTTPS`, your host name and port 443 to `HTTP`, `localhost` and port 5080.
   Under **Custom Header**, add `X-Forwarded-Proto` with the value `$scheme`.
   Get a certificate for the host name under **Control Panel › Security › Certificate**.
   Add the name to `hosts`, and set `base-url` to `https://` and the name (`config set base-url https://wiki.example.org`), so that links in mails work.
-  Once Zonewiki opens over HTTPS, take `ZONE_BIND` and `ZONE_ALLOW_REMOTE` out of `.env` and run `sudo docker compose up -d` in the project folder: otherwise people can still go around HTTPS on port 5080.
+
+Once Zonewiki opens over HTTPS, close port 5080 to the network, or people can still go around HTTPS.
+With a volume, change the port in the project's Compose file to `"127.0.0.1:5080:5080"`; with a folder, take `ZONE_BIND` and `ZONE_ALLOW_REMOTE` out of `.env`.
+Then build the project again in the container app.
 
 More on the proxy: [Behind a NAS's reverse proxy](../spec/deployment.md#behind-a-nass-reverse-proxy).
 

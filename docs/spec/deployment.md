@@ -14,6 +14,7 @@ the data directory (its data format) and its backups, moving a wiki to another Z
 | `Containerfile` | The image, in three stages |
 | `.dockerignore` | What an image build is sent: only what the `Containerfile`s copy (podman reads it too) |
 | `compose.yaml` | Runs the prebuilt image, without the repo (a computer, a server, a NAS) |
+| `compose.volume.yaml` | Runs the prebuilt image with the wiki in a Docker volume, without a `.env`: pasted into a NAS's container app |
 | `compose.build.yaml` | In a checkout: builds the image from it and runs the `zonewiki` container |
 | `compose.podman.yaml` | Rootless podman only: `userns_mode: keep-id` (`run.sh` adds it) |
 | `run.sh` | The entry point: drives compose (the prebuilt image beside `compose.yaml`, a build in a checkout), runs the tests in the tools image |
@@ -105,6 +106,19 @@ Unlike `compose.build.yaml`:
 - what is built in comes with the image, not from git or `.env`: the build string is CI's (`ZONE_BUILD`, Version), and semantic search's model is the image's (`ZONE_SEMANTIC_SEARCH=on` in `.env` turns it on).
 
 The rest is as in `compose.build.yaml` (`init`, `restart`, healthcheck, `create_host_path: false`, the port: localhost only until `ZONE_BIND=0.0.0.0`, `ZONE_PORT` another port on the host).
+
+### compose.volume.yaml
+
+The quick way on a NAS: one file to paste, with no `.env`, no wiki folder and no user ID to look up (On a NAS in `docs/manual/self-hosting.md`).
+The wiki is in the named volume `zonewiki-data`, and Zonewiki runs as 1000:1000.
+That works because the image has `/wiki-data` owned by 1000:1000 (`Containerfile`), and Docker and Podman give a new, empty volume the owner and mode of the image's folder it is mounted on.
+The two numbers belong together: an existing volume keeps its owner.
+An image from before `/wiki-data` was in it leaves the volume root's, and Zonewiki can't write it.
+
+It is made for the network, unlike `compose.yaml`: the port is published on every interface, with `ZONE_ALLOW_REMOTE=1` and `ZONE_BIND=0.0.0.0`, so the first-run page asks for a login before anything is shown.
+`ZONE_HOST_DATA` is unset: the pages have no path on the host an assistant could open.
+What it costs: the files can't be edited or backed up as files, so a backup is an export, and `down -v` deletes the wiki.
+`run.sh` doesn't know this file.
 
 ### run.sh
 

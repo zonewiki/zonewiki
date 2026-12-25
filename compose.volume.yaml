@@ -1,0 +1,45 @@
+# Zonewiki in a Docker volume: nothing to fill in, for a NAS's container app
+# (On a NAS in docs/manual/self-hosting.md). Paste this file into a new project
+# there and start it, then open http://<the NAS's address>:5080 and set the
+# first user and password right away: until then anyone on the network can.
+#
+# The wiki is in Docker's own storage, not in a folder you can open, and
+# "docker compose down -v" deletes it. For a wiki in a folder of yours take
+# compose.yaml.
+name: zonewiki
+
+services:
+  zonewiki:
+    image: ghcr.io/zonewiki/zonewiki:latest
+    container_name: zonewiki
+    # The owner of the image's /wiki-data, which a new volume takes over
+    # (Containerfile): change neither alone.
+    user: "1000:1000"
+    # A minimal init as PID 1 reaps orphaned processes.
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: UTC # your timezone, such as Europe/Vienna, so "today" is your day
+      ZONE_DATA: /wiki-data
+      # Open to the network, by the machine's IP address.
+      ZONE_BIND: 0.0.0.0
+      ZONE_ALLOW_REMOTE: "1"
+    ports:
+      - "5080:5080" # another port: "5081:5080"
+    volumes:
+      - wiki:/wiki-data
+    healthcheck:
+      test: ["CMD", "/app/zonewiki", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  wiki:
+    name: zonewiki-data

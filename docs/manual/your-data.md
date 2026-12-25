@@ -81,6 +81,7 @@ Back up the whole wiki folder, including each space's `.git/` and `.zone/`: noth
 | A snapshot of the disk (a NAS's snapshots, ZFS, btrfs), also while Zonewiki runs | Everything; the newest history entries may need the repair [after a power cut](#after-a-power-cut) |
 | `git push` of each space to a remote | Its pages, uploads and tasks with their history, but not `.zone/` |
 
+A wiki in a Docker volume has no folder to copy: [export it](self-hosting.md#on-a-nas) instead.
 Don't copy the folder file by file while Zonewiki runs: the copy can catch a change halfway.
 Don't use a backup tool that follows `.gitignore`: it skips all of `.zone/` without saying so.
 You may leave out `.zone/index/`; building the search indexes again takes a while on a big wiki.

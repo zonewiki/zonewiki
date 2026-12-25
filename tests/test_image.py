@@ -345,7 +345,7 @@ def test_the_binary_is_zonewiki():
     # Every interface in the container, for its network bridge: the binary's
     # default port alone would be the container's localhost, out of reach.
     assert 'CMD ["/app/zonewiki", "--addr", "0.0.0.0:5080"]' in final
-    for compose in ("compose.build.yaml", "compose.yaml"):
+    for compose in ("compose.build.yaml", "compose.yaml", "compose.volume.yaml"):
         assert '"/app/zonewiki", "health"' in (REPO / compose).read_text(encoding="utf-8")
 
 
@@ -360,6 +360,22 @@ def test_the_prebuilt_image_stays_on_localhost_until_opened():
     assert "ZONE_BIND: ${ZONE_BIND:-127.0.0.1}" in body
     assert "image: ghcr.io/zonewiki/zonewiki:latest" in body and "build:" not in body
     assert "0.0.0.0" not in body
+
+
+def test_a_volume_belongs_to_the_user_zonewiki_runs_as():
+    # compose.volume.yaml: a new volume takes the owner of the image's folder
+    # it is mounted on, so that folder's and the container's user are the same,
+    # and nothing is asked of a .env the NAS's container app hasn't got.
+    final = CONTAINERFILE[CONTAINERFILE.rindex("\nFROM "):]
+    owner = re.search(r"^RUN install -d -m 700 -o (\d+) -g (\d+) /wiki-data$", final, re.M)
+    compose = (REPO / "compose.volume.yaml").read_text(encoding="utf-8")
+    body = "\n".join(l for l in compose.splitlines() if not l.lstrip().startswith("#"))
+    assert owner and f'user: "{owner[1]}:{owner[2]}"' in body and owner[1] != "0"
+    assert "- wiki:/wiki-data" in body and "ZONE_DATA: /wiki-data" in body
+    assert "image: ghcr.io/zonewiki/zonewiki:latest" in body and "build:" not in body
+    assert "${" not in body and "env_file" not in body
+    # On the network, and Zonewiki told so: First run asks for a login.
+    assert "ZONE_BIND: 0.0.0.0" in body and 'ZONE_ALLOW_REMOTE: "1"' in body
 
 
 def test_ci_publishes_semantic_search_and_measures_it():

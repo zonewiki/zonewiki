@@ -109,6 +109,11 @@ RUN apt-get update && \
 COPY --from=semantic /opt/zonewiki-model/ /opt/zonewiki-model/
 ENV ZONE_MODEL_DIR=/opt/zonewiki-model
 
+# The wiki's folder, for a wiki in a Docker volume (compose.volume.yaml): a
+# new volume takes this folder's owner, so Zonewiki can write it as that user.
+# A folder of the host's mounted here (compose.yaml) brings its own.
+RUN install -d -m 700 -o 1000 -g 1000 /wiki-data
+
 WORKDIR /app
 # The browser code and the docs (Help, zone_help) are the binary's own copies:
 # no public/ beside it. The licenses of what the image holds, to read
