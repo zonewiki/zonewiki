@@ -64,9 +64,14 @@ def answer_of(resp):
     return to, {k: v[0] for k, v in parse_qs(urlsplit(to).query).items()}
 
 
+# The question's choices as the browser sends them, all ticked, where the user is in the main space alone.
+ALL_TICKED = {"may": "write", "choose": "1", "see": ["space:main", "private"]}
+
+
 def allow(client, params, password):
-    """The user's Allow: the response, and the code the client gets (None: none)."""
-    resp = client.post("/oauth/authorize", headers=HOST, data={"may": "write", **params, "answer": "allow", "password": password})
+    """The user's Allow, with everything ticked unless params say else: the
+    response, and the code the client gets (None: none)."""
+    resp = client.post("/oauth/authorize", headers=HOST, data={**ALL_TICKED, **params, "answer": "allow", "password": password})
     if "Refresh" not in resp.headers:
         return resp, None
     return resp, answer_of(resp)[1].get("code")
@@ -278,7 +283,7 @@ class TestAllowing:
 
     def test_deny_says_so_to_the_client(self, bob, wiki_dir):
         client_id = register(bob)
-        resp = bob.post("/oauth/authorize", headers=HOST, data={**asking(client_id), "answer": "deny"})
+        resp = bob.post("/oauth/authorize", headers=HOST, data={**ALL_TICKED, **asking(client_id), "answer": "deny"})
         to, query = answer_of(resp)
         assert query == {"error": "access_denied", "state": "s-123", "iss": BASE} and to.startswith(CALLBACK)
         assert "<h2>Not connected</h2>" in resp.data.decode() and grants(wiki_dir) == []
@@ -291,7 +296,7 @@ class TestAllowing:
                     resp = bob.get("/oauth/authorize?" + urlencode(asking(client_id, redirect)), headers=HOST)
                 else:
                     resp = bob.post("/oauth/authorize", headers=HOST,
-                                    data={**asking(client_id, redirect), "answer": "allow", "password": "bob-pw"})
+                                    data={**ALL_TICKED, **asking(client_id, redirect), "answer": "allow", "password": "bob-pw"})
                 body = resp.data.decode()
                 assert resp.status_code == 400 and "an address its client didn&#39;t register" in body
                 assert "Refresh" not in resp.headers and "evil.example" not in body
@@ -327,13 +332,13 @@ class TestAllowing:
     def test_another_sites_post_is_refused(self, bob, wiki_dir):
         client_id = register(bob)
         resp = bob.post("/oauth/authorize", headers={**HOST, "Origin": "https://evil.example"},
-                        data={**asking(client_id), "answer": "allow", "password": "bob-pw"})
+                        data={**ALL_TICKED, **asking(client_id), "answer": "allow", "password": "bob-pw"})
         assert resp.status_code == 403 and "Refresh" not in resp.headers
 
     def test_signed_out_nothing_is_allowed(self, client, users, wiki_dir):
         client_id = register(client)
         resp = client.post("/oauth/authorize", headers=HOST,
-                           data={**asking(client_id), "answer": "allow", "password": "bob-pw", "username": "bob"})
+                           data={**ALL_TICKED, **asking(client_id), "answer": "allow", "password": "bob-pw", "username": "bob"})
         assert resp.status_code == 302 and "Refresh" not in resp.headers
 
 

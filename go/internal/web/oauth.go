@@ -351,7 +351,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Les
 	// A viewer's reads only, and is kept so (the question says it changes
 	// nothing): made an editor later, they don't find it writing.
 	f.ReadOnly = f.ReadOnly || f.Viewer
-	chosen := form != nil && form.Get("choose") != ""
+	chosen := form.Has("choose")
 	if chosen {
 		f.Private = slices.Contains(form["see"], "private")
 	}
@@ -514,10 +514,11 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 
 // authorizeField: how /oauth/authorize's fields are read: from the query, or a
 // POST's form; ok false: the form can't be read whole, and is refused
-// (formRead): a choice read as left out would allow everything.
+// (formRead), as is one without choose, which the question always sends: what
+// it sees would be read as not asked, so everything.
 func authorizeField(w http.ResponseWriter, r *http.Request) (get func(name string) string, ok bool) {
 	if r.Method == http.MethodPost {
-		return r.PostFormValue, formRead(w, r)
+		return r.PostFormValue, formRead(w, r, "choose")
 	}
 	return r.URL.Query().Get, true
 }

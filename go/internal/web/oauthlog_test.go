@@ -39,8 +39,6 @@ func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
 		return q
 	}
 	const page = "/oauth/authorize"
-	allow := ask("answer", "allow")
-	allow.Set("password", "alice-pw")
 	for _, c := range []struct {
 		method, target string
 		session        bool
@@ -57,9 +55,9 @@ func TestOAuthLogSaysWhoAskedAndWhyNot(t *testing.T) {
 			`GET /oauth/authorize 400 client="" agent="" refused="This request names no client this wiki knows. Start again from your assistant: add this wiki there once more."`},
 		{"GET", page + "?" + ask("redirect_uri", "https://other.example/cb").Encode(), true, nil,
 			`GET /oauth/authorize 400 client="C" agent="" refused="This request asks for its answer at an address its client didn't register. Nothing was allowed."`},
-		{"POST", page, true, ask("answer", "deny"), `POST /oauth/authorize 200 client="C" agent="" refused="The user answered Deny."`},
-		{"POST", page, true, allow, `POST /oauth/authorize 200 client="C" agent=""`},
-		{"POST", page, true, ask("answer", "allow"), `POST /oauth/authorize 403 client="C" agent="" refused="Incorrect password: nothing was allowed."`},
+		{"POST", page, true, oauthFlowAnswer(client, "deny", ""), `POST /oauth/authorize 200 client="C" agent="" refused="The user answered Deny."`},
+		{"POST", page, true, oauthFlowAnswer(client, "allow", "alice-pw"), `POST /oauth/authorize 200 client="C" agent=""`},
+		{"POST", page, true, oauthFlowAnswer(client, "allow", ""), `POST /oauth/authorize 403 client="C" agent="" refused="Incorrect password: nothing was allowed."`},
 		{"POST", "/oauth/token", false, oauthFlowExchange(client, "not-a-code"),
 			`POST /oauth/token 400 client="C" agent="" refused="invalid_grant: The code is wrong, used or older than a minute."`},
 		{"POST", "/oauth/revoke", false, url.Values{"token": {"x"}, "client_id": {client}}, `POST /oauth/revoke 200 client="C" agent=""`},

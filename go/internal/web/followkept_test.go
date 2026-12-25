@@ -198,7 +198,7 @@ func TestAMarkOnUpdatesNotKeptIsSaid(t *testing.T) {
 			stop(t, wk)
 			before := wk.Shared.WatchesOf("alice")
 			for _, c := range []struct{ target, form string }{
-				{"/updates/read", ""}, {"/updates/read", "mention=main/a"}, {"/updates/read", "ask=garden/carol"},
+				{"/updates/read", "mention=main/a&ask=garden/carol&watched=main/a"}, {"/updates/read", "mention=main/a"}, {"/updates/read", "ask=garden/carol"},
 				{"/updates/unread", "mention=main/b"}, {"/updates/unread", "ask=garden/dan"},
 			} {
 				w := followKeptAsk(t, wk, "POST", c.target, "application/x-www-form-urlencoded", c.form)

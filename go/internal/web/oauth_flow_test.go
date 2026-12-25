@@ -72,6 +72,18 @@ func oauthFlowAsk(clientID string) url.Values {
 		"code_challenge_method": {"S256"}, "resource": {oauthFlowResource}}
 }
 
+// oauthFlowAnswer: the question's form as the browser sends it, answered with
+// password: everything ticked, and may as it comes checked.
+func oauthFlowAnswer(clientID, answer, password string) url.Values {
+	q := oauthFlowAsk(clientID)
+	q.Set("may", "write")
+	q.Set("choose", "1")
+	q["see"] = []string{"space:main", "private"}
+	q.Set("answer", answer)
+	q.Set("password", password)
+	return q
+}
+
 // oauthFlowCode: a code alice allowed for clientID, as the Allow answer
 // makes it.
 func oauthFlowCode(sv *Server, clientID string) string {
@@ -128,8 +140,8 @@ func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
 			if method == "GET" {
 				w = oauthFlowDo(h, "GET", "/oauth/authorize?"+q.Encode(), "192.0.2.1", alice, nil)
 			} else {
-				q.Set("answer", "allow")
-				q.Set("password", "alice-pw")
+				q = oauthFlowAnswer(clientID, "allow", "alice-pw")
+				q.Set(c.key, c.value)
 				w = oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.1", alice, q)
 			}
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.says) {
@@ -160,8 +172,7 @@ func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
 func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 	wk, _, h, alice, clientID := oauthFlowSetup(t)
 	ask := func(edit func(q url.Values)) *httptest.ResponseRecorder {
-		q := oauthFlowAsk(clientID)
-		q.Set("password", "alice-pw")
+		q := oauthFlowAnswer(clientID, "allow", "alice-pw")
 		edit(q)
 		return oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.2", alice, q)
 	}
@@ -174,19 +185,24 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 		!strings.Contains(back, "url="+oauthFlowCallback+"?") || !strings.Contains(back, "error=access_denied") || strings.Contains(back, "code=") {
 		t.Errorf("denied: %d, Refresh %q", w.Code, back)
 	}
-	if w := ask(func(q url.Values) { q.Set("answer", "allow"); q.Set("choose", "1"); q["see"] = []string{"space:hr"} }); w.Code != http.StatusForbidden ||
+	if w := ask(func(q url.Values) { q["see"] = []string{"space:hr"} }); w.Code != http.StatusForbidden ||
 		w.Header().Get("Refresh") != "" {
 		t.Errorf("a space not hers: %d %v", w.Code, w.Header())
 	}
-	if w := ask(func(q url.Values) { q.Set("answer", "allow"); q.Set("password", "wrong") }); w.Code != http.StatusForbidden ||
+	if w := ask(func(q url.Values) { q.Set("password", "wrong") }); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "Incorrect password") || w.Header().Get("Refresh") != "" {
 		t.Errorf("wrong password: %d %v", w.Code, w.Header())
+	}
+	// Without choose it isn't the page's form: what it sees isn't said.
+	if w := ask(func(q url.Values) { q.Del("choose"); q.Del("see") }); w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" ||
+		w.Header().Get("Refresh") != "" {
+		t.Errorf("without choose: %d %v %.300s", w.Code, w.Header(), w.Body)
 	}
 	if n := oauthFlowCodes(wk); n != 0 {
 		t.Fatalf("refused, yet %d codes made", n)
 	}
 	// Allowed.
-	w = ask(func(q url.Values) { q.Set("answer", "allow"); q.Set("may", "write") })
+	w = ask(func(url.Values) {})
 	back := strings.TrimPrefix(w.Header().Get("Refresh"), "0; url=")
 	to, err := url.Parse(back)
 	if w.Code != http.StatusOK || err != nil || !strings.HasPrefix(back, oauthFlowCallback+"?") {
@@ -207,12 +223,7 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 	var last *httptest.ResponseRecorder
 	for range 30 {
 		last = oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.3", alice,
-			func() url.Values {
-				q := oauthFlowAsk(clientID)
-				q.Set("answer", "allow")
-				q.Set("password", "x")
-				return q
-			}())
+			oauthFlowAnswer(clientID, "allow", "x"))
 		if last.Code != http.StatusForbidden {
 			break
 		}
@@ -222,12 +233,7 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 	}
 	// Throttled, the right password allows nothing either.
 	if w := oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.3", alice,
-		func() url.Values {
-			q := oauthFlowAsk(clientID)
-			q.Set("answer", "allow")
-			q.Set("password", "alice-pw")
-			return q
-		}()); w.Code != http.StatusTooManyRequests {
+		oauthFlowAnswer(clientID, "allow", "alice-pw")); w.Code != http.StatusTooManyRequests {
 		t.Errorf("throttled, right password: %d", w.Code)
 	}
 	if oauthFlowCodes(wk) != n {
@@ -483,12 +489,7 @@ func TestOAuthFlowOff(t *testing.T) {
 		{"GET", "/.well-known/oauth-protected-resource/mcp", nil},
 		{"GET", "/.well-known/oauth-authorization-server", nil},
 		{"GET", "/oauth/authorize?" + oauthFlowAsk(clientID).Encode(), nil},
-		{"POST", "/oauth/authorize", func() url.Values {
-			q := oauthFlowAsk(clientID)
-			q.Set("answer", "allow")
-			q.Set("password", "alice-pw")
-			return q
-		}()},
+		{"POST", "/oauth/authorize", oauthFlowAnswer(clientID, "allow", "alice-pw")},
 		{"POST", "/oauth/token", oauthFlowExchange(clientID, code)},
 		{"POST", "/oauth/register", url.Values{"x": {"y"}}},
 		{"POST", "/oauth/revoke", url.Values{"token": {"t"}}},

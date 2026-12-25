@@ -388,8 +388,8 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 }
 
 // ReadWatched: the news of the watched pages slugs is read by the
-// request's user, of all of them with none named (Mark read and Mark all
-// read on Updates). What they had seen of each before is kept (MarkReadUndo),
+// request's user (Mark read and Mark all read on Updates), of all of them
+// with none named (POST /watch/read). What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched. An error where it couldn't be written (KeepWatches),
 // or their watch file, so what is news to them, can't be read.
 func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {

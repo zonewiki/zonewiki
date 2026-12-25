@@ -221,15 +221,14 @@ func (sps *Spaces) ownsListed(owner, name, asker string) bool {
 	return ok && slices.Contains(sps.PlacePeople(s, p).Owners(), owner)
 }
 
-// MarkAsksRead: user's asks keys are read (read) or unread again, all of
-// them with none named: Mark read and Mark unread on Updates. A read ask
+// MarkAsksRead: user's asks keys are read (read) or unread again: Mark read and Mark unread on Updates. A read ask
 // is kept: it still stops a second one. An error where it couldn't be
 // written (KeepWatches).
 func (sps *Spaces) MarkAsksRead(user string, read bool, keys ...string) error {
 	return sps.KeepWatches(user, func(w *shared.Watched) bool {
 		changed := false
 		for key, a := range w.Asks {
-			if (len(keys) == 0 || slices.Contains(keys, key)) && a.Read != read {
+			if slices.Contains(keys, key) && a.Read != read {
 				a.Read, changed = read, true
 				w.Asks[key] = a
 			}

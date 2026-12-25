@@ -89,7 +89,7 @@ def test_no_commit_and_no_page_is_changed_by_being_told(alice, smtp, wiki_dir):
     before = commit_messages(wiki_dir)
     login(alice, "bob")
     assert bell(alice) == 1
-    assert alice.post("/updates/read", headers=HOST).status_code == 204       # Mark all read
+    assert alice.post("/updates/read", data={"mention": "main/plan"}, headers=HOST).status_code == 204
     assert bell(alice) == 0 and kept(wiki_dir, "bob") == {}
     assert commit_messages(wiki_dir) == before
     # His file keeps what he marked read, for a day, so that it can be unread again.
@@ -124,7 +124,7 @@ def test_a_viewer_is_told_and_one_who_is_no_user_is_not(alice, smtp, wiki_dir):
     assert rows(alice) == [("Handbook", "alice", "/page/main/handbook#:~:text=%40carol")]
     page = alice.get("/notifications", headers=HOST).get_data(as_text=True)
     assert "<legend>Mentions</legend>" in page and "someone mentions me (@name) on a page" in page
-    assert alice.post("/updates/read", headers=HOST).status_code == 204       # a viewer's own: allowed
+    assert alice.post("/updates/read", data={"mention": "main/handbook"}, headers=HOST).status_code == 204       # a viewer's own: allowed
     assert rows(alice) == []
 
 
@@ -142,7 +142,7 @@ def test_what_tells_nobody(alice, smtp, wiki_dir):
     assert list(kept(wiki_dir, "bob")) == ["main/draft"]
     # A page that only moves names nobody anew.
     login(alice, "bob")
-    alice.post("/updates/read", headers=HOST)
+    assert alice.post("/updates/read", data={"mention": "main/draft"}, headers=HOST).status_code == 204
     login(alice, "alice")
     assert alice.post("/rename/main/draft", data={"new_name": "main/drafts/first"}, headers=HOST).status_code in (200, 302, 303)
     assert (wiki_dir / "main/drafts/first.md").exists() and kept(wiki_dir, "bob") == {}
@@ -287,7 +287,7 @@ def test_a_mention_is_marked_read_and_unread_again(alice, smtp, wiki_dir):
     assert read("/updates/unread", "main/one") == 204
     assert bell(alice) == 3 and sorted(kept(wiki_dir, "bob")) == ["main/one", "main/three", "main/two"]
     # Mark all read, and its Undo for two of them.
-    assert alice.post("/updates/read", headers=HOST).status_code == 204 and bell(alice) == 0
+    assert read("/updates/read", "main/one", "main/two", "main/three") == 204 and bell(alice) == 0
     assert read("/updates/unread", "main/one", "main/two") == 204 and sorted(kept(wiki_dir, "bob")) == ["main/one", "main/two"]
     # What was never marked read there can't be made unread: a page opened is read.
     assert alice.get("/page/main/one", headers=HOST).status_code == 200 and bell(alice) == 1

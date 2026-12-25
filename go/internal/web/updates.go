@@ -73,9 +73,9 @@ func (sv *Server) updatesCount(rq *shared.Req) int {
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
 // (mention, once a page), the news of the watched pages named (watched)
 // and the asks to join named (ask) are read, without the pages opened:
-// Mark read on a row. With none named, every mention, ask and watched
-// page's news: Mark all read (the tasks' news the task app reads itself). The user's own, and nothing of the
-// wiki: no commit. What was read is kept for a day, for /updates/unread.
+// Mark read on a row, and Mark all read, which names every row (the tasks'
+// news the task app reads itself). A form that names none isn't the page's
+// (400), and reads nothing. The user's own, and nothing of the wiki: no commit. What was read is kept for a day, for /updates/unread.
 // 500 where it couldn't be kept (updatesMarked).
 func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
@@ -87,15 +87,18 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mentions, watched, asks := r.PostForm["mention"], r.PostForm["watched"], r.PostForm["ask"]
-	all := len(mentions)+len(watched)+len(asks) == 0
+	if len(mentions)+len(watched)+len(asks) == 0 {
+		badRequestPage(w)
+		return
+	}
 	var kept []error
-	if all || len(mentions) > 0 {
+	if len(mentions) > 0 {
 		kept = append(kept, sv.wk.News.MarkMentionsRead(rq.Who().Name, mentions...))
 	}
-	if all || len(asks) > 0 {
+	if len(asks) > 0 {
 		kept = append(kept, sv.wk.Spaces.MarkAsksRead(rq.Who().Name, true, asks...))
 	}
-	if all || len(watched) > 0 {
+	if len(watched) > 0 {
 		kept = append(kept, sv.wk.News.ReadWatched(rq, watched...))
 	}
 	updatesMarked(w, r, kept)

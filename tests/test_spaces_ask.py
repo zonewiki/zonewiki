@@ -86,7 +86,7 @@ def test_an_ask_tells_each_owner_once(mailing, smtp, wiki):
     assert ask_rows(client) == []
     assert client.post("/updates/unread", data={"ask": "garden/carol"}, headers=HOST).status_code == 204
     assert ask_rows(client) == [("Garden beds", "carol")]
-    assert client.post("/updates/read", headers=HOST).status_code == 204         # Mark all read
+    assert client.post("/updates/read", data={"ask": "garden/carol"}, headers=HOST).status_code == 204
     assert ask_rows(client) == []
     sign_in(client, "carol")                                # read, it still stops a second ask
     assert "Asked" in row(page(client)) and ask(client).status_code == 303

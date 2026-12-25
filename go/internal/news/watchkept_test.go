@@ -28,7 +28,7 @@ func TestAWatchThatCantBeKeptIsAnError(t *testing.T) {
 	}
 	// Nor is a mark on Updates, though no news and no mention is known now.
 	for what, err := range map[string]error{
-		"mentions read": wk.MarkMentionsRead("alice"), "mentions unread": wk.UnreadMentions("alice", "main/a"),
+		"mentions read": wk.MarkMentionsRead("alice", "main/a"), "mentions unread": wk.UnreadMentions("alice", "main/a"),
 		"watched read": wk.ReadWatched(&shared.Req{User: alice}), "watched unread": wk.UnreadWatched(&shared.Req{User: alice}, "main/a"),
 	} {
 		if !pagefiles.NothingChanged(err) {

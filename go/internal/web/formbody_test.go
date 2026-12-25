@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -171,8 +172,8 @@ func TestAGarbledFieldIsNotLeftOut(t *testing.T) {
 		"/assistant/token":  "password=pw&kind=%zz",
 		"/password":         "current=pw&password=%zz",
 		"/email":            "password=pw&email=a@example.org&remove=%zz",
-		"/oauth/authorize":  "answer=allow&may=%zz",
-		"/updates/read":     "mention=%zz",
+		"/oauth/authorize":  "answer=allow&choose=1&may=%zz",
+		"/updates/read":     "mention=main/notes&ask=%zz",
 		"/updates/unread":   "mention=%zz",
 		"/notifications":    "mail=%zz",
 		"/api/commit-all":   "x=%zz",
@@ -342,6 +343,27 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 	w := formBodyPost(h, cookie, "/admin/users/bob/groups", strings.NewReader("groups="), true)
 	if w.Code != http.StatusSeeOther || len(sv.wk.Store.Settings().Users["bob"].Groups) != 0 {
 		t.Errorf("sent empty: %d, bob is in %v", w.Code, sv.wk.Store.Settings().Users["bob"].Groups)
+	}
+}
+
+// Updates names every row it reads, Mark all read's too: a form that names
+// none isn't its own, and reads nothing.
+func TestUpdatesReadWithNothingNamedReadsNothing(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\n")
+	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "alice")
+	wk.Shared.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Mentions = map[string]shared.PageMention{"main/a": {By: "bob"}}
+		return true
+	})
+	for _, c := range []struct {
+		form         string
+		status, left int
+	}{{"", http.StatusBadRequest, 1}, {"slug=main/a", http.StatusBadRequest, 1}, {"mention=main/a", http.StatusNoContent, 0}} {
+		w := formBodyPost(h, cookie, "/updates/read", strings.NewReader(c.form), true)
+		if left := len(wk.Shared.WatchesOf("alice").Mentions); w.Code != c.status || left != c.left {
+			t.Errorf("%q: %d %.100s, %d mentions left, want %d and %d", c.form, w.Code, w.Body, left, c.status, c.left)
+		}
 	}
 }
 

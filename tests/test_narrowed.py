@@ -27,15 +27,16 @@ pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not instal
 
 def connect(client, name, password, see=None, may="write"):
     """name signs in and lets an assistant in that sees of their places only
-    those in see ("private", "group:dev"; None: no choice sent, all of
-    them): its access token."""
+    those in see ("private", "space:dev"; None: all of them, as the
+    question comes ticked): its access token."""
     client.post("/logout", headers=HOST)
     assert client.post("/login", data={"username": name, "password": password}, headers=HOST).status_code == 302
     client_id = register(client)
-    form = {**asking(client_id), "may": may}
-    if see is not None:
-        form.update(choose="1", see=see)
-    resp, code = allow(client, form, password)
+    if see is None:
+        question = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
+        see = re.findall(r'name="see" value="([^"]+)" checked', question)
+        assert "private" in see
+    resp, code = allow(client, {**asking(client_id), "may": may, "see": see}, password)
     assert resp.status_code == 200 and code, resp.data
     tokens = exchange(client, client_id, code).get_json()
     client.post("/logout", headers=HOST)

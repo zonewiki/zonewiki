@@ -388,7 +388,7 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     assert updates_rows(alice) == [] and bell(alice) == 0
     login(alice, "alice")
     before = commit_messages(wiki_dir)
-    assert alice.post("/updates/read", headers=HOST).status_code == 204
+    assert alice.post("/updates/read", data={"watched": ["main/projects/plan", "main/roadmap"]}, headers=HOST).status_code == 204
     assert updates_rows(alice) == [] and bell(alice) == 0 and count(alice) == 0
     assert commit_messages(wiki_dir) == before
     assert list(kept(wiki_dir, "alice")["seen"]) == ["main/projects/plan", "main/roadmap"]
@@ -437,7 +437,7 @@ def test_a_watched_page_is_marked_read_and_unread_again(alice, wiki_dir):
     assert post("/updates/unread", "main/a") == 204
     assert bell(alice) == 2 and kept(wiki_dir, "alice")["seen"] == seen and "read" not in kept(wiki_dir, "alice")
     # All of them, and back; a page read by opening it is not made unread.
-    assert alice.post("/updates/read", headers=HOST).status_code == 204 and bell(alice) == 0
+    assert post("/updates/read", "main/a", "main/b") == 204 and bell(alice) == 0
     assert post("/updates/unread", "main/a", "main/b") == 204 and bell(alice) == 2
     assert alice.get("/page/main/a", headers=HOST).status_code == 200 and bell(alice) == 1
     assert post("/updates/unread", "main/a") == 204 and bell(alice) == 1
