@@ -181,6 +181,14 @@ func (tk *Tasks) listStands(owner access.Owner, name string, err error) bool {
 	return tk.TaskFiles.RegistryPending(owner) || unread != nil || reg.Find(name) != nil
 }
 
+// listFollowsLanded: listFollowsMoved after the landing that moves the list
+// answered err, but not where the list still stands (listStands).
+func (tk *Tasks) listFollowsLanded(err error, owner access.Owner, name string, newOwner access.Owner, newName string) {
+	if !tk.listStands(owner, name, err) {
+		tk.listFollowsMoved(owner, name, newOwner, newName)
+	}
+}
+
 // listFollowsMoved: the list owner's name is now newOwner's newName (a
 // rename, moved to another group or everyone), or with newName "" gone (deleted):
 // who followed it follows it there, or nothing. Moved to another place, it

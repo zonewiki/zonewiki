@@ -130,6 +130,24 @@ func TestFinishMovedTaskWhoseNewFileIsGone(t *testing.T) {
 	}
 }
 
+// A moved task's old file left as its rewrite was taken back in part, whose
+// new copy is then lost: the start notes that instead, as the old copy may
+// be the only one.
+func TestFinishLeftTakenBackWhoseNewFileIsGone(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
+	_, f := sequenceIntentOf(t, st)
+	f.Parts[1].State, f.Parts[1].Why = partLeft, whyTakenBack
+	if err := writeJSONDurable(filepath.Join(sequenceIntentDirs(t, st)[0], "intent.json"), f); err != nil {
+		t.Fatal(err)
+	}
+	finishRestRemove(t, dev, "moved.md")
+	finishStart(t, st)
+	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLeft || f.Parts[1].Why == whyTakenBack || f.Parts[0].Why != whyCopyGone {
+		t.Errorf("parts %+v, want main's left as dev's copy is gone", f.Parts)
+	}
+}
+
 // The new copy is there with other bytes and git can't be asked whether its
 // history still has the move: the move waits, main as it was; git mended, the
 // next start finishes it.

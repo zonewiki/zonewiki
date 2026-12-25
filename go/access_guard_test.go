@@ -1225,6 +1225,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/merge.go MayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
 		"internal/pages/merge.go EditorRead":                      1, // the editor's page, which its door judged (part B)
 		"internal/pages/merge.go savesItsPage":                    1, // compares the path EditorRead took: nothing newly asked
+		"internal/pages/pagemoves.go namesMoved":                  1, // the old names of the move just landed, which its door judged; said to no one
 		"internal/pages/pageops.go EnsurePrivateHome":             1, // the user's own home, its name made from theirs
 		"internal/pages/pageops.go RefuseNotWritable":             1, // after ReadOnly (CanSee) of the same name
 		"internal/pages/pageops.go WritablePage":                  2, // after CanWrite of the same name

@@ -270,10 +270,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		if err == nil {
 			d, err = st.landRested(ctx, p)
 		}
-		if i > 0 && errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack) { // put back: its files did change
-			in.f.Parts[i].Why = whyTakenBack
-		}
-		err = takenBackLater(i, err)
+		err = in.takenBackLater(i, err)
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
 		switch {
@@ -388,10 +385,16 @@ func partInPlace(err error) string {
 // (storage.ErrTakeBack) or put back (storage.ErrPutBack), as one refused as changed (storage.ErrChanged: left,
 // never landed again), by which the callers tell it from one the next start
 // finishes; what failed only as text, as no caller may take the sequence for
-// uncommitted or for taken back itself. Any other err, part 1's too, as it is.
-func takenBackLater(i int, err error) error {
-	if i == 0 || !errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack) {
+// uncommitted or for taken back itself. Its Why in the intent (written with
+// the note after) says it was taken back, but not of one put back, whose
+// files did change. Any other err, part 1's too, as it is.
+func (in *sequenceIntent) takenBackLater(i int, err error) error {
+	back := errors.Is(err, storage.ErrPutBack)
+	if i == 0 || !errors.Is(err, storage.ErrTakeBack) && !back {
 		return err
+	}
+	if !back {
+		in.f.Parts[i].Why = whyTakenBack
 	}
 	return fmt.Errorf("%w: %v", storage.ErrChanged, err)
 }

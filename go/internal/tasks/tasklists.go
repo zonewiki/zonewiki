@@ -1323,11 +1323,8 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	if err != nil && !gone && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	stands := tk.listStands(l.Owner, l.Name, err)
+	tk.listFollowsLanded(err, l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
 	unpinned := tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil)
-	if !stands {
-		tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
-	}
 	if gone {
 		if unpinned != nil {
 			oplog.Logf("a deleted list's pins stay: %v", unpinned)
@@ -1513,9 +1510,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
 		return err
 	}
-	if !tk.listStands(l.Owner, l.Name, err) {
-		tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	}
+	tk.listFollowsLanded(err, l.Owner, l.Name, to, l.Name) // followed there by who sees it there
 	return errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
