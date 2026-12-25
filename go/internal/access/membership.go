@@ -672,7 +672,8 @@ func (ac *Access) Within(p, q place.Place) bool { return ac.Settings().WithinIn(
 // ListMembers: the users who see a group's list l, A–Z: the people of the
 // list's place (PlaceSeers), the group's members; none for any other list
 // (a shared one is everyone's, a private one its user's alone). Its tasks
-// are given to those of them who write there (WritersSaid).
+// are given to those of them who write there (WritersSaid). It asks no one:
+// a door asks what its user is told of them (ListMembersTo).
 func (ac *Access) ListMembers(l tasksyntax.ListInfo) []string {
 	if l.Group() == "" {
 		return nil

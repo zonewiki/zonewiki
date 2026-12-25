@@ -341,6 +341,8 @@ func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted
 // (storage.Skipped's Unread) is among them without a stamp, so that no link
 // to it is called broken; its text is read, or not, when it is asked for.
 // failed is told each listing's error, for the log (Shared.StatsAround's).
+// The doors take Shared.StatsAround, which logs a page that can't be looked
+// at once, not at each call.
 func (ac *Access) ListedStatsAround(user Asker, failed func(error)) (pages []pagefiles.PageStat, unlisted []string) {
 	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
 		err := ac.wikiPages().List(context.Background(), in, see)

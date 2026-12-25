@@ -1287,35 +1287,21 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // a door above it that asked people directly (s.MembersIn(p),
 // list.UserIn(s, name), the space book's lookups) would answer past what a
 // connection was given less and past the set its request was let in under.
-// So the names peopleWikiOnly lists, by their type ("" for a name at the
-// package's top: a function, constant or variable), are used in the wiki
-// and in package people alone: a use anywhere else in the source read (the
-// web, the tools, package main, any other package of go/internal/, its
-// tests aside) fails, a call, a method value or a method expression alike,
-// and so does an interface declared outside the wiki that declares a method
-// of the list's name, which would reach it without naming the type (in
-// package people, unless that interface's method is listed itself). Every
-// exported name of package people, at its top or a method of any of its
-// types, is on peopleWikiOnly or on peopleForAnyone with the reason anyone
-// may use it: a new one on neither fails, until someone has decided which.
-// Every name either lists is looked up in package people: one that isn't
-// there (renamed, moved) fails rather than pass whatever the source says.
-// Not seen: a use through package reflect, and the wiki's own exported
-// names that hand one of these on (a wrapper the wiki exports is the
-// wiki's to answer for).
-var peopleWikiOnly = map[string][]string{
-	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
-		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "KeepLists", "EndedSaid", "NotIn"},
-	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
-		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "ReadFrom", "JoinGroups"},
-	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
-	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
-	"Membership":     {"In", "Owns", "Writes"},
-	"PeopleOf":       {"In", "Writers", "Owners"},
-	"settingsPeople": {"Kept", "Listed", "Place"},
-	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateOwners", "PrivateFiles",
-		"PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName", "WithGoing", "Going"},
-}
+// So every exported name of package people, at its top (a function, constant
+// or variable) or a method of any of its types, that isn't on
+// peopleForAnyone (peopleWikiOnly), is used in the wiki and in package
+// people alone: a use anywhere else in the source read (the web, the tools,
+// package main, any other package of go/internal/, its tests aside) fails,
+// a call, a method value or a method expression alike, and so does an
+// interface declared outside the wiki that declares a method of such a
+// name, which would reach it without naming the type (in package people,
+// unless that interface's method is held itself). A new name is the wiki's
+// until someone has decided that anyone may use it, and put it on
+// peopleForAnyone with the reason; one there that is gone (renamed, moved)
+// fails. Not seen: an exported field (Space.Entries: a Space comes only from
+// names held, or from the wiki), a use through package reflect, and the
+// wiki's own exported names that hand one of these on (a wrapper the wiki
+// exports is the wiki's to answer for).
 
 // peopleForAnyone: the exported names of package people that any package
 // may use, "Type.Method" or a name at the top, by why they don't decide who
@@ -1361,43 +1347,23 @@ var peopleForAnyone = []string{
 
 // TestOnlyTheWikiAsksWhoIsInWhat: the names of peopleWikiOnly are used in
 // go/internal/wiki, its store (go/internal/store) and go/internal/people
-// alone, and every exported name of package people is on that list or on
-// peopleForAnyone.
+// alone, and package people still exports each name of peopleForAnyone.
+// Not seen: a name moved out of package people, which its new package's
+// guard holds, if it has one.
 func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	s := readTypedSource(t)
 	if s.people == nil {
 		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
 	}
-	lookup := func(key string) types.Object { // an unexported name is no one else's to use: listed, it would guard nothing
-		if obj := peopleObject(s.people, key); obj != nil && obj.Exported() {
-			return obj
-		}
-		return nil
-	}
-	only, listed := map[types.Object]string{}, map[string]bool{}
-	for typ, names := range peopleWikiOnly {
-		for _, name := range names {
-			key := strings.TrimPrefix(typ+"."+name, ".")
-			obj := lookup(key)
-			if obj == nil {
-				t.Fatalf("peopleWikiOnly names %s, which package people doesn't have or doesn't export: the guard would pass whatever the source says. "+
-					"Name what it is now (its type, its new name).", key)
-			}
-			only[obj], listed[key] = key, true
-		}
-	}
+	exported := peopleExported(s.people)
 	for _, key := range peopleForAnyone {
-		if obj := lookup(key); obj == nil {
+		if !slices.Contains(exported, key) {
 			t.Errorf("peopleForAnyone names %s, which package people doesn't have or doesn't export: take it out, or name what it is now.", key)
-		} else if listed[key] {
-			t.Errorf("%s is on peopleWikiOnly and on peopleForAnyone: it is one or the other.", key)
 		}
 	}
-	for _, key := range peopleExported(s.people) {
-		if !slices.Contains(peopleForAnyone, key) && !listed[key] {
-			t.Errorf("package people exports %s, which is on neither peopleWikiOnly nor peopleForAnyone: decide whether it answers who is in what "+
-				"(then only the wiki may use it) or not (then say why on peopleForAnyone).", key)
-		}
+	only := peopleWikiOnly(s.people)
+	if len(only) == 0 {
+		t.Fatal("package people exports nothing that isn't on peopleForAnyone: the guard would pass whatever the source says")
 	}
 	searchAsked := map[string]bool{}
 	for id, obj := range s.info.Uses {
@@ -1423,7 +1389,8 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the settings in effect. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
-				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
+				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here. A name that doesn't decide it goes on "+
+				"peopleForAnyone, with why.", at, what)
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(layersAskWhoIsInWhat)) {
@@ -1807,6 +1774,18 @@ func peopleTypeParamIn(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// peopleWikiOnly: what of package people only the wiki may use, to its
+// name: all it exports (peopleExported) but peopleForAnyone.
+func peopleWikiOnly(people *types.Package) map[types.Object]string {
+	only := map[types.Object]string{}
+	for _, key := range peopleExported(people) {
+		if !slices.Contains(peopleForAnyone, key) {
+			only[peopleObject(people, key)] = key
+		}
+	}
+	return only
 }
 
 // peopleExported: package people's exported names, at its top ("Name") and

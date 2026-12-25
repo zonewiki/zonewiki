@@ -15,89 +15,15 @@ import (
 	"testing"
 )
 
-// accessExports: the names of the access layer (package access) that
-// the wiki's layers above it use, exported for them in step 4.3-M0 while
-// still in package wiki: "Type.Member" for a method or field of the
-// wiki's type (Access, OwnerHeld, PastSeer), else a name declared at the
-// package's top.
-// They are access's inner questions and steps (SettingsUnder, SeesIn,
-// TakeSpaces …), which the wiki's own operations wrap:
-// the web, the tools and main ask the operations, never these, or they
-// would ask a raw question an operation answers with what it checks
-// beside. Being unexported kept them inside the wiki; the list keeps them
-// there now that they are exported. Step 4.3-M1 moved them to package
-// internal/access (Access.ChangeGrants … Access.UnsavedFiles after
-// Access.WriteSpaceFile were exported then, for the wiki's tests); a name
-// declared at the top is denied as package access declares it and as any
-// forwarder the wiki might declare again. AuthCodes,
-// exported before and written by the web, isn't one of them. Written out,
-// so that a later rename fails the guard (each name must still be there)
-// instead of emptying it.
-var accessExports = []string{
-	"Access.AddressedPlace", "Access.AdminAt", "Access.RecordSpaceChange", "Access.ByParts", "Access.CapRefused", "Access.CarriedWith",
-	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.WriteHeldSpaceFile",
-	"Access.EndGoneUsersGrants", "Access.EveryPart", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
-	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryMarks", "Access.HistoryOfVersion", "Access.HistoriesIn",
-	"Access.FolderLabel", "Access.FolderLies", "Access.FolderUse",
-	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideAtTopNow", "Access.GuideRefused",
-	"Access.HasPrivate", "Access.HeldSpaceFile", "Access.HideCommitNames", "Access.HideSourceNames", "Access.IsGroupHome",
-	"Access.IsPrivateHome", "Access.IterPagesStrict", "Access.KeepUnsaved", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt", "Access.ListsUnsaid",
-	"Access.LockSpaceFile", "Access.Losers", "Access.MainSpaceFileThere",
-	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MovePullsRefused",
-	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PagesAround", "Access.PartPages", "PartUnlisted", "PartUnlisted.Error", "PartUnlisted.Err", "PartUnlisted.Folder", "PartUnlisted.Unwrap", "Access.PastSeer", "Access.PinOwners",
-	"Access.PlaceLeftRefused", "Access.PlaceOnDisk", "Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
-	"Access.RoleChanges",
-	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenPartsScope", "Access.PastFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
-	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
-	"Access.PagesUnopened", "Access.SpaceListNames", "Access.SpaceFileNow", "Access.SpaceWords", "Access.RemoveHeldSpaceFile", "Access.LogSpaceDeleted", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
-	"Access.ListedStatsAround", // the doors take Shared.StatsAround, which logs a page that can't be looked at once
-	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnderOneSet",
-	"Access.ListMembers", "Access.SpaceLabel", // doors ask what user is told of them: ListMembersTo, SpaceLabelTo
-	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.UnsavedOwner", "Access.WalkMainPages",
-	"Access.WalkPages",
-	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
-	"Access.WritesIn", "Access.WriteSpaceFile", "Access.WriteTombstone",
-	// The spaces' files read for spaces' operations (spacefileread.go).
-	"Access.HasPrivateSpaceFiles", "Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
-	// Operations listed for the doors once, which no door calls now:
-	// content, the wiki and their tests ask them (PlaceWho only tests).
-	"Access.CanSeeInHistory", "Access.ClaimUnsaved", "Access.EndedPlaces",
-	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
-	"Access.ChangeGrants", "Access.Closed", "Access.ClosedTo", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
-	"Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
-	"Access.NamesListUnseen", "Access.PlaceMark", "Access.SpaceLists", "Access.UnsavedFiles",
-	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.ReadsStore", "PastSeer.Seer",
-	"AccountGone", "Deref", "EntryWords", "GroupSpaceEntries", "HomeText",
-	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
-	"PastSeer", "PlaceSign", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
-	"UnreadableTasks", "Unsaid", "Unsaid.Page", "Unsaid.Source", "Unsaid.Text", "UploadedBy", "UsersNamed",
-	// The rest that no door uses (4.4): the type and its embedded store,
-	// Place's former methods the doors didn't call (Finds, Own,
-	// RestoredBy), the wiki's helpers and the messages of its refusals, which
-	// the doors get from its operations.
-	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.OwnUnsaved", "Access.RestoredBy", "GroupHomeText", "ImportDepth",
-	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
-	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPrivateGoing", "Access.PrivateRefused", "MsgPlaceWhoNobody",
-	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
-	"MsgSpaceNameTaken", "MsgSpaceTitleBad", "MsgSpaceTitleLock", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
-	"WritersOf",
-	// The fields of WritersOf.
-	"WritersOf.Names", "WritersOf.Readers",
-	// Listed for the doors once and never forwarded to them: only pages and
-	// spaces use them (a guide's place at the top, the guides' file names,
-	// a pull's target), and a door that imports package access would
-	// otherwise reach them, GuideFiles' entries too.
-	"GuideAtTop", "GuideFiles", "PullTarget",
-}
-
 // accessForDoors: the exported names of package access that web, mcp, main
-// and wikitest may use, in accessExports' form. With it every exported
-// method of a type of package access (bar those promoted onto Access from
-// the store, which TestTheStoreIsReachedThroughTheWiki holds), every
-// exported field of one (promoted ones too) and every exported name at package access's top
-// is on one list or the other
-// (TestEveryAccessNameIsOnAList): one exported later fails until it is put
-// on one. Nothing goes here that a door doesn't need.
+// and wikitest may use: "Type.Member" for a method or field of one of its
+// types, else a name declared at the package's top. Every other exported
+// one is the wiki's own layers' alone (accessExports), a new one too until
+// it is put here: they are access's inner questions and steps
+// (SettingsUnder, SeesIn, TakeSpaces …), which the wiki's own operations
+// wrap, and a door that asked one would ask a raw question an operation
+// answers with what it checks beside. Nothing goes here that a door doesn't
+// need.
 var accessForDoors = []string{
 	// The wiki's own operations, exported methods and fields of Wiki at
 	// 49b92dcc and moved onto Access in 4.3, which the doors called as wk.X.
@@ -202,7 +128,8 @@ var accessForDoors = []string{
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
 // (with its layers content, search, news and spaces) and go/internal/access
 // (their tests, internal/wiki/wikitest, web, mcp, main and the rest, test
-// files included) uses a name of accessExports. Each package is type-checked
+// files included) uses a name of package access (accessExports) that isn't
+// on accessForDoors, and each name there is still exported. Each package is type-checked
 // with its tests against readTypedSource's packages, and a use is matched by
 // the object it names, so wk.Access.SeesIn, or search's sr.SeesIn promoted
 // through its Content's Shared, counts and a name of the web's own spelled the same
@@ -214,7 +141,9 @@ var accessForDoors = []string{
 // What it doesn't see: a call by reflection (MethodByName), an interface
 // declared in a file not built on linux (checkLayerFolderWithTests skips one
 // that imports nothing of Zonewiki's), in package wiki or in the standard
-// library, and interfaces naming a method of OwnerHeld or PastSeer. And no
+// library, an interface naming a method of OwnerHeld or PastSeer, and a
+// name moved out of package access, which its new package's guard holds, if
+// it has one. And no
 // package but access itself, the wiki and its layers included, names a
 // variable of package access's top other than as an argument of errors.Is
 // or as accessVarReads lists (a regexp's match, an entry read, a refusal
@@ -232,7 +161,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	im := testedImporter(t)
 	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"], im.pkgs["zonewiki/internal/access"])
 	deniedMethods := map[string]bool{}
-	for _, name := range accessExports {
+	for _, name := range accessExports(im.pkgs["zonewiki/internal/access"]) {
 		if typ, member, ok := strings.Cut(name, "."); ok && typ == "Access" {
 			deniedMethods[member] = true
 		}
@@ -304,7 +233,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
 		t.Errorf("%s is used outside the wiki (%s): it is the access layer's, which only the wiki's own layers ask. "+
-			"Call the wiki's operation that asks it instead.", name, strings.Join(found[name], ", "))
+			"Call the wiki's operation that asks it instead; put it on accessForDoors, with the reason, only if a door needs it.", name, strings.Join(found[name], ", "))
 	}
 	if len(made) > 0 {
 		slices.Sort(made)
@@ -560,29 +489,36 @@ func accessErrorsIsIn(f *ast.File) map[*ast.SelectorExpr]bool {
 // declares under it, to its name; a name declared at the top also as what
 // package wiki declares under it (an alias of the type, a function,
 // variable or constant forwarding it), which the web would name instead. A
-// name package access doesn't declare fails the test: the guard would look
-// for nothing.
+// name of accessForDoors that package access doesn't declare fails, and one
+// listed twice.
 func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Object]string {
 	t.Helper()
 	if wiki == nil || access == nil {
 		t.Fatal("package wiki or access wasn't read: the guard would pass whatever the source says")
 	}
+	if _, ok := access.Scope().Lookup("Access").(*types.TypeName); !ok {
+		t.Fatal("package access declares no type Access: name what it is now")
+	}
+	exported := accessExported(access)
+	for i, name := range accessForDoors {
+		if !exported[name] {
+			t.Errorf("accessForDoors lists %s, which package access doesn't declare (exported): take it out, or name what it is now.", name)
+		}
+		if slices.Contains(accessForDoors[:i], name) {
+			t.Errorf("%s is on accessForDoors twice.", name)
+		}
+	}
 	objs := map[types.Object]string{}
-	for _, name := range accessExports {
+	for _, name := range accessExports(access) {
 		var obj types.Object
 		typ, member, ok := strings.Cut(name, ".")
 		if ok {
-			if tn, ok := access.Scope().Lookup(typ).(*types.TypeName); ok {
-				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, access, member)
-			}
+			obj, _, _ = types.LookupFieldOrMethod(access.Scope().Lookup(typ).Type(), true, access, member)
 		} else {
 			obj = access.Scope().Lookup(name)
 		}
-		if obj == nil || obj.Pkg() != access || !obj.Exported() {
-			t.Fatalf("accessExports lists %s, which package access doesn't declare (exported): name what it is now", name)
-		}
-		if _, twice := objs[obj]; twice {
-			t.Fatalf("accessExports lists %s twice", name)
+		if obj == nil || obj.Pkg() != access {
+			t.Fatalf("package access exports %s, and another field or method of the name hides it: the guard can't tell its uses", name)
 		}
 		objs[obj] = name
 		// A forwarder is found by its name: one under another name in wiki
@@ -594,38 +530,33 @@ func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Ob
 	return objs
 }
 
-// TestEveryAccessNameIsOnAList: each exported method package access declares
-// for one of its types and each exported field of one (promoted from an
-// embedded type too) and each exported name at its top is on accessExports or
-// on accessForDoors, not on both, and each name of accessForDoors is still
-// declared, as TestOnlyTheWikiAsksWhoIsInWhat holds package people. Without
-// it accessExports would be a list of names denied, and a name exported
-// later would be open to the doors as wk.X.
-func TestEveryAccessNameIsOnAList(t *testing.T) {
-	readTypedSource(t)
-	access := typedSource.im.pkgs["zonewiki/internal/access"]
-	if access == nil {
-		t.Fatal("package access wasn't read: the guard would pass whatever the source says")
+// accessExports: the exported names of package access that only the wiki's
+// own layers use, sorted: all (accessExported) but accessForDoors.
+func accessExports(access *types.Package) []string {
+	exported := accessExported(access)
+	for _, name := range accessForDoors {
+		delete(exported, name)
 	}
-	if _, ok := access.Scope().Lookup("Access").(*types.TypeName); !ok {
-		t.Fatal("package access declares no type Access: name what it is now")
-	}
+	return slices.Sorted(maps.Keys(exported))
+}
+
+// accessExported: each exported name at package access's top, and each
+// exported method and field of its types, in accessForDoors' form.
+func accessExported(access *types.Package) map[string]bool {
 	exported := map[string]bool{}
 	for _, name := range access.Scope().Names() {
 		if ast.IsExported(name) {
 			exported[name] = true
 		}
-	}
-	// Every method package access declares that a value of one of its types
-	// answers, promoted from an embedded type at any depth too (a method
-	// of an unexported type embedded in Access is wk.X as much as one of
-	// Access's own), as "Type.Method"; the store's promoted ones are package
-	// store's, which TestTheStoreIsReachedThroughTheWiki holds.
-	for _, name := range access.Scope().Names() {
 		named, ok := access.Scope().Lookup(name).(*types.TypeName)
 		if !ok || named.IsAlias() {
 			continue
 		}
+		// Every method package access declares that a value of the type
+		// answers, promoted from an embedded type at any depth too (a method
+		// of an unexported type embedded in Access is wk.X as much as one of
+		// Access's own); the store's promoted ones are package store's, which
+		// TestTheStoreIsReachedThroughTheWiki holds.
 		var recv types.Type = types.NewPointer(named.Type())
 		if types.IsInterface(named.Type()) {
 			recv = named.Type()
@@ -635,39 +566,16 @@ func TestEveryAccessNameIsOnAList(t *testing.T) {
 				exported[name+"."+m.Name()] = true
 			}
 		}
-	}
-	// Every exported field of a type of package access, promoted from a
-	// struct embedded at any depth too (a type of access's, an alias of an
-	// anonymous struct, a pointer to either, an instance of a generic one),
-	// as "Type.Field": a field the doors are handed is read or called as
-	// v.X as much as a method is. The store's promoted ones are package
-	// store's, as above.
-	for _, name := range access.Scope().Names() {
-		if named, ok := access.Scope().Lookup(name).(*types.TypeName); ok && !named.IsAlias() {
-			for _, field := range accessFieldsOf(named.Type(), access, map[*types.Struct]bool{}) {
-				exported[name+"."+field] = true
-			}
+		// Every exported field, promoted from a struct embedded at any depth
+		// too (a type of access's, an alias of an anonymous struct, a pointer
+		// to either, an instance of a generic one): a field the doors are
+		// handed is read or called as v.X as much as a method is. The store's
+		// promoted ones are package store's, as above.
+		for _, field := range accessFieldsOf(named.Type(), access, map[*types.Struct]bool{}) {
+			exported[name+"."+field] = true
 		}
 	}
-	listed := map[string]bool{}
-	for _, name := range accessExports {
-		listed[name] = true
-	}
-	for _, name := range accessForDoors {
-		switch {
-		case listed[name]:
-			t.Errorf("%s is on accessExports and on accessForDoors: it is one or the other.", name)
-		case !exported[name]:
-			t.Errorf("accessForDoors lists %s, which package access doesn't declare (exported): take it out, or name what it is now.", name)
-		}
-		listed[name] = true
-	}
-	for _, name := range slices.Sorted(maps.Keys(exported)) {
-		if !listed[name] {
-			t.Errorf("package access exports %s, which is on neither accessExports nor accessForDoors: put it on accessExports "+
-				"(only the wiki may use it), or, if a door needs it, on accessForDoors with the reason.", name)
-		}
-	}
+	return exported
 }
 
 // accessFieldsOf: the names of the exported fields of typ's struct (none

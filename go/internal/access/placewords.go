@@ -229,7 +229,8 @@ func (ac *Access) everyoneIn(p place.Place) bool {
 // (a menu, a choice): its title (SpaceTitle) and, for a made space whose
 // title isn't its name, the name too ("The garden (garden)"). A title is
 // anyone's to give, the name its own: two spaces of one title are told
-// apart, and one made to look like another is seen for what it is.
+// apart, and one made to look like another is seen for what it is. It asks
+// no one: a door asks what its user is told of it (SpaceLabelTo).
 func (ac *Access) SpaceLabel(p place.Place) string {
 	title := ac.SpaceTitle(p)
 	if p.Kind == place.OfSpace && title != p.Name {

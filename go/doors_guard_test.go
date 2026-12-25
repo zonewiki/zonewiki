@@ -471,8 +471,8 @@ func checkDoorsLists(t *testing.T, rule doorsRule, pkg *types.Package) {
 // Wiki's fields hold that doorsRules has no row for, each with the guard
 // that holds who makes their value.
 var doorsLayersWithoutARule = map[string]string{
-	"internal/access": "only the wiki's layer shared names access.NewAccess, and the doors none of accessExports " +
-		"(TestOnlyTheWikiAsksTheAccessLayer); its names are each on accessForDoors or accessExports (TestEveryAccessNameIsOnAList)",
+	"internal/access": "only the wiki's layer shared names access.NewAccess, and the doors only what accessForDoors lists " +
+		"(TestOnlyTheWikiAsksTheAccessLayer)",
 }
 
 // checkDoorsRulesCoverTheWiki: each package of go/internal/ whose named
