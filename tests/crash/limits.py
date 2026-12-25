@@ -139,7 +139,7 @@ def _unsynced(ledger: Ledger, k: int, space: str) -> set[str]:
 
 def _late(ledger: Ledger, k: int, space: str) -> set[str]:
     """Those a person made in the space at most AGE before op k."""
-    return {mark["sha"] for i, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("space", "main") == space
+    return {mark["sha"] for i, mark in ledger.begun_by(k) if mark["how"] == PERSONS and mark.get("sha") and mark.get("space", "main") == space
             and ledger.time(k) - ledger.sent_at(i) <= AGE}
 
 

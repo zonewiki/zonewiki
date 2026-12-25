@@ -1383,6 +1383,12 @@ def test_a_task_file_an_old_version_has_is_not_uncommitted(repo):
         assert len(oracles.o6(judged_ledger(), 9, repo.wiki, "main", {}, look(repo.wiki), objects, left=float("inf"))) == found
 
 
+def test_a_commit_git_refused_is_no_commit_a_cut_may_lose():
+    commit = {"sha": None, "refused": True, "space": "main"}
+    ledger = judged_ledger((VERSION, 1, 2, "x"), (PERSONS, 3, 4, [], commit), (PERSONS, 5, None, [], {"sha": SHA, "space": "main"}))
+    assert limits._late(ledger, 9, "main") == limits._unsynced(ledger, 9, "main") == {SHA}
+
+
 def test_what_is_gone_is_served_as_gone_and_what_is_there_whole(judged):
     said = {"/page/main/p": (200, "zqt-1-1. zqt-1-2."), "/page/main/q": (404, "No such page")}
 
