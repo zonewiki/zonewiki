@@ -212,6 +212,13 @@ def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history()
     (said,), _ = asked(["dev"])
     assert said.lost == "/changes fails beside a broken history" and "bob" in said.said and "carol" in said.said and "dev" in said.said
     assert asked(["ops"])[0][0].lost == "/changes fails" and asked(["dev"], failed={}) == ([], 0)     # one they don't read
+    # /page/_deleted reads the same histories: no kind of its own beside a broken one, one of its own beside whole ones.
+    deleted = {"/page/_deleted": {"bob": 500}}
+    assert asked(["dev"], failed=deleted)[0][0].lost == "/changes fails beside a broken history" and asked(["dev"], ["dev"], deleted) == ([], 1)
+    assert asked(failed=deleted)[0][0].lost == asked(["ops"], failed=deleted)[0][0].lost == "/page/_deleted fails"
+    both = {**failed, **deleted}
+    (said,), _ = asked(["dev"], failed=both)
+    assert "/changes" in said.said and "/page/_deleted" in said.said and asked(["dev"], ["dev"], both) == ([], 1) and len(asked(failed=both)[0]) == 2
     # Beside a person's commit on a lost one, that 500 is part of the limit; not another view's, answer or history.
     assert asked(["dev"], ["dev"]) == ([], 1)
     assert len(asked(["dev", "main"], ["dev"])[0]) == len(asked(["ops"], ["ops"])[0]) == 1
