@@ -237,14 +237,16 @@ func importInboxRefused(t *testing.T, cn *Tasks, ph shared.PagesHeld, user acces
 	return err
 }
 
-// A file whose private is neither true, false nor null, or is written in
-// another case, is refused whole: whether the task is private can't be told.
-func TestAnImportRefusesAPrivateItCantRead(t *testing.T) {
+// A file whose private is neither true, false nor null, or whose private or
+// space is written in another case, is refused whole: who may see the task
+// can't be told.
+func TestAnImportRefusesAFileThatHidesWhoSeesATask(t *testing.T) {
 	cn := newGeneralContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	importInboxLists(t, ph, cn)
 	importInboxOne(t, cn, ph, "alice", "", `"private": true`) // her store is there
-	for _, field := range []string{`"private": "yes"`, `"private": "true"`, `"private": 1`, `"private": []`, `"Private": true`, `"PRIVATE": false`, `"private": false, "Private": true`} {
+	for _, field := range []string{`"private": "yes"`, `"private": "true"`, `"private": 1`, `"private": []`, `"Private": true`, `"PRIVATE": false`, `"private": false, "Private": true`,
+		`"Space": "garden"`, `"SPACE": "garden"`, `"space": "main", "Space": "garden"`, `"space": "garden", "Space": "garden"`} {
 		err := importInboxRefused(t, cn, ph, access.AsUser("alice"), `[{"title": "Milk", "list": "shop"}, {"title": "Gift", "list": "shop", `+field+`}]`)
 		if err != nil && err.Error() != msgTaskNotExport.With().String() {
 			t.Errorf("{%s}: %v", field, err)

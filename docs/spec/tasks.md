@@ -871,7 +871,7 @@ The notice says what happened ("Imported 12 tasks; 3 already here.") and has **U
 Its last part says how many went to your Inbox instead of where they asked (`inbox` in the answer; the tag, below): "Imported 12 tasks; 3 already here; 2 lost their assignee; 3 went to your Inbox, tagged #imported: private, assigned to no one."
 One commit, "Import N tasks"; tasks that go into several spaces are one in each, whose N counts that space's own (`importSays`): its readers don't learn how many you brought in elsewhere.
 
-A file that isn't an export (no `tasks` list, a task without a title, or one whose `private` is neither true, false nor null or is written in another case, `"Private"`: whether it is private can't be told, `privateUnread`) is refused whole (the server's reason shows in the dialog), as is one with more than 10,000 tasks (`importMax`); a bare JSON list of tasks is taken too, so a file written by hand or by a script needs only `[{"title": "…"}]`.
+A file that isn't an export (no `tasks` list, a task without a title, or one whose `private` is neither true, false nor null, or whose `private` or `space` is written in another case, `"Private"`, `"SPACE"`: who may see it can't be told, `audienceUnread`) is refused whole (the server's reason shows in the dialog), as is one with more than 10,000 tasks (`importMax`); a bare JSON list of tasks is taken too, so a file written by hand or by a script needs only `[{"title": "…"}]`.
 A task's dates come in as the API keeps them (`YYYY-MM-DD`, a month or day of one digit padded: Dates); one that is no day comes in as none.
 Closed tasks arrive closed.
 
@@ -895,6 +895,7 @@ A task that names an assignee and comes in as no one's is counted, and the toast
 #### A task keeps its id
 
 One whose id is in the wiki already is skipped: importing the same file twice adds nothing, and a file exported here brings back only what was deleted since (an id that isn't a UUID is replaced).
+A taken id is told also to somebody who can't see the task: that it is taken, and no more (not its title, list or space).
 The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
 So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed, or its file is gone and its folder still there (`Store.UnlistedSpaces`; put the file back, or move the folder out of the wiki's), or the folder of a space on `.zone/repos` isn't there (a disk not mounted; `Store.ReposAway`) (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
 A new task is still made then, under another id where its own can't be told free (A task's files).

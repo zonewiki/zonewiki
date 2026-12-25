@@ -306,10 +306,10 @@ func (tk *Tasks) importSkips(t *access.Task, existing map[string]bool, got *Impo
 // a new id unless the file's is a UUID; nil when it was exported private
 // and user has no private folder to keep it in (snapshotPrivate), which the
 // import leaves out and counts. Refused when snap is no task, or doesn't
-// say readably whether it is private (privateUnread).
+// say readably who may see it (audienceUnread).
 func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task, error) {
 	t := tk.sanitizeSnapshot(snap)
-	if t == nil || privateUnread(snap) {
+	if t == nil || audienceUnread(snap) {
 		return nil, notExport()
 	}
 	if jsonobj.True(snap["private"]) && tk.PrivateFolder(user) == "" {
@@ -321,15 +321,18 @@ func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task
 	return t, nil
 }
 
-// privateUnread: whether the task snap is private can't be told: its
-// "private" is neither true, false nor null, or the word is written in
-// another case. Never read as shared.
-func privateUnread(snap jsonobj.Obj) bool {
+// audienceUnread: who may see the task snap can't be told: its "private" is
+// neither true, false nor null, or that word or "space" is written in
+// another case. Never read as shared, or as the main space's. A "list" in
+// another case needs no refusal: without its list a task goes into the Inbox.
+func audienceUnread(snap jsonobj.Obj) bool {
 	for key, raw := range snap {
-		if !strings.EqualFold(key, "private") {
-			continue
+		for _, word := range []string{"private", "space"} {
+			if key != word && strings.EqualFold(key, word) {
+				return true
+			}
 		}
-		if _, ok := jsonobj.As[bool](raw); key != "private" || !ok && !jsonobj.IsNull(raw) {
+		if _, ok := jsonobj.As[bool](raw); key == "private" && !ok && !jsonobj.IsNull(raw) {
 			return true
 		}
 	}
