@@ -891,6 +891,14 @@ The rest of a page's HTML (images, links, iframes, styles) stays allowed, as far
 
 The sections below close the other ways to the same click.
 
+#### Raw HTML ends its own tags
+
+Raw HTML can leave a tag open, and what is rendered next can be plain text: an item of a tight list, after `<pre></pre><iframe`.
+A browser read that text as the tag's attributes, a `srcdoc` with a form in it among them, which none of the rules below had seen.
+
+So raw HTML is followed by `<!--"'>-->` (`endTags` in `go/internal/render/markdown.go`): it ends an open tag, whatever quote it is open in, and is a comment otherwise.
+Raw HTML whose every tag is plainly whole (`wholeTagsRE`) gets nothing.
+
 #### An iframe's srcdoc is renamed
 
 An iframe's `srcdoc` becomes `data-defused-srcdoc`, so the frame is empty.

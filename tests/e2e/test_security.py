@@ -103,6 +103,19 @@ def test_a_page_frames_no_form(page, wiki):
         expect(page.frame_locator(f"#user-content-{frame}").locator("form")).to_have_count(0)
 
 
+def test_text_after_an_open_tag_is_not_its_attributes(page, wiki):
+    # Raw HTML that leaves a tag open, in a tight list: the item's next line
+    # is text, with no tag of Zonewiki's before it to end the open one.
+    form = "&lt;form/target=&quot;_top&quot;method=&quot;post&quot;action=&quot;/delete/main/index&quot;&gt;&lt;button&gt;Go&lt;/button&gt;&lt;/form&gt;"
+    for tag in ("<iframe width=600", '<iframe title="a', "<iframe title='a", "<iframe a=b' title=\"a>", "<iframe title="):
+        wiki.write("main/framed", f"# Framed\n\n- <pre></pre>{tag}\n  srcdoc={form} loading=lazy x\n- last\n")
+        page.goto("/page/main/framed")
+        frame = page.locator("article.page-content iframe")
+        expect(frame).to_have_count(1)
+        names = frame.evaluate("f => f.getAttributeNames()")
+        assert not {"srcdoc", "loading", "x"} & set(names), (tag, names)
+
+
 def test_a_links_ping_posts_nothing(page, wiki):
     # A link's ping is a POST the browser sends to each URL in it when the
     # link is followed: same-origin, with the session's cookie, to a route

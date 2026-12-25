@@ -293,6 +293,37 @@ func TestRawHTMLLoadsNothingLazily(t *testing.T) {
 	}
 }
 
+// A tag that raw HTML leaves open ends with it: the text after it (a tight
+// list's has no tag before it) is never read as the tag's attributes,
+// whatever quote the tag is open in. Raw HTML whose tags are plainly whole
+// gets nothing after it.
+func TestRawHTMLsTagsEndWithIt(t *testing.T) {
+	for _, open := range []string{
+		`<iframe`, `<iframe `, `<iframe width=600`, `<iframe title=`, `<iframe title="x`, `<iframe title='x`,
+		`<iframe title="a>b`, `<iframe a="b"`, `<iframe a=b' c="d>`, `<iframe ="x c="d>`, `<iframe a='<b>`, `</div `, `<!x`, `<`,
+		`<!-- <a title=" --><iframe title=">`,
+	} {
+		for _, src := range []string{"- <pre></pre>" + open + "\n  srcdoc=x loading=lazy\n- b\n", "- a\n  - <pre></pre>" + open + "\n    srcdoc=x\n"} {
+			got := Markdown(src, &Env{}, false)
+			if end := strings.Index(got, tagEnd); end < 0 || end > strings.Index(got, "srcdoc=x") {
+				t.Errorf("%s:\n%s", src, got)
+			}
+		}
+	}
+	// A processing instruction ends for the browser at its first ">".
+	if got := Markdown("a <? > <iframe title=\"?> srcdoc=x\n", &Env{}, false); !strings.Contains(got, tagEnd+" srcdoc=x") {
+		t.Errorf("inline:\n%s", got)
+	}
+	for _, src := range []string{
+		"<div class=\"note\" hidden>\nkept <b id='x'>bold</b><br/>\n</div>\n", "<details open>\n<summary>More</summary>\n\ntext\n\n</details>\n",
+		"<!-- a comment -->\n", "<img src=/x width = 100>\n", "<style>\na > b { color: red }\n</style>\n", "a <kbd>x</kbd> <!-- y --> b\n",
+	} {
+		if got := Markdown(src, &Env{}, false); strings.Contains(got, tagEnd) {
+			t.Errorf("%s:\n%s", src, got)
+		}
+	}
+}
+
 // An element's attributionsrc has a browser with attribution reporting ask
 // its URLs as the page shows, with the viewer's cookie and no click:
 // renamed on every element, however it is written, with a value or none

@@ -249,7 +249,7 @@ func TestRefusedLinksValueSplitOverChunks(t *testing.T) {
 		{`<a href =  `, `"../main/x">z</a>`, true}, // the value is "<div>…": not refused
 		{`<a HREF`, `="x">z</a>`, true},
 		{`<a title="x href='`, `' href="../main/x">z</a>`, true}, // its first href is permitted
-		{`<!-- <a href="`, `--> <a href=../main/x>z</a>`, false},
+		{`<!-- <a href="`, `--> <a href=../main/x>z</a>`, true},  // the first, ended by tagEnd; the second goes
 	} {
 		src := "<div>\n" + c.open + "\n\n<div>" + c.next + "\n"
 		for _, noStyle := range []bool{false, true} {

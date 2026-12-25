@@ -1019,6 +1019,28 @@ var (
 	hrefNameRE    = regexp.MustCompile(`(?i)(?:^|[\t\n\f\r /"'])((?:xlink:)?href)`)
 )
 
+// tagEnd: ends any tag before it, whatever quoted value it is open in, and
+// is a comment where none is. Raw HTML may leave a tag open, and what is
+// rendered next may be text with no tag before it (a tight list's item
+// after <pre></pre><iframe): a browser read the text as the open tag's
+// attributes, which no rule of defuseHTML had seen.
+//
+// wholeTagsRE: raw HTML that needs none: each "<" in it starts a comment or
+// a tag written so plainly (no "<" or ">" in it, each value quoted or
+// without quotes and "=") that a browser ends it at its ">", whatever came
+// before.
+const tagEnd = `<!--"'>-->`
+
+var wholeTagsRE = regexp.MustCompile(`^(?:[^<]|<!--[^<>]*-->|</?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:@][A-Za-z0-9_:.@-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>` + "`" + `]+))?)*\s*/?>)*$`)
+
+// endTags: raw, with tagEnd after it unless its tags are plainly whole.
+func endTags(raw []byte) []byte {
+	if wholeTagsRE.Match(raw) {
+		return raw
+	}
+	return append(raw, tagEnd...)
+}
+
 // styleTagRE: a <style>'s start or end, for Env.NoStyle.
 var styleTagRE = regexp.MustCompile(`(?i)<(/?style(?:[\s/>]|$))`)
 
@@ -1046,7 +1068,8 @@ func defuseHTML(raw []byte) []byte {
 }
 
 // rawHTML: inline raw HTML, as goldmark's unsafe renderer writes it, its
-// relative upload links resolved (uploadAttrs), then defused.
+// relative upload links resolved (uploadAttrs), then defused, its tags ended
+// (endTags).
 func (r *zoneRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if entering {
 		segs := node.(*ast.RawHTML).Segments
@@ -1055,14 +1078,14 @@ func (r *zoneRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, e
 			seg := segs.At(i)
 			raw = append(raw, seg.Value(source)...)
 		}
-		_, _ = w.Write(r.defuse(r.uploadAttrs(raw)))
+		_, _ = w.Write(endTags(r.defuse(r.uploadAttrs(raw))))
 	}
 	return ast.WalkSkipChildren, nil
 }
 
 // htmlBlock: an HTML block, as goldmark's unsafe renderer writes it, its
 // relative upload links resolved (uploadAttrs), then defused as a whole (a
-// tag may span its lines).
+// tag may span its lines), its tags ended (endTags).
 func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
@@ -1076,7 +1099,7 @@ func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node,
 	if n.HasClosure() {
 		raw = append(raw, n.ClosureLine.Value(source)...)
 	}
-	_, _ = w.Write(r.wikilinksInHTML(r.defuse(r.uploadAttrs(raw))))
+	_, _ = w.Write(endTags(r.wikilinksInHTML(r.defuse(r.uploadAttrs(raw)))))
 	return ast.WalkContinue, nil
 }
 
