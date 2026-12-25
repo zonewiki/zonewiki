@@ -308,19 +308,21 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		text, err = run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}
-	// What an operation refused (a bad date, a page that isn't there, a
-	// viewer's change to something shared), from wherever in the tool, is
-	// the tool's error, which the model can correct.
-	if rf, ok := refusal.RefusalOf(err); ok {
-		err = mcp.ToolErr(rf.Text())
-	} else if errors.Is(err, taskfiles.ErrCorrupt) {
-		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
-	} else if said, ok := landingSaid(err); ok {
+	// What was saved is said first: a refusal or an unreadable file among
+	// what failed of it (a new list's pin) alone says that nothing was.
+	if said, ok := landingSaid(err); ok {
 		oplog.Logf("MCP %s: %v", name, err)
 		if text != "" { // what it made (create_task's task), found by a retry rather than made twice
 			said += " What it made, to check rather than make again:\n\n" + text
 		}
 		err = mcp.ToolErr(said)
+	} else if rf, ok := refusal.RefusalOf(err); ok {
+		// What an operation refused (a bad date, a page that isn't there, a
+		// viewer's change to something shared), from wherever in the tool, is
+		// the tool's error, which the model can correct.
+		err = mcp.ToolErr(rf.Text())
+	} else if errors.Is(err, taskfiles.ErrCorrupt) {
+		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
 	} else if we := (*wiki.WriteError)(nil); errors.As(err, &we) {
 		// A write refused part way: what it left, never git's or the
 		// store's text, which may name a path on the server.

@@ -13,9 +13,12 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -111,6 +114,64 @@ func TestANewListOfATakenNameIsRefusedInJSON(t *testing.T) {
 	var got map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusBadRequest || got["error"] != "There is a list #seeds already" {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+// A list made whose pin the user's own home refused, not made yet, is
+// saved in part, in the task API's words and an assistant's: never the
+// refusal of the pin alone, that nothing was written.
+func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
+	wk, _ := wikitest.ProbeWiki(t)
+	d := &heldBackWiki{t: t, wk: wk, h: web(wk).NewHandler(), cookie: gateSession(t, wk, "carol").String()}
+	w := d.json("/api/tasks/lists", `{"name": "porch"}`)
+	if _, made := wk.Tasks.TaskLists(access.AsUser("carol"))["porch"]; !made {
+		t.Fatalf("no list: %d %s", w.Code, w.Body)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusInternalServerError || got["error"] != savedInPart {
+		t.Errorf("%d %s, want %q", w.Code, w.Body, savedInPart)
+	}
+	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "carol"), "create_task_list",
+		jsonobj.Obj{"name": json.RawMessage(`"shed"`), "space": json.RawMessage(`"main"`)})
+	if err == nil || err.Error() != savedInPart {
+		t.Errorf("the tool: %v", err)
+	}
+}
+
+// What was saved is said before why the rest wasn't, a refusal or a file
+// that can't be read: either alone says that nothing was.
+func TestTasksRouteSaysWhatWasSavedBeforeWhyTheRestWasNot(t *testing.T) {
+	for _, why := range []error{taskfiles.ErrCorrupt, tasksyntax.ErrEmbedChanged} {
+		err := pagefiles.MadeInPart("made", pagefiles.WriteFailed("not saved", why))
+		w := httptest.NewRecorder()
+		tasksRoute(func(http.ResponseWriter, *http.Request) error { return err })(w, httptest.NewRequest("POST", "/api/tasks/lists", nil))
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Saved in part") {
+			t.Errorf("%v: %d %s", why, w.Code, w.Body)
+		}
+	}
+}
+
+// All tasks' settings, the shared lists' file unreadable: 503 whatever the
+// dialog showed, never "changed meanwhile", and the file stays as it is.
+func TestAllTasksSettingsOfAnUnreadRegistry(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	path := wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner())
+	broken := "{nonsense"
+	rel, err := filepath.Rel(wk.Store.Cfg.Data, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wikitest.LandTexts(t, wk, "alice", "Break", map[string]*string{filepath.ToSlash(rel): &broken})
+	mux := http.NewServeMux()
+	web(wk).tasksRoutes(mux)
+	for _, was := range []string{"", "view=open"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"all": true, "was": "`+was+`", "set": {"group": "day"}}`)), "alice"))
+		if w.Code != http.StatusServiceUnavailable || suiteStoreText(t, wk, path) != broken {
+			t.Errorf("was %q: %d %s", was, w.Code, w.Body)
+		}
 	}
 }
 

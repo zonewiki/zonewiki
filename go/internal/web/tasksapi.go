@@ -43,7 +43,9 @@ import (
 // 404, or 503 when a task list file is unreadable (the client retries), in
 // ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
 // errors.Join) goes to the log, never to the client; a write the store
-// placed and couldn't finish a 500 {"error": landingSaid's words}. In
+// placed and couldn't finish a 500 {"error": landingSaid's words}, said
+// before a refusal or an unreadable file among what failed (a new list's pin),
+// which alone says that nothing was saved. In
 // sharing mode a refusal names no list (Said.Unlisted): the page called the
 // one chosen "(hidden)", and of one that is gone nothing says if it hid.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
@@ -57,8 +59,12 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			text = rf.Text()
 		}
 		ask := (*shared.AskError)(nil)
+		saved, inPart := landingSaid(err)
 		switch {
 		case err == nil:
+		case inPart:
+			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": saved})
 		case errors.As(err, &ask):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes()})
 		case errors.Is(err, taskfiles.ErrCorrupt):
@@ -77,10 +83,6 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			writeJSON(w, refusalStatus(rf.Kind), answer)
 		default:
 			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-			if said, ok := landingSaid(err); ok {
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": said})
-				return
-			}
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}

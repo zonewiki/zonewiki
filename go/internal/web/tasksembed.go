@@ -659,12 +659,12 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	}
 	sv.wk.Access.TaskFiles.Lock()
 	defer sv.wk.Access.TaskFiles.Unlock()
-	if sv.allTasksParams(user).Src.Raw != was {
-		return tasksyntax.ErrEmbedChanged
-	}
 	reg, err := sv.wk.Access.TaskFiles.ReadListsStrict(taskmodel.SharedOwner())
 	if err != nil {
-		return err
+		return err // before was is compared: an unread file shows no settings
+	}
+	if sv.allTasksParams(user).Src.Raw != was {
+		return tasksyntax.ErrEmbedChanged
 	}
 	reg.All = tasksyntax.KeepOtherSettings(tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M, reg.All, tasksyntax.AllSettingKeys)
 	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner(), reg)
