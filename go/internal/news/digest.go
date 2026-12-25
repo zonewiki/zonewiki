@@ -289,6 +289,7 @@ func (d digest) worthSending() bool {
 // since since. Everything is asked as that user: the tasks they see, the
 // pages they watch and see.
 func (nw *News) digestFor(name string, since, t time.Time) digest {
+	since = since.In(nw.Zone()) // as the tasks' news is stamped
 	user := access.AsUser(name)
 	d := digest{user: name, since: since}
 	day, sinceMinute := tasksyntax.IsoDay(t), since.Format("2006-01-02T15:04")

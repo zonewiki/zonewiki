@@ -388,6 +388,41 @@ func TestAViewersMorningsMailHasNoUpdates(t *testing.T) {
 	}
 }
 
+// What is new since the last mail is told by the wiki's clock, whose zone
+// is ahead of the server's or behind it: an update just after the last mail
+// is in this one, one just before it is counted as older, and the mail
+// says since when in the wiki's time.
+func TestTheMorningsMailIsSinceTheLastInTheWikisZone(t *testing.T) {
+	t.Parallel()
+	for name, hours := range map[string]int{"ahead": 5, "behind": -5} {
+		t.Run(name, func(t *testing.T) {
+			wk, _, morning := digestWiki(t)
+			_, server := morning.Zone()
+			s := *wk.Current.Load()
+			s.Zone = time.FixedZone("", server+hours*3600)
+			wk.Current.Store(&s)
+			last := time.Unix(morning.Unix(), 0) // as the state file's is read
+			for title, at := range map[string]time.Time{"Before it": last.Add(-10 * time.Minute), "After it": last.Add(10 * time.Minute)} {
+				newsSet(t, &wk.Clock, func() time.Time { return at.In(s.Zone) })
+				task := digestTaskBy(t, wk, "alice", map[string]string{"title": title, "list": "team", "assignee": "bob"})
+				if _, err := wk.AddComment(access.AsUser("bob"), task.ID, "Seen", "Comment"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			now := last.Add(24 * time.Hour).In(s.Zone)
+			newsSet(t, &wk.Clock, func() time.Time { return now })
+			d := wk.digestFor("alice", last, now)
+			if len(d.Updates) != 1 || d.Updates[0].Title != "After it" || d.OlderUpdates != 1 {
+				t.Errorf("updates %+v and %d older, want the one after the last mail and 1 older", d.Updates, d.OlderUpdates)
+			}
+			want := " since " + last.In(s.Zone).Format("Jan 2, 15:04") + ":\n"
+			if _, body := d.mail(&s); !strings.Contains(body, want) {
+				t.Errorf("the mail lacks %q:\n%s", want, body)
+			}
+		})
+	}
+}
+
 // What is due in the morning's mail is of My tasks alone: of the shared
 // list's tasks due today, all of which alice sees, the one assigned to
 // her; not bob's, nor the one no one has (its list's, not hers).
