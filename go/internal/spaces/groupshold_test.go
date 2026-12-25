@@ -33,6 +33,8 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 			func(f *settingsfile.File) { f.RemoveUser("ben") }, true},
 		"someone put in, taken out since": {func(f *settingsfile.File) { f.Set("ben", "groups", "dev") },
 			func(f *settingsfile.File) { f.Unset("ben", "groups") }, false},
+		"in one more, off the other since": {func(f *settingsfile.File) { f.Set("ann", "groups", "dev, ops") },
+			func(f *settingsfile.File) { f.Set("ann", "groups", "ops") }, true},
 		"someone taken out": {func(f *settingsfile.File) { f.Unset("ann", "groups") }, nil, true},
 		"someone taken out, put in since": {func(f *settingsfile.File) { f.Unset("ann", "groups") },
 			func(f *settingsfile.File) { f.Set("ann", "groups", "dev") }, false},
