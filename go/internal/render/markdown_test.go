@@ -74,11 +74,12 @@ func TestLineBreaks(t *testing.T) {
 }
 
 func TestAlerts(t *testing.T) {
-	html := render(t, "> [!NOTE]\n> Body *here*.\n\n> [!warning]\n> Lower case.\n\n> [!TIP] not alone\n\n> [!NOPE]\n> x\n", Env{})
+	html := render(t, "> [!NOTE]\n> Body *here*.\n\n> [!warning]\n> Lower case.\n\n> [!TIP] not alone\n\n> [!NOPE]\n> x\n\n---\n\n> just a quote\n", Env{})
 	expectIn(t, html,
 		"<div class=\"markdown-alert markdown-alert-note\">\n<p class=\"markdown-alert-title\">Note</p>\n<p>Body <em>here</em>.</p>\n</div>",
 		`<div class="markdown-alert markdown-alert-warning">`, `<p class="markdown-alert-title">Warning</p>`,
-		"<blockquote>\n<p>[!TIP] not alone</p>", "<p>[!NOPE]\nx</p>")
+		"<blockquote>\n<p>[!TIP] not alone</p>", "<p>[!NOPE]\nx</p>",
+		"<blockquote>\n<p>just a quote</p>")
 }
 
 // Heading ids are what mdtext.section_anchor computes for [[Page#Section]]:

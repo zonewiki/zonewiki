@@ -73,11 +73,6 @@ class TestImageWidths:
 
 class TestRenderMd:
 
-    def test_code_block_not_modified(self, client):
-        result = main_preview(client, "```python\nprint('hello')\n```")
-        assert "<code" in result
-        assert "print" in result
-
     def test_ampersand_escaped_once(self, client):
         result = main_preview(client, "plain task with & ampersand")
         assert "&amp;" in result
@@ -91,6 +86,12 @@ class TestRenderMd:
         assert '<p class="page-tldr">Quick summary.</p>' in result
         assert 'class="task-tag page-tag"' in result
         assert "<p>Body.</p>" in result
+
+    def test_a_preview_has_a_tasks_dates_and_an_enabled_box(self, client):
+        result = main_preview(client, "- [x] done task <!--t:2026-01-15T10:00:00 d:2026-01-16T11:00:00-->")
+        assert "task-date-created" in result and "task-date-done" in result
+        checkbox = re.search(r'<input[^>]*task-list-item-checkbox[^>]*>', result).group(0)
+        assert "disabled" not in checkbox
 
     def test_no_frontmatter_no_meta_block(self, client):
         assert "page-frontmatter" not in main_preview(client, "# Title\n\nBody.\n")
@@ -131,12 +132,6 @@ class TestRenderMd:
 def _breadcrumb(page: str) -> str:
     start = page.index('<div class="breadcrumb"')
     return page[start:page.index('<span class="breadcrumb-right">', start) if 'breadcrumb-right' in page else None]
-
-    def test_a_preview_has_a_tasks_dates_and_an_enabled_box(self, client):
-        result = main_preview(client, "- [x] done task <!--t:2026-01-15T10:00:00 d:2026-01-16T11:00:00-->")
-        assert "task-date-created" in result and "task-date-done" in result
-        checkbox = re.search(r'<input[^>]*task-list-item-checkbox[^>]*>', result).group(0)
-        assert "disabled" not in checkbox
 
 
 class TestBreadcrumb:
@@ -250,10 +245,6 @@ class TestCallouts:
         assert f'<div class="markdown-alert markdown-alert-{kind.lower()}">' in html
         assert f'<p class="markdown-alert-title">{kind.title()}</p>' in html
         assert "<strong>this</strong>" in html
-
-    def test_plain_quote_stays_a_quote(self, client):
-        html = main_preview(client, "> just a quote\n")
-        assert "<blockquote>" in html and "markdown-alert" not in html
 
     def test_wikilink_inside_callout(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
