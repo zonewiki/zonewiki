@@ -135,3 +135,49 @@ func TestALeftLockThatCantBeLookedAtIsSaid(t *testing.T) {
 		t.Errorf("the start says %q, and looks again for %v", start, st.leftLocks.by)
 	}
 }
+
+// A lock that can't be removed after its minute is left and said once, not
+// at every look. Not in parallel: it reads the log.
+func TestALeftLockThatCantBeRemovedIsSaidOnce(t *testing.T) {
+	st := gitStoreRepo(t)
+	lock := filepath.Join(st.Cfg.Data, "main", ".git", "index.lock")
+	if err := errors.Join(os.MkdirAll(filepath.Join(lock, "full"), 0o777), st.GitSetup()); err != nil { // a folder with something in it
+		t.Fatal(err)
+	}
+	later := time.Now().Add(2 * time.Minute)
+	said := plaintest.StderrOf(t, func() {
+		if st.ClearLeftLocks(later) || st.ClearLeftLocks(later.Add(time.Minute)) {
+			t.Error("a lock said removed")
+		}
+	})
+	if strings.Count(said, "could not remove") != 1 {
+		t.Errorf("two looks say %q; want one line that it could not be removed", said)
+	}
+}
+
+// The look and the removal wait for a commit under way, whose git may take
+// the lock's name; a look with nothing due waits for none.
+func TestALeftLockGoesUnderTheCommitLock(t *testing.T) {
+	t.Parallel()
+	st := gitStoreRepo(t)
+	leftLockAt(t, st, "index.lock", 5*time.Second)
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	st.CommitMu.Lock()
+	if st.ClearLeftLocks(time.Now()) { // hangs where it waits
+		t.Error("removed within its minute")
+	}
+	cleared := make(chan bool, 1)
+	go func() { cleared <- st.ClearLeftLocks(time.Now().Add(2 * time.Minute)) }()
+	select {
+	case <-cleared:
+		t.Error("the look didn't wait for the commit under way")
+		st.CommitMu.Unlock()
+	case <-time.After(100 * time.Millisecond):
+		st.CommitMu.Unlock()
+		if !<-cleared {
+			t.Error("not removed after the commit")
+		}
+	}
+}

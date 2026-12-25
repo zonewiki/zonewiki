@@ -1719,6 +1719,8 @@ The same goes for `HEAD.lock`, the branch's lock and `packed-refs.lock`, which g
 And for `logs/HEAD.lock` and the lock of the branch's log (`logs/refs/heads/main.lock`), which git holds as it writes a log anew (`git reflog expire`, a start's own too: A history a power cut broke): a commit goes on beside one, but the logs can't be mended, and what was saved there without its commit waits for a start that can.
 Zonewiki's own git calls end within the minute (`GitTimeout`), so an older one is a stopped git's, or a person's: `git commit -a` or `git commit PATH` holds it while its editor is open (git 2.43; a plain `git commit` doesn't),
 and one open over a minute when Zonewiki starts, or for the minute after, loses it: git then says the repository was updated but its index not, and `git restore --staged :/` mends the index.
+Where Zonewiki committed there before that editor closed (what waited, a page saved), git makes no commit instead (`cannot lock ref 'HEAD'`):
+the pages lie as they were, and the message typed is in `.git/COMMIT_EDITMSG` only until Zonewiki's next commit writes its own there.
 A time in the future (a clock set back) counts as young, and the lock goes the same way after its minute.
 
 ### A history a power cut broke
