@@ -255,6 +255,28 @@ class TestExport:
         with tarfile.open(out / "wiki.tar.gz") as t:
             assert not [n for n in t.getnames() if "unkept" in n]
 
+    def test_a_repository_inside_a_space_is_named_until_its_files_are_committed(self, source, out):
+        """Committing it makes a gitlink, which holds none of its files; the
+        way out the export names works."""
+        inside = source / "main/vendored"
+        write_page(source, "main/vendored/notes", "# Notes\n")
+        subprocess.run(["git", "init", "-q", inside], check=True)
+        who = ("-c", "user.name=a", "-c", "user.email=a@example.com")
+        git(source, "add", "-A", space="main/vendored")
+        git(source, *who, "commit", "-qm", "Inside", space="main/vendored")
+        commit(source, space="main")
+        r = zonewiki("export", "--output", out / "linked.tar.gz", data=source)
+        assert r.returncode == 0 and "1 git repository is inside a space's folder" in r.stderr
+        assert "main/vendored/." in r.stderr
+        (source / "main/taken").mkdir()
+        (inside / "notes.md").rename(source / "main/taken/notes.md")
+        inside.rename(out / "vendored")
+        commit(source, space="main")
+        r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
+        assert r.returncode == 0 and r.stderr == ""
+        with tarfile.open(out / "wiki.tar.gz") as t:
+            assert "wiki/main/taken/notes.md" in t.getnames()
+
     def test_a_wiki_without_history_has_nothing_to_export(self, wiki_dir, out):
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=wiki_dir)
         assert r.returncode == 1 and "holds files (main/) but isn't" in r.stderr

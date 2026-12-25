@@ -614,10 +614,11 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 }
 
 // reportNotInGit: which files of the wiki the archive is without, as git
-// doesn't hold them (notInGit): those to commit, and those git ignores,
-// which no commit brings along.
+// doesn't hold them (notInGit): those to commit, and those no commit
+// brings along, as git ignores them or they are another repository's.
 func (r *exportRun) reportNotInGit(wk *wiki.Wiki) {
-	pending, ignored, err := notInGit(wk)
+	held, err := notInGit(wk)
+	pending, ignored := held.pending, held.ignored
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki export: which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told: %v\n", err)
 	}
@@ -632,8 +633,13 @@ func (r *exportRun) reportNotInGit(wk *wiki.Wiki) {
 			all = " (git status --ignored in a space's folder lists them)"
 		}
 		fmt.Fprintf(r.stderr, "zonewiki export: %s in the export, and committing (Done) won't change that: %s%s. "+
-			"To take such a file along, take the line that names it out of .gitignore, commit the file and export again, or copy it by hand.\n",
+			"To take such a file along, take the line that names it out of .gitignore (git check-ignore -v FILE says which line, and where a rule is kept elsewhere), commit the file and export again, or copy it by hand.\n",
 			history.Counted(len(ignored), "file that git ignores (.gitignore) isn't", "files that git ignores (.gitignore) aren't"), shownNames(ignored), all)
+	}
+	if len(held.repos) > 0 {
+		fmt.Fprintf(r.stderr, "zonewiki export: %s inside a space's folder, and committing takes none of the files there, so they aren't in the export: %s. "+
+			"Copy such a folder by hand, or move its files to a folder of the space that is no repository, commit them and export again.\n",
+			history.Counted(len(held.repos), "git repository is", "git repositories are"), shownNames(held.repos))
 	}
 }
 
@@ -671,60 +677,93 @@ func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool
 	return st.Size(), nil
 }
 
-// notInGit: the wiki's files git doesn't hold as they are, in each of its
-// repositories, named from the wiki's folder: a clone, and so an export,
-// is without them. pending: with changes not committed yet (an auto-save,
-// an edit on disk, a new file); ignored: those git ignores and doesn't
-// track, which no commit takes, of what the wiki shows (ignoredShown).
-// Read without taking git's locks (no git call does: gitrepo), which a
-// running Zonewiki's commits need. An error where the repositories can't be
-// told, or git couldn't look everywhere, beside the files it found: never
-// "none".
-func notInGit(wk *wiki.Wiki) (pending, ignored []string, err error) {
+// notHeld: the wiki's files a clone, and so an export, is without, each
+// named from the wiki's folder: pending, with changes not committed yet (an
+// auto-save, an edit on disk, a new file); ignored, those git ignores and
+// doesn't track, of what the wiki shows (ignoredShown); repos, the git
+// repositories inside a space's folder, none of whose files a commit takes
+// (at most a gitlink, the name of a commit of theirs).
+type notHeld struct{ pending, ignored, repos []string }
+
+// notInGit: what of the wiki git doesn't hold as it is, in each of its
+// repositories. Read without taking git's locks (no git call does:
+// gitrepo), which a running Zonewiki's commits need. An error where the
+// repositories can't be told, or git couldn't look everywhere, beside the
+// files it found: never "none".
+func notInGit(wk *wiki.Wiki) (notHeld, error) {
+	var held notHeld
 	repos, err := exportRepos(wk)
 	if err != nil {
-		return nil, nil, err
+		return held, err
+	}
+	asks := []struct {
+		args []string
+		add  func(h *notHeld, folder string, rules storage.NameRules, entry string)
+	}{
+		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md");
+		// no renames, so each entry is one name; each ignored file, not its folder.
+		{[]string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional"}, (*notHeld).addStatus},
+		// A repository committed as a gitlink is no change to git status.
+		{[]string{"ls-files", "--stage", "-z"}, (*notHeld).addGitlink},
 	}
 	var failed []error
 	for _, repo := range repos {
-		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md");
-		// no renames, so each entry is one name; each ignored file, not its folder.
-		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
-		why := strings.TrimSpace(r.Stderr)
-		if r.Code != 0 && why == "" {
-			why = fmt.Sprintf("exit code %d", r.Code)
-		}
-		if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
-			failed = append(failed, fmt.Errorf("git status in %s: %s", repo.dir, why))
-		}
 		rules := wk.Access.SpaceStoreRules(string(repo.key))
 		folder := ""
 		if repo.folder != "" {
 			folder = repo.folder + "/"
 		}
-		for _, entry := range strings.Split(r.Stdout, "\x00") {
-			if len(entry) <= 3 {
-				continue
+		for _, ask := range asks {
+			r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, ask.args...)
+			why := strings.TrimSpace(r.Stderr)
+			if r.Code != 0 && why == "" {
+				why = fmt.Sprintf("exit code %d", r.Code)
 			}
-			name := entry[3:]
-			if entry[0] != '!' {
-				pending = append(pending, folder+name)
-			} else if ignoredShown(rules, name) {
-				ignored = append(ignored, folder+name)
+			if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
+				failed = append(failed, fmt.Errorf("git %s in %s: %s", ask.args[0], repo.dir, shownNames(strings.Split(why, "\n"))))
+			}
+			for _, entry := range strings.Split(r.Stdout, "\x00") {
+				ask.add(&held, folder, rules, entry)
 			}
 		}
 	}
-	return pending, ignored, errors.Join(failed...)
+	return held, errors.Join(failed...)
+}
+
+// addStatus adds what an entry of git status names, in a store held to
+// rules at folder ("" or ending in "/").
+func (h *notHeld) addStatus(folder string, rules storage.NameRules, entry string) {
+	if len(entry) <= 3 {
+		return
+	}
+	name, isIgnored := entry[3:], entry[0] == '!'
+	switch {
+	case isIgnored && !ignoredShown(rules, name):
+	case strings.HasSuffix(name, "/"): // a repository, which git doesn't look into
+		h.repos = append(h.repos, folder+name)
+	case isIgnored:
+		h.ignored = append(h.ignored, folder+name)
+	default:
+		h.pending = append(h.pending, folder+name)
+	}
+}
+
+// addGitlink adds the repository an entry of git ls-files --stage names,
+// if it is one ("160000 <commit> 0\t<path>").
+func (h *notHeld) addGitlink(folder string, _ storage.NameRules, entry string) {
+	if meta, name, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(meta, "160000 ") {
+		h.repos = append(h.repos, folder+name+"/")
+	}
 }
 
 // ignoredShown: the ignored file name of a store held to rules is one the
 // wiki shows: a page, an upload or a task file, as the store tells them; no
 // editor's backup, temp file or other file put there by hand. A name that
 // ends in "/" is a repository inside the store, which git doesn't look
-// into: told where pages may lie in it.
+// into: told where a page, an upload or a task file may lie in it.
 func ignoredShown(rules storage.NameRules, name string) bool {
-	if folder, ok := strings.CutSuffix(name, "/"); ok {
-		return rules.FolderOK(folder)
+	if strings.HasSuffix(name, "/") {
+		return storage.KindOf(rules, name+"page.md") != storage.KindOther
 	}
 	kind := storage.KindOf(rules, name)
 	return kind == storage.KindPage || kind != storage.KindOther && rules.FileOK(name)
@@ -744,13 +783,14 @@ func (p printableWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// shownNames: the first three of names, and how many more there are.
+// shownNames: the first three of names, and how many more there are, on
+// one line: a line break in a name can't begin one that looks Zonewiki's.
 func shownNames(names []string) string {
 	shown := strings.Join(names[:min(len(names), 3)], ", ")
 	if len(names) > 3 {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
-	return shown
+	return strings.ReplaceAll(shown, "\n", `\n`)
 }
 
 // importRun: one run of zonewiki import: what its flags asked, where it

@@ -1646,10 +1646,11 @@ The export counts such files and names the first ones on stderr (`2 files hold c
 Open and save what should come along, then export again.
 
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
-The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore`, commit the file and export again, or copy it by hand.
-A git repository inside a space's folder that git ignores is named by its folder.
+The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore` (`git check-ignore -v` says which it is, also in `.git/info/exclude` or git's own excludes file), commit the file and export again, or copy it by hand.
+**A git repository inside a space's folder** is told apart too, by its folder, ignored or not, and one committed as a gitlink: a commit takes none of its files, also not once its `.git` is taken away, so they are copied by hand or moved to a folder that is no repository.
 Ignored files the wiki shows nowhere, such as an editor's backup, aren't told.
 Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
+All of this is on stderr alone, the exit code 0: a script that deletes the wiki after an export reads stderr first.
 
 ### Where an import puts the wiki
 

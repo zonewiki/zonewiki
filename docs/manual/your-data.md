@@ -180,8 +180,8 @@ Afterwards:
 > [!WARNING]
 > Of the pages, uploads and tasks, only what is in the history moves.
 > [Commit what isn't committed yet](history.md#uncommitted-changes) before you export; if the export command still names files with such changes, commit them and export again.
-> Pages and files that git ignores are not in the export: copy those by hand.
-> `git status --ignored` in a space's folder lists them.
+> Pages and files that git ignores are not in the export, nor is a git repository inside a space's folder.
+> The export names them: read what it says before you delete the old wiki, and copy them by hand.
 
 The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
 With the binary the commands are `zonewiki export` and `zonewiki import FILE`.

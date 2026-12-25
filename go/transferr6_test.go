@@ -100,7 +100,7 @@ func TestTransferR6ExportEachStoresRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
+	if got, err := notInGit(wk); err != nil || !slices.Equal(got.pending, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
 }
@@ -119,7 +119,8 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, _, err := notInGit(wk)
+	held, err := notInGit(wk)
+	got := held.pending
 	slices.Sort(got)
 	if want := []string{"dev/ lead.md", "dev/Kündigung.md", `dev/a/"q.md`, "dev/trail .md "}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("notInGit: %q, %v, want %q", got, err, want)
@@ -134,8 +135,8 @@ func TestTransferR6NotInGitSaysAStatusThatFails(t *testing.T) {
 	if err := os.WriteFile(head, []byte("not a ref\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if pending, ignored, err := notInGit(wk); err == nil {
-		t.Errorf("notInGit on a repository git can't read: %q %q, no error", pending, ignored)
+	if held, err := notInGit(wk); err == nil {
+		t.Errorf("notInGit on a repository git can't read: %q, no error", held)
 	}
 }
 
@@ -151,9 +152,47 @@ func TestTransferR6NotInGitSaysAFolderGitCantOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	modetest.Unreadable(t, filepath.Join(dev, "shut"))
-	pending, _, err := notInGit(wk)
+	held, err := notInGit(wk)
+	pending := held.pending
 	if err == nil || !strings.Contains(err.Error(), "shut") || !slices.Equal(pending, []string{"dev/c.md"}) {
 		t.Errorf("notInGit with a folder git can't open: %q, %v", pending, err)
+	}
+}
+
+// Of a repository inside a space no commit takes a file, whether git
+// ignores it, doesn't track it or holds it as a gitlink (then it is no
+// change to git status): each is told, an uploads' or tasks' folder too.
+func TestTransferR6NotInGitTellsARepositoryInside(t *testing.T) {
+	wk := transferR6Wiki(t)
+	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dev, "-c", "user.name=a", "-c", "user.email=a@example.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v %s", args, err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dev, ".git", "info", "exclude"), []byte("/_assets/\n/_tasks/\n/.tool/\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"_assets", "_tasks", ".tool", "linked", "new"} {
+		git("init", "-q", name)
+	}
+	git("-C", "linked", "commit", "-q", "--allow-empty", "-m", "x")
+	git("add", "linked")
+	git("commit", "-q", "-m", "A gitlink")
+	held, err := notInGit(wk)
+	slices.Sort(held.repos)
+	if want := []string{"dev/_assets/", "dev/_tasks/", "dev/linked/", "dev/new/"}; err != nil || !slices.Equal(held.repos, want) || held.pending != nil || held.ignored != nil {
+		t.Errorf("notInGit: %q, %v, want the repositories %q alone", held, err, want)
+	}
+}
+
+// Names and git's warnings are said on one line, a long list cut with its
+// number: a line break in a name begins no line of its own.
+func TestTransferR6ShownNamesIsOneLine(t *testing.T) {
+	if got, want := shownNames([]string{"a\nzonewiki export: b", "c", "d", "e", "f"}), `a\nzonewiki export: b, c, d and 2 more`; got != want {
+		t.Errorf("shownNames: %q, want %q", got, want)
 	}
 }
 
@@ -180,14 +219,18 @@ func TestTransferR6NotInGitTellsWhatGitIgnores(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pending, ignored, err := notInGit(wk)
+	held, err := notInGit(wk)
+	pending, ignored := held.pending, held.ignored
 	slices.Sort(pending)
 	slices.Sort(ignored)
 	if want := []string{"dev/.gitignore", "dev/b.md", "dev/new.md"}; err != nil || !slices.Equal(pending, want) {
 		t.Errorf("not committed: %q, %v, want %q", pending, err, want)
 	}
-	if want := []string{"dev/_assets/shot.png", "dev/_tasks/tasks.json", "dev/secret/deep/ä.md", "dev/secret/diary.md", "dev/vendored/"}; !slices.Equal(ignored, want) {
+	if want := []string{"dev/_assets/shot.png", "dev/_tasks/tasks.json", "dev/secret/deep/ä.md", "dev/secret/diary.md"}; !slices.Equal(ignored, want) {
 		t.Errorf("ignored: %q, want %q", ignored, want)
+	}
+	if want := []string{"dev/vendored/"}; !slices.Equal(held.repos, want) {
+		t.Errorf("repositories: %q, want %q", held.repos, want)
 	}
 }
 
