@@ -16,13 +16,13 @@
 dir=${GOCACHE:-/root/.cache/go-build}
 cap=${ZONE_GOCACHE_CAP_KB:-97656250}
 
-measure() { du -sk "$dir" | cut -f1; }
+measure() { du -sk "$dir/" | cut -f1; }
 
 # trim KB: deletes the oldest entries that take KB on disk together. Only
 # names Go gives an entry pass, so none needs quoting; an executable's -d is a
 # folder, which du sums up.
 trim() (
-  cd "$dir" &&
+  CDPATH= cd -- "$dir" &&
     du -ak -d 2 --time --time-style=+%s . | sort -k2,2n |
     awk -F '\t' -v need="$1" '
       freed < need && $3 ~ /^\.\/[0-9a-f][0-9a-f]\/[0-9a-f]+-[ad]$/ { freed += $1; print $3 }' |

@@ -343,7 +343,7 @@ def _build_cache(tmp_path):
 
     def write(path, hours):
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(os.urandom(65536 if path.parent != cache else 10))
+        path.write_bytes(os.urandom(65536 if re.fullmatch("[0-9a-f]+-.|tool", path.name) else 10))
         os.utime(path, (time.time() - hours * 3600,) * 2)
         return path
 
@@ -353,7 +353,7 @@ def _build_cache(tmp_path):
         write(cache / name / "tool", 90)
         os.utime(cache / name, (time.time() - hours * 3600,) * 2)
         entries[hours] = cache / name
-    for name in ("README", "trim.txt", "testexpire.txt", "zone.lock", "fuzz/0a-d", "00/other"):
+    for name in ("README", "trim.txt", "testexpire.txt", "zone.lock", "fuzz/0a-d", "00/0d-x", "00/0d-d.tmp"):
         others.append(write(cache / name, 99))
     others.append(write(outside / "0a-d", 99))
     (cache / "ff").symlink_to(outside)
@@ -379,6 +379,34 @@ def test_gocache_trims_what_went_unused_longest_only_over_its_cap_and_unused(tmp
     if not held:  # measured: not again for an hour
         subprocess.run(["sh", script, "true"], env=dict(env, ZONE_GOCACHE_CAP_KB="1"), check=True, timeout=30)
         assert {hours for hours, path in entries.items() if not path.exists()} == gone
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+@pytest.mark.parametrize("named", ["link", "cache"])
+def test_gocache_trims_the_cache_it_measured_however_it_is_named(tmp_path, named):
+    cache, entries, _, size = _build_cache(tmp_path)
+    (tmp_path / "link").symlink_to(cache)
+    (tmp_path / "elsewhere" / "cache").mkdir(parents=True)  # where CDPATH would lead a relative name
+    env = dict(os.environ, GOCACHE=named, CDPATH=str(tmp_path / "elsewhere"), ZONE_GOCACHE_CAP_KB=str(size - 1))
+    r = subprocess.run(["sh", str(REPO / "scripts" / "gocache.sh"), "echo", "ran"], env=env, cwd=tmp_path,
+                       capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout) == (0, "ran\n"), r.stderr
+    assert {hours for hours, path in entries.items() if not path.exists()} == {6, 7, 8}, r.stderr
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_runs_the_command_once_another_ones_trim_is_done(tmp_path):
+    with open(tmp_path / "zone.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with subprocess.Popen(["sh", str(REPO / "scripts" / "gocache.sh"), "sh", "-c", "echo ran; exit 7"],
+                              env=dict(os.environ, GOCACHE=str(tmp_path)), text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
+            assert "Waiting for another command" in run.stderr.readline()
+            with pytest.raises(subprocess.TimeoutExpired):
+                run.wait(0.3)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            out, err = run.communicate(timeout=30)
+    assert (run.returncode, out) == (7, "ran\n"), err
 
 
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
