@@ -357,7 +357,7 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 		return msgGuideUnreadWhy.With()
 	}
 	if title := ac.SpaceTitleTo(p, user); title != "" {
-		return MsgSpaceGuide.With(title)
+		return MsgSpaceGuide.With(said.SpaceName(title))
 	}
 	return ac.WriteRefused(user, p) // taken off the space since the writes were asked
 }
