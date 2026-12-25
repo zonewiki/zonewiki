@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -247,21 +246,7 @@ func TestSequenceRefusesBytesAtANameItsPartMoves(t *testing.T) {
 // landed and noted: parts dev's gain, main's gain, main's loss.
 func finishRestBeside(t *testing.T, st *Store, kind string) {
 	t.Helper()
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
-	l := sequenceIntentMove(t, st)
-	l.Writes = append(l.Writes, routedText("main/links.md", "to dev\n"))
-	l.Expect = append(l.Expect, storage.Expect{Rel: "main/links.md"})
-	seq := sequenceSays(kind)
-	if kind == SequenceMove {
-		seq = sequenceIntentMoveSays()
-	}
-	_, _ = st.LandSequence(t.Context(), l, seq)
-	st.Steps = nil
+	finishGoneStopped(t, st, kind, true, 1)
 	if _, f := sequenceIntentOf(t, st); len(f.Parts) != 3 || f.Parts[0].State != partLanded || f.Parts[1].State != partPending {
 		t.Fatalf("parts %+v, want dev's landed and main's two pending", f.Parts)
 	}
@@ -422,17 +407,7 @@ func TestFinishFirstStaysWhereTheHistoryIsGone(t *testing.T) {
 func TestFinishFirstLandsWhereALaterStoreIsNoneOfTheWikis(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
-	dir := sequenceIntentDirs(t, st)[0]
-	for _, name := range []string{"intent.json", "part-2.json"} {
-		path := filepath.Join(dir, name)
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(strings.Replace(string(b), `"store": "main"`, `"store": "none"`, 1)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	finishRewrite(t, sequenceIntentDirs(t, st)[0], `"store": "main"`, `"store": "none"`)
 	finishStart(t, st)
 	finishRestOldKept(t, st, main, dev, "# main\n")
 }

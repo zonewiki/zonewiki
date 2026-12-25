@@ -195,12 +195,7 @@ func TestFinishGoneSpaceFileKeepsTheOldPage(t *testing.T) {
 // killed once that part is noted landed.
 func finishKilledPart(t *testing.T, st *Store, key string) {
 	t.Helper()
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
 		Writes: []storage.Write{{Rel: "main/index.md"}, routedText(key+"/moved.md", "# main\n")},

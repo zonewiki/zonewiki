@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,12 +15,7 @@ import (
 // where committed.
 func finishTaskKilled(t *testing.T, st *Store, dev *repo, placed map[string]string, committed bool) {
 	t.Helper()
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepIntent)
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
 		Writes: []storage.Write{routedText("dev/moved.md", "# main\n"), routedText("dev/b.md", "b\n"), routedText("main/index.md", "# rest\n")},

@@ -241,12 +241,7 @@ func commitSavedHalf(t *testing.T, to string, torn bool) *mendStart {
 		}
 		m.made[to] = append(m.made[to], string(d.Version))
 	}
-	m.commitSavedMove(to, func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	})
+	m.commitSavedMove(to, sequenceStopAt(StepIntent))
 	finishFirstPut(t, m.repoOf(storage.StoreKey(to)), to+"/moved.md", "# 1\n")
 	if !torn {
 		m.commitSavedOld(to)
@@ -297,12 +292,7 @@ func commitSavedParentGone(t *testing.T) *mendStart {
 	m := newMendStart(t)
 	m.commitSavedLand(routedText("dev/a.md", "a\n"))
 	known := m.head("dev")
-	m.commitSavedMove("dev", func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	})
+	m.commitSavedMove("dev", sequenceStopAt(StepIntent))
 	finishFirstPut(t, m.repoOf("dev"), "dev/moved.md", "# 1\n")
 	finishFirstPut(t, m.repoOf("dev"), "dev/b.md", "b\n")
 	m.cut("dev")
@@ -350,12 +340,7 @@ func TestCommitSavedFinishesAMoveOnACommitWithoutItsParent(t *testing.T) {
 // start for ever, and the saves in both spaces are committed.
 func TestCommitSavedLeavesMovedTasksOnACommitWithoutItsParent(t *testing.T) {
 	m := newMendStart(t)
-	m.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	m.Steps = sequenceStopAt(StepPart)
 	_, _ = m.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{routedText("dev/moved.md", "# 1\n"), routedText("plans/p.md", "# rest\n")},
 		Expect: []storage.Expect{{Rel: "dev/moved.md"}, {Rel: "plans/p.md", At: sequenceIntentStamp(t, m.Store, "plans/p.md")}}}, sequenceSays(SequenceTasks))
 	m.Steps = nil

@@ -416,12 +416,7 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 func TestCommitSavedLeavesAnOpenChangesStores(t *testing.T) {
 	m := newMendStart(t)
 	m.commitSavedLand(routedText("plans/a.md", "1\n"))
-	m.commitSavedMove("dev", func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	})
+	m.commitSavedMove("dev", sequenceStopAt(StepIntent))
 	m.commitSavedLose("plans", m.made["plans"][0])
 	log := finishStderr(t, func() { m.mendHistories(time.Minute); m.CommitSaved() }) // as where it couldn't be finished
 	if entry, status := m.commitSavedEntries("plans", m.made["plans"][0]); entry != "" || status != "M p.md ?? a.md" {

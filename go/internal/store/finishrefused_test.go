@@ -269,12 +269,7 @@ func TestFinishSequencesHalfDoneLossFinished(t *testing.T) {
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add b", Writes: []storage.Write{routedText("main/b.md", "b\n")}}); err != nil {
 		t.Fatal(err)
 	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "main/index.md"}, {Rel: "main/b.md"}, routedText("dev/moved.md", "# main\n"),
 	}, Expect: []storage.Expect{{Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")},
@@ -304,12 +299,7 @@ func TestFinishSequencesHalfDoneMoveWithTextFinished(t *testing.T) {
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add a", Writes: []storage.Write{routedText("main/a.md", "a\n")}}); err != nil {
 		t.Fatal(err)
 	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	c := "c\n"
 	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
 		routedText("dev/moved.md", "# main\n"), {Rel: "main/c.md", From: "main/a.md", Text: &c}, routedText("main/d.md", "d\n"),
@@ -356,12 +346,7 @@ func TestFinishSequencesLossWithAlsoFinished(t *testing.T) {
 	if err := os.WriteFile(extra, []byte("extra\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	l := sequenceIntentMove(t, st)
 	l.Also = []string{extra}
 	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())

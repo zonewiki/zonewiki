@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,12 +23,7 @@ func goneGainStopped(t *testing.T, st *Store, into, rest string) {
 			t.Fatal(err)
 		}
 	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
 		Writes: []storage.Write{routedText(into, "# main\n"), routedText(goneGainOld, rest)},
@@ -220,12 +214,7 @@ func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	id := filepath.Base(sequenceIntentDirs(t, st)[0])
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepIntent)
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User:   "alice",
 		Writes: []storage.Write{routedText("main/b.md", "b\n"), routedText(goneGainOld, "# rest and dev\n"), routedText("dev/index.md", "# rest\n")},
@@ -250,12 +239,7 @@ func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
 // old one stays hidden.
 func TestFinishMovedTaskWhoseUploadIsGoneStaysHidden(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), Landing{
 		User: "alice",
 		Writes: []storage.Write{{Rel: "dev/p.png", Body: func(w io.Writer) error { _, err := io.WriteString(w, "png"); return err }, Size: 3},

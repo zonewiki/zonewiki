@@ -16,12 +16,7 @@ import (
 // in dev, as a kill among them leaves it.
 func finishFirstKilled(t *testing.T, st *Store, dev *repo, kind string, placed map[string]string) {
 	t.Helper()
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepIntent)
 	l := sequenceIntentMove(t, st)
 	l.Writes = append(l.Writes, routedText("dev/b.md", "b\n"), sequenceUpload("dev/_uploads/p.png"))
 	l.Expect = append(l.Expect, storage.Expect{Rel: "dev/b.md"}, storage.Expect{Rel: "dev/_uploads/p.png"})

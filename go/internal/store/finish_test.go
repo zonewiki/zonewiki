@@ -389,11 +389,11 @@ func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
 
 // What the start can't judge it never lands, and deletes nothing: a
 // part file it can't read, missing (an old build's part 1 too), with a
-// field it doesn't know or no writes, an intent of a format it doesn't
-// know, a part whose store isn't the wiki's or whose files aren't in
-// it any more (noted left), a state it doesn't know, a part's file
+// field it doesn't know or no writes, a part whose files aren't in its
+// store any more (noted left), a state it doesn't know, a part's file
 // that can't be read, a part file naming another store than its
-// intent's line.
+// intent's line. A format it doesn't know, a store no longer the wiki's:
+// TestFinishSequencesUnknownFormatKept, TestFinishSequencesLeftWhenStoreGone.
 // Every case after the gain landed, main's loss pending.
 func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, st *Store, main *repo, dir string){
@@ -401,12 +401,6 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "part-2.json"), []byte("{"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-		},
-		"format": func(t *testing.T, _ *Store, _ *repo, dir string) {
-			finishRewrite(t, dir, `"format": 1`, `"format": 2`)
-		},
-		"store": func(t *testing.T, _ *Store, _ *repo, dir string) {
-			finishRewrite(t, dir, `"store": "main"`, `"store": "ops"`)
 		},
 		"state": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			finishRewrite(t, dir, `"state": "pending"`, `"state": "odd"`)
@@ -466,12 +460,7 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, _, _ := routedStore(t)
-			st.Steps = func(step Step, _ Landing) error {
-				if step == StepPart {
-					return errors.New("killed")
-				}
-				return nil
-			}
+			st.Steps = sequenceStopAt(StepPart)
 			_, _ = st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
 			dir, _ := sequenceIntentOf(t, st)
 			spoil(t, st, main, dir)
@@ -482,6 +471,16 @@ func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
 				t.Error("the start changed main or dropped the intent")
 			}
 		})
+	}
+}
+
+// sequenceStopAt: a Steps that stops at step, as a process killed there.
+func sequenceStopAt(step Step) func(Step, Landing) error {
+	return func(at Step, _ Landing) error {
+		if at == step {
+			return errors.New("killed")
+		}
+		return nil
 	}
 }
 
@@ -505,12 +504,7 @@ func finishRewrite(t *testing.T, dir, old, new string) {
 // its commit there counts it written: the intent removed.
 func TestFinishSequencesFailedLandingRetried(t *testing.T) {
 	st, main, _, _ := routedStore(t)
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
 	st.Steps = nil
 	ctx, cancel := context.WithCancel(t.Context())
@@ -559,12 +553,7 @@ func finishEditJSON(t *testing.T, path string, v any, edit func(any)) {
 // dev/b.md) killed at the step's first reach: its intent's folder.
 func finishKilledAt(t *testing.T, st *Store, at Step) string {
 	t.Helper()
-	st.Steps = func(step Step, _ Landing) error {
-		if step == at {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(at)
 	l := sequenceIntentMove(t, st)
 	l.Writes = append(l.Writes, routedText("dev/b.md", "b\n"))
 	_, _ = st.LandSequence(t.Context(), l, sequenceIntentMoveSays())
@@ -620,12 +609,7 @@ func finishUploadMoved(t *testing.T, st *Store, dev *repo, bytes string) {
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
 		t.Fatal(err)
 	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepIntent)
 	_, _ = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, sequenceUpload("dev/_uploads/p.png")}}, sequenceSays(SequenceMove))
 	if err := os.MkdirAll(filepath.Join(dev.dir(), "_uploads"), 0o755); err != nil {
 		t.Fatal(err)

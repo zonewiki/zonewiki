@@ -286,12 +286,7 @@ func sequenceIntentUploadMove(t *testing.T, st *Store, stop func(Step, Landing) 
 // no loss pending that the start would land.
 func TestSequenceFailedGainNotesLossesLeftAtOnce(t *testing.T) {
 	st, _, _, _ := routedStore(t)
-	_, err := sequenceIntentUploadMove(t, st, func(step Step, _ Landing) error {
-		if step == StepPart {
-			return errors.New("killed")
-		}
-		return nil
-	})
+	_, err := sequenceIntentUploadMove(t, st, sequenceStopAt(StepPart))
 	if err == nil {
 		t.Fatal("want the stop's error")
 	}
@@ -395,12 +390,7 @@ func TestSequenceUploadAfterPartOneNotRecorded(t *testing.T) {
 func TestSequenceStopAfterIntentKeepsItPending(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
+	st.Steps = sequenceStopAt(StepIntent)
 	if s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil || len(s.Parts) != 0 {
 		t.Errorf("%+v, %v, want the stop's error", s, err)
 	}
