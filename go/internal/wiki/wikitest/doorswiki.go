@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store/storetest"
@@ -138,7 +137,7 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "tasks.json"))),
 					`[{"id":"`+a.Task+`","title":"X `+a.Word+`","list":"general","tags":["`+a.Word+`"],"created_by":"alice","comments":[{"id":"c0000000","at":"2026-01-01T00:00","by":"alice","text":"Y `+a.Word+`"}]}]`)
 				doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(path.Join(a.Folder, "_tasks", "closed.json"))),
-					`[`+doorsClosed("c"+a.Task[1:], a.Word, time.Now().Format("2006"))+`,`+doorsClosed("b"+a.Task[1:], a.Word, DoorsClosedYear)+`]`)
+					`[`+doorsClosed("c"+a.Task[1:], a.Word, wk.Access.TaskFiles.CurrentYear())+`,`+doorsClosed("b"+a.Task[1:], a.Word, DoorsClosedYear)+`]`)
 			}
 		}
 		if byHand {

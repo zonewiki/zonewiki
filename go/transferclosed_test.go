@@ -348,7 +348,7 @@ func TestExportRefusesSpacesChangedMeanwhile(t *testing.T) {
 			running, wk := transferRunning(t, data), wiki.NewWiki()
 			r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
 			for _, step := range []func() error{
-				func() error { return r.openWiki(wk, transferSpacesEnv(data)) }, r.destination,
+				func() error { return r.openWiki(wk, transferSpacesEnv(data)) }, func() error { return r.destination(wk) },
 				func() error { return r.makeTmp(wk) }, func() error { return r.cloneWiki(wk) },
 				func() error { return change(t, running) },
 			} {

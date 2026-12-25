@@ -964,6 +964,7 @@ On the host it is `zonewiki config set timezone Europe/Vienna`, or the line `tim
 | Which day is today on the server: what is due and overdue in a count, a mail or an assistant's answer, the day a done task and a note are dated | `docs/spec/tasks.md`, `docs/spec/navigation.md` |
 | The morning of the morning's mail, 7:00 to noon, the time it says it tells the news since, and the moment Zonewiki asks to be started for it | The morning's mail in `docs/spec/tasks.md`, When to be started in `docs/spec/deployment.md` |
 | The times in a page's history, in Changes and under a page, the day of an uncommitted file on the History page, and when a draft offered in the editor was left | `docs/spec/rendering.md` |
+| The day in the name `zonewiki export` gives its file | How an export is made in `docs/spec/deployment.md` |
 | The offset a commit Zonewiki makes is written with | git's own |
 
 The Tasks page in a browser reckons today by the browser's own clock, as before: someone travelling sees their own day there, and the wiki's wherever the server says it.
@@ -973,7 +974,7 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 
 `timezone` is read with the settings (`LoadZone` in `go/internal/people/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
-`Zone()` in `go/internal/store/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()`, nor formats a `ModTime()` or a `time.Unix(…)` as it comes (`TestTheZoneIsAskedInOnePlace` fails for one that does).
+`Zone()` in `go/internal/store/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()`, nor formats a `ModTime()`, a `time.Unix(…)` or `time.Now()` as it comes (`TestTheZoneIsAskedInOnePlace` fails for one that does).
 The day is `Today()` (`go/internal/tasks/tasksyntax.go`), and a time shown to someone is `t.In(Zone())`: `time.Local` is the process's, not the wiki's.
 Git is run with `TZ` set to the timezone (`ZoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
 A change holds at once, as every change to the settings file; an import with `--users-only` takes `timezone` along, as it takes `locale`.

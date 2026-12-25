@@ -208,7 +208,7 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 
 // archiveWiki: exportWiki's steps once the wiki is opened (openWiki).
 func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
-	if err := r.destination(); err != nil {
+	if err := r.destination(wk); err != nil {
 		return err
 	}
 	if err := r.makeTmp(wk); err != nil {
@@ -384,11 +384,12 @@ func takeStores(wk *wiki.Wiki) error {
 }
 
 // destination: where the archive goes and where the command speaks: a
-// file that isn't there yet, or stdout when that isn't a terminal (and then
-// what it says goes to stderr).
-func (r *exportRun) destination() error {
+// file that isn't there yet, named for the day in the wiki's zone unless
+// --output names it, or stdout when that isn't a terminal (and then what
+// it says goes to stderr).
+func (r *exportRun) destination(wk *wiki.Wiki) error {
 	if r.output == "" {
-		r.output = "zonewiki-" + time.Now().Format("2006-01-02") + ".tar.gz"
+		r.output = "zonewiki-" + wk.Pages.FmtDate(time.Now()) + ".tar.gz"
 	}
 	r.said = printableWriter{r.stdout}
 	if r.toStdout {
