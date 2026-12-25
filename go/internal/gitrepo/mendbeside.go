@@ -109,12 +109,12 @@ func (m *historyMend) known() map[string]bool {
 // beside: an error where the branch, taken back to to, would lose a whole
 // commit that no landing made, or may: one that a commit given up brought in
 // (broughtIn), one that stands where the branch may have stood (stoodOn) or
-// on what is lost, whatever its time, or one no older than the last landing (than the commits
-// given up, where the way didn't start at the note's). Not one that the branch
-// had left by then (left), nor one broken by itself, which is named (broken);
-// what stands on that counts. One without a parent, newer than the torn file,
-// was never the branch's: git can't write over that, so each save tried there
-// begins anew.
+// on what is lost, whatever its time, or one no older than the last landing
+// (than the commits given up, where the way didn't start at the note's). Not
+// one that the branch had left by then (left), nor one broken by itself, which
+// is named (broken); what stands on that counts. One without a parent, newer
+// than the torn file, was never the branch's: git can't write over that, so
+// each save tried there begins anew.
 func (m *historyMend) beside(to string, given []string) error {
 	kept := m.under(to)
 	if err := m.asSaved(to, kept, given); err != nil {
@@ -326,12 +326,13 @@ func (m *historyMend) notedSince(id string) bool {
 }
 
 // stoodOn: the commits on which any other, however old, may have been the
-// branch's: the last landing's and the one passed over, those given up that
+// branch's: the last landing's and the one passed over (not where a whole log
+// shows how the branch went on from there), those given up that
 // no landing made, and where neither the note nor the log says from where the
 // branch came to one given up, the one under that: an amend may have left it.
 func (m *historyMend) stoodOn() map[string]bool {
 	on := map[string]bool{}
-	if m.landed {
+	if m.landed || len(m.landings) > 0 && m.logShort() {
 		on[m.last().Head], on[m.last().Made], on[m.passed] = true, true, true
 	}
 	for _, s := range m.steps {
@@ -379,27 +380,59 @@ func (m *historyMend) left(to string) map[string]bool {
 	return left
 }
 
-// cameFrom: the commit from which the branch came to x, as its log says, but
-// for a reset to x, which gives up by itself what it leaves: a rebase leaves
-// it. "": none that can be read. An error where one that no commit --amend made anew is lost,
-// so that what it stood on isn't known.
-func (m *historyMend) cameFrom(x string, given []string) (from string, err error) {
-	var line logLine
-	for _, l := range m.lines {
-		reset := func(words string) bool { return strings.HasPrefix(l.words, words) }
-		if l.to == x && !slices.ContainsFunc([]string{"reset:", "branch:", wentBack}, reset) {
-			line = l
+// cameFrom: the commits from which the branch came to x, as its log says: a
+// rebase leaves one. Those of a lost one that a commit --amend made x of are
+// x's. An error where another is lost, so that what it stood on isn't known,
+// or where the log has lost the line that tells.
+func (m *historyMend) cameFrom(x string, given []string) (from []string, err error) {
+	asked := []string{x}
+	for i := 0; i < len(asked); i++ {
+		lines, err := m.broughtTo(asked[i])
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			ends := func(id string) bool { return id != "" && strings.HasSuffix(id, l.from) }
+			made := slices.IndexFunc(m.landings, func(s SavedLanding) bool { return ends(s.Made) })
+			switch id := m.readable(l.from); {
+			case id != "":
+				from = append(from, id)
+			case made >= 0:
+				from = append(from, m.landings[made].Made)
+			case slices.ContainsFunc(given, ends): // asked by itself
+			case !strings.HasPrefix(l.words, "commit ("):
+				return nil, fmt.Errorf("the branch came to %s from %s, which is lost, so what that stood on can't be told", asked[i], l.from)
+			case !slices.Contains(asked, l.from):
+				asked = append(asked, l.from)
+			}
 		}
 	}
-	if m.made(x) || strings.Trim(line.from, "0") == "" {
-		return "", nil
-	}
-	from = m.readable(line.from)
-	if from == "" && !strings.HasPrefix(line.words, "commit (") &&
-		!slices.ContainsFunc(given, func(id string) bool { return id != "" && strings.HasSuffix(id, line.from) }) {
-		return "", fmt.Errorf("the branch came to %s from %s, which is lost, so what that stood on can't be told", x, line.from)
-	}
 	return from, nil
+}
+
+// broughtTo: the lines of the branch's log that brought it to x (of a SHA-256
+// id its end is enough), but for a reset to x, which gives up by itself what
+// it leaves. None where a landing made x, or x is "". An error where the log
+// goes on from x and no line before that says how the branch got there.
+func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
+	if x == "" || slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made != "" && strings.HasSuffix(l.Made, x) }) {
+		return nil, nil
+	}
+	there := false
+	for i, l := range m.lines {
+		if !there && i > 0 && strings.HasSuffix(x, l.from) {
+			return nil, fmt.Errorf("the branch's log has no line that says how it came to %s", x)
+		}
+		if !strings.HasSuffix(l.to, x) {
+			continue
+		}
+		there = true
+		reset := func(words string) bool { return strings.HasPrefix(l.words, words) }
+		if strings.Trim(l.from, "0") != "" && !slices.ContainsFunc([]string{"reset:", "branch:", wentBack}, reset) {
+			lines = append(lines, l)
+		}
+	}
+	return lines, nil
 }
 
 // broughtIn: the commits not kept that the ones given up stand on, by any of
@@ -418,9 +451,7 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 		if err != nil {
 			return nil, err
 		}
-		if next = append(next, m.commits[x].parents...); from != "" {
-			next = append(next, from)
-		}
+		next = slices.Concat(next, m.commits[x].parents, from)
 	}
 	for len(next) > 0 {
 		id := next[0]
@@ -434,7 +465,7 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			if err != nil {
 				return nil, err
 			}
-			next = append(append(next, c.parents...), from)
+			next = slices.Concat(next, c.parents, from)
 		} else if i := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.Made == id && l.Head != "" }); i >= 0 {
 			next = append(next, m.landings[i].Head)
 		} else {

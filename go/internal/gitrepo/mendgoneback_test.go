@@ -52,6 +52,50 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.person("reset", "-q", "--hard", one)
 			h.empty(one+"^{tree}", two+"^{tree}")
 		}, "stood on the branch"},
+		{"rebased, then amended, the rebased one lost", func(h *mendHist) {
+			h.typed("a")
+			h.moved(made(5))
+			one := h.git("rev-parse", "HEAD")
+			h.now += 5
+			h.typed("b", "--amend")
+			h.empty("HEAD^{tree}", one)
+		}, "stood on the branch"},
+		{"rebased, then amended twice, both before lost", func(h *mendHist) {
+			h.typed("a")
+			h.moved(made(5))
+			one := h.git("rev-parse", "HEAD")
+			h.now += 5
+			two := h.typed("b", "--amend")
+			h.typed("d", "--amend")
+			h.empty("HEAD^{tree}", one, two)
+		}, "stood on the branch"},
+		{"rebased, gone back from and merged again", func(h *mendHist) {
+			h.typed("a")
+			h.moved(made(5))
+			one := h.git("rev-parse", "HEAD")
+			h.person("reset", "-q", "--hard", made(5))
+			h.person("merge", "-q", "--ff-only", one)
+			h.empty("HEAD^{tree}")
+		}, "stood on the branch"},
+		{"rebased twice, the first one's line of the log lost", func(h *mendHist) {
+			h.typed("a")
+			h.now += 5
+			h.git("rebase", "-q", "--onto", made(5), made(6))
+			one := h.git("rev-parse", "HEAD")
+			h.git("rebase", "-q", "--onto", made(4), made(5))
+			h.wrote(h.now)
+			h.withoutLineTo(one)
+			h.empty("HEAD^{tree}", one+"^{tree}")
+		}, "has no line"},
+		{"of an old date, rebased, both lines of the log lost", func(h *mendHist) {
+			h.now -= 1e6
+			h.typed("a")
+			h.now += 1e6
+			h.git("rebase", "-q", "--onto", made(5), made(6))
+			h.wrote(h.now)
+			h.logCut(2)
+			h.empty("HEAD^{tree}")
+		}, "stood on the branch"},
 		{"a lost save reverted in an open save's minute", func(h *mendHist) {
 			h.save(7)
 			h.opened()
@@ -71,6 +115,64 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h := whole.copied(t)
 			c.do(h)
 			h.cantTell(c.says)
+		})
+	}
+}
+
+// withoutLineTo: the lines of the branch's log to id zeroed.
+func (h *mendHist) withoutLineTo(id string) {
+	h.t.Helper()
+	var log strings.Builder
+	for line := range strings.Lines(string(mendIndexRead(h.t, h.log()))) {
+		if strings.Contains(line, " "+id+" ") {
+			line = strings.Repeat("\x00", len(line))
+		}
+		log.WriteString(line)
+	}
+	mendIndexWrite(h.t, h.log(), []byte(log.String()))
+}
+
+// Asking where a broken commit came from ends, and holds up nothing where all
+// that it was made of is broken or a save's.
+func TestMendHistoryGoesBackPastBrokenOnesOfOnes(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	made := func(at int) string { return whole.landings[at-1].Made }
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist)
+		to   int
+	}{
+		{"made on a lost save, then rebased", func(h *mendHist) {
+			one := h.typed("a")
+			h.git("rebase", "-q", "--onto", made(5), made(6))
+			h.wrote(h.now)
+			h.empty("HEAD^{tree}", one+"^{tree}", made(6))
+		}, 5},
+		{"amended, the log leading round", func(h *mendHist) {
+			one := h.typed("a")
+			two := h.typed("b", "--amend")
+			h.git("update-ref", "-m", "commit (amend): a", "HEAD", one)
+			three := h.typed("d", "--amend")
+			h.wrote(h.now)
+			h.empty(one, two, three+"^{tree}")
+		}, 6},
+		{"none known, the note's only line open, one gone back from long before", func(h *mendHist) {
+			h.typed("a")
+			h.now += 3600
+			h.person("reset", "-q", "--hard", made(5))
+			h.landings = nil
+			h.opened()
+			h.tear(h.now + 1)
+		}, 5},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := whole.copied(t)
+			c.do(h)
+			state, said := h.mend()
+			if _, id := HeadID(h.path("")); state != HistoryBack || id != made(c.to) {
+				t.Errorf("state %d, at %s, want back at %s: %s", state, id, made(c.to), said)
+			}
 		})
 	}
 }
