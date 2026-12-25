@@ -101,7 +101,7 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 }
 
 // A line of the log too long to read (over spacesLogLineMax, which
-// AppendSpaceLog doesn't cap) is passed over: the lines around it are
+// RecordSpaceChange doesn't cap) is passed over: the lines around it are
 // still listed, not none of the log.
 func TestSpacesChangesPassOverALongLine(t *testing.T) {
 	t.Parallel()

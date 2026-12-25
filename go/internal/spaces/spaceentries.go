@@ -189,7 +189,8 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 const spaceFilesPath = people.StateDirName + "/" + people.SpaceFilesDir
 
 // rewriteSpaceMembers: change made to the space name's file under the
-// settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log if it changed.
+// settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log
+// (RecordSpaceChange) if it changed.
 // The file is edited as lines, whether or not it can be read as a space (a
 // key Zonewiki doesn't know, a yes or no that is neither, a section, a key
 // set twice): what a file says is in its lines, and a line left naming a
@@ -213,7 +214,8 @@ func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, c
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
 		return err
 	}
-	return sps.AppendSpaceLog(line)
+	sps.RecordSpaceChange(line)
+	return nil
 }
 
 // rewrittenLines: a space's file's text with change made to every line
@@ -423,9 +425,7 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}
-		if err := sps.AppendSpaceLog(line); err != nil {
-			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", people.StateDirName+"/"+people.SpacesLogName, err, people.SpaceFileName(name))
-		}
+		sps.RecordSpaceChange(line)
 	}
 }
 

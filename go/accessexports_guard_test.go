@@ -34,7 +34,7 @@ import (
 // so that a later rename fails the guard (each name must still be there)
 // instead of emptying it.
 var accessExports = []string{
-	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.ByParts", "Access.CapRefused", "Access.CarriedWith",
+	"Access.AddressedPlace", "Access.AdminAt", "Access.RecordSpaceChange", "Access.ByParts", "Access.CapRefused", "Access.CarriedWith",
 	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.WriteHeldSpaceFile",
 	"Access.EndGoneUsersGrants", "Access.EveryPart", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
 	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryMarks", "Access.HistoryOfVersion", "Access.HistoriesIn",

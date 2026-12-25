@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
-
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // A made space's line in .zone/spaces.log is written while its file is
@@ -61,5 +62,35 @@ func TestAMadeSpacesLogLineIsWrittenUnderItsFilesLock(t *testing.T) {
 			return
 		case <-time.After(time.Millisecond):
 		}
+	}
+}
+
+// A line of .zone/spaces.log waits for whoever is writing another (a change
+// of another space, a command): it looks at how the log ends only once
+// that one is done, and so is never glued to a line cut off meanwhile.
+func TestASpacesLogLineWaitsForAnother(t *testing.T) {
+	ac := spacesWiki(t)
+	log := ac.StatePath(people.SpacesLogName)
+	unlock, err := store.LockFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ac.RecordSpaceChange(people.SpaceLogLine{By: "alice", Space: "dev"})
+	}()
+	select {
+	case <-done:
+		t.Error("the line was written beside another's")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.WriteFile(log, []byte(`{"at":"20`), 0o600); err != nil { // the other's, cut off
+		t.Fatal(err)
+	}
+	unlock()
+	<-done
+	if got := plaintest.FileText(t, log); !strings.HasPrefix(got, `{"at":"20`+"\n{") || !strings.HasSuffix(got, "}\n") {
+		t.Errorf("the log: %q, want the line on its own", got)
 	}
 }

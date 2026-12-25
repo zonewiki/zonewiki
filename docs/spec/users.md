@@ -1757,6 +1757,15 @@ While it can't be listed no space is made, shared or private: the refusal says i
 With such a folder no user or group is made whose name it may still hold, every made space is no one's, and a start on the git store stops, saying so; one on SQLite goes on, saying it in the log.
 A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock (taken under the settings file's, shared: a change of the settings file holds the spaces' files still), keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); an entry that is none or is given twice, a title of more than a line or 200 characters or with a character that changes the text around it (a control character, C1's too, or one that turns the direction of text, U+202E and the rest of Unicode's `Bidi_Control`; a zero-width joiner, part of an emoji, is kept: `SpaceTitleBad`, which making a space and `zonewiki space title` ask too), and a file there that can't be read, are refused. A title written into the file before loads as it is; `zonewiki space list` shows it with such characters escaped (`oplog.Printable`).
 
+**The file first, then its line, then the answer**, both writes under the file's lock.
+Once the file is written the change is made, and it is answered as made: where `.zone/spaces.log` can't be written (a full disk, a folder at its name), the whole line goes to the server's log instead (`RecordSpaceChange`), so who let whom in, or took them out, is on record there, though Changes under Manage… doesn't list it.
+No one is let in while the answer says it failed, and nobody taken out stays in for the sake of the log.
+The same holds for every change with a line: a space made, archived, listed, closed or reopened, and an entry taken out or carried when a user or group is made, removed or renamed.
+The line never comes first: one for a change that then failed would tell Changes and an export what never was, and the naming takes a line of the main space for a file written whole (`SpaceFileCutOff`).
+Only a deletion for good is an error where its line can't be written, as it is run again (`LogSpaceDeleted`).
+A stop between the two writes leaves the change without a line.
+Where the log's last line was cut off, the next one starts on a line of its own, under a lock on the log (`appendSpaceLog`): the cut one is passed over by whoever reads the log, no other is lost with it.
+
 #### Entries that name no one
 
 A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig`, `go/internal/spaces/spaceentries.go`), each list changed a line of `.zone/spaces.log`:

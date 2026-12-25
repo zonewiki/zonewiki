@@ -220,7 +220,7 @@ func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title str
 	// details 1), so the two never wait on each other.
 	defer sps.TakeSpacesNow()
 	err := sps.writePrivateTitle(user, name, title, write, nil, func(file string, read func(string) people.Space,
-		edit func(*settingsfile.File, people.Space), after func() error) error {
+		edit func(*settingsfile.File, people.Space), after func()) error {
 		return sps.WriteHeldSpaceFile(h, file, read, edit, after)
 	})
 	if err == nil && have {

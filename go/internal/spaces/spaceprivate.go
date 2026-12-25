@@ -138,7 +138,7 @@ func (sps *Spaces) setPrivateTitle(user, name, title string, write func(f *setti
 // (nil: nothing) asked of the space's key, under the file's lock, where
 // the file is to be made.
 func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *settingsfile.File, was people.Space) bool, claimed func(key string) error,
-	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error) error {
+	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error) error {
 	if title = strings.TrimSpace(title); title == "" {
 		title = name
 	}

@@ -99,7 +99,7 @@ func TestSpaceFileReadLog(t *testing.T) {
 	if _, err := ac.SpacesLog(); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("no log: %v, want fs.ErrNotExist", err)
 	}
-	if err := ac.AppendSpaceLog(people.SpaceLogLine{By: "alice", Space: "garden"}); err != nil {
+	if err := ac.appendSpaceLog(people.SpaceLogLine{By: "alice", Space: "garden"}); err != nil {
 		t.Fatal(err)
 	}
 	f, err := ac.SpacesLog()

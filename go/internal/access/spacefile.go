@@ -176,9 +176,9 @@ func (ac *Access) ChangeSpaceFile(by, name string, edit people.SpaceEdit) error 
 
 // EditSpaceFile: edit made to the space name's file under its lock, onto
 // the file as it is (a missing one empty), the keys edit leaves kept as
-// they were; then the file written whole and its line in the log, unless
-// edit left its text as it was. Not taken up: the caller's to do, or the
-// next look's.
+// they were; then the file written whole and its line in the log
+// (RecordSpaceChange), unless edit left its text as it was. An error: the
+// file is as it was. Not taken up: the caller's to do, or the next look's.
 func (ac *Access) EditSpaceFile(by, name string, edit people.SpaceEdit) error {
 	return ac.EditHeldSpaceFile("", by, name, edit)
 }
@@ -188,9 +188,9 @@ func (ac *Access) EditSpaceFile(by, name string, edit people.SpaceEdit) error {
 func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit) error {
 	line := people.SpaceLogLine{By: by, Space: name}
 	read := func(path string) people.Space { return people.ReadSpace(path, name) }
-	log := func() error { // under the lock, as the write: the lines in the order of the writes
+	log := func() { // under the lock, as the write: the lines in the order of the writes
 		line.At = ac.Now().UTC().Format("2006-01-02T15:04:05Z")
-		return ac.AppendSpaceLog(line)
+		ac.RecordSpaceChange(line)
 	}
 	write := func(f *settingsfile.File, was people.Space) { edit(f, was, &line) }
 	if held != "" {
@@ -204,10 +204,12 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit
 // file as it is (a missing or empty one empty, its Space then its name
 // alone), as read reads it; then the file written whole, unless edit left
 // its text as it was; and then after (nil: nothing), still under the
-// lock, so a made space's log lines follow its writes in order. Refused: a
+// lock, so a made space's log lines follow its writes in order. after has
+// no error to give: the change is made by then, and an answer that it
+// failed would be untrue. Refused: a
 // file there that can't be read, which is left as it is. The one writer of
 // the spaces' files.
-func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
+func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
 	path, unlock, err := ac.LockSpaceFile(file)
 	if err != nil {
 		return err
@@ -218,7 +220,7 @@ func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Spac
 
 // writeHeldSpaceFile: WriteSpaceFile of the file at path, whose lock the
 // caller holds.
-func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
+func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
 	f, was := settingsfile.Empty(), people.Space{Name: filepath.Base(file), Title: people.DefaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -237,10 +239,13 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 	if f.Text() == before {
 		return nil
 	}
-	if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil || after == nil {
+	if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil {
 		return err
 	}
-	return after()
+	if after != nil {
+		after()
+	}
+	return nil
 }
 
 // LockSpaceFile: the path of the space's file (a made space's name, or
@@ -281,7 +286,7 @@ func (ac *Access) HeldSpaceFile(_ *store.SettingsLock, file string) (path string
 // h (HeldSpaceFile), which takes no lock of its own: a private space's
 // file written by zonewiki space adopt, which holds LockSettings to its
 // last write (a made space's: EditHeldSpaceFile).
-func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
+func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
 	path, err := ac.HeldSpaceFile(h, file)
 	if err != nil {
 		return err
@@ -379,8 +384,9 @@ func (ac *Access) RemoveHeldSpaceFile(h *store.SettingsLock, file string) error 
 
 // LogSpaceDeleted: the line in .zone/spaces.log that by deleted the made
 // space name for good, once: its name is never another's, so where the log
-// has one it is this deletion's, run again. The caller holds the settings
-// lock (_).
+// has one it is this deletion's, run again. An error where the log can't
+// be written, unlike RecordSpaceChange's: the deletion is run again. The
+// caller holds the settings lock (_).
 func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error {
 	b, err := os.ReadFile(ac.StatePath(people.SpacesLogName))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -392,7 +398,7 @@ func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error 
 			return nil
 		}
 	}
-	return ac.AppendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name, Deleted: true})
+	return ac.appendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name, Deleted: true})
 }
 
 // spaceFilePath: the path of the space's file, its folder made where it
@@ -405,22 +411,60 @@ func (ac *Access) spaceFilePath(file string) (string, error) {
 	return filepath.Join(dir, filepath.Base(file)), nil
 }
 
-// AppendSpaceLog: line at the end of .zone/spaces.log, which only the
-// wiki's owner reads.
-func (ac *Access) AppendSpaceLog(line people.SpaceLogLine) error {
+// RecordSpaceChange: line, of a change of a space already made, in
+// .zone/spaces.log, under the lock the change was made under. Where the
+// log can't be written the line goes whole to the server's log instead: the
+// change holds, so its caller answers it as made, and who let whom in
+// stays on record.
+func (ac *Access) RecordSpaceChange(line people.SpaceLogLine) {
+	if err := ac.appendSpaceLog(line); err != nil {
+		b, _ := json.Marshal(line)
+		oplog.Logf("%s/%s can't be written (%v), so Changes of %s may not list this change, which is made: %s",
+			people.StateDirName, people.SpacesLogName, err, people.SpaceFileName(line.Space), b)
+	}
+}
+
+// appendSpaceLog: line at the end of .zone/spaces.log, on a line of its
+// own also where the last one was cut off (a full disk, a kill). The log is
+// locked from the look at its end to the write, as the changes of two
+// spaces, or a command's, are logged side by side; no lock is taken
+// under it.
+func (ac *Access) appendSpaceLog(line people.SpaceLogLine) error {
 	b, err := json.Marshal(line)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(ac.StatePath(people.SpacesLogName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	path := ac.StatePath(people.SpacesLogName)
+	unlock, err := store.LockFile(path)
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(b, '\n'))
+	defer unlock()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	if cutOffAtEnd(f) {
+		b = append([]byte("\n"), b...)
+	}
+	_, err = f.Write(b)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	return err
+}
+
+// cutOffAtEnd: f doesn't end with a newline, or that can't be told: its
+// readers pass over a blank line, not over two lines glued to one.
+func cutOffAtEnd(f *os.File) bool {
+	st, err := f.Stat()
+	if err != nil || st.Size() == 0 {
+		return err != nil
+	}
+	last := make([]byte, 1)
+	_, err = f.ReadAt(last, st.Size()-1)
+	return err != nil || last[0] != '\n'
 }
 
 // SpaceFileCutOff: the space name's file is empty, and .zone/spaces.log
