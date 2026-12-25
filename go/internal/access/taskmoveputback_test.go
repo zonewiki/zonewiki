@@ -13,7 +13,7 @@ import (
 // taskMovePutBackWrite: s1 (shared), d1 (dev's) and m1 (owner's) written by
 // alice.
 func taskMovePutBackWrite(ac *Access, owner Owner) error {
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	defer ac.TaskFiles.Unlock()
 	return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "d1", Title: "Dev's", Owner: taskmodel.SpaceOwner("dev")},
