@@ -406,11 +406,17 @@ func (r Repo) TimeToJoin() bool {
 	return (all-largest)*2 > largest || len(packs) > packsMost
 }
 
+// Joined: what a Join made, for Drop: the packs it stands for now (Old) and
+// those git wrote (Made), which have to be there still when the old ones go.
+type Joined struct{ Old, Made []string }
+
 // Join writes one pack of everything the repository's packs and loose
 // objects hold (git repack -a -l, but by pack-objects, which takes
 // --keep-unreachable without -d), with the differences between a file's
-// versions computed anew (-f, in a window of 50), and returns the packs it
-// stands for now, for Drop. Without -f git keeps the differences the packs
+// versions computed anew (-f, in a window of 50), and returns what it made
+// and what that stands for, for Drop. It isn't begun while another git's gc
+// runs (gcRuns): Drop would refuse, and the whole history was read for
+// nothing. Without -f git keeps the differences the packs
 // have, and a pack of what was loose holds each file it touches whole once
 // more: measured on 5,000 tasks in 40 files (2026-11-15), 10,000 changes
 // took 57 MB packed in steps, 52 MB joined without -f and 8 MB joined with
@@ -441,7 +447,10 @@ func (r Repo) TimeToJoin() bool {
 // left out of the joined pack, Drop would take it away. The cost: what no
 // commit reaches is kept, packed, for good (a cut add's blobs, undo's
 // leftovers), as the loose objects no commit reaches always were.
-func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Locker) (old []string, res Result) {
+func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Locker) (Joined, Result) {
+	if err := r.gcRuns(); err != nil {
+		return Joined{}, Result{1, "", "the packs aren't joined: " + err.Error()}
+	}
 	r.removeStaleTemps()
 	// The packs to drop are listed under the commit lock, and git reads
 	// what to join after that: a pack git add writes (a big file's, renamed
@@ -452,7 +461,7 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	old, out, err := r.joinable()
 	commits.Unlock()
 	if err != nil {
-		return nil, Result{1, "", err.Error()}
+		return Joined{}, Result{1, "", err.Error()}
 	}
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	// git repack -a -l -f as it calls pack-objects, and --keep-unreachable:
@@ -468,22 +477,23 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	for _, name := range out {
 		args = append(args, "--keep-pack="+name)
 	}
-	res = r.Run(ctx, Call{Timeout: timeout}, append(args, filepath.Join(r.packDir(), "pack"))...)
+	res := r.Run(ctx, Call{Timeout: timeout}, append(args, filepath.Join(r.packDir(), "pack"))...)
 	if res.Code != 0 {
-		return nil, res
+		return Joined{}, res
 	}
-	wrote := strings.Fields(res.Stdout) // an id a pack: more than one by pack.packSizeLimit
-	for _, id := range wrote {
+	var made []string
+	for _, id := range strings.Fields(res.Stdout) { // an id a pack: more than one by pack.packSizeLimit
 		p := filepath.Join(r.packDir(), "pack-"+id+".pack")
 		if _, err := os.Lstat(p); err != nil || !fullIDRe.MatchString(id) {
-			return nil, Result{1, "", fmt.Sprintf("the joined pack %q can't be looked at, so nothing is removed: %v", id, err)}
+			return Joined{}, Result{1, "", fmt.Sprintf("the joined pack %q can't be looked at, so nothing is removed: %v", id, err)}
 		}
 		old = slices.DeleteFunc(old, func(o string) bool { return o == p })
+		made = append(made, p)
 	}
-	if len(wrote) == 0 {
-		return nil, res
+	if len(made) == 0 {
+		return Joined{}, res
 	}
-	return old, res
+	return Joined{old, made}, res
 }
 
 // SyncPacks: the packs' folder on disk, where r syncs (Sync), before what a
@@ -519,6 +529,41 @@ func (r Repo) SyncWhole() error {
 	return atomicfile.SyncTree(filepath.Join(r.Dir, ".git"))
 }
 
+// gcExpires: how old another git's gc.pid is before it counts as left
+// behind: git gc's own time.
+const gcExpires = 12 * time.Hour
+
+// gcRuns: an error, which names the file, while another git's gc runs in
+// the repository, by its gc.pid as git gc itself goes by it: one there and
+// not older than gcExpires (one of a time to come too), whatever process it
+// names, which may be a container's or another machine's. One that can't be
+// looked at is an error as well, never "nobody runs". Where .git is a file,
+// git says where the repository keeps it.
+func (r Repo) gcRuns() error {
+	path := filepath.Join(r.Dir, ".git", "gc.pid")
+	info, err := os.Lstat(path)
+	if errors.Is(err, syscall.ENOTDIR) {
+		res := r.Run(context.Background(), Call{Timeout: time.Minute}, "rev-parse", "--git-path", "gc.pid")
+		if path = strings.TrimSuffix(res.Stdout, "\n"); res.Code != 0 || path == "" {
+			return fmt.Errorf("whether a git gc runs can't be told: %s", strings.TrimSpace(res.Stderr))
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(r.Dir, path)
+		}
+		info, err = os.Lstat(path)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("whether a git gc runs can't be told: %w", err)
+	}
+	if time.Since(info.ModTime()) > gcExpires {
+		return nil
+	}
+	return fmt.Errorf("a git gc runs, or was stopped less than %s ago (%s)", gcExpires, path)
+}
+
 // Drop removes packs that another pack stands for (Join's), each with the
 // files that belong to it; its index first, as git does, so that no git
 // finds a pack that is half gone. A git that is reading one of them looks
@@ -527,8 +572,27 @@ func (r Repo) SyncWhole() error {
 // since they were listed stays, and one of which that can't be told. An
 // index over several packs (multi-pack-index, another git's: it says again
 // what the packs' own indexes say) goes before them, as by git's repack.
-func (r Repo) Drop(packs []string) {
-	for _, p := range packs {
+//
+// Another git's gc that keeps the largest pack (--keep-largest-pack,
+// gc.bigPackThreshold) and listed the packs after the join wrote its own
+// keeps an old one and removes the joined one: the old one dropped too, the
+// history was gone. So a look first, and a failed Result with nothing
+// removed where a pack the join made isn't there whole (that gc is through)
+// or a gc runs (gcRuns: it has yet to remove), the gc looked for first: one
+// that ends between the looks has removed the pack. The caller holds the commit
+// lock.
+func (r Repo) Drop(j Joined) Result {
+	if err := r.gcRuns(); err != nil {
+		return Result{1, "", "the packs a join stands for aren't removed: " + err.Error()}
+	}
+	for _, p := range j.Made {
+		for _, f := range []string{p, strings.TrimSuffix(p, ".pack") + ".idx"} {
+			if _, err := os.Lstat(f); err != nil {
+				return Result{1, "", fmt.Sprintf("the joined pack isn't there whole, or that can't be told, so nothing is removed: %v", err)}
+			}
+		}
+	}
+	for _, p := range j.Old {
 		stem := strings.TrimSuffix(p, ".pack")
 		if _, err := os.Lstat(stem + ".keep"); !errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -538,6 +602,7 @@ func (r Repo) Drop(packs []string) {
 			_ = os.Remove(stem + ext)
 		}
 	}
+	return Result{}
 }
 
 // tempsStale: how old a pack that git was writing is before it counts as
@@ -602,7 +667,8 @@ type Pruned struct {
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
-// anything; a repack that failed takes its temp files along. Where
+// anything; a repack that failed takes its temp files along, but not while
+// another git's gc runs (they may be that one's). Where
 // nothing unreachable is old enough to go (pruneHasOld) it stops after
 // the checks, removing nothing: not even the loose objects' empty folders,
 // which a git of the user's writing beside it may have just made (prune
@@ -623,7 +689,9 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 	}
 	began := time.Now().Add(-time.Second) // a file system's coarse times
 	if res = r.repackCruft(ctx, call, expiry); res.Code != 0 {
-		r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
+		if r.gcRuns() == nil {
+			r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
+		}
 		if strings.Contains(res.Stderr, "unknown option") && strings.Contains(res.Stderr, "cruft") {
 			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
 		}
@@ -646,10 +714,14 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 // them: git leaves them as they are, finds nothing else to pack, and
 // removes what they stand for. One that fails before that removes nothing, and what
 // a stop between them leaves twice the next prune, or a Join, makes one.
+// No repack with -d while another git's gc runs (gcRuns), as Drop.
 func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result {
 	args := []string{"-c", "pack.threads=" + strconv.Itoa(max(1, runtime.NumCPU()/2)),
 		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry}
 	if !r.Sync {
+		if err := r.gcRuns(); err != nil {
+			return Result{1, "", err.Error()}
+		}
 		return quiet(r.Run(ctx, call, append(args, "-d")...))
 	}
 	before := map[string]os.FileInfo{}
@@ -685,6 +757,9 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 		if was := before[p]; was == nil || !os.SameFile(was, info) { // new, or made again under its old name (another file by git's rename)
 			args = append(args, "--keep-pack="+filepath.Base(p))
 		}
+	}
+	if err := r.gcRuns(); err != nil {
+		return Result{1, "", err.Error()}
 	}
 	return quiet(r.Run(ctx, call, args...))
 }

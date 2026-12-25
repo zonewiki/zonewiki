@@ -32,7 +32,7 @@ func TestAPackKeptOnlyMeanwhileIsJoined(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
 	old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
 	t.Setenv("PATH", path)
-	if res.Code != 0 || len(old) != 2 {
+	if res.Code != 0 || len(old.Old) != 2 {
 		t.Errorf("the join: %+v, to drop %v; want both packs", res, old)
 	}
 	r.Drop(old)

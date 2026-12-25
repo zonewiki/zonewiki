@@ -15,7 +15,7 @@ func TestTheIndexOverThePacksGoesWithThem(t *testing.T) {
 	r := joinAgainRepo(t)
 	must(t, r, Call{}, "multi-pack-index", "write")
 	old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != 2 {
+	if res.Code != 0 || len(old.Old) != 2 {
 		t.Fatalf("the join: %+v, to drop %v; want both packs", res, old)
 	}
 	r.Drop(old)

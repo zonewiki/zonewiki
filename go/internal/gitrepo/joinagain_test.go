@@ -35,7 +35,7 @@ func TestAJoinAgainNeverDropsItsOwnPack(t *testing.T) {
 	r := joinAgainRepo(t)
 	ctx := context.Background()
 	first, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(first) != 2 {
+	if res.Code != 0 || len(first.Old) != 2 {
 		t.Fatalf("the first join: %+v, to drop %v", res, first)
 	}
 	other := repo(t)
@@ -46,10 +46,10 @@ func TestAJoinAgainNeverDropsItsOwnPack(t *testing.T) {
 	joinAgainAfter(t, "pack-objects", fmt.Sprintf("cp %q/* %q/", beside, r.packDir()))
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
 	t.Setenv("PATH", path)
-	if res.Code != 0 || len(old) != 2 {
+	if res.Code != 0 || len(old.Old) != 2 {
 		t.Errorf("the second join: %+v, to drop %v; want the first two packs", res, old)
 	}
-	kept := strings.TrimSuffix(first[0], ".pack")
+	kept := strings.TrimSuffix(first.Old[0], ".pack")
 	if err := os.WriteFile(kept+".keep", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestAJoinAgainNeverDropsItsOwnPack(t *testing.T) {
 	if err := os.Remove(kept + ".keep"); err != nil {
 		t.Fatal(err)
 	}
-	r.Drop(first[:1])
+	r.Drop(Joined{first.Old[:1], old.Made})
 	if res := r.Run(ctx, Call{Timeout: time.Minute}, "fsck", "--full", "--strict"); res.Code != 0 {
 		t.Errorf("fsck: %s%s", res.Stderr, res.Stdout)
 	}
@@ -82,7 +82,7 @@ func TestPacksThatCantBeListedAreNotJoined(t *testing.T) {
 	if err := os.Chmod(r.packDir(), 0o333); err != nil {
 		t.Fatal(err)
 	}
-	if old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{}); res.Code == 0 || len(old) != 0 || !strings.Contains(res.Stderr, "can't be listed") {
+	if old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{}); res.Code == 0 || len(old.Old) != 0 || !strings.Contains(res.Stderr, "can't be listed") {
 		t.Errorf("the join: %+v, to drop %v", res, old)
 	}
 	if res := r.repackCruft(context.Background(), Call{Timeout: time.Minute}, "2000-01-01 00:00:00 +0000"); res.Code == 0 || !strings.Contains(res.Stderr, "can't be listed") {
@@ -120,7 +120,7 @@ func TestAJoinedPackThatIsntThereDropsNothing(t *testing.T) {
 				words += fmt.Sprintf("; : > %q", filepath.Join(r.packDir(), "pack-none.pack"))
 			}
 			joinAgainAfter(t, "pack-objects", words)
-			if old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{}); res.Code == 0 || len(old) != 0 || !strings.Contains(res.Stderr, "so nothing is removed") {
+			if old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{}); res.Code == 0 || len(old.Old) != 0 || !strings.Contains(res.Stderr, "so nothing is removed") {
 				t.Errorf("the join: %+v, to drop %v; want it failed", res, old)
 			}
 		})

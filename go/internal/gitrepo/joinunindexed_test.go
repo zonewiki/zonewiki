@@ -26,7 +26,7 @@ func TestAPackWithoutItsIndexIsNotDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != 2 || slices.Contains(old, stem+".pack") {
+	if res.Code != 0 || len(old.Old) != 2 || slices.Contains(old.Old, stem+".pack") {
 		t.Errorf("the join: %+v, to drop %v; want the two packs with an index", res, old)
 	}
 	if err := os.Rename(away, stem+".idx"); err != nil {

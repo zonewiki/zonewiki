@@ -831,9 +831,10 @@ func pruneDue(path string, now time.Time) bool {
 // removed while no commit runs, which reads no object: under CommitMu all
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it. The joined pack's name is synced first (Repo.SyncPacks).
+// Beside another git's gc nothing is joined, or nothing removed (Repo.Drop).
 func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
-	old, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
-	if r.Code != 0 || len(old) == 0 {
+	joined, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
+	if r.Code != 0 || len(joined.Old) == 0 {
 		return r
 	}
 	if r := repo.SyncPacks(); r.Code != 0 {
@@ -841,7 +842,9 @@ func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 	}
 	st.CommitMu.Lock()
 	defer st.CommitMu.Unlock()
-	repo.Drop(old)
+	if r := repo.Drop(joined); r.Code != 0 {
+		return r
+	}
 	return repo.Prune(context.Background(), history.GitTimeout)
 }
 

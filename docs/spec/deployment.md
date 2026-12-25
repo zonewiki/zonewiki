@@ -1486,7 +1486,7 @@ Zonewiki doesn't push by itself (Backups, below).
 **Back up the whole data directory** (`ZONE_DATA`): it is the wiki, and there is nothing of it anywhere else.
 The simplest backup is a copy of that folder taken while Zonewiki is stopped (`./run.sh down`), or a snapshot of the file system it is on (a NAS's snapshots, ZFS, btrfs).
 Zonewiki writes each file whole (a reader never sees half of one), but a copy taken file by file while Zonewiki runs can catch a git commit or a task write half done across files,
-or, in the minutes after a start, the prune's packs half replaced (Pruning what nothing reaches).
+or, in the minutes after a start, the prune's packs half replaced (Pruning what nothing reaches), or, whenever packs are made one, neither the old packs nor the joined one (Joining the packs).
 
 - **What git holds**: the pages, the uploads (`_assets/`) and the tasks and their lists (`_tasks/`) of each space, each with its history, in that space's repository (`main/`, `dev/`, `~/<user>/home/`).
   In format 4 each space's repository holds its own (`git -C "$ZONE_DATA/main" push …`, a remote the host adds to it: Zonewiki sets none and doesn't push by itself); a change made on disk and not committed yet is in no commit, and a file git ignores (`.gitignore`) never is: a push or a clone lacks it without a word, a copy of the folder has it. `.zone/repos` is part of `.zone/`, below.
@@ -1979,6 +1979,16 @@ A pack without its `.idx` there, which git doesn't read (another git is putting 
 An index over several packs (`multi-pack-index`, which git's own maintenance writes after a commit by hand) goes with the packs dropped, else `git fsck` fails over it.
 The joined pack itself is never dropped: a join after one that was stopped before its drop writes it under the same name, which git says.
 
+**Beside another git's gc nothing is dropped** (`Repo.Drop`).
+A `git gc --keep-largest-pack` by hand (or one with `gc.bigPackThreshold` set) that lists the packs once the joined one is there may keep the largest old pack and remove the joined one: the old one dropped too, the history was gone.
+So right before the drop, under the commit lock, Zonewiki looks that every pack the join wrote is there with its `.idx` (else such a gc is through), and that no gc runs: no `.git/gc.pid`, or one older than 12 hours, git's own time (`Repo.gcRuns`).
+Where either fails or can't be told, nothing is removed and the log says why; the packs left twice are made one by a later join.
+A join isn't begun while a gc runs, and the start's prune doesn't run its repack with `-d` then.
+A `gc.pid` that a killed gc left holds joins and the prune up for 12 hours from its time; the log names the file.
+
+Not covered by the look: a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed: either may still remove the joined pack;
+and a `.keep` set by hand on a pack once the join has listed it and taken away before the drop: git leaves out what nothing reaches in that pack, and it goes with the pack (what a commit names is joined).
+
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
 That needs `-f`: a pack of what was loose holds each file it touches whole once more, and a join without `-f` keeps what the packs have.
 The task files' format makes no difference worth having (indented or a task a line, empty fields written or not).
@@ -2000,7 +2010,7 @@ Its steps, each only when the one before it went through without a word on stder
 |------|------|
 | leftovers | packs a stopped git was writing, a day old (`removeStaleTemps`) |
 | checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts; where nothing unreachable is old enough to go (every unreachable object loose, and none older: the objects `git prune -n` names, not its temp files or loose copies of packed objects), as on a new wiki or beside a git that is writing, it stops here, removes nothing and writes its mark |
-| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); where `ZONE_SYNC` is on first without `-d`, which removes nothing, then the packs' folder synced, then the same with `-d` and `--keep-pack` for each pack just written, so git removes what they stand for and writes nothing (`repackCruft`; for that moment the repository is there twice); one that fails takes the temp files it wrote along; git older than 2.37 has no `--cruft` and is said so |
+| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); where `ZONE_SYNC` is on first without `-d`, which removes nothing, then the packs' folder synced, then the same with `-d` and `--keep-pack` for each pack just written, so git removes what they stand for and writes nothing (`repackCruft`; for that moment the repository is there twice); no `-d` while another git's gc runs (its `gc.pid`, as for a join's drop): the prune fails there; one that fails takes the temp files it wrote along (not beside a gc, whose they may be); git older than 2.37 has no `--cruft` and is said so |
 | prune | `git prune --expire=<the same time>`: the loose objects nothing reaches that are older |
 | graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit; failed, the commit-graph's files are removed (git reads the history without them, and the next pack writes it whole), no mark, and the next start prunes again |
 | mark | `.zone/pruned`: when, in unix seconds |

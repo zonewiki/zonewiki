@@ -138,7 +138,7 @@ func TestGitSyncsItsPacksAlone(t *testing.T) {
 				t.Fatalf("%+v", res)
 			}
 		}), gitSyncs(t, r, func(r Repo) {
-			if old, res := r.Join(context.Background(), time.Minute, new(sync.Mutex)); res.Code != 0 || len(old) == 0 {
+			if old, res := r.Join(context.Background(), time.Minute, new(sync.Mutex)); res.Code != 0 || len(old.Old) == 0 {
 				t.Fatalf("%q, %+v", old, res)
 			}
 		}))
@@ -484,8 +484,8 @@ func TestPack(t *testing.T) {
 	}
 	many := pack()
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != len(many) {
-		t.Fatalf("join: %+v, %d packs to drop of %d", res, len(old), len(many))
+	if res.Code != 0 || len(old.Old) != len(many) {
+		t.Fatalf("join: %+v, %d packs to drop of %d", res, len(old.Old), len(many))
 	}
 	if got := pack(); len(got) != len(many)+1 {
 		t.Errorf("after the join, before the drop: %d packs, were %d", len(got), len(many))
@@ -587,8 +587,8 @@ func TestTimeToJoin(t *testing.T) {
 	}
 	before := len(packs())
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != before-1 || slicesContain(old, kept[0]) {
-		t.Fatalf("join beside a kept pack: %+v, %d to drop of %d, the kept one among them: %v", res, len(old), before, slicesContain(old, kept[0]))
+	if res.Code != 0 || len(old.Old) != before-1 || slicesContain(old.Old, kept[0]) {
+		t.Fatalf("join beside a kept pack: %+v, %d to drop of %d, the kept one among them: %v", res, len(old.Old), before, slicesContain(old.Old, kept[0]))
 	}
 	r.Drop(old)
 	if got := packs(); len(got) != 2 || !slicesContain(got, kept[0]) {
@@ -607,15 +607,15 @@ func TestTimeToJoin(t *testing.T) {
 		t.Errorf("a file of an early commit: %q", got)
 	}
 	// Nothing new: git writes no pack that wasn't there, and nothing is to drop.
-	if old, res := r.Join(ctx, time.Minute, &sync.Mutex{}); res.Code != 0 || len(old) != 0 {
-		t.Errorf("a join of nothing new: %+v, %d to drop", res, len(old))
+	if old, res := r.Join(ctx, time.Minute, &sync.Mutex{}); res.Code != 0 || len(old.Old) != 0 {
+		t.Errorf("a join of nothing new: %+v, %d to drop", res, len(old.Old))
 	}
 	if got := packs(); len(got) != 2 {
 		t.Errorf("after a join of nothing new: %d packs", len(got))
 	}
 	// Its time limit holds, and nothing is dropped then.
-	if old, res := r.Join(ctx, time.Nanosecond, &sync.Mutex{}); res.Code != TimedOut || len(old) != 0 {
-		t.Errorf("a join out of time: %+v, %d to drop", res, len(old))
+	if old, res := r.Join(ctx, time.Nanosecond, &sync.Mutex{}); res.Code != TimedOut || len(old.Old) != 0 {
+		t.Errorf("a join out of time: %+v, %d to drop", res, len(old.Old))
 	}
 }
 
@@ -845,8 +845,8 @@ func TestJoinKeepsBlobsNoCommitReachedYet(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != 3 {
-		t.Fatalf("join: %+v, %d to drop", res, len(old))
+	if res.Code != 0 || len(old.Old) != 3 {
+		t.Fatalf("join: %+v, %d to drop", res, len(old.Old))
 	}
 	loose, _ := objects(t, r)
 	commitFiles(t, r, Call{}, 100, 0) // the landing: git add finds the blobs packed
@@ -882,7 +882,7 @@ func TestJoinPacksBesideCommits(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	commits := &sync.Mutex{}
 	type joined struct {
-		old []string
+		old Joined
 		res Result
 	}
 	done := make(chan joined, 1)
@@ -908,8 +908,8 @@ func TestJoinPacksBesideCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := <-done
-	if j.res.Code != 0 || len(j.old) != 2 {
-		t.Fatalf("join: %+v, %d to drop", j.res, len(j.old))
+	if j.res.Code != 0 || len(j.old.Old) != 2 {
+		t.Fatalf("join: %+v, %d to drop", j.res, len(j.old.Old))
 	}
 	commits.Lock()
 	r.Drop(j.old)

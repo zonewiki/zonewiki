@@ -54,8 +54,8 @@ func TestJoinLeavesACruftPackOut(t *testing.T) {
 	}
 	before := packsOf(t, r)
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != len(before)-1 || slicesContain(old, cruft) {
-		t.Fatalf("join: %+v, %d to drop of %d, the cruft pack among them: %v", res, len(old), len(before), slicesContain(old, cruft))
+	if res.Code != 0 || len(old.Old) != len(before)-1 || slicesContain(old.Old, cruft) {
+		t.Fatalf("join: %+v, %d to drop of %d, the cruft pack among them: %v", res, len(old.Old), len(before), slicesContain(old.Old, cruft))
 	}
 	r.Drop(old)
 	for _, p := range packsOf(t, r) {
@@ -86,7 +86,7 @@ func TestJoinKeepsAReachableBlobThatIsOnlyInACruftPack(t *testing.T) {
 		t.Fatal("the blob is loose too: the test shows nothing")
 	}
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) == 0 || slicesContain(old, cruft) {
+	if res.Code != 0 || len(old.Old) == 0 || slicesContain(old.Old, cruft) {
 		t.Fatalf("join: %+v, to drop %v", res, old)
 	}
 	r.Drop(old)
@@ -113,7 +113,7 @@ func TestAStrayMtimesIsNoCruftPack(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old) != 2 {
+	if res.Code != 0 || len(old.Old) != 2 {
 		t.Fatalf("join beside a stray .mtimes: %+v, to drop %v", res, old)
 	}
 	r.Drop(old)
