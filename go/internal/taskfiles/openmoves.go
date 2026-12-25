@@ -357,14 +357,14 @@ func untold(err error) error {
 // onceEach: tasks with each id once, the first copy kept, where the open
 // moves can't be told now (moving): an old copy an open move hides can't
 // be told from its new one then, and no reader reads both; as they are
-// otherwise.
+// otherwise, and those without an id (unique).
 func (s *Store) onceEach(tasks []*Task) []*Task {
 	if _, err := s.moving(); err == nil {
 		return tasks
 	}
 	seen := map[string]bool{}
 	return slices.DeleteFunc(slices.Clone(tasks), func(t *Task) bool {
-		dup := seen[t.ID]
+		dup := seen[t.ID] && t.ID != ""
 		seen[t.ID] = true
 		return dup
 	})
