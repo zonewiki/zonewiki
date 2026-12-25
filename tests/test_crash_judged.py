@@ -384,7 +384,8 @@ def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="
 
 
 @pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it",
-                                    f"someone else's commit {SHA} is newer than the last save", NO_NOTE])
+                                    f"someone else's commit {SHA} is newer than the last save",
+                                    f"the branch's log ends at {SHA}, which isn't Zonewiki's", NO_NOTE])
 def test_design_persons_commit_lost(reason):
     def met(**how):
         return persons_commit_met(reason, **how)
@@ -394,6 +395,7 @@ def test_design_persons_commit_lost(reason):
     assert not met(torn=())                                     # it is whole: something else is wrong
     assert not met(space="dev")
     assert not persons_commit_met("the branch wasn't written by the last save") and not persons_commit_met("")
+    assert not persons_commit_met(f"the branch's log ends at {SHA}, not at the last save's commit")
     assert not persons_commit_met(f"{LOST}, and more") and not persons_commit_met(LOST.replace(SHA, OTHER))
 
 

@@ -40,7 +40,8 @@ SAID = {
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mendhistory.go) that a person's lost commit may be.
 _LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not known to be"
-                   r"|someone else's commit ([0-9a-f]{40,64}) (?:stands on the last save's or beside it|is newer than the last save)")
+                   r"|someone else's commit ([0-9a-f]{40,64}) (?:stands on the last save's or beside it|is newer than the last save)"
+                   r"|the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
 _NO_NOTE = "the branch's last commit is lost, and there is no saved note"
 _LOG_CUT = re.compile(r"the branch's log ends in a cut line from ([0-9a-f]{40,64}) to ([0-9a-f]{40,64}), which isn't Zonewiki's")
 LANDING = 60.0      # seconds: landingTakes there
@@ -71,7 +72,7 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
     of this commit alone: whatever else the history lost is asked by itself."""
     persons = _unsynced(ledger, k, space)
     if named := _LOST.fullmatch(reason):
-        its = named[1] or named[2]
+        its = named[named.lastindex]
     elif reason == _NO_NOTE:
         lost = [sha for sha, at in torn if sha in persons or at + 1 <= ledger.time(k) or _made(ledger, k, space, sha)]
         its = lost[0] if lost and set(lost) <= persons else ""
