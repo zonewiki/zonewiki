@@ -259,7 +259,7 @@ A `.zone/` inside a repository an import, an export or `zonewiki space adopt` ma
 Zonewiki never shows it either (The settings file is never shown in `docs/spec/security.md`): `CanSeePath` is false for `.zone/` for everyone, so history, the uncommitted list, Commit all and the MCP tools leave it (and a commit of nothing else) out, and `SafePath` refuses it to every page route and MCP tool.
 
 A wiki still moves with its users: `zonewiki export` puts the file beside the history in its archive, and `zonewiki import` takes it from there, so everyone signs in where the wiki moves to with the password they had.
-The keys that are a host's (`hosts`, `base-url`, `git-remote`, `trusted-proxies`, `storage-max`, `imprint`, `privacy`, `oauth-log`, `require-email`) stay in the archive, and with `--users-only` every key but the users, the groups, `locale`, `date-format`, `timezone` and `noshare` (Moving a wiki in `docs/spec/deployment.md`).
+The keys that are a host's (`hosts`, `base-url`, `git-remote`, `trusted-proxies`, `storage-max`, `imprint`, `privacy`, `oauth-log`, `require-email`) stay in the archive, and with `--users-only` every key but the users, the groups and the few that say how the wiki reads (`UsersOnlyKeys`; the row of `zonewiki import --users-only` in `docs/spec/deployment.md` names them).
 
 **Account data stays out of git**: the file holds the users,
 their password and token hashes,
@@ -690,8 +690,8 @@ Who belongs together is said once: on the users, or by the groups a group is mad
 A space's member list may name a group (`@dev`, A space's member list in Group pages, below), and then whoever is in the group is in that space; one group can be named in as many spaces as it should be.
 
 `groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/people/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
-A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never `private`, `main`, `everyone` or `admins` (The names no group has, below): there is no list of groups to keep, a group exists while someone is in it, it has a section or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
-A name that is none is an error of the settings file, which then keeps the settings from before.
+A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never one that stands for a place or for people (The names no group has, below, which also says which of them the settings file refuses): there is no list of groups to keep, a group exists while someone is in it, it has a section or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
+A word that doesn't have that form is an error of the settings file: a running Zonewiki then keeps the settings from before.
 
 ### Who is in a group
 
