@@ -176,7 +176,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	for _, id := range []string{old.ID, hers.ID} {
 		a, b := again[id], after[id]
-		if a == nil || a.Key != b.Key || a.Tk.Path != b.Tk.Path || a.Tk.Edited != b.Tk.Edited || a.Tk.Sum != b.Tk.Sum || a.Task.Title != b.Task.Title || a.Task.Owner != b.Task.Owner || a.Task.ClosedAt != b.Task.ClosedAt {
+		if a == nil || a.Key != b.Key || a.Tk.Path() != b.Tk.Path() || a.Tk.Edited != b.Tk.Edited || a.Tk.Sum != b.Tk.Sum || a.Task.Title != b.Task.Title || a.Task.Owner != b.Task.Owner || a.Task.ClosedAt != b.Task.ClosedAt {
 			t.Errorf("an archive's doc from Zonewiki's folder: %+v %+v, was %+v %+v", a.Task, a.Tk, b.Task, b.Tk)
 		}
 	}

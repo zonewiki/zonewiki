@@ -22,7 +22,7 @@ func sameIDTask(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, title string
 	r := taskRecordsByID(cn)[made.ID]
 	task := r.WholeTask()
 	task.ID = id
-	storeTasksByHand(t, cn, r.Path, task)
+	storeTasksByHand(t, cn, r.Path(), task)
 }
 
 // A task is found by its own user, in search's records and by a reference,

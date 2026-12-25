@@ -43,21 +43,27 @@ import (
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
 type TaskRecord struct {
-	Task              *access.Task
-	Path, Edited, Sum string
-	from              *taskfiles.Store
+	Task        *access.Task
+	Edited, Sum string
+	path        string
+	from        *taskfiles.Store
 }
+
+// Path: the task file the record is in. The field is closed, since FullTask
+// reads that file asking no one: only this file, which knows the files the
+// store names, sets it.
+func (r *TaskRecord) Path() string { return r.path }
 
 // newTaskRecord: the record of the task t (only read here), which is in the
 // task file at path and owner's.
 func (tk *Tasks) newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
-	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: tk.TaskFiles}
+	return &TaskRecord{Task: taskRecord(t, owner), path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: tk.TaskFiles}
 }
 
 // FullTask: the record's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next TaskRecords makes it anew).
 func (r *TaskRecord) FullTask() *access.Task {
-	return r.from.TaskIn(r.Path, r.Task.ID, r.Task.Owner)
+	return r.from.TaskIn(r.path, r.Task.ID, r.Task.Owner)
 }
 
 // WholeTask: FullTask, or the record when its file no longer holds it.
@@ -398,7 +404,7 @@ func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRec
 	slices.SortStableFunc(open, func(a, b *TaskRecord) int {
 		return cmp.Or(cmp.Compare(at[a.Task.Owner], at[b.Task.Owner]), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
 	})
-	slices.SortStableFunc(archived, func(a, b *TaskRecord) int { return cmp.Compare(filepath.Base(b.Path), filepath.Base(a.Path)) })
+	slices.SortStableFunc(archived, func(a, b *TaskRecord) int { return cmp.Compare(filepath.Base(b.path), filepath.Base(a.path)) })
 	type ownID struct {
 		owner access.Owner
 		id    string
@@ -483,7 +489,7 @@ func (tk *Tasks) archiveDocs(path string, owner access.Owner, stamp string) ([]*
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: tk.TaskFiles}
+		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: tk.TaskFiles}
 	}
 	return docs, true
 }

@@ -39,8 +39,8 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "Write", "Archive")
 	r := taskRecordsByID(cn)[milk.ID]
 	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
-	if r.Path != archive || r.WholeTask().Description == "" {
-		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path, archive, r.WholeTask())
+	if r.Path() != archive || r.WholeTask().Description == "" {
+		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path(), archive, r.WholeTask())
 	}
 }
 
@@ -67,7 +67,7 @@ func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
 	}
 	// A task without an id (written by hand) is no one's.
 	open, _ := cn.taskRecords(access.AsUser("bob"))
-	storeByHandAt(t, cn, open[0].Path, `[{"title": "No id", "list": "team"}]`)
+	storeByHandAt(t, cn, open[0].Path(), `[{"title": "No id", "list": "team"}]`)
 	if open, _ = cn.taskRecords(access.AsUser("bob")); len(open) != 1 || open[0].Task.ID != "" {
 		t.Fatalf("no record without an id: %d", len(open))
 	}
@@ -85,7 +85,7 @@ func TestAWholeTaskItsFileLostIsNone(t *testing.T) {
 	if fullTaskOf(open, milk.ID) == nil {
 		t.Fatal("none before")
 	}
-	storeByHandAt(t, cn, open[0].Path, "[]")
+	storeByHandAt(t, cn, open[0].Path(), "[]")
 	if got := fullTaskOf(open, milk.ID); got != nil {
 		t.Errorf("%+v; want none", got)
 	}

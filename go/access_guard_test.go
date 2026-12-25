@@ -529,13 +529,13 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	found = s.outside(nil, func(n ast.Node) bool { return s.taskfilesReadsEveryone(n) })
 	holdTo(t, nil, found, reads, "a read of the task store that asks no one ("+strings.Join(everyoneReads, ", ")+"; by path: "+strings.Join(everyoneReadsByPath, ", ")+"), which reads every owner's tasks",
 		"Read with the reader's Asker (Open, All, ReadForWriteLocked …); a use whose answer reaches no reader unasked goes on the list with why.")
-	// A record's FullTask reads its Path (TaskIn, held above): a record is
+	// A record's FullTask reads its path (TaskIn, held above): a record is
 	// made only where TaskRecords makes it, of a file Files names, so that
 	// no other path is read through it (a record or a search doc built by
 	// hand around OpenPath(bob)).
 	records := []string{"internal/tasks/taskrecords.go"}
 	found = s.outside(records, s.buildsTaskRecord())
-	holdTo(t, records, found, nil, "a tasks.TaskRecord built, or its Path set, whose FullTask reads the task file at that path asking no one",
+	holdTo(t, records, found, nil, "a tasks.TaskRecord built, or its field path named, whose FullTask reads the task file at that path asking no one",
 		"Take the records TaskRecords makes (a reader keeps those its user sees: CanSeeTask); read a task by its user's Asker.")
 	// Those records, and search's docs of them, are every owner's: each
 	// use outside the package that makes them is listed, with how its
@@ -658,98 +658,35 @@ func wikiStoreFiles(fn *types.Func) bool {
 	return fn.Name() == "Files" && res.Len() == 1 && res.At(0).Type().String() == "zonewiki/internal/storage.Files"
 }
 
-// buildsTaskRecord: n makes a tasks.TaskRecord (a literal of it, also
-// by an alias, or a conversion to it or to its pointer, from a struct of
-// its shape or through unsafe.Pointer), sets or takes the address of a
-// record's Path (also promoted, through a struct embedding a record), or
-// hands a record, or what holds one, where its type is lost (an argument
-// of interface type: a decoder, reflect, which set its Path unseen; a
-// pointer argument by what it points at, a pointer within by a record's
-// own alone, so a server's or a wiki's isn't one). A
-// record put in an interface otherwise (assigned, returned) is out of
-// reach, and so is unsafe arithmetic on one.
+// buildsTaskRecord: n makes a tasks.TaskRecord (a literal of it, also by an
+// alias, or a conversion to it or to its pointer) or names its field path.
+// The field is closed, so outside package tasks none of these can say which
+// file a record reads (nor can a decoder or reflect, which set no closed
+// field); this holds the rest of package tasks to it too.
 func (s *source) buildsTaskRecord() func(ast.Node) bool {
-	named := s.tasks.Scope().Lookup("TaskRecord").Type().(*types.Named)
-	pathField, _, _ := types.LookupFieldOrMethod(named, false, s.tasks, "Path")
+	named := s.tasks.Scope().Lookup("TaskRecord").Type()
+	pathField, _, _ := types.LookupFieldOrMethod(named, false, s.tasks, "path")
+	if v, ok := pathField.(*types.Var); !ok || !v.IsField() {
+		s.t.Fatal("tasks.TaskRecord has no field path: the guard would pass whatever sets the file a record reads")
+	}
 	isRecord := func(typ types.Type) bool {
 		if p, ok := types.Unalias(typ).(*types.Pointer); ok {
 			typ = p.Elem()
 		}
-		return types.Identical(types.Unalias(typ), named)
-	}
-	var holds func(typ types.Type, seen map[types.Type]bool) bool
-	holds = func(typ types.Type, seen map[types.Type]bool) bool {
-		typ = types.Unalias(typ)
-		if seen[typ] {
-			return false
-		}
-		seen[typ] = true
-		if types.Identical(typ, named) {
-			return true
-		}
-		switch u := typ.Underlying().(type) {
-		case *types.Pointer: // a record's own; another value's is its own, not the argument's
-			return isRecord(u.Elem())
-		case *types.Slice:
-			return holds(u.Elem(), seen)
-		case *types.Array:
-			return holds(u.Elem(), seen)
-		case *types.Map:
-			return holds(u.Key(), seen) || holds(u.Elem(), seen)
-		case *types.Struct:
-			for f := range u.Fields() {
-				if holds(f.Type(), seen) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	isPath := func(e ast.Expr) bool {
-		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
-		return ok && s.info.Selections[sel] != nil && s.info.Selections[sel].Obj() == pathField
+		return types.Identical(typ, named)
 	}
 	return func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.Ident:
+			return s.info.Uses[x] == pathField
 		case *ast.CompositeLit:
 			return isRecord(s.info.TypeOf(x))
-		case *ast.AssignStmt:
-			return slices.ContainsFunc(x.Lhs, isPath)
-		case *ast.UnaryExpr:
-			return x.Op == token.AND && isPath(x.X)
 		case *ast.CallExpr:
-			if tv, ok := s.info.Types[x.Fun]; ok && tv.IsType() {
-				return isRecord(tv.Type)
-			}
-			sig, ok := types.Unalias(s.info.TypeOf(x.Fun)).Underlying().(*types.Signature)
-			if !ok {
-				return false
-			}
-			for i, arg := range x.Args {
-				pt := paramType(sig, x, i)
-				at := types.Unalias(s.info.TypeOf(arg))
-				if p, ok := at.(*types.Pointer); ok {
-					at = p.Elem() // &r: what it points at is filled
-				}
-				if types.IsInterface(pt) && holds(at, map[types.Type]bool{}) {
-					return true
-				}
-			}
+			tv, ok := s.info.Types[x.Fun]
+			return ok && tv.IsType() && isRecord(tv.Type)
 		}
 		return false
 	}
-}
-
-// paramType: the type of the parameter call's i-th argument goes to
-// (sig is its function's), a variadic one's element where the argument is
-// one of the many.
-func paramType(sig *types.Signature, call *ast.CallExpr, i int) types.Type {
-	last := sig.Params().Len() - 1
-	pt := sig.Params().At(min(i, last)).Type()
-	if sig.Variadic() && i >= last && call.Ellipsis == token.NoPos {
-		pt = pt.(*types.Slice).Elem()
-	}
-	return pt
 }
 
 // everyRecordReads: what hands every owner's tasks as records or search

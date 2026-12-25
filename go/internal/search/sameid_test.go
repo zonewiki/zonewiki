@@ -22,7 +22,7 @@ func TestTwoOwnersTasksOfAnIDAreEachFoundByTheirOwnMeaning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rel, _ := wk.WikiRel(r.Path)
+	rel, _ := wk.WikiRel(r.Path())
 	searchByHand(t, wk, rel, &text)
 	x, err := wk.SemanticForTest(`{"name":"fake:concepts","model_name":"fake","concepts":{"car":0,"golf":0,"bed":1,"sleep":1},"dim":2,"task_min_score":0.5}`)
 	if err != nil {
