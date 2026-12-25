@@ -503,11 +503,10 @@ What an admin may do beyond an editor, each where it is described (the role is a
 |------|--------------|
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
-| Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below) |
+| Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below); Undo on Changes asks the same |
 | Moves to fewer people | nothing by the role: a page, a task and a list an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below; Moving a task or a list to another space in `docs/spec/tasks.md`) |
 | Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/access/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
 | Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`MayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
-| Undo on Changes | undo a change to a guide, which others don't |
 | Changes across spaces left half done | see them noticed above both `/admin` tabs, where the wiki is kept in a store per space: each one's id, kind and time, every part's store and state (left, never tried again, kept for an admin, with the reason noted and a word to check both stores first; not landed yet, tried again at the next start, or kept for an admin where a gain left or a state not known before it stops the start), and its files only where the admin reads the store and the file, else their count; a space being deleted for good by its key and time, and whether a folder at its place again holds it up; where `.zone/sequences` can't be listed the notice says it can't tell, never "none" (`OpenSequencesSeen` in `go/internal/access/opensequences.go`, `go/internal/web/adminsequences.go`) |
 
 No more than that: an admin sees no other user's private pages, tasks or notes, and nothing of a group they are not in (below).
@@ -663,7 +662,7 @@ An admin already decides who is a user, and a space's owners who is in it.
 
 #### How guides are protected
 
-The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, nor tick a box on it, by any route or MCP tool.
+The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, undo a change to it, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows (or a page a guide pulls in).
 Ask an admin of this wiki." for the wiki's guide (`msgGuide`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
