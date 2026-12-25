@@ -28,6 +28,9 @@ func TestTheHistoryInSharingModeHidesFilesNotForSharing(t *testing.T) {
 		"main/_assets/plain.md":                          "# Plain\n\n#noshare in a sentence\n",
 		"main/quince:tagged.md":                          tagged,
 		"main/_assets/beside.pdf.md":                     tagged,
+		"main/_assets/Capitals.MD":                       tagged,
+		"main/_assets/Plain.MD":                          "# Plain\n",
+		"main/Capitals.MD":                               tagged,
 		"main/_tasks/files/" + id + "/_assets/plain.md":  "# Plain\n",
 		"main/_tasks/files/" + id + "/_assets/tagged.md": tagged,
 	} {
@@ -65,6 +68,10 @@ func TestTheHistoryInSharingModeHidesFilesNotForSharing(t *testing.T) {
 		"main/quince:gone.md":                              true,
 		"main/_assets/beside.pdf":                          true, // the tag is its neighbour's
 		"main/_assets/beside.pdf.md":                       false,
+		"main/_assets/Capitals.MD":                         false,
+		"main/_assets/Plain.MD":                            true,
+		"main/_assets/Gone.MD":                             true,
+		"main/Capitals.MD":                                 false,
 		"main/_tasks/files/" + id + "/_assets/plain.md":    true,
 		"main/_tasks/files/" + id + "/_assets/tagged.md":   false,
 	} {

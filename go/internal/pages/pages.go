@@ -246,14 +246,18 @@ func (pg *Pages) ShownTo(user access.Asker, sharing bool, slug string, sees func
 
 // ShownFileTo: ShownTo for the file at rel, its path in the wiki: a .md one
 // by its slug, a page or not (noshareIn); any other by its path alone, as
-// it has no tags (quince.pdf isn't hidden by those of quince.pdf.md).
+// it has no tags (quince.pdf isn't hidden by those of quince.pdf.md), but
+// one whose ending has capitals (quince.MD), no page's file, by its own
+// text too (fileNoshare).
 func (pg *Pages) ShownFileTo(user access.Asker, sharing bool, rel string, sees func() bool) (seen, hidden bool) {
 	if slug, isMd := strings.CutSuffix(rel, ".md"); isMd {
 		return pg.ShownTo(user, sharing, slug, sees)
 	}
 	pg.UnderOneSet(user, func(s *people.Settings) {
 		seen = sees()
-		hidden = seen && sharing && (pg.inNoshareFolder(s, rel) || len(s.NoshareTags) > 0 && !storage.CleanRel(path.Clean(rel)))
+		tags := s.NoshareTags
+		hidden = seen && sharing && (pg.inNoshareFolder(s, rel) || len(tags) > 0 &&
+			(!storage.CleanRel(path.Clean(rel)) || strings.EqualFold(path.Ext(rel), ".md") && pg.fileNoshare(tags, rel)))
 	})
 	return seen, hidden
 }

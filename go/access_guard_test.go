@@ -1046,7 +1046,7 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 	today := map[string]int{
 		"internal/pages/pages.go IsNoshare":                 1, // noshareIn of the settings in effect, for tests: no door asks it
 		"internal/pages/pages.go ShownTo":                   1, // the one question
-		"internal/pages/pages.go ShownFileTo":               2, // the same of a file that is no .md: its folders, and whether there are tags
+		"internal/pages/pages.go ShownFileTo":               2, // the same of a file that is no page's: its folders, and whether there are tags
 		"internal/pages/pages.go noshareIn":                 2, // its folders and its tags
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read

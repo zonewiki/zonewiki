@@ -171,11 +171,11 @@ func TestAHiddenFileTellsNothingOfWhatIsThere(t *testing.T) {
 func TestAnUploadWithANoshareTagIsHiddenWhenOpened(t *testing.T) {
 	wk, h := hiddenFileWiki(t)
 	for name, text := range map[string]string{"quince.md": "---\ntags: noshare\n---\nbytes of main", "pear.md": "# Pear\n",
-		"pear.txt": "Pear\n", "pear.txt.md": "---\ntags: noshare\n---\nbytes of main"} {
+		"quince2.MD": "---\ntags: noshare\n---\nbytes of main", "pear.txt": "Pear\n", "pear.txt.md": "---\ntags: noshare\n---\nbytes of main"} {
 		wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Main, name), &text)
 	}
 	opened := http.Header{"Sec-Fetch-Dest": {"document"}}
-	for path, want := range map[string]int{"/uploads/main/quince.md": 200, "/uploads/main/pear.md": 200, "/uploads/main/pear.txt": 200, "/uploads/main/gone.md": 404} {
+	for path, want := range map[string]int{"/uploads/main/quince.md": 200, "/uploads/main/quince2.MD": 200, "/uploads/main/pear.md": 200, "/uploads/main/pear.txt": 200, "/uploads/main/gone.md": 404} {
 		if code, _, _ := hiddenFileAsk(t, wk, h, "alice", "GET", path, "0", opened); code != want {
 			t.Errorf("%s, not sharing: %d, want %d", path, code, want)
 		}

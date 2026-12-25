@@ -826,7 +826,7 @@ A page at a name every store refuses whatever the name rules say (`storage.Clean
 
 An uploaded file is judged by its path in the wiki (`main/_assets/a.png`, `dev/_assets/plan.pdf`, a task's `dev/_tasks/files/<id>/_assets/a.png`), so it is not for sharing where a `folder/` of `noshare` holds the space's `_assets/`.
 That is a whole space (`dev/`, `~/sam/`): a space keeps the files of all its pages in one folder, so those of a page with a `noshare` tag, or in a folder below the space (`main/people/`), still show.
-A `.md` file that is no page (an uploaded one, or one put into a folder by hand at a name no page may have, `main/a:b.md`) is judged by its own text too: with a `noshare` tag in its frontmatter it is not for sharing, as a page with one (`fileNoshare` in `go/internal/pages/pages.go`).
+A `.md` file that is no page (an uploaded one, or one put into a folder by hand at a name no page may have, `main/a:b.md`) is judged by its own text too: with a `noshare` tag in its frontmatter it is not for sharing, as a page with one (`fileNoshare` in `go/internal/pages/pages.go`); so is one whose ending has capitals (`plan.MD`), which is never a page.
 Its tag is its own alone: `plan.pdf` still shows beside a tagged `plan.pdf.md`.
 One that is there and can't be read counts as not for sharing while the setting names a tag; so does every one at a name the wiki's store reads no file by, as `main/a:b.md`, with the tag or without.
 
