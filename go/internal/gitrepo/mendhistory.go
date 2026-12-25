@@ -945,8 +945,12 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	if len(m.begun) > 0 {
 		said += "; left out, begun without a parent since: " + strings.Join(m.begun, " ")
 	}
-	if len(m.leftBy) > 0 && m.logShort() {
-		said += "; left out, as the branch's log goes back from them, but may have lost its end: " + strings.Join(m.leftBy, " ")
+	if len(m.leftBy) > 0 {
+		short := ""
+		if m.logShort() {
+			short = ", but may have lost its end"
+		}
+		said += "; left out, as the branch's log goes back from them" + short + ": " + strings.Join(m.leftBy, " ")
 	}
 	if len(m.broken) > 0 {
 		said += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")

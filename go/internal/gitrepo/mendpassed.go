@@ -104,6 +104,17 @@ func (m *historyMend) changesOnly(id string, l SavedLanding) bool {
 	return changed > 0
 }
 
+// sameFiles: whether two commits hold the same files, one at least: a git
+// that says nothing isn't taken for two empty ones.
+func (m *historyMend) sameFiles(a, b string) bool {
+	in, ok := m.files(a)
+	if !ok || len(in) == 0 {
+		return false
+	}
+	other, ok := m.files(b)
+	return ok && maps.Equal(in, other)
+}
+
 // treeFile: a file in a commit: its mode, type and object, and its size as
 // git writes it.
 type treeFile struct{ object, size string }

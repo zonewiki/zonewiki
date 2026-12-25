@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -220,7 +221,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.empty(own + ":a")
 			mendIndexWrite(h.t, h.ref(), []byte(own+"\n"))
 			return refuses
-		}, "is newer than what is lost"},
+		}, "beside"},
 		{"rebased onto a newer one, the one it came from lost", func(h *mendHist) string {
 			own := h.typed("a")
 			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "b"), []byte("b\n"))
@@ -371,10 +372,395 @@ func TestMendHistoryNamesWhatItLeavesBeside(t *testing.T) {
 	}
 	h = whole.copied(t)
 	own = h.typed("a")
+	h.person("reset", "-q", "--soft", "HEAD~1")
+	h.save(7)
+	h.empty("HEAD")
+	if _, said := h.mend(); !strings.Contains(said, "log goes back from them: "+own) {
+		t.Errorf("it says %q", said)
+	}
+	h = whole.copied(t)
+	own = h.typed("a")
 	h.empty("HEAD:a")
 	h.remove(h.log())
 	h.tear(h.now)
 	if _, said := h.mend(); !strings.Contains(said, "broken themselves, and left out: "+own) {
 		t.Errorf("it says %q", said)
+	}
+}
+
+// moved: the branch rebased by git onto a commit of a file c on rev.
+func (h *mendHist) moved(rev string) {
+	h.t.Helper()
+	h.git("checkout", "-q", "-b", "x", rev)
+	h.typed("c")
+	h.git("checkout", "-q", "m")
+	h.now += 5
+	h.git("rebase", "-q", "x")
+	h.wrote(h.now)
+}
+
+// oldFile: the branch's file as it was at id.
+func (h *mendHist) oldFile(id string) {
+	h.t.Helper()
+	mendIndexWrite(h.t, h.ref(), []byte(id+"\n"))
+	h.wrote(h.now)
+}
+
+// opened: the open line of a save on the branch that made no commit.
+func (h *mendHist) opened() {
+	h.landings = append(h.landings, SavedLanding{At: h.now + 1, Head: h.git("rev-parse", "HEAD"), Files: map[string]*[2]int64{"z": {1, 1}}})
+}
+
+// Where the cut took more than the commits (the last lines of the branch's
+// log, the branch's file, the lines of the note), a person's whole commit
+// that only what is left shows is still found; and what the note or the log
+// accounts for holds up nothing.
+func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	made := func(at int) string { return whole.landings[at-1].Made }
+	const refuses = "" // left to the admin
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist) (back string)
+		says string // among its words, where it refuses
+	}{
+		// The log's last lines lost.
+		{"squashed, the reset's line and the commit's lost", func(h *mendHist) string {
+			h.typed("a")
+			h.person("reset", "-q", "--soft", made(5))
+			h.typed("b")
+			h.logCut(2)
+			h.empty("HEAD:b")
+			return refuses
+		}, "beside"},
+		{"squashed, the commit's line lost", func(h *mendHist) string {
+			h.typed("a")
+			h.person("reset", "-q", "--soft", made(5))
+			h.typed("b")
+			h.logCut(1)
+			h.empty("HEAD:b")
+			return refuses
+		}, "beside"},
+		{"squashed an hour later, the log gone", func(h *mendHist) string {
+			h.typed("a")
+			h.now += 3600
+			h.person("reset", "-q", "--soft", made(5))
+			h.typed("b")
+			h.remove(h.log())
+			h.empty("HEAD:b")
+			return refuses
+		}, "beside"},
+		{"squashed with a save whose line doesn't say what it was on, the log gone", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.last().Head = ""
+			h.now += 3600
+			h.person("reset", "-q", "--soft", made(5))
+			h.typed("b")
+			h.remove(h.log())
+			h.empty("HEAD:b")
+			return refuses
+		}, "beside"},
+		{"rebased, its line lost", func(h *mendHist) string {
+			h.typed("a")
+			h.moved(made(5))
+			h.logCut(1)
+			h.empty("HEAD^{tree}")
+			return refuses
+		}, "beside"},
+		{"two rebased, their line lost", func(h *mendHist) string {
+			h.typed("a")
+			h.typed("b")
+			h.moved(made(5))
+			h.logCut(1)
+			h.empty("HEAD^{tree}")
+			return refuses
+		}, "beside"},
+		{"rebased, its line and the commit's lost, no note", func(h *mendHist) string {
+			h.typed("a")
+			h.moved(made(6))
+			h.logCut(2)
+			h.empty("HEAD^{tree}")
+			h.noNote()
+			return refuses
+		}, "beside"},
+		{"rebased, no log, no note", func(h *mendHist) string {
+			h.typed("a")
+			h.moved(made(6))
+			h.remove(h.log())
+			h.empty("HEAD^{tree}")
+			h.noNote()
+			return refuses
+		}, "beside"},
+		{"rebased and a save on it, their lines lost", func(h *mendHist) string {
+			h.typed("a")
+			h.moved(made(5))
+			h.save(7)
+			h.logCut(2)
+			h.empty("HEAD^{tree}", "HEAD~1^{tree}")
+			return refuses
+		}, "beside"},
+		{"amended, two saves on it, their lines lost", func(h *mendHist) string {
+			h.typed("a")
+			own := h.typed("b", "--amend")
+			h.save(7)
+			h.save(8)
+			h.logCut(2)
+			h.empty("HEAD^{tree}", "HEAD~1^{tree}")
+			return own
+		}, ""},
+		{"none, one gone back from an hour before, the last commit's line lost", func(h *mendHist) string {
+			h.typed("a")
+			h.person("reset", "-q", "--soft", made(6))
+			h.now += 3600
+			h.save(7)
+			h.typed("b")
+			h.logCut(1)
+			h.empty("HEAD:b")
+			return h.last().Made
+		}, ""},
+		{"none, one on another branch an hour before, the last commit's line lost", func(h *mendHist) string {
+			h.now += 7200
+			h.git("branch", "side", h.aside(-3600, "HEAD", made(4)))
+			h.typed("a")
+			h.logCut(1)
+			h.empty("HEAD:a")
+			return made(6)
+		}, ""},
+		{"gone back from long before, but found there by an open line", func(h *mendHist) string {
+			h.typed("a")
+			h.opened()
+			h.now += 3600
+			h.person("reset", "-q", "--soft", made(6))
+			h.person("reset", "-q", "--soft", made(5))
+			h.typed("b")
+			h.logCut(2)
+			h.empty("HEAD:b")
+			return refuses
+		}, "beside"},
+
+		// The branch's file an older one.
+		{"gone back from, but found there by an open line", func(h *mendHist) string {
+			h.typed("a")
+			h.opened()
+			h.person("reset", "-q", "--soft", made(6))
+			h.empty("HEAD^{tree}")
+			return refuses
+		}, "beside"},
+		{"on the save the file names, under a save whose line doesn't say so", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.last().Head = ""
+			h.empty(made(6) + "^{tree}")
+			h.oldFile(made(6))
+			return refuses
+		}, "beside"},
+		{"on the save the file names, under a lost save whose line doesn't say so", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.last().Head = ""
+			h.empty("HEAD", made(6)+"^{tree}")
+			h.oldFile(made(6))
+			return refuses
+		}, "can't be told"},
+		{"on the save the file names, an open line on it", func(h *mendHist) string {
+			h.typed("a")
+			h.opened()
+			h.empty(made(6) + "^{tree}")
+			h.oldFile(made(6))
+			return refuses
+		}, "beside"},
+		{"on the lost save the file names, an open line on it", func(h *mendHist) string {
+			h.typed("a")
+			h.opened()
+			h.empty(made(6))
+			h.oldFile(made(6))
+			return refuses
+		}, "beside"},
+		{"on the save the file names, the log's lines since lost too", func(h *mendHist) string {
+			h.typed("a")
+			h.opened()
+			h.empty(made(6) + "^{tree}")
+			h.oldFile(made(6))
+			h.logCut(1)
+			return refuses
+		}, "beside"},
+		{"on the save the file names, under a lost save", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.empty("HEAD", made(6)+"^{tree}")
+			h.oldFile(made(6))
+			return refuses
+		}, "beside"},
+		{"two saves later than the file's, under a lost one", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.empty("HEAD", made(5)+"^{tree}")
+			h.oldFile(made(5))
+			return refuses
+		}, "beside"},
+		{"under two lost saves, the file older", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.save(8)
+			h.empty("HEAD", "HEAD~1", made(6)+"^{tree}")
+			h.oldFile(made(6))
+			return refuses
+		}, "beside"},
+		{"none, two saves lost, the file older", func(h *mendHist) string {
+			h.empty("HEAD", "HEAD~1", "HEAD~2")
+			h.oldFile(made(4))
+			return made(3)
+		}, ""},
+		{"later than the broken one of a person that the file names", func(h *mendHist) string {
+			one := h.typed("a")
+			h.git("rm", "-q", "a")
+			two := h.typed("b")
+			h.git("rm", "-q", "b")
+			h.save(7)
+			h.typed("c")
+			h.opened()
+			h.empty(one+":a", two+":b")
+			h.oldFile(one)
+			return refuses
+		}, "beside"},
+
+		// Its time says nothing of when the cut could take what is under it.
+		{"fetched, days old, on one that is lost, torn", func(h *mendHist) string {
+			other := h.copied(h.t)
+			other.now -= 86400
+			other.typed("a")
+			own := other.typed("b")
+			h.git("fetch", "-q", other.r.Dir, "m")
+			h.git("merge", "-q", "--ff-only", own)
+			h.logCut(1)
+			h.empty("HEAD~1")
+			h.tear(h.now)
+			return refuses
+		}, "beside"},
+
+		// What the log says of it.
+		{"under a save that the branch had gone back from", func(h *mendHist) string {
+			h.typed("a")
+			h.save(7)
+			h.person("reset", "-q", "--soft", made(6))
+			h.typed("b")
+			h.empty("HEAD:b")
+			return made(6)
+		}, ""},
+		{"gone back from and merged in later", func(h *mendHist) string {
+			side := h.typed("a")
+			h.git("reset", "-q", "--hard", made(6))
+			h.merge(side)
+			h.empty("HEAD^{tree}")
+			return refuses
+		}, "beside"},
+		{"gone back from, and gone to again", func(h *mendHist) string {
+			broken := h.typed("a")
+			h.git("reset", "-q", "--hard", made(6))
+			own := h.typed("b")
+			h.git("reset", "-q", "--hard", made(6))
+			h.git("reset", "-q", "--hard", own)
+			h.git("reset", "-q", "--hard", broken)
+			h.empty("HEAD:a")
+			return refuses
+		}, "isn't on the way back"},
+		{"gone back from to a save by a rebase, both lost", func(h *mendHist) string {
+			own := h.typed("a")
+			h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", made(6))
+			h.empty(own, made(6)+"^{tree}")
+			return made(5)
+		}, ""},
+		{"under an earlier save, dated ahead, gone back from", func(h *mendHist) string {
+			h.now += 100
+			h.typed("a")
+			h.now -= 100
+			h.save(7)
+			h.person("reset", "-q", "--hard", made(5))
+			h.save(8)
+			h.empty("HEAD")
+			h.tear(h.now)
+			return made(5)
+		}, ""},
+		{"from before on another branch, on a save given up", func(h *mendHist) string {
+			h.git("branch", "side", h.aside(-900, "HEAD~1", made(6)))
+			h.typed("a")
+			h.empty("HEAD:a", made(6)+"^{tree}")
+			return made(5)
+		}, ""},
+
+		// Taken for the last save's own, whose line isn't closed.
+		{"in the last save's minute, on a lost one, a file as a save without a commit noted it", func(h *mendHist) string {
+			own := *h.last()
+			h.last().Files = maps.Clone(own.Files)
+			delete(h.last().Files, "p6.md")
+			h.open()
+			none := SavedLanding{At: own.At, Head: own.Head, Closed: true, Files: own.Files}
+			h.landings = slices.Insert(h.landings, len(h.landings)-1, none)
+			h.empty("HEAD~1")
+			return refuses
+		}, "as the last save"},
+		{"in the last save's minute, without a change, the branch elsewhere", func(h *mendHist) string {
+			h.opened()
+			h.person("commit", "-q", "--allow-empty", "-m", "a note")
+			h.git("reset", "-q", "--hard", made(6))
+			h.now += 100
+			h.typed("a")
+			h.empty("HEAD:a")
+			return refuses
+		}, "not known to be as the last save"},
+		{"none, the last save undid the lost one before", func(h *mendHist) string { h.undone(); return made(6) }, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := whole.copied(t)
+			if back := c.do(h); back != refuses {
+				h.back(back)
+			} else {
+				h.cantTell(c.says)
+			}
+		})
+	}
+}
+
+// undone: save 7 lost, and on it an open one that took it back.
+func (h *mendHist) undone() {
+	h.t.Helper()
+	h.save(7)
+	h.now++
+	h.git("rm", "-q", "p7.md")
+	mendIndexWrite(h.t, filepath.Join(h.r.Dir, "same.md"), []byte("run 6\n"))
+	h.git("commit", "-q", "-a", "-m", "undo")
+	h.wrote(h.now)
+	h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.last().Made, Files: map[string]*[2]int64{"p7.md": nil, "same.md": {h.now * 1e9, 6}}})
+	h.empty("HEAD~1")
+}
+
+// A git that lists no file of either commit doesn't show them to be the same.
+func TestMendHistoryTakesNoSilentGitForTheSameFiles(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.undone()
+	mendIndexGitScript(t, `case " $* " in *" ls-tree "*) exit 0;; esac`)
+	h.cantTell("as the last save")
+}
+
+// One found by what is left of the log and the note is found so too where
+// the ids are SHA-256.
+func TestMendHistoryFindsAPersonsCommitInSHA256(t *testing.T) {
+	for _, old := range []bool{true, false} {
+		h := mendSha256(t)
+		h.typed("a")
+		if old {
+			h.opened()
+			h.empty("HEAD~1^{tree}")
+			h.oldFile(h.landings[2].Made)
+		} else {
+			h.person("reset", "-q", "--soft", h.landings[1].Made)
+			h.typed("b")
+			h.logCut(2)
+			h.empty("HEAD:b")
+		}
+		h.headAt(mendHistStart)
+		h.cantTell("beside")
 	}
 }
