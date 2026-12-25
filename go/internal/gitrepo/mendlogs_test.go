@@ -187,3 +187,50 @@ func TestMendHistoryLogsLeftAlone(t *testing.T) {
 		t.Errorf("once all is well: done %v, or the logs as they were: %s", done, said)
 	}
 }
+
+// A last line cut short is taken out of the logs of a whole history too, also
+// where it is the only one, and the id it holds is named, cut or not: it may
+// be all that tells of someone's whole commit.
+func TestMendHistoryLogsCutLineNamed(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	at := whole.landings[4].Made
+	whole.person("commit", "-q", "--allow-empty", "-m", "own")
+	own := whole.git("rev-parse", "HEAD")
+	lost := strings.Repeat("2", 40)
+	for name, c := range map[string]struct{ line, named string }{
+		"a whole commit":        {at + " " + own + " a <a@exam", own},
+		"but for its newline":   {at + " " + own + " a <a@example.org> 1790000006 +0000\tcommit: own", own},
+		"a lost commit":         {at + " " + lost + " a <a@exam", lost},
+		"cut in the second id":  {at + " " + own[:9], own[:9]},
+		"cut in the first id":   {at[:9], ""},
+		"the branch's own":      {at + " " + at + " a <a@exam", ""},
+		"the branch's own, cut": {at + " " + at[:9], ""},
+	} {
+		for _, only := range []bool{false, true} {
+			for _, log := range []string{"logs/HEAD", "logs/refs/heads/m"} {
+				t.Run(name+"/"+log, func(t *testing.T) {
+					h := whole.copied(t)
+					mendIndexWrite(t, h.ref(), []byte(at+"\n"))
+					h.landings = h.landings[:5]
+					h.logCut(2)
+					before := string(mendIndexRead(t, h.log()))
+					mendIndexWrite(t, h.path("logs/HEAD"), []byte(before))
+					if only {
+						before = ""
+					}
+					mendIndexWrite(t, h.path(log), []byte(before+c.line))
+					_, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings)
+					if got := string(mendIndexRead(t, h.path(log))); !done || got != before {
+						t.Errorf("done %v, the log is %q, want %q", done, got, before)
+					}
+					if c.named == "" && said != "" || c.named != "" && !strings.HasSuffix(said, "cut short: "+c.named) {
+						t.Errorf("named isn't %q: %s", c.named, said)
+					}
+					h.r.MendIndex(t.Context(), time.Minute)
+					h.saves()
+					h.logsPacks("saved")
+				})
+			}
+		}
+	}
+}

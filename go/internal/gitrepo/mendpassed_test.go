@@ -369,3 +369,47 @@ func TestMendHistoryAtALostHeadOfTheNote(t *testing.T) {
 		})
 	}
 }
+
+// A cut line from the last save's Head whose second id is cut short is
+// compared as far as it goes: another than the commit passed over may be
+// someone else's. Where none is known, it is named.
+func TestMendHistoryPassesOverShortIds(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	head, save, other := whole.landings[4].Made, whole.landings[5].Made, "22222"
+	for _, c := range []struct {
+		name, line string
+		refused    bool
+	}{
+		{"the commit's", head + " " + save[:5], false},
+		{"none", head + " ", false},
+		{"a save's", head + " " + whole.landings[2].Made[:5], false},
+		{"another's", head + " " + other, true},
+		{"another's, from an earlier commit", whole.landings[2].Made + " " + other, false}, // the log lost more than its end
+		{"what the branch names", head + " 11111", false},
+	} {
+		for _, way := range mendPassedWays[:3] {
+			if c.name == "what the branch names" && way.name != "at a lost commit" {
+				continue
+			}
+			t.Run(c.name+"/"+way.name, func(t *testing.T) {
+				h := mendPassed(t, whole)
+				mendIndexWrite(t, h.log(), append(mendIndexRead(t, h.log()), c.line...))
+				way.do(h)
+				if c.refused {
+					h.cantTell("a cut line to " + other)
+				} else {
+					h.passes(save, head)
+				}
+			})
+		}
+	}
+	t.Run("not known", func(t *testing.T) {
+		h := mendPassed(t, whole)
+		mendIndexWrite(t, h.log(), append(mendIndexRead(t, h.log()), head+" "+other...))
+		h.empty("HEAD")
+		h.tear(h.now)
+		if state, said := h.mend(); state != HistoryBack || !strings.HasSuffix(said, "cut short: "+other) {
+			t.Errorf("state %d: %s", state, said)
+		}
+	})
+}

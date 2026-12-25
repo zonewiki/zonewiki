@@ -892,8 +892,8 @@ func (m *historyMend) othersInLog(last SavedLanding) error {
 		return err
 	}
 	for _, l := range cut {
-		if len(l.to) >= len(l.from) && !m.noted(l.to) || strings.HasSuffix(last.Made, l.from) || strings.HasPrefix(last.Made, l.from) {
-			return fmt.Errorf("the branch's log ends in a cut line from %s to %s, which isn't Zonewiki's", l.from, cmp.Or(l.to, "an id that is lost"))
+		if err := m.othersCut(l, last); err != nil {
+			return err
 		}
 	}
 	if len(lines) == 0 {
@@ -908,6 +908,19 @@ func (m *historyMend) othersInLog(last SavedLanding) error {
 		return fmt.Errorf("the branch's log ends at %s, which isn't Zonewiki's", end.to)
 	case end.to != last.Made && names(last.Made):
 		return fmt.Errorf("the branch's log ends at %s, not at the last save's commit", end.to)
+	}
+	return nil
+}
+
+// othersCut: othersInLog by l, what a cut left of a line. A second id cut
+// short on last's Head is compared with the commit passed over; where none
+// is, it says nothing, and mendLogs names it.
+func (m *historyMend) othersCut(l logLine, last SavedLanding) error {
+	switch noted := m.noted(l.to); {
+	case len(l.to) >= len(l.from) && !noted, strings.HasSuffix(last.Made, l.from), strings.HasPrefix(last.Made, l.from):
+		return fmt.Errorf("the branch's log ends in a cut line from %s to %s, which isn't Zonewiki's", l.from, cmp.Or(l.to, "an id that is lost"))
+	case m.passed != "" && strings.HasSuffix(last.Head, l.from) && !noted && !strings.HasPrefix(m.passed, l.to) && !strings.HasPrefix(m.id, l.to):
+		return fmt.Errorf("the branch's log ends in a cut line to %s, not to %s, the one commit found on the last save's", l.to, m.passed)
 	}
 	return nil
 }

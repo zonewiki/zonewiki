@@ -46,8 +46,8 @@ func logLines(log string) (lines []logLine) {
 const logTail = 64 << 10
 
 // mendLogs takes out of the logs of HEAD and its branch, by git, the lines
-// whose commits aren't whole, and names these for Zonewiki's log, "" where
-// it took none out. Only once the branch is on disk: the way back reads the
+// whose commits aren't whole and what a cut left of a last one, and names
+// these for Zonewiki's log, "" where it took none out. Only once the branch is on disk: the way back reads the
 // log. What it couldn't do leaves the repair undone.
 func (m *historyMend) mendLogs() string {
 	if m.mendable() != nil || !m.logsAhead() {
@@ -60,7 +60,7 @@ func (m *historyMend) mendLogs() string {
 	if err := atomicfile.SyncFiles(m.path(), m.path(m.ref)); err != nil {
 		return left(err)
 	}
-	named := m.logged()
+	named, cut := m.logged()
 	expire := []string{"reflog", "expire", "--stale-fix", "--expire=never", "--expire-unreachable=never"}
 	for _, name := range []string{"HEAD", m.ref} {
 		if _, err := os.Lstat(m.path("logs", name)); err == nil { // git fails for one that isn't there
@@ -72,13 +72,23 @@ func (m *historyMend) mendLogs() string {
 	if res := git.ask(expire...); res.Code != 0 {
 		return left("git reflog expire: " + strings.TrimSpace(res.Stderr))
 	}
-	kept := m.logged()
+	kept, _ := m.logged()
 	_, head := HeadID(m.path())
 	gone := slices.DeleteFunc(named, func(id string) bool { return id == head || slices.Contains(kept, id) })
-	if len(gone) == 0 {
+	cut = slices.DeleteFunc(cut, func(id string) bool {
+		return strings.HasPrefix(head, id) || slices.Contains(kept, id) || slices.Contains(gone, id)
+	})
+	said := ""
+	if len(gone) > 0 {
+		said += ", lost or standing on what is lost: " + strings.Join(gone, " ")
+	}
+	if len(cut) > 0 { // maybe all that told of a whole commit
+		said += ", in a last line cut short: " + strings.Join(cut, " ")
+	}
+	if said == "" {
 		return ""
 	}
-	return fmt.Sprintf("out of the logs of HEAD and %s in %s, lost or standing on what is lost: %s", m.ref, m.Dir, strings.Join(gone, " "))
+	return fmt.Sprintf("out of the logs of HEAD and %s in %s%s", m.ref, m.Dir, said)
 }
 
 // logs: the bytes of the logs of HEAD and its branch, none of one that isn't there.
@@ -98,19 +108,32 @@ func (m *historyMend) logs() (logs []string) {
 func (m *historyMend) logsAhead() bool {
 	_, head := HeadID(m.path())
 	return head != "" && slices.ContainsFunc(m.logs(), func(log string) bool {
+		if log != "" && !strings.HasSuffix(log, "\n") {
+			return true
+		}
 		lines := logLines(log[max(0, len(log)-logTail):])
-		return len(lines) > 0 && (lines[len(lines)-1].to != head || strings.Contains(log, wentBack) || !strings.HasSuffix(log, "\n"))
+		return len(lines) > 0 && (lines[len(lines)-1].to != head || strings.Contains(log, wentBack))
 	})
 }
 
-// logged: the ids the logs' lines set, each once.
-func (m *historyMend) logged() (ids []string) {
+// logged: the ids the logs' whole lines set, and those, maybe cut themselves,
+// in what a cut left of a last one, which git takes out even where its commit
+// is whole. Each once.
+func (m *historyMend) logged() (ids, cut []string) {
 	seen := map[string]bool{}
-	for _, line := range logLines(strings.Join(m.logs(), "")) {
-		if !seen[line.to] {
-			seen[line.to] = true
-			ids = append(ids, line.to)
+	for _, log := range m.logs() {
+		end := strings.LastIndex(log, "\n") + 1
+		for _, line := range logLines(log[:end]) {
+			if !seen[line.to] {
+				seen[line.to] = true
+				ids = append(ids, line.to)
+			}
+		}
+		for _, line := range idsRe.FindAllStringSubmatch(log[end:], -1) {
+			if !slices.Contains(cut, line[2]) {
+				cut = append(cut, line[2])
+			}
 		}
 	}
-	return ids
+	return ids, cut
 }
