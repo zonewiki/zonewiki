@@ -60,10 +60,7 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 		v.RenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), v.Tag)
 		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"), q.Has("kept"))
 		if q.Has("rename_name") {
-			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
-			if v.RenameError == "" || v.RenameMerge != "" {
-				v.RenameError = strings.TrimSpace(landingRefusedSaid(q.Get("refused")) + " " + v.RenameError)
-			}
+			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"), q.Get("refused"))
 		}
 	}
 }
@@ -371,7 +368,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
 	merge := false
 	if yes := r.PostFormValue("merge"); yes != "" {
-		_, offer := sv.tagRenameAsk(userOf(r), tag, name)
+		_, offer := sv.tagRenameAsk(userOf(r), tag, name, "")
 		merge = offer != "" && yes == offer
 	}
 	done, err := sv.wk.Content.RenameTagOp(ph, userOf(r), tag, name, merge, "")
@@ -409,15 +406,19 @@ func tagRenamedTo(name, inPart string, kept bool) string {
 // with, said again (renameTagRoute sends the name alone); a name in use
 // with the offer to merge, and merge the yes to it the form sends
 // (shared.ConfirmValue of the name and the offer), which renameTagRoute asks
-// again before it merges.
-func (sv *Server) tagRenameAsk(user access.Asker, tag, name string) (refused, merge string) {
+// again before it merges. A refusal only the landing knew (code, the
+// request's refused) is said before the offer, or where the name is refused
+// nothing now; a check that failed as comebackOf says it.
+func (sv *Server) tagRenameAsk(user access.Asker, tag, name, code string) (refused, merge string) {
 	_, err := sv.wk.Content.CheckTagRename(user, tag, name, false)
 	pe, ok := refusal.RefusalOf(err)
 	switch {
-	case !ok || pe.Kind == refusal.RefusedUnchanged:
-		return "", ""
+	case !ok:
+		return comebackOf(err, name, code).Refused, ""
+	case pe.Kind == refusal.RefusedUnchanged:
+		return landingRefusedSaid(code), ""
 	case pe.Kind == refusal.RefusedExists:
-		return pe.Text(), shared.ConfirmValue(name, pe.Text())
+		return strings.TrimSpace(landingRefusedSaid(code) + " " + pe.Text()), shared.ConfirmValue(name, pe.Text())
 	}
 	return pe.Text(), ""
 }

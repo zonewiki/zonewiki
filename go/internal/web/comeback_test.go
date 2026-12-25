@@ -182,3 +182,62 @@ func TestMoveFolderBackWithASpaceNotOfferedSaysSo(t *testing.T) {
 		t.Errorf("a space alice isn't in is told from none:\n%s\n%s", seen["hidden"], seen["absent"])
 	}
 }
+
+// A tag's Rename… back where its check fails says that nothing was changed,
+// or the landing's refusal alone where one came with it, and logs why.
+func TestATagsRenameBackWhoseCheckFailsSaysSo(t *testing.T) {
+	d := linksDoorsWikiToo(t, map[string]string{"dev/f/c": "# C\n"})
+	tasks := `[{"id": "aaaa1111", "title": "Paint", "tags": ["old"]}]`
+	wikitest.LandTexts(t, d.wk, "alice", "Tasks", map[string]*string{"ops/_tasks/tasks.json": &tasks})
+	wikitest.TasksUnread(t, d.wk, "ops", "tasks.json")
+	for query, want := range map[string]string{"": wiki.MsgNothingChanged.With().String(), "&refused=changed": landingRefusedSaid("changed")} {
+		var dialog string
+		var open bool
+		logged := serverStateStderr(t, func() { dialog, open = comebackDialog(d, "tag-rename-dialog", "/tasks?tag=old&rename_name=new"+query) })
+		if !open || !strings.Contains(dialog, want) || query != "" && strings.Contains(dialog, "Nothing was changed: what") {
+			t.Errorf("%q, want it open, saying %q: %.1500s", query, want, dialog)
+		}
+		if !strings.Contains(logged, "couldn't be checked") {
+			t.Errorf("%q: the failure isn't in the log: %q", query, logged)
+		}
+	}
+}
+
+// A place that can't be looked at in a space alice isn't in is answered as
+// one in no space: its failure would tell her that the space is there.
+func TestADialogBackTellsNoFailureOfAHiddenSpace(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder in a page file's place")
+	d := linksDoorsOnStores(t, map[string]string{"dev/f/c": "# C\n", "secluded/x": "# X\n", "~alice/2026-01-02_10-00-00_idea": "# Idea\n"})
+	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob:secluded", "carol:ops")
+	storetest.GitOn(t, d.wk.Store)
+	for _, at := range []string{"secluded/shut.md", "secluded/g/c.md"} {
+		if err := os.MkdirAll(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(at)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x := filepath.Join(d.wk.Store.Cfg.Data, "secluded", "x.md")
+	if err := os.Chmod(x, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(x, 0o644) })
+	idea := d.rel("~alice", "2026-01-02_10-00-00_idea")
+	for _, c := range []struct{ id, at string }{
+		{"page-rename-dialog", "/page/dev/f/c?rename_name=SPACE/shut"},
+		{"page-append-dialog", "/page/" + idea + "?append_page=SPACE/x&append_heading=Idea"},
+		{"page-append-dialog", "/page/" + idea + "?append_page=SPACE/shut&append_heading=Idea"},
+		{"page-promote-dialog", "/page/" + idea + "?promote_to=SPACE/shut"},
+		{"folder-move-dialog", "/folder/dev/f?move_to=SPACE/g"},
+	} {
+		seen := map[string]string{}
+		for _, space := range []string{"secluded", "absent"} {
+			dialog, open := comebackDialog(d, c.id, strings.ReplaceAll(c.at, "SPACE", space))
+			if !open {
+				t.Errorf("%s of %s stays closed", c.at, space)
+			}
+			seen[space] = strings.ReplaceAll(dialog, space, "SPACE")
+		}
+		if seen["secluded"] != seen["absent"] || strings.Contains(seen["secluded"], "Nothing was changed: what") {
+			t.Errorf("%s: a hidden space is told from none:\n%s\n%s", c.at, seen["secluded"], seen["absent"])
+		}
+	}
+}
