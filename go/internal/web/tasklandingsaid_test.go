@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,6 +136,11 @@ func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
 		jsonobj.Obj{"name": json.RawMessage(`"shed"`), "space": json.RawMessage(`"main"`)})
 	if err == nil || err.Error() != savedInPart {
 		t.Errorf("the tool: %v", err)
+	}
+	// New list…'s form says it too, never back to the dialog.
+	w = d.form("/tasks/new-list", url.Values{"name": {"attic"}})
+	if _, made := wk.Tasks.TaskLists(access.AsUser("carol"))["attic"]; !made || w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != savedInPart {
+		t.Errorf("the form: made %v, %d %s, want %q", made, w.Code, w.Body, savedInPart)
 	}
 }
 

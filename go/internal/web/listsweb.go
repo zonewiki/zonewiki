@@ -13,6 +13,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -446,7 +447,9 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, 
 // under an embed of a list that isn't there. The new list is pinned for who
 // made it (pin=0: not; no dialog sends that) and opens; a refusal
 // that another name would mend goes back to the dialog with the name and
-// the place alone, which the page says the refusal again from.
+// the place alone, which the page says the refusal again from. A list made
+// whose pin failed is said as the task API says it (landingSaid, a 500),
+// before why the pin did.
 func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	user := userOf(r)
@@ -456,6 +459,11 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	}
 	private, group, known := newListPlace(place)
 	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "")
+	if said, ok := landingSaid(err); ok {
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		http.Error(w, said, http.StatusInternalServerError)
+		return
+	}
 	if err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedInvalid || pe.Kind == refusal.RefusedExists) {
 			if known {
