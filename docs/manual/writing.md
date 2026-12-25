@@ -227,6 +227,7 @@ You edit the page's title right in the text.
 ### Files and pasting in the visual editor
 
 Paste, drop or **Attach** a file as in the markdown editor.
+Stay on the page until it is uploaded: if you leave by a link or Back before that, the file isn't on the page.
 **Done** and switching to Markdown wait until every file is in.
 
 Pasted text keeps its formatting where Markdown can hold it:
