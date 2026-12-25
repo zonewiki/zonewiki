@@ -189,22 +189,44 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit); nothing to commit is no error and no version. still, asked
-// once git has read the files, also where nothing is to commit: its error
-// ends it, nothing committed.
+// this commit); nothing to commit is no error and no version. So is a
+// commit git refused where a second look (toCommit) finds nothing left to
+// commit: a person's commit took the files in after the first, as they lie.
+// Where one is left (a hook refused) or the look fails, the refusal stands.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
-	candidates, lost, err := commitCandidates(o.Git, rules, root, l.Message, rels)
-	var changed []string
+	changed, err := toCommit(o.Git, rules, root, l.Message, rels, still)
+	if err != nil || len(changed) == 0 {
+		return storage.Landed{}, err
+	}
+	d, err := commitChanged(o, l, changed)
+	if _, refused := err.(refusedError); !refused {
+		return d, err
+	}
+	left, unseen := toCommit(o.Git, rules, root, l.Message, rels, still)
+	if errors.Is(unseen, storage.ErrPutBack) {
+		return d, fmt.Errorf("%w; %w", unseen, err)
+	}
+	if unseen != nil || len(left) > 0 {
+		return d, err
+	}
+	if o.Sync && o.KeptUnsynced != nil { // the person's git may not have synced what the next write writes over
+		*o.KeptUnsynced = true
+	}
+	return d, nil
+}
+
+// toCommit: those of rels to commit, staged as they lie; none when the
+// newest version has them all so. still, asked once git has read the files,
+// also where nothing is to commit: its error ends it.
+func toCommit(git Git, rules storage.NameRules, root, message string, rels []string, still func() error) (changed []string, err error) {
+	candidates, lost, err := commitCandidates(git, rules, root, message, rels)
 	if err == nil && len(candidates)+len(lost) > 0 {
-		changed, err = stageCandidates(o.Git, l.Message, candidates, lost)
+		changed, err = stageCandidates(git, message, candidates, lost)
 	}
 	if err == nil {
 		err = still()
 	}
-	if err != nil || len(changed) == 0 {
-		return storage.Landed{}, err
-	}
-	return commitChanged(o, l, changed)
+	return changed, err
 }
 
 // committed: what follows l's commit d: the drafts of rels forgotten and the
@@ -340,11 +362,19 @@ func stageCandidates(git Git, message string, candidates, lost []string) ([]stri
 // task"), as history.CommittedRE.
 var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
+// refusedError: a git commit that made none and ended with 1: it found
+// nothing to commit, or a hook refused. One that died (128) or ran out of
+// time may have made its commit.
+type refusedError struct{ error }
+
+func (e refusedError) Unwrap() error { return e.error }
+
 // commitChanged commits the staged paths changed, by l's user: the
 // version (its full sha) and its parent (HEAD before it, "" for the
 // first), asked of git after the commit; where git can't say them, the
 // version as git commit named it, its parent parentUnknown (the note's to
-// say, no caller's), and nobody told. An error when git commit fails.
+// say, no caller's), and nobody told. An error when git commit fails, a
+// refusedError where it ended with 1.
 func commitChanged(o *Options, l storage.Landing, changed []string) (storage.Landed, error) {
 	args := []string{"--literal-pathspecs", "commit", "--allow-empty-message", "-m", l.Message}
 	if o.Author != nil {
@@ -354,7 +384,11 @@ func commitChanged(o *Options, l storage.Landing, changed []string) (storage.Lan
 	}
 	r := o.Git.RunGitPaths(changed, args...)
 	if r.Code != 0 {
-		return storage.Landed{}, commitFailed(l.Message, "commit", r)
+		err := commitFailed(l.Message, "commit", r)
+		if r.Code == 1 {
+			err = refusedError{err}
+		}
+		return storage.Landed{}, err
 	}
 	d := storage.Landed{Changed: changed, Tells: !l.Quiet}
 	if m := committedRE.FindStringSubmatch(r.Stdout); m != nil {
