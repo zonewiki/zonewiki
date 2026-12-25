@@ -10,11 +10,11 @@ This page covers the editor first, then the Markdown Zonewiki understands.
 - To change just one part of a long page, click the ✎ beside a section's heading (see [Editing one section](#editing-one-section)).
 - Click a red link to start a new page.
 
-The editor opens where you were reading: the paragraph at the top of your window stays there.
-**Done** takes you back the same way, to the part you were editing.
-While you edit, the page has a green frame and its toolbar a green tint; on a phone, a green line runs along the top of the screen.
-On a big screen the column on the right lists the text's headings as you write them; click one to go there.
-Where there is no column, or the preview is in its place, the list icon before **Done** opens it (on a phone: ⋯ → **On this page**).
+The editor opens where you were reading, and **Done** takes you back to the part you were editing.
+While you edit, the page has a green frame; on a phone, a green line runs along the top of the screen.
+
+On a big screen the column on the right lists the text's headings; click one to go there.
+Where there is no such column, the list icon before **Done** opens the list (on a phone: ⋯ → **On this page**).
 
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
 `F2` hides or shows the preview.
@@ -31,11 +31,12 @@ You don't need to save by hand.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
   If it isn't saved yet, closing the tab or leaving asks first whether you want to leave.
 
+There's no Cancel button: to take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
+
 If a save fails, your text stays in the editor, and a banner says **Not saved** and why.
 
-- When the network is gone or Zonewiki doesn't answer, it tries again every few seconds, and the banner goes once your text is saved.
-- When you were signed out meanwhile, the banner says so: log in again in another tab, and your text here is saved.
-- **Done** tries again too.
+- When the network is gone or Zonewiki doesn't answer, it tries again every few seconds; **Done** tries again too.
+- When you were signed out meanwhile, log in again in another tab, and your text here is saved.
 - If you close the tab before your text could be saved, your browser keeps a copy.
   It is saved the next time you open that page's editor in the same browser; where someone changed the same lines meanwhile, you are [asked which to keep](#when-changes-clash).
   **Sign out** saves such copies first, then removes them from the browser.
@@ -44,23 +45,16 @@ An edit left open becomes a version in your name after 10 minutes without typing
 You can go on typing, and a **Done** later makes another version.
 
 Text that is saved but not yet a version is an [uncommitted change](history.md#uncommitted-changes).
-The page then says **Your edits, not saved yet** under its title, with:
-
-- **Continue editing** goes back to the editor;
-- **Save as a version** makes the version without opening it.
-
+The page then says **Your edits, not saved yet** under its title: **Continue editing** goes back to the editor, **Save as a version** makes the version without opening it.
 Others who see the page read your name there, as in **alice's edits, not saved yet**.
-When someone else typed into the same page meanwhile, the line names you both (**Your and bob's edits, not saved yet**), and so does the version.
-
-There's no Cancel button.
-To take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
+When someone else typed into the same page meanwhile, the line and the version name you both.
 
 The editor's **⋯** menu, beside **Done**, has **Rename…** and **Delete…**, which work as in the page's ⋯ menu (see [Pages](pages.md#renaming-a-page)).
-Your text is saved first, so a renamed page keeps it and you go on editing it under its new name.
+Your text is saved first, so you go on editing it under the page's new name.
 
 ## The formatting bar
 
-The row of buttons above the text, beside **Done** on a wide screen, helps you write Markdown; it doesn't hide it.
+The row of buttons above the text helps you write Markdown.
 Each button works on the selected text or the line the cursor is on, and one `Ctrl+Z` undoes it.
 
 | Button | What it does | Key |
@@ -81,7 +75,7 @@ Each button works on the selected text or the line the cursor is on, and one `Ct
 | Make a task | turns the line or selection into tasks | |
 | Attach | uploads a file or image from your device | |
 
-On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, shows that there are more buttons, and tapping it scrolls the bar.
+On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, shows that there are more buttons.
 
 ## Helpers as you type
 
@@ -96,10 +90,7 @@ On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, s
 Use the arrow keys and `Enter` or `Tab` to pick one, `Esc` to close the list.
 
 With several users, the list shows only pages that the page's readers can see, the space's own pages first.
-On a private page or a space's page it also offers to start a new page:
-
-- **New private page: …** or **New page for @dev: …** comes first, for a new page in the same place;
-- **New shared page: …** comes next, for a new page in the shared wiki.
+On a private page or a space's page it also offers to start a new page: **New private page: …** or **New page for @dev: …** in the same place, **New shared page: …** in the shared wiki.
 
 ### Following links
 
@@ -108,7 +99,7 @@ Select some text and press `Enter` to make it a `[[link]]`.
 
 ### Emoji
 
-Type `:` and two letters, such as `:smi`, to get a list of emoji; pick one and the emoji itself goes into the text.
+Type `:` and two letters, such as `:smi`, and pick from the list; the emoji itself goes into the text.
 A full name like `:tada:` turns into 🎉 when you type the closing colon.
 
 ### Lists and checkboxes
@@ -118,42 +109,34 @@ A full name like `:tada:` turns into 🎉 when you type the closing colon.
 - A checklist item is `- [ ] text`, ticked `- [x] text`.
   `Ctrl+Shift+X` ticks or unticks the item on the cursor's line.
 - You can tick a checkbox in the preview, and on the page itself without opening the editor.
-  Zonewiki notes when it was ticked as a small date chip, and offers **Undo**.
-  When someone else ticked it, the chip says who too (**2026-12-18 · anna**); your own ticks show the date alone.
+  A small chip then shows the date, and who ticked it if it wasn't you (**2026-12-18 · anna**); on the page you can **Undo** it.
 
 ### Snippets
 
-Type one of these words and press `Tab`:
-
-| Type | Becomes |
-|---|---|
-| `/date` | today's date, like `2026-03-22` |
-| `/time` | the time, like `14:05` |
-| `/datetime` | both, like `2026-03-22 14:05` |
+Type `/date`, `/time` or `/datetime` and press `Tab` to insert today's date (`2026-03-22`), the time (`14:05`) or both.
 
 ### Pasting a link
 
 Paste a web address over selected text and the text becomes a link to it.
-Paste one with nothing selected and Zonewiki asks for the link's text; leave it empty to keep the plain address.
+With nothing selected, Zonewiki asks for the link's text; leave it empty to keep the plain address.
 
 ### Adding a task list
 
 **Task list** in the formatting bar opens **List settings**, where you choose which list to show and how (tab, grouping, filter).
 **Insert** writes the matching `[[tasks: …]]` line.
-With the cursor on such a line, the same button opens **Change the task list** to change it.
+With the cursor on such a line, the same button changes it.
 See [Tasks](tasks.md) for what a task list on a page can do.
 
 ### Making tasks from text
 
-**Make a task** turns text into tasks and leaves references to them in its place, handy for action items in meeting notes.
+**Make a task** turns text, such as the action items of a meeting, into tasks and leaves references to them in its place.
 One line opens the task dialog to check it first; several lines become one task each, sharing the tags and dates you set.
 Each task's description links back to the page.
 A task for someone else (`@bob`, or a name in **Assignee**) can't go in your Inbox, which only you see: choose a **List** they can see before **Save**.
 
 ## Editing one section
 
-On a page, each `##` and `###` heading has a ✎.
-Click it to open the editor with only that section, from its heading to the next one.
+Click the ✎ of a `##` or `###` heading to open the editor with only that section, from its heading to the next one.
 Saving puts it back in its place, even if someone changed other parts of the page meanwhile.
 
 ## Pasting and dropping files
@@ -163,8 +146,8 @@ Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewik
 ## The editor on a phone
 
 On a phone the editor fills the screen.
-At the end of the first line a check mark is **Done**, with **⋯** beside it; in markdown an eye before them switches between the text and its preview.
-The formatting bar below has buttons sized for fingers, and tapping one keeps the keyboard open.
+At the end of the first line a check mark is **Done**, with **⋯** beside it; in markdown an eye before them shows or hides the preview under the text.
+The formatting bar scrolls sideways, and tapping a button keeps the keyboard open.
 
 ## Two people editing at once
 
@@ -172,37 +155,33 @@ Two people can have the same page open, and an AI assistant may write to it whil
 Zonewiki merges your changes and theirs line by line.
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
 
-Others' changes come into your editor when it saves, and by themselves within a few seconds of your typing, scrolling, moving the pointer or coming back to the tab.
-The lines they changed (in the visual editor, the paragraphs) are tinted for a few seconds, and your cursor stays where you were typing.
+Others' changes come into your editor when it saves, and within a few seconds while you use it.
+The lines they changed are tinted for a few seconds, and your cursor stays where you were typing.
 
-`Ctrl+Z` takes back only what you typed, never their change, however often you press it.
-Where their change went into something you typed, that step can no longer be undone.
-In the markdown editor you can't undo what you typed before **Merge by hand**.
-The same goes for **Keep mine** when you come back to a [clash you left open](#when-changes-clash).
+`Ctrl+Z` takes back only what you typed, never their change.
+You can't undo:
 
-Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
-It goes away within half a minute after Ben leaves the editor or stops using it.
+- a step of yours that their change went into;
+- in the markdown editor, what you typed before **Merge by hand**, or before **Keep mine** when you come back to a [clash you left open](#when-changes-clash).
 
-A small pill with Ben's name, to the right of the line Ben's cursor is in, shows where Ben is; the line is lightly tinted too.
-The pill follows the cursor within a few seconds.
-In the visual editor it marks a paragraph, heading, list item, table row or code line; on a phone it is a thin coloured bar at the left edge.
+You see where the others are, here Ben:
 
-On the page itself, while Ben's edits aren't saved as a version yet and Ben is still in the editor, the line under the title says **Ben is editing now**.
+- Above the text, a note says **Ben is also editing**, or **Ben is editing ‘Setup’** when they have only that section open.
+  It goes away within half a minute after they leave the editor or stop using it.
+- A small pill with their name, on a phone a thin coloured bar at the left edge, marks the line their cursor is in.
+- On the page itself, the line under the title says **Ben is editing now** while they are in the editor and their edits aren't a version yet.
 
 ### When changes clash
 
-If you both changed the same lines, a banner says "Ben changed the same lines while you were editing." and offers three choices:
+If you both changed the same lines, a banner says "Ben changed the same lines while you were editing."
+The text can't be changed until you pick one of its buttons:
 
-| Button | What happens |
-|---|---|
-| **Reload theirs** | loads the page as it is now; your text is first saved into the page's history, so it isn't lost |
-| **Keep mine** | saves your text over theirs; their version stays in the page's history |
-| **Merge by hand** | puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out (whole pages only) |
+- **Reload theirs** loads the page as it is now; your text is first saved into the page's history, so it isn't lost.
+- **Keep mine** saves your text over theirs; their version stays in the page's history.
+- **Merge by hand** (whole pages only) puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out.
+  Zonewiki then saves only once those lines are gone, and asks before **Done** if any are left.
 
 The same banner comes up when someone else makes a page of the name you are writing before your first save.
-While the banner shows, the text can't be changed: pick one of the buttons first.
-
-After **Merge by hand**, Zonewiki saves only once the marker lines are gone, and asks before **Done** if any are left.
 
 If you leave the editor while a clash is open, Zonewiki keeps your text for 30 days.
 The next time you edit the page, the banner comes back with the same choices.
@@ -213,18 +192,14 @@ The visual editor shows the page as it reads, with bold text, headings, lists an
 It writes Markdown all the same: what you don't touch stays exactly as it was written.
 
 It has no preview, and no buttons for inline code, math, diagrams or headings below the third level: for those, switch to Markdown.
-For a wikilink or a task reference, type `[[` or `[[task:`.
 
 ### Switching editors
 
 Open the **⋯** menu beside **Done** and pick **Edit visually** or **Edit as markdown**.
-
 Your text comes along as it is, saved or not.
-Once you're signed in, the editor remembers your choice: pages open in the editor you last switched to.
 
-Until you switch, pages open in the wiki's default editor.
-An admin sets it under **Admin › Wiki**, in **Editor**: **Pages open in** the markdown editor or the visual editor.
-Your own choice wins over the default.
+Once you're signed in, pages open in the editor you last switched to.
+Until you switch, they open in the wiki's default, which an admin sets under **Admin › Wiki**, in **Editor**.
 
 ### The visual toolbar
 
@@ -241,10 +216,9 @@ Your own choice wins over the default.
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
-The toolbar is at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll.
-The title is just below it, and you edit it right there.
-Where the page is too narrow for all the buttons, or the caret is in a table, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More formatting) at the toolbar's end.
-On a phone the toolbar scrolls sideways instead, as the formatting bar does ([The editor on a phone](#the-editor-on-a-phone)).
+The toolbar stays at the top of the window while you scroll, with **Done** and **⋯** at its end.
+The page's title is below it, and you edit it right there.
+Where there is no room for all the buttons, the rest are behind another **⋯** (More formatting); on a phone the toolbar scrolls sideways instead.
 
 ### Links and completion in the visual editor
 
@@ -257,17 +231,16 @@ On a phone the toolbar scrolls sideways instead, as the formatting bar does ([Th
 ### Files and pasting in the visual editor
 
 Paste, drop or **Attach** a file as in the markdown editor.
-A placeholder stands in its place until the file is uploaded, then becomes the image or link.
+A placeholder stands in its place until the file is uploaded.
 **Done** and switching to Markdown wait until every file is in.
 
 Pasted text keeps its formatting where Markdown can hold it:
 
 - From Word, Google Docs or LibreOffice: headings, bold, italic, lists, links and tables come along; colours and fonts don't, and merged table cells are split again.
-- Images in what you paste: a PNG, JPEG, GIF or WebP carried in the copied content itself is uploaded to the page, an image from this wiki stays an image, and an image from another website becomes a link to it.
+- A PNG, JPEG, GIF or WebP image in what you paste is uploaded to the page, and an image from another website becomes a link to it.
   Any other image (an SVG, a file on the sender's disk) is left out.
   A message says how many became links or were left out.
-- Plain text is read as Markdown, so `**bold**` comes out bold.
-  `Ctrl+Shift+V` pastes it as plain text.
+- Plain text is read as Markdown, so `**bold**` comes out bold; `Ctrl+Shift+V` pastes it as plain text.
 - Copying from one page's editor to another's (visual or markdown) keeps everything as it was written.
   A copy from a page as you read it loses what only the editor shows: wikilinks become plain links, and raw HTML, comments and math's source are lost.
 
@@ -279,14 +252,13 @@ Ticking a checklist item adds the same [date chip](#lists-and-checkboxes) as els
 ### The frontmatter form
 
 A page's [frontmatter](pages.md#frontmatter) shows as a thin line above the title, saying what it holds, such as **▸ Properties: 2 tags, TL;DR**.
-Click it to open a small form; click **▾ Properties** to close it again.
-With the keyboard, select the line with the arrow up from the title and press `Enter` or `Space`; text you type there goes below it, never over it.
-It stays open or closed while you edit the page, and opens closed the next time.
+Click it to open a small form, and again to close it.
+With the keyboard, select the line with the arrow up from the title and press `Enter` or `Space`.
 A page without frontmatter has no form: add tags in Markdown.
 
-- **Tags** as chips: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
-- **TL;DR**, a line that wraps as long as it is: your change is written when you press `Enter` or leave the field.
-  It stays one line in the frontmatter: a line break you paste becomes a space.
+- **Tags**: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
+- **TL;DR**: your change is written when you press `Enter` or leave the field.
+  It is one line: a line break you paste becomes a space.
 
 When the frontmatter has more than tags and a TL;DR, its full text shows below the form; change the rest with **Edit as markdown**.
 
@@ -300,10 +272,8 @@ It shows them as they are written and leaves them exactly so:
 - **A callout** shows as on the page.
   It and the frontmatter have **Edit as markdown**, which opens their text: **Apply** (`Ctrl+Enter`) puts it back, **Cancel** (`Esc`) leaves it.
 
-To change a task list, select its box and click **Task list**.
-To change any other box or chip, switch to Markdown.
+To change a task list, select its box and click **Task list**; to change any other box or chip, switch to Markdown.
 You can still delete one, and copy it to another page.
-Text you type with a box selected goes on a new line above it, never over it.
 
 ### When a page opens in Markdown
 
@@ -356,14 +326,13 @@ You don't type task ids: the editor's task completion and **Make a task** write 
 
 Write `@` and a user's name, such as `@anna`, to tell that person about the page.
 Type `@` and the editor lists who can be named on this page; pick one with `Enter` or a click.
-On the page the name shows as a small chip; your own name is highlighted, so you spot where you are named.
+On the page the name shows as a small chip; your own name is highlighted.
 
-When you choose **Done**, Anna sees your line under **Updates** (the bell in the sidebar), with a mail if Anna asked for one ([Notifications](teams.md#notifications)).
+When you choose **Done**, Anna sees your line under **Updates** (the bell in the sidebar), with a mail if they asked for one ([Notifications](teams.md#notifications)).
 The link leads to the place where the name is.
 
 - A person is told once: editing the page again doesn't tell them again.
-- Only people who can read the page are told: a name on your private page tells nobody.
-- You can mention a viewer too.
+- Only people who can read the page are told, viewers too: a name on your private page tells nobody.
 - Importing notes tells nobody.
 
 ### Telling someone about a page
