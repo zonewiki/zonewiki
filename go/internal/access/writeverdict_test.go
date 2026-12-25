@@ -133,7 +133,15 @@ func verdictRows() map[string]struct {
 		}},
 		"bob a viewer, alice disabled": {now: verdictWorld{users: map[string]string{"bob": "role = viewer\n", "alice": "disabled = yes\n"}}, rows: []verdictRow{
 			{bob, garden, MsgReadOnly.With()}, {bob, place.Place{}, MsgReadOnly.With()},
-			{alice, garden, MsgSpaceReadsOnly.With(title)}, {alice, place.Place{}, msgAccountGone.With()},
+			{alice, garden, msgAccountGone.With()}, {reads(alice), garden, msgAccountGone.With()}, {alice, task, msgAccountGone.With()}, {alice, guide, msgAccountGone.With()}, {alice, place.Place{}, msgAccountGone.With()},
+		}},
+		// nor that it is closed, which an owner and an admin are told else; who had no account is told what they were
+		"closed and retitled, alice removed, dana disabled": {now: verdictWorld{title: retitled, state: closed, users: map[string]string{"alice": "removed", "dana": "disabled = yes\n"}}, rows: []verdictRow{
+			{alice, garden, msgAccountGone.With()}, {dana, garden, msgAccountGone.With()}, {bob, garden, MsgSpaceReadsOnly.With(title)},
+			{AsUser("ghost"), garden, msgAccountGone.With()}, {visitor, garden, MsgVisitor.With()}, {visitor, place.Place{}, MsgVisitor.With()},
+		}},
+		"archived, alice removed": {verdictWorld{state: archived}, verdictWorld{state: archived, users: map[string]string{"alice": "removed"}}, []verdictRow{
+			{alice, garden, msgAccountGone.With()}, {bob, garden, msgSpaceArchived.With(title)},
 		}},
 	}
 }
@@ -185,6 +193,22 @@ func TestARefusedWriteIsToldWhy(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Settings that have no users say of no account that it is gone: who was
+// let in under the ones before is told what they read there.
+func TestSettingsWithoutUsersCallNoAccountGone(t *testing.T) {
+	t.Parallel()
+	ac, before, _ := verdictAccess(t, verdictWorld{}, verdictWorld{})
+	ac.Settings().Users = nil
+	alice := AsUser("alice")
+	alice.Since = before
+	if ac.Writes(SpacePlace("garden"), alice) {
+		t.Error("alice writes under settings without users")
+	}
+	if got, want := ac.WriteRefused(alice, SpacePlace("garden")), MsgSpaceReadsOnly.With("The garden"); got.String() != want.String() {
+		t.Errorf("alice is told %q, want %q", got, want)
 	}
 }
 

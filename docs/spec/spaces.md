@@ -960,7 +960,7 @@ The answer says as what (reads, writes, owns: the highest of the entries that ta
 What a connection was given less is applied there and nowhere else, to the place, before its list is read.
 The account's cap (`ChangesNothing`) is applied where a write is asked, beside the role, and a change to a space's member list is a write.
 Every write asks with the place or the list it changes, never of the user alone;
-the reason a write is refused is said by one function, `WriteRefused`: the place's (a closed space, to who may reopen it, the wiki's guide, "you read it alone"), the account's (a visitor, a viewer) or the connection's (it only reads).
+the reason a write is refused is said by one function, `WriteRefused`: the place's (a closed space, to who may reopen it, the wiki's guide, "you read it alone"), the account's (a visitor, a viewer, one disabled or removed) or the connection's (it only reads).
 One refusal is said beside it: a task write at a private space whose file is gone, which its own user alone can reach, gets list making's words for a space that isn't there (`Place.goneSaid`, asked by `MayWriteTasksAt`).
 Who writes at a place is who its member list takes in to write, as a member or an owner, not to read alone (`Writes`, `MayWriteTasksAt`), capped by the account and the connection.
 A refusal reads the same for a space that isn't there, one the asker isn't in, and a page that isn't there.

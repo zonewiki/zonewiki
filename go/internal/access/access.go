@@ -254,7 +254,8 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // who sees the task, say what the task's place says (listedAs). Said
 // under the settings that refuse it (UnderBoth) and still take them in at
 // p; a change that takes them off it says what the settings before it do
-// (they read it alone), not that the space is closed (writeAsked). The
+// (they read it alone), not that the space is closed (writeAsked); one that
+// ends their account, just that, wherever they write. The
 // connection's words only to one that was let only read. It always says
 // something, also where Writes says yes by now: a door that was refused
 // asks it for the words alone.
@@ -300,8 +301,9 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 // them in at p or close a space they may reopen (ClosedTo); else those their
 // request was let in under (Since), where they were in p then, so that who
 // was just taken off p is told what they read there, by the title it had;
-// else those in effect (just added to it). With no place, whose account is
-// gone is put under the set it is gone from, which UnderBoth asks nothing of.
+// else those in effect (just added to it). Whose account went since
+// (accountLost), and with no place whose is gone at all, is put under the set
+// it is gone from, which UnderBoth asks nothing of.
 func (ac *Access) writeAsked(user Asker, p place.Place) (told Asker, ok bool) {
 	noPlace := p == place.Place{}
 	inIt := func(u Asker) bool { return noPlace || ac.Member(p, u).In() }
@@ -323,7 +325,7 @@ func (ac *Access) writeAsked(user Asker, p place.Place) (told Asker, ok bool) {
 		}
 		return writes
 	})
-	if s := ac.goneFrom(user); s != nil && noPlace {
+	if s := ac.goneFrom(user); s != nil && (noPlace || accountLost(s, user)) {
 		told.Under = s
 	}
 	return told, ok
