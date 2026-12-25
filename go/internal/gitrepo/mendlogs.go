@@ -5,6 +5,7 @@
 package gitrepo
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -48,7 +49,8 @@ const logTail = 64 << 10
 // mendLogs takes out of the logs of HEAD and its branch, by git, the lines
 // whose commits aren't whole and what a cut left of a last one, and names
 // these for Zonewiki's log, "" where it took none out. Only once the branch is on disk: the way back reads the
-// log. What it couldn't do leaves the repair undone.
+// log. They are on disk when it returns, before anything of the start commits.
+// What it couldn't do leaves the repair undone.
 func (m *historyMend) mendLogs() string {
 	if m.mendable() != nil || !m.logsAhead() {
 		return ""
@@ -69,8 +71,13 @@ func (m *historyMend) mendLogs() string {
 	}
 	git := *m // without the index, which may be damaged still: git would die of it
 	git.Env = append(slices.Clip(m.Env), "GIT_INDEX_FILE="+m.path("zonewiki-noindex"))
-	if res := git.ask(expire...); res.Code != 0 {
-		return left("git reflog expire: " + strings.TrimSpace(res.Stderr))
+	res := git.ask(expire...)
+	// git syncs neither log it writes anew, nor the rename: a second cut would
+	// take lines that were safe, or bring back those taken out. Also where git
+	// failed, as it may have written the first.
+	unsynced := atomicfile.SyncFiles(m.path(), m.path("logs", "HEAD"), m.path("logs", m.ref))
+	if res.Code != 0 {
+		return left(errors.Join(errors.New("git reflog expire: "+strings.TrimSpace(res.Stderr)), unsynced))
 	}
 	kept, _ := m.logged()
 	_, head := HeadID(m.path())
@@ -85,10 +92,14 @@ func (m *historyMend) mendLogs() string {
 	if len(cut) > 0 { // maybe all that told of a whole commit
 		said += ", in a last line cut short: " + strings.Join(cut, " ")
 	}
-	if said == "" {
-		return ""
+	if said != "" {
+		said = fmt.Sprintf("out of the logs of HEAD and %s in %s%s", m.ref, m.Dir, said)
 	}
-	return fmt.Sprintf("out of the logs of HEAD and %s in %s%s", m.ref, m.Dir, said)
+	if unsynced != nil {
+		m.undone = true
+		said = strings.TrimPrefix(fmt.Sprintf("%s; the logs of HEAD and %s in %s, written anew, are not known to be on disk (%v)", said, m.ref, m.Dir, unsynced), "; ")
+	}
+	return said
 }
 
 // logs: the bytes of the logs of HEAD and its branch, none of one that isn't there.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -232,5 +233,76 @@ func TestMendHistoryLogsCutLineNamed(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// The logs git wrote anew are on disk, as they then are, before MendHistory
+// returns, so before anything of the start commits: a second cut would take
+// lines that were safe. Also where git wrote HEAD's and failed at the
+// branch's. One that can't be synced leaves the repair undone, and the line
+// still names what went out; one that isn't there is no failure.
+func TestMendHistoryLogsSynced(t *testing.T) {
+	whole := mendHistRepo(t, 0, 10)
+	lost := whole.landings[4].Made
+	real := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = real })
+	for name, c := range map[string]struct {
+		do     func(h *mendHist)
+		refuse string // the path whose sync fails
+		done   bool
+		words  string
+	}{
+		"both logs":           {func(*mendHist) {}, "", true, ""},
+		"no log of HEAD's":    {func(h *mendHist) { h.remove(h.path("logs/HEAD")) }, "", true, ""},
+		"git fails at one":    {func(h *mendHist) { mendIndexWrite(t, h.log()+".lock", nil) }, "", false, "git reflog expire"},
+		"HEAD's not synced":   {func(*mendHist) {}, "logs/HEAD", false, "the disk refuses"},
+		"branch's not synced": {func(*mendHist) {}, "logs/refs/heads/m", false, "the disk refuses"},
+		"folder not synced":   {func(*mendHist) {}, "logs/refs/heads", false, "the disk refuses"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := whole.copied(t)
+			mendIndexWrite(t, h.ref(), []byte(h.landings[3].Made+"\n")) // the logs are ahead
+			h.remove(h.object(lost))
+			h.wrote(h.now)
+			c.do(h)
+			was := string(mendIndexRead(t, h.log()))
+			var mu sync.Mutex
+			synced := map[string]string{} // what each file held when it was synced last
+			atomicfile.SyncFile = func(f *os.File) error {
+				mu.Lock()
+				defer mu.Unlock()
+				if c.refuse != "" && f.Name() == h.path(c.refuse) {
+					return errors.New("the disk refuses")
+				}
+				b, _ := os.ReadFile(f.Name()) // none of a folder
+				synced[f.Name()] = string(b)
+				return nil
+			}
+			_, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings)
+			atomicfile.SyncFile = real
+			if done != c.done || !strings.Contains(said, c.words) {
+				t.Errorf("done %v, want %v and %q: %s", done, c.done, c.words, said)
+			}
+			if wrote := string(mendIndexRead(t, h.log())) != was; wrote != (name != "git fails at one") {
+				t.Errorf("the branch's log written anew: %v", wrote)
+			} else if wrote && !strings.Contains(said, lost) {
+				t.Errorf("%s went out of the log and isn't named: %s", lost, said)
+			}
+			if c.refuse != "" {
+				return
+			}
+			for _, log := range []string{h.path("logs/HEAD"), h.log()} {
+				b, err := os.ReadFile(log)
+				if err != nil {
+					continue
+				}
+				if at, ok := synced[log]; !ok || at != string(b) {
+					t.Errorf("%s isn't synced as git left it", log)
+				}
+				if _, ok := synced[filepath.Dir(log)]; !ok {
+					t.Errorf("the folder of %s isn't synced", log)
+				}
+			}
+		})
 	}
 }
