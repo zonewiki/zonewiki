@@ -788,9 +788,8 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	// Of two owners' tasks of one id the first the user may change (of those
 	// the call changes: open ones to close, closed ones to reopen).
 	open := func(t *access.Task) bool { return t.IsOpen() }
-	asked := func(tasks []*access.Task) []*access.Task {
-		return tasklogic.FirstOfIDs(tasks, set, func(t *access.Task) bool { return sv.wk.Tasks.MayChangeTask(userOf(r), t) })
-	}
+	may := func(t *access.Task) bool { return sv.wk.Tasks.MayChangeTask(userOf(r), t) }
+	asked := func(tasks []*access.Task) []*access.Task { return tasklogic.FirstOfIDs(tasks, set, may) }
 	if wontDo {
 		moving := asked(tasklogic.SelectTasks(active, open))
 		for _, t := range moving {
@@ -817,7 +816,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		active = append(tasklogic.Without(active, moving...), spawned...)
 		closed = append(closed, moving...)
 	} else {
-		moving := asked(tasklogic.SelectTasks(closed, func(t *access.Task) bool { return !t.IsOpen() }))
+		moving, left := tasklogic.ToReopen(closed, set, data, userOf(r).Name, may)
 		for _, t := range moving {
 			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, t.Owner, active, set)
 			updated = append(updated, t)
@@ -825,6 +824,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		closed = tasklogic.Without(closed, moving...)
 		active = append(active, moving...)
 		tasklogic.PlaceReopened(active, moving)
+		updated = append(updated, left...) // answered too, closed as they are
 	}
 	msg := commitwords.TasksReopened.Say()
 	if wontDo {

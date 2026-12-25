@@ -418,6 +418,7 @@ a `rec_…` field not sent stays the task's own.
 - `wont_do: true` archives the task without spawning a recurring instance; `wont_do: false` reopens it (removing any skip-spawned instance).
 - `skip: true` archives the occurrence as won't-do **and** spawns the next instance.
 - `completed: true` on a keep task does not archive it (see Keep tasks).
+- `takes_back` makes the write the undo of a closing: `{closed_at, at, event, by, times}`; 409, nothing written, where the task has another by now (The undo of a closing takes back that closing only in `docs/spec/tasks.md`).
 - `completed`, `wont_do`, `skip` and `keep` are `true` or `false`, anything else is refused (400, "completed must be true or false").
 - `completed`, `wont_do` and `skip` ask for one status: two in one request are refused (400), and so is a closed task's change to another closed status (400, "The task is already done: reopen it first"), nothing written; the status it has already is no error (Won't do and Skip in `docs/spec/tasks.md`).
 - A date is `YYYY-MM-DD`, `null` or `""` (none); a month or a day of one digit (`2026-1-5`, and the space before a day of one that strptime's `%Y-%m-%d` takes) is read too and kept padded (`2026-01-05`; `cleanDay`), since every date is compared as text; anything that is no day is refused (400, "Invalid date format, expected YYYY-MM-DD").
@@ -429,6 +430,7 @@ a `rec_…` field not sent stays the task's own.
 
 `POST /api/tasks/batch-complete` handles recurring spawn/cleanup; keep tasks stay open (see Keep tasks).
 With `wont_do: true` the open ones are closed undone instead, as `PUT`'s `wont_do` does one: no next occurrence, a keep task archived too.
+With `completed: false`, `takes_back` (`{id: closing}`, each as in `PUT`) leaves those closed anew since, and those it doesn't name, as they are; the answer has them too, still closed.
 
 `POST /api/tasks/batch-update` gives each task its own fields, `add_tags` and `remove_tags` among them (a selection's Start today, the undo of a bulk tag or start).
 Status keys (`completed`, `wont_do`, `skip`) are refused (400), and so is a task named twice: a second entry would ride beside a move to another space, checked against the space entered, and a move is a write of its own; ids no longer in the tasks are skipped.

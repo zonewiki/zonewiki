@@ -38,6 +38,7 @@
  * @property {boolean} [private]
  * @property {string} [space]  a made space's task: its name (go/internal/tasks/taskalias.go)
  * @property {News} [news]  none: nothing new for the user
+ * @property {ReturnType<typeof import('./js/util.js').closingOf>} [takes_back]  a ticked task's, in the page only: its tick's closing (closingOf in js/util.js)
  */
 // What the task has for the user that they haven't seen (CardNews in
 // go/internal/tasklogic/tasklogic.go): the latest, all of it in words, and

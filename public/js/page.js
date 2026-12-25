@@ -1,4 +1,4 @@
-import { copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
+import { closingOf, copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
 import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
@@ -265,6 +265,7 @@ document.addEventListener('change', async e => {
     if (res?.status === 400) await rerenderTaskRef(chip, id);
     return;
   }
+  const closed = done ? closingOf(await res.json().catch(() => null)) : null;
   const title = chip.querySelector('.task-ref-title')?.textContent || '';
   const label = title.length > 40 ? title.slice(0, 39) + '…' : title;
   chip = await rerenderTaskRef(chip, id);
@@ -273,8 +274,11 @@ document.addEventListener('change', async e => {
       ? { start_date: before.start_date, due_date: before.due_date, last_done: before.last_done,
           history: before.history }
       : { completed: !done, ...(before ? { history: before.history } : {}) };
-    const r = await putTask(id, undo).catch(() => null);
-    if (r?.ok) chip = await rerenderTaskRef(chip, id);
+    const r = await putTask(id, done ? { ...undo, takes_back: closed } : undo).catch(() => null);
+    if (r?.status === 409) {   // closed again since: not to be tried again
+      showToast(await whyNot(r, 'Could not undo'));
+      chip = await rerenderTaskRef(chip, id);
+    } else if (r?.ok) chip = await rerenderTaskRef(chip, id);
     else showToast(r ? await whyNot(r, 'Could not undo') : 'Could not undo', takeBack);   // to be tried again
   };
   showToast(`${done ? 'Done' : 'Reopened'} “${label}”`, takeBack);

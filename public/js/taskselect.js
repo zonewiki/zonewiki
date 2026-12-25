@@ -4,7 +4,7 @@
 // undo), and the Tags dialog for several tasks. What it uses of the app
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
-import { putTask, sendJson } from './util.js';
+import { closingOf, putTask, sendJson } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
@@ -674,29 +674,39 @@ async function completeMany(ids) {
   const open = ids.map(id => st.tasks.find(t => t.id === id)).filter(t => t && !t.closed_at && !st.ticked.has(t.id));
   const completing = open.length > 0;
   // Those the undo writes one by one, with their fields; the others in one batch.
-  const apart = completing ? open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)])
+  let apart = completing ? open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)])
     : ids.map(id => [id, app.closedAs(id)]).filter(([, fields]) => !fields.completed);
+  const apartIds = new Set(apart.map(([id]) => id));
+  // (Not those closed before: the undo doesn't open them.)
+  const undone = completing ? open.map(t => t.id) : ids, others = undone.filter(id => !apartIds.has(id));
   app.dismissUndo();
   const stay = app.initUpdates ? [] : open;
-  for (const t of stay) st.ticked.set(t.id, { ...t });
+  const held = stay.map(t => ({ ...t }));
+  for (const t of held) st.ticked.set(t.id, t);
   const unstay = () => { for (const t of stay) st.ticked.delete(t.id); app.holdTicked(); };
   if (!completing) for (const id of ids) st.ticked.delete(id);   // ticked here, reopened: as any open task
   app.holdTicked();
-  if (!await app.completeTasks(ids, completing)) { unstay(); app.render(); return; }
+  const written = await app.completeTasks(ids, completing);
+  if (!written) { unstay(); app.render(); return; }
+  const closings = new Map(completing ? written.map(t => [t.id, closingOf(t)]) : []);
+  for (const t of held) t.takes_back = closings.get(t.id) || null;
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
   await app.holdClosed(stay.filter(t => !t.keep).map(t => t.id));
   const label = completing ? `${ids.length} tasks completed` : `${ids.length} tasks reopened`;
   app.showUndo(label, async () => {
     unstay();
-    const apartIds = new Set(apart.map(([id]) => id));
-    const others = ids.filter(id => !apartIds.has(id));
-    const answers = await Promise.all(apart.map(([id, before]) => putTask(id, before).catch(() => null)));
+    const answers = await Promise.all(apart.map(([id, before]) => putTask(id, completing ? { ...before, takes_back: closings.get(id) || null } : before).catch(() => null)));
+    // Put back: not a second time, where the undo is tried again.
+    const anew = res => completing && res?.status === 409;   // closed again since
+    apart = apart.filter((_, i) => !answers[i]?.ok);
     const again = () => app.afterBatchWrite().catch(() => {});   // as they are now; signed out, that can't be read
-    if (others.length && !await app.completeTasks(others, !completing)) { await again(); return false; }
-    const refused = answers.findIndex(res => !res?.ok);
+    const left = !others.length ? 0 : completing ? await app.takeBackMany(others, written) : await app.completeTasks(others, true) && 0;
+    if (left === false) { await again(); return false; }
+    const refused = answers.findIndex(res => !res?.ok && !anew(res));
     if (refused !== -1 && answers[refused]) await noticeFromResponse(answers[refused], 'Undo failed');
     else if (refused !== -1) showNotice('Undo failed: no answer from Zonewiki');
+    else app.sayLeft(left + answers.filter(anew).length, undone.length);
     if (!others.length) await again();
     return refused === -1;
   });

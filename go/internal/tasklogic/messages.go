@@ -63,6 +63,12 @@ const (
 	msgTaskDescriptionChangedWhileEditing said.Message = "Someone changed this task's description while you were editing it. Copy what you wrote, close the dialog and open the task again."
 )
 
+// The undo of a closing whose task was closed anew since (UndoneClosing);
+// msgUndoTaskChangedSince in package tasks says it of a change.
+const (
+	msgTaskClosedAnew said.Message = "The task %s was closed again since: undoing would take that along."
+)
+
 // Deleting a task someone else made (ErrNotYours).
 const (
 	msgTaskDeleteNotYours said.Message = "Only who made a task, or its space's owners, delete it"

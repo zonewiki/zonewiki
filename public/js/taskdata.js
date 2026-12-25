@@ -9,7 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
-import { putTask, sendJson, toast } from './util.js';
+import { closingOf, putTask, sendJson, toast } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').News} News */
@@ -144,12 +144,13 @@ function showUndo(msg, undoFn) {
 }
 
 // An action that is one write: `write` answers what it came to, and only
-// what went through (true, a task) is said as done, with its undo.
-/** @template T @param {string} msg @param {() => Promise<T>} write @param {() => unknown} undoFn */
+// what went through (true, a task) is said as done, with its undo, which is
+// given that answer.
+/** @template T @param {string} msg @param {() => Promise<T>} write @param {(done: T) => unknown} undoFn */
 async function withUndo(msg, write, undoFn) {
   dismissUndo();
   const done = await write();
-  if (done) showUndo(msg, undoFn);
+  if (done) showUndo(msg, () => undoFn(done));
   return done;
 }
 
@@ -500,7 +501,8 @@ async function setSeen(ids, on) {
 /** @param {string} id @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 const updateTask = async (id, data) => (await writeTask(id, data)).task;
 // The same, and why there is no task:
-//   conflict    a text of it is another one by now (409); quiet: the caller says so
+//   conflict    a text of it, or its closing, is another one by now (409);
+//               quiet: the caller says so
 //   refused     by the server, or signed out
 //   unanswered  it may be written all the same: no answer, a page that isn't
 //               the task, an error of the server's
@@ -538,7 +540,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
     app.refreshOtherInstances(app.instanceId);
     return { task: updated };
   }
-  const conflict = res.status === 409 && 'was' in data;
+  const conflict = res.status === 409 && ('was' in data || 'takes_back' in data);
   if (conflict && quiet) res.text().catch(() => {});
   // (After an error of the server's it may be written: "rejected" would be untrue.)
   else await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
@@ -715,8 +717,9 @@ async function tickTask(id) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || st.ticked.has(id)) return !!task;
   if (!(await app.confirmOpenSubtasks([task]))) return false;
+  const held = { ...task };
   if (!app.initUpdates) {
-    st.ticked.set(id, { ...task });
+    st.ticked.set(id, held);
     holdTicked();
     const li = app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
     const cb = /** @type {HTMLInputElement|null|undefined} */ (li?.querySelector('.task-checkbox input'));
@@ -727,6 +730,7 @@ async function tickTask(id) {
   tickSaves.set(id, save);
   const done = await save;
   tickSaves.delete(id);
+  held.takes_back = closingOf(done);
   if (!done && st.ticked.delete(id)) { holdTicked(); app.render(); }
   return !!done;
 }
@@ -742,7 +746,7 @@ async function untickTask(id) {
   holdTicked();
   await tickSaves.get(id);
   const fields = before.keep ? keepSnapshot(before) : { completed: false, history: before.history || [] };
-  if (!await updateTask(id, fields)) { st.ticked.set(id, before); holdTicked(); app.render(); }
+  if (!await takeBack(id, fields, before.takes_back)) { st.ticked.set(id, before); holdTicked(); app.render(); }
   else if (before.recurrence) await fetchTasks();
 }
 
@@ -754,17 +758,44 @@ function keepSnapshot(t) {
            last_done: t.last_done || null, history: t.history || [] };
 }
 
-// Complete the tasks `ids` (wontDo: close them undone instead), or reopen
-// them. False, and said why, where that didn't happen.
-async function completeTasks(ids, completed, wontDo = false) {
+// Complete the tasks `ids`, or reopen them; more: what else is asked
+// (wont_do: close them undone instead; takes_back). The tasks it changed, as
+// the server answers them; false, and said why, where that didn't happen.
+/** @param {string[]} ids @param {boolean} completed @param {Record<string, unknown>} [more]
+ *  @returns {Promise<Task[]|false>} */
+async function completeTasks(ids, completed, more = {}) {
   let res;
   try {
-    res = await sendJson('/api/tasks/batch-complete', wontDo ? { ids, completed, wont_do: true } : { ids, completed });
+    res = await sendJson('/api/tasks/batch-complete', { ids, completed, ...more });
   } catch (_) { showNotice(NO_ANSWER); return false; }
   if (!res.ok) { await noticeFromResponse(res, `Could not ${completed ? 'complete' : 'reopen'} the tasks`); return false; }
+  const tasks = await res.json().catch(() => []);
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();
-  return true;
+  return tasks;
+}
+
+// The undo of a closing: `fields` put back on the task id, but where it was
+// closed again since (closing: closingOf the undone one). Then the notice says
+// so, and it answers undefined: the undo isn't offered again.
+/** @param {string} id @param {Record<string, unknown>} fields @param {ReturnType<typeof closingOf>|undefined} closing */
+async function takeBack(id, fields, closing) {
+  const { task, why } = await writeTask(id, { ...fields, takes_back: closing ?? null });
+  return why === 'conflict' ? undefined : task;
+}
+
+// The undo of several closed at once (closed: as that write answered them):
+// `ids` reopened, but those closed again since. How many those are; false
+// where it didn't happen.
+/** @param {string[]} ids @param {Task[]} closed */
+async function takeBackMany(ids, closed) {
+  const takes_back = Object.fromEntries(closed.map(t => [t.id, closingOf(t)]));
+  const now = await completeTasks(ids, false, { takes_back });
+  return now && now.filter(t => t.closed_at).length;
+}
+/** @param {number} left @param {number} of */
+function sayLeft(left, of) {
+  if (left) showNotice(`Not undone, as closed again since: ${left} of ${of} tasks`);
 }
 
 async function afterBatchWrite() {
@@ -784,7 +815,7 @@ const oldHistory = id => st.tasks.find(t => t.id === id)?.history || [];
 /** @param {string} id */
 function markWontDo(id) {
   const history = oldHistory(id);
-  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), () => updateTask(id, { wont_do: false, history }));
+  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(id, { wont_do: false, history }, closingOf(done)));
 }
 
 // How the closed task id was closed, as PUT fields: what the undo of its
@@ -793,9 +824,9 @@ function markWontDo(id) {
 // another way since.)
 /** @param {string} id */
 function closedAs(id) {
-  if (!st.tasks.find(t => t.id === id)?.wont_do) return { completed: true };
-  const closings = oldHistory(id).filter(e => ['done', 'wontdo', 'skipped'].includes(e.event));
-  return closings.pop()?.event === 'skipped' ? { skip: true } : { wont_do: true };
+  const task = st.tasks.find(t => t.id === id);
+  if (!task?.wont_do) return { completed: true };
+  return closingOf(task)?.event === 'skipped' ? { skip: true } : { wont_do: true };
 }
 
 // A closed task open again. (Its undo is logged: Undo leaves no trace in
@@ -809,7 +840,7 @@ function reopenTask(id) {
 /** @param {string} id */
 function skipOccurrence(id) {
   const history = oldHistory(id);
-  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), () => updateTask(id, { wont_do: false, history }));
+  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(id, { wont_do: false, history }, closingOf(done)));
 }
 
 // One task's start date (null: none), with an undo; a day past its deadline
@@ -833,8 +864,12 @@ async function wontDoMany(ids) {
   const open = ids.filter(id => { const t = st.tasks.find(tk => tk.id === id); return t && !t.closed_at; });
   if (open.length === 1) return markWontDo(open[0]);
   if (!open.length) return;
-  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, true), () => completeTasks(open, false));
+  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, { wont_do: true }), async closed => {
+    const left = await takeBackMany(open, closed || []);
+    if (left === false) return false;
+    sayLeft(left, open.length);
+  });
 }
 
-return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, takeBackMany, sayLeft, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

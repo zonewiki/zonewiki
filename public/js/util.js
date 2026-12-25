@@ -352,6 +352,20 @@ export function sendJson(path, body, { method = 'POST', headers = {}, ...opts } 
 /** @param {string} id @param {Record<string, unknown>} body */
 export const putTask = (id, body) => sendJson(`/api/tasks/${encodeURIComponent(id)}`, body, { method: 'PUT' });
 
+// The closing the task `t` has, as the undo of it names it (takes_back, in the
+// PUT or the batch): the server refuses to take back another one, made since
+// (go/internal/tasklogic/closing.go). `t` is the task as the write that closed
+// it answered it, not as read later. Null: none.
+/** @param {import('../tasks-core.js').Task|null|undefined} t */
+export function closingOf(t) {
+  const closings = (t?.history || []).filter(e => ['done', 'wontdo', 'skipped'].includes(e.event));
+  const last = closings[closings.length - 1];
+  if (!t || !last) return null;
+  const { at, event, by = '' } = last;
+  return { closed_at: t.closed_at, at, event, by,
+           times: closings.filter(e => e.at === at && e.event === event && (e.by || '') === by).length };
+}
+
 // ── A link to a page, and short answers about it ──────────────────────────────
 
 // pageOfHref: the page of this wiki a link leads to, as { slug, hash, url }

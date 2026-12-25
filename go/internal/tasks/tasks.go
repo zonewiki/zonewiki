@@ -655,13 +655,17 @@ func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange
 // ChangeTaskFields: the fields in data on the task t, as every write that
 // changes a task's fields makes them, one task's (updateTaskLocked) or
 // several's (the batch update): the text is the one the change started
-// from (tasklogic.TextUnchanged: or it is a conflict), the fields are applied, and
-// who the description names now is logged. Returns them, to be told once
+// from (tasklogic.TextUnchanged: or it is a conflict), the closing an undo
+// takes back the one the task has (tasklogic.UndoneClosing: likewise), the
+// fields are applied, and who the description names now is logged. Returns them, to be told once
 // the task is written (TellMentioned), and what is kept then in user's own
 // files (Own).
 func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, own Own, err error) {
 	tk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
+		return nil, nil, err
+	}
+	if err := tasklogic.UndoneClosing(t, data, user.Name); err != nil {
 		return nil, nil, err
 	}
 	described := t.Description
@@ -860,25 +864,10 @@ func closedOtherwise(t *access.Task, st tasklogic.Status) error {
 		}
 		return refusal.Refuse(msgTaskAlreadyDone)
 	}
-	if st == tasklogic.StatusWontDo || st == tasklogic.StatusSkip && lastClosing(t) == "skipped" {
+	if st == tasklogic.StatusWontDo || st == tasklogic.StatusSkip && tasklogic.LastClosing(t).Event == "skipped" {
 		return nil
 	}
 	return refusal.Refuse(msgTaskAlreadyWontDo)
-}
-
-// lastClosing: the event of t's history that closed it last (done, wontdo,
-// skipped), "" where it says none: what stands before its "repeat" closed
-// the occurrences before it.
-func lastClosing(t *access.Task) string {
-	for _, e := range slices.Backward(t.History) {
-		if e.Event == "repeat" {
-			break
-		}
-		if e.Event == "done" || e.Event == "wontdo" || e.Event == "skipped" {
-			return e.Event
-		}
-	}
-	return ""
 }
 
 // MoveStatus: the task t with the status st, between the open tasks

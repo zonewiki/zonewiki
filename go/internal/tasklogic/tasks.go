@@ -966,6 +966,11 @@ func (u *TaskUndo) Title() said.Said {
 	if t == nil {
 		t = u.Left
 	}
+	return undoTitle(t)
+}
+
+// undoTitle: t's title in quotes, as an undo names it.
+func undoTitle(t *taskmodel.Task) said.Said {
 	if title := tasksyntax.ShortTitle(t); title != "" {
 		return MsgQuoted.With(title)
 	}

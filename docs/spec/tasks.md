@@ -1341,7 +1341,7 @@ Won't do and Skip close at once, with their undo toast (Won't do and Skip).
 **How it works.**
 `tickTask` (`js/taskdata.js`) saves the completion (`PUT`) and keeps the task as it was before in `st.ticked` (id → task); `completeMany` does the same around its `batch-complete`, and asks for the closed tasks it made (`holdClosed`, the latest of `GET /api/tasks/closed`).
 The views draw `shownTasks()`, the tasks held with a ticked one as it was, so it keeps its section, its place in the order and its filter match; everything that acts on a task reads the task as the server has it (`st.tasks`).
-`untickTask` reopens it (`completed: false` with the old `history`; a keep task's `keepSnapshot`).
+`untickTask` reopens it (`completed: false` with the old `history`; a keep task's `keepSnapshot`), but not where it was closed again since: its card then stays ticked (The undo of a closing takes back that closing only).
 `render()` drops the ticked tasks when what the view shows is another thing (`tickedHere`), the timer when its ten minutes are over (`letTickedGo`, which waits while `app.busy()`).
 A reload of the list (another embed's write, the tab shown again) keeps them and the closed tasks held for them, but one that is open again on the server (reopened somewhere else).
 
@@ -1702,6 +1702,18 @@ The undo is a commit like any other, in Changes with the task named, and can be 
 Every undo that PUTs old fields also sends the task's old `history` (`oldHistory` in `js/taskdata.js`: start-date, won't-do, skip and keep undos), and the server applies a sent `history` last (`cleanHistory` validates it), replacing what that request logged.
 An import keeps it too.
 The undo of a reopening (Won't do and Skip) and that of several closed at once do log (`done`, `wontdo`, `skipped`; `reopened`).
+
+### The undo of a closing takes back that closing only
+
+An undo that reopens a task (of a tick, Won't do, Skip, several closed at once, a page's task chip; for a keep task, the undo of its done) is refused where the task was closed anew since, by anyone, the same user in another tab too: "The task “…” was closed again since: undoing would take that along."
+Nothing of it is undone then, that closing, its entry in the history and the next occurrence stay, and the undo isn't offered again.
+So is the undo of a click that found the task closed by someone else already.
+Of several, those still closed by the undone step are reopened, and the notice counts the others: "Not undone, as closed again since: 1 of 3 tasks".
+A task open again already has no closing to lose, and reopening by hand (Reopen, or a write that names no closing) opens any.
+
+The undo names the closing in `takes_back` (`closingOf` in `js/util.js`, made of the task as the write that closed it answered it): its `closed_at`, its entry in the history (`at`, `event`, `by`), and how many like that entry there were (`times`).
+The server compares it with the closing the task has as the write reads it, under the files' lock (`ClosedAnew` in `go/internal/tasklogic/closing.go`); one that names nothing it can read (`null` too) matches none.
+Undo on Changes and `undo_changes` refuse the same case by a rule of their own: a task changed again since.
 
 ## Comments
 

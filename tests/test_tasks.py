@@ -331,6 +331,23 @@ class TestBatchComplete:
         resp = client.post("/api/tasks/batch-complete", json={"ids": [tid], "completed": False, "wont_do": True})
         assert resp.status_code == 400
 
+    def test_the_undo_of_several_leaves_one_closed_anew(self, client):
+        """takes_back names each one's closing: one closed anew since stays,
+        and is answered closed."""
+        ids = [client.post("/api/tasks", json={"title": t}).get_json()["id"] for t in ("A", "B", "C")]
+        done = client.post("/api/tasks/batch-complete", json={"ids": ids, "completed": True}).get_json()
+        closings = {t["id"]: {"closed_at": t["closed_at"], **t["history"][-1], "times": 1} for t in done}
+        for completed in (False, True):
+            client.put(f"/api/tasks/{ids[1]}", json={"completed": completed})
+        del closings[ids[2]]   # C's closing isn't known: whatever it has is another
+        now = client.post("/api/tasks/batch-complete",
+                          json={"ids": ids, "completed": False, "takes_back": closings}).get_json()
+        assert {t["title"]: bool(t["closed_at"]) for t in now} == {"A": False, "B": True, "C": True}
+        assert [t["title"] for t in client.get("/api/tasks").get_json()] == ["A"]
+        resp = client.put(f"/api/tasks/{ids[1]}", json={"completed": False, "takes_back": closings[ids[1]]})
+        assert resp.status_code == 409
+        assert resp.get_json()["error"] == "The task “B” was closed again since: undoing would take that along."
+
     def test_batch_complete_empty_ids(self, client):
         resp = client.post("/api/tasks/batch-complete", json={"ids": [], "completed": True})
         assert resp.status_code == 400

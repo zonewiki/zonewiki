@@ -721,7 +721,7 @@ func wentOn(d *TaskRecord) (yes, told bool) {
 		return true, true
 	}
 	t := d.FullTask()
-	return t != nil && lastClosing(t) == "skipped", t != nil
+	return t != nil && tasklogic.LastClosing(t).Event == "skipped", t != nil
 }
 
 // parseTaskDate reads a YYYY-MM-DD field.
