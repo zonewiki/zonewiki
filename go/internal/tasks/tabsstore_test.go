@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -53,13 +54,13 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet(" Next ")); err != nil {
 		t.Fatal(err)
 	}
-	text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if !strings.Contains(text, "\"mine_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]") ||
 		strings.Count(text, `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
-		err.Error() != msgTabsChangedText() || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text {
+		err.Error() != msgTabsChangedText() || accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text {
 		t.Errorf("a save from a page before: %v", err)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, tabsStoreSet("Next"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
@@ -68,8 +69,8 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	if err := cn.SetTabs(bob, tasksyntax.MineTabs, tabsStoreNow(cn, taskmodel.UserOwner("bob"), tasksyntax.MineTabs), tabsStoreSet("Bob's")); err != nil {
 		t.Fatal(err)
 	}
-	if storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text || tabsStoreNow(cn, taskmodel.UserOwner("bob"), tasksyntax.MineTabs)[1].Name != "Bob's" {
-		t.Errorf("bob's tabs reached hers, or not his:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))))
+	if accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text || tabsStoreNow(cn, taskmodel.UserOwner("bob"), tasksyntax.MineTabs)[1].Name != "Bob's" {
+		t.Errorf("bob's tabs reached hers, or not his:\n%s", accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))))
 	}
 }
 
@@ -89,9 +90,9 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	tabsStoreOld(t, cn, "dana", taskmodel.SharedOwner())
 	def := tabsStoreNow(cn, taskmodel.SharedOwner(), tasksyntax.SharedAllTabs)
 	for who, kind := range map[string]refusal.Refusal{"alice": refusal.RefusedReadOnly, "bob": refusal.RefusedNotFound, "vera": refusal.RefusedNotFound} {
-		before := storeFile(t, cn, shared)
+		before := accesstest.File(t, cn.Access, shared)
 		err := cn.SetTabs(access.AsUser(who), tasksyntax.SharedAllTabs, def, tabsStoreSet(who))
-		if !listsContentRefusedWith(err, kind) || storeFile(t, cn, shared) != before {
+		if !listsContentRefusedWith(err, kind) || accesstest.File(t, cn.Access, shared) != before {
 			t.Errorf("%s: %v", who, err)
 		}
 	}
@@ -101,7 +102,7 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	if got := tabsStoreNow(cn, taskmodel.SharedOwner(), tasksyntax.SharedAllTabs); got[1].Name != "Team" {
 		t.Errorf("everyone's: %+v", got)
 	}
-	if text := storeFile(t, cn, shared); strings.Count(text, `"labels": "Backlog", "limit": "5"`) != 2 {
+	if text := accesstest.File(t, cn.Access, shared); strings.Count(text, `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("the shared registry:\n%s", text)
 	}
 	alone := []tasksyntax.TaskTab{{Name: "Open", Open: true, Limit: "9"}}
@@ -109,8 +110,8 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 		t.Errorf("the last filter tab deleted: %v", err)
 	}
 	if got := tabsStoreNow(cn, taskmodel.SharedOwner(), tasksyntax.SharedAllTabs); !slices.Equal(got, alone) ||
-		!strings.Contains(storeFile(t, cn, shared), "\"all_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\", \"limit\": \"9\"}\n  ]") {
-		t.Errorf("Open alone, read back: %+v\n%s", got, storeFile(t, cn, shared))
+		!strings.Contains(accesstest.File(t, cn.Access, shared), "\"all_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\", \"limit\": \"9\"}\n  ]") {
+		t.Errorf("Open alone, read back: %+v\n%s", got, accesstest.File(t, cn.Access, shared))
 	}
 }
 
@@ -122,7 +123,7 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	cn := narrowedMain(t)
 	alice := access.AsUser("alice")
 	tabsStoreOld(t, cn, "alice", taskmodel.UserOwner("alice"))
-	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
+	shared := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	own := tabsStoreSet("Mine")[1:]
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, tabsStoreSet("Mine")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("with Open: %v", err)
@@ -131,8 +132,8 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := tabsStoreNow(cn, taskmodel.UserOwner("alice"), tasksyntax.OwnAllTabs); !slices.Equal(got, own) ||
-		storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared ||
-		strings.Count(storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"labels": "Backlog", "limit": "5"`) != 2 {
+		accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared ||
+		strings.Count(accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("hers: %+v", got)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, nil); !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -141,7 +142,7 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, own, []tasksyntax.TaskTab{}); err != nil {
 		t.Fatal(err)
 	}
-	if text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))); strings.Contains(text, "all_tabs") {
+	if text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))); strings.Contains(text, "all_tabs") {
 		t.Errorf("taken out:\n%s", text)
 	}
 }
@@ -152,11 +153,11 @@ func TestNoOwnTabsTakenOutWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
-	if storeFile(t, cn, path) != "" {
+	if accesstest.File(t, cn.Access, path) != "" {
 		t.Fatal("alice has a registry already")
 	}
-	if err := cn.SetTabs(access.AsUser("alice"), tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, []tasksyntax.TaskTab{}); err != nil || storeFile(t, cn, path) != "" {
-		t.Errorf("none taken out: %v\n%s", err, storeFile(t, cn, path))
+	if err := cn.SetTabs(access.AsUser("alice"), tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, []tasksyntax.TaskTab{}); err != nil || accesstest.File(t, cn.Access, path) != "" {
+		t.Errorf("none taken out: %v\n%s", err, accesstest.File(t, cn.Access, path))
 	}
 }
 
@@ -169,7 +170,7 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	shared, danas := cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), cn.TaskFiles.ListsPath(taskmodel.UserOwner("dana"))
-	before, danaBefore := storeFile(t, cn, shared), storeFile(t, cn, danas)
+	before, danaBefore := accesstest.File(t, cn.Access, shared), accesstest.File(t, cn.Access, danas)
 	for _, s := range []tasksyntax.TabSet{tasksyntax.MineTabs, tasksyntax.InboxTabs, tasksyntax.OwnAllTabs} {
 		set := tabsStoreSet("x")
 		if s == tasksyntax.OwnAllTabs {
@@ -191,8 +192,8 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 			}
 		}
 	}
-	if storeFile(t, cn, shared) != before || storeFile(t, cn, danas) != danaBefore || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("vera")))+storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != "" {
-		t.Errorf("written:\n%s", storeFile(t, cn, shared))
+	if accesstest.File(t, cn.Access, shared) != before || accesstest.File(t, cn.Access, danas) != danaBefore || accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("vera")))+accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != "" {
+		t.Errorf("written:\n%s", accesstest.File(t, cn.Access, shared))
 	}
 }
 
@@ -204,10 +205,10 @@ func TestTabsOfACorruptRegistryRefused(t *testing.T) {
 	for owner, s := range map[access.Owner]tasksyntax.TabSet{taskmodel.UserOwner("alice"): tasksyntax.MineTabs, taskmodel.SharedOwner(): tasksyntax.SharedAllTabs} {
 		path := cn.TaskFiles.ListsPath(owner)
 		def := tabsStoreNow(cn, owner, s)
-		storeByHandAt(t, cn, path, `{"lists": [`)
+		accesstest.ByHandAt(t, cn.Access, path, `{"lists": [`)
 		who := map[access.Owner]string{taskmodel.UserOwner("alice"): "alice", taskmodel.SharedOwner(): "dana"}[owner]
-		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || storeFile(t, cn, path) != `{"lists": [` {
-			t.Errorf("%s: %v\n%s", owner, err, storeFile(t, cn, path))
+		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || accesstest.File(t, cn.Access, path) != `{"lists": [` {
+			t.Errorf("%s: %v\n%s", owner, err, accesstest.File(t, cn.Access, path))
 		}
 	}
 }
@@ -219,7 +220,7 @@ func tabsOfShared(t *testing.T, cn *Tasks) {
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	text := `{"lists": [], "all_tabs": [{"name": "Everything", "open": "1"}, {"name": "Team secret", "filter": "#hush"}],
 "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Stray", "filter": "#stray"}]}`
-	storeByHandAt(t, cn, path, text)
+	accesstest.ByHandAt(t, cn.Access, path, text)
 }
 
 // Which tabs of All tasks each one gets: a member of the main space
@@ -276,7 +277,7 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 func TestInboxParamsOfNoPrivateFolderNone(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	storeByHandAt(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [], "inbox": {"view": "Stray", "group": "none"}}`)
+	accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [], "inbox": {"view": "Stray", "group": "none"}}`)
 	for _, who := range []access.Asker{{}, access.AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		if p := cn.InboxParams(who); p.Has("view") || p.Has("group") || p.Get("list") != tasksyntax.InboxRef {
 			t.Errorf("%+v: %v", who, p.M)
@@ -296,14 +297,14 @@ func TestMySettingsKeepTheOldTabNames(t *testing.T) {
 	if err := cn.SetMineParams(alice, was, map[string]string{"view": "today"}); err != nil {
 		t.Fatal(err)
 	}
-	text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if !strings.Contains(text, `"labels": "Backlog"`) || !strings.Contains(text, `"limit": "5"`) || !strings.Contains(text, `"view": "today"`) {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetMineParams(alice, was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
 		t.Errorf("a stale save: %v", err)
 	}
-	if storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text {
+	if accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text {
 		t.Error("a stale save wrote")
 	}
 }
@@ -326,7 +327,7 @@ func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
 	if err := cn.SetTabs(alice, tasksyntax.InboxTabs, tasksyntax.DefaultTabs(), alone); err != nil {
 		t.Fatal(err)
 	}
-	text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if !strings.Contains(text, "\"inbox_tabs\": [\n    {\"name\": \"Captured\", \"open\": \"1\", \"limit\": \"20\"}\n  ]") || strings.Contains(text, "mine_tabs") ||
 		!slices.Equal(cn.TabsOf(alice, tasksyntax.InboxTabs), alone) || !slices.Equal(cn.TabsOf(alice, tasksyntax.MineTabs), tasksyntax.DefaultTabs()) {
 		t.Errorf("her registry:\n%s", text)
@@ -341,7 +342,7 @@ func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
 	if err := cn.SetInboxParams(alice, was, map[string]string{"view": "Captured", "group": "none"}); err != nil {
 		t.Fatal(err)
 	}
-	text = storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	text = accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if p := cn.InboxParams(alice); p.Get("view") != "Captured" || p.Get("group") != "none" || p.Get("list") != tasksyntax.InboxRef ||
 		!strings.Contains(text, `"inbox": {"view": "Captured", "group": "none"}`) || strings.Contains(text, "Bob's") || cn.MineParams(alice).Has("view") {
 		t.Errorf("her Inbox's settings %v:\n%s", p.M, text)
@@ -359,7 +360,7 @@ func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
 			t.Errorf("%+v: saved", who)
 		}
 	}
-	if storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text || strings.Contains(storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), "inbox") {
+	if accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text || strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), "inbox") {
 		t.Errorf("a refused save wrote")
 	}
 }

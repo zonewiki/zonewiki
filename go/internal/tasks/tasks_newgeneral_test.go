@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -107,10 +108,10 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 			cn := newGeneralContent(t)
 			garden := taskmodel.SpaceOwner("garden")
 			path := cn.TaskFiles.ListsPath(garden)
-			storeByHandAt(t, cn, path, "{not json")
+			accesstest.ByHandAt(t, cn.Access, path, "{not json")
 			if broken == "unreadable" {
 				storetest.OnDiskOnly(t, "a registry its mode makes unreadable (not json: the case on every store)")
-				storeByHandAt(t, cn, path, `{"lists": []}`)
+				accesstest.ByHandAt(t, cn.Access, path, `{"lists": []}`)
 				modetest.Unreadable(t, path)
 			}
 			before := len(storeSubjectsOf(t, cn, "garden"))

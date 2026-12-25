@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -59,12 +60,12 @@ func keptOrderHidden(damaged func(cn *Tasks) string) map[string]func(t *testing.
 		},
 		"dev's file unreadable": func(t *testing.T, cn *Tasks) (access.Asker, func()) {
 			path := damaged(cn)
-			good, ok := storeRead(cn, storeRel(cn, path))
+			good, ok := accesstest.Read(cn.Access, accesstest.Rel(cn.Access, path))
 			if !ok {
 				t.Fatalf("no file %s", path)
 			}
-			storeByHandAt(t, cn, path, "{nonsense")
-			return keptOrderAlice, func() { storeByHandAt(t, cn, path, good) }
+			accesstest.ByHandAt(t, cn.Access, path, "{nonsense")
+			return keptOrderAlice, func() { accesstest.ByHandAt(t, cn.Access, path, good) }
 		},
 	}
 }
@@ -278,7 +279,7 @@ func TestOrdersInAnUnreadableRegistryAreRefusedOnEveryStore(t *testing.T) {
 		id, name := keptOrderTasks(t, cn, ph, false)
 		path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 		good := keptOrderRegistry(t, cn).Encode()
-		storeByHandAt(t, cn, path, "{nonsense")
+		accesstest.ByHandAt(t, cn.Access, path, "{nonsense")
 		for what, err := range map[string]error{
 			"pins": cn.PinOrderOp(keptOrderAlice, []string{"b", "a"}),
 			"My tasks": cn.ReorderMine(keptOrderAlice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) {
@@ -292,7 +293,7 @@ func TestOrdersInAnUnreadableRegistryAreRefusedOnEveryStore(t *testing.T) {
 		if _, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("written over: %v", err)
 		}
-		storeByHandAt(t, cn, path, good)
+		accesstest.ByHandAt(t, cn.Access, path, good)
 		reg := keptOrderRegistry(t, cn)
 		if got := keptOrderNames(name, reg.Order); got != "p1 d1 p2 d2 p3" || !slices.Equal(reg.Pinned, []string{"a", "dev/devwork", "b"}) {
 			t.Errorf("after: %q, pins %q", got, reg.Pinned)

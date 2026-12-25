@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -21,7 +22,7 @@ import (
 func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	writePages(t, cn, "main/plans", "main/notes/x", layouttest.Own("bob", "mine"))
+	accesstest.WritePages(t, cn.Access, "main/plans", "main/notes/x", layouttest.Own("bob", "mine"))
 	storetest.StartStores(t, cn.Store, cn.Settings())
 	for who, want := range map[string]string{"alice": "dev|main|ops|product|" + layouttest.Own("alice"), "dana": "main|" + layouttest.Own("dana"),
 		"bob": "design|product|" + layouttest.Own("bob"), "frank": layouttest.Own("frank")} {

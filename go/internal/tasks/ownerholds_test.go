@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -36,7 +37,7 @@ func startFilesNothingOfAClosedSpace(t *testing.T) {
 		cn.TakeSpacesNow()
 		_ = os.Remove(cn.TasksCheckedPath())
 		cn.SetUpTasks()
-		got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, rel))
+		got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, rel))
 		if filed := got != ownerHoldsOneTask; filed != c.filed {
 			t.Errorf("%s: filed %v: %s", c.name, filed, got)
 		}
@@ -52,8 +53,8 @@ func startFilesNothingOfAClosedSpace(t *testing.T) {
 func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	putFile(t, cn, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
-	putFile(t, cn, layouttest.TasksFile(layouttest.Space("garden"), "x"), []byte(ownerHoldsOneTask))
+	accesstest.PutFile(t, cn.Access, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
+	accesstest.PutFile(t, cn.Access, layouttest.TasksFile(layouttest.Space("garden"), "x"), []byte(ownerHoldsOneTask))
 	_ = os.Remove(cn.TasksCheckedPath())
 	cn.SetUpTasks()
 	if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
@@ -73,7 +74,7 @@ func tasksHolding(t *testing.T, cn *Tasks, dir, what string) []string {
 			t.Fatal(err)
 		}
 		for _, rel := range rels {
-			text, ok := storeRead(cn, rel)
+			text, ok := accesstest.Read(cn.Access, rel)
 			if !ok {
 				t.Fatalf("%s can't be read", rel)
 			}

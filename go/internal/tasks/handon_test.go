@@ -3,6 +3,7 @@ package tasks
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 )
 
 // HandOnNote counts the open tasks of the main space alone, and says so: a
@@ -11,9 +12,9 @@ import (
 func TestHandOnNoteSaysWhatItCounts(t *testing.T) {
 	cn := narrowedMain(t)
 	const elsewhere = "Tasks in other spaces aren't counted"
-	putFile(t, cn, "main/_tasks/tasks.json", []byte(`[{"id": "a", "title": "One", "assignee": "alice"}, {"id": "b", "title": "Two", "assignee": "alice"},
+	accesstest.PutFile(t, cn.Access, "main/_tasks/tasks.json", []byte(`[{"id": "a", "title": "One", "assignee": "alice"}, {"id": "b", "title": "Two", "assignee": "alice"},
 		{"id": "c", "title": "Hers", "assignee": "vera"}, {"id": "d", "title": "Done", "assignee": "bob", "closed_at": "2026-01-02T10:00:00"}]`))
-	putFile(t, cn, "dev/_tasks/tasks.json", []byte(`[{"id": "e", "title": "In dev", "assignee": "bob"}]`))
+	accesstest.PutFile(t, cn.Access, "dev/_tasks/tasks.json", []byte(`[{"id": "e", "title": "In dev", "assignee": "bob"}]`))
 	for name, want := range map[string]string{
 		"alice": "2 open tasks in the main space are assigned to alice and now count as no one's (the filter @none): hand them on at /tasks?assignee=alice. " + elsewhere,
 		"vera":  "1 open task in the main space is assigned to vera and now counts as no one's (the filter @none): hand it on at /tasks?assignee=vera. " + elsewhere,
@@ -23,7 +24,7 @@ func TestHandOnNoteSaysWhatItCounts(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	putFile(t, cn, "main/_tasks/tasks.json", []byte("{not tasks"))
+	accesstest.PutFile(t, cn.Access, "main/_tasks/tasks.json", []byte("{not tasks"))
 	cn.TaskFiles.ForgetParsed()
 	for _, name := range []string{"alice", "bob"} {
 		if got := cn.HandOnNote(name); !strings.Contains(got, "couldn't be counted") || !strings.Contains(got, name) || strings.Contains(got, "No open task") {

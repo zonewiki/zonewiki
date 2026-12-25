@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -118,12 +119,12 @@ func TestOwnRegistryRightAskedAgainAtTheWrite(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s under the lock: written", what)
 		}
-		if got := storeFile(t, cn, path); got != "" {
+		if got := accesstest.File(t, cn.Access, path); got != "" {
 			t.Errorf("%s under the lock: written:\n%s", what, got)
 		}
 	}
 	cn.Current.Store(before)
-	if err := cn.ReorderMine(alice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) { return nil, nil }); err != nil || storeFile(t, cn, path) == "" {
+	if err := cn.ReorderMine(alice, "Reorder My tasks", func([]string) ([]tasksyntax.TaskMove, error) { return nil, nil }); err != nil || accesstest.File(t, cn.Access, path) == "" {
 		t.Errorf("with her right as it was: %v", err)
 	}
 }
@@ -173,11 +174,11 @@ func TestATaskIsNotChangedWhereItsPlaceInMyTasksIsRefused(t *testing.T) {
 		t.Errorf("without private: %v", err)
 	}
 	const broken = "{nonsense"
-	storeByHandAt(t, cn, path, broken)
+	accesstest.ByHandAt(t, cn.Access, path, broken)
 	if err := change(access.AsUser("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
 		t.Errorf("a registry that can't be read: %v", err)
 	}
-	if got := storeFile(t, cn, path); got != broken {
+	if got := accesstest.File(t, cn.Access, path); got != broken {
 		t.Errorf("written over:\n%s", got)
 	}
 	for _, x := range cn.TaskFiles.Open(access.AsUser("alice")) {
@@ -200,11 +201,11 @@ func TestPinRefusedWritesNothing(t *testing.T) {
 	if err := cn.PinListOp(alice, "shop", "maybe"); !listsContentRefusedWith(err, refusal.RefusedInvalid) || err.Error() != string(msgListPinInvalid) {
 		t.Errorf("a word that is none: %v", err)
 	}
-	if got := storeFile(t, cn, path); got != "" {
+	if got := accesstest.File(t, cn.Access, path); got != "" {
 		t.Errorf("written:\n%s", got)
 	}
 	const broken = "{nonsense"
-	storeByHandAt(t, cn, path, broken)
+	accesstest.ByHandAt(t, cn.Access, path, broken)
 	for _, pin := range []string{"0", "1", "first", "maybe"} {
 		if err := cn.PinListOp(alice, "shop", pin); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("pin %s in a registry that can't be read: %v", pin, err)
@@ -213,7 +214,7 @@ func TestPinRefusedWritesNothing(t *testing.T) {
 	if err := cn.PinListOp(alice, "nope", "1"); err == nil || err.Error() != shared.MsgNoList.With("nope").String() {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if got := storeFile(t, cn, path); got != broken {
+	if got := accesstest.File(t, cn.Access, path); got != broken {
 		t.Errorf("written over:\n%s", got)
 	}
 }

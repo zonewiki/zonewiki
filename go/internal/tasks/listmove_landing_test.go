@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -57,7 +58,7 @@ func listMoveLandingMove(t *testing.T, ph shared.PagesHeld, cn *Tasks, between f
 // listMoveLandingPut: a hand edit of the wiki's file rel.
 func listMoveLandingPut(t *testing.T, cn *Tasks, rel, text string) {
 	t.Helper()
-	storeByHandAt(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
+	accesstest.ByHandAt(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
 }
 
 // listMoveLandingNothing: the move left nothing anywhere: the list in the
@@ -74,7 +75,7 @@ func listMoveLandingNothing(t *testing.T, cn *Tasks) {
 	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
 		t.Errorf("committed:\n%s", log)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); got != "# P\n\n[go](/tasks?list=board)\n" {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); got != "# P\n\n[go](/tasks?list=board)\n" {
 		t.Errorf("alice's page re-pointed: %q", got)
 	}
 }
@@ -93,7 +94,7 @@ func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 		t.Errorf("told %v, not the lists' refusal", err)
 	}
 	listMoveLandingNothing(t, cn)
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(got, "by hand") {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(got, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", got)
 	}
 }
@@ -117,7 +118,7 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	if _, ok := cn.WatchesOf("alice").Lists[shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
 		t.Errorf("alice follows %v, not the list in dev", cn.WatchesOf("alice").Lists)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); !strings.Contains(got, "by hand") {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "mine.md"))); !strings.Contains(got, "by hand") {
 		t.Errorf("alice's hand edit overwritten: %q", got)
 	}
 }
@@ -174,10 +175,10 @@ func TestOnSQLiteADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 // aDeleteWithAFailedUnpinLetsGoOfTheList: TestADeleteWithAFailedUnpinLetsGoOfTheList, on the store in use.
 func aDeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
-	gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Unpin") })
+	accesstest.GitRefuses(t, cn.Access, func(l store.Landing) bool { return strings.HasPrefix(string(l.Message), "Unpin") })
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
 	registry := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
-	before := storeFile(t, cn, registry)
+	before := accesstest.File(t, cn.Access, registry)
 	ph := sharedtest.HoldPages(t, cn)
 	_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", "")
 	if err == nil || !storetest.KeptWhole() && !pagefiles.WrittenAnyway(err) {
@@ -188,7 +189,7 @@ func aDeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "the commit refused") {
 			t.Errorf("alice is told %v, not her unpin's refusal", err)
 		}
-		if storeFile(t, cn, registry) != before {
+		if accesstest.File(t, cn.Access, registry) != before {
 			t.Error("alice's registry changed, though her unpin was refused")
 		}
 	}

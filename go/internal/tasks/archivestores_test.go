@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -36,20 +37,20 @@ func TestArchiveStoresStartWithoutGit(t *testing.T) {
 		if err := taskfiles.Write(path, []*access.Task{task}, false); err != nil {
 			t.Fatal(err)
 		}
-		storeMirror(t, cn, storeRel(cn, path))
+		accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, path))
 	}
 	cn.SetUpTasks()
 	for archive, title := range map[string]string{
 		cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2026-02.json"): "Shared done",
 		cn.TaskFiles.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"):           "Hers done",
 	} {
-		if !storeHas(cn, archive) || !strings.Contains(storeFile(t, cn, archive), title) {
-			t.Errorf("%s isn't archived in %s", title, storeRel(cn, archive))
+		if !accesstest.Has(cn.Access, archive) || !strings.Contains(accesstest.File(t, cn.Access, archive), title) {
+			t.Errorf("%s isn't archived in %s", title, accesstest.Rel(cn.Access, archive))
 		}
 	}
 	for _, path := range []string{shared, hers} {
-		if storeHas(cn, path) && strings.Contains(storeFile(t, cn, path), "done") {
-			t.Errorf("%s still holds a task of an earlier month:\n%s", storeRel(cn, path), storeFile(t, cn, path))
+		if accesstest.Has(cn.Access, path) && strings.Contains(accesstest.File(t, cn.Access, path), "done") {
+			t.Errorf("%s still holds a task of an earlier month:\n%s", accesstest.Rel(cn.Access, path), accesstest.File(t, cn.Access, path))
 		}
 	}
 }

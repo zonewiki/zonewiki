@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -26,9 +27,9 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 	mustList(t, ph, cn, "alice", "hardware", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	eggs := newTestTask(t, ph, cn, "alice", "Eggs", false, "list", "shop")
-	freshUsage(t, cn)
+	accesstest.ForgetUsage(t, cn.Access)
 	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 5
+	s.StorageMax = accesstest.UsedBytes(t, cn.Access, true) + 5
 	cn.Current.Store(&s)
 	set := func(id, key string, value any) error {
 		data := jsonobj.Obj{}
@@ -43,7 +44,7 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 		t.Errorf("moved in a full wiki: %v", err)
 	}
 	for _, p := range []string{cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json"), cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "hardware", "tasks.json")} {
-		if !storeHas(cn, p) {
+		if !accesstest.Has(cn.Access, p) {
 			t.Errorf("%s: not there", p)
 		}
 	}

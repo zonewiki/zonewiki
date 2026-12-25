@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -26,8 +27,8 @@ var r7kBadIDs = []string{"../../x", "a/b", "", ".", ".."}
 // refuse it. (R7k.)
 func TestR7kMayCarryTaskFilesLooksAtNoFolderForABadID(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		storeByHand(t, cn, "main/x/_assets/a.png", plaintest.TextPtr("a page's upload"))
-		storeByHand(t, cn, "garden/x", plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, "main/x/_assets/a.png", plaintest.TextPtr("a page's upload"))
+		accesstest.ByHand(t, cn.Access, "garden/x", plaintest.TextPtr("in the way"))
 		for _, id := range r7kBadIDs {
 			task := &access.Task{ID: id, Owner: taskmodel.SharedOwner()}
 			if err := cn.mayCarryTaskFiles(task.ID, task.Owner, taskmodel.SpaceOwner("garden"), "beds"); err != nil {
@@ -51,7 +52,7 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 		t.Fatal(err)
 	}
 	upload := filepath.Join(cn.Cfg.Data, "main", "_tasks", "files", "t-other", "_assets", "a.png")
-	storeByHandAt(t, cn, upload, "t-other's upload")
+	accesstest.ByHandAt(t, cn.Access, upload, "t-other's upload")
 	err := moveTask(cn, "alice", id, "garden/beds", "")
 	if err != nil {
 		err = moveTask(cn, "alice", id, "garden/beds", sharedtest.ConfirmOf(t, err, "garden/beds"))

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared/sharedtest"
@@ -87,7 +88,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if _, _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks", nil); err != nil {
 		t.Fatal(err)
 	}
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	updated, changed, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks", nil)
 	if err != nil || len(updated) != 2 || changed != 2 {
 		t.Fatalf("tagged: %v, %d, changed %d", err, len(updated), changed)
@@ -108,7 +109,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if _, _, err := cn.TagTasks(alice, []string{a}, nil, []string{"home"}, "Tag tasks", nil); err != nil {
 		t.Error(err)
 	}
-	head, own := storeHead(t, cn), len(storeSubjectsOf(t, cn, "~/alice/home"))
+	head, own := accesstest.Head(t, cn.Access), len(storeSubjectsOf(t, cn, "~/alice/home"))
 	for what, c := range map[string]struct{ ids, add, remove []string }{
 		"no ids":  {nil, []string{"x"}, nil},
 		"no tags": {[]string{a}, nil, nil},
@@ -118,7 +119,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if storeHead(t, cn) != head || len(storeSubjectsOf(t, cn, "~/alice/home")) != own {
+	if accesstest.Head(t, cn.Access) != head || len(storeSubjectsOf(t, cn, "~/alice/home")) != own {
 		t.Error("a refused batch was committed")
 	}
 	if updated, _, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks", nil); err == nil && len(updated) != 0 {

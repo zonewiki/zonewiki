@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -55,7 +56,7 @@ func storeSubjectsOf(t *testing.T, cn *Tasks, key storage.StoreKey) []string {
 // mineSeedText: name's registry as the store holds it ("" none).
 func mineSeedText(t *testing.T, cn *Tasks, name string) string {
 	t.Helper()
-	text, _ := storeRead(cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner(name))))
+	text, _ := accesstest.Read(cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner(name))))
 	return text
 }
 
@@ -140,9 +141,9 @@ func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 	}
 	// Alice's written null, then a registry that can't be read.
 	null := "{\n  \"mine_tabs\": null\n}\n"
-	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), &null)
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), &null)
 	broken := "{\"lists\": [\n"
-	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))), &broken)
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))), &broken)
 	cn.SeedMineTabs()
 	if got := mineSeedText(t, cn, "alice"); got != null {
 		t.Errorf("a null key was seeded:\n%s", got)
@@ -165,7 +166,7 @@ func TestMineSeedNeverSeedsZonewikiOrTheVisitor(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	if len(*heard) != 0 || storeHas(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner(store.Visitor))) {
+	if len(*heard) != 0 || accesstest.Has(cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner(store.Visitor))) {
 		t.Errorf("something was written: %+v", *heard)
 	}
 }

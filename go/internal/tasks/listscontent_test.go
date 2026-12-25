@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -68,14 +69,14 @@ func TestRenameList(t *testing.T) {
 	if got.List != "market" || !slices.Equal(got.Tags, []string{"shop"}) || got.Title != "Milk, see /tasks?list=market" {
 		t.Errorf("its task: %+v", got)
 	}
-	text, _ := x1PageText(cn, "main/shopping")
+	text, _ := accesstest.PageText(cn.Access, "main/shopping")
 	if want := "# Shopping\n\n[[tasks: list=market view=open]]\n\nAlso [here](/tasks?list=market&view=open), `[[tasks: list=shop]]`.\n"; text != want {
 		t.Errorf("the page:\n%s", text)
 	}
-	if text, _ := x1PageText(cn, "main/other"); !strings.Contains(text, "list=shopping tag=shop") {
+	if text, _ := accesstest.PageText(cn.Access, "main/other"); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("alice", "gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Own("alice", "gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -90,10 +91,10 @@ func TestRenameList(t *testing.T) {
 	if openByID(cn, "alice")[cake.ID].List != "presents" || openByID(cn, "bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("alice", "gifts")); !strings.Contains(text, "list=presents") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Own("alice", "gifts")); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("bob", "gifts")); !strings.Contains(text, "list=gifts") {
+	if text, _ := accesstest.PageText(cn.Access, layouttest.Own("bob", "gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
 	if got := listsContentRefsOf(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))); !slices.Equal(got, []string{"market", "private/presents"}) {
@@ -182,11 +183,11 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Errorf("the rename says something else than its plan: %+v", done)
 	}
 	for slug, want := range texts {
-		if got, _ := storeRead(cn, slug+".md"); got != want {
+		if got, _ := accesstest.Read(cn.Access, slug+".md"); got != want {
 			t.Errorf("%s after the rename: %q", slug, got)
 		}
 	}
-	if got, _ := storeRead(cn, "main/other.md"); got != pages["main/other"] {
+	if got, _ := accesstest.Read(cn.Access, "main/other.md"); got != pages["main/other"] {
 		t.Errorf("other, which the rename doesn't write: %q", got)
 	}
 	if _, ok := cn.TaskLists(alice)["market"]; !ok || openByID(cn, "alice")[milk.ID].List != "market" {
@@ -320,7 +321,7 @@ func TestDeleteList(t *testing.T) {
 	if got := openByID(cn, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != taskmodel.UserOwner("alice") || openByID(cn, "bob")[cake.ID] != nil {
 		t.Errorf("cake after the delete: %+v", got)
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Cake") {
+	if !strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Cake") || strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Cake") {
 		t.Error("cake left her file")
 	}
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["private/wishes"]; ok {
@@ -390,14 +391,14 @@ func TestPins(t *testing.T) {
 	mustList(t, ph, cn, "alice", "gifts", true)
 	// One with no private folder has no pins: the shared registry holds
 	// no one's, and nothing is written there.
-	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
+	shared := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	if err := cn.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin: %v", err)
 	}
 	if err := cn.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin order: %v", err)
 	}
-	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared {
+	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared {
 		t.Errorf("a nameless asker's pins: %v", got)
 	}
 	// A connection not given alice's private place: her pins and My tasks
@@ -521,8 +522,8 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	withUsers(t, cn, "alice", "bob")
 	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
 	storetest.StartStores(t, cn.Store, cn.Settings()) // alice's folder made by hand: her store, as a start reads it
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
-		storeRel(cn, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
+	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
+		accesstest.Rel(cn.Access, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
@@ -536,13 +537,13 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	general := ""
 	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{taskmodel.SharedOwner()}) {
 		if filepath.Dir(f.Path) == filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), tasksyntax.GeneralListName, "tasks.json")) {
-			general += storeFile(t, cn, f.Path)
+			general += accesstest.File(t, cn.Access, f.Path)
 		}
 	}
 	if !strings.Contains(general, `"title": "Done"`) || !strings.Contains(general, `"title": "Loose"`) {
 		t.Errorf("the tasks aren't filed in #general's folder:\n%s", general)
 	}
-	if text := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())); strings.Contains(text, "Loose") {
+	if text := accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
@@ -555,7 +556,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	// A stray that turns up later (a file edited by hand) goes there too;
 	// the list is there.
 	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("9", "Stray"))
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())))
+	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
@@ -580,12 +581,12 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	storeByHandAt(t, cn, broken, "[ half")
-	before := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
+	accesstest.ByHandAt(t, cn.Access, broken, "[ half")
+	before := accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
 	if err := cn.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != before || storeHas(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) {
+	if accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != before || accesstest.Has(cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) {
 		t.Error("something was written")
 	}
 	cn.SetUpTasks()
@@ -610,7 +611,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	if got := openByID(cn, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the task: %+v", got)
 	}
-	if text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
+	if text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	listsContentStartAgain(t, cn)

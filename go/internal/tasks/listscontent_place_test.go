@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
@@ -234,7 +235,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
 	}
 	for slug, text := range pages { // one landing per space's store
-		storeLand(t, cn, "alice", "Pages that name the lists", map[string]string{slug + ".md": text})
+		accesstest.Land(t, cn.Access, "alice", "Pages that name the lists", map[string]string{slug + ".md": text})
 	}
 	var done *listRename
 	var err error
@@ -246,7 +247,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"main/notes":                     pages["main/notes"],
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := x1PageText(cn, slug); text != want {
+		if text, _ := accesstest.PageText(cn.Access, slug); text != want {
 			t.Errorf("%s after dev's rename:\n%s", slug, text)
 		}
 	}
@@ -265,7 +266,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"main/notes":                     "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := x1PageText(cn, slug); text != want {
+		if text, _ := accesstest.PageText(cn.Access, slug); text != want {
 			t.Errorf("%s after the main space's rename:\n%s", slug, text)
 		}
 	}
@@ -341,7 +342,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 		}
 	}
 	for rel, want := range map[string]string{layouttest.Space("dev", "plans.md"): "main/board", layouttest.Own("alice", "mine.md"): "list=board)"} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
 			t.Errorf("%s re-pointed: %q", rel, got)
 		}
 	}
@@ -374,7 +375,7 @@ func aMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	} else { // no text stays out of a version there but a draft: Zonewiki's own
-		x1LandDraft(t, cn, layouttest.Space("dev", "plans.md"), "", draft)
+		accesstest.LandDraft(t, cn.Access, "", layouttest.Space("dev", "plans.md"), draft)
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
@@ -385,7 +386,7 @@ func aMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	if got := x1SubjectsOf(t, cn, layouttest.Space("dev", "plans.md")); len(got) < 2 || got[1] != "Save pages before moving list #board" {
 		t.Errorf("the commits before the move: %q", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(draft, "main/board", "board", 1) {
+	if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(draft, "main/board", "board", 1) {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -412,7 +413,7 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 		if i == 0 {
 			want = "# P\n\n[[tasks: list=plank]]\n"
 		}
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, pages[i])); got != want {
+		if got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, pages[i])); got != want {
 			t.Errorf("%s reads:\n%s", pages[i], got)
 		}
 	}
@@ -533,7 +534,7 @@ func TestAMoveThatCantBeReadIsRefusedBeforeItsQuestion(t *testing.T) {
 		ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 		newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 		if broken == "its tasks" {
-			storeByHandAt(t, cn, filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json"), "{")
+			accesstest.ByHandAt(t, cn.Access, filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json"), "{")
 		} else {
 			writeRegistry(t, cn, taskmodel.SpaceOwner("yard"), "[[[")
 		}

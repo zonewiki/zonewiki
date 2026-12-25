@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -27,7 +28,7 @@ func TestAllTasksSettingsAreTheMainSpaceOwners(t *testing.T) {
 	if was != "view=open" {
 		t.Fatalf("as dana sees them: %q", was)
 	}
-	before := storeFile(t, cn, path)
+	before := accesstest.File(t, cn.Access, path)
 	for name, c := range map[string]struct {
 		who  access.Asker
 		was  string
@@ -47,7 +48,7 @@ func TestAllTasksSettingsAreTheMainSpaceOwners(t *testing.T) {
 	if err := cn.SetAllParams(dana, "", set); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
 		t.Errorf("a stale save: %v", err)
 	}
-	if got := storeFile(t, cn, path); got != before {
+	if got := accesstest.File(t, cn.Access, path); got != before {
 		t.Errorf("a refused save wrote:\n%s", got)
 	}
 	if err := cn.SetAllParams(dana, was, set); err != nil {
@@ -67,7 +68,7 @@ func TestAllTasksSettingsAreTheMainSpaceOwners(t *testing.T) {
 func TestAllParamsOnlyToTheMainSpace(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	storeByHandAt(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [], "all": {"view": "Hush", "group": "week", "new": "x"}}`)
+	accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [], "all": {"view": "Hush", "group": "week", "new": "x"}}`)
 	if p := cn.AllParams(access.AsUser("alice")); p.Src == nil || p.Src.Index != -1 || p.Src.Raw != "new=x view=Hush" || p.Get("view") != "Hush" || p.Has("group") {
 		t.Errorf("a member: %v %+v", p.M, p.Src)
 	}
@@ -84,13 +85,13 @@ func TestAllTasksSettingsOverAnUnreadRegistryRefused(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	path, broken := cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), "{nonsense"
-	storeByHandAt(t, cn, path, broken)
+	accesstest.ByHandAt(t, cn.Access, path, broken)
 	for _, was := range []string{"", "view=open"} {
 		if err := cn.SetAllParams(access.AsUser("dana"), was, map[string]string{"view": "open"}); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("was %q: %v", was, err)
 		}
 	}
-	if got := storeFile(t, cn, path); got != broken {
+	if got := accesstest.File(t, cn.Access, path); got != broken {
 		t.Errorf("written over:\n%s", got)
 	}
 }
@@ -113,7 +114,7 @@ func TestAViewsSettingsAreOneVersionEach(t *testing.T) {
 		{"mine", "Change the settings of My tasks", taskmodel.UserOwner("alice"), cn.MineParams, cn.SetMineParams},
 		{"inbox", "Change the settings of the Inbox", taskmodel.UserOwner("alice"), cn.InboxParams, cn.SetInboxParams},
 	} {
-		rel := storeRel(cn, cn.TaskFiles.ListsPath(c.owner))
+		rel := accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(c.owner))
 		for range 2 { // the second changes nothing
 			if err := c.save(alice, c.shown(alice).Src.Raw, map[string]string{"group": "none"}); err != nil {
 				t.Fatalf("%s: %v", c.view, err)

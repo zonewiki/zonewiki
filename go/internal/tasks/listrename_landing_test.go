@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -66,7 +67,7 @@ func listRenameLandingApply(t *testing.T, ph shared.PagesHeld, cn *Tasks, betwee
 // listRenameLandingPut: a hand edit of the wiki's file rel.
 func listRenameLandingPut(t *testing.T, cn *Tasks, rel, text string) {
 	t.Helper()
-	storeByHandAt(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
+	accesstest.ByHandAt(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
 }
 
 // listRenameLandingNothing: the rename left nothing anywhere: the list
@@ -86,7 +87,7 @@ func listRenameLandingNothing(t *testing.T, cn *Tasks) {
 			t.Errorf("committed: %q", c.Message)
 		}
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "main/board") {
+	if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "main/board") {
 		t.Errorf("dev's page re-pointed: %q", b)
 	}
 }
@@ -153,7 +154,7 @@ func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 			cn := listRenameLandingWiki(t)
 			ph := sharedtest.HoldPages(t, cn)
 			err := listRenameLandingApply(t, ph, cn, func() {
-				b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+				b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 				listRenameLandingPut(t, cn, rel, b+"\n")
 			})
 			if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -177,11 +178,11 @@ func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			b := storeFile(t, cn, f.Path)
+			b := accesstest.File(t, cn.Access, f.Path)
 			if !strings.Contains(b, `"Beans"`) {
 				continue
 			}
-			storeByHandAt(t, cn, f.Path, strings.ReplaceAll(b, `"Beans"`, `"Beans by hand"`))
+			accesstest.ByHandAt(t, cn.Access, f.Path, strings.ReplaceAll(b, `"Beans"`, `"Beans by hand"`))
 		}
 	})
 	if err != nil {
@@ -210,7 +211,7 @@ func TestARenameRefusesItsPlacesUnreadableTaskFile(t *testing.T) {
 			t.Fatal(files, err)
 		}
 		for _, f := range files {
-			storeByHandAt(t, cn, f.Path, "{not json\n")
+			accesstest.ByHandAt(t, cn.Access, f.Path, "{not json\n")
 		}
 	})
 	if err == nil || pagefiles.WrittenAnyway(err) {
@@ -239,7 +240,7 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	if _, ok := cn.WatchesOf("bob").Lists[shared.ListFollowKey(taskmodel.SharedOwner(), "plank")]; !ok {
 		t.Errorf("bob follows %v, not the new name", cn.WatchesOf("bob").Lists)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "by hand") {
+	if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", b)
 	}
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "plank") {
@@ -262,7 +263,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	err = listRenameLandingApply(t, ph, cn, func() {
 		for _, f := range files {
-			storeByHandAt(t, cn, f.Path, "{not json\n")
+			accesstest.ByHandAt(t, cn.Access, f.Path, "{not json\n")
 		}
 	})
 	if err != nil {
@@ -271,7 +272,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "plank") {
 		t.Errorf("bob's pins %v", pins)
 	}
-	if b := storeFile(t, cn, files[0].Path); b != "{not json\n" {
+	if b := accesstest.File(t, cn.Access, files[0].Path); b != "{not json\n" {
 		t.Errorf("bob's file %q", b)
 	}
 }
@@ -337,7 +338,7 @@ func TestARenameRefusesAFolderItCantList(t *testing.T) {
 	storetest.OnDiskOnly(t, "a folder its mode makes unlistable")
 	cn := listRenameLandingWiki(t)
 	listsContentWriteWikiFiles(t, cn, "Notes", "main/notes/n.md", "# N\n\n[[tasks: list=board]]\n")
-	plans := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md"))
+	plans := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "plans.md"))
 	notes := filepath.Join(cn.Cfg.Data, "main", "notes")
 	if err := os.Chmod(notes, 0); err != nil {
 		t.Fatal(err)
@@ -352,10 +353,10 @@ func TestARenameRefusesAFolderItCantList(t *testing.T) {
 		t.Errorf("told %v", err)
 	}
 	listRenameLandingNothing(t, cn)
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md")); b != plans {
+	if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, "main", "plans.md")); b != plans {
 		t.Errorf("plans re-pointed: %q", b)
 	}
-	if b := storeFile(t, cn, filepath.Join(notes, "n.md")); !strings.Contains(b, "list=board") {
+	if b := accesstest.File(t, cn.Access, filepath.Join(notes, "n.md")); !strings.Contains(b, "list=board") {
 		t.Errorf("notes re-pointed: %q", b)
 	}
 }

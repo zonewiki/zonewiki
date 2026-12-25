@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -34,8 +35,8 @@ func newTwinWiki(t *testing.T, closed bool) *twinWiki {
 	w := &twinWiki{Tasks: tk, kept: newTestTask(t, ph, tk, "alice", "kept", false), beside: newTestTask(t, ph, tk, "alice", "beside", false),
 		hers: newTestTask(t, ph, tk, "alice", "hers", true)}
 	w.open, w.closed = tk.TaskFiles.PathIn(w.kept.Owner, w.kept.List, "tasks.json"), tk.TaskFiles.PathIn(w.kept.Owner, w.kept.List, "closed.json")
-	if err := w.set(newTestTask(t, ph, tk, "alice", "shut", false).ID, "completed", true); err != nil || !storeHas(tk, w.closed) {
-		t.Fatalf("a closed task: %v, its file there: %v", err, storeHas(tk, w.closed))
+	if err := w.set(newTestTask(t, ph, tk, "alice", "shut", false).ID, "completed", true); err != nil || !accesstest.Has(tk.Access, w.closed) {
+		t.Fatalf("a closed task: %v, its file there: %v", err, accesstest.Has(tk.Access, w.closed))
 	}
 	twin := w.kept.Clone()
 	twin.Title = twinText
@@ -62,13 +63,13 @@ func (w *twinWiki) set(id, key string, v any) error {
 // byHand: add put last in the file at path, in no version; no writer noted.
 func (w *twinWiki) byHand(t *testing.T, path string, add *access.Task) {
 	t.Helper()
-	tasks, ok := taskmodel.Parse([]byte(storeFile(t, w.Tasks, path)))
+	tasks, ok := taskmodel.Parse([]byte(accesstest.File(t, w.Tasks.Access, path)))
 	text, err := taskmodel.Encode(append(tasks, add))
 	if err != nil || !ok {
 		t.Fatalf("%s: read %v, %v", path, ok, err)
 	}
 	if storetest.KeptWhole() {
-		_, err = w.LandWrites(t.Context(), store.Landing{Draft: true, Writes: []storage.Write{{Rel: storeRel(w.Tasks, path), Text: &text}}})
+		_, err = w.LandWrites(t.Context(), store.Landing{Draft: true, Writes: []storage.Write{{Rel: accesstest.Rel(w.Tasks.Access, path), Text: &text}}})
 	} else {
 		err = os.WriteFile(path, []byte(text), 0o666)
 	}
@@ -81,7 +82,7 @@ func (w *twinWiki) byHand(t *testing.T, path string, add *access.Task) {
 func (w *twinWiki) versionsWith(t *testing.T, text string) (n int) {
 	t.Helper()
 	for _, path := range []string{w.open, w.closed} {
-		rel := storeRel(w.Tasks, path)
+		rel := accesstest.Rel(w.Tasks.Access, path)
 		_, h, err := w.HistoryOfRel(rel)
 		if err != nil {
 			t.Fatal(err)
@@ -102,7 +103,7 @@ func (w *twinWiki) versionsWith(t *testing.T, text string) (n int) {
 // inFiles: the list's files hold text now.
 func (w *twinWiki) inFiles(t *testing.T, text string) bool {
 	t.Helper()
-	return strings.Contains(storeFile(t, w.Tasks, w.open)+storeFile(t, w.Tasks, w.closed), text)
+	return strings.Contains(accesstest.File(t, w.Tasks.Access, w.open)+accesstest.File(t, w.Tasks.Access, w.closed), text)
 }
 
 // Of two different tasks a hand left with one id, in no version, every write
@@ -161,7 +162,7 @@ func TestADroppedTwinIsInTheHistory(t *testing.T) {
 // write is made.
 func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
 	w := newTwinWiki(t, false)
-	was := storeFile(t, w.Tasks, w.open)
+	was := accesstest.File(t, w.Tasks.Access, w.open)
 	refuseCommits(t, w.Tasks)
 	for name, write := range map[string]func() error{
 		"an edit": func() error { return w.set(w.beside.ID, "description", "x") },
@@ -172,7 +173,7 @@ func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
 		if (err == nil) != (name == "a start") || !strings.Contains(said, "a write that would drop one is refused") {
 			t.Errorf("%s: %v, the log %q", name, err, said)
 		}
-		if now := storeFile(t, w.Tasks, w.open); now != was {
+		if now := accesstest.File(t, w.Tasks.Access, w.open); now != was {
 			t.Errorf("%s changed the file: %s", name, now)
 		}
 	}
@@ -217,7 +218,7 @@ func TestADroppedTwinNeedsNoVersionOfItsOwn(t *testing.T) {
 func TestADroppedTwinWithAnUnreadableHistoryRefusesTheWrite(t *testing.T) {
 	storetest.OnDiskOnly(t, "a repository whose HEAD can't be read")
 	w := newTwinWiki(t, false)
-	was := storeFile(t, w.Tasks, w.open)
+	was := accesstest.File(t, w.Tasks.Access, w.open)
 	head := filepath.Join(w.Cfg.Data, "main", ".git", "HEAD")
 	if err := os.WriteFile(head, []byte("damaged\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -225,7 +226,7 @@ func TestADroppedTwinWithAnUnreadableHistoryRefusesTheWrite(t *testing.T) {
 	if kept, err := w.keepTaskText(map[string][]*access.Task{w.open: {w.kept}}); kept || err == nil {
 		t.Errorf("the text: kept %v, %v", kept, err)
 	}
-	if err := w.set(w.beside.ID, "description", "x"); err == nil || storeFile(t, w.Tasks, w.open) != was {
-		t.Errorf("the write: %v, the file %s", err, storeFile(t, w.Tasks, w.open))
+	if err := w.set(w.beside.ID, "description", "x"); err == nil || accesstest.File(t, w.Tasks.Access, w.open) != was {
+		t.Errorf("the write: %v, the file %s", err, accesstest.File(t, w.Tasks.Access, w.open))
 	}
 }

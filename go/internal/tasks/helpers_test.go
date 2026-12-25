@@ -1,14 +1,14 @@
 package tasks
 
 // The helpers tasks' own tests call: tasks alone (testTasks), made as
-// content's testContent makes a content, without pages, and content's
-// test helpers its moved tests use, copied with a *Tasks.
+// content's testContent makes a content, without pages. What sets that
+// wiki up and reads it back is accesstest's, but for the few here that
+// differ (withGroups, withUsers, writeSpace, storeCommit, headSHA).
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
@@ -30,7 +31,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -121,13 +121,13 @@ func b3cTaskFilesWiki(t *testing.T) *Tasks {
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // the stores the landing writes into, each with a repository
 	// One landing per store: a landing reaches one space's store.
-	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+	accesstest.Land(t, cn.Access, "alice", "Tasks and their files", map[string]*string{
 		layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"): plaintest.TextPtr("PNG"),
 	})
-	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+	accesstest.Land(t, cn.Access, "alice", "Tasks and their files", map[string]*string{
 		layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "spec.txt"): plaintest.TextPtr("spec"),
 	})
-	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+	accesstest.Land(t, cn.Access, "alice", "Tasks and their files", map[string]*string{
 		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"): plaintest.TextPtr("s"),
 		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):   plaintest.TextPtr("g"),
 	})
@@ -146,7 +146,7 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.TaskFiles(place.OwnerFolder(owner), id)))
 	}
 	put := filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), id), "scan.png")))
-	storeByHandAt(t, cn, put, "scan")
+	accesstest.ByHandAt(t, cn.Access, put, "scan")
 	return cn, id, folder
 }
 
@@ -197,7 +197,7 @@ func clock(t *testing.T, cn *Tasks, at time.Time) *time.Time {
 func configContent(t *testing.T, text string) (*Tasks, string) {
 	t.Helper()
 	cn := testTasks(t, nil)
-	return cn, configTake(t, cn, text)
+	return cn, accesstest.TakeConfig(t, cn.Access, text)
 }
 
 // draftWriterOf: Writer of the file at path ("" outside the wiki), its
@@ -238,8 +238,8 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Tasks)) {
 	onEachStore(t, func(t *testing.T) {
 		cn := testTasks(t, map[string]string{"main/index": "# Home\n"})
 		withUsers(t, cn, "alice")
-		writeSpace(t, cn, "garden", "members = alice:owns\n")                                   // a space's folder a task's files may go to
-		storeLand(t, cn, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
+		writeSpace(t, cn, "garden", "members = alice:owns\n")                                                // a space's folder a task's files may go to
+		accesstest.Land(t, cn.Access, "alice", "Garden", map[string]string{"garden/index.md": "# Garden\n"}) // its store made by its first write, not by hand
 		run(t, cn)
 	})
 }
@@ -251,31 +251,6 @@ func foldersRefused(err error, k refusal.Refusal) bool {
 }
 
 const foldersTaskID = "3f2b8c1e-6d4a-4b7e-9c2f-1a5e8d7b6c40"
-
-// freshUsage: the next UsedBytes walks the wiki (the figure is the
-// process's, not a test's).
-func freshUsage(t *testing.T, cn *Tasks) {
-	cn.ForgetUsage()
-	t.Cleanup(cn.ForgetUsage)
-}
-
-// gitRefuses: on git's store, the wiki's git refuses a landing's commit
-// when refuse says so, as a commit hook did before Zonewiki's git ran no
-// hook: stopped at the commit step (cn.Steps), its files placed and left
-// uncommitted. Nothing on another store.
-func gitRefuses(t *testing.T, cn *Tasks, refuse func(store.Landing) bool) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		return
-	}
-	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && refuse(l) {
-			return errors.New("refused by the commit step")
-		}
-		return nil
-	}
-	t.Cleanup(func() { cn.Steps = nil })
-}
 
 // headSHA: storetest.HeadSHA of each store key named, joined: it differs
 // once a write landed in any of them.
@@ -305,7 +280,7 @@ func importOpContent(t *testing.T) *Tasks {
 		t.Fatal(err)
 	}
 	storetest.GitOn(t, cn.Store, "dev", "~/alice/home", "~/bob/home", "~/vera/home") // each a repository before a hand commits in it
-	storeMirror(t, cn, "main/index.md")                                              // the home in the store too, where it isn't git's files
+	accesstest.Mirror(t, cn.Access, "main/index.md")                                 // the home in the store too, where it isn't git's files
 	return cn
 }
 
@@ -398,7 +373,7 @@ func listsContentOpsWiki(t *testing.T) *Tasks {
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	// Landed, not put on disk: garden's first write makes its store.
-	storeLand(t, cn, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
+	accesstest.Land(t, cn.Access, "", "Pages", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 	return cn
 }
 
@@ -516,7 +491,7 @@ func listsContentWriteTasks(t *testing.T, cn *Tasks, owner access.Owner, tasks .
 	if err := taskfiles.Write(cn.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath(owner)))
+	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(owner)))
 }
 
 // listsContentWriteWikiFiles writes each path's text (path, text, path, text …) into
@@ -525,14 +500,7 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Tasks, message string, files .
 	t.Helper()
 	var paths []string
 	for i := 0; i+1 < len(files); i += 2 {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(files[i]))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(files[i+1]), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
+		paths = append(paths, accesstest.WriteOnDisk(t, cn.Access, files[i], files[i+1]))
 	}
 	if message != "" {
 		if err := storeCommit(t, cn, "", message, paths...); err != nil {
@@ -572,7 +540,7 @@ func moveTask(cn *Tasks, user, id, to, confirm string) error {
 // movesPutFile: data at rel in cn's wiki, put there by hand.
 func movesPutFile(t *testing.T, cn *Tasks, rel string, data []byte) {
 	t.Helper()
-	storeByHand(t, cn, rel, plaintest.TextPtr(string(data)))
+	accesstest.ByHand(t, cn.Access, rel, plaintest.TextPtr(string(data)))
 }
 
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
@@ -694,20 +662,6 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	return cn, storetest.SyncsRecorded(t, nil)
 }
 
-// putFile writes data at rel in the wiki, its folders made (by hand in
-// the store too, where it isn't git: storeMirror).
-func putFile(t *testing.T, cn *Tasks, rel string, data []byte) {
-	t.Helper()
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storeMirror(t, cn, rel) // and in the store, where it isn't git
-}
-
 // refuseCommits: the wiki's git refuses every commit from here on, in
 // each store's repository there now, until allowCommits (branchlocktest).
 func refuseCommits(t *testing.T, cn *Tasks) {
@@ -791,49 +745,15 @@ func spacesWiki(t *testing.T) *Tasks {
 	return cn
 }
 
-// storeByHand: text put at rel (nil: removed) as a hand does it, outside
-// Zonewiki: the file written in (or removed from) the wiki's folder on
-// git, or landed in the SQLite store's database by hand.
-func storeByHand(t testing.TB, cn *Tasks, rel string, text *string) {
-	t.Helper()
-	if storetest.KeptWhole() {
-		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
-		return
-	}
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if text == nil {
-		if err := os.Remove(p); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(*text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// storeByHandAt: text put at path (absolute) as a hand does it.
-func storeByHandAt(t testing.TB, cn *Tasks, path, text string) {
-	t.Helper()
-	storeByHand(t, cn, storeRel(cn, path), &text)
-}
-
-// storeCommit: Land of the files at paths (absolute; a folder: every
-// file in it but hidden ones and the store's database) as the test wrote
-// them on disk: on git a commit in each store's repository, in the order
-// paths first name them; on the SQLite store, which can't land
-// files written on disk, their texts landed through it as user's version
-// with message (storeLand's way), one whose file is gone removed; the
-// files that aren't pages by hand (storeMirror).
+// storeCommit: accesstest.Commit for paths in several spaces: on git a
+// commit in each store's repository, in the order paths first name them;
+// the SQLite store, one for the whole wiki, takes them as one version.
 func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string) error {
 	if !storetest.KeptWhole() { // a commit in each store's repository, as a hand would make it
 		var keys []string
 		byKey := map[string][]string{}
 		for _, p := range paths {
-			key, _, ok := place.StoreOf(storeRel(cn, p))
+			key, _, ok := place.StoreOf(accesstest.Rel(cn.Access, p))
 			if !ok {
 				t.Fatalf("storeCommit: %s is in no store", p)
 			}
@@ -849,63 +769,9 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 		}
 		return nil
 	}
-	var writes []storage.Write
-	var files []string
-	for _, p := range paths {
-		err := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
-			rel := storeRel(cn, path)
-			switch {
-			case errors.Is(err, fs.ErrNotExist) && path == p:
-				writes = append(writes, storage.Write{Rel: rel})
-				return nil
-			case err != nil:
-				return err
-			case path != cn.Cfg.Data && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), store.DBName)):
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			case d.IsDir():
-				return nil
-			}
-			if strings.Contains("/"+rel, "/_assets/") {
-				files = append(files, rel) // an upload: landed by hand, as Zonewiki's Writes take no upload
-				return nil
-			}
-			b, err := os.ReadFile(path)
-			writes = append(writes, storage.Write{Rel: rel, Text: plaintest.TextPtr(string(b))})
-			return err
-		})
-		if err != nil {
-			return err
-		}
-	}
-	storeMirror(t, cn, files...)
-	if len(writes) == 0 {
-		return nil
-	}
-	cn.PageStore()
-	_, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
-	return err
+	return accesstest.Commit(t, cn.Access, user, message, paths...)
 }
 
-// storeFile: the text of the file at path (absolute) as the wiki's store
-// has it ("" where it has none): plaintest.FileText's on git.
-func storeFile(t *testing.T, cn *Tasks, path string) string {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return plaintest.FileText(t, path)
-	}
-	return storePage(cn, storeRel(cn, path))
-}
-
-// storeHas: the wiki's store holds a file at path (absolute).
-func storeHas(cn *Tasks, path string) bool {
-	_, ok := storeRead(cn, storeRel(cn, path))
-	return ok
-}
-
-// storeHead: the version the wiki's history holds last.
 // storeGitMain: git run in the main space's repository (storetest.GitIn),
 // where a test's wiki keeps its pages and the shared task files.
 func storeGitMain(t testing.TB, cn *Tasks, args ...string) store.GitResult {
@@ -927,140 +793,15 @@ func storeKeyRels(key, out string) string {
 	return strings.Join(lines, "\n")
 }
 
-// storeMainHistory: the history of the store that keeps the main space:
-// main where the wiki is kept in a repository per space, else the one
-// store "" (r5History) of a wiki kept whole; its rels the wiki's.
-func storeMainHistory(t testing.TB, cn *Tasks) storage.History {
-	t.Helper()
-	key := storage.StoreKey("")
-	if slices.Contains(cn.HistoryKeys(), place.MainSpaceName) {
-		key = place.MainSpaceName
-	}
-	h, err := cn.HistoryIn(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
-}
-
-func storeHead(t testing.TB, cn *Tasks) string {
-	t.Helper()
-	v, err := storeMainHistory(t, cn).Head(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(v)
-}
-
-// storeHeadFiles: the rels the version v of the wiki's history changed
-// ("": its last), sorted.
-func storeHeadFiles(t testing.TB, cn *Tasks, v string) []string {
-	t.Helper()
-	if v == "" {
-		v = storeHead(t, cn)
-	}
-	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(v))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rels []string
-	for _, f := range c.Files {
-		rels = append(rels, f.Rel)
-	}
-	slices.Sort(rels)
-	return rels
-}
-
-// storeLand: texts (rel to text; a nil *string removes) landed as user's
-// version with message through the wiki's store, whichever keeps it: a
-// test's setup of pages as Zonewiki writes them (wikitest.LandTexts), in
-// place of files written on disk and committed by path. Returns the
-// version's id.
-func storeLand[S string | *string](t testing.TB, cn *Tasks, user, message string, texts map[string]S) string {
-	t.Helper()
-	rels := make([]string, 0, len(texts))
-	for rel := range texts {
-		rels = append(rels, rel)
-	}
-	slices.Sort(rels)
-	writes := make([]storage.Write, 0, len(rels))
-	for _, rel := range rels {
-		w := storage.Write{Rel: rel}
-		switch v := any(texts[rel]).(type) {
-		case string:
-			w.Text = &v
-		case *string:
-			w.Text = v
-		}
-		writes = append(writes, w)
-	}
-	cn.PageStore() // opens the pages, which a Landing of Writes lands in
-	id, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject(message), Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
-// storeMirror: the files at rels (paths from the wiki's folder) as the
-// test wrote them on disk, taken into the wiki's store as a hand does it:
-// nothing more on git, which reads the disk; on the SQLite store each
-// landed by hand, the file there now or gone. A hidden one (.zone, .git)
-// stays on disk alone.
-func storeMirror(t testing.TB, cn *Tasks, rels ...string) {
-	t.Helper()
-	if !storetest.KeptWhole() {
-		return
-	}
-	writes := make([]storage.Write, 0, len(rels))
-	for _, rel := range rels {
-		if strings.HasPrefix(rel, ".") || strings.Contains(rel, "/.") {
-			continue // Zonewiki's and git's own (.zone, .git), on disk on every store
-		}
-		w := storage.Write{Rel: rel}
-		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err == nil {
-			w.Text = plaintest.TextPtr(string(b))
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
-		}
-		writes = append(writes, w)
-	}
-	storeLandByHand(t, cn, "", "", writes)
-}
-
 // storeOneAfter: the wiki's history holds one version after head, as its
 // last: its parent is head.
 func storeOneAfter(t testing.TB, cn *Tasks, head string) bool {
 	t.Helper()
-	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := accesstest.MainHistory(t, cn.Access).Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return len(c.Parents) == 1 && string(c.Parents[0]) == head
-}
-
-// storeRead: the text at rel as the wiki's store holds it (a page's
-// through its pages, a file's through its files); false where it can't
-// be read.
-func storeRead(cn *Tasks, rel string) (string, bool) {
-	ctx := context.Background()
-	if slug, ok := strings.CutSuffix(rel, ".md"); ok {
-		text, _, err := cn.PageStore().Read(ctx, slug)
-		return text, err == nil
-	}
-	f, err := cn.FileStore().Open(ctx, rel)
-	if err != nil {
-		return "", false
-	}
-	defer f.Close()
-	b, err := io.ReadAll(f)
-	return string(b), err == nil
-}
-
-// storeRel: path's path from the wiki's folder, as the store names it.
-func storeRel(cn *Tasks, path string) string {
-	rel, _ := filepath.Rel(cn.Cfg.Data, path)
-	return filepath.ToSlash(rel)
 }
 
 // storeTasksByHand: tasks put in the task file at path (absolute) as a
@@ -1071,7 +812,7 @@ func storeTasksByHand(t testing.TB, cn *Tasks, path string, tasks ...*access.Tas
 	if err != nil {
 		t.Fatal(err)
 	}
-	storeByHandAt(t, cn, path, text)
+	accesstest.ByHandAt(t, cn.Access, path, text)
 }
 
 const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
@@ -1187,17 +928,6 @@ func undoHistoryTaskFile(t *testing.T, cn *Tasks, sha, title string) string {
 	return ""
 }
 
-// usedKnown: what the wiki holds (UsedBytes), the test failed where its
-// size can't be told.
-func usedKnown(t *testing.T, cn *Tasks, fresh bool) int64 {
-	t.Helper()
-	n, err := cn.UsedBytes(fresh)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes
@@ -1233,14 +963,6 @@ func withUsers(t *testing.T, cn *Tasks, names ...string) {
 	storetest.StartStores(t, cn.Store, cn.Settings())
 }
 
-// writePages: pages "# P" at these slugs.
-func writePages(t *testing.T, cn *Tasks, slugs ...string) {
-	t.Helper()
-	for _, s := range slugs {
-		writeTestPage(t, cn, s+".md")
-	}
-}
-
 // writeRegistry writes owner's lists.json as written by hand.
 func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 	t.Helper()
@@ -1250,7 +972,7 @@ func writeRegistry(t *testing.T, cn *Tasks, owner access.Owner, text string) {
 	if err := os.WriteFile(cn.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(owner)))
+	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(owner)))
 }
 
 // writeSpace: the space name's file is text, written past Zonewiki and
@@ -1282,7 +1004,7 @@ func x1FolderMade(cn *Tasks, rel string) bool {
 		return err == nil
 	}
 	for _, f := range []string{"lists.json", "tasks.json"} {
-		if _, ok := storeRead(cn, rel+"/"+f); ok {
+		if _, ok := accesstest.Read(cn.Access, rel+"/"+f); ok {
 			return true
 		}
 	}
@@ -1296,7 +1018,7 @@ func x1HeadCommit(t *testing.T, cn *Tasks) string {
 	if !storetest.KeptWhole() {
 		return catchUpCommit(cn, "HEAD")
 	}
-	c, err := storeMainHistory(t, cn).Change(context.Background(), storage.Version(storeHead(t, cn)))
+	c, err := accesstest.MainHistory(t, cn.Access).Change(context.Background(), storage.Version(accesstest.Head(t, cn.Access)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1330,16 +1052,6 @@ func x1InTheWay(t *testing.T, cn *Tasks, rel string) {
 	}
 }
 
-// x1LandDraft: user's draft of rel with text, landed through the wiki's
-// store (a write that places its text and commits it later).
-func x1LandDraft(t *testing.T, cn *Tasks, rel, user, text string) {
-	t.Helper()
-	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: commitwords.Subject("Save " + rel), Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // x1LookAtTasks: lookAtTasks's d filled from the wiki's store (a store
 // other than git's): every task file's tasks, by id, and whose
 // _tasks/files/<id>/ holds a file, by id.
@@ -1356,7 +1068,7 @@ func x1LookAtTasks(t *testing.T, cn *Tasks, d taskDisk) {
 	owners := cn.TaskFiles.EveryOwner()
 	for _, rel := range rels {
 		if owner, ok := cn.TaskFiles.FileOwner(rel); ok {
-			raw, ok := storeRead(cn, rel)
+			raw, ok := accesstest.Read(cn.Access, rel)
 			tasks, parsed := taskmodel.Parse([]byte(raw))
 			if !ok || !parsed {
 				t.Fatalf("%s: unreadable", rel)
@@ -1375,17 +1087,6 @@ func x1LookAtTasks(t *testing.T, cn *Tasks, d taskDisk) {
 			}
 		}
 	}
-}
-
-// x1PageText: the page slug's text as the wiki's store holds it
-// (pagefiles.ReadText of its file on git); an error where it can't be
-// read.
-func x1PageText(cn *Tasks, slug string) (string, error) {
-	if !storetest.KeptWhole() {
-		return pagefiles.ReadText(cn.SafePath(slug))
-	}
-	text, _, err := cn.PageStore().Read(context.Background(), slug)
-	return text, err
 }
 
 // x1Pending: the files under any of rels (a file or a folder) with text
@@ -1407,7 +1108,7 @@ func x1Pending(t *testing.T, cn *Tasks, rels ...string) string {
 		}
 		return b.String()
 	}
-	us, err := storeMainHistory(t, cn).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	us, err := accesstest.MainHistory(t, cn.Access).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1445,7 +1146,7 @@ func x1Subjects(t *testing.T, cn *Tasks) string {
 		return storeGitMain(t, cn, "log", "--format=%s").Stdout
 	}
 	var b strings.Builder
-	for _, c := range x1Versions(t, cn, "") {
+	for _, c := range accesstest.VersionsSaying(t, cn.Access, "") {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		b.WriteString(subject + "\n")
 	}
@@ -1464,7 +1165,7 @@ func x1SubjectsOf(t *testing.T, cn *Tasks, rel string) []string {
 		return strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "--format=%s", "--", inner).Stdout), "\n")
 	}
 	var out []string
-	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
+	err := accesstest.MainHistory(t, cn.Access).Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, subject)
 		return true
@@ -1487,7 +1188,7 @@ func x1Under(t *testing.T, cn *Tasks, path string) []string {
 		return nil
 	}
 	var left []string
-	prefix := storeRel(cn, path) + "/"
+	prefix := accesstest.Rel(cn.Access, path) + "/"
 	err := cn.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
 		if strings.HasPrefix(e.Rel, prefix) {
 			left = append(left, e.Rel)
@@ -1507,7 +1208,7 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Task
 	t.Helper()
 	fail, wrap := storetest.Failing(t)
 	cn := writersOnSQLiteAs(t, wrap)
-	configTake(t, cn, config)
+	accesstest.TakeConfig(t, cn.Access, config)
 	for name, members := range spaces {
 		writeSpace(t, cn, name, members)
 	}
@@ -1529,8 +1230,8 @@ func x4ReadDisk(t *testing.T, p string) string {
 // task titled title.
 func x4TaskFileOf(t *testing.T, cn *Tasks, title string) string {
 	t.Helper()
-	for _, rel := range storeHeadFiles(t, cn, "") {
-		if text, _ := storeRead(cn, rel); strings.HasSuffix(rel, ".json") && strings.Contains(text, title) {
+	for _, rel := range accesstest.HeadFiles(t, cn.Access, "") {
+		if text, _ := accesstest.Read(cn.Access, rel); strings.HasSuffix(rel, ".json") && strings.Contains(text, title) {
 			return rel
 		}
 	}
@@ -1577,12 +1278,14 @@ func x5CommitIn(t testing.TB, cn *Tasks, key storage.StoreKey, back int) (string
 // held that isn't in it (x5Unversioned: no draft).
 func x5Untouched(t *testing.T, cn *Tasks) func() bool {
 	t.Helper()
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	if !storetest.KeptWhole() {
 		before := listsContentOnDisk(t, cn)
-		return func() bool { return maps.Equal(listsContentOnDisk(t, cn), before) && storeHead(t, cn) == head }
+		return func() bool {
+			return maps.Equal(listsContentOnDisk(t, cn), before) && accesstest.Head(t, cn.Access) == head
+		}
 	}
-	return func() bool { return storeHead(t, cn) == head && x5Unversioned(t, cn) == "" }
+	return func() bool { return accesstest.Head(t, cn.Access) == head && x5Unversioned(t, cn) == "" }
 }
 
 // changesLogGit: git run in cn's wiki as alice (an author's name and
@@ -1597,31 +1300,6 @@ func changesLogGit(t *testing.T, cn *Tasks, args ...string) string {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// configTake: configContent's settings, text, written into cn and taken;
-// the stores read by them (StartStores); the settings file's path.
-func configTake(t *testing.T, cn *Tasks, text string) string {
-	t.Helper()
-	path := cn.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	storetest.StartStores(t, cn.Store, s)
-	return path
 }
 
 // listsContentOnDisk: what is in the wiki's folder, but git's and Zonewiki's own
@@ -1658,34 +1336,6 @@ func listsContentTaskFilesText(t *testing.T, cn *Tasks) string {
 	return out
 }
 
-// storeLandByHand: writes landed in the SQLite store's database through a
-// handle of its own, no hook told (wikitest.ByHand's way), as user's
-// version with message ("": "By hand"; any name, an upload too, a move by
-// From); the version's id ("" for no writes).
-func storeLandByHand(t testing.TB, cn *Tasks, user, message string, writes []storage.Write) string {
-	t.Helper()
-	return storeLandByHandAs(t, cn, user, "", message, writes)
-}
-
-// storePage: the file rel as the wiki's store has it ("" where it has
-// none).
-func storePage(cn *Tasks, rel string) string {
-	text, _ := storeRead(cn, rel)
-	return text
-}
-
-func writeTestPage(t *testing.T, cn *Tasks, rel string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storeMirror(t, cn, rel) // and in the store, where it isn't git
-}
-
 // writersOnSQLiteAs: writersOnSQLite, each store opened handed out as
 // wrap makes it (a test's double around it).
 func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Tasks {
@@ -1702,23 +1352,6 @@ func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Ta
 // the tests on it are skipped.
 var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 
-// x1Versions: the versions of the wiki's history whose message starts
-// with prefix, the last first, each with the files it changed.
-func x1Versions(t *testing.T, cn *Tasks, prefix string) []storage.Change {
-	t.Helper()
-	var out []storage.Change
-	err := storeMainHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
-		if strings.HasPrefix(c.Message, prefix) {
-			out = append(out, c)
-		}
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 // x5Unversioned: what the wiki holds that its newest version doesn't
 // (git: status --porcelain), one a line; "" where nothing is.
 func x5Unversioned(t testing.TB, cn *Tasks) string {
@@ -1730,7 +1363,7 @@ func x5Unversioned(t testing.TB, cn *Tasks) string {
 		}
 		return strings.TrimSpace(r.Stdout)
 	}
-	got, err := storeMainHistory(t, cn).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	got, err := accesstest.MainHistory(t, cn.Access).Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1739,29 +1372,6 @@ func x5Unversioned(t testing.TB, cn *Tasks) string {
 		out = append(out, fmt.Sprintf("%c %s", u.How, u.Rel))
 	}
 	return strings.Join(out, "\n")
-}
-
-// storeLandByHandAs: storeLandByHand with the author's address email, as
-// a hand committing as "user <email>" gives it.
-func storeLandByHandAs(t testing.TB, cn *Tasks, user, email, message string, writes []storage.Write) string {
-	t.Helper()
-	all := func(string) bool { return true }
-	s, err := storetest.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	if len(writes) == 0 {
-		return ""
-	}
-	if message == "" {
-		message = "By hand"
-	}
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Email: email, Message: message, Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(l.Version)
 }
 
 // tasksAllChecked: every store's task files are as a start left them, so

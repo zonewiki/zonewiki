@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -40,7 +41,7 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
-	text := storeFile(t, cn, path)
+	text := accesstest.File(t, cn.Access, path)
 	if !strings.Contains(text, "\"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n    ]") ||
 		!strings.Contains(text, `"keep": "1", "new": "food"`) {
 		t.Errorf("the registry:\n%s", text)
@@ -48,14 +49,14 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	if got := listTabsSaveShown(cn, "alice", "shop"); !slices.Equal(got, tabsStoreSet("Next")) {
 		t.Errorf("shown after: %+v", got)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeFile(t, cn, path) != text {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || accesstest.File(t, cn.Access, path) != text {
 		t.Errorf("the same set again: %v", err)
 	}
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
-		err.Error() != msgTabsChangedText() || storeFile(t, cn, path) != text {
+		err.Error() != msgTabsChangedText() || accesstest.File(t, cn.Access, path) != text {
 		t.Errorf("a save from a page before: %v", err)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")[1:]); !listsContentRefusedWith(err, refusal.RefusedInvalid) || storeFile(t, cn, path) != text {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")[1:]); !listsContentRefusedWith(err, refusal.RefusedInvalid) || accesstest.File(t, cn.Access, path) != text {
 		t.Errorf("no Open: %v", err)
 	}
 }
@@ -71,11 +72,11 @@ func TestListTabsSaveCommits(t *testing.T) {
 	if err := cn.SetListTabs(alice, "shop", listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Next")); err != nil {
 		t.Fatal(err)
 	}
-	head := storeHead(t, cn)
+	head := accesstest.Head(t, cn.Access)
 	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.ListTabsChanged.Words("shop") {
 		t.Errorf("the commit: %q", got)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeHead(t, cn) != head {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || accesstest.Head(t, cn.Access) != head {
 		t.Errorf("the same set again: %v, %s", err, storeGitMain(t, cn, "log", "-1", "--format=%s").Stdout)
 	}
 }
@@ -98,7 +99,7 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
 	var before []string
 	for _, p := range paths {
-		before = append(before, storeFile(t, cn, p))
+		before = append(before, accesstest.File(t, cn.Access, p))
 	}
 	def := tasksyntax.DefaultTabs()
 	for _, c := range []struct {
@@ -117,8 +118,8 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 		}
 	}
 	for i, p := range paths {
-		if storeFile(t, cn, p) != before[i] {
-			t.Errorf("%s written:\n%s", p, storeFile(t, cn, p))
+		if accesstest.File(t, cn.Access, p) != before[i] {
+			t.Errorf("%s written:\n%s", p, accesstest.File(t, cn.Access, p))
 		}
 	}
 	if err := cn.SetListTabs(access.AsUser("alice"), dev, listTabsSaveShown(cn, "alice", dev), tabsStoreSet("Dev")); err != nil {
@@ -137,23 +138,23 @@ func TestListTabsSaveOfACorruptRegistry(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	def := listTabsSaveShown(cn, "alice", "shop")
-	text := storeFile(t, cn, path)
+	text := accesstest.File(t, cn.Access, path)
 	bad := strings.Replace(text, `"name": "shop"`, `"name": "shop", "tabs": "garbage"`, 1)
 	if bad == text {
 		t.Fatalf("no shop in:\n%s", text)
 	}
-	storeByHandAt(t, cn, path, bad)
+	accesstest.ByHandAt(t, cn.Access, path, bad)
 	if got := listTabsSaveShown(cn, "alice", "shop"); !slices.Equal(got, def) {
 		t.Errorf("a hand-edited member: %+v", got)
 	}
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Fixed")); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, path); strings.Contains(got, "garbage") || !slices.Equal(listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Fixed")) {
+	if got := accesstest.File(t, cn.Access, path); strings.Contains(got, "garbage") || !slices.Equal(listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Fixed")) {
 		t.Errorf("not replaced:\n%s", got)
 	}
-	storeByHandAt(t, cn, path, `{"lists": [`)
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Fixed"), tabsStoreSet("x")); err == nil || storeFile(t, cn, path) != `{"lists": [` {
-		t.Errorf("a corrupt registry: %v\n%s", err, storeFile(t, cn, path))
+	accesstest.ByHandAt(t, cn.Access, path, `{"lists": [`)
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Fixed"), tabsStoreSet("x")); err == nil || accesstest.File(t, cn.Access, path) != `{"lists": [` {
+		t.Errorf("a corrupt registry: %v\n%s", err, accesstest.File(t, cn.Access, path))
 	}
 }

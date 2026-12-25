@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -56,7 +57,7 @@ func TestAFullFileOfLooksKeepsThoseOfTasksNotReadOrSeen(t *testing.T) {
 				writeSpace(t, tk, c.closed, open+"members = alice:owns\nended = yes\n")
 			}
 			if c.broken != "" {
-				storeByHandAt(t, tk, files[c.broken], "[{")
+				accesstest.ByHandAt(t, tk.Access, files[c.broken], "[{")
 			}
 			tk.TaskFiles.ForgetParsed()
 

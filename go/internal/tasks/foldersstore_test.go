@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -32,11 +33,11 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
 		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); err != nil {
 			t.Fatalf("nothing in the way: %v", err)
 		}
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)), plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)), plaintest.TextPtr("in the way"))
 		err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds")
 		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
@@ -51,8 +52,8 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), plaintest.TextPtr("in the way"))
 		err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds")
 		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
@@ -72,9 +73,9 @@ func TestASharedTaskWhoseFilesCantGoStaysPrivateOnEveryStore(t *testing.T) {
 			t.Fatal(err)
 		}
 		task := newTestTask(t, ph, cn, "alice", "Hers", true)
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
 		inTheWay := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
-		storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, inTheWay, plaintest.TextPtr("in the way"))
 		stored := func() string {
 			t.Helper()
 			open, err := cn.TaskFiles.ReadOpenStrict(alice)
@@ -114,9 +115,9 @@ func TestANewTaskWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 			t.Fatal("the dialog's id isn't alice's to put files under")
 		}
 		waiting := layouttest.TaskUpload(layouttest.Own("alice"), foldersTaskID, "scan.png")
-		storeByHand(t, cn, waiting, plaintest.TextPtr("scan"))
+		accesstest.ByHand(t, cn.Access, waiting, plaintest.TextPtr("scan"))
 		inTheWay := layouttest.TaskUpload(place.OwnerFolder(garden), foldersTaskID)
-		storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, inTheWay, plaintest.TextPtr("in the way"))
 		storetest.GitOn(t, cn.Store, "garden", "~/alice/home")
 		create := func() error {
 			data := jsonobj.Obj{}
@@ -133,14 +134,14 @@ func TestANewTaskWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 		if open, err := cn.TaskFiles.ReadOpenStrict(alice); err != nil || len(open) != 0 || !cn.OwnUnsaved(alice, foldersTaskID) {
 			t.Errorf("after the refusal: tasks %v, %v; want none and the files still the dialog's", open, err)
 		}
-		storeByHand(t, cn, inTheWay, nil)
+		accesstest.ByHand(t, cn.Access, inTheWay, nil)
 		if err := create(); err != nil {
 			t.Errorf("nothing in the way: %v", err)
 		}
-		if _, there := storeRead(cn, layouttest.TaskUpload(place.OwnerFolder(garden), foldersTaskID, "scan.png")); !there {
+		if _, there := accesstest.Read(cn.Access, layouttest.TaskUpload(place.OwnerFolder(garden), foldersTaskID, "scan.png")); !there {
 			t.Error("made without its file")
 		}
-		if _, there := storeRead(cn, waiting); there {
+		if _, there := accesstest.Read(cn.Access, waiting); there {
 			t.Error("its file still waits in alice's space")
 		}
 	})
@@ -152,7 +153,7 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Fatal("no files anywhere, yet elsewhere")
 		}
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("garden")), foldersTaskID), "x.png"), plaintest.TextPtr("x"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("garden")), foldersTaskID), "x.png"), plaintest.TextPtr("x"))
 		if !cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Error("its files in garden's folder aren't seen")
 		}
@@ -192,7 +193,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 		}
 		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner())
 		rel, _ := cn.WikiRel(path)
-		storeByHand(t, cn, rel, plaintest.TextPtr(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
+		accesstest.ByHand(t, cn.Access, rel, plaintest.TextPtr(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
 		if !storetest.KeptWhole() {
 			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "By hand"}} {
 				if r := storetest.GitIn(t, cn.Store, "main", args...); r.Code != 0 {

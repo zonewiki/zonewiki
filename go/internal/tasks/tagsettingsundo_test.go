@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -133,11 +134,11 @@ func TestTagSettingsUndoOfAChangeOutsideTheWindow(t *testing.T) {
 // version, whose files go into files.
 func tagSettingsLand(t *testing.T, tk *Tasks, files map[storage.VersionAt][]history.FileChange, owner access.Owner, text string) storage.VersionAt {
 	t.Helper()
-	rel, to := storeRel(tk, tk.TaskFiles.ListsPath(owner)), &text
+	rel, to := accesstest.Rel(tk.Access, tk.TaskFiles.ListsPath(owner)), &text
 	if text == "" {
 		to = nil
 	}
-	storeLand(t, tk, "alice", "Change lists", map[string]*string{rel: to})
+	accesstest.Land(t, tk.Access, "alice", "Change lists", map[string]*string{rel: to})
 	key, h, err := tk.HistoryOfRel(rel)
 	if err != nil {
 		t.Fatal(err)

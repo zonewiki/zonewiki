@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
@@ -45,7 +46,7 @@ func brokenListWiki(t *testing.T, how string) *Tasks {
 		}
 		cn = testTasks(t, pages)
 	}
-	configTake(t, cn, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
+	accesstest.TakeConfig(t, cn.Access, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, cn, "dev", "members = bob, carol\n")
 	writeSpace(t, cn, "zeta", "members = alice:owns, bob\n")
 	storetest.GitOn(t, cn.Store)

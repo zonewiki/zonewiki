@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
@@ -87,7 +88,7 @@ func TestTaskInAList(t *testing.T) {
 	if milk.List != "shop" || milk.Owner != taskmodel.SharedOwner() || cake.List != "gifts" || cake.Owner != taskmodel.UserOwner("alice") || loose.List != "" || loose.Owner != taskmodel.UserOwner("alice") {
 		t.Fatalf("milk %+v, cake %+v, loose %+v", milk, cake, loose)
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "gifts", "tasks.json")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")), "Cake") {
+	if !strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "gifts", "tasks.json")), "Cake") || strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")), "Cake") {
 		t.Error("the private list's task isn't in her files")
 	}
 	set := func(id string, kv ...any) error {
@@ -294,8 +295,8 @@ func TestListSettings(t *testing.T) {
 	if err := cn.SetListSettingsOp(alice, "nope", map[string]string{"keep": "1"}); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Main), "lists.json")), "{\"name\": \"shop\", \"keep\": \"1\", \"new\": \"food\", \"owners\": [\"alice\"], \"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"}\n    ]}") {
-		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
+	if !strings.Contains(accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Tasks(layouttest.Main), "lists.json")), "{\"name\": \"shop\", \"keep\": \"1\", \"new\": \"food\", \"owners\": [\"alice\"], \"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"}\n    ]}") {
+		t.Errorf("the registry:\n%s", accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 	}
 }
 
@@ -389,7 +390,7 @@ func TestInbox(t *testing.T) {
 	// next start, which puts it in #general.
 	loose := &access.Task{ID: "loose", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}
 	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), loose)
-	shared := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
+	shared := accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
 	for _, list := range []any{"-", "", "inbox"} {
 		data := jsonobj.Obj{}
 		data.Set("title", "Nobody's")
@@ -400,7 +401,7 @@ func TestInbox(t *testing.T) {
 			t.Errorf("a nameless asker's task in no list (%v): %v", list, err)
 		}
 	}
-	if storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != shared {
+	if accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != shared {
 		t.Error("a nameless asker's task was written to the shared tasks")
 	}
 	cn.Settings().Users["vera"].Role = people.RoleViewer
@@ -432,11 +433,11 @@ func TestInbox(t *testing.T) {
 			t.Errorf("list %v: her capture isn't in her My tasks", list)
 		}
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Capture a") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Capture") {
+	if !strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Capture a") || strings.Contains(accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Capture") {
 		t.Error("her captures aren't in her files alone")
 	}
 	// No list is made for them, and nothing is pinned.
-	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != "" {
+	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != "" {
 		t.Errorf("her lists %v", tasksyntax.SortedKeys(cn.TaskLists(access.AsUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
@@ -586,7 +587,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if !tasksAllChecked(cn) {
 		mark, _ := os.ReadFile(cn.TasksCheckedPath())
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
-			storeHead(t, cn), storeGitMain(t, cn, "status", "--porcelain", "--untracked-files=all").Stdout,
+			accesstest.Head(t, cn.Access), storeGitMain(t, cn, "status", "--porcelain", "--untracked-files=all").Stdout,
 			storeGitMain(t, cn, "log", "--format=%h %s", "-4").Stdout)
 	}
 	// The mark's commit gone (a history rewritten): git can't say what came

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/plaintest"
@@ -26,7 +27,7 @@ var idsUnreadCases = map[string]struct {
 	"the folder": {folder: true, shut: func(t *testing.T, cn *Tasks, file string, fault *storetest.Fault) func() {
 		dir := filepath.Dir(filepath.Dir(filepath.Dir(file)))
 		if fault != nil {
-			*fault = storetest.FailUnreadable(storeRel(cn, dir))
+			*fault = storetest.FailUnreadable(accesstest.Rel(cn.Access, dir))
 			return func() { *fault = nil }
 		}
 		if err := os.Chmod(dir, 0); err != nil {
@@ -37,7 +38,7 @@ var idsUnreadCases = map[string]struct {
 		return mend
 	}},
 	"no tasks in the file": {shut: func(t *testing.T, cn *Tasks, file string, _ *storetest.Fault) func() {
-		return idsUnreadPut(t, cn, file, func() { putFile(t, cn, storeRel(cn, file), []byte("{not tasks")) })
+		return idsUnreadPut(t, cn, file, func() { accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, file), []byte("{not tasks")) })
 	}},
 	"a link": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *storetest.Fault) func() {
 		return idsUnreadPut(t, cn, file, func() {
@@ -56,7 +57,8 @@ var idsUnreadCases = map[string]struct {
 }
 
 // idsUnreadPut: the task file taken away and put's work in its place; the
-// answer puts back what it had. putFile's own on SQLite.
+// answer puts back what it had. Nothing to take away on SQLite, where
+// accesstest.PutFile writes over what is there.
 func idsUnreadPut(t *testing.T, cn *Tasks, file string, put func()) (mend func()) {
 	t.Helper()
 	was := idsUnreadText(t, cn, file)
@@ -72,7 +74,7 @@ func idsUnreadPut(t *testing.T, cn *Tasks, file string, put func()) (mend func()
 				t.Fatal(err)
 			}
 		}
-		putFile(t, cn, storeRel(cn, file), was)
+		accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, file), was)
 	}
 }
 
@@ -204,8 +206,8 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 	was := idsUnreadText(t, cn, open)
 	archive := filepath.Join(filepath.Dir(open), "closed-2025-01.json")
 	broken := []byte("{not tasks")
-	putFile(t, cn, storeRel(cn, archive), broken)
-	putFile(t, cn, storeRel(cn, open), broken)
+	accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, archive), broken)
+	accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, open), broken)
 	look := func() string {
 		return plaintest.StderrOf(t, func() {
 			for range 3 {
@@ -219,11 +221,11 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 			t.Errorf("%s logged %d times:\n%s", file, n, said)
 		}
 	}
-	putFile(t, cn, storeRel(cn, open), was)
+	accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, open), was)
 	if said := look(); strings.Contains(said, "can't be read") {
 		t.Errorf("logged again:\n%s", said)
 	}
-	putFile(t, cn, storeRel(cn, open), broken)
+	accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, open), broken)
 	if said := look(); strings.Count(said, "can't be read") != 1 {
 		t.Errorf("broken again, want it logged once:\n%s", said)
 	}
@@ -232,7 +234,7 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 // idsUnreadText: the task file as the wiki's store has it.
 func idsUnreadText(t *testing.T, cn *Tasks, file string) []byte {
 	t.Helper()
-	f, err := cn.FileStore().Open(t.Context(), storeRel(cn, file))
+	f, err := cn.FileStore().Open(t.Context(), accesstest.Rel(cn.Access, file))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +253,7 @@ func TestANewTaskPastBrokenClaimsOnSQLiteToo(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e2"
-	putFile(t, cn, "main/_tasks/files/"+id+"/a.txt", []byte("x"))
+	accesstest.PutFile(t, cn.Access, "main/_tasks/files/"+id+"/a.txt", []byte("x"))
 	path := cn.StatePath("unsaved-files.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

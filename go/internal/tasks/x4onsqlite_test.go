@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -29,7 +30,7 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 		w.Unfollowed = append(w.Unfollowed, strictFindID)
 		return true
 	})
-	*fault = storetest.FailUnreadable(storeRel(cn, bob))
+	*fault = storetest.FailUnreadable(accesstest.Rel(cn.Access, bob))
 	if _, err := cn.FollowListOp(access.AsUser("alice"), "team", true); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
 	before, _ := cn.TasksMtimes()
-	*fault = storetest.FailUnreadable(storeRel(cn, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
+	*fault = storetest.FailUnreadable(accesstest.Rel(cn.Access, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
 	a, unread := cn.TasksMtimes()
 	if b, _ := cn.TasksMtimes(); a != b || a == before || len(unread) != 1 || unread[0] != taskmodel.UserOwner("alice") {
 		t.Errorf("while alice's folder can't be read: one key %v, the one before %v, unread %v", a == b, a == before, unread)
@@ -97,7 +98,7 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	saved := x4ReadDisk(t, cn.ArchiveDocsPath(archive))
 	*fault = func(op, arg string) error {
 		if op == "Files.Entries" {
-			return storetest.FailUnreadable(storeRel(cn, filepath.Dir(archive)))(op, arg)
+			return storetest.FailUnreadable(accesstest.Rel(cn.Access, filepath.Dir(archive)))(op, arg)
 		}
 		return nil
 	}
@@ -158,7 +159,7 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
-	sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "first")
+	sha, rel := accesstest.Head(t, cn.Access), x4TaskFileOf(t, cn, "first")
 	if at, err := cn.undoOrder(""); err != nil || len(at) == 0 || at[storage.VersionAt{ID: storage.Version(sha)}] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}

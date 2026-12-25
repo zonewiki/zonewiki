@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -51,9 +52,9 @@ func TestAListWhoseTasksFilesCantGoStaysOnEveryStore(t *testing.T) {
 				herbs := mustList(t, ph, cn, "alice", "herbs", c.private)
 				task := newTestTask(t, ph, cn, "alice", "Sow", c.private, "list", herbs)
 				scan := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png")
-				storeByHand(t, cn, scan, plaintest.TextPtr("scan"))
+				accesstest.ByHand(t, cn.Access, scan, plaintest.TextPtr("scan"))
 				inTheWay := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
-				storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+				accesstest.ByHand(t, cn.Access, inTheWay, plaintest.TextPtr("in the way"))
 
 				err := c.do(cn, ph, "")
 				if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
@@ -102,12 +103,12 @@ func TestAnUndoWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 			_, err := cn.TaskUndoLocked(access.AsUser("alice"), []*tasklogic.TaskUndo{{ID: left.ID, To: to, Left: left}})
 			return err
 		}
-		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(left.Owner), left.ID), "scan.png"), plaintest.TextPtr("scan"))
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(left.Owner), left.ID), "scan.png"), plaintest.TextPtr("scan"))
 		if err := undo(); err != nil {
 			t.Fatalf("with nothing in the way: %v", err)
 		}
 		inTheWay := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(to.Owner), left.ID))
-		storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+		accesstest.ByHand(t, cn.Access, inTheWay, plaintest.TextPtr("in the way"))
 		if err, want := undo(), refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "inbox", inTheWay); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 			t.Errorf("with a file in the way: %v, want %v", err, want)
 		}

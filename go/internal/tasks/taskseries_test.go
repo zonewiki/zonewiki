@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 )
@@ -433,7 +434,7 @@ func TestATaskWritesFields(t *testing.T) {
 	var stored, at string
 	if x := openByID(cn, "alice")[task.ID]; x != nil {
 		at = cn.TaskFiles.PathIn(x.Owner, x.List, "tasks.json")
-		stored = storeFile(t, cn, at)
+		stored = accesstest.File(t, cn.Access, at)
 	}
 	if !strings.Contains(stored, `"2026-02-09"`) || !strings.Contains(stored, `"2026-02-01"`) || strings.Contains(stored, "2026-2-") || strings.Contains(stored, "2026-1-") {
 		t.Errorf("stored at %q: %s", at, stored)

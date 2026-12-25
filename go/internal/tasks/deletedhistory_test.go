@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -28,7 +29,7 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	for _, fails := range []string{"status", "HEAD^{commit}", "--date-order"} {
 		if fails == "--date-order" {
 			page := filepath.Join(cn.Cfg.Data, "main", "since.md")
-			storeByHandAt(t, cn, page, "# Since\n")
+			accesstest.ByHandAt(t, cn.Access, page, "# Since\n")
 			if err := storeCommit(t, cn, "alice", "Add a page", page); err != nil {
 				t.Fatal(err)
 			}

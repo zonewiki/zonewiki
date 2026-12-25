@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -135,7 +136,7 @@ func sameIDWiki(t *testing.T, puts []sameIDPut) *Tasks {
 	storetest.GitOn(t, cn.Store, "attic", "~/alice/journal")
 	for _, p := range puts {
 		path := filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(p.owner)), p.file+".json")
-		storeByHandAt(t, cn, path, `[{"id":"`+p.id+`","title":"of `+p.owner.String()+`"`+p.more+`}]`)
+		accesstest.ByHandAt(t, cn.Access, path, `[{"id":"`+p.id+`","title":"of `+p.owner.String()+`"`+p.more+`}]`)
 	}
 	return cn
 }
@@ -171,7 +172,7 @@ func TestAReferenceFollowsTheLaterOfTwoArchivedNextOnes(t *testing.T) {
 		"tasks": `{"id":"0a1b2c3d-0000-4000-8000-0000000000d1","title":"after N1","spawned_from":"` + n1 + `"},
 			{"id":"0a1b2c3d-0000-4000-8000-0000000000e1","title":"after N2","spawned_from":"` + n2 + `"}`,
 	} {
-		storeByHandAt(t, cn, filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), file+".json"), "["+text+"]")
+		accesstest.ByHandAt(t, cn.Access, filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), file+".json"), "["+text+"]")
 	}
 	if got := cn.ResolveTaskRefs(access.AsUser("alice"), []string{id})[id]; got == nil || got.Title != "after N2" {
 		t.Errorf("the reference gives %v, want after N2", got)

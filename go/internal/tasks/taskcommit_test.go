@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
@@ -77,7 +78,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
-	gitRefuses(t, cn, func(l store.Landing) bool { // what the commit would take in holds SECRET
+	accesstest.GitRefuses(t, cn.Access, func(l store.Landing) bool { // what the commit would take in holds SECRET
 		for _, w := range l.Writes {
 			if w.Text != nil && strings.Contains(*w.Text, "SECRET") {
 				return true

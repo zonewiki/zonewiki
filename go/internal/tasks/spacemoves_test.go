@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -268,7 +269,7 @@ func movedOutRead(t *testing.T, cn *Tasks, path string) string {
 	all := func(string) bool { return true }
 	s := plaintest.Must(storetest.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false))
 	defer s.(io.Closer).Close()
-	f := plaintest.Must(s.Files().Open(t.Context(), storeRel(cn, path)))
+	f := plaintest.Must(s.Files().Open(t.Context(), accesstest.Rel(cn.Access, path)))
 	defer f.Close()
 	return string(plaintest.Must(io.ReadAll(f)))
 }
@@ -290,7 +291,7 @@ func movedOutFileStopsNoMove(t *testing.T) {
 			cn := taskMoveWiki(t)
 			storetest.GitOn(t, cn.Store) // a move across spaces needs history
 			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), "movedout.json")
-			storeByHand(t, cn, storeRel(cn, path), plaintest.TextPtr(left))
+			accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, path), plaintest.TextPtr(left))
 			ph := sharedtest.HoldPages(t, cn)
 			if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "rows", ""); err != nil {
 				t.Errorf("the rename: %v", err)

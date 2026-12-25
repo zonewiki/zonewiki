@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 )
 
@@ -24,7 +25,7 @@ func TestACommentByHandWithoutATimeStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	byHand := regexp.MustCompile(`"at":[^{}]*"text"`).ReplaceAllString(plaintest.FileText(t, path), `"text"`)
-	putFile(t, cn, filepath.ToSlash(rel), []byte(byHand))
+	accesstest.PutFile(t, cn.Access, filepath.ToSlash(rel), []byte(byHand))
 	kept := func(after string, n int) {
 		t.Helper()
 		if cs := seriesOpen(cn)[task.ID].Comments; len(cs) != n || cs[0].Text != "By hand" || cs[0].At != "" {

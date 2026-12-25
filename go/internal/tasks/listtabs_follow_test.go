@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -44,7 +45,7 @@ func listTabsFollowWrite(t *testing.T, cn *Tasks, owner access.Owner, text strin
 // listTabsFollowText: owner's registry as the file has it.
 func listTabsFollowText(t *testing.T, cn *Tasks, owner access.Owner) string {
 	t.Helper()
-	return storeFile(t, cn, cn.TaskFiles.ListsPath(owner))
+	return accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(owner))
 }
 
 // listTabsFollowOwn: a user's registry of no pins whose list_tabs holds

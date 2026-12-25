@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -72,14 +73,14 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				if c.hit != shares && errors.Is(f.fail, storage.ErrTakeBack) {
 					follow = []string{board}
 				}
-				was, done := storeFile(t, cn, cn.TaskFiles.ListsPath(shares)), false
+				was, done := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(shares)), false
 				cn.Steps = func(step store.Step, l store.Landing) error {
-					if step != store.StepSync || done || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == storeRel(cn, path) }) {
+					if step != store.StepSync || done || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == accesstest.Rel(cn.Access, path) }) {
 						return nil
 					}
 					done = true
 					if f.back != "" && c.hit == shares {
-						storeByHandAt(t, cn, path, strings.Replace(f.back, there, was, 1))
+						accesstest.ByHandAt(t, cn.Access, path, strings.Replace(f.back, there, was, 1))
 					}
 					return f.fail
 				}
@@ -100,7 +101,7 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				if pinned := strings.Contains(reg.Encode(), "board"); pinned != stands {
 					t.Errorf("bob's pin there: %t, want %t", pinned, stands)
 				}
-				page := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")))
+				page := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")))
 				if old := strings.Contains(page, "main/board"); old != (stands || op == "delete") {
 					t.Errorf("dev's page after the %s, the list standing %t: %q", op, stands, page)
 				}
@@ -128,7 +129,7 @@ func TestAListStandsWhereItsRegistryNamesItOrCantBeRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := listRenameLandingWiki(t)
 			if c.text != "" {
-				storeByHandAt(t, cn, cn.TaskFiles.ListsPath(shares), c.text)
+				accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(shares), c.text)
 			}
 			cn.TaskFiles.Lock()
 			defer cn.TaskFiles.Unlock()

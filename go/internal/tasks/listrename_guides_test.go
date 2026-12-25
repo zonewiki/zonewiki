@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -51,7 +52,7 @@ func listRenameGuidesApply(t *testing.T, cn *Tasks) error {
 // name and no longer by its old.
 func listRenameGuidesRepointed(t *testing.T, cn *Tasks, rel, ref string) {
 	t.Helper()
-	b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+	b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	if !strings.Contains(b, "list="+ref+"-list") {
 		t.Errorf("%s not re-pointed by the rename: %q", rel, b)
 	}
@@ -102,7 +103,7 @@ func TestAListRenameAsNoUserSkipsGuides(t *testing.T) {
 	}
 	listRenameGuidesRepointed(t, cn, "main/plans.md", "board")
 	for _, rel := range []string{"main/wiki-guide.md", "main/notes/style.md", layouttest.Space("dev", "AGENTS.md"), layouttest.Space("dev", "style.md")} {
-		if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
+		if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
 			t.Errorf("%s, a guide no user wrote, re-pointed: %q", rel, b)
 		}
 	}

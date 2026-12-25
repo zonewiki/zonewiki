@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -21,7 +22,7 @@ func sameIDUploads(t *testing.T, cn *Tasks) map[string]string {
 	held := map[string]string{}
 	err := cn.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
 		if strings.Contains(e.Rel, "/"+sameIDWritten+"/") {
-			held[e.Rel], _ = storeRead(cn, e.Rel)
+			held[e.Rel], _ = accesstest.Read(cn.Access, e.Rel)
 		}
 		return true
 	})
@@ -73,13 +74,13 @@ func sameIDUploadMoves(t *testing.T) {
 				storeTasksByHand(t, cn, path,
 					&access.Task{ID: sameIDWritten, Title: "of " + o.String(), List: lists[o], Owner: o, CreatedAt: "2026-01-01T00:00:00Z"},
 					&access.Task{ID: strings.Replace(sameIDWritten, "e5", "aa", 1), Title: "Beside", List: lists[o], Owner: o, CreatedAt: "2026-01-02T00:00:00Z"})
-				storeByHandAt(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(upload(o))), "scan of "+o.String())
+				accesstest.ByHandAt(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(upload(o))), "scan of "+o.String())
 				want[map[bool]string{true: upload(c.to), false: upload(o)}[o == c.from]] = "scan of " + o.String()
 			}
 			if _, _, first, err := findForWriteSameID(cn, access.AsUser("alice"), sameIDWritten); err != nil || first.Owner != c.from {
 				t.Fatalf("a write takes %+v, %v", first, err)
 			}
-			before, _ := storeRead(cn, storeRel(cn, path)) // the other's
+			before, _ := accesstest.Read(cn.Access, accesstest.Rel(cn.Access, path)) // the other's
 			if err := sameIDUpdate(cn, "list", ref); err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +90,7 @@ func sameIDUploadMoves(t *testing.T) {
 			if got := sameIDHeld(t, cn, c.to); got != "of "+c.from.String()+" open" {
 				t.Errorf("%s's is %q", c.to, got)
 			}
-			if after, ok := storeRead(cn, storeRel(cn, path)); !ok || after != before {
+			if after, ok := accesstest.Read(cn.Access, accesstest.Rel(cn.Access, path)); !ok || after != before {
 				t.Errorf("%s's file was\n%s\nis\n%s", c.other, before, after)
 			}
 		})

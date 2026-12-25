@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -52,7 +53,7 @@ func TestListsLandedRefusedBeforeWritingSaysNotSaved(t *testing.T) {
 	reg.Lists = append(reg.Lists, &taskfiles.List{Name: "probe", Settings: map[string]string{}})
 	paths, err := cn.TaskFiles.WriteListsLocked(access.AsUser("alice"), garden, reg)
 	if err == nil {
-		storeByHandAt(t, cn, cn.TaskFiles.ListsPath(garden), "{\"lists\": [{\"name\": \"byhand\"}]}\n")
+		accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(garden), "{\"lists\": [{\"name\": \"byhand\"}]}\n")
 	}
 	if err == nil {
 		err = cn.commitLists(access.AsUser("alice"), "Create list #probe", paths)

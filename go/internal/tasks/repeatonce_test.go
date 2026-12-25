@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/taskmodel"
 )
@@ -107,7 +108,7 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 			storeTasksByHand(t, cn, cn.TaskFiles.PathIn(garden, "beds", "closed-2020-01.json"), &access.Task{ID: sameIDWritten, Title: "Else", ClosedAt: "2020-01-05T10:00:00"})
 		}, true, false},
 		{"a file can't be read", main, "board", asIs, func(cn *Tasks) {
-			putFile(t, cn, storeRel(cn, cn.TaskFiles.PathIn(main, "board", "closed-2025-01.json")), []byte("{not tasks"))
+			accesstest.PutFile(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.PathIn(main, "board", "closed-2025-01.json")), []byte("{not tasks"))
 		}, true, true},
 	} {
 		cn := sameIDWiki(t, nil)

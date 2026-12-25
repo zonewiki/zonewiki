@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -48,7 +49,7 @@ func undoUnnamedWiki(t *testing.T, before, after map[string]string) (*Tasks, sto
 	t.Helper()
 	tk := taskMoveWiki(t)
 	storetest.GitOn(t, tk.Store)
-	storeLand(t, tk, "", "By hand", before)
+	accesstest.Land(t, tk.Access, "", "By hand", before)
 	texts := map[string]*string{}
 	for rel, text := range after {
 		texts[rel] = &text
@@ -56,12 +57,12 @@ func undoUnnamedWiki(t *testing.T, before, after map[string]string) (*Tasks, sto
 			texts[rel] = nil
 		}
 	}
-	storeLand(t, tk, "alice", "Change tasks", texts)
-	v := storage.VersionAt{ID: storage.Version(storeHead(t, tk))}
+	accesstest.Land(t, tk.Access, "alice", "Change tasks", texts)
+	v := storage.VersionAt{ID: storage.Version(accesstest.Head(t, tk.Access))}
 	if slices.Contains(tk.HistoryKeys(), place.MainSpaceName) {
 		v.Store = place.MainSpaceName
 	}
-	c, err := storeMainHistory(t, tk).Change(context.Background(), v.ID)
+	c, err := accesstest.MainHistory(t, tk.Access).Change(context.Background(), v.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func undoUnnamedUndo(tk *Tasks, v storage.VersionAt, files []history.FileChange)
 func undoUnnamedTexts(tk *Tasks) map[string]string {
 	texts := map[string]string{}
 	for _, rel := range []string{undoUnnamedOpen, undoUnnamedClosed, undoUnnamedArchive, undoUnnamedLater} {
-		texts[rel], _ = storeRead(tk, rel)
+		texts[rel], _ = accesstest.Read(tk.Access, rel)
 	}
 	return texts
 }
@@ -135,13 +136,13 @@ func TestAnUndoIsRefusedWhereUnnamedTasksDiffer(t *testing.T) {
 		for name, row := range rows {
 			t.Run(name, func(t *testing.T) {
 				tk, v, files := undoUnnamedWiki(t, row.before, row.after)
-				head, texts := storeHead(t, tk), undoUnnamedTexts(tk)
+				head, texts := accesstest.Head(t, tk.Access), undoUnnamedTexts(tk)
 				err := undoUnnamedUndo(tk, v, files)
 				want := "Change " + v.Short() + " changed tasks that have no id, so Zonewiki can't tell which is which: undoing it could put back the wrong one."
 				if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != want {
 					t.Errorf("the undo: %v; want it refused: %s", err, want)
 				}
-				if now := undoUnnamedTexts(tk); !maps.Equal(now, texts) || storeHead(t, tk) != head {
+				if now := undoUnnamedTexts(tk); !maps.Equal(now, texts) || accesstest.Head(t, tk.Access) != head {
 					t.Errorf("written though refused:\n%q\nbefore it:\n%q", now, texts)
 				}
 			})

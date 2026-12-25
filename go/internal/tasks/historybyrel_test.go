@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
@@ -93,7 +94,7 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	storetest.OnSQLite(t, writersSQLiteOpen, "TestR5MarkHasALinePerStore")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
-	storeByHand(t, tk, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
+	accesstest.ByHand(t, tk.Access, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
 	tk.markTasksChecked(true, tk.filedOwners())
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {
@@ -105,11 +106,11 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	if !tasksAllChecked(tk) {
 		t.Error("the mark just written isn't taken")
 	}
-	storeByHand(t, tk, "main/c.md", plaintest.TextPtr("# C\n"))
+	accesstest.ByHand(t, tk.Access, "main/c.md", plaintest.TextPtr("# C\n"))
 	if !tasksAllChecked(tk) {
 		t.Error("a page written since: the mark isn't taken")
 	}
-	storeByHand(t, tk, "main/_tasks/tasks.json", plaintest.TextPtr("[]\n"))
+	accesstest.ByHand(t, tk.Access, "main/_tasks/tasks.json", plaintest.TextPtr("[]\n"))
 	if tasksAllChecked(tk) {
 		t.Error("a task file changed since: the mark is taken")
 	}
@@ -124,9 +125,9 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
 	withUsers(t, tk, "alice")
-	storeByHand(t, tk, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
-	x1LandDraft(t, tk, "main/_tasks/tasks.json", "alice", `[{"id": "2026-12-22_aaaa", "title": "left"}]`+"\n")
-	x1LandDraft(t, tk, "main/a.md", "alice", "# A draft\n")
+	accesstest.ByHand(t, tk.Access, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
+	accesstest.LandDraft(t, tk.Access, "alice", "main/_tasks/tasks.json", `[{"id": "2026-12-22_aaaa", "title": "left"}]`+"\n")
+	accesstest.LandDraft(t, tk.Access, "alice", "main/a.md", "# A draft\n")
 	tk.CommitLeftTaskFiles()
 	left, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil || len(left) != 1 || left[0].Rel != "main/a.md" || !slices.Equal(left[0].Writers, []string{"alice"}) {

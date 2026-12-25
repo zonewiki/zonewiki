@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -80,7 +81,7 @@ func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(note(title, "note.txt")), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		storeByHandAt(t, cn, note(title, "note.txt"), text)
+		accesstest.ByHandAt(t, cn.Access, note(title, "note.txt"), text)
 	}
 	opens := func(when string) {
 		t.Helper()

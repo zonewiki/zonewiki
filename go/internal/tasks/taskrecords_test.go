@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
@@ -28,11 +29,11 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	}
 	f := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
 	closed := regexp.MustCompile(`"closed_at": *"[^"]*"`)
-	text := storeFile(t, cn, f)
+	text := accesstest.File(t, cn.Access, f)
 	if !closed.MatchString(text) {
 		t.Fatalf("no closed_at in %s", text)
 	}
-	storeByHandAt(t, cn, f, closed.ReplaceAllString(text, `"closed_at": "2001-05-01T10:00:00"`))
+	accesstest.ByHandAt(t, cn.Access, f, closed.ReplaceAllString(text, `"closed_at": "2001-05-01T10:00:00"`))
 	if taskRecordsByID(cn)[milk.ID] == nil {
 		t.Fatal("no record before the archive")
 	}
@@ -67,7 +68,7 @@ func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
 	}
 	// A task without an id (written by hand) is no one's.
 	open, _ := cn.taskRecords(access.AsUser("bob"))
-	storeByHandAt(t, cn, open[0].Path(), `[{"title": "No id", "list": "team"}]`)
+	accesstest.ByHandAt(t, cn.Access, open[0].Path(), `[{"title": "No id", "list": "team"}]`)
 	if open, _ = cn.taskRecords(access.AsUser("bob")); len(open) != 1 || open[0].Task.ID != "" {
 		t.Fatalf("no record without an id: %d", len(open))
 	}
@@ -85,7 +86,7 @@ func TestAWholeTaskItsFileLostIsNone(t *testing.T) {
 	if fullTaskOf(open, milk.ID) == nil {
 		t.Fatal("none before")
 	}
-	storeByHandAt(t, cn, open[0].Path(), "[]")
+	accesstest.ByHandAt(t, cn.Access, open[0].Path(), "[]")
 	if got := fullTaskOf(open, milk.ID); got != nil {
 		t.Errorf("%+v; want none", got)
 	}

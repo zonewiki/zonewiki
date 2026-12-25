@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
@@ -126,7 +127,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if l, ok := cn.TaskLists(alice)[ref]; !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the new list: %+v %v", l, ok)
 	}
-	if !storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.ListsFile(layouttest.Private("alice", "journal")))) {
+	if !accesstest.Has(cn.Access, filepath.Join(cn.Cfg.Data, layouttest.ListsFile(layouttest.Private("alice", "journal")))) {
 		t.Error("not kept in the journal's folder")
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {

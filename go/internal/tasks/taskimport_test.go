@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -156,7 +157,7 @@ func TestAnImportRefusesAnUnreadTaskFile(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "bob", "His own", true) // bob's store made by its first write
-	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), "not JSON")
+	accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), "not JSON")
 	sha := headSHA(t, cn, "~/alice/home")
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
@@ -244,7 +245,7 @@ func TestAnImportCountsATaskWithFilesElsewhereApart(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	left := tasklogic.UUID4()
-	storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("dev")), left), "x.png"), plaintest.TextPtr("x"))
+	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SpaceOwner("dev")), left), "x.png"), plaintest.TextPtr("x"))
 	file := json.RawMessage(`[{"id": "` + milk.ID + `", "title": "Milk"}, {"id": "` + left + `", "title": "Bread"}, {"title": "Jam"}]`)
 	got, err := cn.ImportTasksOp(ph, access.AsUser("alice"), file, "shop", "", "", "")
 	if err != nil || len(got.IDs) != 1 || got.Skipped != 1 || got.Elsewhere != 1 {

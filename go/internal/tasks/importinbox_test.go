@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -262,10 +263,14 @@ func TestAnImportTakesNothingUnreadForGone(t *testing.T) {
 	const file = `[{"title": "Milk", "list": "shop"}, {"title": "Weed", "list": "garden/beds"}, {"title": "Stray"}]`
 	alice, garden := access.AsUser("alice"), taskmodel.SpaceOwner("garden")
 	for what, spoil := range map[string]func(cn *Tasks){
-		"garden's lists":  func(cn *Tasks) { storeByHandAt(t, cn, cn.TaskFiles.ListsPath(garden), "not JSON") },
-		"garden's tasks":  func(cn *Tasks) { storeByHandAt(t, cn, cn.TaskFiles.OpenPath(garden), "not JSON") },
-		"her own tasks":   func(cn *Tasks) { storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice")), "not JSON") },
-		"the main tasks'": func(cn *Tasks) { storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), "not JSON") },
+		"garden's lists": func(cn *Tasks) { accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(garden), "not JSON") },
+		"garden's tasks": func(cn *Tasks) { accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.OpenPath(garden), "not JSON") },
+		"her own tasks": func(cn *Tasks) {
+			accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice")), "not JSON")
+		},
+		"the main tasks'": func(cn *Tasks) {
+			accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), "not JSON")
+		},
 	} {
 		cn := newGeneralContent(t)
 		ph := sharedtest.HoldPages(t, cn)
@@ -333,7 +338,7 @@ func TestAnImportSkipsBeforeItCountsTheInbox(t *testing.T) {
 	listed := newTestTask(t, ph, cn, "alice", "Listed", false, "list", "shop")
 	bobs := newTestTask(t, ph, cn, "bob", "His own", true)
 	left := tasklogic.UUID4()
-	storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), left), "x.png"), plaintest.TextPtr("x"))
+	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(taskmodel.SharedOwner()), left), "x.png"), plaintest.TextPtr("x"))
 	files := func() string {
 		return plaintest.FileText(t, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) + plaintest.FileText(t, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")))
 	}

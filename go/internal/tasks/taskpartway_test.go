@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
@@ -50,7 +51,7 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	}
 	tasks[0].ClosedAt = "2020-01-05T10:00:00"
 	storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2020-01.json"), tasks...)
-	storeByHand(t, cn, storeRel(cn, closed), nil)
+	accesstest.ByHand(t, cn.Access, accesstest.Rel(cn.Access, closed), nil)
 	partComplete(t, cn, ids["Weed"], true)
 	cn.TaskFiles.Lock()
 	all := cn.TaskFiles.EveryLocked()
@@ -60,7 +61,7 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		storeByHandAt(t, cn, filepath.Join(dir, "note.txt"), "a note of "+x.Title)
+		accesstest.ByHandAt(t, cn.Access, filepath.Join(dir, "note.txt"), "a note of "+x.Title)
 	}
 	return cn, ids
 }

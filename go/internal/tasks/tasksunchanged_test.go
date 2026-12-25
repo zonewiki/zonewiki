@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/storage"
 )
 
@@ -75,7 +76,7 @@ func TestTasksUnchangedSinceTheMarksCommit(t *testing.T) {
 					return
 				}
 				path := filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))
-				storeByHandAt(t, tk, path, "[]\n")
+				accesstest.ByHandAt(t, tk.Access, path, "[]\n")
 				if err := storeCommit(t, tk, "alice", "By hand", path); err != nil {
 					t.Fatal(err)
 				}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 )
 
@@ -24,7 +25,7 @@ func TestALongCommentInTheFileStaysWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, cn, filepath.ToSlash(rel), []byte(strings.Replace(plaintest.FileText(t, path), "By hand", long, 1)))
+	accesstest.PutFile(t, cn.Access, filepath.ToSlash(rel), []byte(strings.Replace(plaintest.FileText(t, path), "By hand", long, 1)))
 	kept := func(after string) {
 		t.Helper()
 		if cs := seriesOpen(cn)[task.ID].Comments; len(cs) == 0 || cs[0].Text != long {

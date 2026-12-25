@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
@@ -19,7 +20,7 @@ func TestANewTaskTakesNoClosedSpacesTasksId(t *testing.T) {
 	cn := membersWiki(t)
 	const shut, free, draft = "0a1b2c3d-0000-4000-8000-0000000000e1", "0a1b2c3d-0000-4000-8000-0000000000e2", "0a1b2c3d-0000-4000-8000-0000000000e3"
 	path := cn.TaskFiles.OpenPath(taskmodel.PrivateSpaceOwner("bob", "journal"))
-	storeByHandAt(t, cn, path, `[{"id":"`+shut+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
+	accesstest.ByHandAt(t, cn.Access, path, `[{"id":"`+shut+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
 	writeSpace(t, cn, "~bob/journal", "title = Journal\nended = yes\n") // after its tasks: the stores are read again with it
 	cn.TaskFiles.ForgetParsed()
 	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
@@ -57,7 +58,7 @@ func TestANewTaskTakesNoClosedSpacesTasksId(t *testing.T) {
 		t.Fatal(err)
 	}
 	cn.TakeSpacesNow()
-	storeByHandAt(t, cn, path, "[{")
+	accesstest.ByHandAt(t, cn.Access, path, "[{")
 	cn.TaskFiles.ForgetParsed()
 	if cn.ClaimUnsaved(alice, free) {
 		t.Error("a file claims an id that may be a closed space's task's")
