@@ -2283,7 +2283,8 @@ The tasks of someone who can no longer be given any: the admin page's Users tab 
 `zonewiki user disable` and `user remove` say the count too, a count of none as well (`HandOnNote`).
 The dialog of **Remove…** says the count for any user, "2 open tasks in the main space are assigned to them and will count as no one's: hand them on first", as no row says it once they are gone.
 Tasks in other spaces aren't counted, as the admin may not see them: a row or a dialog without a count doesn't mean that the user has no tasks.
-An admin who isn't in the main space is told nothing of its tasks on the Users tab, neither a count nor that they couldn't be counted (`SeesShared`).
+An admin who isn't in the main space (`SeesShared`; no one is where its file can't be read) gets neither a count nor that they couldn't be counted on the Users tab: no row says anything, and the dialog says the same of every user, whatever tasks there are, "Open tasks in the main space aren't counted, as you aren't in it: some may be assigned to them."
+Handing them on is for someone who is in it.
 Where a task file of the main space can't be read, the row, the dialog and the commands say that the tasks couldn't be counted, never that there are none; the user is disabled or removed all the same.
 Until then they show under `@none`.
 A removed user's open link (an invite not taken, a reset) goes with them, by the command as by the admin page's Remove, and where it can't be ended they aren't removed (`BeginRemoval`): whoever is added by that name later doesn't get in by it.

@@ -98,7 +98,8 @@
         <div class="user-remove-body">
           <p>Remove {{$u.Name}} from this wiki? They can't sign in any more.{{if $u.Private}} Their private pages, notes and tasks stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{else if $u.PrivateUnread}} Whether they have private pages, notes or tasks couldn't be read: any there are stay in the wiki, in <code>{{$u.PrivateFolder}}/</code>, seen by no one; someone added again as {{$u.Name}} gets them back.{{end}}
             {{- if $u.Tasks}} <a href="/tasks?view=open&amp;assignee={{$u.Name}}">{{$u.Tasks}} open task{{if ne $u.Tasks 1}}s{{end}} in the main space</a> {{if eq $u.Tasks 1}}is{{else}}are{{end}} assigned to them and will count as no one's: hand {{if eq $u.Tasks 1}}it{{else}}them{{end}} on first. Tasks in other spaces aren't counted.
-            {{- else if $u.TasksUnread}} Their open tasks in the main space couldn't be counted.{{end}}</p>
+            {{- else if $u.TasksUnread}} Their open tasks in the main space couldn't be counted.
+            {{- else if $u.TasksUnseen}} Open tasks in the main space aren't counted, as you aren't in it: some may be assigned to them.{{end}}</p>
           <form method="post" action="/admin/users/{{$u.Name}}/remove"><button type="submit" class="btn btn-danger">Remove {{$u.Name}}</button></form>
         </div>
       </details>

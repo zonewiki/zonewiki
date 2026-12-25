@@ -514,7 +514,7 @@ Their open invite or reset link goes too; if Zonewiki can't end it, the user isn
 
 Tasks in the main space still assigned to a disabled user or a viewer show in their row as "2 open tasks in the main space to hand on", linked to the list where you select them and **Assign…** them to someone else.
 Before you remove a user, the **Remove…** dialog says the same of theirs.
-Tasks in other spaces aren't counted, as an admin may not see them, so a user without this line may still have some there; and if you aren't in the main space yourself, its tasks aren't counted for you either.
+Tasks in other spaces aren't counted, as an admin may not see them, so a user without this line may still have some there; and if you aren't in the main space yourself, its tasks aren't counted for you either: ask someone who is.
 
 ### A shared account
 
