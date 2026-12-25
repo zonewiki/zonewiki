@@ -605,8 +605,8 @@ Every save of a page is a git commit, so each page has a history of versions, an
 
 **The exception is a file git ignores**: one that a `.gitignore` (or `.git/info/exclude`) of its space's repository names and git doesn't track.
 Zonewiki shows, finds and changes such a page as any other, but no commit takes it, so none of its text is in a version: what is overwritten or deleted is gone, and no remote has it.
-A page git tracks already is no such page: it keeps its versions, and where a rule names the file itself, new ones too.
-In a folder a rule names, though, `git add` refuses even a tracked file: its new text stays uncommitted, and an assistant's write, a delete and Commit answer with the error.
+Tracked wins over ignored, as in git: a file git tracks already is committed as any other, also in a folder a rule names (`commitCandidates` in `go/internal/gitstore/commit.go`, for every write).
+Once its deletion or its move elsewhere is committed, git no longer tracks it: a page made or moved to such a place is a new one there, and ignored.
 Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitIgnored`, git status' own answer; where git can't say, that, never that versions are kept):
 
 | Where | What is said |

@@ -23,6 +23,7 @@ Those are kept as [uncommitted changes](#uncommitted-changes) until the next com
 or until they sit 10 minutes untouched (2 for ticks alone): then they are committed in the name of whoever wrote them.
 
 One kind of page has no versions: a page that git ignores, because a `.gitignore` file in the space's folder names it or its folder.
+A page that was in git before the `.gitignore` named it isn't ignored: it goes on getting versions.
 **Text you overwrite or delete there is gone**, and can't be brought back.
 The page says so beside **Changed …**, and so does its **History**: "Git ignores this page (.gitignore), so Zonewiki keeps no new versions of it".
 **Delete…** says it too, before you confirm.

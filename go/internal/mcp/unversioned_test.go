@@ -97,13 +97,29 @@ func TestAWriteOfAPageGitIgnoresSaysSo(t *testing.T) {
 			t.Errorf("%s %v: %s", c.tool, c.args, got)
 		}
 	}
-	// By its name, not its folder's: git add refuses even a tracked file
-	// of an ignored folder.
-	wk = unversionedWiki(t, "*.md\n")
-	got := unversionedCall(t, wk, "edit_page", map[string]any{"slug": "main/drafts/kept", "old_string": "words", "new_string": "more"})
-	got += unversionedCall(t, wk, "replace_in_pages", map[string]any{"find": "more", "replace": "less", "dry_run": false})
-	if strings.Contains(got, "ignores") || !strings.Contains(got, "in one commit") {
-		t.Errorf("a tracked page .gitignore names: %s", got)
+	for _, ignore := range []string{"*.md\n", "drafts/\n"} { // the page, or its folder
+		wk = unversionedWiki(t, ignore)
+		got := unversionedCall(t, wk, "edit_page", map[string]any{"slug": "main/drafts/kept", "old_string": "words", "new_string": "more"})
+		got += unversionedCall(t, wk, "replace_in_pages", map[string]any{"find": "more", "replace": "less", "dry_run": false})
+		if strings.Contains(got, "ignores") || !strings.Contains(got, "in one commit") {
+			t.Errorf("a tracked page .gitignore names (%q): %s", ignore, got)
+		}
+		if got := unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/kept"}); !strings.Contains(got, unversionedPromise) {
+			t.Errorf("its delete (%q): %s", ignore, got)
+		}
+	}
+}
+
+// A tracked page moved into an ignored folder is a new file there, which
+// git ignores: said; one moved out of it is one like any other.
+func TestAMoveSaysWhetherGitIgnoresItsNewPlace(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "drafts/\n")
+	if got := unversionedCall(t, wk, "rename_page", map[string]any{"slug": "main/drafts/kept", "new_slug": "main/kept"}); strings.Contains(got, "ignores") {
+		t.Errorf("moved out: %s", got)
+	}
+	if got := unversionedCall(t, wk, "rename_page", map[string]any{"slug": "main/kept", "new_slug": "main/drafts/kept"}); !strings.Contains(got, "git ignores main/drafts/kept.md") {
+		t.Errorf("moved in: %s", got)
 	}
 }
 

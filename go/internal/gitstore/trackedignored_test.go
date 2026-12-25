@@ -1,0 +1,177 @@
+package gitstore
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/storage/storagetest"
+)
+
+// trackedIgnoredWiki: a repository with main/drafts/kept.md,
+// main/drafts/sub/deep.md and main/a.md committed, ignore the .gitignore
+// come since, and main/drafts/hidden.md on disk alone.
+func trackedIgnoredWiki(t *testing.T, ignore string) (*Store, gitLandGit) {
+	t.Helper()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{
+		"main/a.md": "a\n", "main/drafts/kept.md": "kept\n", "main/drafts/sub/deep.md": "deep\n"})
+	for rel, text := range map[string]string{".gitignore": ignore, "main/drafts/hidden.md": "hidden\n"} {
+		if err := os.WriteFile(filepath.Join(st.root, rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st, gitLandGit{gitrepo.Repo{Dir: st.root}}
+}
+
+// trackedIgnoredLast: what the newest commit changed, as "A rel" lines.
+func trackedIgnoredLast(t *testing.T, git gitLandGit) string {
+	t.Helper()
+	r := git.RunGit("show", "--format=", "--name-status", "--no-renames", "HEAD")
+	if r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	return strings.ReplaceAll(strings.TrimSpace(r.Stdout), "\t", " ")
+}
+
+// A file git tracks is committed as any other, whatever a .gitignore names,
+// and one it ignores and doesn't track never is, in one landing with both.
+func TestGitstoreATrackedFileInAnIgnoredFolderIsCommitted(t *testing.T) {
+	t.Parallel()
+	text := "new\n"
+	put := func(rel string) storage.Write { return storage.Write{Rel: rel, Text: &text} }
+	gone := func(rel string) storage.Write { return storage.Write{Rel: rel} }
+	for name, c := range map[string]struct {
+		ignore string
+		writes []storage.Write
+		want   string // the commit's, "" for none
+	}{
+		"both in one landing": {"drafts/\n",
+			[]storage.Write{put("main/a.md"), put("main/b.md"), put("main/drafts/hidden.md"), put("main/drafts/kept.md"), put("main/drafts/new.md")},
+			"M main/a.md\nA main/b.md\nM main/drafts/kept.md"},
+		"alone":                 {"drafts/\n", []storage.Write{put("main/drafts/kept.md")}, "M main/drafts/kept.md"},
+		"named itself":          {"*.md\n", []storage.Write{put("main/drafts/kept.md"), put("main/drafts/hidden.md")}, "M main/drafts/kept.md"},
+		"everything ignored":    {"*\n", []storage.Write{put("main/a.md"), put("main/b.md")}, "M main/a.md"},
+		"an ignored file alone": {"drafts/\n", []storage.Write{put("main/drafts/hidden.md")}, ""},
+		"moved in":              {"drafts/\n", []storage.Write{gone("main/a.md"), put("main/drafts/a.md")}, "D main/a.md"},
+		"moved out":             {"drafts/\n", []storage.Write{gone("main/drafts/kept.md"), put("main/kept.md")}, "D main/drafts/kept.md\nA main/kept.md"},
+		"moved within":          {"drafts/\n", []storage.Write{gone("main/drafts/kept.md"), put("main/drafts/k.md")}, "D main/drafts/kept.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, git := trackedIgnoredWiki(t, c.ignore)
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: c.writes})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (d.Version != "") != (c.want != "") {
+				t.Fatalf("landed %+v, want a commit: %v", d, c.want != "")
+			}
+			if c.want == "" {
+				return
+			}
+			if got := trackedIgnoredLast(t, git); got != c.want {
+				t.Errorf("the commit has %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A page made again after its deletion was committed is one git doesn't
+// track, so ignored: uncommitted, and told so.
+func TestGitstoreATrackedFileMadeAgainInAnIgnoredFolderIsIgnored(t *testing.T) {
+	t.Parallel()
+	st, git := trackedIgnoredWiki(t, "drafts/\n")
+	const rel = "main/drafts/kept.md"
+	ignored := func() bool {
+		t.Helper()
+		us, err := st.Unversioned(context.Background(), storage.UnversionedAsk{Rel: rel, Ignored: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(us, func(u storage.Unversioned) bool { return u.How == storage.Ignored })
+	}
+	text := "again\n"
+	for i, w := range []storage.Write{{Rel: rel, Text: &text}, {Rel: rel}, {Rel: rel, Text: &text}} {
+		d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{w}})
+		if again := i == 2; err != nil || (d.Version == "") != again || ignored() != again {
+			t.Errorf("write %d: %+v %v, ignored %v", i, d, err, ignored())
+		}
+	}
+	if got := trackedIgnoredLast(t, git); got != "D "+rel {
+		t.Errorf("the last commit has %q", got)
+	}
+}
+
+// Files landed as they lie (Commit all, a start's commit): the tracked
+// ones, no ignored one beside them, and none a person took out of git
+// (git rm --cached) and git ignores.
+func TestGitstoreFilesLandedAsTheyLieLeaveIgnoredOnesOut(t *testing.T) {
+	t.Parallel()
+	st, git := trackedIgnoredWiki(t, "drafts/\n")
+	rels := []string{"main/drafts/kept.md", "main/drafts/hidden.md", "main/drafts/sub/deep.md"}
+	for _, rel := range rels {
+		if err := os.WriteFile(filepath.Join(st.root, rel), []byte("by hand\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := LandPaths(&st.opts, st.root, storage.Landing{Message: "All"}, rels); err != nil {
+		t.Fatal(err)
+	}
+	if got := trackedIgnoredLast(t, git); got != "M main/drafts/kept.md\nM main/drafts/sub/deep.md" {
+		t.Errorf("the commit has %q", got)
+	}
+	if r := git.RunGit("rm", "-q", "--cached", "main/drafts/kept.md"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	d, err := LandPaths(&st.opts, st.root, storage.Landing{Message: "All"}, rels[:1])
+	if err != nil || d.Version != "" {
+		t.Errorf("a file taken out of git: %+v %v, want no commit", d, err)
+	}
+}
+
+// A git that fails at any step of the commit of a tracked file in an ignored
+// folder is an error, never nothing to commit.
+func TestGitstoreAGitFailingOverAnIgnoredFolderIsAnError(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []string{"check-ignore", "ls-files", "add", "diff"} {
+		t.Run(fails, func(t *testing.T) {
+			t.Parallel()
+			st, git := trackedIgnoredWiki(t, "drafts/\n")
+			st.opts.Git = gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+				if slices.Contains(args, fails) {
+					return gitrepo.Result{Code: 128, Stderr: "fatal: no"}
+				}
+				return r
+			}}
+			text := "new\n"
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/drafts/kept.md", Text: &text}}})
+			if err == nil || !strings.Contains(err.Error(), "git "+fails) || d.Version != "" {
+				t.Errorf("%+v, %v; want git %s's error", d, err, fails)
+			}
+		})
+	}
+}
+
+// A save of files no rule names asks git no more for the rule: one
+// check-ignore, one add, the diff, the commit and its version.
+func TestGitstoreAnOrdinarySaveRunsNoGitMoreForIgnoredFiles(t *testing.T) {
+	t.Parallel()
+	st, git := trackedIgnoredWiki(t, "drafts/\n")
+	var ran []string
+	st.opts.Git = gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+		ran = append(ran, strings.TrimPrefix(strings.Join(args[:min(2, len(args))], " "), "--literal-pathspecs "))
+		return r
+	}}
+	text := "new\n"
+	if _, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{
+		{Rel: "main/a.md", Text: &text}, {Rel: "main/b.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"check-ignore --no-index", "add", "diff", "commit", "log -1"}; !slices.Equal(ran, want) {
+		t.Errorf("git ran %q, want %q", ran, want)
+	}
+}
