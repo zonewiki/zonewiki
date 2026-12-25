@@ -24,6 +24,7 @@ package people
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -961,13 +962,15 @@ type SpaceLogLine struct {
 }
 
 // SpacesLogMayName: the spaces' log (log) has a line of the space name's
-// file, so there was one; true too where it can't be read to its end.
+// file, so there was one; true too where that can't be told: it can't be
+// read to its end, or a line can't be read (one cut off, which the next
+// change's line then goes on from).
 func SpacesLogMayName(log io.Reader, name string) bool {
 	sc := bufio.NewScanner(log)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		var l SpaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Space == name {
+		if len(bytes.TrimSpace(sc.Bytes())) > 0 && json.Unmarshal(sc.Bytes(), &l) != nil || l.Space == name {
 			return true
 		}
 	}

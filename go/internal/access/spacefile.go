@@ -470,7 +470,7 @@ func cutOffAtEnd(f *os.File) bool {
 // has no line of it: a write of it cut off by a kill (before writes were
 // whole), as its line follows a whole write (editSpaceFile). One the log
 // has was written whole once, so emptied since by someone, whose word it
-// is; as is one where the log can't be read.
+// is; as is one where the log, or a line of it, can't be read.
 func (ac *Access) SpaceFileCutOff(name string) bool {
 	if !people.SpaceFileEmpty(ac.StatePath(people.SpaceFilesDir, name)) {
 		return false

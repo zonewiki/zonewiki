@@ -77,6 +77,18 @@ func transferFormatArchive(t *testing.T, tree string, folders []string, format i
 // text replaced by list.
 func transferFormatRelist(t *testing.T, b []byte, list string) []byte {
 	t.Helper()
+	return transferFormatEdited(t, b, func(h *tar.Header, body []byte) []byte {
+		if h.Name == wikiarchive.Top+"/.zone/"+wikiarchive.ListName {
+			return []byte(list)
+		}
+		return body
+	})
+}
+
+// transferFormatEdited: the archive b with each entry as edit leaves its
+// header and returns its text.
+func transferFormatEdited(t *testing.T, b []byte, edit func(h *tar.Header, body []byte) []byte) []byte {
+	t.Helper()
 	zr, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		t.Fatal(err)
@@ -96,9 +108,8 @@ func transferFormatRelist(t *testing.T, b []byte, list string) []byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if h.Name == wikiarchive.Top+"/.zone/"+wikiarchive.ListName {
-			body, h.Size = []byte(list), int64(len(list))
-		}
+		body = edit(h, body)
+		h.Size = int64(len(body))
 		if err := tw.WriteHeader(h); err != nil {
 			t.Fatal(err)
 		}

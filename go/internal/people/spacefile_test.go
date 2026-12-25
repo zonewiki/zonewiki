@@ -81,15 +81,18 @@ func TestASpaceFileWithARepoLineIsRead(t *testing.T) {
 }
 
 // The spaces' log names a space's file where a line is of it, and may
-// where it can't be read to its end; a line that isn't one names none.
+// where it can't be read to its end or a line can't be read, as a write
+// cut off leaves one, the next change's line after it on the same line.
 func TestSpacesLogMayName(t *testing.T) {
 	t.Parallel()
 	for log, want := range map[string]bool{
-		"":                                  false,
-		`{"space":"dev"}` + "\nmain\n":      false,
-		"torn\n" + `{"space":"main"}`:       true,
-		strings.Repeat("x", 1<<20+1) + "\n": true,
-		`{"space":"dev","added":["main:writes"]}`: false,
+		"":                          false,
+		`{"space":"dev"}` + "\n \n": false,
+		`{"space":"dev"}` + "\n" + `{"at":"2026-01-02T03:04:05Z","by":"","spa`: true,
+		`{"at":"2026-01-0{"space":"main"}` + "\n" + `{"space":"dev"}`:          true,
+		`{"space":"dev"}` + "\n" + `{"space":"main"}`:                          true,
+		strings.Repeat("x", 1<<20+1) + "\n":                                    true,
+		`{"space":"dev","added":["main:writes"]}`:                              false,
 	} {
 		if got := SpacesLogMayName(strings.NewReader(log), "main"); got != want {
 			t.Errorf("%.60q: %v, want %v", log, got, want)

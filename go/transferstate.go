@@ -376,7 +376,7 @@ type spaceFiles struct {
 	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
 	// shut: the main space's file, by its name, where the archive's can't be
 	// read, its list names no one here, or it is missing though the log names
-	// it: an empty list, no one's, as with
+	// it or may (people.SpacesLogMayName): an empty list, no one's, as with
 	// none there the naming of a wiki not named yet would write its first
 	// list, everyone's. Else none.
 	shut map[string]string
@@ -492,16 +492,16 @@ func readSpaceFiles(src, config string) spaceFiles {
 
 // takeLog takes the archive's log of the spaces' changes, raw as read (or
 // err), once its spaces' files are read: with users in the settings alone.
-// Where it names the main space's file and the archive has none, the list
-// is lost, and an empty one is written in its place (shut).
+// Where it names the main space's file, or may, and the archive has none,
+// the list is lost, and an empty one is written in its place (shut).
 func (f *spaceFiles) takeLog(raw []byte, err error, users bool) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		f.logUnread = err
 	}
 	if !f.hasMain() && people.SpacesLogMayName(bytes.NewReader(raw), place.MainSpaceFile) {
 		f.shut = map[string]string{place.MainSpaceFile: noOnesList}
-		f.left = append(f.left, "who is in the main space, whose file the archive doesn't hold though its log of the spaces' changes names it "+
-			"(an older export left one over 1 MB out): the space is no one's until an admin says who is in it")
+		f.left = append(f.left, "who is in the main space, whose file the archive doesn't hold though its log of the spaces' changes names it, "+
+			"or may, as not all of the log can be read (an older export left one over 1 MB out): the space is no one's until an admin says who is in it")
 	}
 	if !users {
 		return

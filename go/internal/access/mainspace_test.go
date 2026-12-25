@@ -153,6 +153,38 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 	}
 }
 
+// An empty file of the main space is a cut-off write, which the naming
+// writes again with everyone's list, only where the log surely has no line
+// of it: not where the log, or a line of it, can't be read.
+func TestMainsEmptyFileIsCutOffOnlyWhereTheLogTells(t *testing.T) {
+	for log, want := range map[string]bool{
+		"":                                   true,
+		`{"space":"dev"}` + "\n":             true,
+		`{"space":"main"}` + "\n":            false,
+		`{"at":"2026{"space":"main"}` + "\n": false,
+		"a folder":                           false,
+	} {
+		ac := spacesWiki(t)
+		writeSpace(t, ac, place.MainSpaceFile, "")
+		path := ac.StatePath(people.SpacesLogName)
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		var err error
+		if log == "a folder" {
+			err = os.Mkdir(path, 0o700)
+		} else {
+			err = os.WriteFile(path, []byte(log), 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ac.SpaceFileCutOff(place.MainSpaceFile); got != want {
+			t.Errorf("%q: cut off %v, want %v", log, got, want)
+		}
+	}
+}
+
 // The main space's first list is written once: WriteMainSpace leaves a
 // file that is there as it is, one that can't be read too, and says each
 // write in .zone/spaces.log.

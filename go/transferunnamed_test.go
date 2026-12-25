@@ -1,11 +1,13 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -13,6 +15,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wikiarchive"
 )
 
 // A wiki not named yet, exported and imported, is not named yet where it
@@ -217,6 +220,7 @@ func TestImportWithoutMainsFile(t *testing.T) {
 	}{
 		"named in the log": {fmt.Sprintf(line, "main"), true},
 		"a line too long":  {strings.Repeat("x", 1<<20+1) + "\n", true},
+		"a line cut off":   {`{"at":"2026-01-02T0` + fmt.Sprintf(line, "main") + fmt.Sprintf(line, "dev"), true},
 		"another space's":  {fmt.Sprintf(line, "dev"), false},
 		"no log":           {"", false},
 	} {
@@ -245,6 +249,51 @@ func TestImportWithoutMainsFile(t *testing.T) {
 			if sees, writes := wk.Access.Sees(place.Everyone(), alice), wk.Access.Writes(place.Everyone(), alice); sees == tc.shut || writes == tc.shut {
 				t.Errorf("%s: alice reads the main space: %v, writes: %v", at, sees, writes)
 			}
+		}
+	}
+}
+
+// A hand-made archive with a link in place of the main space's file, which
+// isn't unpacked: closed where the log names the file; with a link in
+// place of the log too, the import says that every user will write there.
+func TestImportALinkForMainsFile(t *testing.T) {
+	userAddLostSkip(t)
+	dir := t.TempDir()
+	userAddLostStarted(t, dir, "").Settle()
+	main, log := people.SpaceFileName(place.MainSpaceFile), people.StateDirName+"/"+people.SpacesLogName
+	transferSpacesWrite(t, dir, map[string]string{main: "members = admins:owns\n",
+		log: `{"at":"2026-01-02T03:04:05Z","by":"","space":"main","added":["admins:owns"]}` + "\n"})
+	whole, err := os.ReadFile(transferSpacesExport(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		links []string
+		file  string
+		said  string
+	}{
+		{[]string{main}, "members =\n", "the space is no one's until an admin says who is in it"},
+		{[]string{main, log}, "", "every user it gets may read and write there"},
+	} {
+		linked := 0
+		b := transferFormatEdited(t, whole, func(h *tar.Header, body []byte) []byte {
+			if !slices.Contains(tc.links, strings.TrimPrefix(h.Name, wikiarchive.Top+"/")) {
+				return body
+			}
+			linked++
+			h.Typeflag, h.Linkname = tar.TypeSymlink, "elsewhere"
+			return nil
+		})
+		file, to := filepath.Join(t.TempDir(), "w.tar.gz"), filepath.Join(t.TempDir(), "w")
+		if err := os.WriteFile(file, b, 0o600); err != nil || linked != len(tc.links) {
+			t.Fatalf("%v: %d linked, %v", tc.links, linked, err)
+		}
+		var out, errs bytes.Buffer
+		if code := importMain(wiki.NewWiki(), []string{file}, transferSpacesEnv(to), strings.NewReader(""), &out, &errs); code != 0 {
+			t.Fatalf("%v: the import: %d %s", tc.links, code, errs.String())
+		}
+		if got, _ := os.ReadFile(filepath.Join(to, filepath.FromSlash(main))); string(got) != tc.file || !strings.Contains(out.String(), tc.said) {
+			t.Errorf("%v: arrives as %q, said %s", tc.links, got, out.String())
 		}
 	}
 }
