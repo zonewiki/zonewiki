@@ -4,23 +4,26 @@
 // It is never put on the branch, as another branch's looks the same: it is
 // passed over where it holds nothing but what the saved note says of that
 // save, or is broken itself, and named among the commits given up.
+// So are the broken ones that an earlier start gave up for the same commit.
 
 package gitrepo
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 )
 
 // passOver: the one commit on the Head of last, the note's last line, not
-// closed, that may be passed over: made in the line's minute and on nothing
-// else, and broken itself, or changing nothing but the line's files. "":
-// none, or that can't be told, and othersWork then refuses for any there.
+// closed, that may be passed over, but for those given up before: made in
+// the line's minute and on nothing else, and broken itself, or changing
+// nothing but the line's files. "": none, or that can't be told, and
+// othersWork then refuses for any there.
 func (m *historyMend) passOver(last SavedLanding) string {
 	var on []string
 	for id, c := range m.commits {
-		if slices.Contains(c.parents, last.Head) {
+		if slices.Contains(c.parents, last.Head) && !slices.Contains(m.stale, id) {
 			on = append(on, id)
 		}
 	}
@@ -32,16 +35,39 @@ func (m *historyMend) passOver(last SavedLanding) string {
 		slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == id }) {
 		return ""
 	}
-	if checked := m.check(id); checked.Code != 0 {
-		if lost, err := m.lost(checked, id); err != nil || len(lost) == 0 {
-			return ""
+	whole, broken := m.looked(id)
+	if broken || whole && m.changesOnly(id, last) { // a broken one is no branch's newest whole commit, whoever made it
+		return id
+	}
+	return ""
+}
+
+// looked: whether the commit id is whole, or broken: something that it or
+// what it stands on needs is lost. Neither: that can't be told.
+func (m *historyMend) looked(id string) (whole, broken bool) {
+	checked := m.check(id)
+	if checked.Code == 0 {
+		return true, false
+	}
+	lost, err := m.lost(checked, id)
+	return false, err == nil && len(lost) > 0
+}
+
+// givenUpBefore: the broken commits on last's Head from before its line,
+// when the branch was at Head: an earlier start gave them up for that, and
+// they lie there still. Were the branch at one after all, the way back from
+// it would lead to Head too, its first parent.
+func (m *historyMend) givenUpBefore(last SavedLanding) (ids []string) {
+	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
+		c := m.commits[id]
+		if len(c.parents) == 0 || c.parents[0] != last.Head || c.at == 0 || c.at >= last.At {
+			continue
 		}
-		return id // no branch's newest whole commit, whoever made it
+		if _, broken := m.looked(id); broken {
+			ids = append(ids, id)
+		}
 	}
-	if !m.changesOnly(id, last) {
-		return ""
-	}
-	return id
+	return ids
 }
 
 // changesOnly: whether the commit id differs from the landing's Head, in

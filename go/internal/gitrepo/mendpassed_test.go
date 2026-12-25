@@ -139,8 +139,8 @@ func (h *mendHist) passes(id, to string) {
 		h.t.Fatalf("state %d, at %s, want back at %s: %s", state, at, to, said)
 	}
 	_, given, _ := strings.Cut(said, "commits given up: ")
-	if given, _, _ = strings.Cut(given, ";"); !strings.Contains(given, id) || strings.Contains(given, "at most") {
-		h.t.Errorf("given up are %q, not %s among them: %s", given, id, said)
+	if given, _, _ = strings.Cut(given, ";"); strings.Count(given, id) != 1 || strings.Contains(given, "at most") {
+		h.t.Errorf("given up are %q, not %s among them, once: %s", given, id, said)
 	}
 }
 
@@ -193,7 +193,6 @@ func TestMendHistoryPassesOverNothingElse(t *testing.T) {
 		}},
 		{"before the line", false, func(h *mendHist) { h.amended(-1) }},
 		{"over a minute after", false, func(h *mendHist) { h.amended(61) }},
-		{"broken, before the line", true, func(h *mendHist) { h.amended(-1); broken(h) }},
 		{"broken, over a minute after", true, func(h *mendHist) { h.amended(61); broken(h) }},
 		{"the line closed", false, func(h *mendHist) { h.last().Closed = true }},
 		{"broken, the line closed", true, func(h *mendHist) { h.last().Closed = true; broken(h) }},
@@ -412,4 +411,162 @@ func TestMendHistoryPassesOverShortIds(t *testing.T) {
 			t.Errorf("state %d: %s", state, said)
 		}
 	})
+}
+
+// leftOver: a commit on the last save's Head, made before seconds before the
+// save's line, with a text of its own that is lost where broken: an earlier
+// start gave it up for Head.
+func (h *mendHist) leftOver(before int64, broken bool) (id string) {
+	h.t.Helper()
+	file := filepath.Join(h.t.TempDir(), "old.md")
+	mendIndexWrite(h.t, file, fmt.Appendf(nil, "old %d\n", before))
+	text := h.git("hash-object", "-w", file)
+	h.git("update-index", "--add", "--cacheinfo", "100644,"+text+",old.md")
+	h.now -= before
+	id = h.git("commit-tree", h.git("write-tree"), "-p", h.last().Head, "-m", "old")
+	h.now += before
+	h.git("rm", "-q", "--cached", "old.md")
+	if broken {
+		h.empty(text)
+	}
+	return id
+}
+
+// on: a commit on the commit under, made before seconds before the save's
+// line, all of its own whole.
+func (h *mendHist) on(under string, before int64) (id string) {
+	h.t.Helper()
+	h.now -= before
+	id = h.git("commit-tree", "HEAD^{tree}", "-p", under, "-m", "on it")
+	h.now += before
+	return id
+}
+
+// A broken commit from before the last save's line, on its Head, is one that
+// an earlier start gave up for that: the branch goes back beside it, however
+// the save's own commit shows, and it is named too.
+func TestMendHistoryGoesBackBesideOneGivenUpBefore(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, c := range []struct {
+		name  string
+		known bool              // the save's own
+		do    func(h *mendHist) // that is HEAD
+		to    int               // the save whose commit the branch goes to
+	}{
+		{"the save's lost", false, func(h *mendHist) { h.empty("HEAD") }, 5},
+		{"the save's passed over", false, func(*mendHist) {}, 5},
+		{"the save's passed over, broken", false, func(h *mendHist) { h.empty("HEAD:p6.md") }, 5},
+		{"the save's in the log, broken", true, func(h *mendHist) {
+			mendIndexWrite(h.t, h.log(), mendIndexRead(h.t, whole.log()))
+			h.empty("HEAD:p6.md")
+		}, 5},
+		{"the save's closed, broken", true, func(h *mendHist) {
+			h.last().Closed, h.last().Made = true, h.git("rev-parse", "HEAD")
+			h.empty("HEAD:p6.md")
+		}, 5},
+		{"the one under both broken", false, func(h *mendHist) { h.empty("HEAD~1^{tree}") }, 4},
+		{"two of them", false, func(h *mendHist) { h.leftOver(200, true) }, 5},
+		{"an earlier line's own", false, func(h *mendHist) {
+			id := h.leftOver(200, true)
+			h.landings = append([]SavedLanding{{At: h.now - 200, Head: h.last().Head, Closed: true, Made: id}}, h.landings...)
+		}, 5},
+		{"an earlier line's Head", false, func(h *mendHist) {
+			h.landings = append([]SavedLanding{{At: h.now - 50, Head: h.leftOver(200, true), Closed: true}}, h.landings...)
+		}, 5},
+	} {
+		for _, way := range mendPassedWays[:3] {
+			if c.known && way.name == "at a lost commit" { // that is someone else's
+				continue
+			}
+			t.Run(c.name+"/"+way.name, func(t *testing.T) {
+				h := mendPassed(t, whole)
+				old := h.leftOver(100, true)
+				h.on(h.on(old, 99), 98) // given up with it
+				c.do(h)
+				way.do(h)
+				state, said := h.mend()
+				if _, at := HeadID(h.path("")); state != HistoryBack || at != whole.landings[c.to-1].Made {
+					t.Fatalf("state %d, at %s, want back at save %d's: %s", state, at, c.to, said)
+				}
+				_, given, _ := strings.Cut(said, "commits given up: ")
+				if given, _, _ = strings.Cut(given, ";"); strings.Count(given, old) != 1 {
+					t.Errorf("given up are %q, not %s among them, once: %s", given, old, said)
+				}
+				h.saves()
+			})
+		}
+	}
+	t.Run("the branch at it", func(t *testing.T) {
+		h := mendPassed(t, whole)
+		old := h.leftOver(100, true)
+		mendIndexWrite(t, h.ref(), []byte(old+"\n"))
+		h.passes(old, whole.landings[4].Made)
+	})
+}
+
+// Any other old commit there may be someone's, and nothing is changed.
+func TestMendHistoryGoesBackBesideNoOther(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist)
+	}{
+		{"a whole one", func(h *mendHist) { h.leftOver(100, false) }},
+		{"a whole one beside a broken one", func(h *mendHist) { h.leftOver(100, false); h.leftOver(200, true) }},
+		{"a newer one on it", func(h *mendHist) { h.on(h.leftOver(100, true), 0) }},
+		{"a newer one on one on it", func(h *mendHist) { h.on(h.on(h.leftOver(100, true), 99), -100) }},
+		{"a broken one without a time", func(h *mendHist) {
+			file := filepath.Join(h.t.TempDir(), "commit")
+			text := h.git("cat-file", "commit", h.leftOver(100, true))
+			mendIndexWrite(h.t, file, []byte(strings.ReplaceAll(text, fmt.Sprintf(" %d +0000", h.now-100), "")+"\n"))
+			h.git("hash-object", "-t", "commit", "-w", "--literally", file)
+		}},
+		{"a merge into another, that one whole", func(h *mendHist) {
+			h.now -= 100
+			other := h.git("commit-tree", "HEAD~2^{tree}", "-p", "HEAD~2", "-m", "other")
+			h.git("commit-tree", "HEAD^{tree}", "-p", other, "-p", "HEAD~1", "-m", "merge")
+			h.now += 100
+			h.empty("HEAD~1^{tree}")
+		}},
+	} {
+		for _, own := range []string{"lost", "passed over"} {
+			t.Run(c.name+"/the save's "+own, func(t *testing.T) {
+				h := mendPassed(t, whole)
+				c.do(h)
+				if own == "lost" {
+					h.empty("HEAD")
+				}
+				h.tear(h.now)
+				h.cantTell("someone else's commit")
+			})
+		}
+	}
+	for name, before := range map[string]int64{"the line's second": 0, "after the line": -1} { // may be the save's own (passOver)
+		t.Run("a broken one of "+name, func(t *testing.T) {
+			h := mendPassed(t, whole)
+			h.leftOver(before, true)
+			h.tear(h.now)
+			h.cantTell("someone else's commit")
+		})
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, answer := range map[string]string{
+		"the check says nothing":     "exit 1",
+		"the check can't run":        "exit 127",
+		"the check is killed":        "kill -9 $$",
+		"what it misses is there":    `echo "missing blob ` + whole.git("rev-parse", "HEAD~1:p1.md") + `"; exit 2`,
+		"the check fails, all there": `'` + real + `' "$@"; exit 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := mendPassed(t, whole)
+			old := h.leftOver(100, name != "the check fails, all there")
+			h.empty("HEAD")
+			h.tear(h.now)
+			mendIndexGitScript(t, `case " $* " in *" fsck "*" `+old+` ") `+answer+`;; esac`)
+			h.cantTell("someone else's commit " + old)
+		})
+	}
 }

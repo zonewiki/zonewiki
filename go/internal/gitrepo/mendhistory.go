@@ -88,6 +88,7 @@ type historyMend struct {
 	stop     func(step string) error // a test's stop after a step
 	commits  map[string]commit       // the whole commits: the loose ones, and packed's
 	begun    []string                // those without a parent that othersWork left out
+	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which othersWork leaves out
 	passed   string                  // the last landing's own by the note alone (passOver), which othersWork leaves out; "": none
 
 	ref     string // refs/heads/…
@@ -180,6 +181,11 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	to, given, err := m.wayBack()
 	if err != nil {
 		return 0, "", err
+	}
+	for _, id := range m.stale {
+		if !slices.Contains(given, id) { // the branch may name it
+			given = append(given, id)
+		}
 	}
 	if err := m.stop("found"); err != nil {
 		return 0, "", err
@@ -714,14 +720,18 @@ func (m *historyMend) lastLanding() (to string, err error) {
 // An error where two show. None is put in for one that merely lies on Head:
 // no file can show that it wasn't another branch's, so it is passed over
 // (passOver), or othersWork refuses for it. Reads the packs' commits too
-// (packed).
+// (packed), and finds those given up before.
 func (m *historyMend) ownCommit() error {
 	if len(m.landings) == 0 {
 		return nil
 	}
 	last := m.last()
-	if err := m.packed(); err != nil || last.Closed {
+	if err := m.packed(); err != nil {
 		return err
+	}
+	m.stale = m.givenUpBefore(last)
+	if last.Closed {
+		return nil
 	}
 	lines, _, err := m.branchLog()
 	if err != nil {
@@ -840,9 +850,10 @@ func (m *historyMend) noted(id string) bool {
 
 // othersWork: an error where something shows a commit beside or after the
 // landing last's own: a whole one that no landing made, on its Head (but
-// for the one passed over), on its own or on that one, or anywhere else, not known and no older than last (on a lost
-// one, say), or the branch's log. One without a parent, newer than the torn
-// file, was never the branch's: git can't write over that, so each save
+// for the one passed over and those given up before), on its own or on the
+// one passed over, or anywhere else, not known and no older than last (on a
+// lost one, say), or the branch's log. One without a parent, newer than the
+// torn file, was never the branch's: git can't write over that, so each save
 // tried there begins anew.
 func (m *historyMend) othersWork(last SavedLanding) error {
 	known, own := m.known(), map[string]bool{}
@@ -852,7 +863,7 @@ func (m *historyMend) othersWork(last SavedLanding) error {
 	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
 		c := m.commits[id]
 		switch {
-		case own[id], id == m.passed:
+		case own[id], id == m.passed, slices.Contains(m.stale, id):
 		case slices.Contains(c.parents, last.Head), slices.Contains(c.parents, last.Made), slices.Contains(c.parents, m.passed):
 			return fmt.Errorf("someone else's commit %s stands on the last save's or beside it", id)
 		case c.at < last.At || known[id]:
