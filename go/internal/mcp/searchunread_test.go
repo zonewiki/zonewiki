@@ -76,7 +76,8 @@ func TestSearchToolsPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 }
 
 // searchUnreadWiki: alice, and bob in dev, which has a page with the tag
-// deep and a task on dev/general; mine is bob's new task in the main space,
+// deep and a task on dev/general with the tag boats (so some tag is in use
+// even with no page read, without which no tag is called new); mine is bob's new task in the main space,
 // with the tags deep and odd.
 func searchUnreadWiki(t *testing.T) (wk *wiki.Wiki, mine *access.Task) {
 	t.Helper()
@@ -86,7 +87,7 @@ func searchUnreadWiki(t *testing.T) (wk *wiki.Wiki, mine *access.Task) {
 	text := "---\ntags: [deep]\n---\n# D\n\nThe ferry of dev.\n"
 	wikitest.LandTexts(t, wk, "bob", "Add dev's page", map[string]*string{"dev/a.md": &text})
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general")
+		wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general", "tags", "boats")
 		mine = wikitest.NewTask(ph, t, wk, "bob", "Paint the ferry", false, "tags", "deep, odd")
 	})
 	return wk, mine

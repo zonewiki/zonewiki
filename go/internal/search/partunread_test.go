@@ -416,7 +416,8 @@ func searchFileTextOf(t *testing.T, wk *searchWiki, rel string) string {
 
 // The docs PageDocsFor hands out are those of the pages its user finds as it
 // is asked, not as they were listed; a page they find without a doc, as it
-// went after the listing, refuses them all, and no one else.
+// was made after the listing, refuses them all, and no one else; one gone
+// since refuses nobody.
 func TestPageDocsForAreThoseItsUserFindsNow(t *testing.T) {
 	wk := partUnreadWiki(t)
 	found := func(rq *shared.Req) string {
@@ -440,19 +441,60 @@ func TestPageDocsForAreThoseItsUserFindsNow(t *testing.T) {
 	}
 
 	alice, bob = &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
-	text := "# New\n"
-	searchByHand(t, wk, "dev/new.md", &text)
 	for _, rq := range []*shared.Req{alice, bob} {
 		if err := wk.PagesListed(rq); err != nil {
 			t.Fatal(err)
 		}
 	}
-	searchByHand(t, wk, "dev/new.md", nil)
+	text := "# New\n"
+	searchByHand(t, wk, "dev/new.md", &text)
 	if a, b := found(alice), found(bob); a != "main/a main/t" || b != search.ErrPartUnread.Error() {
 		t.Errorf("a page of dev without a doc: alice %q, bob %q; want bob alone refused", a, b)
+	}
+	searchByHand(t, wk, "dev/new.md", nil)
+	if b := found(bob); b != "dev/a dev/b dev/t main/a main/t zeta/a" {
+		t.Errorf("that page gone: bob %q; want the others' docs", b)
 	}
 	partUnreadShut(t, wk, "dev", "a.md")
 	if b := found(&shared.Req{User: access.AsUser("bob")}); b != search.ErrPartUnread.Error() {
 		t.Errorf("dev unlisted: bob %q; want refused", b)
+	}
+}
+
+// A page or folder in a listed space that the listing went past, as it
+// couldn't be read, refuses who sees that space, and no one else; a folder
+// of a page's name is no page, and refuses nobody.
+func TestPageDocsForRefuseBesideAFolderThatCantBeRead(t *testing.T) {
+	wk := partUnreadWiki(t)
+	text := "# Deep\n"
+	searchByHand(t, wk, "dev/sub/deep.md", &text)
+	refused := func(who string) bool {
+		t.Helper()
+		_, err := wk.PageDocsFor(&shared.Req{User: access.AsUser(who)})
+		if err != nil && !errors.Is(err, search.ErrPartUnread) {
+			t.Fatal(err)
+		}
+		return err != nil
+	}
+	if !storetest.KeptWhole() {
+		if err := os.Mkdir(filepath.Join(wk.Cfg.Data, "dev", "folder.md"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if refused("alice") || refused("bob") {
+		t.Fatal("refused with every page read")
+	}
+	for _, shut := range []string{"dev/sub", "dev/sub/deep.md"} {
+		if shut == "dev/sub/deep.md" && storetest.KeptWhole() {
+			break // a row has no mode of its own: broken above
+		}
+		mend := partUnreadShut(t, wk, shut, "deep.md")
+		if a, b := refused("alice"), refused("bob"); a || !b {
+			t.Errorf("%s unread: alice refused %v, bob %v; want bob alone", shut, a, b)
+		}
+		mend()
+		if refused("bob") {
+			t.Errorf("bob, %s read again: refused", shut)
+		}
 	}
 }

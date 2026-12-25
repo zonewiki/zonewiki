@@ -124,6 +124,9 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 					if got := asked("bob"); got != "mine false, dev's false false, none gone false, 0" {
 						t.Errorf("bob, %s: %s; want nothing gone", when, got)
 					}
+					if a, b := cn.SeesUnreadTasks(access.AsUser("alice")), cn.SeesUnreadTasks(access.AsUser("bob")); a || !b {
+						t.Errorf("%s: alice sees unread tasks %v, bob %v; want bob alone", when, a, b)
+					}
 				}
 				check("dev unread")
 				a, unread := cn.TasksMtimes()
@@ -141,6 +144,9 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 				mend()
 				if got := asked("alice") + asked("bob"); got != alices+bobs {
 					t.Errorf("mended: %s; want %s", got, alices+bobs)
+				}
+				if cn.SeesUnreadTasks(access.AsUser("bob")) {
+					t.Error("mended: bob still sees unread tasks")
 				}
 				c.shut(t, cn, file, fault)
 				cn.TaskRecs.Mu.Lock()

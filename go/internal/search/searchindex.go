@@ -857,16 +857,18 @@ func (sr *Search) TaskDocsFor(user access.Asker) ([]*SearchDoc, error) {
 }
 
 // PageDocsFor: the search index's docs of the pages rq's user finds, asked
-// of each now (CanFind), not as the index was made; ErrPartUnread where one
-// they find has none, as it couldn't be read, or as PagesListed says.
+// of each now (CanFind), not as the index was made. ErrPartUnread where a
+// page they find has none (it couldn't be read, or was made since), where a
+// folder they see couldn't be listed, which the index only leaves out
+// (StatsAround tells both), or as PagesListed says.
 func (sr *Search) PageDocsFor(rq *shared.Req) ([]*SearchDoc, error) {
-	listed, err := sr.listedFor(rq)
-	if err != nil {
-		return nil, err
-	}
 	all, err := sr.pageDocs(rq)
 	if err != nil {
 		return nil, err
+	}
+	there, unlisted := sr.Content.Shared.StatsAround(rq.Who())
+	if len(unlisted) > 0 {
+		return nil, ErrPartUnread
 	}
 	var docs []*SearchDoc
 	read := map[string]bool{}
@@ -876,7 +878,7 @@ func (sr *Search) PageDocsFor(rq *shared.Req) ([]*SearchDoc, error) {
 			docs = append(docs, d)
 		}
 	}
-	for _, p := range listed.stats {
+	for _, p := range there {
 		if !read[p.Slug] && sr.CanFind(rq.Who(), p.Slug) {
 			return nil, ErrPartUnread
 		}

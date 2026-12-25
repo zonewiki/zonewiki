@@ -38,7 +38,12 @@ func TestCreateTaskAsksNoStorePerPageOnSQLiteToo(t *testing.T) {
 				if err != nil || !strings.Contains(said, c.says) || strings.Contains(said, "nowhere else") != (c.says != "") {
 					t.Fatalf("%d pages: %q, %v; want %q", n, said, err, c.says)
 				}
-				return wk.Store.StoreAsks.Load() - before
+				took := wk.Store.StoreAsks.Load() - before
+				before = wk.Store.StoreAsks.Load()
+				if tl.newTagsHint(&shared.Req{User: alice}, nil, nil) != "" || wk.Store.StoreAsks.Load() != before {
+					t.Error("which of no tags are new: a store was asked, or something said")
+				}
+				return took
 			}
 			few, many := asks(5), asks(200)
 			if few == 0 || many-few >= 50 {
@@ -82,6 +87,26 @@ func TestNoTagIsNewBesideOnePageThatCantBeReadOnSQLite(t *testing.T) {
 	text := "---\ntags: [odd]\n---\n# New\n"
 	wikitest.ByHand(t, wk, "dev/new.md", &text)
 	*fail = "Read dev/new"
+	if got := tl.tagHints(mine, bob); strings.Contains(got, "nowhere else") {
+		t.Errorf("bob: %q; want no tag called new", got)
+	}
+	if got := tl.tagHints(mine, alice); got != alices {
+		t.Errorf("alice: %q; want as before: %q", got, alices)
+	}
+}
+
+// One task file that can't be read as tasks keeps the hint from calling any
+// tag new to who sees its space, though a search goes on without it; who
+// doesn't is told as before.
+func TestNoTagIsNewBesideOneBrokenTaskFileOnSQLiteToo(t *testing.T) {
+	wk, mine := searchUnreadWiki(t)
+	tl, alice, bob := toolsFor(wk), access.AsUser("alice"), access.AsUser("bob")
+	alices := tl.tagHints(mine, alice)
+	if got := tl.tagHints(mine, bob); !strings.Contains(got, "nowhere else yet: #odd.") || !strings.Contains(alices, "#deep, #odd.") {
+		t.Fatalf("bob %q, alice %q", got, alices)
+	}
+	text := "{not tasks"
+	wikitest.ByHand(t, wk, "dev/_tasks/lists/general/tasks.json", &text)
 	if got := tl.tagHints(mine, bob); strings.Contains(got, "nowhere else") {
 		t.Errorf("bob: %q; want no tag called new", got)
 	}

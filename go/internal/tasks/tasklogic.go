@@ -899,6 +899,16 @@ func (tk *Tasks) SeesTasksOfOne(user access.Asker, owners []access.Owner) bool {
 	})
 }
 
+// SeesUnreadTasks: some of the tasks user sees can't be read now, a whole
+// folder's or one file's: for what says that no task has something, where
+// a search, which goes on without one file, isn't refused (TaskDocsFor).
+func (tk *Tasks) SeesUnreadTasks(user access.Asker) bool { return tk.seesUnread(user, tk.readTasks()) }
+
+// seesUnread: SeesUnreadTasks as of read.
+func (tk *Tasks) seesUnread(user access.Asker, read tasksRead) bool {
+	return tk.SeesTasksOfOne(user, read.unlisted) || tk.SeesTasksOfOne(user, read.broken)
+}
+
 // TasksOfIDs: of the tasks ids, those user sees, by id, as their records
 // keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
@@ -924,7 +934,7 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 			seen[id] = d.Task
 		}
 	}
-	if !read.known || tk.SeesTasksOfOne(user, read.unlisted) || tk.SeesTasksOfOne(user, read.broken) {
+	if !read.known || tk.seesUnread(user, read) {
 		return seen, gone
 	}
 	for _, d := range read.kept {

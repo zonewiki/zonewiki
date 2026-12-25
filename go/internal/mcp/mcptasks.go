@@ -704,7 +704,7 @@ func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*s
 		return ""
 	}
 	pages, err := tl.wk.Search.PageDocsFor(rq)
-	if err != nil {
+	if err != nil || tl.wk.Tasks.SeesUnreadTasks(rq.User) {
 		return ""
 	}
 	used := map[string]bool{}
