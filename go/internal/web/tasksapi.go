@@ -813,6 +813,8 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
+// apiReorder answers POST /api/tasks/reorder: {moves}, in the manual order
+// (PlaceTasks) or, with mine, in the user's own of My tasks (ReorderMine).
 func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -823,14 +825,12 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	// whole order, as it has it, over what was ranked meanwhile.
 	rawMoves, ok := tasklogic.ListField(data, "moves")
 	placed := make([]wiki.TaskMove, len(rawMoves))
-	var named []string // the tasks the moves name
 	for i, raw := range rawMoves {
 		m, isObj := jsonobj.As[jsonobj.Obj](raw)
 		ok = ok && isObj
 		placed[i].ID, _ = jsonobj.As[string](m["id"])
 		placed[i].After, _ = jsonobj.As[string](m["after"])
 		placed[i].Before, _ = jsonobj.As[string](m["before"])
-		named = append(named, slices.DeleteFunc([]string{placed[i].ID, placed[i].After, placed[i].Before}, func(id string) bool { return id == "" })...)
 	}
 	if !ok || len(placed) == 0 {
 		return refusal.Refuse(wiki.MsgTaskMovesInvalid)
@@ -847,14 +847,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	active, err := sv.wk.Access.TaskFiles.ReadOpenStrict(userOf(r), named...)
-	if err != nil {
-		return err
-	}
-	tasklogic.PlaceTasks(active, placed)
-	if err := sv.wk.Access.TaskFiles.WriteOpenLocked(userOf(r), active, commitwords.TasksReordered.Say()); err != nil {
+	if err := sv.wk.Tasks.PlaceTasks(userOf(r), placed); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

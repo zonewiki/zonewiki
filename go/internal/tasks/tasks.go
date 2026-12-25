@@ -1187,6 +1187,28 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 	return moved, tk.TaskFiles.WriteOpenLocked(user, active, message)
 }
 
+// PlaceTasks makes the moves of open tasks in the manual order, each
+// between its two neighbours (tasklogic.PlaceTasks: a task or neighbour no
+// longer there counts as none), in one commit by user.
+func (tk *Tasks) PlaceTasks(user access.Asker, moves []tasksyntax.TaskMove) error {
+	var named []string
+	for _, m := range moves {
+		for _, id := range []string{m.ID, m.After, m.Before} {
+			if id != "" {
+				named = append(named, id)
+			}
+		}
+	}
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, err := tk.TaskFiles.ReadOpenStrict(user, named...)
+	if err != nil {
+		return err
+	}
+	tasklogic.PlaceTasks(active, moves)
+	return tk.TaskFiles.WriteOpenLocked(user, active, commitwords.TasksReordered.Say())
+}
+
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
 
 // TasksOfCommit: the tasks the commit v changed in its task files
