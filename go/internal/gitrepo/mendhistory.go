@@ -726,21 +726,33 @@ func (m *historyMend) lastLanding() (to string, err error) {
 
 // madeInLast: whether the branch's file, written at written, is of the commit
 // the last landing found, and not of someone after it: both of the landing's own
-// second. When that commit was made, the landing that made it says, else its
-// line in the branch's log, else itself. Where nothing does, it must be lost,
-// and no landing have found it there before.
+// second. Not where the branch's log or HEAD's goes on from it, or HEAD's can't
+// be read. When that commit was made, the landing that made it says, else its
+// line in these logs, else itself. Where nothing does, it must be lost, and no
+// landing have found it there before.
 func (m *historyMend) madeInLast(written int64) bool {
 	last := m.last()
-	if written != last.At || last.Head == "" {
+	head, err := os.ReadFile(m.path("logs", "HEAD"))
+	if written != last.At || last.Head == "" || err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false
+	}
+	var logged []int64 // when each log says it came there
+	for _, lines := range [][]logLine{m.lines, logLines(string(head))} {
+		if slices.ContainsFunc(lines, func(l logLine) bool { return l.to == last.Head }) {
+			end := lines[len(lines)-1]
+			if end.to != last.Head {
+				return false
+			}
+			logged = append(logged, end.at)
+		}
 	}
 	for _, l := range m.landings {
 		if l.Made == last.Head || l.Head == last.Head && l.At != last.At {
 			return l.At == last.At
 		}
 	}
-	if line, there := m.lineTo(last.Head); there {
-		return line.at == last.At
+	if len(logged) > 0 {
+		return !slices.ContainsFunc(logged, func(at int64) bool { return at != last.At })
 	}
 	if c, there := m.commits[last.Head]; there {
 		return c.at == last.At

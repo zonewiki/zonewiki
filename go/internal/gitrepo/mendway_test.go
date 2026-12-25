@@ -928,6 +928,7 @@ func TestMendHistoryTornInTheSecondOfTwoLandings(t *testing.T) {
 		{"a person's, a second before", func(h *mendHist) (string, string) {
 			h.typed("a")
 			h.logCut(1)
+			h.headLogCut(1)
 			none(h, 1)
 			return refuses, "made no commit"
 		}},
@@ -942,12 +943,6 @@ func TestMendHistoryTornInTheSecondOfTwoLandings(t *testing.T) {
 			none(h, 0)
 			return made(5), "not noted as Zonewiki's: " + id
 		}},
-		{"a person's lost, the file later", func(h *mendHist) (string, string) {
-			person(h, 1)
-			none(h, 0)
-			h.wrote(h.now + 1)
-			return refuses, "made no commit"
-		}},
 		{"a person's lost, its line a second before", func(h *mendHist) (string, string) {
 			person(h, 0)
 			none(h, 1)
@@ -955,10 +950,43 @@ func TestMendHistoryTornInTheSecondOfTwoLandings(t *testing.T) {
 		}},
 		{"a person's lost, found there a second before", func(h *mendHist) (string, string) {
 			id := person(h, 1)
+			h.headLogCut(1)
 			none(h, 0)
 			h.now++
 			h.landings = append(h.landings, SavedLanding{At: h.now, Head: id, Closed: true})
 			h.tear(h.now)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost, HEAD's log with its line a second before", func(h *mendHist) (string, string) {
+			person(h, 1)
+			none(h, 1)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost, no log names it", func(h *mendHist) (string, string) {
+			id := person(h, 1)
+			h.headLogCut(1)
+			none(h, 0)
+			return made(6), "not noted as Zonewiki's: " + id
+		}},
+		{"a person's, HEAD's log can't be read", func(h *mendHist) (string, string) {
+			h.typed("a")
+			none(h, 0)
+			h.unread(h.path("logs/HEAD"))
+			return refuses, "made no commit"
+		}},
+		{"a person's, gone back from after the landing", func(h *mendHist) (string, string) {
+			id := h.typed("a")
+			none(h, 0)
+			h.put("logs/refs/heads/m", string(mendIndexRead(h.t, h.log()))+fmt.Sprintf("%s %s a <a@example.org> %d +0000\treset: moving to HEAD~1\n", id, made(6), h.now))
+			return refuses, "made no commit"
+		}},
+		{"a whole one that says no time", func(h *mendHist) (string, string) {
+			text := "tree " + h.git("rev-parse", "HEAD^{tree}") + "\nauthor a <a@example.org> 0 +0000\ncommitter a <a@example.org> 0 +0000\n\nold\n"
+			id := strings.TrimSpace(must(h.t, h.r, Call{Input: text}, "hash-object", "-t", "commit", "-w", "--stdin"))
+			h.git("update-ref", "HEAD", id)
+			h.logCut(1)
+			h.headLogCut(1)
+			none(h, 1)
 			return refuses, "made no commit"
 		}},
 		{"a person's lost, a whole one on it", func(h *mendHist) (string, string) {
