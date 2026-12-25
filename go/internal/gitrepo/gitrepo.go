@@ -87,10 +87,10 @@ type configPair struct{ key, value string }
 // (hook.<name>.event and hook.<name>.command, in the repository's config,
 // the user's or the system's), which core.hooksPath doesn't reach, is
 // turned off by its event (hookEvents). A filter driver has no key that
-// turns every one off: today only the wiki's own config and the host's
-// reach git (an import never unpacks an archive's config); that adopting
-// a folder with its own .git refuses one naming a filter, gpg or another
-// command is step 8's piece 8d, not built yet. And a repository is made with
+// turns every one off: only the config of the wiki's own repositories and
+// the host's name one to git, as an import never unpacks an archive's
+// config and an adopt never reads its source's, whatever that names
+// (adopt.MakeSkeleton copies the objects alone). And a repository is made with
 // its refs in files, whatever the host's git makes: a start can mend no
 // others (plainLayout).
 var basePairs = append([]configPair{
