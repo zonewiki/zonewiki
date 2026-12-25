@@ -137,8 +137,9 @@ func TestLinkStatsLogAPageThatCantBeLookedAtOnce(t *testing.T) {
 }
 
 // A folder whose names can be read but not its files: a link to a page in
-// it is not called broken, one to a page that isn't there is; the page is
-// still named as similar by its name.
+// it is not called broken, one to a page that isn't there is, and the answer
+// says that a page couldn't be read, which may link here; the page is still
+// named as similar by its name.
 func TestLinkStatsCallNoPageBrokenThatCantBeLookedAt(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder with a mode")
 	wk := wikitest.New(t, map[string]string{"main/a": "# Alpha\n\n[[shut/garden-plan]] [[gone]]\n", "main/shut/garden-plan": "# Beds\n"})
@@ -146,8 +147,8 @@ func TestLinkStatsCallNoPageBrokenThatCantBeLookedAt(t *testing.T) {
 	linkStatsShut(t, wk)
 	asks := linkStatsAsks(t, wk)
 	got := asks["read_page"]()
-	if _, broken, _ := strings.Cut(got, "\nBroken links (no such page): "); broken != "[[gone]]" {
-		t.Errorf("read_page: %q; want [[gone]] alone broken", got)
+	if _, broken, _ := strings.Cut(got, "\nBroken links (no such page): "); broken != "[[gone]]"+partUnread {
+		t.Errorf("read_page: %q; want [[gone]] alone broken, and that a part couldn't be read", got)
 	}
 	if got := toolsFor(wk).similarPages("main/new", "Garden plan", access.AsUser("alice")); len(got) != 1 || got[0].Slug != "main/shut/garden-plan" {
 		t.Errorf("similar to Garden plan: %v; want main/shut/garden-plan", got)

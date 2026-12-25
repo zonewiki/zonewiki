@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -133,4 +134,34 @@ func linksUnreadSay(t *testing.T, tl *Tools, who string) string {
 		t.Errorf("delete_page: %q, %v; want main/m named", got, err)
 	}
 	return got
+}
+
+// A page that is listed but can't be read may link to the one asked for:
+// read_page and delete_page say so to who finds it, and to no one else;
+// the log names the page once.
+func TestLinkToolsSayAPageTheyCouldntReadOnSQLite(t *testing.T) {
+	fail, wrap := storetest.Failing(t)
+	storetest.WrapStores(t, sqliteInUse(), "a page whose read fails is a double's of the SQLite store", wrap)
+	wk, tl := linksUnreadWiki(t)
+	wk.Pages.PageMetaEntryOf("main/m")      // so that no read of them all fills the entries
+	text := "# B, by hand\n\n[[/main/m]]\n" // of a stamp no entry is kept for
+	wikitest.ByHand(t, wk, "dev/b.md", &text)
+	*fail = "Read dev/b"
+	logged := privateToldLog(t, func() {
+		for who, told := range map[string]bool{"alice": false, "bob": true} {
+			read, err := tl.readPage(storeReadsArgs("slug", "main/m"), "", access.AsUser(who))
+			if err != nil || !strings.Contains(read, "main/n") || strings.HasSuffix(read, partUnread) != told {
+				t.Errorf("read_page, %s: %q, %v; want a page unread said %v", who, read, err, told)
+			}
+			x := "# X\n"
+			wikitest.LandTexts(t, wk, "", "Add x", map[string]*string{"main/x.md": &x})
+			gone, err := writeHeld(tl, (*Tools).deletePageTool, storeReadsArgs("slug", "main/x"), "", access.AsUser(who))
+			if err != nil || strings.HasSuffix(gone, partUnread) != told {
+				t.Errorf("delete_page, %s: %q, %v; want a page unread said %v", who, gone, err, told)
+			}
+		}
+	})
+	if n := strings.Count(logged, "dev/b: "); n != 1 {
+		t.Errorf("dev/b in the log %d times, want once:\n%s", n, logged)
+	}
 }

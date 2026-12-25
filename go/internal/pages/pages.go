@@ -9,6 +9,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -280,21 +281,27 @@ func (pg *Pages) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
 // kept with the stamp of the text read. A page that can't be read has
 // its display name alone, kept nowhere.
 func (pg *Pages) MetaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
+	e, _ := pg.metaRead(ctx, slug, at)
+	return e
+}
+
+// metaRead: MetaAt, with the error of a page that couldn't be read.
+func (pg *Pages) metaRead(ctx context.Context, slug string, at storage.Stamp) (pagefiles.PageMetaEntry, error) {
 	pg.MetaMu.Lock()
 	cached, ok := pg.MetaCache[slug]
 	pg.MetaMu.Unlock()
 	if ok && cached.At == at {
-		return cached
+		return cached, nil
 	}
 	text, read, err := pg.PageStore().Read(ctx, slug)
 	if err != nil {
-		return noPageMeta(slug)
+		return noPageMeta(slug), err
 	}
 	entry := pg.PageMetaOf(slug, read, text)
 	pg.MetaMu.Lock()
 	pg.MetaCache[slug] = entry
 	pg.MetaMu.Unlock()
-	return entry
+	return entry, nil
 }
 
 // noPageMeta: the meta entry of a page that can't be read: its slug's
@@ -440,35 +447,48 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 // (HiddenPage; rq nil: all), A–Z by title, each page's entry by the stamp
 // of that listing (MetaAt): no page asked again for its own. Who sees them
 // is asked once all are read, so that a space its user was taken out of
-// meanwhile shows none. listed is the
-// door's own listing, and what couldn't be listed the door's to say
-// (Backlinks refuses, the tools' linkStats names it): of a page that isn't
-// in listed this says nothing.
-func (pg *Pages) FindBacklinks(rq *shared.Req, slug string, listed []pagefiles.PageStat) []pagefiles.PageRef {
-	var out []pagefiles.PageRef
+// meanwhile shows none. listed is the door's own listing, and what couldn't
+// be listed the door's to say (Backlinks refuses, the tools' linkStats names
+// it): of a page that isn't in listed this says nothing. The error where a
+// page rq shows couldn't be read, not one gone meanwhile: it may link to
+// slug, and those found of the others come with it.
+func (pg *Pages) FindBacklinks(rq *shared.Req, slug string, listed []pagefiles.PageStat) (out []pagefiles.PageRef, unread error) {
 	pg.fillPageMeta(rq.Context())
+	failed := map[string]error{}
 	for _, p := range listed {
 		if p.Slug == slug {
 			continue
 		}
-		if e := pg.MetaAt(rq.Context(), p.Slug, p.At); e.Targets[slug] {
+		e, err := pg.metaRead(rq.Context(), p.Slug, p.At)
+		if err != nil && !IsNoPage(err) {
+			failed[p.Slug] = err
+			if p.At != (storage.Stamp{}) && rq.Context().Err() == nil { // one without a stamp its listing logged
+				_ = pg.Listed(&storage.Skipped{Entries: []string{p.Slug + ": " + err.Error()}}) // logged once
+			}
+		} else if e.Targets[slug] {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
+		}
+	}
+	for s, err := range failed {
+		if !pg.HiddenPage(rq, s) {
+			unread = fmt.Errorf("the links of %s: %w", s, err)
 		}
 	}
 	out = slices.DeleteFunc(out, func(b pagefiles.PageRef) bool { return pg.HiddenPage(rq, b.Slug) })
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
-	return out
+	return out, unread
 }
 
 // Backlinks: FindBacklinks among the pages the request lists. The error of
 // a listing that failed for what the request's user sees (ShownStats),
-// never "no page links here".
+// never "no page links here"; a page whose text alone can't be read is left
+// out unsaid.
 func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, error) {
 	stats, whole, err := rq.ShownStats(pg.Shared)
 	if err != nil {
 		return nil, err
 	}
-	out := pg.FindBacklinks(rq, slug, stats)
+	out, _ := pg.FindBacklinks(rq, slug, stats)
 	if whole {
 		listed := make([]pagefiles.PageFile, 0, len(stats))
 		for _, p := range stats {

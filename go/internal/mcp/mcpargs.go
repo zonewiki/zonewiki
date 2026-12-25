@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -450,6 +451,12 @@ func (lp linkPages) note() string {
 		return ""
 	}
 	return partUnread
+}
+
+// linksNote: note, also where a page user finds couldn't be read for its
+// links (unread, FindBacklinks').
+func (lp linkPages) linksNote(unread error) string {
+	return cmp.Or(lp.note(), unlistedNote(unread))
 }
 
 // newNote: a write's note on the links it added that lead nowhere (added,

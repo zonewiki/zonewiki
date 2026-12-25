@@ -753,7 +753,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	stats, listed := tl.linkStats(user)
-	linking := tl.wk.Pages.FindBacklinks(&shared.Req{User: user}, slug, stats)
+	linking, unread := tl.wk.Pages.FindBacklinks(&shared.Req{User: user}, slug, stats)
 	unversioned := tl.unversionedPages(slug)
 	kept, err := tl.wk.Pages.DeletePageOp(ph, user, slug, suffix)
 	if err != nil {
@@ -767,7 +767,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if len(linking) > 0 {
 		out += "\nThese pages still link to it: " + joinSlugs(linking)
 	}
-	return out + pending + listed.note(), nil
+	return out + pending + listed.linksNote(unread), nil
 }
 
 func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {

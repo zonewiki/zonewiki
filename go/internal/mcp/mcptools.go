@@ -41,11 +41,11 @@ import (
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
 // Of the pages user finds (FindBacklinks); a link to one they don't isn't broken.
-// Where a part they see couldn't be listed it says so (linkPages).
+// Where a part they see couldn't be listed or read it says so (linksNote).
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	stats, listed := tl.linkStats(user)
 	rq := &shared.Req{User: user}
-	linking := tl.wk.Pages.FindBacklinks(rq, slug, stats)
+	linking, unread := tl.wk.Pages.FindBacklinks(rq, slug, stats)
 	shown := joinSlugs(linking[:min(len(linking), backlinksShown)])
 	if shown == "" {
 		shown = "no other page"
@@ -60,7 +60,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	if related := tl.wk.Search.RelatedPages(rq, slug, listed.slugs, linking); len(related) > 0 {
 		out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 	}
-	return out + listed.note()
+	return out + listed.linksNote(unread)
 }
 
 // joinSlugs: the pages' slugs, as an answer names them.
