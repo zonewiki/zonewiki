@@ -337,7 +337,8 @@ func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
 		}
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[sidebar]()) {
-		if f.Type.Kind() == reflect.Pointer && !kinds[f.Name] {
+		noLine := f.Type.Kind() == reflect.Bool || f.Type == reflect.TypeFor[foldedSections]()
+		if !noLine && !kinds[f.Name] {
 			t.Errorf("the line %s has no row: what does it say while sharing?", f.Name)
 		}
 	}
