@@ -827,6 +827,7 @@ A page at a name every store refuses whatever the name rules say (`storage.Clean
 An uploaded file is judged by its path in the wiki (`main/_assets/a.png`, `dev/_assets/plan.pdf`, a task's `dev/_tasks/files/<id>/_assets/a.png`), so it is not for sharing where a `folder/` of `noshare` holds the space's `_assets/`.
 That is a whole space (`dev/`, `~/sam/`): a space keeps the files of all its pages in one folder, so those of a page with a `noshare` tag, or in a folder below the space (`main/people/`), still show.
 A `.md` file that is no page (an uploaded one, or one put into a folder by hand at a name no page may have, `main/a:b.md`) is judged by its own text too: with a `noshare` tag in its frontmatter it is not for sharing, as a page with one (`fileNoshare` in `go/internal/pages/pages.go`).
+Its tag is its own alone: `plan.pdf` still shows beside a tagged `plan.pdf.md`.
 One that is there and can't be read counts as not for sharing while the setting names a tag; so does every one at a name the wiki's store reads no file by, as `main/a:b.md`, with the tag or without.
 
 Opened by itself, at any of its addresses (`/uploads/…`, the older ones, `/view/…`), such a file shows "Hidden file" (`refuseUpload` in `go/internal/web/uploadsweb.go`), without its name and, where its folder is not for sharing, whether or not it is there; there is no way to open it but to turn sharing mode off.
@@ -844,7 +845,7 @@ So over plain `http://` a PDF or an HTML file in a page's frame stays empty in s
 The answer is 403, not a page's 200: Firefox and Safari (and Chromium over plain `http://`) ask for a **Download** link's file as for one opened, and would save "Hidden file" under its name; so the download fails.
 Chromium over HTTPS asks for one as `empty`, and saves the file.
 
-Nor is such a file named in these places; there the rule holds for every file that is no page, an uploaded `.md` file and one put into the folder by hand too (`Pages.ShownTo` with its path, a `.md` file's without the `.md`):
+Nor is such a file named in these places; there the rule holds for every file that is no page, an uploaded `.md` file and one put into the folder by hand too (`Pages.ShownFileTo` with its path):
 
 - **Uncommitted Changes** has their number in place of their names ("2 files not for sharing"), and the badge leaves them out (`visibleUncommitted` in `go/internal/web/history.go`).
   **Commit All** commits them all the same, after the others, and its question says how many ("also 2 not for sharing"); its answer counts them, and one that fails is told without its name, which is in Zonewiki's log.

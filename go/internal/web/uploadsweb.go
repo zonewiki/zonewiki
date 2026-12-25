@@ -89,7 +89,7 @@ func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 // to be served: 404 to who doesn't see p and for a name that is no file of
 // its (UploadPath), "Hidden file" in sharing mode for one not for sharing,
 // where it is opened by itself (alone). Both are one question
-// (Pages.ShownTo, a .md file asked by its slug as Changes asks: ShownAt),
+// (Pages.ShownFileTo, as Changes asks: ShownAt),
 // asked before the file is looked for, so that whether one of a folder not
 // for sharing is there isn't told. False: go ahead.
 func (sv *Server) refuseUpload(w http.ResponseWriter, r *http.Request, p wiki.Place, file string, alone bool) bool {
@@ -99,7 +99,7 @@ func (sv *Server) refuseUpload(w http.ResponseWriter, r *http.Request, p wiki.Pl
 		return true
 	}
 	rq := sv.newReq(r)
-	switch seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && alone, strings.TrimSuffix(rel, ".md"), func() bool { return sv.wk.Access.Sees(p, rq.User) }); {
+	switch seen, hidden := sv.wk.Pages.ShownFileTo(rq.User, rq.Sharing && alone, rel, func() bool { return sv.wk.Access.Sees(p, rq.User) }); {
 	case !seen:
 		http.NotFound(w, r)
 	case hidden:

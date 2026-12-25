@@ -379,14 +379,13 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 // no page that isn't shared (as the page is now) and no other file that
 // isn't (an upload, a task's file, one put there by hand: by its folder,
 // a .md file by its tags now too),
-// both asked of one set of settings (ShownTo). But the tasks and lists
+// both asked of one set of settings (ShownFileTo). But the tasks and lists
 // themselves (taskfiles.TaskRel), whose names tell nothing: noshare hides
 // no task, and Changes leaves out a commit with a file not shown.
 func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path string) bool {
 	return func(_, path string) bool {
-		slug, isPage := strings.CutSuffix(path, ".md")
-		judged := sharing && (isPage || !taskfiles.TaskRel(path, pg.TaskFiles.FolderOwner))
-		seen, hidden := pg.ShownTo(past.Seer, judged, slug, func() bool { return past.At(path) })
+		judged := sharing && (strings.HasSuffix(path, ".md") || !taskfiles.TaskRel(path, pg.TaskFiles.FolderOwner))
+		seen, hidden := pg.ShownFileTo(past.Seer, judged, path, func() bool { return past.At(path) })
 		return seen && !hidden
 	}
 }

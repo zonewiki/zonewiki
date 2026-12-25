@@ -23,10 +23,13 @@ func TestTheHistoryInSharingModeHidesFilesNotForSharing(t *testing.T) {
 	const own, id = "~/alice/home/", "d0000000-0000-4000-8000-00000000000d"
 	tagged := "---\ntags: noshare\n---\n# T\n"
 	for rel, text := range map[string]string{
-		"main/_assets/tagged.md":      tagged,
-		"main/_assets/tagged-crlf.md": "---\r\ntags: [a, NoShare]\r\n---\r\n# T\r\n",
-		"main/_assets/plain.md":       "# Plain\n\n#noshare in a sentence\n",
-		"main/quince:tagged.md":       tagged,
+		"main/_assets/tagged.md":                         tagged,
+		"main/_assets/tagged-crlf.md":                    "---\r\ntags: [a, NoShare]\r\n---\r\n# T\r\n",
+		"main/_assets/plain.md":                          "# Plain\n\n#noshare in a sentence\n",
+		"main/quince:tagged.md":                          tagged,
+		"main/_assets/beside.pdf.md":                     tagged,
+		"main/_tasks/files/" + id + "/_assets/plain.md":  "# Plain\n",
+		"main/_tasks/files/" + id + "/_assets/tagged.md": tagged,
 	} {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -52,7 +55,7 @@ func TestTheHistoryInSharingModeHidesFilesNotForSharing(t *testing.T) {
 		own + "_tasks/lists/garden/tasks.json":             true,
 		"main/_assets/quince.pdf":                          true,
 		"main/quince.csv":                                  true,
-		"main/plan.csv":                                    false, // by the tag of the page of that name: which it is can't be told
+		"main/plan.csv":                                    true, // the tag is that of the page main/plan.csv, in plan.csv.md
 		"main/p.md":                                        true,
 		"main/_assets/tagged.md":                           false,
 		"main/_assets/tagged-crlf.md":                      false,
@@ -60,6 +63,10 @@ func TestTheHistoryInSharingModeHidesFilesNotForSharing(t *testing.T) {
 		"main/_assets/gone.md":                             true,
 		"main/quince:tagged.md":                            false,
 		"main/quince:gone.md":                              true,
+		"main/_assets/beside.pdf":                          true, // the tag is its neighbour's
+		"main/_assets/beside.pdf.md":                       false,
+		"main/_tasks/files/" + id + "/_assets/plain.md":    true,
+		"main/_tasks/files/" + id + "/_assets/tagged.md":   false,
 	} {
 		if !cn.ShownAt(past, false)("", path) {
 			t.Errorf("%s isn't shown without sharing mode", path)

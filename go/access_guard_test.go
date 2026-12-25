@@ -1038,14 +1038,15 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 }
 
 // Whether a page is not for sharing is asked with who sees it, as one
-// question of one set of settings: in Pages.ShownTo alone, which every door
-// goes through. Asked beside CanSee, CanFind or the past's, each of the
+// question of one set of settings: in Pages.ShownTo and ShownFileTo alone,
+// which every door goes through. Asked beside CanSee, CanFind or the past's, each of the
 // settings of its moment, a page that the settings before and after a swap
 // both hide could be shown in between.
 func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 	today := map[string]int{
 		"internal/pages/pages.go IsNoshare":                 1, // noshareIn of the settings in effect, for tests: no door asks it
 		"internal/pages/pages.go ShownTo":                   1, // the one question
+		"internal/pages/pages.go ShownFileTo":               2, // the same of a file that is no .md: its folders, and whether there are tags
 		"internal/pages/pages.go noshareIn":                 2, // its folders and its tags
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read
@@ -1056,8 +1057,8 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 		x, ok := n.(*ast.SelectorExpr)
 		return ok && slices.Contains([]string{"IsNoshare", "noshareIn", "inNoshareFolder", "NoshareFolder", "NoshareTags"}, x.Sel.Name)
 	})
-	holdTo(t, []string{"ShownTo (pages.go)"}, found, today, "whether a page is not for sharing (IsNoshare, noshareIn, inNoshareFolder, and the settings' NoshareFolder and NoshareTags)",
-		"Ask HiddenPage, or Pages.ShownTo with the door's own question of who sees the page.")
+	holdTo(t, []string{"ShownTo (pages.go)", "ShownFileTo (pages.go)"}, found, today, "whether a page is not for sharing (IsNoshare, noshareIn, inNoshareFolder, and the settings' NoshareFolder and NoshareTags)",
+		"Ask HiddenPage, or Pages.ShownTo or ShownFileTo with the door's own question of who sees the page.")
 }
 
 // Settings are never changed once they are in effect: who is in what is

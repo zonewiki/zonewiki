@@ -244,6 +244,20 @@ func (pg *Pages) ShownTo(user access.Asker, sharing bool, slug string, sees func
 	return seen, hidden
 }
 
+// ShownFileTo: ShownTo for the file at rel, its path in the wiki: a .md one
+// by its slug, a page or not (noshareIn); any other by its path alone, as
+// it has no tags (quince.pdf isn't hidden by those of quince.pdf.md).
+func (pg *Pages) ShownFileTo(user access.Asker, sharing bool, rel string, sees func() bool) (seen, hidden bool) {
+	if slug, isMd := strings.CutSuffix(rel, ".md"); isMd {
+		return pg.ShownTo(user, sharing, slug, sees)
+	}
+	pg.UnderOneSet(user, func(s *people.Settings) {
+		seen = sees()
+		hidden = seen && sharing && (pg.inNoshareFolder(s, rel) || len(s.NoshareTags) > 0 && !storage.CleanRel(path.Clean(rel)))
+	})
+	return seen, hidden
+}
+
 // HiddenPage: a page to leave out of this response: one the user doesn't
 // find (CanFind: a page of a space they aren't in, the wiki's guide to who
 // isn't in the main space), or sharing mode is on and the page is not for

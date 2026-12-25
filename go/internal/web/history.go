@@ -4,7 +4,6 @@
 package web
 
 import (
-	"cmp"
 	"html/template"
 	"net/http"
 	"strings"
@@ -543,7 +542,7 @@ func uncommittedUnknown(r *http.Request, err error) string {
 // visibleUncommitted: the uncommitted files the request may see: pages
 // as HiddenPage says, other files (uploads, a .md one too, whose name no
 // page has: SafeSlug; tasks files) as CanSeePath, a .md one asked of
-// sharing mode by its slug, as Changes asks (ShownAt: a folder not for
+// sharing mode by its slug (ShownFileTo), as Changes asks (ShownAt: a folder not for
 // sharing hides the .md file of its own name too, and a tag in its text
 // hides it as it does a page);
 // and apart (notShared) those of the others that sharing mode hides, whose
@@ -551,7 +550,7 @@ func uncommittedUnknown(r *http.Request, err error) string {
 func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) (shown, notShared []wiki.UncommittedFile) {
 	for _, f := range files {
 		_, isPage := sv.wk.Access.SafeSlug(f.Slug)
-		seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && !isPage, cmp.Or(f.Slug, f.Filepath), func() bool { return sv.wk.Access.CanSeePath(rq.User, f.Filepath) })
+		seen, hidden := sv.wk.Pages.ShownFileTo(rq.User, rq.Sharing && !isPage, f.Filepath, func() bool { return sv.wk.Access.CanSeePath(rq.User, f.Filepath) })
 		switch {
 		case !seen || isPage && sv.wk.Pages.HiddenPage(rq, f.Slug):
 		case hidden:
