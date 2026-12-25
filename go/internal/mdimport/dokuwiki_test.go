@@ -191,6 +191,12 @@ func TestADokuWikisLinksElsewhere(t *testing.T) {
 		{"[[foo>bar]]", `foo\>bar`, "a link by a shortcut Zonewiki doesn't know, is its text"},
 		{`[[\\server\share|S]]`, "S", "a link to a Windows share, is its text"},
 		{"[[:other|{{wiki:logo.png}}]]", "[[dw/other|Other]]", "an image as a link's text, is a link"},
+		{"[[wiki:syntax|''`[`'']]", "[[dw/wiki/syntax|``` `` ```]]", ""},
+		{"[[:other|x(({{wiki:logo.png}}))]]", "[[dw/other|x]][^1]\n\n[^1]: ![](/_assets/logo.png)", ""},
+		{"[[x://a_`]] [[https://x.org/`a]]", "[x://a\\_\\`](x://a_%60) <https://x.org/%60a>", ""},
+		{"see www.example.com/a_b, //www.x.org// (www.x.org)", "see [www.example.com/a\\_b](http://www.example.com/a_b), *[www.x.org](http://www.x.org)* ([www.x.org](http://www.x.org))", ""},
+		{"www.x.org/''X'' www.x.org/[[:other|T]] www.x.org/((n))", "[www.x.org/](http://www.x.org/)`X` [www.x.org/](http://www.x.org/)[[dw/other|T]] [www.x.org/](http://www.x.org/)[^1]\n\n[^1]: n", ""},
+		{"[[:other|www.x.org]] [[https://x.org|www.y.org]]", "[[dw/other|www\\.x.org]] [www.y.org](https://x.org)", ""},
 	} {
 		got, plan := dokuLine(t, c.in)
 		var lost []string
@@ -272,6 +278,9 @@ func TestADokuWikisInlineFormatting(t *testing.T) {
 		{`a\\ b\\`, "a<br>b<br>"},
 		{"''%%a*b%%'' ''a''''b'' x''%%%%''y", "`a*b` `ab` xy"},
 		{"**a****b** //a////b// **a //b** c//", "**ab** *ab* **a *b** c*"},
+		{"**a%% %%%% %%** b", "**a**   b"},
+		// What comes out as text has no signs that pair with those around it.
+		{"**a [[foo>x|b** ''c'']]''d''", "\\*\\*a b\\*\\* `cd`"},
 		{`\\server`, `\\\\server`}, // no line break: two backslashes, each escaped
 	} {
 		if got, _ := dokuLine(t, c.in); got != c.want {
@@ -489,5 +498,12 @@ func TestADokuWikisLinksAreWrittenByLink(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("a = %q, want %s in it", text, want)
 		}
+	}
+}
+
+func TestAMissingFilesPathIsOnOneLine(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{"pages/a\nb/p.txt": "{{x.png}}\n"})
+	if len(plan.Pages) != 1 || !strings.HasSuffix(plan.Pages[0].Text, "(missing file: `a b/x.png`)\n") {
+		t.Errorf("got %q", plan.Pages)
 	}
 }

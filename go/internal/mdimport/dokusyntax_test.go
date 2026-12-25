@@ -66,6 +66,10 @@ func TestADokuWikisQuotesRulesAndNotes(t *testing.T) {
 		{name: "a code block in a note", in: "<note>\n<code>\nx\n\ny\n</code>\n</note>", want: "> [!NOTE]\n> ```\n> x\n>\n> y\n> ```"},
 		{name: "a note of an odd kind, one never closed", in: "<note odd>x</note>\n<note>y", want: "> [!NOTE]\n> x\n\n\\<note\\>y",
 			lost: []string{"`<note>`, a plugin's syntax, is kept as text"}},
+		{name: "a note in a note's first line", in: "<note><note tip>x</note></note>", want: "\\<note\\>\\<note tip\\>x\\</note\\>\\</note\\>",
+			lost: []string{"`<note>`, a plugin's syntax, is kept as text"}},
+		{name: "in a later line", in: "<note>\n<note tip>x</note>", want: "\\<note\\>\n\n> [!TIP]\n> x",
+			lost: []string{"`<note>`, a plugin's syntax, is kept as text"}},
 	})
 }
 
@@ -94,8 +98,15 @@ func TestADokuWikisFootnotesAndLiteralText(t *testing.T) {
 			want: "[^1] [^2]b [^3]c\n\n[^1]: see <https://en.wikipedia.org/wiki/A_(b)>\n\n[^2]: <https://x.org/a>\n\n[^3]: <https://x.org/a(b>"},
 		{name: "a footnote around a link", in: "((see [[https://x.org/a))b|c]])) d", want: "[^1] d\n\n[^1]: see [c](https://x.org/a%29%29b)"},
 		{name: "a footnote of literal lines", in: "a((%%b\n\n- c%%))", want: "a[^1]\n\n[^1]: b  - c"},
+		{name: "a footnote in a footnote", in: "((a ((b)) c))", want: "[^1] c))\n\n[^1]: a ((b"},
+		{name: "never closed, in a URL", in: "https://x.org/a((b", want: "<https://x.org/a((b>"},
+		{name: "a parenthesis more than it closes", in: "((https://x.org/a)))", want: "[^1])\n\n[^1]: <https://x.org/a>"},
+		{name: "a line break at its end", in: "((a\\\\))", want: "[^1]\n\n[^1]: a<br>"},
 		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] \# z //z// \_a\_ \$1\$`},
 		{name: "a literal line's start", in: "%%- not a list%%", want: `\- not a list`},
+		{name: "literal lines start no block", in: "  * x %%\n\n     - y\n\n      1. z\n\n        code\n\n     a\n     :-:\n\t===%%",
+			want: "- x \n\n\\- y\n\n1\\. z\n\ncode\n\na\n\\:-:\n\\==="},
+		{name: "literal blanks at a start", in: "%%     a%%\n  * %%     b%%\n>      c", want: "a\n\n- b\n\n> c"},
 		{name: "after what looks like a URL's scheme", in: "//Note://%%*x*%%\n**b://%%[[c]]%%", want: "*Note:*\\*x\\*\n\\*\\*b://\\[\\[c\\]\\]"},
 		{name: "after a URL that monospace, a footnote or bold ends", in: "''http://x.org/a''%%*b*%% ((http://x.org/a))%%*b*%% **http://x.org/a**%%*b*%%",
 			want: "`http://x.org/a`\\*b\\* [^1]\\*b\\* **<http://x.org/a>**\\*b\\*\n\n[^1]: <http://x.org/a>"},
@@ -124,6 +135,8 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 			lost: []string{"`<WRAP>`, a plugin's syntax, is kept as text", "`{{tag>…}}`, a plugin's syntax, is kept as text",
 				"`~~NOTOC~~`, a plugin's or DokuWiki's instruction, is kept as text"}},
 		{name: "smileys stay", in: ":-) 8-) ;-)", want: ":-) 8-) ;-)"},
+		{name: "an address as text", in: "%%http://x.org www.x.org%% xhttp: www. awww.a.b svn://a/www.b.c\n==== https://x.org ====",
+			want: "http\\://x.org www\\.x.org xhttp: www. awww.a.b svn://a/www.b.c\n### https\\://x.org"},
 		{name: "a missing file's caption", in: "{{x.png|- a}}\n\n  * {{x.png|1. b}}\n> {{x.png|: c}}\nd(({{x.png|+ e}}))",
 			want: "\\- a (missing file: `wiki/x.png`)\n\n- 1\\. b (missing file: `wiki/x.png`)\n\n> \\: c (missing file: `wiki/x.png`)\n\nd[^1]\n\n[^1]: \\+ e (missing file: `wiki/x.png`)"},
 		{name: "a tag alone", in: "<del>\nx\n</del>", want: "<del>&#32;\nx\n</del>&#32;"},
@@ -240,6 +253,39 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		"[[wiki:syntax|''[[''<img src=x onerror=alert(1)>]]",
 		"[[wiki:syntax|''a]]b''<img src=x onerror=alert(1)>]]",
 		"''%%\n\n<img src=x onerror=alert(1)>%%''",
+		// The same across what comes out as text: an unknown shortcut, a
+		// share, a missing file's caption.
+		"''a''[[foo>x|''`<img src=x onerror=alert(1)>'']]",
+		"[[foo>x|''a'']]''`<img src=x onerror=alert(1)>''",
+		"[[foo>x|''a'']][[foo>x|''`<img src=x onerror=alert(1)>'']]",
+		`''a''[[\\srv\x|''` + "`<img src=x onerror=alert(1)>'']]",
+		"''a''{{nope.png|''`<img src=x onerror=alert(1)>''}}",
+		"[[https://x.org|''a''{{nope.png|''`<img src=x onerror=alert(1)>''}}]]",
+		// An address the renderer would link, up to the backtick after it.
+		"www.x.org/''<img src=x onerror=alert(1)>''",
+		"%%http://x.org/%%''<img src=x onerror=alert(1)>''",
+		"<nowiki>https://x.org/</nowiki>''<img src=x onerror=alert(1)>''",
+		"svn://a(http://x.org/''<img src=x onerror=alert(1)>''",
+		"| %%ftp://x.org/%%''<img src=x onerror=alert(1)>'' |",
+		"((%%http://x.org/%%''<img src=x onerror=alert(1)>''))",
+		"[[foo>x|www.x.org/''<img src=x onerror=alert(1)>'']]",
+		"{{nope.png|www.x.org/''<img src=x onerror=alert(1)>''}}",
+		"[[foo>http://x.org/]]''<img src=x onerror=alert(1)>''",
+		// The address of two pieces of text.
+		"ww%%w.x.org/%%''<img src=x onerror=alert(1)>''",
+		"http%%://x.org/%%''<img src=x onerror=alert(1)>''",
+		"http://%%x.org/%%''<img src=x onerror=alert(1)>''",
+		"http:[[foo>x|//x.org/]]''<img src=x onerror=alert(1)>''",
+		// A tag alone in a list item's lines, at any depth.
+		"  * x %%\n\n     %%<del>%%\n     <img src=x onerror=alert(1)>%%",
+		"  * x\n%%\n     %%<del>%%\n     <img src=x onerror=alert(1)>%%",
+		"  * x %%\n\n     %%\\\\ %%\n     <img src=x onerror=alert(1)>%%",
+		"  - x %%\n\n      %%<del>%%\n      <img src=x onerror=alert(1)>%%",
+		"  * x\n    * y %%\n\n       %%<del>%%\n       <img src=x onerror=alert(1)>%%",
+		"  * x %%\n\n\t%%<del>%%\n\t<img src=x onerror=alert(1)>%%",
+		// A URL whose scheme makes no autolink.
+		"[[x://a`]] ''<img src=x onerror=alert(1)>''",
+		"[[abcdefghijklmnopqrstuvwxyzabcdefg://a`]] ''<img src=x onerror=alert(1)>''",
 	} {
 		md, html := dokuRendered(t, in)
 		html = strings.ReplaceAll(strings.ReplaceAll(html, `<div class="footnotes"`, ""), `<div class="markdown-alert`, "")
@@ -309,6 +355,7 @@ var dokuHostilePieces = []string{
 	"$x", "#tag", "|", ">", "<nowiki>", "</nowiki>", "//", "__", "<del>", "</del>", `\\ `,
 	"x://a", "{{missing.png}}", "<javascript:alert(1)>", "~~", "&amp;", "`", "*", "_", "!", "\uE002" + "0\uE003",
 	"''a''", "((''a''))", "%%a\nb%%", ":",
+	"www.x.org/", "%%http://x.org/%%", "[[foo>x|''`a'']]", `[[\\srv\x|''a'']]`, "{{nope.png|''`a''}}", "%%\n\n     %%",
 }
 
 // dokuHostileContexts: where a DokuWiki's text stands, %s the text.
@@ -423,6 +470,8 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 	// Eight times the input in about eight times the time, not 64: a ratio,
 	// not a bound, so the race detector and a busy machine don't fail it.
 	for name, in := range map[string]func(n int) string{
+		"notes in notes":          func(n int) string { return strings.Repeat("<note>", n) + "x" + strings.Repeat("</note>", n) },
+		"www. and no host":        func(n int) string { return strings.Repeat("www.1,", n) },
 		"unclosed <note> lines":   func(n int) string { return strings.Repeat("<note>\n", n) },
 		"[ without ]":             func(n int) string { return strings.Repeat("[a", 10*n) },
 		"a bare URL, .) after":    func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },

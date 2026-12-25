@@ -809,7 +809,7 @@ An id is resolved as DokuWiki does with its default settings (its `conf/` isn't 
 | `[[ns:]]` | the namespace's start page (`ns:start`, else `ns:ns`, else the page `ns`) |
 | `[[ns:page#a_section]]`, `[[#a_section]]` | `[[my-wiki/ns/page#A Section\|Title › A Section]]`: the heading whose DokuWiki anchor it is, made as DokuWiki's `sectionID` makes it (the heading as an id without `:` and `.`, digits, `_` and `-` off its start: `1. Install v2.0` is `#install_v20`, `42` is `#section42`; a Zonewiki wikilink names the heading); one the page hasn't is the anchor with spaces for `_` |
 | a page the DokuWiki hasn't | a wikilink to where it would be (`[[my-wiki/ns/nowhere\|ns:nowhere]]`), reported in Links to nothing |
-| `[[https://example.com\|text]]`, `[[www.example.com]]` | `[text](https://example.com)`, `<http://www.example.com>` |
+| `[[https://example.com\|text]]`, `[[www.example.com]]` | `[text](https://example.com)`, `<http://www.example.com>`; a URL whose scheme makes no autolink (`x://a`) shows itself as the link's text |
 | `[[someone@example.com]]`, `[[mailto:someone@example.com\|text]]` | `<mailto:someone@example.com>`, `[text](mailto:someone@example.com)` |
 | `[[wp>Main Page]]`, `[[doku>syntax]]` … | a link by DokuWiki's stock shortcuts (`wp`, `wpde` and the other Wikipedias, `doku`, `rfc`, `man`, `google`, `go`, `amazon`, `phpfn`, `paypal`, `skype`, `callto`, `tel`), the name as its text |
 | a shortcut of the DokuWiki's own (`[[foo>bar]]`), a Windows share (`[[\\server\share]]`) | its text, reported as lost |
@@ -843,6 +843,7 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `<del>`, `<sup>`, `<sub>` and their closing tags, bare | the same tags, written by the converter (Raw HTML in `docs/spec/rendering.md`); one with attributes is text |
 | `\\ ` in a line, `\\` at its end | `<br>` |
 | a bare URL | an autolink (`<https://example.com/a>`) for `http`, `https` and `ftp`, which Zonewiki links, else its text; a `.`, `,`, `)` … ending a sentence after it is text; its `//` is never italic |
+| an address without a scheme (`www.example.com/a_b`) | a link that shows it as typed: `[www.example.com/a\_b](http://www.example.com/a_b)` |
 | `((text))` in a link's text or a file's caption | the footnote just after the link or the file |
 | a link in a file's caption, a bare URL or emphasis in a link's text or a caption | text |
 
@@ -865,16 +866,18 @@ It escapes every sign markdown or Zonewiki reads, wherever it stands and whateve
 |---|---|
 | `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `$`, `@`, `~`, `&`, `!`, `#` | escaped with a backslash: `a\_b`, `\$5`, `\@alice` (no tag, entity, link, wikilink, embed, footnote, code span, emphasis, strikethrough, math, mention or heading) |
 | `\|` | `&#124;`: a table splits a row at `\|` even escaped, and an image's caption would read `\|300` as a width |
-| a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule) | the sign escaped: `\- not a list`, `1\. not a list` |
+| a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule), with `:` around it or not | the sign escaped: `\- not a list`, `1\. not a list` |
 | a footnote at a line's start with a `:` after it (`((n)): text`) | `[^1]\: text`, or it would be the footnote's own text |
 | a line that converts to one tag alone (`<del>`, `\\` as `<br>`) | the tag with `&#32;` after it: an inline tag, not an HTML block's start (whose lines after it would be raw) |
+| an address in text as written, a heading, a page link's text (`%%http://example.com%%`) | `http\://example.com`, `www\.example.com`, wherever the renderer would link it: text stays text, and the link would take the markup after it for the address's end |
 | a smiley (`:-)`) | as written |
 
 A line's start is escaped on the finished text, each line of text as written that spans several too, and so is a footnote's start and a missing file's caption at one (`((- b))` is `\- b`): a footnote holds blocks as a page does.
+The blanks such a line starts with go, but for one: more would make it code, or part of the list item above.
 
 A wikilink's label is escaped for what its label reads (markdown, its HTML escaped by the renderer: no `<` or `&` escaped), its `[`, `]` and `\|` taken out.
 
-A page is read without its byte order mark and with `\n` line ends; the private-use signs U+E000 to U+E003, become `�`: the converter marks what it holds aside with the first two, and the renderer its task references with the others (How references are rendered and resolved in `docs/spec/rendering.md`), so a page never holds a mark of its own.
+A page is read without its byte order mark and with `\n` line ends; the private-use signs U+E000 to U+E003 become `�`: the converter marks what it holds aside with the first two, and the renderer its task references with the others (How references are rendered and resolved in `docs/spec/rendering.md`), so a page never holds a mark of its own.
 
 #### Blocks
 
@@ -887,7 +890,7 @@ A page is read without its byte order mark and with `\n` line ends; the private-
 | `<code>`, `<file>`, `<nowiki>`, `<html>`, `<php>` never closed | text, as DokuWiki shows it: the rest of the page converted as if it weren't there, reported as lost ("never closed") |
 | `> text`, `>> text` | `> text`, `> > text`; a line at another level than the one before starts its own paragraph |
 | `----` (four or more) | `---`, a blank line before and after (on a page's first line after a blank one, so it is no frontmatter) |
-| `<note>`, `<note tip>`, `<note important>`, `<note warning>` … `</note>` (the note plugin), at a line's start and end | a callout (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`; another kind a note), its text converted as the page's, a code block in it too |
+| `<note>`, `<note tip>`, `<note important>`, `<note warning>` … `</note>` (the note plugin), at a line's start and end | a callout (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`; another kind a note), its text converted as the page's, a code block in it too; a note with another in it, at its own text's start or a later line's, is no box but text (reported as lost), the one in it on a line of its own a box |
 | `((text))` | a markdown footnote `[^1]`, numbered in the page's order, its text (converted) at the page's end |
 | `%%text%%`, `<nowiki>text</nowiki>` | the text, every sign markdown reads escaped |
 | `<wrap>`, `<WRAP>`, another tag DokuWiki hasn't, `~~NOTOC~~`, `~~NOCACHE~~`, any `~~WORD~~` | kept as text (escaped), reported as lost once a page |

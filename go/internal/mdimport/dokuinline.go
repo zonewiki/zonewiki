@@ -25,8 +25,9 @@ var (
 	// macroRE: ~~NOTOC~~, ~~NOCACHE~~, a plugin's ~~DISCUSSION~~ …
 	macroRE = regexp.MustCompile(`~~[A-Z]+(?::[^~]*)?~~`)
 	// mdStartRE: a line's start markdown reads as a block: a heading, a
-	// list item, a quote, a definition, a setext underline.
-	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)`)
+	// list item, a quote, a definition, a setext underline, the row under
+	// a table's header.
+	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|:?-+:?[ \t]*$)`)
 	// noteStartRE: a footnote's mark with a ":" after it at a line's start,
 	// which markdown reads as the footnote's text.
 	noteStartRE = regexp.MustCompile(`^ {0,3}\[\^\d+\]:`)
@@ -41,14 +42,16 @@ var (
 // urlRE).
 var linkedSchemes = map[string]bool{"http": true, "https": true, "ftp": true}
 
-// bareURL: a bare URL as markdown: an autolink when the renderer would
-// link it, else its text; either way nothing in it pairs with the text
-// around it.
-func bareURL(u string) string {
-	if scheme, _, _ := strings.Cut(u, ":"); linkedSchemes[strings.ToLower(scheme)] {
-		return "<" + u + ">"
+// bareURL: a bare URL (urlTok): a link when the renderer would link it, an
+// address without a scheme one that shows it as typed, else its text.
+func bareURL(u string) dokuUnit {
+	if strings.HasPrefix(u, "www.") {
+		return dokuUnit{otherUnit, mdLinkTo("http://"+u, escapeLabel(u))}
 	}
-	return escapeText(u)
+	if scheme, _, _ := strings.Cut(u, ":"); linkedSchemes[strings.ToLower(scheme)] {
+		return dokuUnit{otherUnit, "<" + u + ">"}
+	}
+	return dokuUnit{textUnit, u}
 }
 
 // bareURLEnd: the bare URL m without the signs that end a sentence after
@@ -80,7 +83,7 @@ func (p *dokuPage) footnote(toks []dokuTok) string {
 
 // media: a reference to a file in running text; a plugin's {{page>…}} is
 // kept as text, reported.
-func (p *dokuPage) media(m dokuRef) string {
+func (p *dokuPage) media(m dokuRef) []dokuUnit {
 	if pluginMediaRE.MatchString(m.target) {
 		p.lost(code("{{"+m.target[:strings.IndexByte(m.target, '>')+1]+"…}}"), "a plugin's syntax, is kept as text")
 		return m.fileText()
@@ -89,12 +92,12 @@ func (p *dokuPage) media(m dokuRef) string {
 }
 
 // fileText: a reference to a file as text, as it is written.
-func (m dokuRef) fileText() string {
-	s := escapeText("{{" + m.target)
+func (m dokuRef) fileText() []dokuUnit {
+	units := []dokuUnit{{textUnit, "{{" + m.target}}
 	if m.hasText {
-		s += escapeText("|") + m.text
+		units = append(append(units, dokuUnit{textUnit, "|"}), m.text...)
 	}
-	return s + "}}"
+	return append(units, dokuUnit{textUnit, "}}"})
 }
 
 // plugins reports the tags and macros of s that aren't DokuWiki's own:
@@ -143,22 +146,30 @@ const (
 // heading's, a link's or an image's), with every one of mdSigns escaped,
 // whatever stands around it: no HTML, link, code, emphasis, math, mention
 // or wikilink comes of it, alone or beside anything the converter writes.
-// The one escaper of DokuWiki text; the markup the converter writes never
-// goes through it.
+// Nor does the renderer make a link of an address in it (startsLink): it
+// would take the converter's markup after it for the address's end. The one
+// escaper of DokuWiki text; the markup the converter writes never goes
+// through it.
 func escapeText(s string) string {
-	return strings.ReplaceAll(escapeSigns(s, mdSigns), "|", "&#124;")
+	return strings.ReplaceAll(escapeSigns(s, mdSigns, true), "|", "&#124;")
+}
+
+// escapeLabel: escapeText of the text of a markdown link or an image, in
+// which the renderer links no address.
+func escapeLabel(s string) string {
+	return strings.ReplaceAll(escapeSigns(s, mdSigns, false), "|", "&#124;")
 }
 
 // wikiLabel: s, DokuWiki's text, as a wikilink's label: what would break
 // the wikilink taken out, the rest of labelSigns escaped.
 func wikiLabel(s string) string {
-	return escapeSigns(mdtext.WikilinkBreakers.ReplaceAllString(s, ""), labelSigns)
+	return escapeSigns(mdtext.WikilinkBreakers.ReplaceAllString(s, ""), labelSigns, true)
 }
 
-func escapeSigns(s, signs string) string {
+func escapeSigns(s, signs string, links bool) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
-		if strings.IndexByte(signs, s[i]) >= 0 {
+		if strings.IndexByte(signs, s[i]) >= 0 || links && startsLink(s, i) {
 			b.WriteByte('\\')
 		}
 		b.WriteByte(s[i])
@@ -166,11 +177,36 @@ func escapeSigns(s, signs string) string {
 	return b.String()
 }
 
+// startsLink: whether at i is the sign of an address in s without which the
+// renderer makes no link of it: the ":" of "http://", "https://" or "ftp://",
+// the "." of "www." (goldmark's linkify, with render's urlRE; a mail address
+// has its "@" escaped). It links none after a letter, a digit or a "/".
+func startsLink(s string, i int) bool {
+	start := i
+	switch before := s[:i]; {
+	case s[i] == '.' && strings.HasSuffix(before, "www") && len(s) > i+1 && s[i+1] > ' ':
+		start -= len("www")
+	case !strings.HasPrefix(s[i:], "://") || len(s) == i+3 || s[i+3] <= ' ': // no host
+		return false
+	case strings.HasSuffix(before, "http"):
+		start -= len("http")
+	case strings.HasSuffix(before, "https"):
+		start -= len("https")
+	case strings.HasSuffix(before, "ftp"):
+		start -= len("ftp")
+	default:
+		return false
+	}
+	return start == 0 || !isWord(s[start-1]) && s[start-1] != '/'
+}
+
 // escapeStart: text, the finished text of a line (its lines, when it holds
 // text as written of several), each start escaped that markdown would read
 // as a block's (a list item, a definition, a setext underline …); "#", ">"
-// and "*" escapeText escapes anywhere. It runs last, so nothing put in
-// later moves a line's start or end.
+// and "*" escapeText escapes anywhere. The blanks a line starts with go, but
+// for one: more would put it in the list item above, whatever its depth, or
+// make it code. It runs last, so nothing put in later moves a line's start or
+// end.
 func escapeStart(text string) string {
 	var b strings.Builder
 	for _, l := range mdtext.SplitLines(text) {
@@ -183,6 +219,9 @@ func escapeStart(text string) string {
 // escapeLineStart: escapeStart of a line. A tag alone gets a space after it
 // written "&#32;", so it is no HTML block's start but the tag it is.
 func escapeLineStart(line string) string {
+	if text := strings.TrimLeft(line, " \t"); len(line)-len(text) > 1 || strings.HasPrefix(line, "\t") {
+		line = text
+	}
 	if tagLineRE.MatchString(line) {
 		return strings.TrimRight(line, " \t") + "&#32;"
 	}

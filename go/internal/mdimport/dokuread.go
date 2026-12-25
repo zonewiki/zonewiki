@@ -8,6 +8,7 @@
 package mdimport
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -28,7 +29,7 @@ const (
 	mediaEndTok          // }}
 	noteTok              // ((
 	noteEndTok           // ))
-	urlTok               // a bare URL
+	urlTok               // a bare URL, or an address that starts "www."
 	breakTok             // \\ and the blanks after it
 	tagTok               // DokuWiki's own <del>, <sup>, <sub>
 	signsTok             // two or more of "*", "/" or "_"
@@ -111,6 +112,8 @@ func (l *dokuLexer) at(c byte) (dokuKind, int) {
 		return l.note()
 	case ':':
 		return urlTok, l.url()
+	case 'w':
+		return urlTok, l.www()
 	case '\\':
 		return breakTok, l.lineBreak()
 	case '<':
@@ -249,6 +252,46 @@ func (l *dokuLexer) url() int {
 	return len(bareURLEnd(l.s[start:end]))
 }
 
+// www: the length of the address without a scheme at i ("www.example.com/a"),
+// 0 for none: one with a host that ends in a word, not in the middle of
+// another address or a word. A "//" at its end is italic's.
+func (l *dokuLexer) www() int {
+	if !strings.HasPrefix(l.s[l.i:], "www.") || !l.apart() {
+		return 0
+	}
+	from := l.i + len("www.")
+	end := from
+	for end < len(l.s) && isHost(l.s[end]) && markLen(l.s[end:]) == 0 {
+		end++
+	}
+	host := strings.TrimRight(l.s[from:end], ".-")
+	if dot := strings.LastIndexByte(host, '.'); dot < 1 || !isLetter(host[dot+1]) {
+		return 0
+	}
+	return len(strings.TrimSuffix(bareURLEnd(l.s[l.i:l.urlEnd(end)]), "//"))
+}
+
+// apart: whether an address may start at i: not after what may stand in one,
+// but "//" and "__", which are signs of their own.
+func (l *dokuLexer) apart() bool {
+	if l.i == 0 {
+		return true
+	}
+	switch c := l.s[l.i-1]; c {
+	case '/', '_':
+		return l.i > 1 && l.s[l.i-2] == c
+	case '@', '+', '%', '~', '#', '=', '&':
+		return false
+	default:
+		return !isHost(c) || l.start == l.i // a mark's last byte looks like a letter's
+	}
+}
+
+// isHost: whether c may stand in a host's name (any letter, not only ASCII's).
+func isHost(c byte) bool {
+	return isLetter(c) || '0' <= c && c <= '9' || c == '-' || c == '.' || c >= 0x80
+}
+
 func isLetter(c byte) bool { return 'a' <= c|0x20 && c|0x20 <= 'z' }
 
 // endsURL: whether c is no part of a URL: what an autolink can't hold (a
@@ -263,22 +306,16 @@ func (l *dokuLexer) endsURL(c byte) bool {
 // urlEnd: where the URL that goes on at i ends: at endsURL's signs, a mark,
 // monospace, a footnote, or the end of the footnote it is in.
 func (l *dokuLexer) urlEnd(i int) int {
-	opened := 0
 	for ; i < len(l.s); i++ {
 		switch c := l.s[i]; {
 		case l.endsURL(c):
 			return i
 		case c == markOpen[0] && markLen(l.s[i:]) > 0, c == '\'' && l.mono(i) > 0, c == '(' && l.noteAt(i):
 			return i
-		case c == '(':
-			opened++
 		case c == ')' && l.open >= 0 && strings.HasPrefix(l.s[i:], "))"):
 			// The last two of the run close the footnote; those before
-			// them, the URL's own "(".
-			run := len(l.s) - i - len(strings.TrimLeft(l.s[i:], ")"))
-			return i + min(opened, run-2)
-		case c == ')':
-			opened = max(0, opened-1)
+			// them, the URL's own "(" (bareURLEnd).
+			return len(l.s) - len(strings.TrimLeft(l.s[i:], ")")) - 2
 		}
 	}
 	return i
@@ -298,21 +335,24 @@ const (
 )
 
 func (c dokuCtx) escape(s string) string {
-	if c == labelText {
+	switch c {
+	case labelText:
 		return wikiLabel(s)
+	case runningText:
+		return escapeText(s)
 	}
-	return escapeText(s)
+	return escapeLabel(s)
 }
 
 type dokuUnitKind uint8
 
 const (
-	textUnit  dokuUnitKind = iota // text, escaped
+	textUnit  dokuUnitKind = iota // text, not yet escaped
 	codeUnit                      // code: its text, not yet a code span
 	signUnit                      // one "*", "/" or "_" of two or more
 	openUnit                      // bold's, italic's or underline's start
 	closeUnit                     // its end
-	otherUnit                     // another markup the converter writes
+	otherUnit                     // another markup the converter writes, whole
 )
 
 // dokuUnit: a piece of what a text becomes.
@@ -345,16 +385,20 @@ func (p *dokuPage) running(toks []dokuTok) string {
 	pairSigns(r.units, "*", "**", "**")
 	pairSigns(r.units, "/", "*", "*")
 	pairSigns(r.units, "_", "<u>", "</u>")
-	return joinUnits(r.units)
+	return joinUnits(r.units, runningText)
 }
 
-// read: toks, the text of a link or a file, as markdown on one line, and
-// the marks of the footnotes in it, which go after the link or the file
-// (in its text "[^1]" would stand by the link's own "[").
-func (p *dokuPage) read(toks []dokuTok, c dokuCtx) (md, notes string) {
+// read: toks, the text of a link or a file, on one line, and the marks of
+// the footnotes in it, which go after the link or the file (in its text
+// "[^1]" would stand by the link's own "["). It is units, not markdown: what
+// comes out without its link stands beside the units around it.
+func (p *dokuPage) read(toks []dokuTok, c dokuCtx) (text []dokuUnit, notes string) {
 	r := dokuReader{p: p, c: c}
 	r.tokens(toks)
-	return oneLine(joinUnits(r.units)), r.notes.String()
+	for i := range r.units {
+		r.units[i].md = oneLine(r.units[i].md)
+	}
+	return r.units, r.notes.String()
 }
 
 func (r *dokuReader) tokens(toks []dokuTok) {
@@ -368,7 +412,7 @@ func (r *dokuReader) token(toks []dokuTok) int {
 	t, running := toks[0], r.c == runningText
 	switch {
 	case t.kind == verbatimTok:
-		r.add(textUnit, r.c.escape(r.p.shown(t.raw)))
+		r.add(dokuUnit{textUnit, r.p.shown(t.raw)})
 	case t.kind == monoTok:
 		r.code(t.raw[2 : len(t.raw)-2])
 	case t.end > 0:
@@ -381,11 +425,11 @@ func (r *dokuReader) token(toks []dokuTok) int {
 	case !running:
 		r.text(t.raw)
 	case t.kind == urlTok:
-		r.add(otherUnit, bareURL(t.raw))
+		r.add(bareURL(t.raw))
 	case t.kind == breakTok:
-		r.add(otherUnit, "<br>")
+		r.add(dokuUnit{otherUnit, "<br>"})
 	case t.kind == tagTok:
-		r.add(otherUnit, t.raw)
+		r.add(dokuUnit{otherUnit, t.raw})
 	case t.kind == signsTok:
 		r.signs(t.raw)
 	default:
@@ -394,15 +438,15 @@ func (r *dokuReader) token(toks []dokuTok) int {
 	return 1
 }
 
-// add adds a unit that isn't the running text itself.
-func (r *dokuReader) add(kind dokuUnitKind, md string) {
-	r.units = append(r.units, dokuUnit{kind, md})
+// add adds units that aren't the running text itself.
+func (r *dokuReader) add(units ...dokuUnit) {
+	r.units = append(r.units, units...)
 	r.plain.WriteByte(' ')
 }
 
 // text adds raw as text.
 func (r *dokuReader) text(raw string) {
-	r.units = append(r.units, dokuUnit{textUnit, r.c.escape(raw)})
+	r.units = append(r.units, dokuUnit{textUnit, raw})
 	r.plain.WriteString(raw)
 }
 
@@ -420,7 +464,7 @@ func (r *dokuReader) code(raw string) {
 	if r.c == labelText {
 		text = mdtext.WikilinkBreakers.ReplaceAllString(text, "")
 	}
-	r.add(codeUnit, text)
+	r.add(dokuUnit{codeUnit, text})
 }
 
 // note adds the marks of footnotes, "" for none.
@@ -428,7 +472,7 @@ func (r *dokuReader) note(marks string) {
 	if r.c != runningText {
 		r.notes.WriteString(marks)
 	} else if marks != "" {
-		r.add(otherUnit, marks)
+		r.add(dokuUnit{otherUnit, marks})
 	}
 }
 
@@ -447,9 +491,9 @@ func (r *dokuReader) link(toks []dokuTok) int {
 	ref := r.p.ref(toks[:n], target, label)
 	if c == labelText && holdsFile(text) {
 		r.p.lost(code(ref.as), "an image as a link's text, is a link")
-		ref.text = ""
+		ref.text = nil
 	}
-	r.add(otherUnit, r.p.d.link(r.p.n, ref))
+	r.add(r.p.d.link(r.p.n, ref)...)
 	r.note(notes)
 	return n
 }
@@ -463,9 +507,9 @@ func (r *dokuReader) media(toks []dokuTok) int {
 	caption, notes := r.p.read(text, captionText)
 	ref := r.p.ref(toks[:n], target, caption)
 	if r.c == linkText {
-		r.add(otherUnit, r.p.d.media(r.p.n, ref, true))
+		r.add(r.p.d.media(r.p.n, ref, true)...)
 	} else {
-		r.add(otherUnit, r.p.media(ref))
+		r.add(r.p.media(ref)...)
 	}
 	r.note(notes)
 	return n
@@ -517,14 +561,15 @@ func holdsFile(toks []dokuTok) bool {
 }
 
 // dokuRef: a link or a reference to a file: as the report names it (as
-// written, on one line), its target as written, its text as markdown.
+// written, on one line), its target as written, its text.
 type dokuRef struct {
-	as, target, text string
-	hasText          bool // a "|" after the target, whether a text follows or not
+	as, target string
+	text       []dokuUnit
+	hasText    bool // a "|" after the target, whether a text follows or not
 }
 
 // ref: the dokuRef of toks, all of one.
-func (p *dokuPage) ref(toks []dokuTok, target, text string) dokuRef {
+func (p *dokuPage) ref(toks []dokuTok, target string, text []dokuUnit) dokuRef {
 	var raw strings.Builder
 	for _, t := range toks {
 		raw.WriteString(t.raw)
@@ -600,11 +645,38 @@ func takeText(units []dokuUnit) string {
 	return b.String()
 }
 
-// joinUnits: units as markdown. What markdown would misread side by side is
-// put together: code beside code is one span (their backticks would run
-// together), an emphasis that ends where the same one starts goes on.
-func joinUnits(units []dokuUnit) string {
-	kept := units[:0]
+// trimUnits: units without the spaces around them.
+func trimUnits(units []dokuUnit) []dokuUnit {
+	units = slices.Clone(units)
+	for len(units) > 0 {
+		if u := &units[0]; u.kind == textUnit {
+			u.md = strings.TrimLeftFunc(u.md, unicode.IsSpace)
+		}
+		if units[0].md != "" {
+			break
+		}
+		units = units[1:]
+	}
+	for len(units) > 0 {
+		last := &units[len(units)-1]
+		if last.kind == textUnit {
+			last.md = strings.TrimRightFunc(last.md, unicode.IsSpace)
+		}
+		if last.md != "" {
+			break
+		}
+		units = units[:len(units)-1]
+	}
+	return units
+}
+
+// joinUnits: units as markdown, their text escaped for where they stand.
+// What markdown would misread side by side is put together first: code beside
+// code is one span (their backticks would run together), text beside text is
+// escaped as one (an address the renderer links may be in pieces), an
+// emphasis that ends where the same one starts goes on.
+func joinUnits(units []dokuUnit, c dokuCtx) string {
+	kept := make([]dokuUnit, 0, len(units))
 	for _, u := range units {
 		last := len(kept) - 1
 		switch {
@@ -615,19 +687,26 @@ func joinUnits(units []dokuUnit) string {
 			kept = append(kept, u)
 		}
 	}
-	var b, span strings.Builder
-	for i, u := range kept {
-		switch u.kind {
+	kind := func(i int) dokuUnitKind {
+		if kept[i].kind == signUnit { // left without a pair
+			return textUnit
+		}
+		return kept[i].kind
+	}
+	var b strings.Builder
+	for i := 0; i < len(kept); {
+		k := kind(i)
+		var run strings.Builder
+		for ; i < len(kept) && kind(i) == k; i++ {
+			run.WriteString(kept[i].md)
+		}
+		switch k {
+		case textUnit:
+			b.WriteString(c.escape(run.String()))
 		case codeUnit:
-			span.WriteString(u.md)
-			if i+1 == len(kept) || kept[i+1].kind != codeUnit {
-				b.WriteString(code(span.String()))
-				span.Reset()
-			}
-		case signUnit:
-			b.WriteString(escapeText(u.md))
+			b.WriteString(code(run.String()))
 		default:
-			b.WriteString(u.md)
+			b.WriteString(run.String())
 		}
 	}
 	return b.String()

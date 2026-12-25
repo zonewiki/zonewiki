@@ -342,15 +342,24 @@ func (p *dokuPage) quote(lines []string, i int, o *mdOut) int {
 }
 
 // noteEnd: the index of the line closing the note that opens at
-// lines[i] (</note> at its end), -1 for none.
+// lines[i] (</note> at its end), -1 for none. A note with another in it, at
+// its own text's start or a later line's, isn't one: so each line is looked
+// at once, and no note is converted in a note.
 func noteEnd(lines []string, i int) int {
 	for j := i; j < len(lines); j++ {
-		b := strings.TrimSpace(mdtext.LineBody(lines[j]))
+		b := mdtext.LineBody(lines[j])
+		if j == i {
+			b = noteRE.FindStringSubmatch(b)[2]
+		}
+		b = strings.TrimSpace(b)
+		if noteRE.MatchString(b) {
+			break
+		}
 		if strings.HasSuffix(b, "</note>") {
 			return j
 		}
-		if strings.Contains(b, "</note>") || j > i && noteRE.MatchString(b) {
-			break // a note in a note isn't one: so each line is looked at once
+		if strings.Contains(b, "</note>") {
+			break
 		}
 	}
 	return -1
