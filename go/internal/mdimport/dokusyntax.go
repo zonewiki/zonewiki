@@ -1,31 +1,24 @@
 // A DokuWiki page's text as markdown (A DokuWiki in docs/spec/editor.md):
 // what DokuWiki takes as written (<code>, <file>, <nowiki>, %%…%%, <html>,
-// <php>) is held aside first, a mark in its place, then a pass over the
-// lines block by block (headings, lists, preformatted text, quotes, rules,
-// tables in dokutable.go, notes), each line's text through the reader in
-// dokuread.go, which reads a mark where it stands. The output holds none.
+// <php>) is held aside first, a mark in its place (dokumask.go), then a pass
+// over the lines block by block (headings, lists, preformatted text, quotes,
+// rules, tables in dokutable.go, notes), each line's text through the reader
+// in dokuread.go, which reads a mark where it stands. The output holds none.
 
 package mdimport
 
 import (
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"zonewiki/internal/mdtext"
 )
 
 var (
-	// verbatimRE: what DokuWiki shows as written, on one line or several;
-	// or a target or a bare URL, which DokuWiki takes first: "%%" or
-	// <nowiki> in one is part of it, not held aside (isVerbatim).
-	verbatimRE = regexp.MustCompile(`(?s)` + linkTarget + `|` + mediaTarget + `|[A-Za-z0-9+.-]://[^\s<>"\[\]{}|()',;]*|<code\b[^>]*>.*?</code>|<file\b[^>]*>.*?</file>|<nowiki>.*?</nowiki>|%%.*?%%|<html>.*?</html>|<HTML>.*?</HTML>|<php>.*?</php>|<PHP>.*?</PHP>`)
 	// dokuHeadingRE: "====== Title ======" (2 the title); six "=" are a
 	// level 1 heading, two a level 5.
 	dokuHeadingRE = regexp.MustCompile(`^[ \t]*(={2,})[ \t]*(.*?)[ \t]*={2,}[ \t]*$`)
-	maskedRE      = regexp.MustCompile(markOpen + `(\d+)` + markClose)
-	blockMarkRE   = regexp.MustCompile("^" + markOpen + `(\d+)` + markClose + "$")
 	// dokuListRE: a list item, two spaces (or a tab) a level, "*" a
 	// bullet, "-" a number.
 	dokuListRE = regexp.MustCompile(`^([ \t]+)([*-])[ \t]*(.*)$`)
@@ -35,54 +28,6 @@ var (
 	// noteRE: the note plugin's box, <note>, <note tip> …: a callout.
 	noteRE = regexp.MustCompile(`^<note(?:[ \t]+(\w+))?>(.*)$`)
 )
-
-// isVerbatim: whether m, a match of verbatimRE, is text as written.
-func isVerbatim(m string) bool { return m[0] == '<' || m[0] == '%' }
-
-// maskVerbatim: text with what DokuWiki takes as written held aside, a
-// mark in its place, and what was held.
-func maskVerbatim(text string) (string, []string) {
-	var held []string
-	return verbatimRE.ReplaceAllStringFunc(text, func(m string) string {
-		if !isVerbatim(m) {
-			return m
-		}
-		held = append(held, m)
-		return markOpen + strconv.Itoa(len(held)-1) + markClose
-	}), held
-}
-
-// unmark: text with each mark in it replaced by what as makes of the text
-// it holds. That is DokuWiki's own, with no mark in it (dokuSource).
-func unmark(text string, held []string, as func(held string) string) string {
-	return maskedRE.ReplaceAllStringFunc(text, func(m string) string {
-		i, _ := strconv.Atoi(m[len(markOpen) : len(m)-len(markClose)])
-		return as(held[i])
-	})
-}
-
-func asWritten(held string) string { return held }
-
-// written: s as the page has it.
-func (p *dokuPage) written(s string) string { return unmark(s, p.held, asWritten) }
-
-// shown: s as DokuWiki shows it: what it holds as written without its
-// delimiters.
-func (p *dokuPage) shown(s string) string { return unmark(s, p.held, heldText) }
-
-// heldText: the text in held, without its delimiters.
-func heldText(held string) string {
-	if strings.HasPrefix(held, "%%") {
-		return held[2 : len(held)-2]
-	}
-	return held[strings.IndexByte(held, '>')+1 : strings.LastIndex(held, "</")]
-}
-
-// isBlock: whether held, what DokuWiki takes as written, is a block of code
-// (<code>, <file>, <html>, <php>), not text in a line.
-func isBlock(held string) bool {
-	return !strings.HasPrefix(held, "%%") && !strings.HasPrefix(held, "<nowiki>")
-}
 
 // oneLine: s with its line breaks as spaces.
 func oneLine(s string) string {
@@ -97,7 +42,7 @@ func oneLine(s string) string {
 // firstDokuHeading: the text of a page's first heading as written, ""
 // for none.
 func firstDokuHeading(raw string) string {
-	masked, held := maskVerbatim(raw)
+	masked, held := mask(raw)
 	for _, line := range mdtext.SplitLines(masked) {
 		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && g[2] != "" {
 			return headingText(g[2], held)
@@ -107,7 +52,7 @@ func firstDokuHeading(raw string) string {
 }
 
 // headingText: a heading's text as written (dokuHeadingRE's in text
-// masked by maskVerbatim, held what it holds), on one line: what it holds
+// masked by mask, held what it holds), on one line: what it holds
 // as written may span lines, and a title or a link's section must not,
 // or its link ends there and the text after stands as markdown.
 func headingText(masked string, held []string) string {
@@ -152,8 +97,9 @@ type dokuPage struct {
 // text: n's text as its page holds it. A page without a level 1 heading
 // gets its title as one (titled).
 func (d *dokuwiki) text(n *note) string {
-	p := &dokuPage{d: d, n: n}
-	text := p.blocks(mdtext.SplitLines(p.mask(n.raw))) + p.footnotes()
+	masked, held := mask(n.raw)
+	p := &dokuPage{d: d, n: n, held: held}
+	text := p.blocks(mdtext.SplitLines(masked)) + p.footnotes()
 	for _, held := range p.held {
 		if tag := rawTag(held); tag != "" {
 			p.lost(code("<"+tag+">"), "raw HTML or PHP, is a code block")
@@ -168,40 +114,6 @@ func (d *dokuwiki) text(n *note) string {
 // lost reports what of the page has no equivalent, once a page.
 func (p *dokuPage) lost(what, why string) {
 	p.d.add(&p.d.rep.Lost, fmt.Sprintf("%s: %s, %s", code(p.n.src), what, why))
-}
-
-// mask: raw with what DokuWiki takes as written held aside; a block of
-// code (<code>, <file>, <html>, <php>) has its mark alone on its line, as
-// DokuWiki shows it apart from the text around it.
-func (p *dokuPage) mask(raw string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range verbatimRE.FindAllStringIndex(raw, -1) {
-		held := raw[m[0]:m[1]]
-		if !isVerbatim(held) {
-			continue
-		}
-		block := isBlock(held)
-		p.held = append(p.held, held)
-		before := raw[last:m[0]]
-		if block {
-			if line := before[strings.LastIndex(before, "\n")+1:]; strings.TrimSpace(line) == "" {
-				before = before[:len(before)-len(line)]
-			} else {
-				before = strings.TrimRight(before, " \t") + "\n"
-			}
-		}
-		b.WriteString(before + markOpen + strconv.Itoa(len(p.held)-1) + markClose)
-		last = m[1]
-		if block {
-			after := strings.TrimLeft(raw[m[1]:], " \t")
-			if last = len(raw) - len(after); after != "" && after[0] != '\n' && after[0] != '\r' {
-				b.WriteString("\n")
-			}
-		}
-	}
-	b.WriteString(raw[last:])
-	return b.String()
 }
 
 // rawTag: the tag of held when it is raw HTML or PHP, "" for all else.

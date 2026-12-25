@@ -398,7 +398,7 @@ func (d *dokuwiki) heading(n *note, section string) string {
 	anchors := d.anchors[n]
 	if anchors == nil {
 		anchors = map[string]string{}
-		masked, held := maskVerbatim(n.raw)
+		masked, held := mask(n.raw)
 		for _, line := range mdtext.SplitLines(masked) {
 			if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil {
 				h := headingText(g[2], held)

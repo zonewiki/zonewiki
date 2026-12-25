@@ -12,14 +12,6 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// linkTarget, mediaTarget: a link's or a file's markup up to its text
-// (headLen), which verbatimRE steps over: DokuWiki takes it before anything
-// in it.
-const (
-	linkTarget  = `\[\[[^\[\]\n|]+(?:\||\]\])`
-	mediaTarget = `\{\{[^{}\n|]+(?:\||\}\})`
-)
-
 var (
 	// pluginMediaRE: {{page>…}}, {{tag>…}}, {{indexmenu>…}}: a plugin's, by
 	// its target.

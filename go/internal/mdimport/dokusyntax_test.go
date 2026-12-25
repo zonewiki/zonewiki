@@ -49,6 +49,7 @@ func TestADokuWikisPreformattedTextAndCode(t *testing.T) {
 		{name: "code with a language and a file", in: "<code php a.php>\n$x = 1;\n</code>", want: "```php a.php\n$x = 1;\n```"},
 		{name: "no language", in: "<code - a.txt [enable_line_numbers=\"true\"]>x</code>", want: "```\nx\n```"},
 		{name: "in a line", in: "see <code>x</code> here", want: "see\n\n```\nx\n```\n\nhere"},
+		{name: "after literal text, after a lone \\r", in: "%%a%% <code>x</code>\r<file>y</file>", want: "a\n\n```\nx\n```\n\n```\ny\n```"},
 		{name: "backticks inside", in: "<file>\na ``` b\n</file>", want: "````\na ``` b\n````"},
 		{name: "html", in: "<html><b>x</b></html>\n<PHP>echo 1;</PHP>", want: "```html\n<b>x</b>\n```\n\n```php\necho 1;\n```",
 			lost: []string{"`<PHP>`, raw HTML or PHP, is a code block", "`<html>`, raw HTML or PHP, is a code block"}},
@@ -77,6 +78,7 @@ func TestADokuWikisTables(t *testing.T) {
 		{name: "no header", in: "| a | b |\n| c |", want: "|  |  |\n|---|---|\n| a | b |\n| c |"},
 		{name: "pipes in cells", in: "^ L ^\n| [[:other|O]] %%|%% {{wiki:logo.png?20|a}} |",
 			want: "| L |\n|---|\n| [[dw/other\\|O]] &#124; ![a\\|20](/_assets/logo.png) |"},
+		{name: "literal text after a URL's cell", in: "|http://x.org/a|%%b|c%%|", want: "|  |  |\n|---|---|\n| <http://x.org/a> | b&#124;c |"},
 		{name: "merged cells and headers below", in: "^ A ^ B ^\n^ x | y |\n| ::: ||",
 			want: "| A | B |\n|---|---|\n| **x** | y |\n|  |  |",
 			lost: []string{"`:::` or `||`, a merged table cell, is an empty cell", "`^`, a header cell outside a table's first row, is a bold cell"}},
@@ -94,6 +96,9 @@ func TestADokuWikisFootnotesAndLiteralText(t *testing.T) {
 		{name: "a footnote of literal lines", in: "a((%%b\n\n- c%%))", want: "a[^1]\n\n[^1]: b  - c"},
 		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] \# z //z// \_a\_ \$1\$`},
 		{name: "a literal line's start", in: "%%- not a list%%", want: `\- not a list`},
+		{name: "after what looks like a URL's scheme", in: "//Note://%%*x*%%\n**b://%%[[c]]%%", want: "*Note:*\\*x\\*\n\\*\\*b://\\[\\[c\\]\\]"},
+		{name: "after a URL that monospace, a footnote or bold ends", in: "''http://x.org/a''%%*b*%% ((http://x.org/a))%%*b*%% **http://x.org/a**%%*b*%%",
+			want: "`http://x.org/a`\\*b\\* [^1]\\*b\\* **<http://x.org/a>**\\*b\\*\n\n[^1]: <http://x.org/a>"},
 	})
 	dokuWithin(t, "monospace in a footnote", 5*time.Second, func() {
 		dokuBlocks(t, []dokuBlockCase{
@@ -400,6 +405,14 @@ func TestADokuWikiPageWithABOMKeepsItsHeading(t *testing.T) {
 	}
 }
 
+// A block of code parts the line, on the page and for its title alike.
+func TestALineACodeBlockPartsIsNoTitle(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{"pages/p.txt": "== a <code>x</code> ==\n"})
+	if got, want := page(t, plan, "dw/p"), "# p\n\n== a\n\n```\nx\n```\n\n\\==\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestTheConvertersMarksInADokuWikiPageAreText(t *testing.T) {
 	for _, in := range []string{"%%\uE0000\uE001%%", "''\uE0020\uE003''"} {
 		dokuWithin(t, strings.ToValidUTF8(in, "?"), 5*time.Second, func() { dokuLine(t, in) })
@@ -410,12 +423,21 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 	// Eight times the input in about eight times the time, not 64: a ratio,
 	// not a bound, so the race detector and a busy machine don't fail it.
 	for name, in := range map[string]func(n int) string{
-		"unclosed <note> lines": func(n int) string { return strings.Repeat("<note>\n", n) },
-		"[ without ]":           func(n int) string { return strings.Repeat("[a", 10*n) },
-		"a bare URL, .) after":  func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },
-		"links to a section":    func(n int) string { return strings.Repeat("[[#a]] ", n) },
-		":// with no scheme":    func(n int) string { return strings.Repeat("://", 5*n) },
-		"unclosed (( and links": func(n int) string { return strings.Repeat("((a [[b]] ", n) },
+		"unclosed <note> lines":   func(n int) string { return strings.Repeat("<note>\n", n) },
+		"[ without ]":             func(n int) string { return strings.Repeat("[a", 10*n) },
+		"a bare URL, .) after":    func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },
+		"links to a section":      func(n int) string { return strings.Repeat("[[#a]] ", n) },
+		":// with no scheme":      func(n int) string { return strings.Repeat("://", 5*n) },
+		"unclosed (( and links":   func(n int) string { return strings.Repeat("((a [[b]] ", n) },
+		"unclosed <code>, links":  func(n int) string { return strings.Repeat("<code> [[b]] ", n) },
+		"unclosed <nowiki>, URLs": func(n int) string { return strings.Repeat("<nowiki> https://x.org/a ", n) },
+		"unclosed <code>, %%":     func(n int) string { return strings.Repeat("<code> %%a%% ", n) },
+		"<code without >":         func(n int) string { return strings.Repeat("<code ", n) },
+		"<code before one >":      func(n int) string { return strings.Repeat("<code ", n) + "></code" },
+		"unclosed links, mono":    func(n int) string { return strings.Repeat("''a [[b| ", n) },
+		"unclosed files, links":   func(n int) string { return strings.Repeat("{{a|x [[b|y ", n) },
+		"unclosed ((, mono":       func(n int) string { return strings.Repeat("((''a'' ", n) },
+		"overlapping emphasis":    func(n int) string { return strings.Repeat("**a //b ", n) },
 	} {
 		small, large := dokuTime(t, in(5000)), dokuTime(t, in(40000))
 		if large > 24*small {

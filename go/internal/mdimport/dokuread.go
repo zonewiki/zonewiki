@@ -48,8 +48,9 @@ type dokuLexer struct {
 	s         string
 	i, start  int
 	toks      []dokuTok
-	open      int // the index in toks of the "((" to be closed, -1 for none
-	lastClose int // where s has its last "))", -1 for none
+	open      int  // the index in toks of the "((" to be closed, -1 for none
+	lastClose int  // where s has its last "))", -1 for none
+	page      bool // mask reads the page (endsURL)
 }
 
 // lex: s, a line's text or a part of one, as tokens. What a token starts
@@ -138,13 +139,6 @@ func (l *dokuLexer) signs(c byte) int {
 	}
 	return n
 }
-
-// markOpen, markClose: around the number of what mask holds aside, in its
-// place. dokuSource takes both signs out of a page, so each is mask's.
-const (
-	markOpen  = "\uE000"
-	markClose = "\uE001"
-)
 
 // markLen: the length of mask's mark s starts with, 0 for none.
 func markLen(s string) int {
@@ -257,15 +251,22 @@ func (l *dokuLexer) url() int {
 
 func isLetter(c byte) bool { return 'a' <= c|0x20 && c|0x20 <= 'z' }
 
-// urlEnd: where the URL that goes on at i ends: at what an autolink can't
-// hold (a blank or another control character, an angle bracket), a quote, a
-// bracket, a mark, monospace, a footnote, or the end of the footnote it is
-// in.
+// endsURL: whether c is no part of a URL: what an autolink can't hold (a
+// blank or another control character, an angle bracket), a quote, a bracket.
+// For mask also where DokuWiki ends one, a parenthesis, "'", "*", and a table
+// cell's border: "%%" after it is taken as written, and its mark ends the URL
+// for lex too.
+func (l *dokuLexer) endsURL(c byte) bool {
+	return c <= ' ' || c == 0x7f || strings.IndexByte(`<>"[]{}`, c) >= 0 || l.page && strings.IndexByte("()'*|^", c) >= 0
+}
+
+// urlEnd: where the URL that goes on at i ends: at endsURL's signs, a mark,
+// monospace, a footnote, or the end of the footnote it is in.
 func (l *dokuLexer) urlEnd(i int) int {
 	opened := 0
 	for ; i < len(l.s); i++ {
 		switch c := l.s[i]; {
-		case c <= ' ' || c == 0x7f || strings.IndexByte(`<>"[]{}`, c) >= 0:
+		case l.endsURL(c):
 			return i
 		case c == markOpen[0] && markLen(l.s[i:]) > 0, c == '\'' && l.mono(i) > 0, c == '(' && l.noteAt(i):
 			return i

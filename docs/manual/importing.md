@@ -89,7 +89,7 @@ It shows how many pages and files go into which folder, whether it is an Obsidia
 | **Renamed** | Notes whose page got another name: two notes of the same name, or a name a page can't have |
 | **Links with several targets** | A link that could mean several notes or files, and the one chosen; in a vault also an embedded file that isn't at its path, and the one of that name taken instead |
 | **Links to nothing** | A link to a note or file that isn't in the zip, left as written; from a DokuWiki, a link to a missing page leads to where the page would be, and a missing file is its caption and its path: Bob Martin (missing file: `ns/interview.mp4`) |
-| **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview; from a DokuWiki a plugin's syntax, merged table cells, header cells below a table's first row, raw HTML |
+| **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview; from a DokuWiki a plugin's syntax, merged table cells, header cells below a table's first row, raw HTML, a file as a link's text |
 | **Left out** | Files no note links to, canvases, drawings; a DokuWiki's page history |
 
 Click **Import** to write the pages (it says **Importing …** until they are written), or **Cancel** to drop the upload.

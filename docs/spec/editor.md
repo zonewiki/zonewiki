@@ -594,7 +594,7 @@ The rule: rewrite only what Zonewiki would misread, keep the rest as written.
 A note whose text needs no change comes over byte for byte.
 
 The conversion is `mdimport.Convert` in `go/internal/mdimport/`: it reads the folder and writes nothing, and makes a plan (the pages' slugs and texts, the files and their names, the index page, the report).
-It has two sources that make the same plan, markdown notes (`convert.go`) and a DokuWiki (`dokuwiki.go`, `dokusyntax.go`, `dokuinline.go`, `dokutable.go`), over what they share (`planner.go`: slugs and clashes, files' names, the report, the index page).
+It has two sources that make the same plan, markdown notes (`convert.go`) and a DokuWiki (`dokuwiki.go`, `dokusyntax.go`, `dokumask.go`, `dokuread.go`, `dokuinline.go`, `dokutable.go`), over what they share (`planner.go`: slugs and clashes, files' names, the report, the index page).
 The server's own rules come to it as callbacks (`Options`): which part a page's path may have (`pagePart`), which name a note may not have (a folder's guide's), the name a file gets in the place's uploads, and the URL a link to it takes.
 
 ### Importing a zip in the browser
@@ -816,6 +816,7 @@ An id is resolved as DokuWiki does with its default settings (its `conf/` isn't 
 | a link to a heading with `[`, `]` or `\|` in it | the heading without them in the wikilink |
 | an image as a link's text (`[[page\|{{pic.png}}]]`) | a link with the page's title, reported as lost: a wikilink's text can't hold an image |
 | an image as the text of a link elsewhere (`[[https://example.com\|{{pic.png}}]]`) | the image in the link: `[![](URL)](https://example.com)` |
+| a file as the text of a link elsewhere (`[[https://example.com\|{{doc.pdf\|D}}]]`, `{{pic.png?linkonly}}`) | its caption or name as the link's text, reported as lost: markdown has no link in a link; the file isn't counted as linked |
 
 **Media.**
 A media id is resolved as a page's is, in `media/`; only a file a page links to is copied (Imported files), and an unlinked one is reported as left out.
@@ -837,15 +838,24 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | Written | Becomes |
 |---|---|
 | `====== H ======` … `== H ==` | `# H` … `##### H` (six `=` a level 1 heading, two a level 5; more than six a level 1); its text is text, nothing in it converted |
-| `**bold**`, `//italic//`, `__underline__` | `**bold**`, `*italic*`, `<u>underline</u>`; spaces inside the marks move outside them |
-| `''mono''` | a code span, its text as written |
+| `**bold**`, `//italic//`, `__underline__` | `**bold**`, `*italic*`, `<u>underline</u>`; spaces inside the marks move outside them; one that ends where the same one starts goes on (`**a****b**` is `**ab**`) |
+| `''mono''` | a code span, its text as written; `%%…%%` and `<nowiki>` in it lose their delimiters (`''%%a*b%%''` is `` `a*b` ``), and monospace beside monospace is one span |
 | `<del>`, `<sup>`, `<sub>` and their closing tags, bare | the same tags, written by the converter (Raw HTML in `docs/spec/rendering.md`); one with attributes is text |
 | `\\ ` in a line, `\\` at its end | `<br>` |
 | a bare URL | an autolink (`<https://example.com/a>`) for `http`, `https` and `ftp`, which Zonewiki links, else its text; a `.`, `,`, `)` … ending a sentence after it is text; its `//` is never italic |
-| `((text))` in a link's text or a file's caption | the footnote just after the link |
+| `((text))` in a link's text or a file's caption | the footnote just after the link or the file |
+| a link in a file's caption, a bare URL or emphasis in a link's text or a caption | text |
 
 `<code>`, `<file>`, `<nowiki>`, `%%…%%`, `<html>` and `<php>` are taken as written: nothing inside them is converted (Blocks, below).
+Lines of such text in a table's cell, a footnote, a link's text, a caption or a heading become one line.
 A link's or a file's target and a bare URL come first, as in DokuWiki: `%%`, `<nowiki>`, `''` or `((` in a target is part of it, and so is `%%` in a bare URL, which the others end; what would end a markdown URL is percent-encoded (`escapeURL`).
+`%%` right after a `://`, or after a parenthesis, a `'`, a `*` or a cell's border that follows a URL, is no part of one: `//Note://%%*x*%%` is an italic "Note:" and `*x*` as written.
+
+**It is read once, left to right.**
+`mask` (`dokumask.go`) goes over the page and holds aside what is taken as written, a mark in its place; the page's text, its title and the headings its links name all come from it.
+The block pass (`dokusyntax.go`) goes over the lines, and each line's text is cut into tokens (`lex`, `dokuread.go`), which are turned into markdown by where they stand: running text, a link's text, a wikilink's label, a caption.
+`mask` steps over links' and files' targets and URLs with the lexer's own functions, a mark is read where it stands, and nothing converted is read again, so text as written can't end up as syntax, nor a piece of the output be taken for DokuWiki's.
+Each step takes time linear in the page's length, whatever is left unclosed in it (`TestLongDokuWikiInputsConvertInLinearTime`): an uploaded zip can't hold the server up with a long line.
 
 **DokuWiki's text is text.**
 What the converter writes for DokuWiki's syntax (headings, links, images, lists, tables, emphasis, `<u>`, `<del>`, `<sup>`, `<sub>`, `<br>`, code, footnotes, callouts) is its own markup; every piece of the DokuWiki's text in between (a line's, a heading's, a list item's, a table cell's, a link's text, an image's caption, a page's title on top) goes through one escaper (`escapeText`), so no HTML, markdown or Zonewiki syntax DokuWiki didn't mean comes of it: no tag, entity, link, wikilink, embed, code span, fence, emphasis, math, mention or image width.
@@ -856,12 +866,15 @@ It escapes every sign markdown or Zonewiki reads, wherever it stands and whateve
 | `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `$`, `@`, `~`, `&`, `!`, `#` | escaped with a backslash: `a\_b`, `\$5`, `\@alice` (no tag, entity, link, wikilink, embed, footnote, code span, emphasis, strikethrough, math, mention or heading) |
 | `\|` | `&#124;`: a table splits a row at `\|` even escaped, and an image's caption would read `\|300` as a width |
 | a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule) | the sign escaped: `\- not a list`, `1\. not a list` |
+| a footnote at a line's start with a `:` after it (`((n)): text`) | `[^1]\: text`, or it would be the footnote's own text |
 | a line that converts to one tag alone (`<del>`, `\\` as `<br>`) | the tag with `&#32;` after it: an inline tag, not an HTML block's start (whose lines after it would be raw) |
 | a smiley (`:-)`) | as written |
 
+A line's start is escaped on the finished text, each line of text as written that spans several too, and so is a footnote's start and a missing file's caption at one (`((- b))` is `\- b`): a footnote holds blocks as a page does.
+
 A wikilink's label is escaped for what its label reads (markdown, its HTML escaped by the renderer: no `<` or `&` escaped), its `[`, `]` and `\|` taken out.
 
-A page is read without its byte order mark and with `\n` line ends; the private-use signs U+E000 to U+E003, with which the converter marks what it holds aside, become `�`, so a page never holds a mark of its own.
+A page is read without its byte order mark and with `\n` line ends; the private-use signs U+E000 to U+E003, become `�`: the converter marks what it holds aside with the first two, and the renderer its task references with the others (How references are rendered and resolved in `docs/spec/rendering.md`), so a page never holds a mark of its own.
 
 #### Blocks
 
