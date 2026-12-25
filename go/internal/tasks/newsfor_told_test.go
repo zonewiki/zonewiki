@@ -146,7 +146,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		// A private space's task is nobody's news (NewsFor returns early); only
 		// FollowedBy is compared here. No space file is made, so none is gone.
 		{name: "private space's task (no news)", reader: "alice", task: func(task *access.Task) {
-			task.Owner = taskmodel.PrivateSpaceOwner("alice", "shed")
+			task.Owner, task.CreatedBy = taskmodel.PrivateSpaceOwner("alice", "shed"), "alice"
 		}},
 	}
 	readers := []string{"alice", "bob", "carol", "dana", "erin", "frank", "vera", "dev", "nobody"}
