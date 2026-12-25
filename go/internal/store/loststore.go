@@ -89,9 +89,9 @@ func (at scanStart) noRepositoryFound(made map[string]RepoMade, key storage.Stor
 
 // lost: the store key, one of the table's, can't be opened from now on, for
 // why, which is returned; said in the log where it wasn't the why before.
-// was: why it couldn't be when the caller looked (nil: it could): another
-// why put since, a scan's, stays, and is returned. A
-// table not read from the wiki's folders (a test's) stays as it is: no
+// was: why it couldn't be when the caller looked (nil: it could): what was
+// put since stays, and is returned: a scan's why, or nil where the store
+// was opened again. A table not read from the wiki's folders (a test's) stays as it is: no
 // repository there is on the list repoBack asks.
 func (st *Store) lost(key storage.StoreKey, was, why error) error {
 	now, put := st.putLost(key, was, why)
@@ -110,7 +110,7 @@ func (st *Store) putLost(key storage.StoreKey, was, why error) (error, bool) {
 	switch {
 	case !st.repos.found || !slices.Contains(st.repos.keys, key) || now != nil && now.Error() == why.Error():
 		return why, false
-	case now != nil && now != was:
+	case now != was:
 		return now, false
 	}
 	st.setUnopenableLocked(key, why)
