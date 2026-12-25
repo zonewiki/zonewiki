@@ -223,3 +223,27 @@ func (s *Store) WithPendingLocked(tl TaskLanding, regs ...string) (TaskLanding, 
 	}
 	return tl, nil
 }
+
+// RegistriesLast: tl (WithPendingLocked's) with its registries written
+// after its task files, the last of them alone Durable: one round of a
+// landing across stores, so one version in each, every store's part
+// synced whole (a Durable write syncs what is before it; a part whose
+// round ends at one ends with one). Only for a landing where the order of
+// registries and task files says nothing: no list and no task comes, goes
+// or changes its name in it.
+func (s *Store) RegistriesLast(tl TaskLanding) TaskLanding {
+	var files, regs []storage.Write
+	for _, w := range tl.Writes {
+		if _, ok := s.ListsOwner(w.Rel); !ok {
+			files = append(files, w)
+			continue
+		}
+		w.Durable = false
+		regs = append(regs, w)
+	}
+	if len(regs) > 0 {
+		regs[len(regs)-1].Durable = true
+	}
+	tl.Writes = append(files, regs...)
+	return tl
+}

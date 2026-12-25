@@ -32,6 +32,9 @@ var tasksNotForDoors = []string{
 	"Comment", "HistoryEntry", "TaskRecord", "TaskWrite",
 	// Pure functions of a task's text, for search, news and the wiki.
 	"LastActivity", "MentionedNames", "SharedText", "TaskSearchText", "UnlistedTaskFiles",
+	// What a tag's rename makes of the tabs and settings that name it: in
+	// the rename's own check and landing alone (content's RenameTagOp).
+	"TagSettings",
 	// The wiki's messages about lists and assignees.
 	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken",
 	"MsgTaskAssigneeNotInGroup", "MsgTaskAssigneeReads", "MsgTaskNoInbox",

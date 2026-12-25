@@ -37,6 +37,9 @@ type tagPlan struct {
 	pages     []tagPage
 	tasks     int  // the tasks it changes in the files user sees (SeesFile)
 	kept      bool // a task or page user sees but can't change keeps the tag
+	// settings: the tabs' filters and "Tags of a new task" it changes, and
+	// how many it leaves.
+	settings *taskspkg.TagSettings
 }
 
 // tagPage: a page whose text the rename changes, and the stamp of the
@@ -75,7 +78,10 @@ func tagChange(t *access.Task, old, name string) (changed bool) {
 // A tag user sees on anything shared (a task, an embed on a page) is one
 // name for all, so the rename reaches every place user writes in
 // (OwnersWritten, CanWrite): their own, the main space and the made spaces
-// they are in. Nothing of a place they aren't in is written: its tasks and
+// they are in. A tab's filter or a "Tags of a new task" names the tag as an
+// embed does, a shared list's or All tasks' as one on a shared page, and
+// is renamed where user may change it (PlanTagSettings); the new name in
+// one alone is no merge. Nothing of a place they aren't in is written: its tasks and
 // pages keep the old tag, and whether it has the tag changes nothing of
 // what the rename does. A tag only user sees stays theirs: another user's
 // private tag of that name is another tag. A tag user doesn't see at all
@@ -85,7 +91,7 @@ func tagChange(t *access.Task, old, name string) (changed bool) {
 // where nothing else has it. Only what user sees is read: the task files of the
 // owners whose tasks they see (SeesTasksAt) and the pages they may read
 // (CanSee, listed over SeenScope alone); a listing of those that fails,
-// or one of those pages or task files that can't be read, refuses it,
+// or one of those pages, task files or registries that can't be read, refuses it,
 // nothing written in any store. A file of a place they don't see is never
 // read, so whether it can be changes nothing, and is never named.
 func (cn *Content) CheckTagRename(user access.Asker, tag, newName string, merge bool) (*tagPlan, error) {
@@ -102,12 +108,40 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if err != nil {
 		return nil, err
 	}
-	notFound := refusal.RefuseAs(refusal.RefusedNotFound, pagespkg.MsgTagRenameNoTag)
-	files, err := cn.readTagFiles(user)
+	use, err := cn.readTagUse(user, old, name)
 	if err != nil {
 		return nil, err
 	}
-	seen, shared, taken := tagSeenInTasks(files, old, name)
+	if !use.seen {
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, pagespkg.MsgTagRenameNoTag)
+	}
+	plan := &tagPlan{Old: old, name: name, owners: cn.TagOwners(user, use.shared), settings: use.settings}
+	changes := cn.tagPlanChanges(user, plan, use.texts, use.files, use.shared) || use.settings.Changed > 0
+	plan.merges = use.taken && strings.ToLower(name) != old
+	if err := plan.refused(changes, merge); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// tagUse: what user sees that may name a tag to rename, as read for it:
+// the tasks, the pages' texts, the settings with what the rename makes of
+// them; whether any names it (seen), one that isn't theirs alone does
+// (shared), and a task has the new name (taken).
+type tagUse struct {
+	files               []tagFileTasks
+	texts               []tagPage
+	settings            *taskspkg.TagSettings
+	seen, shared, taken bool
+}
+
+// readTagUse: the tagUse of the tag old (lowercase) for its rename to name
+// by user; what can't be read or listed refuses it.
+func (cn *Content) readTagUse(user access.Asker, old, name string) (*tagUse, error) {
+	files, owners, err := cn.readTagFiles(user)
+	if err != nil {
+		return nil, err
+	}
 	// A listing of the pages that fails refuses the rename, never read as
 	// no page naming the tag: the tasks renamed, the pages left with it.
 	pages, err := cn.SeenPagesStrict(user, "")
@@ -119,23 +153,30 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if err != nil {
 		return nil, err
 	}
-	seen, shared = seen || pageSeen, shared || pageShared
-	if !seen {
-		return nil, notFound
+	settings, err := cn.PlanTagSettings(user, owners, old, name)
+	if err != nil {
+		return nil, err
 	}
-	plan := &tagPlan{Old: old, name: name, owners: cn.TagOwners(user, shared)}
-	changes := cn.tagPlanChanges(user, plan, texts, files, shared)
-	if !changes && plan.kept { // before a merge is offered that would change nothing
-		return nil, refusal.RefuseAs(refusal.RefusedReadOnly, pagespkg.MsgTagRenameReadOnly)
+	seen, shared, taken := tagSeenInTasks(files, old, name)
+	return &tagUse{files: files, texts: texts, settings: settings, taken: taken,
+		seen: seen || pageSeen || settings.Seen, shared: shared || pageShared || settings.Shared}, nil
+}
+
+// refused: why the plan isn't made, nil where it is: changes, whether it
+// changes anything (tagPlanChanges, its settings); merge, whether the user
+// said yes to a name in use.
+func (p *tagPlan) refused(changes, merge bool) error {
+	switch { // before a merge is offered that would change nothing
+	case !changes && (p.kept || p.settings.Kept > 0):
+		return refusal.RefuseAs(refusal.RefusedReadOnly, pagespkg.MsgTagRenameReadOnly)
+	case !changes && p.settings.Misfits > 0:
+		return refusal.Refuse(pagespkg.MsgTagRenameBadName)
+	case p.merges && !merge:
+		return refusal.RefuseAs(refusal.RefusedExists, pagespkg.MsgTagRenameMerges, p.name, p.Old)
+	case !changes:
+		return refusal.RefuseAs(refusal.RefusedUnchanged, pagespkg.MsgTagRenameUnchanged, p.name)
 	}
-	plan.merges = taken && strings.ToLower(name) != old
-	if plan.merges && !merge {
-		return nil, refusal.RefuseAs(refusal.RefusedExists, pagespkg.MsgTagRenameMerges, name, old)
-	}
-	if !changes {
-		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, pagespkg.MsgTagRenameUnchanged, name)
-	}
-	return plan, nil
+	return nil
 }
 
 // cleanTagRename: the tag to rename, lower case, and its new name, or why
@@ -167,21 +208,22 @@ type tagFileTasks struct {
 }
 
 // readTagFiles: the tasks of every owner whose tasks user sees
-// (tagSeenOwners), strictly read, for a tag's rename.
-func (cn *Content) readTagFiles(user access.Asker) ([]tagFileTasks, error) {
-	var files []tagFileTasks
-	all, err := cn.TaskFiles.Files(cn.tagSeenOwners(user, cn.TaskFiles.EveryOwner()))
+// (tagSeenOwners: owners, one without a task among them), strictly read,
+// for a tag's rename.
+func (cn *Content) readTagFiles(user access.Asker) (files []tagFileTasks, owners []access.Owner, err error) {
+	owners = cn.tagSeenOwners(user, cn.TaskFiles.EveryOwner())
+	all, err := cn.TaskFiles.Files(owners)
 	if err != nil {
-		return nil, taskspkg.UnlistedTaskFiles(err)
+		return nil, nil, taskspkg.UnlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		files = append(files, tagFileTasks{f.Owner, f.Path, tasks})
 	}
-	return files, nil
+	return files, owners, nil
 }
 
 // tagSeenOwners: of owners, those whose tasks user sees (SeesTasksAt, by
@@ -316,6 +358,10 @@ type tagRename struct {
 	// Kept: tasks or pages user sees but can't change keep the old tag
 	// (tagPlan's kept).
 	Kept bool
+	// Settings: the tabs' filters and "Tags of a new task" changed;
+	// SettingsKept: those user sees that keep the old tag, as they can't
+	// change them or the new name doesn't fit there.
+	Settings, SettingsKept int
 	// Commits: the commits it made, one per store it reached (a sequence's
 	// parts landed); 1 where it landed as one.
 	Commits int
@@ -324,9 +370,10 @@ type tagRename struct {
 }
 
 // RenameTagOp renames a tag: on tasks (open, closed, archived), in
-// [[tasks: …]] embeds (tag=, new=) and in links to /tasks (?tag=), in one
-// landing of user's over the places they write in (tagPlan's owners and
-// pages): one commit per store, as the rename is one change of a name
+// [[tasks: …]] embeds (tag=, new=) and in links to /tasks (?tag=), in the
+// tabs' filters and "Tags of a new task" they may change (tagPlan's
+// settings), in one landing of user's over the places they write in
+// (tagPlan's owners and pages): one commit per store, as the rename is one change of a name
 // every one of those places shares, all or none in each store and, across
 // stores, finished forward at the start where a stop came between them
 // (landTagRename). Not a list, which is no tag
@@ -352,7 +399,8 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err != nil {
 		return nil, err
 	}
-	done := &tagRename{Name: plan.name, Merged: plan.merges, Tasks: plan.tasks, Pages: plan.VisibleSlugs(cn, user), Kept: plan.kept}
+	done := &tagRename{Name: plan.name, Merged: plan.merges, Tasks: plan.tasks, Pages: plan.VisibleSlugs(cn, user), Kept: plan.kept,
+		Settings: plan.settings.Changed, SettingsKept: plan.settings.Kept + plan.settings.Misfits}
 	all, err := cn.TaskFiles.Files(plan.owners)
 	if err != nil {
 		return nil, taskspkg.UnlistedTaskFiles(err)
@@ -371,6 +419,9 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err != nil {
 		return nil, tasksChangedMeanwhile(err)
 	}
+	if tasks, err = cn.withTagSettings(user, plan, tasks); err != nil {
+		return nil, tasksChangedMeanwhile(err)
+	}
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
@@ -379,6 +430,23 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 		return nil, err
 	}
 	return done, err
+}
+
+// withTagSettings: tasks, the task files' part of a tag's rename, with the
+// registries plan changes in the same landing, last (RegistriesLast), so
+// that each store has one version of it; refused, tasks are settled.
+func (cn *Content) withTagSettings(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding) (taskfiles.TaskLanding, error) {
+	regs, err := cn.PendTagSettings(user, plan.settings)
+	if err == nil {
+		tasks, err = cn.TaskFiles.WithPendingLocked(tasks, regs...)
+	}
+	if err != nil {
+		if tasks.Settle != nil {
+			tasks.Settle(storage.Landed{}, err)
+		}
+		return taskfiles.TaskLanding{}, err
+	}
+	return cn.TaskFiles.RegistriesLast(tasks), nil
 }
 
 // tagTasksOfRels: the tasks of touched (in its order) that the task files

@@ -210,15 +210,19 @@ func DefaultTabs() []TaskTab {
 	return []TaskTab{{Name: "Open", Open: true}}
 }
 
+// tabOf: the tab a registry's object o says, unchecked.
+func tabOf(o jsonobj.Obj) TaskTab {
+	return TaskTab{Name: o.Str("name"), Open: IsTrue(o.Str("open")), Filter: o.Str("filter"), Group: o.Str("group"),
+		Sort: o.Str("sort"), Limit: o.Str("limit")}
+}
+
 // lenientTabs: of raw's tabs, those checkTab takes, each on its own: one
 // that is wrong (a registry edited by hand) is left out and logged. where:
 // the file, for the log.
 func lenientTabs(raw json.RawMessage, where string) []TaskTab {
 	var out []TaskTab
 	for _, o := range jsonobj.List(raw) {
-		t := TaskTab{Name: o.Str("name"), Open: IsTrue(o.Str("open")), Filter: o.Str("filter"), Group: o.Str("group"),
-			Sort: o.Str("sort"), Limit: o.Str("limit")}
-		t, err := checkTab(t)
+		t, err := checkTab(tabOf(o))
 		if err != nil {
 			oplog.Logf("%s: a tab: %v", where, err)
 			continue
@@ -324,10 +328,12 @@ func listTabsRaw(reg *taskfiles.Registry) json.RawMessage {
 }
 
 // listTabsMember: a member of list_tabs as the file has it: its key read
-// (name) and as written (key), and its value.
+// (name) and as written (key), its value, and where that starts in the
+// object read (at).
 type listTabsMember struct {
 	name     string
 	key, val json.RawMessage
+	at       int
 }
 
 // listTabsMembers: the members of raw, a JSON object, in the file's order,
@@ -350,7 +356,7 @@ func listTabsMembers(raw json.RawMessage) (members []listTabsMember, ok bool) {
 		if err := dec.Decode(&val); err != nil {
 			return nil, false
 		}
-		members = append(members, listTabsMember{name, key, val})
+		members = append(members, listTabsMember{name, key, val, int(dec.InputOffset()) - len(val)})
 	}
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
 		return nil, false
@@ -489,7 +495,7 @@ func SetOwnListTabs(reg *taskfiles.Registry, ref string, tabs []TaskTab) error {
 	case at >= 0:
 		members[at].val = EncodeTabs(tabs, 6)
 	default:
-		members = append(members, listTabsMember{ref, json.RawMessage(jsonobj.Text(ref)), EncodeTabs(tabs, 6)})
+		members = append(members, listTabsMember{name: ref, key: json.RawMessage(jsonobj.Text(ref)), val: EncodeTabs(tabs, 6)})
 	}
 	reg.SetRaw(listTabsKey, encodeListTabs(members))
 	return nil
