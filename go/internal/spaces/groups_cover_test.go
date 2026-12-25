@@ -83,6 +83,18 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 		{"remove by a member", func() error { return wk.RemoveGroupOp(member, "dev", "") }, refusal.RefusedNotFound, ""},
 		{"remove by a viewer owner", func() error { return wk.RemoveGroupOp(viewer, "seen", "") }, refusal.RefusedNotFound, ""},
 		{"remove no group", func() error { return wk.RemoveGroupOp(root, "nogroup", "") }, refusal.RefusedNotFound, ""},
+		{"includes by an owner", func() error { _, _, err := wk.GroupIncludesOp(owner, "ops", "dev", nil); return err }, refusal.RefusedNotFound, ""},
+		{"includes of no name", func() error { _, _, err := wk.GroupIncludesOp(root, "Bad!", "dev", nil); return err }, refusal.RefusedInvalid, "isn't a group's name"},
+		{"includes no group", func() error { _, _, err := wk.GroupIncludesOp(root, "ops", "dev, nogroup", nil); return err }, refusal.RefusedInvalid, "nogroup"},
+		{"includes, the new name taken", func() error { _, _, err := wk.GroupIncludesOp(root, "all", "seen", nil); return err }, refusal.RefusedExists, "There is a group all already"},
+		{"includes of a group gone", func() error {
+			_, _, err := wk.GroupIncludesOp(root, "nogroup", "dev", &GroupShown{})
+			return err
+		}, refusal.RefusedConflict, "the group nogroup isn't as it was"},
+		{"a user's groups by an owner", func() error { return wk.UserGroupsOp(owner, "other", "", "dev") }, refusal.RefusedNotFound, ""},
+		{"a user's groups, no user", func() error { return wk.UserGroupsOp(root, "ghost", "", "dev") }, refusal.RefusedNotFound, ""},
+		{"a user's groups, no group", func() error { return wk.UserGroupsOp(root, "other", "", "dev, nogroup") }, refusal.RefusedInvalid, "nogroup"},
+		{"a user's groups by names alone", func() error { return wk.UserGroupsOp(root, "member", "dev, lone", "dev") }, refusal.RefusedConflict, "the groups of member aren't those"},
 		{"remove one included", func() error { return wk.RemoveGroupOp(owner, "dev", "") }, refusal.RefusedConflict, "made of dev"},
 	} {
 		before := groupCoverSettingsText(t, wk)

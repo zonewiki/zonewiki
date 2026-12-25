@@ -4,9 +4,11 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -53,7 +55,9 @@ func TestAWriteOfTheSettingsGivesGroupsIDs(t *testing.T) {
 		"made on Groups":        {"", "", func(wk *spacesTestWiki) error { _, err := wk.MakeGroupOp(ann, "qa", ""); return err }, map[string]string{"qa": "new", "dev": ""}},
 		"made by a user's line": {"", "", change(func(f *settingsfile.File) { SetGroups(f, "rob", []string{"qa"}) }), map[string]string{"qa": "new", "dev": ""}},
 		"made by an include":    {"", "", change(func(f *settingsfile.File) { SetIncludes(f, "all", []string{"dev", "qa"}) }), map[string]string{"all": "new", "qa": "new", "dev": ""}},
-		"another change":        {"", ops + "\n", another, map[string]string{"dev": "", "ops": ""}},
+		"made of groups": {"", "", func(wk *spacesTestWiki) error { _, _, err := wk.GroupIncludesOp(root, "all", "dev", nil); return err },
+			map[string]string{"all": "new", "dev": ""}},
+		"another change": {"", ops + "\n", another, map[string]string{"dev": "", "ops": ""}},
 		"its people changed": {own, "", func(wk *spacesTestWiki) error {
 			_, err := wk.GroupPeopleOp(root, "dev", ShownGroup(wk.Settings(), "dev"), "rob", "")
 			return err
@@ -202,6 +206,121 @@ func TestAnIDLeftByHandKeepsNoGroup(t *testing.T) {
 		}
 		if got := spacesMembersOf(t, wk, "barn"); got != "root:owns" {
 			t.Errorf("%s: barn's list is %q", name, got)
+		}
+	}
+}
+
+// A form of a group, or of a user's groups, saves only where what it showed
+// is still so in the file: not once a name is another group's by its id, as
+// where two swapped their names, and not once what this form shows changed.
+// What it doesn't show is no reason to refuse it, nor is a group that has no
+// id still.
+func TestAFormSavesOnlyWhatItStillShows(t *testing.T) {
+	t.Parallel()
+	const all = "1234567812345678"
+	root := access.AsUser("root")
+	type shown struct {
+		dev, all GroupShown
+		ann      string
+	}
+	ops := map[string]struct {
+		do   func(wk *spacesTestWiki, was shown) (left []string, err error)
+		left []string
+		made func(s *people.Settings) bool
+	}{
+		"people": {func(wk *spacesTestWiki, was shown) ([]string, error) {
+			return wk.GroupPeopleOp(root, "dev", was.dev, "ann, rob", "rob")
+		}, []string{"ben"}, func(s *people.Settings) bool {
+			return slices.Equal(s.DirectMembers("dev"), []string{"ann", "rob"}) && slices.Equal(s.Owners["dev"], []string{"rob"})
+		}},
+		"rename": {func(wk *spacesTestWiki, was shown) ([]string, error) {
+			_, err := wk.RenameGroupOp(root, "dev", was.dev.ID, "build")
+			return nil, err
+		}, nil, func(s *people.Settings) bool { return slices.Contains(access.KnownGroups(s), "build") }},
+		"remove": {func(wk *spacesTestWiki, was shown) ([]string, error) {
+			return nil, wk.RemoveGroupOp(root, "dev", was.dev.ID)
+		}, nil, func(s *people.Settings) bool { return !slices.Contains(access.KnownGroups(s), "dev") }},
+		"includes": {func(wk *spacesTestWiki, was shown) ([]string, error) {
+			_, left, err := wk.GroupIncludesOp(root, "all", "ops", &was.all)
+			return left, err
+		}, []string{"ann", "ben"}, func(s *people.Settings) bool { return slices.Equal(s.Includes["all"], []string{"ops"}) }},
+		"user": {func(wk *spacesTestWiki, was shown) ([]string, error) {
+			return nil, wk.UserGroupsOp(root, "ann", was.ann, "ops")
+		}, nil, func(s *people.Settings) bool { return slices.Equal(s.Users["ann"].Groups, []string{"ops"}) }},
+	}
+	id := func(group, id string) func(f *settingsfile.File) {
+		return func(f *settingsfile.File) { f.SetGroup(group, "id", id) }
+	}
+	for name, c := range map[string]struct {
+		ids     bool // the groups have ids as the forms are opened
+		since   func(f *settingsfile.File)
+		refused string // the forms that save nothing
+	}{
+		"nothing since":             {true, func(*settingsfile.File) {}, ""},
+		"no ids, nothing since":     {false, func(*settingsfile.File) {}, ""},
+		"no ids, dev another since": {false, id("dev", groupIDsOne), "people rename remove includes user"},
+		"dev and ops swapped": {true, func(f *settingsfile.File) { id("dev", groupIDsTwo)(f); id("ops", groupIDsOne)(f) },
+			"people rename remove includes user"},
+		"dev without an id since": {true, func(f *settingsfile.File) { f.UnsetGroup("dev", "id") }, "people rename remove includes user"},
+		"all another since":       {true, id("all", "8765432187654321"), "includes"},
+		"one more in dev":         {true, func(f *settingsfile.File) { SetGroups(f, "root", []string{"dev"}) }, "people"},
+		"one more owner":          {true, func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ann", "ben"}) }, "people"},
+		"all of one fewer":        {true, func(f *settingsfile.File) { SetIncludes(f, "all", []string{"dev"}) }, "includes"},
+		"ann in one more":         {true, func(f *settingsfile.File) { SetGroups(f, "ann", []string{"dev", "qa"}) }, "user"},
+	} {
+		for op, o := range ops {
+			t.Run(name+", "+op, func(t *testing.T) {
+				t.Parallel()
+				line := func(id string) string {
+					if !c.ids {
+						return ""
+					}
+					return "id = " + id + "\n"
+				}
+				wk := groupIDsWiki(t, line(groupIDsOne), "[group ops]\nowners = rob\n"+line(groupIDsTwo)+"[group all]\nincludes = dev, ops\n"+line(all))
+				s := wk.Settings()
+				was := shown{ShownGroup(s, "dev"), ShownGroup(s, "all"), GroupsWithIDs(s, s.Users["ann"].Groups)}
+				f := groupIDsFile(t, wk)
+				c.since(f)
+				mustDo(t, settingsfile.Write(wk.ConfigPath(), f.Text()))
+				before := groupIDsFile(t, wk).Read
+				left, err := o.do(wk, was)
+				if slices.Contains(strings.Fields(c.refused), op) {
+					if !spacesRefusedWith(err, refusal.RefusedConflict) || groupIDsFile(t, wk).Read != before {
+						t.Errorf("said %v, want it refused and the file as it was:\n%s", err, groupIDsFile(t, wk).Read)
+					}
+					return
+				}
+				if err != nil || !slices.Equal(left, o.left) || !o.made(wk.Settings()) {
+					t.Errorf("said %v, left %v, want it made and %v left:\n%s", err, left, o.left, groupIDsFile(t, wk).Read)
+				}
+			})
+		}
+	}
+}
+
+// Nothing is changed by an admin's form in a settings file with an error,
+// which seems to have no group and no user: not the line with the error
+// either, which the change would write over, and no user is said not to be.
+func TestAnAdminsGroupFormLeavesABrokenFile(t *testing.T) {
+	t.Parallel()
+	root := access.AsUser("root")
+	for name, do := range map[string]func(wk *spacesTestWiki) error{
+		"includes": func(wk *spacesTestWiki) error { _, _, err := wk.GroupIncludesOp(root, "all", "", nil); return err },
+		"user":     func(wk *spacesTestWiki) error { return wk.UserGroupsOp(root, "rob", "", "") },
+	} {
+		wk := groupIDsWiki(t, "", "")
+		broken := groupIDsFile(t, wk).Read + "[group all]\nincludes = no_name\n"
+		if settingsError(broken) == nil {
+			t.Fatal("the file has no error: nothing was staged")
+		}
+		mustDo(t, settingsfile.Write(wk.ConfigPath(), broken))
+		err := do(wk)
+		if err == nil || !strings.HasPrefix(err.Error(), "not changed: ") || !strings.Contains(err.Error(), "no_name") {
+			t.Errorf("%s: said %v, want the file's error", name, err)
+		}
+		if now := groupIDsFile(t, wk).Read; now != broken {
+			t.Errorf("%s: the file was changed:\n%s", name, now)
 		}
 	}
 }
