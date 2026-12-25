@@ -231,3 +231,16 @@ func TestImportedSettingsKeepTheCloneSetting(t *testing.T) {
 		t.Errorf("clone: %q %v %v", out, left, err)
 	}
 }
+
+// A group keeps its id on the host a wiki moves to, with --users-only too:
+// it is the same group there.
+func TestImportedSettingsKeepTheGroupsIDs(t *testing.T) {
+	t.Parallel()
+	const section = "[group dev]\nincludes = qa\nid = 9f2c41d07ab35e68\n"
+	for _, usersOnly := range []bool{false, true} {
+		out, _, _, err := importedSettings("query-log = yes\n"+section, usersOnly)
+		if err != nil || !strings.Contains(out, section) {
+			t.Errorf("--users-only %v: %q %v", usersOnly, out, err)
+		}
+	}
+}

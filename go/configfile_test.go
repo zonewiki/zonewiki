@@ -490,6 +490,13 @@ func TestGroupCommand(t *testing.T) {
 			t.Fatalf("user %v: %s", args, errs.String())
 		}
 	}
+	// section: the owners a group's section says, and that it is there with
+	// an id (which every group made here has).
+	section := func(name string) (owners string, there bool) {
+		t.Helper()
+		s := spaces.SettingsOf(readFile(t, path))
+		return strings.Join(s.Owners[name], ", "), s.GroupIDs[name] != ""
+	}
 	if code, out, _ := run("list"); code != 0 || !strings.Contains(out, "No groups") {
 		t.Errorf("list without groups: %d %q", code, out)
 	}
@@ -509,9 +516,11 @@ func TestGroupCommand(t *testing.T) {
 		t.Errorf("includes alone: %q", out)
 	}
 	// Owners: who says who is in it, in the browser.
-	if code, out, errs := run("owners", "dev", "+alice", "+bob", "-bob"); code != 0 || !strings.HasPrefix(out, "dev's owners: alice.") ||
-		!strings.Contains(readFile(t, path), "\n[group dev]\nowners = alice\n") {
-		t.Errorf("owners +: %d %q %q\n%s", code, out, errs, readFile(t, path))
+	if code, out, errs := run("owners", "dev", "+alice", "+bob", "-bob"); code != 0 || !strings.HasPrefix(out, "dev's owners: alice.") {
+		t.Errorf("owners +: %d %q %q", code, out, errs)
+	}
+	if owners, there := section("dev"); !there || owners != "alice" {
+		t.Errorf("dev's section says the owners %q, there with an id: %v", owners, there)
 	}
 	if code, out, _ := run("list"); code != 0 || !strings.Contains(out, "  dev (owners: alice): alice\n") {
 		t.Errorf("list with owners: %q", out)
@@ -519,8 +528,11 @@ func TestGroupCommand(t *testing.T) {
 	if code, _, errs := run("owners", "dev", "+nobody"); code != 1 || !strings.Contains(errs, "no user") {
 		t.Errorf("an owner who is no user: %d %q", code, errs)
 	}
-	if code, out, _ := run("owners", "dev", "-alice"); code != 0 || !strings.Contains(out, "no owner") || strings.Contains(readFile(t, path), "[group dev]") {
-		t.Errorf("owners -: %q\n%s", out, readFile(t, path))
+	if code, out, _ := run("owners", "dev", "-alice"); code != 0 || !strings.Contains(out, "no owner") {
+		t.Errorf("owners -: %q", out)
+	}
+	if owners, there := section("dev"); !there || owners != "" { // alice is in it still
+		t.Errorf("dev without an owner says the owners %q, there with an id: %v", owners, there)
 	}
 	if code, out, _ := run("includes", "dev"); code != 0 || out != "dev: alice.\n" {
 		t.Errorf("a plain group: %q", out)
@@ -563,8 +575,8 @@ func TestGroupCommand(t *testing.T) {
 		t.Errorf("includes -: %q", out)
 	}
 	if code, out, _ := run("includes", "product", "-dev"); code != 0 || !strings.HasPrefix(out, "product: nobody is in it.\nNo longer in product: alice.") ||
-		strings.Contains(readFile(t, path), "group") && strings.Contains(readFile(t, path), "[group") {
-		t.Errorf("the last one out: %q\n%s", out, readFile(t, path))
+		strings.Contains(readFile(t, path), "[group product]") {
+		t.Errorf("the last one out: %q", out)
 	}
 }
 

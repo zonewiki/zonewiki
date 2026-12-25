@@ -128,7 +128,9 @@ func KnownKey(key string) bool { return slices.Contains(ConfigKeys, key) }
 // was: the names the group went by before a rename (Zonewiki writes it): its
 // folder's history under those names is its own, so it may take one of
 // them back, which no other group may (GroupNameTaken).
-var groupKeys = []string{"includes", "owners", "was"}
+//
+// id: which group it is, whatever its name (Zonewiki writes it: groupids.go).
+var groupKeys = []string{"includes", "owners", "was", groupIDKey}
 
 var SettingsKeys = settingsfile.Keys{Top: ConfigKeys, User: userKeys, UserName: place.UserNameRE,
 	Group: groupKeys, GroupName: place.GroupNameRE}
@@ -193,6 +195,7 @@ type Settings struct {
 	partOf           map[string][]string // a group, and every group it is in by way of those (JoinGroups; groupIn)
 	Owners           map[string][]string // a group's owners ([group apollo] owners = anna), A–Z: they say who is in it (groups.go)
 	Was              map[string][]string // the names a group went by before ([group artemis] was = apollo): its own to take back
+	GroupIDs         map[string]string   // a group's id ([group dev] id = …), none for a group without a usable one (groupids.go)
 	BaseURL          string              // Zonewiki's address as the user's browser knows it
 	QueryLog         bool                // keep search_wiki's queries in .zone/queries.jsonl
 	GitRemote        string              // where commits are pushed (git-remote); "": nowhere
@@ -325,9 +328,16 @@ func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if err = addressesOwnedOnce(f); err != nil {
 		return nil, err
 	}
-	if s.Includes, s.Owners, s.Was, err = fileGroups(f); err != nil {
+	includes, owners, was, err := fileGroups(f)
+	if err != nil {
 		return nil, err
 	}
+	ids, _ := groupIDs(f)
+	for _, g := range EndedGroups(f, s.Users, includes) {
+		delete(includes, g)
+		delete(ids, g)
+	}
+	s.Includes, s.Owners, s.Was, s.GroupIDs = includes, owners, was, ids
 	s.JoinGroups()
 	if s.Users != nil {
 		// With users each has their own password and token: a shared one

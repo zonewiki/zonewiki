@@ -56,9 +56,10 @@ def config(wiki):
 
 
 def section(wiki, header):
-    """The lines of a section of the settings file, without its password and token."""
+    """The lines of a section of the settings file, without its password and token, and
+    a group's without its id."""
     body = config(wiki).split(f"[{header}]\n", 1)[1].split("\n[", 1)[0]
-    return [line for line in body.splitlines() if line and not line.startswith(("password", "mcp-token"))]
+    return [line for line in body.splitlines() if line and not line.startswith(("password", "mcp-token", "id = "))]
 
 
 def until(check):
@@ -305,7 +306,7 @@ def test_its_owners_say_who_is_in_it(client, wiki):
     assert "apollo" not in mine                                          # not in it: not among her groups,
     assert "owned by carol" in page(client).split('id="others"', 1)[1]   # but among the others, which she manages
     assert people(people="bob", owners="").status_code == 303
-    assert "[group apollo]" not in config(wiki) and section(wiki, "user bob") == ["groups = apollo"]
+    assert section(wiki, "group apollo") == [] and section(wiki, "user bob") == ["groups = apollo"]
     assert client.post("/groups/dev/people", data={"people": "carol, alice", "owners": "alice"}, headers=HOST).status_code == 303
     assert section(wiki, "group dev") == ["owners = alice"] and section(wiki, "group product") == ["includes = dev, design"]
 
@@ -321,7 +322,7 @@ def test_a_removed_user_owns_nothing_and_leaves_every_list(client, wiki):
     sign_in(client, "dana")
     assert until(lambda: "owned by alice" in page(client))
     assert client.post("/admin/users/alice/remove", headers=HOST).status_code == 303
-    assert "[user alice]" not in config(wiki) and "[group apollo]" not in config(wiki)
+    assert "[user alice]" not in config(wiki) and section(wiki, "group apollo") == []
     assert section(wiki, "user bob") == ["groups = apollo"]              # the group is there, an admin's now
     assert space(wiki, "garden") == "bob:writes"
     assert any(line["space"] == "garden" and line["removed"] == ["alice"] for line in log_lines(wiki))

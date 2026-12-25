@@ -218,7 +218,8 @@ func (sps *Spaces) LeaveGroupOp(user access.Asker, group string) error {
 // RenameGroupInFile gives the group old the name name wherever the settings
 // file f (whose settings are s) names it: on the users, in the groups that
 // include it, and its own section (with what it says, a was written before
-// a group had no folder too).
+// a group had no folder too). name is no group's (GroupNameTaken): a section
+// by it is what is left of one that ended (people.EndedGroups), and goes.
 func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name string) {
 	swap := func(groups []string) []string {
 		out := slices.Clone(groups)
@@ -240,6 +241,7 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 			SetIncludes(f, g, swap(in))
 		}
 	}
+	f.RemoveGroup(name)
 	f.RenameGroup(old, name)
 }
 

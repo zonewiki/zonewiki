@@ -142,7 +142,7 @@ func (st *Store) StartSettings(s *Settings) {
 	if st.LastStat != nil {
 		people.WarnReadable(st.ConfigPath())
 	}
-	logNonASCIIEmails(s)
+	logOddLines(s)
 }
 
 // WithSpacesOf: s with the spaces' files read into it (LoadSpaceBook),
@@ -319,7 +319,7 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 	}
 	st.settingsErr.Store(nil)
 	people.WarnReadable(path)
-	logNonASCIIEmails(s)
+	logOddLines(s)
 	return s, nil
 }
 
@@ -347,10 +347,11 @@ func loginTakenAway(old, s *Settings) error {
 	return nil
 }
 
-// logNonASCIIEmails: each address from before the ASCII rule in the
-// settings s, logged once each time they are taken.
-func logNonASCIIEmails(s *Settings) {
-	for _, line := range people.NonASCIIEmailLines(s) {
+// logOddLines: what the settings s take from the file but no longer write
+// so, each logged once each time they are taken: an address from before the
+// ASCII rule, and a group's id that is none.
+func logOddLines(s *Settings) {
+	for _, line := range append(people.NonASCIIEmailLines(s), people.GroupIDLines(s)...) {
 		oplog.Logf("%s", line)
 	}
 }

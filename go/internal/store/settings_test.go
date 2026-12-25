@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
@@ -69,5 +70,36 @@ func TestTrustedProxies(t *testing.T) {
 	f := &settingsfile.File{Top: map[string]settingsfile.Value{"trusted-proxies": {Value: "my-proxy", Line: 3}}}
 	if _, err := people.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 3: trusted-proxies = my-proxy isn't an IP address") {
 		t.Errorf("a name: %v", err)
+	}
+}
+
+// An id copied by hand into another group's section is no reason to refuse
+// the file, at a start or a reload: the settings are taken, and the log names
+// both sections each time.
+func TestACopiedGroupIDIsTakenAndLogged(t *testing.T) { // not beside others: it reads what goes to stderr
+	st := configStore(t, "")
+	const text = "[group dev]\nid = 9f2c41d07ab35e68\n[group ops]\nid = 9f2c41d07ab35e68\n"
+	s, err := people.LoadSettings(mustParse(t, text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for when, take := range map[string]func(){
+		"the start": func() { st.StartSettings(s) },
+		"a reload": func() {
+			if err := settingsfile.Write(st.ConfigPath(), text); err != nil {
+				t.Fatal(err)
+			}
+			st.LastLook, st.LastStat = time.Time{}, nil
+			if s, err := st.TakeSettings(); s == nil || err != nil {
+				t.Errorf("the reload took %v, %v", s != nil, err)
+			}
+		},
+	} {
+		log := openStoreStderr(t, take)
+		for _, group := range []string{"[group dev]", "[group ops]"} {
+			if strings.Count(log, group) != 1 {
+				t.Errorf("%s: %s is in the log %d times: %q", when, group, strings.Count(log, group), log)
+			}
+		}
 	}
 }

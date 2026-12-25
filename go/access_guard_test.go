@@ -398,7 +398,7 @@ var readsBothSets = map[string]int{
 // book's private spaces, member lists, who is in a group).
 var (
 	placePackage  = []string{"internal/place/doc.go", "internal/place/folders.go", "internal/place/links.go", "internal/place/names.go", "internal/place/place.go", "internal/place/stores.go", "internal/place/uploadaddress.go"}
-	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
+	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/groupids.go", "internal/people/membership.go", "internal/people/messages.go",
 		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
 	accessFile     = []string{"internal/access/access.go"}
 	placeFile      = append([]string{"internal/access/place.go", "internal/people/place.go"}, placePackage...)
@@ -1408,6 +1408,8 @@ var peopleForAnyone = []string{
 	"Settings.NotAssignable", "Settings.AssignableUsers", "Settings.CanBeTold", "Settings.MailChoices", "Settings.MayViewerDigest",
 	"Settings.UploadLimit", "Settings.LoadsFrom", "RoleAdmin", "RoleEditor", "RoleViewer", "Roles", "WithArticle", "ReservedNameMsg",
 	"NewUserNameRefused", "UserNameKept", "VisitorAuthor", "ValidEmail", "SameEmail", "FileEmailOwner", "NonASCIIEmailLines", "MailKinds",
+	// A group's id: which group it is, not who is in it. A door only writes the settings file by SaveConfig.
+	"GroupIDLines", "GiveGroupIDs", "EndedGroups",
 	"EditorVisual", "EditorMarkdown", "EditorChoice",
 	// Passwords and tokens: hashing and comparing, no settings asked.
 	"PasswordStamp", "AskPassword", "EchoOff", "CheckPassword", "HashPassword", "PasswordMin", "KeysDerived", "SameSecret", "HashToken", "TokenMatches",

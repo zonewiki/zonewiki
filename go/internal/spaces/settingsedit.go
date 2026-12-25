@@ -63,18 +63,13 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // returns, done once the change is in effect (followLists); with atOnce, for
 // the commands, which put nothing in effect, it is done here, under the same
 // hold of the lock. by is who a line of .zone/spaces.log
-// names ("" for Zonewiki or the host). An old no-login line, which
-// nothing reads, is left out of what is written.
+// names ("" for Zonewiki or the host).
+//
+// Each group the change makes gets an id in the same write, and each whose
+// id can't be one a new one (people.GiveGroupIDs), once the names the change
+// makes are known: an id adds none to them.
 func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string, atOnce bool) (*settingsStep, error) {
-	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
-		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
-			"Zonewiki reloads this file when it changes."}
-		if len(f.Lines) > 0 && strings.TrimSpace(f.Lines[0]) != "" {
-			header = append(header, "")
-		}
-		f.Lines = append(header, f.Lines...)
-	}
-	f.Unset("", "no-login") // of 0.8, ignored (WarnNoLoginIgnored): a write drops it
+	tidySettings(f)
 	parsed, err := people.ParseConfig(f.Text())
 	var s *people.Settings
 	if err == nil {
@@ -112,6 +107,9 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		return nil, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
+	if err := giveIDs(f, come); err != nil {
+		return nil, fmt.Errorf("not changed: %w", err)
+	}
 	st := &settingsStep{by: by, before: before, after: s, renamed: renamed, twins: twinsOf(renamed, come, gone)}
 	st.gone = slices.DeleteFunc(gone, func(n string) bool { return st.twins[n] != "" })
 	if err := sps.writeWithEntries(h, f, st, come); err != nil {
@@ -121,6 +119,54 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		sps.listsByFile(h, st)
 	}
 	return st, nil
+}
+
+// tidySettings: what every write of the settings file f does to it first: it
+// starts with a line that says what it is, an old no-login line, which nothing
+// reads, goes, and so does the section of a group that has ended
+// (dropEndedGroups).
+func tidySettings(f *settingsfile.File) {
+	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
+		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
+			"Zonewiki reloads this file when it changes."}
+		if len(f.Lines) > 0 && strings.TrimSpace(f.Lines[0]) != "" {
+			header = append(header, "")
+		}
+		f.Lines = append(header, f.Lines...)
+	}
+	f.Unset("", "no-login") // of 0.8, ignored (WarnNoLoginIgnored): a write drops it
+	dropEndedGroups(f)
+}
+
+// dropEndedGroups takes the section of each group out that says only its id
+// and that nothing names any more (people.EndedGroups): without the id its last key would have taken the
+// section with it (setGroupKey), and the group ends as one without a section
+// does. A file with an error loses nothing here: it isn't written
+// (saveConfig).
+func dropEndedGroups(f *settingsfile.File) {
+	parsed, err := people.ParseConfig(f.Text())
+	if err != nil {
+		return
+	}
+	s, err := people.LoadSettings(parsed)
+	if err != nil {
+		return
+	}
+	for _, g := range people.EndedGroups(parsed, s.Users, s.Includes) {
+		f.RemoveGroup(g)
+	}
+}
+
+// giveIDs: people.GiveGroupIDs for the groups among the names come a change
+// of the settings makes ("@ops", as an entry writes a group's: namesChange).
+func giveIDs(f *settingsfile.File, come []string) error {
+	var made []string
+	for _, n := range come {
+		if g, group := strings.CutPrefix(n, "@"); group {
+			made = append(made, g)
+		}
+	}
+	return people.GiveGroupIDs(f, made)
 }
 
 // writeWithEntries: f written as the settings file, under the settings lock
@@ -283,7 +329,8 @@ func SetOwners(f *settingsfile.File, name string, owners []string) {
 }
 
 // setGroupKey writes a key of a group's section (no values: the key goes,
-// and with its last key the section).
+// and with its last key the section; one left with its id alone goes at the
+// write, if nothing names the group: dropEndedGroups).
 func setGroupKey(f *settingsfile.File, name, key string, values []string) {
 	if len(values) > 0 {
 		f.SetGroup(name, key, strings.Join(values, ", "))

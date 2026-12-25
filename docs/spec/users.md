@@ -64,7 +64,7 @@ includes = dev, design
 The file has three kinds of keys, each in a table below:
 the wiki's, before the first section (`ConfigKeys`);
 a user's, in their `[user NAME]` section (`userKeys`);
-a group's, in a `[group NAME]` section for a group that says more than its name (`groupKeys`).
+a group's, in a `[group NAME]` section for a group that says more than its name, or has an id (`groupKeys`).
 Any other key is an error (Errors in the file, below).
 Edit it by hand or with the commands (Commands, below); a running Zonewiki takes each change within a second.
 
@@ -188,6 +188,7 @@ A group's section, `[group NAME]` (the name: lowercase letters, digits and hyphe
 | `includes` | The groups it is made of: who is in one of them is in this one (A group made of groups, below; `zonewiki group includes`) | group names, as `groups`; not itself, by whatever way round | none |
 | `owners` | The users who say who is in it, in the browser (A group's owners, below; `zonewiki group owners`) | user names, by commas or spaces; a name that is no user's counts as none | none: an admin's alone |
 | `was` | The names it went by before a rename, as Zonewiki wrote them while a group had a folder; read, and no longer written or asked (A name that is taken, below) | group names | none |
+| `id` | Which group it is, whatever its name: Zonewiki writes it, nobody sets it (A group's id, below) | 16 digits of 0–9 and a–f | none: a group from before ids, until it is renamed |
 
 ### Format
 
@@ -692,7 +693,7 @@ Who belongs together is said once: on the users, or by the groups a group is mad
 A space's member list may name a group (`@dev`, A space's member list in Group pages, below), and then whoever is in the group is in that space; one group can be named in as many spaces as it should be.
 
 `groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/people/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
-A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never one that stands for a place or for people (The names no group has, below, which also says which of them the settings file refuses): there is no list of groups to keep, a group exists while someone is in it, it has a section or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
+A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never one that stands for a place or for people (The names no group has, below, which also says which of them the settings file refuses): there is no list of groups to keep, a group exists while someone is in it, it has a section that says more than an id (A group's id, below) or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
 A word that doesn't have that form is an error of the settings file: a running Zonewiki then keeps the settings from before.
 
 ### Who is in a group
@@ -707,6 +708,26 @@ A user put in a group or taken out is in the spaces whose member list names it, 
 
 **A role is not a group**: an admin is in no group by being admin, and sees nothing of a group they are not in.
 They may put themselves in one, which the log of the settings shows ("alice's groups").
+
+### A group's id
+
+A name can come to be another group's: dev is renamed to old and ops to dev, or dev is removed and made again.
+So a group has an id, `id = 9f2c41d07ab35e68` in its section (8 random bytes, `newGroupID` in `go/internal/people/groupids.go`; read into `Settings.GroupIDs`), which stays when it is renamed and goes when it is removed.
+It is no secret and opens nothing: who may see or change what is asked of the names, as before.
+
+Every write of the settings file by Zonewiki, a command's and the browser's alike, gives each group it makes an id, in the same write (`saveConfig`, `GiveGroupIDs`): one made on **Groups**, by a name first said in a user's `groups` or a group's `includes`, and one renamed that had none.
+A group that is only its name on users gets a section with the id alone.
+A group from before ids, or made by hand in the file, has none until it is renamed, and works as ever.
+
+A section that says only an id doesn't keep a group there: once it is in no user's `groups` and in no group's `includes`, the group has ended (`EndedGroups`), and the write that ended it takes the section out (`dropEndedGroups`).
+Where the group was emptied by hand, the section is left until the next write and counts for nothing: the name is free, and a group made by it gets another id, and none of the spaces whose lists still name it.
+While someone is in the group the section stays, whether it has an owner or not.
+
+An id that isn't of that form, or that several sections say (one copied by hand), counts as none, for each of them: the log names each such line at the start and each time the file is taken up, never what it says (`GroupIDLines`), and nothing is refused.
+The next write by Zonewiki gives each of them a new one, the group it was copied from too.
+
+**Going back to an older Zonewiki**: one from before ids refuses a settings file with an `id` line, as any key it doesn't know, naming the line.
+Take the `id` lines out of `.zone/config` by hand first, and with them each `[group NAME]` section that says nothing else; the groups stay, as their names on users.
 
 ### A group made of groups
 
@@ -725,7 +746,7 @@ It goes through: `company` may include `product`, and whoever is in `dev` is in 
 Who has `product` named on them (`groups = product`) is in it as before, and not thereby in `dev`.
 
 Set it with `zonewiki group includes product +dev +design` (`-dev` takes one out; alone it says what the group includes and who is in it now; `zonewiki group list` says it of every group: `product includes design, dev: alice, bob`; `groupMain` in `go/commands.go`), on **Groups**, for an admin (An admin on Groups, below), or by hand in the file.
-Taking the last group out removes the key, and the section when it says nothing else (`setGroupKey`).
+Taking the last group out removes the key, and the section when it says nothing else (`setGroupKey`); one that then says only the group's id goes when nothing names the group (A group's id, below).
 The settings' log says it ("product includes design, dev").
 
 **Taking a group out is a narrowing**, like taking a user out of a group: its people no longer see what is for the larger group at their next request, and their tasks in its lists count as no one's (Assigning in a group's list in `docs/spec/tasks.md`).
@@ -734,7 +755,7 @@ The command and the page say who that was (the command "No longer in product: bo
 A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/internal/people/configfile.go`), as is a word in `includes` that isn't a group's name.
 A name nobody is in is none: a group made of empty groups has no members.
 Only the browser refuses a name that is no group there is (An admin on Groups, below); the file and `zonewiki group includes` take any group's name.
-The section has the keys `includes`, `owners` and `was` (`groupKeys`, A group's keys above; `was` is only read), and any other is an error.
+The section has the keys `includes`, `owners`, `was` and `id` (`groupKeys`, A group's keys above; `was` is only read, `id` only Zonewiki's to write), and any other is an error.
 A group without a section is its name on users, as above.
 
 ### A group of your own
