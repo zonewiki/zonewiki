@@ -1,12 +1,14 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -97,4 +99,57 @@ func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
 	if unseen, nowhere := none("alice", "dev/general"), none("alice", "xyz/general"); unseen != nowhere {
 		t.Error("beside zeta's unread lists dev is told from no space")
 	}
+}
+
+// A write to a list (its settings, its tabs, one's own, its rename) while
+// its space's lists can't be read is a 503 to who sees the space, be there
+// a list of that name or none, and a name of a readable space no list; to
+// alice, who doesn't see dev, a name in it answers as before, as one in a
+// space that isn't there, her own spaces' lists unread too.
+func TestAWriteToAListThatCantBeReadIsNotRefusedAsNoneOnSQLiteToo(t *testing.T) {
+	wk, _ := listUnreadWeb(t)
+	h := web(wk).NewHandler()
+	bodies := map[string]string{
+		"settings": `{"list": "LIST", "set": {"group": "day"}}`,
+		"tabs":     `{"list": "LIST", "was_tabs": [], "tabs": [{"name": "Mine", "open": "1"}]}`,
+		"own tabs": `{"list": "LIST", "own": true, "was_tabs": [], "tabs": [{"name": "Mine", "filter": "#x"}]}`,
+	}
+	ask := func(user, what, list string) string {
+		t.Helper()
+		var w *httptest.ResponseRecorder
+		if body, ok := bodies[what]; ok {
+			w = brokenPastJSON(t, wk, user, "/api/tasks/settings", strings.ReplaceAll(body, "LIST", list))
+		} else {
+			w = gatesDo(t, h, "POST", "localhost:5000", "/tasks/rename-list", http.Header{"Cookie": {gateSession(t, wk, user).String()}},
+				url.Values{"list": {list}, "new_name": {"other"}})
+		}
+		return fmt.Sprintf("%d %s", w.Code, strings.ReplaceAll(w.Body.String(), list, "NAME"))
+	}
+	whats := []string{"settings", "tabs", "own tabs", "rename"}
+	none := map[string]string{}
+	for _, what := range whats {
+		none[what] = ask("alice", what, "xyz/general")
+		if !strings.HasPrefix(none[what], "404 ") {
+			t.Fatalf("%s of no list: %s", what, none[what])
+		}
+	}
+	expect := func(user string, unread bool, lists ...string) {
+		t.Helper()
+		for _, what := range whats {
+			for _, list := range lists {
+				got := ask(user, what, list)
+				if unread && (!strings.HasPrefix(got, "503 ") || !strings.Contains(got, taskfiles.ErrCorrupt.Error())) || !unread && got != none[what] {
+					t.Errorf("%s, %s of %s: %s", user, what, list, got)
+				}
+			}
+		}
+	}
+	expect("alice", false, "dev/general", "dev/nosuch")
+	wikitest.TasksUnread(t, wk, "dev", "lists.json")
+	expect("bob", true, "dev/general", "dev/nosuch")
+	expect("bob", false, "nosuch", "main/nosuch", "xyz/general")
+	expect("alice", false, "dev/general", "dev/nosuch")
+	wikitest.TasksUnread(t, wk, "main", "lists.json")
+	expect("bob", true, "team", "main/nosuch")
+	expect("alice", false, "dev/general", "dev/nosuch", "xyz/general", "private/bob/x")
 }

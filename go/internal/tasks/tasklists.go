@@ -618,14 +618,38 @@ func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.Ord
 
 // ---- operations ----
 
-// listForWrite: the list ref names for user, which they may change.
+// ListUnread: why the lists of the space ref names (a plain name's: the
+// main space) can't be read, so that ref, which no list has, may be one of
+// them; nil where they can, and where user doesn't see that space's lists:
+// to them its names are as those of a space that isn't there.
+func (tk *Tasks) ListUnread(user access.Asker, ref string) error {
+	at, _, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), taskmodel.UserOwner(user.Name))
+	if !ok || !slices.Contains(tk.TaskFiles.Owners(user), at) || !at.Personal() && !tk.SeesTasksAt(user, tk.OwnerPlace(at)) {
+		return nil
+	}
+	_, err := tk.TaskFiles.ReadListsStrict(at)
+	return err
+}
+
+// noList: what a write to the list ref, which user sees none of, is
+// refused with: that there is no such list, or ErrCorrupt where it can't be
+// told (ListUnread).
+func (tk *Tasks) noList(user access.Asker, ref string) error {
+	if err := tk.ListUnread(user, ref); err != nil {
+		return err
+	}
+	return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
+}
+
+// listForWrite: the list ref names for user, which they may change; none is
+// refused by noList.
 func (tk *Tasks) listForWrite(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, error) {
 	if err := tk.MayWriteTasks(user); err != nil {
 		return tasksyntax.ListInfo{}, err
 	}
 	l, ok := tasksyntax.ResolveList(ref, lists)
 	if !ok || !tk.CanSeeList(user, l) {
-		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
+		return tasksyntax.ListInfo{}, tk.noList(user, ref)
 	}
 	return l, tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner))
 }
@@ -1688,7 +1712,7 @@ func (tk *Tasks) SetListTabs(user access.Asker, ref string, was, tabs []tasksynt
 // user. Who sees the list may, one who reads its space alone too; who has
 // no own registry, a viewer and a read-only connection are refused before
 // any list is read (OwnListTabsRefused), and then an unseen list and an
-// unknown one alike (MsgNoList); a private list has no own tabs (ListTabs),
+// unknown one alike (noList); a private list has no own tabs (ListTabs),
 // so those are refused too (msgListPrivateOwnTabs). was: the tabs as the page showed them
 // (OwnListTabs), compared under the lock with a strict read of user's
 // registry (one that can't be read refuses, never an empty one written);
@@ -1708,7 +1732,7 @@ func (tk *Tasks) SetOwnListTabs(user access.Asker, ref string, was, tabs []tasks
 	defer tk.TaskFiles.Unlock()
 	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok || !tk.CanSeeList(user, l) {
-		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
+		return tk.noList(user, ref)
 	}
 	if l.Private() {
 		return refusal.Refuse(msgListPrivateOwnTabs)

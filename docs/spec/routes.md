@@ -452,7 +452,7 @@ The `Zone-Tasks` header is a word that changes with every write of tasks or list
 
 ### Settings and new lists
 
-`POST /api/tasks/settings`: `{page, index, was, set}` rewrites the params of a page's `[[tasks: …]]`, `{list, set}` a list's own settings, `{all: true, was, set}` the settings of All tasks; `{ok}` or a refusal (400, 403, 404, 409: Settings in `docs/spec/tasks.md`).
+`POST /api/tasks/settings`: `{page, index, was, set}` rewrites the params of a page's `[[tasks: …]]`, `{list, set}` a list's own settings, `{all: true, was, set}` the settings of All tasks; `{ok}` or a refusal (400, 403, 404, 409, or 503 where a file it needs can't be read: Settings in `docs/spec/tasks.md`).
 
 `POST /api/tasks/lists` is New list… in the dialog that moves tasks to a list (A new list for the tasks in `docs/spec/tasks.md`).
 `for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`, `private:<space>` one of the asker's private spaces); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.

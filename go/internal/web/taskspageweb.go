@@ -7,13 +7,11 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -108,16 +106,14 @@ func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 
 // listsUnread: the error of a space whose lists user sees and that can't be
 // read, nil where all can: ref, which no list has, may be one of its. A ref
-// with its space asks that space alone, one user doesn't see as one that
-// isn't there: nil.
+// with its space asks that space alone (Tasks.ListUnread), one user doesn't
+// see as one that isn't there: nil.
 func (sv *Server) listsUnread(user asker.Asker, ref string) error {
-	files := sv.wk.Access.TaskFiles
-	owners := files.Owners(user)
 	if tasksyntax.ParseListAddress(ref).Space != "" {
-		named, _, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), taskmodel.UserOwner(user.Name))
-		owners = slices.DeleteFunc(owners, func(o taskmodel.Owner) bool { return !ok || o != named })
+		return sv.wk.Tasks.ListUnread(user, ref)
 	}
-	for _, o := range owners {
+	files := sv.wk.Access.TaskFiles
+	for _, o := range files.Owners(user) {
 		if _, err := files.ReadListsStrict(o); err != nil {
 			return err
 		}
