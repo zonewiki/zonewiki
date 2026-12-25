@@ -84,6 +84,25 @@ func TestUndoOfAnUndoKeepsAFileGitignoreHides(t *testing.T) {
 	undoLandHolds(t, cn, "hidden, in no version\n", "main/p.md")
 }
 
+// A page's or upload's making and its deletion undone together would take
+// away the hidden file there since: refused, the file stays.
+func TestUndoOfAMakingAndItsDeleteKeepsAFileGitignoreHides(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a file on disk that .gitignore hides")
+	for _, rel := range []string{"main/p.md", layouttest.Uploads(layouttest.Main, "x.bin")} {
+		t.Run(rel, func(t *testing.T) {
+			t.Parallel()
+			cn := importOpContent(t)
+			made := undoHistoryCommit(t, cn, "Create", map[string]string{rel: "before\n"})
+			gone := storeLand(t, cn, "alice", "Delete", map[string]*string{rel: nil})
+			storeByHand(t, cn, "main/.gitignore", plaintest.TextPtr("*.md\n*.bin\n"))
+			storeByHand(t, cn, rel, plaintest.TextPtr("hidden, in no version\n"))
+			undoHistoryRefused(t, sharedtest.HoldPages(t, cn), cn, refusal.RefusedConflict, []string{made, gone}, rel)
+			undoLandHolds(t, cn, "hidden, in no version\n", rel)
+		})
+	}
+}
+
 // What lies at the place and can't be looked at (a link, a folder) refuses
 // the undo and stays: never taken for nothing there.
 func TestUndoOfADeleteRefusesWhatItCantLookAt(t *testing.T) {
