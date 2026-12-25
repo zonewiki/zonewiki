@@ -1036,10 +1036,13 @@ What The question (above) checks before and after the user answers:
 `POST /oauth/token` (form-encoded; no login, any origin): `grant_type=authorization_code` with the `code`, its `code_verifier` (PKCE, S256), the same `client_id` and `redirect_uri`; or `grant_type=refresh_token` with the `refresh_token` and `client_id`.
 The answer: an `access_token` (an hour), a `refresh_token`, `token_type: Bearer`, `scope: mcp`.
 
-- Both are 32 random bytes and Zonewiki keeps only their hashes, as of a static token; not JWTs, so ending a connection takes effect at once.
+- The access token is 32 random bytes.
+  The refresh token is two such halves with a dot between (`<family>.<own>`, 129 characters): the family is the same in all of a connection's refresh tokens, the other half new in each.
+  Zonewiki keeps only hashes, as of a static token; they are not JWTs, so ending a connection takes effect at once.
 - **A refresh token works once**: each use gives a new pair, and the access token before stops working.
   Unused for 90 days it expires, and the connection with it.
-  One used a second time was copied (the client, or a thief, has a newer one): the connection is ended and the log says so.
+  One used a second time was copied (the client, or a thief, has a newer one): the connection is ended and the log says so, however many refreshes ago it was used (its family tells whose it was).
+  If the end can't be written, the answer is an error (**500**) and the connection stays until the token comes again.
   A client that lost an answer to a refresh therefore has to connect again.
 - A refresh token is its client's: another client id gets nothing.
 - What gets none is a **400** with `error`: `invalid_grant` (a code wrong, used, older than a minute, for another client or redirect URI, the wrong verifier; a refresh token wrong, used, expired or revoked; a user who can't sign in any more), `invalid_client`, `invalid_target` (another `resource`), `unsupported_grant_type`.
@@ -1053,16 +1056,19 @@ The answer: an `access_token` (an hour), a `refresh_token`, `token_type: Bearer`
 The metadata names it (`revocation_endpoint`).
 
 - Either token ends the whole connection, as End does (`EndGrantOf`): both tokens are refused from then on, and it is gone from Connect an assistant.
-  So does an access token past its hour, and the refresh token before the current one (a client that lost the answer to a refresh has no newer).
+  So does an access token past its hour, and any refresh token used before (a client that lost the answer to a refresh has no newer).
 - The answer is an empty **200** whether or not the token was one, as the RFC has it, so the route tells a guesser nothing and counts nothing against the client; only a call without `token` is a **400** (`invalid_request`).
 - A `client_id` sent along must be the token's client: another client's, or one Zonewiki didn't sign, ends nothing (200 all the same).
-  Without one the token is enough: whoever holds it could do more with it than end it.
+  Without one the token is enough: whoever holds a current one could do more with it than end it, and a used one ends the connection at `/oauth/token` too.
 - `token_type_hint` is not needed: the token is looked for as both.
 - A token that is none writes nothing (`.zone/grants` stays as it is).
 
 #### Where connections are kept
 
-**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user (always one: `NewGrant` makes none of "", and one an earlier Zonewiki kept of no user, before a naming, is ended by the sweep of the gone users' connections, `EndGoneUsersGrants`, at the naming and every start and reload after it), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
+**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user (always one: `NewGrant` makes none of "", and one an earlier Zonewiki kept of no user, before a naming, is ended by the sweep of the gone users' connections, `EndGoneUsersGrants`, at the naming and every start and reload after it), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire, and the hash of its refresh tokens' family.
+A refresh token from before they had a family works once more, and its hash stays (`refresh_before`), so it too ends the connection whenever it comes back.
+An older Zonewiki run again (a rollback) drops the families at its first change of the file: current tokens go on working, but a used one ends its connection only once that Zonewiki has refreshed it itself, and then only the one before the current.
+After the update back, a connection knows its used tokens again from its next refresh on; if the older Zonewiki refreshed it, only those from the one current at that update on.
 Owner-only (0600), written whole, one change at a time (`ChangeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 

@@ -1,6 +1,7 @@
 // Connections (docs/spec/mcp.md, Connections): an assistant a user let in
 // through OAuth (oauth.go). Each has an access token (an hour) and a
-// refresh token (replaced at every use), kept only as hashes in
+// refresh token (replaced at every use; all of a connection's share a half,
+// its family, so any used one is known: renew), kept only as hashes in
 // .zone/grants (owner only, not committed: state, like the links), with
 // whose it is, the client's name and where its answer went. The static MCP
 // token stays in the settings file; these change by the hour, and a change
@@ -48,8 +49,9 @@ type Grant struct {
 	Access         string    `json:"access"`          // HashToken of the access token
 	AccessExpires  time.Time `json:"access_expires"`  //
 	Refresh        string    `json:"refresh"`         // HashToken of the refresh token
-	PrevRefresh    string    `json:"refresh_before"`  // the one before: seen again, it was copied
+	PrevRefresh    string    `json:"refresh_before"`  // the last one without a family (an earlier Zonewiki's), "" if none: seen again, it was copied
 	RefreshExpires time.Time `json:"refresh_expires"` //
+	Family         string    `json:"family"`          // HashToken of the half all its refresh tokens share (renew): one that isn't Refresh was copied; "": they have none yet
 }
 
 // Less: what a connection was given less than its user has, as its user
@@ -346,11 +348,39 @@ func (ac *Access) grantDay() string { return ac.Now().Format("2006-01-02") }
 // GrantTokens: a connection's new pair of tokens, to hand out once.
 type GrantTokens struct{ Access, Refresh string }
 
-// renew gives g a new pair of tokens; the refresh token before is
-// remembered.
-func (g *Grant) renew(ac *Access) GrantTokens {
-	t := GrantTokens{store.NewToken(), store.NewToken()}
-	g.PrevRefresh = g.Refresh
+// familyOf: the family half of a refresh token ("<family>.<own>", each a
+// store.NewToken), "" for a token of any other shape.
+func familyOf(refresh string) string {
+	const half = 64
+	if len(refresh) != 2*half+1 || refresh[half] != '.' {
+		return ""
+	}
+	return refresh[:half]
+}
+
+// used: refresh was g's refresh token once and isn't now: one of its
+// family, however many refreshes ago, or the last one without a family.
+func (g Grant) used(refresh string) bool {
+	hash := people.HashToken(refresh)
+	if SameHash(g.Refresh, hash) {
+		return false
+	}
+	family := familyOf(refresh)
+	return SameHash(g.PrevRefresh, hash) || family != "" && SameHash(g.Family, people.HashToken(family))
+}
+
+// renew gives g a new pair of tokens for its current refresh token, given
+// ("" for a new connection's first). The new refresh token is of given's
+// family, also when the file has lost that (an earlier Zonewiki wrote it in
+// between). A given without one was made by an earlier Zonewiki: a family
+// begins, and given's hash is kept, as nothing else tells that it was used.
+func (g *Grant) renew(ac *Access, given string) GrantTokens {
+	family := familyOf(given)
+	if family == "" {
+		family, g.PrevRefresh = store.NewToken(), g.Refresh
+	}
+	t := GrantTokens{store.NewToken(), family + "." + store.NewToken()}
+	g.Family = people.HashToken(family)
 	g.Access, g.AccessExpires = people.HashToken(t.Access), ac.Now().Add(AccessLifetime).UTC().Truncate(time.Second)
 	g.Refresh, g.RefreshExpires = people.HashToken(t.Refresh), ac.Now().Add(refreshLifetime).UTC().Truncate(time.Second)
 	g.Used = ac.grantDay()
@@ -366,8 +396,7 @@ func (g *Grant) renew(ac *Access) GrantTokens {
 func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, may func(user string) bool) (GrantTokens, string, error) {
 	g := Grant{ID: store.NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
 		Made: ac.Now().UTC().Truncate(time.Second)}
-	t := g.renew(ac)
-	g.PrevRefresh = ""
+	t := g.renew(ac, "")
 	return t, g.ID, ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		if user == "" || !may(user) {
 			return nil, ErrNoGrant
@@ -377,12 +406,14 @@ func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, ma
 }
 
 // RefreshGrant: the connection's next pair of tokens for the refresh token
-// given by the client (clientHash). A refresh token used a second time was
-// copied (the client, or a thief, has a newer one): the connection ends.
-// may: the user may still have one (else nothing changes).
+// given by the client (clientHash). A refresh token used a second time,
+// however many refreshes ago the first was, was copied (the client, or a
+// thief, has a newer one): the connection ends, and the log says so once
+// that is written. A failed write is an error, without tokens. may: the
+// user may still have one (else nothing changes).
 func (ac *Access) RefreshGrant(refresh, clientHash string, may func(user string) bool) (t GrantTokens, user string, err error) {
 	hash := people.HashToken(refresh)
-	reused := false
+	var ended *Grant
 	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
@@ -391,21 +422,25 @@ func (ac *Access) RefreshGrant(refresh, clientHash string, may func(user string)
 				if !may(g.User) {
 					return nil, ErrNoGrant
 				}
-				t, user = g.renew(ac), g.User
+				t, user = g.renew(ac, refresh), g.User
 				return grants, nil
-			case SameHash(g.PrevRefresh, hash):
-				reused = true
-				oplog.Logf("connection %s (%s, %s): a refresh token was used twice; the connection is ended",
-					g.ID, g.Client, userLabel(g.User))
+			case g.used(refresh):
+				was := *g // Delete clears its place
+				ended = &was
 				return slices.Delete(grants, i, i+1), nil
 			}
 		}
 		return nil, ErrNoGrant
 	})
-	if reused {
+	if err != nil {
+		return GrantTokens{}, "", err
+	}
+	if ended != nil {
+		oplog.Logf("connection %s (%s, %s): a refresh token came that isn't its current one (used before, or the connections were restored from a backup); the connection is ended",
+			ended.ID, ended.Client, userLabel(ended.User))
 		return GrantTokens{}, "", ErrNoGrant
 	}
-	return t, user, err
+	return t, user, nil
 }
 
 func userLabel(user string) string {
@@ -465,7 +500,7 @@ func (ac *Access) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
 }
 
 // EndGrantOf ends the connection token belongs to, as its access token or
-// its refresh token (the one before too: a client that lost the answer to a
+// its refresh token (any used one too: a client that lost the answer to a
 // refresh has no newer), also an access token past its hour. clientHash,
 // when the client named itself, must be the connection's. No such
 // connection is no error, and writes nothing.
@@ -476,7 +511,7 @@ func (ac *Access) EndGrantOf(token, clientHash string) error {
 		return err
 	}
 	for _, g := range grants {
-		if !SameHash(g.Access, hash) && !SameHash(g.Refresh, hash) && !SameHash(g.PrevRefresh, hash) ||
+		if !SameHash(g.Access, hash) && !SameHash(g.Refresh, hash) && !g.used(token) ||
 			clientHash != "" && !SameHash(g.ClientHash, clientHash) {
 			continue
 		}

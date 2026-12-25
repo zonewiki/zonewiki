@@ -429,6 +429,15 @@ class TestTokens:
         resp = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=second["refresh_token"])
         assert resp.get_json()["error"] == "invalid_grant"
 
+    def test_a_refresh_token_used_two_refreshes_ago_ends_the_connection(self, bob, wiki_dir):
+        client_id, first = connect(bob, "bob-pw")
+        newest = first
+        for _ in range(2):
+            newest = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=newest["refresh_token"]).get_json()
+        resp = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=first["refresh_token"])
+        assert resp.status_code == 400 and resp.get_json()["error"] == "invalid_grant"
+        assert grants(wiki_dir) == [] and mcp(bob, newest["access_token"])[0] == 401
+
     def test_tokens_expire(self, bob, wiki_dir):
         client_id, tokens = connect(bob, "bob-pw")
         edit_grants(wiki_dir, access_expires="2020-01-01T00:00:00Z")

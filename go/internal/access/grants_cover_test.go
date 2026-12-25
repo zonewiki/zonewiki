@@ -1,14 +1,18 @@
 package access
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 )
 
 // grantsCoverMake: a connection of user's for client (its id client+"-id"),
@@ -93,30 +97,272 @@ func TestARefreshRenewsOnlyForItsOwnClient(t *testing.T) {
 	}
 }
 
-// A refresh token used a second time was copied: the connection ends (its
-// newest tokens too), whoever's it is; another connection stays.
-func TestARefreshTokenUsedTwiceEndsItsConnection(t *testing.T) {
-	t.Parallel()
-	ac := testAccess(t, nil)
-	yes := func(string) bool { return true }
-	for _, user := range []string{"alice", "carol"} {
-		tok, _ := grantsCoverMake(t, ac, user, "C", Less{})
-		_, _ = grantsCoverMake(t, ac, "bob", "B", Less{})
-		next, _, err := ac.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes)
+// refreshedTimes: every pair a connection of user's for C gets, its first
+// and those of n refreshes, each with the refresh token before.
+func refreshedTimes(t *testing.T, ac *Access, user string, n int) []GrantTokens {
+	t.Helper()
+	first, _ := grantsCoverMake(t, ac, user, "C", Less{})
+	return refreshedOn(t, ac, []GrantTokens{first}, n)
+}
+
+// refreshedOn: all and the pairs of n more refreshes by C.
+func refreshedOn(t *testing.T, ac *Access, all []GrantTokens, n int) []GrantTokens {
+	t.Helper()
+	for range n {
+		next, _, err := refreshByC(ac, all[len(all)-1].Refresh)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, who, err := ac.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) || got.Access != "" || who != "" {
-			t.Errorf("%q: the copied token: %v %q %v", user, got, who, err)
+		all = append(all, next)
+	}
+	return all
+}
+
+// refreshByC: a refresh with token by the client C, its user allowed.
+func refreshByC(ac *Access, token string) (GrantTokens, string, error) {
+	return ac.RefreshGrant(token, people.HashToken("C-id"), func(string) bool { return true })
+}
+
+// refreshRefused: C's refresh with token gets nothing, as of no connection.
+func refreshRefused(t *testing.T, ac *Access, token string) {
+	t.Helper()
+	if got, user, err := refreshByC(ac, token); !errors.Is(err, ErrNoGrant) || got != (GrantTokens{}) || user != "" {
+		t.Errorf("a refused refresh: %v %q %v", got, user, err)
+	}
+}
+
+// refreshEdit: the connections on disk, each as edit leaves it.
+func refreshEdit(t *testing.T, ac *Access, edit func(g *Grant)) {
+	t.Helper()
+	mustDo(t, ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
+		for i := range grants {
+			edit(&grants[i])
 		}
-		if ac.GrantOf(next.Access) != nil {
-			t.Errorf("%q: the newest access token still works", user)
+		return grants, nil
+	}))
+}
+
+// refreshOldForm: the connections as a Zonewiki before families kept them:
+// each one's refresh token is now, the one before is before ("" none).
+func refreshOldForm(t *testing.T, ac *Access, now, before string) {
+	t.Helper()
+	refreshEdit(t, ac, func(g *Grant) {
+		g.Family, g.Refresh, g.PrevRefresh = "", people.HashToken(now), ""
+		if before != "" {
+			g.PrevRefresh = people.HashToken(before)
 		}
-		if _, _, err := ac.RefreshGrant(next.Refresh, people.HashToken("C-id"), yes); !errors.Is(err, ErrNoGrant) {
-			t.Errorf("%q: the newest refresh token: %v", user, err)
+	})
+}
+
+// A refresh token used a second time was copied: the connection ends (its
+// newest tokens too), whoever's it is and however many refreshes ago it was
+// used; another connection stays.
+func TestARefreshTokenUsedTwiceEndsItsConnection(t *testing.T) {
+	t.Parallel()
+	for _, user := range []string{"alice", "carol"} {
+		for _, since := range []int{1, 2, 5} {
+			ac := testAccess(t, nil)
+			_, _ = grantsCoverMake(t, ac, "bob", "B", Less{})
+			all := refreshedTimes(t, ac, user, since)
+			newest := all[since]
+			refreshRefused(t, ac, all[0].Refresh)
+			if ac.GrantOf(newest.Access) != nil {
+				t.Errorf("%q, %d refreshes ago: the newest access token still works", user, since)
+			}
+			refreshRefused(t, ac, newest.Refresh)
+			if got := grantsCoverClients(t, ac); got != "B" {
+				t.Errorf("%q, %d refreshes ago: connections left: %s", user, since, got)
+			}
 		}
-		if got := grantsCoverClients(t, ac); strings.Contains(got, "C") || !strings.Contains(got, "B") {
-			t.Errorf("%q: connections left: %s", user, got)
+	}
+}
+
+// A connection ended by a used refresh token is logged once, with no part
+// of a token or its hash; a token of no connection is not. No t.Parallel:
+// plaintest.StderrOf swaps the process's standard error.
+func TestAUsedRefreshTokensEndIsLoggedWithoutIt(t *testing.T) {
+	ac := testAccess(t, nil)
+	all := refreshedTimes(t, ac, "alice", 3)
+	grants, err := ac.ReadGrants()
+	mustDo(t, err)
+	log := plaintest.StderrOf(t, func() {
+		refreshRefused(t, ac, "nothing")
+		refreshRefused(t, ac, all[0].Refresh)
+		refreshRefused(t, ac, all[0].Refresh)
+	})
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "connection "+grants[0].ID+" (C, alice's): ") || !strings.Contains(log, "is ended") {
+		t.Errorf("log: %q", log)
+	}
+	secrets := []string{grants[0].Family, grants[0].Refresh, grants[0].PrevRefresh, grants[0].Access, people.HashToken(all[0].Refresh)}
+	for _, tok := range all {
+		secrets = append(append(secrets, tok.Access), strings.Split(tok.Refresh, ".")...)
+	}
+	for _, secret := range secrets {
+		if secret != "" && strings.Contains(log, secret) {
+			t.Errorf("the log holds %q: %q", secret, log)
+		}
+	}
+}
+
+// A used refresh token while the connections can be read but not written:
+// an error, not the answer of an ended connection, the connection stays,
+// and the log doesn't say it ended. Once the file can be written, the same
+// token ends it. No t.Parallel: as above.
+func TestAUsedRefreshTokenThatCantEndItsConnectionSaysSo(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process writes past a folder's mode")
+	}
+	ac := testAccess(t, nil)
+	all := refreshedTimes(t, ac, "alice", 2)
+	dir := filepath.Dir(ac.GrantsPath())
+	mustDo(t, os.Chmod(dir, 0o555))
+	defer func() { _ = os.Chmod(dir, 0o755) }()
+	ran := false // the read and the lock work: only the write fails
+	if err := ac.ChangeGrants(func(grants []Grant) ([]Grant, error) { ran = len(grants) == 1; return grants, nil }); err == nil || !ran {
+		t.Fatalf("not only the write fails: %v, read %v", err, ran)
+	}
+	for _, used := range []string{all[0].Refresh, all[1].Refresh} {
+		log := plaintest.StderrOf(t, func() {
+			if got, user, err := refreshByC(ac, used); err == nil || errors.Is(err, ErrNoGrant) || got != (GrantTokens{}) || user != "" {
+				t.Errorf("a used token: %v %q %v", got, user, err)
+			}
+		})
+		if strings.Contains(log, "ended") {
+			t.Errorf("logged as ended: %q", log)
+		}
+	}
+	if got, user, err := refreshByC(ac, all[2].Refresh); err == nil || got != (GrantTokens{}) || user != "" {
+		t.Errorf("the current token, unwritten: %v %q %v", got, user, err)
+	}
+	mustDo(t, os.Chmod(dir, 0o755))
+	if ac.GrantOf(all[2].Access) == nil {
+		t.Error("the connection is gone")
+	}
+	refreshRefused(t, ac, all[0].Refresh)
+	if got := grantsCoverClients(t, ac); got != "" {
+		t.Errorf("connections left: %s", got)
+	}
+}
+
+// A connection from before refresh tokens had a family: its current token
+// works once, and ends the connection however many refreshes later it comes
+// back; the one before it ends it until the first refresh.
+func TestARefreshTokenFromBeforeFamiliesWorksOnce(t *testing.T) {
+	t.Parallel()
+	now, before := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, since := range []int{1, 4} {
+		ac := testAccess(t, nil)
+		_, _ = grantsCoverMake(t, ac, "alice", "C", Less{})
+		refreshOldForm(t, ac, now, before)
+		all := refreshedOn(t, ac, []GrantTokens{{Refresh: now}}, since)
+		if ac.GrantOf(all[since].Access) == nil {
+			t.Fatal("the newest access token doesn't work")
+		}
+		refreshRefused(t, ac, now)
+		if got := grantsCoverClients(t, ac); got != "" {
+			t.Errorf("back after %d refreshes: connections left: %s", since, got)
+		}
+	}
+	ac := testAccess(t, nil)
+	_, _ = grantsCoverMake(t, ac, "alice", "C", Less{})
+	refreshOldForm(t, ac, now, before)
+	refreshRefused(t, ac, before)
+	if got := grantsCoverClients(t, ac); got != "" {
+		t.Errorf("the one before the current: connections left: %s", got)
+	}
+}
+
+// An older Zonewiki run in between drops the family from the file; the
+// client's current token still carries it, so after the next refresh the
+// tokens used before end the connection again.
+func TestAFamilyAnOlderZonewikiDroppedIsTakenUpAgain(t *testing.T) {
+	t.Parallel()
+	for used := range 3 {
+		ac := testAccess(t, nil)
+		all := refreshedTimes(t, ac, "alice", 2)
+		refreshEdit(t, ac, func(g *Grant) { g.Family = "" })
+		refreshedOn(t, ac, all, 1)
+		refreshRefused(t, ac, all[used].Refresh)
+		if got := grantsCoverClients(t, ac); got != "" {
+			t.Errorf("token %d: connections left: %s", used, got)
+		}
+	}
+}
+
+// What is no refresh token of a connection (cut, empty, made up), and the
+// current one with another client's id, gets nothing and changes nothing,
+// at a refresh and at a client's disconnect.
+func TestNoTokenOfAConnectionChangesNothing(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	now := refreshedTimes(t, ac, "alice", 2)[2].Refresh
+	if len(now) != 129 {
+		t.Fatalf("a refresh token of %d characters", len(now))
+	}
+	kept, err := os.ReadFile(ac.GrantsPath())
+	mustDo(t, err)
+	made := strings.Repeat("0", 64)
+	for _, token := range []string{now[:128], now[:65], now[:64], now[1:], now[65:], now + "0", now[:64] + made[:1] + made,
+		"", ".", made + "." + made, made + "." + now[65:]} {
+		refreshRefused(t, ac, token)
+		mustDo(t, ac.EndGrantOf(token, ""))
+	}
+	other := people.HashToken("D-id")
+	if got, _, err := ac.RefreshGrant(now, other, func(string) bool { return true }); !errors.Is(err, ErrNoGrant) || got != (GrantTokens{}) {
+		t.Errorf("another client's refresh: %v %v", got, err)
+	}
+	mustDo(t, ac.EndGrantOf(now, other))
+	if b, err := os.ReadFile(ac.GrantsPath()); err != nil || string(b) != string(kept) {
+		t.Errorf("the connections changed: %v\n%s", err, b)
+	}
+	if _, _, err := refreshByC(ac, now); err != nil {
+		t.Errorf("the current token after them: %v", err)
+	}
+}
+
+// Two refreshes at once with the same token: one at most gets a pair, and
+// the connection ends.
+func TestARefreshTokenUsedTwiceAtOnceEndsItsConnection(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	token := refreshedTimes(t, ac, "alice", 1)[1].Refresh
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, _, err := refreshByC(ac, token)
+			errs <- err
+		}()
+	}
+	one, two := <-errs, <-errs
+	if (one == nil) == (two == nil) {
+		t.Errorf("not one of two refreshed: %v, %v", one, two)
+	}
+	if got := grantsCoverClients(t, ac); got != "" {
+		t.Errorf("connections left: %s", got)
+	}
+}
+
+// The connections put back from a backup: the token current then works
+// again, and one made since ends the connection.
+func TestARestoredConnectionEndsByANewerToken(t *testing.T) {
+	t.Parallel()
+	for _, newer := range []bool{false, true} {
+		ac := testAccess(t, nil)
+		all := refreshedTimes(t, ac, "alice", 1)
+		backup, err := os.ReadFile(ac.GrantsPath())
+		mustDo(t, err)
+		all = refreshedOn(t, ac, all, 2)
+		mustDo(t, ac.ChangeGrants(func([]Grant) ([]Grant, error) {
+			var old []Grant
+			return old, json.Unmarshal(backup, &old)
+		}))
+		if !newer {
+			refreshedOn(t, ac, all[:2], 1)
+			continue
+		}
+		refreshRefused(t, ac, all[3].Refresh)
+		if got := grantsCoverClients(t, ac); got != "" {
+			t.Errorf("connections left: %s", got)
 		}
 	}
 }
@@ -145,34 +391,32 @@ func TestAConnectionOfWhoMayHaveNoneIsNeitherMadeNorRenewed(t *testing.T) {
 }
 
 // A client ends its connection by its access token (also one past its
-// hour), its refresh token or the one before; one that names another
+// hour), its refresh token or any used before; one that names another
 // client ends nothing, nor does a token of no connection, which is no
 // error, and a wiki without connections gets no file for it.
 func TestAClientEndsOnlyItsOwnConnection(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name   string
-		token  func(first, next GrantTokens) string
+		token  func(all []GrantTokens) string // of its pairs, the newest at 2
 		client string
 		later  bool
 		ended  bool
 	}{
-		{"by its access token", func(_, n GrantTokens) string { return n.Access }, "C-id", false, true},
-		{"by an access token past its hour", func(_, n GrantTokens) string { return n.Access }, "C-id", true, true},
-		{"by its refresh token, unnamed", func(_, n GrantTokens) string { return n.Refresh }, "", false, true},
-		{"by the refresh token before", func(f, _ GrantTokens) string { return f.Refresh }, "C-id", false, true},
-		{"by another client", func(_, n GrantTokens) string { return n.Access }, "B-id", false, false},
-		{"by no connection's token", func(GrantTokens, GrantTokens) string { return "nothing" }, "", false, false},
+		{"by its access token", func(all []GrantTokens) string { return all[2].Access }, "C-id", false, true},
+		{"by an access token past its hour", func(all []GrantTokens) string { return all[2].Access }, "C-id", true, true},
+		{"by its refresh token, unnamed", func(all []GrantTokens) string { return all[2].Refresh }, "", false, true},
+		{"by the refresh token before", func(all []GrantTokens) string { return all[1].Refresh }, "C-id", false, true},
+		{"by the refresh token two before", func(all []GrantTokens) string { return all[0].Refresh }, "C-id", false, true},
+		{"by a used refresh token, another client", func(all []GrantTokens) string { return all[0].Refresh }, "B-id", false, false},
+		{"by another client", func(all []GrantTokens) string { return all[2].Access }, "B-id", false, false},
+		{"by no connection's token", func([]GrantTokens) string { return "nothing" }, "", false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ac := testAccess(t, nil)
-			first, _ := grantsCoverMake(t, ac, "alice", "C", Less{})
+			all := refreshedTimes(t, ac, "alice", 2)
 			_, _ = grantsCoverMake(t, ac, "bob", "B", Less{})
-			next, _, err := ac.RefreshGrant(first.Refresh, people.HashToken("C-id"), func(string) bool { return true })
-			if err != nil {
-				t.Fatal(err)
-			}
 			if c.later {
 				at := ac.Now().Add(2 * AccessLifetime)
 				ac.Clock = func() time.Time { return at }
@@ -181,7 +425,7 @@ func TestAClientEndsOnlyItsOwnConnection(t *testing.T) {
 			if c.client != "" {
 				clientHash = people.HashToken(c.client)
 			}
-			if err := ac.EndGrantOf(c.token(first, next), clientHash); err != nil {
+			if err := ac.EndGrantOf(c.token(all), clientHash); err != nil {
 				t.Fatal(err)
 			}
 			want := "C B"

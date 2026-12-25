@@ -753,7 +753,7 @@ What keeps it safe, and isn't to be weakened:
 - **PKCE (S256) is required**, so a code is no use without its verifier.
 - **Codes and tokens are used once.**
   A code lasts a minute and works once, and one seen twice ends the connection made with it.
-  A refresh token works once, and one seen twice ends the connection.
+  A refresh token works once, and one seen twice ends the connection, however many refreshes ago it was used.
   Tokens are kept as hashes.
 - **Allow takes the password again** and is behind the Origin check.
 - **The consent page names the client only as a claim** and shows where the answer goes, its host in ASCII (punycode), so a look-alike name can't pass for another.
