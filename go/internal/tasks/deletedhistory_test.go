@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 	"zonewiki/internal/plaintest"
@@ -10,7 +11,8 @@ import (
 
 // The task files are taken as checked only where the history says that
 // none differs from what is committed and no commit since the mark's
-// changed one: a failed status or log says neither.
+// changed one: a failed status, look at the newest commit or log (asked
+// where a page was committed since) says neither.
 func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	storetest.OnDiskOnly(t, "git failing")
 	cn := lastCommitsWiki(t)
@@ -23,7 +25,17 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	if !tasksAllChecked(cn) {
 		t.Fatal("not checked after a start")
 	}
-	for _, fails := range []string{"status", "--date-order"} {
+	for _, fails := range []string{"status", "HEAD^{commit}", "--date-order"} {
+		if fails == "--date-order" {
+			page := filepath.Join(cn.Cfg.Data, "main", "since.md")
+			storeByHandAt(t, cn, page, "# Since\n")
+			if err := storeCommit(t, cn, "alice", "Add a page", page); err != nil {
+				t.Fatal(err)
+			}
+			if !tasksAllChecked(cn) {
+				t.Fatal("not checked after a page's commit")
+			}
+		}
 		t.Run(fails, func(t *testing.T) {
 			plaintest.FailingGit(t, fails)
 			if tasksAllChecked(cn) {

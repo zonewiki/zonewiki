@@ -318,12 +318,22 @@ func (tk *Tasks) storeTasksUnchanged(key storage.StoreKey, head storage.Version,
 // from what is committed, and no commit after head changed one of them;
 // false where the history couldn't say either (a failed status or log is
 // no "all committed" or "none since"), and where head is no longer there.
+// The log is asked only where head isn't the newest commit any more. What
+// differs is asked before which is the newest: a commit made in between is
+// then seen as one after head.
 func tasksUnchangedSince(ctx context.Context, h storage.History, head storage.Version, in storage.Scope) bool {
 	if files, err := h.Unversioned(ctx, storage.UnversionedAsk{In: in}); err != nil || len(files) > 0 {
 		return false
 	}
+	now, err := h.Head(ctx)
+	if err != nil || now == "" {
+		return false
+	}
+	if now == head {
+		return true
+	}
 	committed := false
-	err := h.Log(ctx, storage.LogAsk{In: in, After: head, Max: 1}, func(storage.Change) bool {
+	err = h.Log(ctx, storage.LogAsk{In: in, Upto: now, After: head, Max: 1}, func(storage.Change) bool {
 		committed = true
 		return false
 	})
