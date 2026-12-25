@@ -1664,7 +1664,7 @@ Only these events; title, tag or order edits are not logged.
 |-------|-------------|-------------------|---------------|
 | `created` | a new task; not a series' next occurrence (below); its first dates and first assignee are part of it, not changes | who made it | |
 | `start`, `due` | the date actually changes (`applyTaskFields`) | who changed it | the dates, `null` none |
-| `done` | the task is completed, a keep task too (whose cleared start date and deadline are part of it: `KeepDone`) | who completed it | |
+| `done` | the task is completed, a keep task too (whose cleared start date and deadline are part of it: `keepDone`) | who completed it | |
 | `reopened` | a closed task is reopened | who reopened it | |
 | `wontdo` | the task is closed undone: Won't do, the Delete key, a list deleted with its open tasks closed | who closed it | |
 | `skipped` | an occurrence of a series is skipped (⏭) | who skipped it | |
@@ -2036,7 +2036,7 @@ It suits a shopping list used with the task app's views: Open is the catalogue o
 Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 
-Completing a keep task (`KeepDone`, in `PUT` and in `batch-complete`) clears its start date and its deadline, and sets `last_done` to today; it stays in the open tasks' file with the same id, tags, description and place in Open's order, and Closed stays empty.
+Completing a keep task (`keepDone`, in `PUT` and in `batch-complete`) clears its start date and its deadline, and sets `last_done` to today; it stays in the open tasks' file with the same id, tags, description and place in Open's order, and Closed stays empty.
 Closed can't reopen it: unticking its card, while it still shows ticked (Completing a task), restores the old fields (`keepSnapshot`), and so does the Undo of several completed at once.
 **Won't do** retires a staple.
 Keep and Repeat both say what happens after done, so they exclude each other: `keep` clears `recurrence`, and the edit modal doesn't offer Repeat while "Keep after done" is checked (a Repeat that shows is off, and the line under the fields says "A keep task does not repeat.").

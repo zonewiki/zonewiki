@@ -376,7 +376,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	}
 	done := ask(`{"completed": true}`)
 	st, _ := tasklogic.StatusAsked(done)
-	active, closed = cn.MoveStatus(alice, task, task.Owner, st, active, closed)
+	active, closed = cn.moveStatus(cn.statusMoves(alice, active, nil), task, task.Owner, st, active, closed)
 	has := func(tasks []*access.Task) bool { return slices.Contains(tasks, task) }
 	if task.IsOpen() || has(active) || !has(closed) {
 		t.Errorf("completed: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
@@ -386,7 +386,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	}
 	again := ask(`{"completed": false}`)
 	st, _ = tasklogic.StatusAsked(again)
-	active, closed = cn.MoveStatus(alice, task, task.Owner, st, active, closed)
+	active, closed = cn.moveStatus(cn.statusMoves(alice, active, nil), task, task.Owner, st, active, closed)
 	if !task.IsOpen() || !has(active) || has(closed) {
 		t.Errorf("reopened: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
 	}

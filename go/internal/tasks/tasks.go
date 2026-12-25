@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -724,7 +725,7 @@ func (tk *Tasks) tellTaskWritten(w TaskWrite) {
 // holds, c's comment as CommentText gives it: what is asked is read (the
 // status, the position), the task found, a status it can't take refused
 // (closedOtherwise), whether a look at it is noted or taken back (applySeen), its
-// fields changed, its status moved (MoveStatus) and its place in the order,
+// fields changed, its status moved (moveStatus) and its place in the order,
 // the comment added (after the next copy of a repeating task is made: it
 // isn't that one's), its place in My tasks asked
 // (minePlaceRefused); then it is written in a commit that says what changed
@@ -762,7 +763,7 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	for _, x := range active {
 		was[x.ID] = true
 	}
-	active, closed = tk.MoveStatus(user, t, space, st, active, closed)
+	active, closed = tk.moveStatus(tk.statusMoves(user, active, nil), t, space, st, active, closed)
 	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
 		return nil, err
 	}
@@ -796,12 +797,16 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 
 // placeChanged puts the task t, changed by a write, in the manual order of
 // the open tasks active, was those before it, by id, and space the owner t
-// had: at pos where positioned, which only an open task can be (still, or
+// had: one reopened without a place on top (tasklogic.PlaceReopened); then
+// at pos where positioned, which only an open task can be (still, or
 // reopened by this write); without one, a task that came into another space
 // goes on top there, as a new one does (tasklogic.PutOnTop). So does the
 // next copy of a repeating task the write closed there: it took its number
 // from the task, which was its old space's.
 func placeChanged(active []*access.Task, t *access.Task, was map[string]bool, space access.Owner, pos tasklogic.OrderPos, positioned bool) error {
+	if t.IsOpen() && !was[t.ID] {
+		tasklogic.PlaceReopened(active, []*access.Task{t})
+	}
 	switch {
 	case !positioned && t.IsOpen() && t.Owner != space:
 		pos, positioned = tasklogic.OrderPos{At: "top"}, true
@@ -871,19 +876,40 @@ func closedOtherwise(t *access.Task, st tasklogic.Status) error {
 	return refusal.Refuse(msgTaskAlreadyWontDo)
 }
 
-// MoveStatus: the task t with the status st, between the open tasks
+// statusMoves: what the status moves of one write share: by whom and when;
+// the open tasks as the write read them, as an occurrence it closes itself
+// is one of its series still (nextAmong); the ids of the tasks no reopening
+// takes away; and every task's record (TaskRecords, whole: all could be
+// read), looked at once and only where one is needed.
+type statusMoves struct {
+	user    access.Asker
+	stamp   string
+	open    []*access.Task
+	protect map[string]bool
+	records func() (all []*TaskRecord, whole bool)
+}
+
+// statusMoves: those of user's write now, which read the open tasks open.
+func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map[string]bool) statusMoves {
+	return statusMoves{user, tk.Timestamp(), open, protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
+		all, _, whole := tk.TaskRecords()
+		return all, whole
+	})}
+}
+
+// moveStatus: the task t with the status st, between the open tasks
 // (active) and the closed ones, which it returns: skipped (the next
 // occurrence spawned), closed as won't do, completed (a keep task back in
-// the pool), or reopened. A status it has already changes nothing; one a
+// the pool), or reopened, its place in the order the caller's to give
+// (tasklogic.PlaceReopened). A status it has already changes nothing; one a
 // closed task can't take is refused before (closedOtherwise).
-// from: whose it was as the write read it (UncompleteTask).
-func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+// from: whose it was as the write read it (uncompleteTask).
+func (tk *Tasks) moveStatus(m statusMoves, t *access.Task, from access.Owner, st tasklogic.Status, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
 	if !t.IsOpen() {
 		if st == tasklogic.StatusOpen {
 			// Reopen (also takes away what a skip spawned).
-			active = append(tk.UncompleteTask(user, t, from, active, nil), t)
+			active = append(tk.uncompleteTask(m, t, from, active), t)
 			closed = tasklogic.Without(closed, t)
-			tasklogic.PlaceReopened(active, []*access.Task{t})
 		}
 		return active, closed
 	}
@@ -892,19 +918,19 @@ func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, from access.Owner
 	case tasklogic.StatusSkip:
 		// Skip this occurrence: archived as won't-do, the next one spawned
 		// (a plain won't-do ends the series).
-		tk.LogEvent(t, user.Name, "skipped", "", "")
-		spawned = tk.spawnRecurring(user, t, active, true)
-		t.ClosedAt, t.WontDo = tk.Timestamp(), true
+		tk.LogEvent(t, m.user.Name, "skipped", "", "")
+		spawned = tk.spawnRecurring(m, t, true)
+		t.ClosedAt, t.WontDo = m.stamp, true
 	case tasklogic.StatusWontDo:
 		// Won't do: to closed, abandoned; no next occurrence.
-		t.ClosedAt, t.WontDo = tk.Timestamp(), true
-		tk.LogEvent(t, user.Name, "wontdo", "", "")
+		t.ClosedAt, t.WontDo = m.stamp, true
+		tk.LogEvent(t, m.user.Name, "wontdo", "", "")
 	case tasklogic.StatusDone:
 		if t.Keep {
-			tk.KeepDone(user, t) // stays open, back in the pool
+			tk.keepDone(m.user, t) // stays open, back in the pool
 			return active, closed
 		}
-		spawned = tk.CompleteTask(user, t, "", active)
+		spawned = tk.completeTask(m, t)
 	default:
 		return active, closed
 	}
@@ -1072,9 +1098,9 @@ func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
 	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, first...), tasklogic.Without(closed, first...), message)
 }
 
-// MayChangeTask: user may write in the space the task t is in (one of two
+// mayChangeTask: user may write in the space the task t is in (one of two
 // owners' tasks of one id: tasklogic.FirstOfIDs).
-func (tk *Tasks) MayChangeTask(user access.Asker, t *access.Task) bool {
+func (tk *Tasks) mayChangeTask(user access.Asker, t *access.Task) bool {
 	return tk.MayWriteTasksAt(user, tk.OwnerPlace(t.Owner)) == nil
 }
 
@@ -1092,7 +1118,7 @@ func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message string) er
 		return err
 	}
 	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), set, func(t *access.Task) bool {
-		return tk.MayDeleteTask(user, t) && tk.MayChangeTask(user, t)
+		return tk.MayDeleteTask(user, t) && tk.mayChangeTask(user, t)
 	})
 	if err := tk.mayDeleteEach(user, gone); err != nil {
 		return err
@@ -1153,6 +1179,50 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 		updated = append(updated, t)
 	}
 	return updated, changed, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
+}
+
+// CompleteTasks gives the tasks ids the status st, done, won't do or open,
+// in one commit by user, as one task's update does (moveStatus). Of two
+// owners' tasks of one id the first user may write; one that is closed (or
+// for open, open) already, or gone, is left out. data: the request, whose
+// takes_back says which closings an undo reopens; one closed anew since
+// stays closed (tasklogic.ToReopen). Returns the tasks as written, keep
+// tasks done first, then those an undo leaves closed. No one is told.
+func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Status, data jsonobj.Obj) ([]*access.Task, error) {
+	set := tasklogic.IDSet(ids)
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
+	if err != nil {
+		return nil, err
+	}
+	may := func(t *access.Task) bool { return tk.mayChangeTask(user, t) }
+	var moving, left []*access.Task
+	if st == tasklogic.StatusOpen {
+		moving, left = tasklogic.ToReopen(closed, set, data, user.Name, may)
+	} else {
+		moving = tasklogic.FirstOfIDs(tasklogic.SelectTasks(active, (*access.Task).IsOpen), set, may)
+	}
+	if st == tasklogic.StatusDone {
+		kept := tasklogic.SelectTasks(moving, func(t *access.Task) bool { return t.Keep })
+		moving = append(kept, tasklogic.Without(moving, kept...)...)
+	}
+	m := tk.statusMoves(user, active, set)
+	for _, t := range moving {
+		active, closed = tk.moveStatus(m, t, t.Owner, st, active, closed)
+	}
+	msg := commitwords.TasksCompleted.Say()
+	switch st {
+	case tasklogic.StatusOpen:
+		tasklogic.PlaceReopened(active, moving)
+		msg = commitwords.TasksReopened.Say()
+	case tasklogic.StatusWontDo:
+		msg = commitwords.TasksClosedWontDo.Say()
+	}
+	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg); err != nil {
+		return nil, err
+	}
+	return append(append([]*access.Task{}, moving...), left...), nil // none: an empty list, not nil
 }
 
 // ---- the manual order ----

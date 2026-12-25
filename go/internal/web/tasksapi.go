@@ -723,6 +723,9 @@ func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.
 	return nil
 }
 
+// apiBatchComplete answers POST /api/tasks/batch-complete: the tasks {ids}
+// completed, or with completed false reopened, or closed as won't do
+// (CompleteTasks).
 func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -750,63 +753,15 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	if len(ids) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	set := tasklogic.IDSet(ids)
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	active, closed, err := sv.wk.Access.TaskFiles.ReadTasksForWriteLocked(userOf(r), set)
+	st := tasklogic.StatusDone
+	switch {
+	case wontDo:
+		st = tasklogic.StatusWontDo
+	case !markCompleted:
+		st = tasklogic.StatusOpen
+	}
+	updated, err := sv.wk.Tasks.CompleteTasks(userOf(r), ids, st, data)
 	if err != nil {
-		return err
-	}
-	stamp := sv.wk.Tasks.Timestamp()
-	updated := []*access.Task{}
-	// Of two owners' tasks of one id the first the user may change (of those
-	// the call changes: open ones to close, closed ones to reopen).
-	open := func(t *access.Task) bool { return t.IsOpen() }
-	may := func(t *access.Task) bool { return sv.wk.Tasks.MayChangeTask(userOf(r), t) }
-	asked := func(tasks []*access.Task) []*access.Task { return tasklogic.FirstOfIDs(tasks, set, may) }
-	if wontDo {
-		moving := asked(tasklogic.SelectTasks(active, open))
-		for _, t := range moving {
-			t.ClosedAt, t.WontDo = stamp, true
-			sv.wk.Tasks.LogEvent(t, userOf(r).Name, "wontdo", "", "")
-			updated = append(updated, t)
-		}
-		active = tasklogic.Without(active, moving...)
-		closed = append(closed, moving...)
-	} else if markCompleted {
-		done := asked(tasklogic.SelectTasks(active, open))
-		for _, t := range tasklogic.SelectTasks(done, func(t *access.Task) bool { return t.Keep }) {
-			sv.wk.Tasks.KeepDone(userOf(r), t) // stays open, back in the pool
-			updated = append(updated, t)
-		}
-		moving := tasklogic.SelectTasks(done, func(t *access.Task) bool { return !t.Keep })
-		var spawned []*access.Task
-		for _, t := range moving {
-			if s := sv.wk.Tasks.CompleteTask(userOf(r), t, stamp, active); s != nil {
-				spawned = append(spawned, s)
-			}
-			updated = append(updated, t)
-		}
-		active = append(tasklogic.Without(active, moving...), spawned...)
-		closed = append(closed, moving...)
-	} else {
-		moving, left := tasklogic.ToReopen(closed, set, data, userOf(r).Name, may)
-		for _, t := range moving {
-			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, t.Owner, active, set)
-			updated = append(updated, t)
-		}
-		closed = tasklogic.Without(closed, moving...)
-		active = append(active, moving...)
-		tasklogic.PlaceReopened(active, moving)
-		updated = append(updated, left...) // answered too, closed as they are
-	}
-	msg := commitwords.TasksReopened.Say()
-	if wontDo {
-		msg = commitwords.TasksClosedWontDo.Say()
-	} else if markCompleted {
-		msg = commitwords.TasksCompleted.Say()
-	}
-	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))

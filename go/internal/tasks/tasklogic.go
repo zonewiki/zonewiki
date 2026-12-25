@@ -598,9 +598,9 @@ func (tk *Tasks) newTask() *access.Task {
 // today is today, and the series then remembers the gap (recurrence.lead).
 // skip catches up past today: a backlog of missed occurrences collapses
 // into the next one after today.
-func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*access.Task, skip bool) *access.Task {
+func (tk *Tasks) spawnRecurring(m statusMoves, task *access.Task, skip bool) *access.Task {
 	rec := task.Recurrence
-	if rec == nil || tk.nextMade(user, task, active) {
+	if rec == nil || tk.nextMade(m, task) {
 		return nil
 	}
 	day0 := tk.Today()
@@ -661,34 +661,34 @@ func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*
 	if when == "" {
 		when = newStart
 	}
-	tk.LogEvent(spawned, user.Name, "repeat", "", when)
+	tk.LogEvent(spawned, m.user.Name, "repeat", "", when)
 	return spawned
 }
 
 // nextMade: task's next occurrence, told by its spawned_from, was made when
-// task was closed before, and user sees it: open in active, or done or
+// task was closed before, and m's user sees it: open in m.open, or done or
 // skipped, here (a batch closes both) or in any closed file. Asked of every
 // repeating task, since an undo's reopening leaves no trace in its history;
-// by the records (TaskRecords), so no closed file is read for it that they
+// by the records (m.records), so no closed file is read for it that they
 // have. Not where it isn't certain, as a wrong yes ends the series and
 // nobody is told: a next one closed as won't do, two owners' tasks of task's
-// id (but for a next one in active beside task), or a task file that can't
+// id (but for a next one in m.open beside task), or a task file that can't
 // be read (logged). A task that says it follows itself is no next one.
-func (tk *Tasks) nextMade(user access.Asker, task *access.Task, active []*access.Task) bool {
+func (tk *Tasks) nextMade(m statusMoves, task *access.Task) bool {
 	if task.ID == "" {
 		return false
 	}
-	here, made := nextAmong(active, task)
+	here, made := nextAmong(m.open, task)
 	if here {
 		return true
 	}
-	all, _, whole := tk.TaskRecords()
+	all, whole := m.records()
 	ofID := 0
 	for _, d := range all {
 		if d.Task.ID == task.ID {
 			ofID++
 		}
-		if d.Task.SpawnedFrom != task.ID || d.Task.IsOpen() || !tk.CanSeeTask(user, d.Task) {
+		if d.Task.SpawnedFrom != task.ID || d.Task.IsOpen() || !tk.CanSeeTask(m.user, d.Task) {
 			continue
 		}
 		yes, told := wentOn(d)
@@ -747,35 +747,32 @@ func (tk *Tasks) LogEvent(t *access.Task, user, event, from, to string) {
 
 // ---- comments ----
 
-// KeepDone completes a keep task: never archived, it returns to Open
+// keepDone completes a keep task: never archived, it returns to Open
 // without start or due date (it leaves Focus), the day kept in last_done.
-func (tk *Tasks) KeepDone(user access.Asker, t *access.Task) {
+func (tk *Tasks) keepDone(user access.Asker, t *access.Task) {
 	tk.LogEvent(t, user.Name, "done", "", "")
 	t.LastDone = tasksyntax.IsoDay(tk.Today())
 	t.StartDate, t.DueDate = "", ""
 }
 
-// CompleteTask stamps a task done (by user, at at; "" now); returns
-// the spawned recurring instance, if any.
-func (tk *Tasks) CompleteTask(user access.Asker, t *access.Task, at string, active []*access.Task) *access.Task {
-	if at == "" {
-		at = tk.Timestamp()
-	}
-	t.ClosedAt, t.WontDo = at, false
-	tk.LogEvent(t, user.Name, "done", "", "")
-	return tk.spawnRecurring(user, t, active, false)
+// completeTask stamps a task done, as m says; returns the spawned
+// recurring instance, if any.
+func (tk *Tasks) completeTask(m statusMoves, t *access.Task) *access.Task {
+	t.ClosedAt, t.WontDo = m.stamp, false
+	tk.LogEvent(t, m.user.Name, "done", "", "")
+	return tk.spawnRecurring(m, t, false)
 }
 
-// UncompleteTask clears the completion and returns active without the
+// uncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
 // since (tasklogic.UntouchedSpawn), may be of another owner's task of t's id
-// or is where user only reads (staysThere); from: whose t was as the write
-// read it; protect ids are never removed.
-func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, from access.Owner, active []*access.Task, protect map[string]bool) []*access.Task {
+// or is where m's user only reads (staysThere); from: whose t was as the
+// write read it; m.protect's ids are never removed.
+func (tk *Tasks) uncompleteTask(m statusMoves, t *access.Task, from access.Owner, active []*access.Task) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !protect[a.ID] && !tk.staysThere(user, a, from) {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t) && !m.protect[a.ID] && !tk.staysThere(m, a, from) {
 				continue
 			}
 			kept = append(kept, a)
@@ -783,24 +780,24 @@ func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, from access.O
 		active = kept
 	}
 	t.ClosedAt, t.WontDo = "", false
-	tk.LogEvent(t, user.Name, "reopened", "", "")
+	tk.LogEvent(t, m.user.Name, "reopened", "", "")
 	return active
 }
 
-// staysThere: the next copy a, in another space than from, isn't user's to
-// take away with the task of from it names: they only read there, or it may
-// be of another owner's task of that id, as one but from has one, open,
-// closed or archived (the copy may have moved since, so not a's owner
+// staysThere: the next copy a, in another space than from, isn't m's
+// user's to take away with the task of from it names: they only read there,
+// or it may be of another owner's task of that id, as one but from has one,
+// open, closed or archived (the copy may have moved since, so not a's owner
 // alone), or not every task file can be read now. By the records
-// (TaskRecords), so no closed file is read for it.
-func (tk *Tasks) staysThere(user access.Asker, a *access.Task, from access.Owner) bool {
+// (m.records), so no closed file is read for it.
+func (tk *Tasks) staysThere(m statusMoves, a *access.Task, from access.Owner) bool {
 	if a.Owner == from {
 		return false // an owner's files keep one task of an id
 	}
-	if !tk.MayChangeTask(user, a) {
+	if !tk.mayChangeTask(m.user, a) {
 		return true
 	}
-	all, _, whole := tk.TaskRecords()
+	all, whole := m.records()
 	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.Task.ID == a.SpawnedFrom && d.Task.Owner != from })
 }
 
