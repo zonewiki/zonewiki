@@ -451,6 +451,140 @@ func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 	}
 }
 
+// movedAcrossWaitsFolder: alice's move of folder to newFolder, as
+// movedAcrossWaitsRename.
+func movedAcrossWaitsFolder(pg *Pages, folder, newFolder string) error {
+	alice := access.AsUser("alice")
+	return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+		_, _, _, err := pg.MoveFolderOp(ph, alice, folder, newFolder, "", folderYes(pg, alice, folder, newFolder))
+		return err
+	})
+}
+
+// A page or a folder moved to another store, its move hit after its gain
+// landed, before its loss; then the old copy moved again, out of its store
+// or inside it, or not; then a start. What was moved is in its new place from the
+// gain on, whatever comes after. At its old place it stays while its loss
+// is pending, which the start lands, or for good where a hand changed it
+// there, with the hand's text; so long the second move is refused, saying
+// why, nothing written. Another page moves out of that store once nothing
+// is pending in it.
+func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
+	const moved, byHand, other = "# A\n", "# A by hand\n", "# O\n"
+	kinds := []struct {
+		name       string
+		slug, page string // what is moved, in its space; the page looked at in it
+		move       func(pg *Pages, from, to string) error
+		away, here commitwords.Word
+	}{
+		{"a page", "a", "", movedAcrossWaitsRename, commitwords.PageMovedAway, commitwords.PageMovedHere},
+		{"a folder", "notes", "/n", movedAcrossWaitsFolder, commitwords.FolderMovedAway, commitwords.FolderMovedHere},
+	}
+	hits := []struct {
+		name    string
+		at      func(t *testing.T, pg *Pages, old string) error // old: the old copy's file
+		fails   bool                                            // the move answers an error
+		note    string                                          // what its answer says, %s the old name
+		oldText string                                          // the old copy after it
+		left    bool                                            // the start leaves the old copy
+		refused error                                           // the second move
+		says    func(old string) string                         // its whole words, old the old page
+	}{
+		{name: "a kill", fails: true, oldText: moved, refused: ErrMoveWaitsForStart,
+			at:   func(*testing.T, *Pages, string) error { return errors.New("killed") }, // stands for the process ended
+			says: func(string) string { return msgMoveWaitsForStart.With().String() }},
+		{name: "the old copy changed by hand", note: "old copy is still at “%s”", oldText: byHand, left: true, refused: ErrMoveCopiesLeft,
+			at: func(t *testing.T, pg *Pages, old string) error { putFile(t, pg, old, []byte(byHand)); return nil },
+			says: func(old string) string {
+				return msgMoveCopiesLeft.With(msgMoveCopyAt.With(old).String()).String()
+			}},
+		{name: "a removal that fails", note: "old copy at “%s” is taken away at Zonewiki's next start", oldText: moved, refused: ErrMoveWaitsForStart,
+			at: func(_ *testing.T, pg *Pages, _ string) error { // the folder it sets the file aside in can't be made
+				return errors.Join(os.RemoveAll(pg.StatePath("aside")), os.WriteFile(pg.StatePath("aside"), nil, 0o600))
+			},
+			says: func(string) string { return msgMoveWaitsForStart.With().String() }},
+	}
+	for _, k := range kinds {
+		for _, hit := range hits {
+			for _, way := range [][2]storage.StoreKey{{"main", "dev"}, {"dev", "main"}} {
+				for _, again := range []storage.StoreKey{"nowhere", way[0], way[1]} { // nowhere: no second move
+					from, to := string(way[0]), string(way[1])
+					t.Run(fmt.Sprintf("%s from %s to %s, %s, then to %s", k.name, from, to, hit.name, again), func(t *testing.T) {
+						old, now, second := from+"/"+k.slug, to+"/"+k.slug, string(again)+"/again"
+						otherOld, otherNow := from+"/other", to+"/other"
+						pg := movedAcrossWiki(t, map[string]string{old + k.page: moved, otherOld + k.page: other})
+						holds := func(when string, intents int, want map[string]string) {
+							t.Helper()
+							for at, text := range want {
+								if got := storePage(pg, at+k.page+".md"); got != text {
+									t.Errorf("%s: %s holds %q, want %q", when, at+k.page, got, text)
+								}
+							}
+							if open := movedAcrossIntents(t, pg); len(open) != intents {
+								t.Errorf("%s: intents %q, want %d", when, open, intents)
+							}
+						}
+						moveOther := func(when string, intents int) {
+							t.Helper()
+							if err := k.move(pg, otherOld, otherNow); err != nil {
+								t.Errorf("%s: another move out of %s: %v", when, from, err)
+							}
+							holds(when+" and another move", intents, map[string]string{otherOld: "", otherNow: other})
+						}
+
+						pg.Steps = func(step store.Step, _ store.Landing) error {
+							if step != store.StepPart {
+								return nil
+							}
+							pg.Steps = nil
+							return hit.at(t, pg, old+k.page+".md")
+						}
+						note, err := Partly(k.move(pg, old, now))
+						if (err != nil) != hit.fails {
+							t.Fatalf("the move answers %v, want an error: %t", err, hit.fails)
+						}
+						if want := strings.ReplaceAll(hit.note, "%s", old); !strings.Contains(note, want) {
+							t.Errorf("the move's note is %q, want it to say %q", note, want)
+						}
+						pg.Steps = nil
+						holds("after the move", 1, map[string]string{old: hit.oldText, now: moved})
+
+						if again != "nowhere" {
+							heads := [2]string{movedAcrossHead(t, pg, way[0]), movedAcrossHead(t, pg, way[1])}
+							err = k.move(pg, old, second)
+							if want := hit.says(old + k.page); !errors.Is(err, hit.refused) || err.Error() != want {
+								t.Errorf("the second move answers %v, want %q", err, want)
+							} else if hit.left && !strings.Contains(want, "Carry its change over to the new copy before you remove it") {
+								t.Errorf("%q tells to remove the only copy of the edit", want)
+							}
+							holds("after the second move", 1, map[string]string{old: hit.oldText, now: moved, second: ""})
+							// a hand's change at the old place is saved first, as before any move
+							if movedAcrossHead(t, pg, way[1]) != heads[1] || !hit.left && movedAcrossHead(t, pg, way[0]) != heads[0] {
+								t.Error("the refused second move committed")
+							}
+						}
+						if hit.left {
+							moveOther("before the start", 1)
+						}
+
+						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
+						if err := pg.FinishSequences(t.Context()); err != nil {
+							t.Fatal(err)
+						}
+						if hit.left {
+							holds("after the start", 1, map[string]string{old: byHand, now: moved, second: ""})
+							return
+						}
+						holds("after the start", 0, map[string]string{old: "", now: moved, second: ""})
+						movedAcrossSaid(t, pg, way[0], way[1], k.away.Say(old), k.here.Say(now))
+						moveOther("after the start", 0)
+					})
+				}
+			}
+		}
+	}
+}
+
 // A move refused as it would move an old copy left behind a new copy
 // not landed whole names the copy and tells to check the new copy
 // first; the refusal is ErrMoveCopiesNotWhole to a door.
