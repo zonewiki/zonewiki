@@ -60,10 +60,12 @@ func (st *Store) LockSettings() (*SettingsLock, error) {
 //
 // The order: ShareSettings is never taken under LockSettings (that
 // holder writes the spaces' files it changes itself: HeldSpaceFile), and
-// nothing takes ReloadMu under a shared hold; the one taker of LockSettings
-// under ReloadMu, the reload's naming (nameAtReload), runs only while
-// the settings in effect have no users (loginTakenAway refuses a file
-// that takes them all away).
+// nothing takes ReloadMu under a shared hold. LockSettings is taken under
+// ReloadMu, by the reload's naming (nameAtReload, only while the settings in
+// effect have no users) and by a space's deletion for good on any wiki
+// (eraseLocked), so ReloadMu is never taken under LockSettings: the two
+// would wait on each other. Only adopt does, in a command's own process,
+// which runs neither.
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone

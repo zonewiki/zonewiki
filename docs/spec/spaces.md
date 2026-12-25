@@ -891,6 +891,7 @@ The main space's file is written when the wiki is made, and when it is named; **
 A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up without reading the other settings again.
 A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
 Every change is a line of `.zone/spaces.log`: when, who, which space, the entries added, taken out and changed; where the log can't be written, a line of the server's log (a command's: of its error output), the change made and answered as made (A space's member list in `docs/spec/users.md`).
+The entries of a user or group that a change of the settings ends or renames follow it once it is in effect, and only where the settings file still has it (How the lists follow in `docs/spec/users.md`): one the host saved over leaves the lists as they were.
 No page write, undo or push to the wiki's repository reaches these files.
 They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import` reads them as it reads any file from outside, and a wiki imported without them has its made spaces and its main space as no one's until an admin says who is in them, but the main space of a wiki not named yet, which gets its first list when it is named, everyone's (Backups and Moving a wiki in `docs/spec/deployment.md`).
 

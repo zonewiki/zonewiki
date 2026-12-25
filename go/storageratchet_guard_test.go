@@ -353,6 +353,7 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/forgot.go":                       mailSent,
 	"internal/spaces/links.go":                        zoneOwnFile,
 	"internal/spaces/naming.go":                       "the format file's word whether the wiki is named, and the settings file under its lock",
+	"internal/spaces/listsfollow.go":                  "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go":                 "the settings file: store's, through its lock handle",
 	"internal/spaces/signup.go MailSignup":            mailSent,
 	"internal/spaces/signup.go NoteRemoved":           "the removed users' names in .zone, under their lock",

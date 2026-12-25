@@ -30,8 +30,8 @@ import (
 // it does to the users' and groups' names into the spaces' lists
 // (saveConfig).
 func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
-	moved, err := sps.saveConfig(f, "", nil)
-	if moved {
+	_, err := sps.saveConfig(f, "", nil, true)
+	if errors.Is(err, errSettingsMoved) {
 		return settingsMovedError()
 	}
 	return err
@@ -44,11 +44,11 @@ func settingsMovedError() error {
 }
 
 // errSettingsMoved: the settings file changed since it was read, so a
-// write onto it is not made (saveConfig's moved).
+// write onto it is not made (saveConfig).
 var errSettingsMoved = errors.New("the settings file changed since it was read")
 
-// saveConfig: SaveConfig, and moved: the file
-// on disk isn't the one f was read from, and nothing is written.
+// saveConfig: SaveConfig; errSettingsMoved where the file on disk isn't the
+// one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
 // may name (spaceentries.go), against the settings before it
@@ -57,13 +57,15 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // done (entriesStuck), nor for a group of a name no group may have
 // (GroupNameKept); a group renamed (renamed: old → new name, by its
 // operation) has its new name written beside the old in every list before
-// the file is (writeWithEntries); after the write a user or group it ends
-// has its entries taken out, a renamed group's old name too; and each space
-// whose people it changes by way of a group or admins has a line of who came
-// in and left (logPeopleMoved). by is who a line of .zone/spaces.log
+// the file is (writeWithEntries). What the lists need after the write (the
+// entries of a user or group it ends taken out, a renamed group's old name
+// too, and a line of who came into a space and left it) is the step it
+// returns, done once the change is in effect (followLists); with atOnce, for
+// the commands, which put nothing in effect, it is done here, under the same
+// hold of the lock. by is who a line of .zone/spaces.log
 // names ("" for Zonewiki or the host). An old no-login line, which
 // nothing reads, is left out of what is written.
-func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (moved bool, err error) {
+func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string, atOnce bool) (*settingsStep, error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -82,21 +84,21 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		err = people.KeepsAdmin(SettingsOf(f.Read), s)
 	}
 	if err != nil {
-		return false, fmt.Errorf("not changed: %w", err)
+		return nil, fmt.Errorf("not changed: %w", err)
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
 	h, err := sps.LockSettings()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer h.Unlock()
 	now, _, err := h.Text()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if now != f.Read {
-		return true, errSettingsMoved
+		return nil, errSettingsMoved
 	}
 	before, known := sps.settingsBefore(f.Read)
 	if !known {
@@ -104,24 +106,28 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		// names the change makes, whose entries would have to be taken out
 		// first: a user it makes would be in every space an entry of an
 		// earlier one of their name left. Mended first, the file says.
-		return false, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
+		return nil, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
 	}
 	if err := keptNameCome(before, s); err != nil {
-		return false, fmt.Errorf("not changed: %w", err)
+		return nil, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
-	if err := sps.writeWithEntries(h, f, by, before, come, twinsOf(renamed, come, gone)); err != nil {
-		return errors.Is(err, errSettingsMoved), err
+	st := &settingsStep{by: by, before: before, after: s, renamed: renamed, twins: twinsOf(renamed, come, gone)}
+	st.gone = slices.DeleteFunc(gone, func(n string) bool { return st.twins[n] != "" })
+	if err := sps.writeWithEntries(h, f, st, come); err != nil {
+		return nil, err
 	}
-	sps.entriesAfter(h, by, gone)
-	sps.logPeopleMoved(by, before, s, renamed)
-	return false, nil
+	if atOnce {
+		sps.listsByFile(h, st)
+	}
+	return st, nil
 }
 
 // writeWithEntries: f written as the settings file, under the settings lock
 // h, and before it what the spaces' lists need for it: the entries naming a
 // name it makes (come) taken out, then beside each entry of a group it
-// renames the same one of the new name (twins: "@old" → "@new"), so that the
+// renames the same one of the new name (st.twins: "@old" → "@new"; which
+// lists got one, and how long the log was then, noted in st), so that the
 // group's people are in its spaces by whichever name the settings have, and
 // a stop at any step takes nobody out and lets nobody in. Where a list or
 // the file can't be written, the twins are taken out again and nothing is
@@ -131,31 +137,36 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 // still have a group of the new name, which the file has lost since (the
 // next look takes that up): a twin would let its people in until then. And
 // where the file isn't f.Read any more once the lists are written: a host's
-// edit takes no lock, and isn't overwritten.
-func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File, by string, before *people.Settings, come []string, twins map[string]string) error {
-	made := slices.Collect(maps.Values(twins))
+// edit takes no lock, and one saved until then isn't overwritten (one saved
+// between that read and the write, some milliseconds, still is).
+func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File, st *settingsStep, come []string) error {
+	made := slices.Collect(maps.Values(st.twins))
 	if inEffect := sps.Settings(); inEffect != nil {
 		if names := entryNames(inEffect); slices.ContainsFunc(made, func(n string) bool { return names[n] }) {
 			return errSettingsMoved
 		}
 	}
-	if file, err := sps.takeOutEntries(h, by, come); err != nil {
-		return fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
+	if file, err := sps.takeOutEntries(h, st.by, come); err != nil {
+		return fmt.Errorf("not changed: %w", entriesStuck(st, come, file, err))
 	}
-	if file, err := sps.rewriteEntries(h, by, twins, true); err != nil {
-		sps.entriesAfter(h, by, made)
-		return fmt.Errorf("not changed: %w", entriesStuck(before, by, made, file, err))
+	beside, file, err := sps.rewriteEntries(h, st.by, st.twins, true)
+	if err != nil {
+		sps.entriesAfter(h, st.by, made)
+		return fmt.Errorf("not changed: %w", entriesStuck(st, made, file, err))
+	}
+	if st.beside = beside; len(beside) > 0 {
+		st.logged = sps.spacesLogEnd()
 	}
 	now, _, err := h.Text()
 	if err == nil && now != f.Read {
 		err = errSettingsMoved
 	}
 	if err == nil {
-		sps.SettingsWrote.Store(&store.SettingsWrote{By: by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
+		sps.SettingsWrote.Store(&store.SettingsWrote{By: st.by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
 		err = h.Write(f.Text())
 	}
 	if err != nil {
-		sps.entriesAfter(h, by, made)
+		sps.entriesAfter(h, st.by, made)
 	}
 	return err
 }
@@ -194,15 +205,19 @@ func (sps *Spaces) settingsBefore(text string) (s *people.Settings, known bool) 
 	return nil, false
 }
 
-// entriesStuck: why a change that makes the names come isn't written,
-// where the entries already naming them can't be taken out of file (err):
+// entriesStuck: why the change of st, which makes the names come, isn't
+// written, where the entries already naming them can't be taken out of file,
+// or a renamed group's new name not be written in it (err):
 // to the host (by "") and an admin the file and why, to mend it (never to
 // remove an open move's intent, which may be all that says where a space's
 // pages are, nor the spaces' files' folder, which holds every list); to anyone
 // else (someone signing up, a group's maker) only that it can't be done
 // now, no space named, and the log tells the host.
-func entriesStuck(before *people.Settings, by string, come []string, file string, err error) error {
-	if by == "" || before.IsAdmin(by) {
+func entriesStuck(st *settingsStep, come []string, file string, err error) error {
+	if st.by == "" || st.before.IsAdmin(st.by) {
+		if len(st.twins) > 0 {
+			return refusal.Refuse(msgEntriesRenameStuck, strings.Join(come, ", "), file, err)
+		}
 		if strings.HasPrefix(file, moveIntentsFolder) {
 			return refusal.Refuse(msgEntriesMoveStuck, strings.Join(come, ", "), file, err)
 		}
@@ -211,7 +226,7 @@ func entriesStuck(before *people.Settings, by string, come []string, file string
 		}
 		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
-	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
+	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until it can", file, err, strings.Join(come, ", "), st.by)
 	return linkSays{refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)}
 }
 
@@ -317,7 +332,8 @@ func LeftGroup(before, now *people.Settings, group string) []string {
 // the second: it is in effect as this returns, whatever requests run. The
 // log names user as who made it.
 func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
-	return sps.changeSettings(user, nil, edit)
+	_, err := sps.changeSettings(user, nil, edit)
+	return err
 }
 
 // TookEffect: an error, for whoever changed the user name, where their
@@ -406,22 +422,24 @@ func (sps *Spaces) stillAdmin(user access.Asker, text string) error {
 }
 
 // changeSettings: ChangeSettings, renamed saying which groups the change
-// renames (old → new name), so the spaces' lists carry them (saveConfig).
-func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
+// renames (old → new name), so the spaces' lists carry them (saveConfig);
+// found: what became of the renaming. The lists follow after the look, also
+// where it refused the change (followLists).
+func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) (found renameFound, err error) {
 	f, err := people.ReadConfigFile(sps.ConfigPath())
 	if err != nil {
-		return err
+		return found, err
 	}
 	existed := f != nil
 	if f == nil {
 		f = settingsfile.Empty()
 	}
 	if err := edit(f); err != nil {
-		return err
+		return found, err
 	}
-	moved, err := sps.saveConfig(f, user, renamed)
-	if moved {
-		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
+	st, err := sps.saveConfig(f, user, renamed, false)
+	if errors.Is(err, errSettingsMoved) {
+		return found, fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
 	}
 	// Taken up as this returns, by whoever's look, or not written, taken back
 	// or written over: nothing later is this change. Not where the file moved:
@@ -432,18 +450,23 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 		}
 	}()
 	if err != nil {
-		return err
+		return found, err
 	}
-	if err := sps.takeSettingsNow(); err != nil {
+	err = sps.takeSettingsNow()
+	if err != nil {
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
 		if back := sps.settingsChangeTakenBack(f, existed); back != nil {
-			return fmt.Errorf("refused (%v), %w", err, takeBackFailed{back}) // not SettingsRefused: the form isn't to say "not changed"
+			err = fmt.Errorf("refused (%v), %w", err, takeBackFailed{back}) // not SettingsRefused: the form isn't to say "not changed"
+		} else {
+			err = &SettingsRefused{err}
 		}
-		return &SettingsRefused{err}
 	}
-	sps.makeHomesOfNew(f.Read)
-	return nil
+	found = sps.followLists(st)
+	if err == nil {
+		sps.makeHomesOfNew(f.Read)
+	}
+	return found, err
 }
 
 // makeHomesOfNew: the homes' repositories of the users the settings have

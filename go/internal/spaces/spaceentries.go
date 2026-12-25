@@ -10,10 +10,11 @@
 // saveConfig asks this file with the settings before and after its write
 // (namesChange), under the settings file's lock: what makes a name has its
 // entries taken out before the file is written (takeOutEntries), what ends
-// one after (entriesAfter). A group renamed is in every list by both names
-// while the file is written: @new beside @old before it, @old taken out
-// after (writeWithEntries), so its people keep their spaces wherever that
-// stops. No order ever lets an entry
+// one after, once the change is in effect and by what the file says then
+// (followLists). A group renamed is in every list by both names
+// until then: @new beside @old before the write (writeWithEntries), the one
+// the file hasn't got taken out after, so its people keep their spaces
+// wherever that stops. No order ever lets an entry
 // name the wrong people: an entry that names no user or group counts for
 // no one (access/membership.go), so a list still saying @old after the group is
 // called new, or @new where the renaming wasn't written, or naming a user
@@ -157,27 +158,31 @@ func keptNameCome(before, after *people.Settings) error {
 // and where even that can't be done (or the file can't be written, or what
 // lies at its name is no file: SpaceFileNames) the error names the file
 // (file), stopping at the first when stop says so, else going on to the
-// other spaces and giving the first. Under the settings lock h holds
-// (saveConfig), which keeps the spaces' other writers out.
-func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (file string, err error) {
+// other spaces and giving the first. changed: the spaces whose lists did. Under
+// the settings lock h holds (saveConfig, followLists), which keeps the
+// spaces' other writers out.
+func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (changed []string, file string, err error) {
 	if len(change) == 0 {
-		return "", nil
+		return nil, "", nil
 	}
 	file, first := sps.moveIntentsRead()
 	if first != nil && stop {
-		return file, first
+		return nil, file, first
 	}
 	names, noFile, err := sps.SpaceFileNames()
 	if err != nil {
-		return spaceFilesPath, err
+		return nil, spaceFilesPath, err
 	}
 	if len(noFile) > 0 && first == nil {
 		if file, first = people.SpaceFileName(noFile[0]), errors.New(people.MsgSpaceNoFile); stop {
-			return file, first
+			return nil, file, first
 		}
 	}
 	for _, name := range names {
-		err := sps.rewriteSpaceMembers(h, by, name, change)
+		did, err := sps.rewriteSpaceMembers(h, by, name, change)
+		if did {
+			changed = append(changed, name)
+		}
 		if err != nil && first == nil {
 			file, first = people.SpaceFileName(name), err
 		}
@@ -185,7 +190,7 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 			break
 		}
 	}
-	return file, first
+	return changed, file, first
 }
 
 // spaceFilesPath: the folder of the spaces' files, as a refusal to an
@@ -194,32 +199,32 @@ const spaceFilesPath = people.StateDirName + "/" + people.SpaceFilesDir
 
 // rewriteSpaceMembers: change made to the space name's file under the
 // settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log
-// (RecordSpaceChange) if it changed.
+// (RecordSpaceChange) if it changed, which changed says.
 // The file is edited as lines, whether or not it can be read as a space (a
 // key Zonewiki doesn't know, a yes or no that is neither, a section, a key
 // set twice): what a file says is in its lines, and a line left naming a
 // name would name it again once the file is mended. An error where a line
 // is no key = value, comment or section (rewrittenLines), where the file
 // can't be read or written.
-func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, change map[string]string) error {
+func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, change map[string]string) (changed bool, err error) {
 	path, err := sps.HeldSpaceFile(h, name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	was, there, err := sps.ReadSpaceFile(name)
 	if err != nil || !there {
-		return err
+		return false, err
 	}
 	line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 	text, err := rewrittenLines(was, change, &line)
 	if err != nil || text == was {
-		return err
+		return false, err
 	}
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
-		return err
+		return false, err
 	}
 	sps.RecordSpaceChange(line)
-	return nil
+	return true, nil
 }
 
 // rewrittenLines: a space's file's text with change made to every line
@@ -362,7 +367,8 @@ func (sps *Spaces) takeOutEntries(h *store.SettingsLock, by string, names []stri
 	for _, n := range names {
 		change[n] = ""
 	}
-	return sps.rewriteEntries(h, by, change, true)
+	_, file, err = sps.rewriteEntries(h, by, change, true)
+	return file, err
 }
 
 // twinsOf: which entry each entry of a renamed group gets beside it
@@ -382,19 +388,21 @@ func twinsOf(renamed map[string]string, come, gone []string) map[string]string {
 
 // entriesAfter: what is left to do in the spaces' lists once a change of the
 // settings is written, or couldn't be: the entries of the names that name no
-// one by then taken out (those it ended, a renamed group's old name among
-// them; the new name where the renaming wasn't written: writeWithEntries).
-// What can't be written is logged: such an entry counts for no one, and the
+// one by then taken out (listsByFile: those it ended, a renamed group's old
+// name; the new name where the renaming isn't in the file, or wasn't written:
+// writeWithEntries). What can't be written is logged, and all false: such an entry counts for no one, and the
 // next user or group of that name has it taken out first.
-func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string) {
+func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string) (all bool) {
 	change := map[string]string{}
 	for _, n := range names {
 		change[n] = ""
 	}
-	if file, err := sps.rewriteEntries(h, by, change, false); err != nil {
+	_, file, err := sps.rewriteEntries(h, by, change, false)
+	if err != nil {
 		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them counts for no one while no user or group has that name; "+
 			"making it is refused until it can be taken out", file, err, strings.Join(names, ", "))
 	}
+	return err == nil
 }
 
 // logPeopleMoved: a line of .zone/spaces.log by by for each space whose

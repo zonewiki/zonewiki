@@ -36,6 +36,7 @@ const (
 	msgEntriesFileStuck   message = "%s may be named already in %s, which can't be changed (%s): mend that file by hand, or remove it, then try again."
 	msgEntriesFolderStuck message = "%s may be named already in a space's member list in %s, which can't be listed (%s). Don't remove it: the lists of every space are there. Make it readable (a link: put back what it leads to), then try again."
 	msgEntriesMoveStuck   message = "%s may be named already in a change of a space left unfinished in %s, which can't be read or changed (%s). Don't remove it: it may be all that says where a space's pages are. Mend it by hand or bring it back from a backup, then try again."
+	msgEntriesRenameStuck message = "The group can't be renamed: the member lists get its new name first, and %s can't be taken out of %s or written there (%s). Mend that by hand, don't remove it (it says who is in a space), then try again."
 	msgEntriesNotNow      message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
 	msgSettingsUnknown    message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )

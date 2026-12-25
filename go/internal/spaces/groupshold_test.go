@@ -99,97 +99,74 @@ func groupsHoldOver(t *testing.T, wk *spacesTestWiki, host func(old, now string)
 	return err
 }
 
-// A renaming or an end saved over says what the spaces' lists may name by
-// then; a renaming whose new name is a group's is made, whoever of its people
-// left it, or took its old name, right after: told that it is no group, its
-// owner would take the lists off a group that there is.
-func TestAGroupsChangeSavedOverSaysWhatTheListsName(t *testing.T) {
+// A renaming or an end saved over leaves the spaces' lists as they were, and
+// is made by trying again, as its words say; so is a renaming saved over by a
+// text with another group of the new name told apart from one made, whoever
+// of its people left it right after.
+func TestAGroupsChangeSavedOverLeavesTheLists(t *testing.T) {
 	t.Parallel()
+	const over = "not changed: the settings were changed at the same time. Try again."
+	const both = "There is a group build in the settings now, and a group dev too. See on Groups who is in them; the spaces' member lists that named @dev name it still."
 	older := func(old, _ string) string { return old + "# a note\n" }
-	since := func(edit func(f *settingsfile.File)) func(old, now string) string {
-		return func(_, now string) string {
-			f := spacesMustParse(t, now)
-			edit(f)
+	put := func(name, groups string) func(string) string {
+		return func(text string) string {
+			f := spacesMustParse(t, text)
+			f.Set(name, "groups", groups)
 			return f.Text()
 		}
 	}
-	rename := func(wk *spacesTestWiki) error {
-		_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", "build")
-		return err
+	onOld := func(edit func(string) string) func(old, now string) string {
+		return func(old, _ string) string { return edit(old) }
 	}
+	since := func(edit func(string) string) func(old, now string) string {
+		return func(_, now string) string { return edit(now) }
+	}
+	rename := twinsRename
 	end := func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev") }
-	for name, c := range map[string]struct {
-		change func(wk *spacesTestWiki) error
-		host   func(old, now string) string
-		said   string // "": it is made
-		list   string
-	}{
-		"renamed, saved over":              {rename, older, "Before you try again, have @dev put back on the spaces' member lists", "@build:writes"},
-		"renamed, one left since":          {rename, since(func(f *settingsfile.File) { f.Unset("ben", "groups") }), "", "@build:writes"},
-		"renamed, the old name made since": {rename, since(func(f *settingsfile.File) { f.Set("root", "groups", "dev") }), "", "@build:writes"},
-		"renamed, saved over by another group of the new name": {rename, func(old, _ string) string {
-			return since(func(f *settingsfile.File) { f.Set("root", "groups", "build") })("", old)
-		}, "in the place of @build", "@build:writes"},
-		"ended, saved over": {end, older, "@dev may be off the spaces' member lists already.", "ann:owns"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			wk, _ := spacesConfig(t, spacesEntriesUser("root", "role = admin\n")+spacesEntriesUser("ann", "groups = dev\n")+
-				spacesEntriesUser("ben", "groups = dev\n")+"[group dev]\nowners = ann\n")
-			spacesWriteSpace(t, wk, "shed", "members = ann:owns, @dev:writes\n")
-			err := groupsHoldOver(t, wk, c.host, func() error { return c.change(wk) })
-			if c.said == "" && err != nil || c.said != "" && (err == nil || !strings.Contains(err.Error(), c.said)) {
-				t.Errorf("said %v, want %q", err, c.said)
-			}
-			if list := spacesMembersOf(t, wk, "shed"); !strings.Contains(list, c.list) || strings.Contains(list, "@dev") {
-				t.Errorf("the list: %s, want %s", list, c.list)
-			}
+	lastOut := func(wk *spacesTestWiki) error {
+		return wk.ChangeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
+			SetGroups(f, "ann", nil)
+			SetGroups(f, "ben", nil)
+			SetOwners(f, "dev", nil)
+			return nil
 		})
 	}
-}
-
-// A renaming is so where the group goes by the new name, whoever left it or
-// made one of the old name since; not in the settings from before it, though
-// they have another group of the new name.
-func TestARenamingHoldsWhereTheGroupGoesByTheNewName(t *testing.T) {
-	t.Parallel()
-	was := userSection("root", "role = admin\n") + userSection("ann", "groups = dev\n") + userSection("ben", "")
-	const owned, included = "[group dev]\nowners = ben\n", "[group all]\nincludes = dev\n"
-	of := "[group dev]\nincludes = web\n" + userSection("root", "role = admin\n") + userSection("ben", "groups = web\n")
-	rename := func(f *settingsfile.File) { RenameGroupInFile(f, SettingsOf(f.Text()), "dev", "build") }
-	other := func(f *settingsfile.File) { f.Set("root", "groups", "build") }
+	const wasBarn, wasShed = "root:owns, @dev:writes", "@dev:owns"
+	const newBarn, newShed = "root:owns, @build:writes", "@build:owns"
 	for name, c := range map[string]struct {
-		was  string
-		now  []func(f *settingsfile.File) // on was
-		want bool
+		change           func(wk *spacesTestWiki) error
+		host             func(old, now string) string
+		said             string // "": it is made
+		barn, shed       string
+		again, againShed string // after the same change once more; "": it is refused, the name taken
 	}{
-		"renamed": {was + owned + included, []func(f *settingsfile.File){rename}, true},
-		"renamed, one left since": {was + owned, []func(f *settingsfile.File){rename,
-			func(f *settingsfile.File) { f.Unset("ann", "groups") }}, true},
-		"renamed, the old name made since": {was + owned, []func(f *settingsfile.File){rename,
-			func(f *settingsfile.File) { f.Set("root", "groups", "dev") }}, true},
-		"renamed, one of its people in a new one of the old name too": {was + owned, []func(f *settingsfile.File){rename,
-			func(f *settingsfile.File) { f.Set("ann", "groups", "build, dev") }}, true},
-		"neither name":                       {was, []func(f *settingsfile.File){func(f *settingsfile.File) { f.Unset("ann", "groups") }}, false},
-		"as before":                          {was + owned + included, nil, false},
-		"as before, another of the new name": {was, []func(f *settingsfile.File){other}, false},
-		"its owner's still, another of the new name": {owned + userSection("root", "role = admin\n") + userSection("ben", ""),
-			[]func(f *settingsfile.File){other}, false},
-		"included still, another of the new name": {included + userSection("root", "role = admin\n"),
-			[]func(f *settingsfile.File){other}, false},
-		"made of a group, renamed":                       {of, []func(f *settingsfile.File){rename}, true},
-		"made of a group still, another of the new name": {of, []func(f *settingsfile.File){other}, false},
+		"renamed, saved over": {rename, older, over, wasBarn, wasShed, newBarn, newShed},
+		"renamed, saved over by another group of the new name": {rename, onOld(put("rob", "build")), both, wasBarn, wasShed, "", ""},
+		"renamed, saved over by another with all its people": {rename, onOld(func(text string) string {
+			return put("ann", "dev, build")(put("ben", "dev, build")(text))
+		}), both, wasBarn, wasShed, "", ""},
+		"renamed, one left since": {rename, since(func(text string) string {
+			f := spacesMustParse(t, text)
+			f.Unset("ann", "groups")
+			return f.Text()
+		}), "", newBarn, newShed, "", ""},
+		"renamed, the old name made by hand since": {rename, since(put("rob", "dev")), both, wasBarn, wasShed, "", ""},
+		"ended, saved over":                        {end, older, over, wasBarn, wasShed, "root:owns", ""},
+		"the last one out, saved over":             {lastOut, older, over, wasBarn, wasShed, "root:owns", ""},
 	} {
-		f := spacesMustParse(t, c.was)
-		for _, edit := range c.now {
-			edit(f)
-		}
-		before, now := SettingsOf(c.was), SettingsOf(f.Text())
-		if len(before.Users) == 0 || len(now.Users) != len(before.Users) {
-			t.Fatalf("%s: the settings have an error: nothing is compared", name)
-		}
-		if got := renamingHolds(before, now, "dev", "build"); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			wk := twinsWiki(t)
+			err := groupsHoldOver(t, wk, c.host, func() error { return c.change(wk) })
+			if c.said == "" && err != nil || c.said != "" && (err == nil || err.Error() != c.said) {
+				t.Errorf("said %v, want %q", err, c.said)
+			}
+			twinsLists(t, wk, "saved over", c.barn, c.shed)
+			if c.again == "" {
+				return
+			}
+			mustDo(t, c.change(wk))
+			twinsLists(t, wk, "tried again", c.again, c.againShed)
+		})
 	}
 }
 

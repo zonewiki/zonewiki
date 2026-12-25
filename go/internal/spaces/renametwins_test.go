@@ -87,7 +87,7 @@ func TestARenameStoppedAfterTheWriteKeepsItsPeople(t *testing.T) {
 	before := SettingsOf(f.Text())
 	RenameGroupInFile(f, before, "dev", "build")
 	come, gone := namesChange(before, SettingsOf(f.Text()))
-	twins := twinsOf(map[string]string{"dev": "build"}, come, gone)
+	st := &settingsStep{by: "ann", before: before, twins: twinsOf(map[string]string{"dev": "build"}, come, gone)}
 	step := func(do func() error) {
 		t.Helper()
 		if err := do(); err != nil {
@@ -96,7 +96,7 @@ func TestARenameStoppedAfterTheWriteKeepsItsPeople(t *testing.T) {
 	}
 	h, err := wk.LockSettings()
 	mustDo(t, err)
-	step(func() error { _, err := wk.rewriteEntries(h, "ann", twins, true); return err })
+	step(func() error { _, _, err := wk.rewriteEntries(h, "ann", st.twins, true); return err })
 	h.Unlock()
 	const barn, shed = "root:owns, @dev:writes, @build:writes", "@dev:owns, @build:owns"
 	twinsLists(t, wk, "stopped before the write", barn, shed)
@@ -104,7 +104,7 @@ func TestARenameStoppedAfterTheWriteKeepsItsPeople(t *testing.T) {
 
 	h, err = wk.LockSettings()
 	mustDo(t, err)
-	step(func() error { return wk.writeWithEntries(h, f, "ann", before, come, twins) })
+	step(func() error { return wk.writeWithEntries(h, f, st, come) })
 	h.Unlock()
 	twinsLists(t, wk, "stopped after the write", barn, shed)
 	twinsPeople(t, wk, "stopped after the write")
@@ -137,6 +137,9 @@ func TestARenameWhoseTwinCantBeWrittenIsRefused(t *testing.T) { // not beside ot
 		log := spacesStderrOf(t, func() { _, err = wk.RenameGroupOp(access.AsUser(who), "dev", "build") })
 		if err == nil || !strings.HasPrefix(err.Error(), "not changed: ") || strings.Contains(err.Error(), people.SpaceFileName("shed")) != named {
 			t.Errorf("%s is told %v; want it refused, the file named %v", who, err, named)
+		}
+		if named && (!strings.Contains(err.Error(), "The group can't be renamed") || strings.Contains(err.Error(), "or remove it")) {
+			t.Errorf("%s is told %v; want words of a renaming, and no list removed", who, err)
 		}
 		if !strings.Contains(log, people.SpaceFileName("shed")) {
 			t.Errorf("the log doesn't name the file: %q", log)

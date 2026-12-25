@@ -450,8 +450,7 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		return
 	}
 	if err := sv.wk.Spaces.TookEffect(u.Name, "removal", func(now *wiki.User) bool { return now == nil }); err != nil {
-		// The change's write took them off the lists (entriesAfter).
-		sv.adminMade(w, r, refuse, fmt.Errorf("%w They may be off the spaces' member lists already.", err))
+		sv.adminMade(w, r, refuse, err)
 		return
 	}
 	sv.afterChange(w, r, done, u.Name)

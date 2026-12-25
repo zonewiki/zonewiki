@@ -8,9 +8,7 @@
 package spaces
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -45,13 +43,15 @@ func (sps *Spaces) ChangeGroupsAsAdmin(user access.Asker, edit func(f *settingsf
 }
 
 // changeGroups: changeSettings by an edit of the groups, and then the look
-// whether what it set is in effect (SettingsTook, groupsHold): every change
-// of a group made in the browser comes through here. The spaces' lists have
-// followed the change by then (entriesAfter), and stay so where it was saved
-// over: the error says what they may name.
+// whether what it set is in effect: every change of a group made in the
+// browser comes through here. Of a renaming what the lists' following found
+// says it (renameSaid), as they show what the settings alone don't; of any
+// other the settings in effect (SettingsTook, groupsHold). The spaces' lists
+// followed the change only where the file has it (followLists), so one saved
+// over can be made again as it was.
 func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
 	var was, made *people.Settings
-	err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
+	found, err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
 		was, _ = sps.settingsBefore(f.Text())
 		if err := edit(f); err != nil {
 			return err
@@ -62,22 +62,10 @@ func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit fun
 	if err != nil {
 		return err
 	}
-	holds := func(now *people.Settings) bool { return groupsHold(was, made, now) }
-	for old, name := range renamed {
-		holds = func(now *people.Settings) bool { return renamingHolds(was, now, old, name) }
+	for old, name := range renamed { // one, RenameGroupOp's
+		return sps.renameSaid(user, old, name, found)
 	}
-	if err = sps.SettingsTook(user, "change of a group", holds); err == nil {
-		return nil
-	}
-	for old, name := range renamed {
-		return fmt.Errorf("not changed: the settings were changed at the same time. Before you try again, have @%s put back on the spaces' member lists in the place of @%s, "+
-			"which they may name now: renaming again takes that off them.", old, name)
-	}
-	left := access.KnownGroups(made)
-	if ended := slices.DeleteFunc(access.KnownGroups(was), func(g string) bool { return slices.Contains(left, g) }); len(ended) > 0 {
-		return fmt.Errorf("%w @%s may be off the spaces' member lists already.", err, strings.Join(ended, ", @"))
-	}
-	return err
+	return sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) })
 }
 
 // groupsHold: what a change of the groups set, from was to made, is so in
@@ -98,38 +86,6 @@ func groupsHold(was, made, now *people.Settings) bool {
 		}
 	}
 	return true
-}
-
-// renamingHolds: the group old is called name in the settings now, was being
-// those before: there is a group of the new name, which there wasn't, and
-// nothing that named the old one does still without the new, nor has the
-// old one still an owner or an included group that the new one hasn't. That
-// would be a text from before the renaming, with another group of the new
-// name in it.
-// Nobody comes or leaves by a renaming, so whoever left right after is
-// nothing to look for.
-func renamingHolds(was, now *people.Settings, old, name string) bool {
-	still := func(was, now []string) bool {
-		return slices.Contains(was, old) && slices.Contains(now, old) && !slices.Contains(now, name)
-	}
-	for n, u := range now.Users {
-		if before := was.Users[n]; before != nil && still(before.Groups, u.Groups) {
-			return false
-		}
-	}
-	for g, in := range now.Includes {
-		if still(was.Includes[g], in) {
-			return false
-		}
-	}
-	for _, of := range [][2]map[string][]string{{was.Owners, now.Owners}, {was.Includes, now.Includes}} {
-		for _, n := range of[0][old] {
-			if slices.Contains(of[1][old], n) && !slices.Contains(of[1][name], n) {
-				return false
-			}
-		}
-	}
-	return slices.Contains(access.KnownGroups(now), name)
 }
 
 // changeHolds: each name made has and was hasn't is in now, and none that
@@ -293,8 +249,9 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // the role it had, in the same change (saveConfig): nothing moves, as a
 // group has no folder. In this order: the entries already naming the new
 // name are taken out first, then the new name is written beside the old in
-// every list, then the settings are written, then the old name is taken out
-// of the lists. A stop between any two leaves a name in some lists that is
+// every list, then the settings are written, then, once they are in effect,
+// the old name is taken out of the lists, or the new one where the file hasn't
+// got the renaming (followLists). A stop between any two leaves a name in some lists that is
 // no group's and counts for no one: its people keep those spaces by the
 // other, and nobody else is let in, as a group made later by the name left
 // has such entries taken out first. A connection's limit names spaces, not
@@ -346,8 +303,8 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 
 // RemoveGroupOp ends the group, for one who manages it: the settings
 // forget it (off its people, out of the groups made of it, its section),
-// and every space's list takes its entries out after the settings are
-// written (saveConfig), the last entry that owns a space too, which leaves
+// and every space's list takes its entries out once the settings are in
+// effect (followLists), the last entry that owns a space too, which leaves
 // that space without an owner; for its other members the space stays as
 // it is. Should that last step stop, the entries left name no group, count
 // for no one, and are taken out when a group of the name is made. A group

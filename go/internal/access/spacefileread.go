@@ -84,7 +84,7 @@ func (ac *Access) ReadSpace(name string) people.Space {
 
 // SpacesLog: .zone/spaces.log opened for reading, to be closed; an error
 // (fs.ErrNotExist among them) where it can't be.
-func (ac *Access) SpacesLog() (io.ReadCloser, error) {
+func (ac *Access) SpacesLog() (io.ReadSeekCloser, error) {
 	return os.Open(ac.StatePath(people.SpacesLogName))
 }
 

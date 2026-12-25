@@ -47,7 +47,7 @@ func savedOverChanges() map[string]savedOverChange {
 		"role": {"bob", "/admin/users/alice/role", url.Values{"role": {"viewer"}}, nil,
 			func(u *people.User) bool { return u.Role == people.RoleViewer }, notChanged, mayHold},
 		"remove": {"bob", "/admin/users/alice/remove", url.Values{}, nil,
-			func(u *people.User) bool { return u == nil }, notChanged + " They may be off the spaces' member lists already.", mayHold},
+			func(u *people.User) bool { return u == nil }, notChanged, mayHold},
 		"password": {"alice", "/password", url.Values{"current": {"alice-pw"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
 			hasNew, notChanged, mayHold},
 		"address": {"alice", "/email/confirm/", url.Values{}, func(f *settingsfile.File) { f.Set("alice", "email-pending", "alice@example.org") },
@@ -84,12 +84,12 @@ func savedOverChanges() map[string]savedOverChange {
 		"take oneself off a group": {"alice", "/groups/dev/leave", url.Values{}, in, has(), notChanged, mayHold},
 		"make a group":             {"bob", "/groups", url.Values{"name": {"dev"}, "people": {"alice"}}, nil, has("dev"), notChanged, mayHold},
 		"rename a group": {"bob", "/groups/dev/rename", url.Values{"name": {"build"}}, in, has("build"),
-			"not changed: the settings were changed at the same time. Before you try again, have @dev put back on the spaces' member lists", mayHold},
+			notChanged, mayHold},
 		"end a group": {"bob", "/groups/dev/remove", url.Values{}, in, has(),
-			notChanged + " @dev may be off the spaces' member lists already.", mayHold},
+			notChanged, mayHold},
 		"take the last of groups": {"bob", "/admin/users/alice/groups", url.Values{"groups": {""}},
 			func(f *settingsfile.File) { f.Set("alice", "groups", "dev, ops") }, has(),
-			notChanged + " @dev, @ops may be off the spaces' member lists already.", mayHold},
+			notChanged, mayHold},
 		"include a group": {"bob", "/groups/includes", url.Values{"group": {"all"}, "includes": {"dev"}}, in, has("all", "dev"), notChanged, mayHold},
 		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
 			hasNew, "you aren't in effect: send the form again.", "so the wiki may not be named"},
@@ -259,34 +259,39 @@ func TestWhatIsTakenIsSaidGoneWhereAnotherComesRightAfter(t *testing.T) {
 	}
 }
 
-// A renaming saved over leaves the spaces' lists naming the new name, as its
-// page says, and with the old one put back on them it carries them.
-func TestARenamingSavedOverIsMadeAgainWithTheOldNameBackOnTheLists(t *testing.T) {
-	wk, post := savedOverWiki(t, savedOverChanges()["rename a group"])
-	list := wk.Store.StatePath(people.SpaceFilesDir, "shed")
-	put := func() {
-		t.Helper()
-		gitDoorSpaceFile(t, wk, "shed", "members = bob:owns, @dev:writes\n")
-		wk.Spaces.ReloadSettings()
-	}
-	named := func() string {
-		t.Helper()
-		b, err := os.ReadFile(list)
-		if err != nil {
-			t.Fatal(err)
+// A renaming, an end or a removal saved over leaves the spaces' lists as
+// they were, and sent again it is made, the lists with it.
+func TestAChangeSavedOverIsMadeAgainWithTheListsAsTheyWere(t *testing.T) {
+	const was = "members = bob:owns, alice:reads, @dev:writes\n"
+	for name, want := range map[string]string{
+		"rename a group": "members = bob:owns, alice:reads, @build:writes\n",
+		"end a group":    "members = bob:owns, alice:reads\n",
+		"remove":         "members = bob:owns, @dev:writes\n",
+	} {
+		c := savedOverChanges()[name]
+		if name == "remove" { // the group stays, with its owner
+			c.before = func(f *settingsfile.File) { f.SetGroup("dev", "owners", "bob") }
 		}
-		return string(b)
-	}
-	put()
-	saved := wikitest.SaveOverNext(t, wk)
-	w := post()
-	saved()
-	if text := named(); w.Code != http.StatusConflict || !strings.Contains(text, "@build:writes") || strings.Contains(text, "@dev") {
-		t.Fatalf("saved over: %d, the list: %s", w.Code, text)
-	}
-	put()
-	if w := post(); w.Code != http.StatusSeeOther || !strings.Contains(named(), "@build:writes") {
-		t.Errorf("again: %d, the list: %s", w.Code, named())
+		wk, post := savedOverWiki(t, c)
+		named := func() string {
+			t.Helper()
+			b, err := os.ReadFile(wk.Store.StatePath(people.SpaceFilesDir, "shed"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		gitDoorSpaceFile(t, wk, "shed", was)
+		wk.Spaces.ReloadSettings()
+		saved := wikitest.SaveOverNext(t, wk)
+		w := post()
+		saved()
+		if w.Code != http.StatusConflict || named() != was {
+			t.Errorf("%s, saved over: %d, the list: %s", name, w.Code, named())
+		}
+		if w := post(); w.Code != http.StatusSeeOther || named() != want {
+			t.Errorf("%s, again: %d, the list: %s, want %s", name, w.Code, named(), want)
+		}
 	}
 }
 

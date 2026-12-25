@@ -215,10 +215,10 @@ func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title str
 		}
 		return nil
 	}
-	// TakeSpacesNow takes ReloadMu under h: the one taker of the settings
-	// lock under ReloadMu, the reload's naming (nameAtReload), runs only
-	// while the settings have no users, which adopt's spaces need (check
-	// details 1), so the two never wait on each other.
+	// TakeSpacesNow takes ReloadMu under h, against the order (store's
+	// ShareSettings): a reload's naming and a space's deletion for good take
+	// the settings lock under ReloadMu. ReloadMu is this process's own, and
+	// adopt is a command's, which runs neither beside it.
 	defer sps.TakeSpacesNow()
 	return sps.writePrivateTitle(user, name, title, may, nil, func(file string, read func(string) people.Space,
 		edit func(*settingsfile.File, people.Space) error, after func()) error {

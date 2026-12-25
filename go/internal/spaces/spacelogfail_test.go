@@ -51,7 +51,8 @@ func TestAChangeOfASpaceIsMadeThoughItsLogCantBeWritten(t *testing.T) { // no t.
 				return err
 			}
 			defer h.Unlock()
-			return wk.rewriteSpaceMembers(h, "dana", "garden", map[string]string{"bob": ""})
+			_, err = wk.rewriteSpaceMembers(h, "dana", "garden", map[string]string{"bob": ""})
+			return err
 		}, func(wk *spacesTestWiki) bool { wk.TakeSpacesNow(); return !sees(wk, "garden", bob) },
 			`"by":"dana","space":"garden","removed":["bob"]`},
 	} {
