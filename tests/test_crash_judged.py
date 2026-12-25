@@ -1458,6 +1458,31 @@ def test_what_wasnt_asked_and_the_time_waited_are_in_the_summary():
     assert totals.code() == 2
 
 
+def test_a_hunt_lets_go_of_the_build_caches_lock_once_the_server_is_built(tmp_path, monkeypatch):
+    lock, other = (os.open(tmp_path / name, os.O_CREAT | os.O_RDWR) for name in ("zone.lock", "other"))
+    hunt.let_go_of_cache(other)
+    os.close(other)                     # it was open still
+    hunt.let_go_of_cache(lock)
+    with pytest.raises(OSError):
+        os.close(lock)
+    hunt.let_go_of_cache(lock)          # nothing there
+    did = []
+
+    class Stops:
+        def __init__(self, *its):
+            did.append("epochs")
+            raise KeyboardInterrupt
+
+    monkeypatch.setenv("ZONE_CRASH_KEEP", str(tmp_path))
+    monkeypatch.setattr(hunt, "room", lambda keep: None)
+    monkeypatch.setattr(hunt, "binary", lambda: did.append("built"))
+    monkeypatch.setattr(hunt, "let_go_of_cache", lambda: did.append("let go"))
+    monkeypatch.setattr(hunt, "Hunt", Stops)
+    with pytest.raises(KeyboardInterrupt):
+        hunt.hunt(tmp_path, 1, 1.0, 1)
+    assert did == ["built", "let go", "epochs"]
+
+
 def test_a_hunt_counts_the_time_it_waits_for_memory(tmp_path, monkeypatch):
     monkeypatch.setattr(hunt, "available", lambda: 0)
     h = hunt.Hunt(tmp_path, 1, 1, None)

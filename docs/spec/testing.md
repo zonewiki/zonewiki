@@ -827,6 +827,7 @@ With a local pytest on a machine without it the test is skipped and says so; wit
 
 `./run.sh crash [--seed N] [--for 8h] [--jobs 3]` (10 minutes without `--for`) goes on until its time is up and is in no suite.
 It needs 12 GB of available memory and 20 GB of disk to begin, and one runs at a time for a keep folder.
+It builds the server once, then lets go of the lock of Go's build cache (`scripts/gocache.sh`), so the cache can be cleared while it runs; `plants` builds for each plant and holds it to its end.
 An epoch is a run or several of the server with drawn operations (`WEIGHTS` in `ops.py`) by up to three users and a person at the files, then its kill and 20 cuts judged; an epoch may begin on what a cut of the one before left.
 It prints a line a minute and ends with a summary, also after SIGTERM. The exit code is 0 for nothing found, 1 for findings, 2 where the harness failed (over 1 % errors, no cut judged, or half the time spent waiting).
 What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names another folder), three folders for each kind of finding.

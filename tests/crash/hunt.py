@@ -384,13 +384,25 @@ class Hunt:
 
 # The commands.
 
+def let_go_of_cache(fd: int = 8) -> None:
+    """Closes the shared lock of Go's build cache that scripts/gocache.sh hands
+    on, once nothing more is built: held for a hunt's hours, it would keep the
+    cache from being cleared. Any other file there stays open."""
+    try:
+        if Path(os.readlink(f"/proc/self/fd/{fd}")).name == "zone.lock":
+            os.close(fd)
+    except FileNotFoundError:
+        pass    # none was handed on
+
+
 def hunt(work: Path, seed: int | None, seconds: float, jobs: int) -> int:
     keep = keep_folder()
     with only_one(keep):
         room(keep)
         seed = random.SystemRandom().randrange(10**6) if seed is None else seed
         print(f"hunting for {seconds / 60:.0f} min with {jobs} jobs: seed {seed}; failures go to {keep}", flush=True)
-        binary()
+        binary()        # the one build: the epochs get its path (ZONE_TEST_BINARY)
+        let_go_of_cache()
         h = Hunt(work, seed, jobs, keep)
         h.make_base()
         begun = time.monotonic()
