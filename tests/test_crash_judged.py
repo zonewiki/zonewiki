@@ -789,7 +789,8 @@ def test_design_refused_text_under_edit(repo):
     assert asked("old") == asked("the edit") == ([], 0)
     assert asked("else") == asked("the sav") == found and asked("") == (["page empty"], 0) and asked(None) == (["page gone"], 0)
     assert asked(killed=True) == found                                              # a kill loses no edit
-    assert asked(k=5) == asked(puts=("the save",)) == asked(puts=("the save", "else")) == found     # no edit had come over it yet, or another text
+    assert asked(k=5) == ([], 0)                                                    # no edit had come over it yet: refused_running's
+    assert asked(puts=("the save",)) == asked(puts=("the save", "else")) == found   # nor later, or another text
     assert asked(puts=("the save", "else", "the edit"), edit=(3, 9), save=(0, 10), k=11) == found       # it wasn't what the edit replaced
     assert asked(puts=("the save", "the edit", "the end"), k=11) == found           # nor was the edit the last
     assert asked(save=(3, 7)) == asked(save=(0, 5)) == asked(edit=(6, 8)) == found  # not put there by that save, answered before, not by that edit
@@ -810,6 +811,30 @@ def test_design_refused_text_under_edit(repo):
     assert asked() == ([], 1)                                                       # an older version
     repo.torn("HEAD~2:p.md")
     assert asked() == found                                                         # the text before both is in no version
+
+
+def test_design_refused_save_running(repo):
+    """The cut comes when the save has placed its text, and before the edit it
+    is refused for later."""
+    repo.save("old")
+
+    def asked(there="the save", k=3, killed=False, by=VERSION, **more):
+        met, ledger = Counter(), refused_under(**more)
+        ledger.marks[1]["how"] = by
+        return [f.lost for f in oracles.o1(ledger, k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_RUNNING]
+
+    found = ["page cut"], 0
+    assert asked() == asked(k=5) == asked(save=(0, None)) == ([], 1)
+    assert asked("old") == ([], 0) and asked("") == (["page empty"], 0) and asked(None) == (["page gone"], 0)
+    assert asked("the sav") == asked(k=2) == found                                  # not what it held then
+    assert asked(killed=True) == found
+    assert asked(save=(0, 3)) == asked(save=(3, 7), k=5, edit=(5, 6)) == found      # answered by then, or not put there by that save
+    assert asked(refused=False) == asked(by=DRAFT) == found
+    assert asked("the edit", puts=("the edit", "else")) == (["page old"], 0)        # a text a mark has is judged by that mark
+    repo.save("newer")
+    assert asked() == ([], 1)
+    repo.torn("HEAD~1:p.md")
+    assert asked() == found                                                         # the text before it is in no version
 
 
 def refused_beside(name="save", **more):

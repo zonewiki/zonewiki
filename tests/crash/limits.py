@@ -25,6 +25,7 @@ GIVEN_UP = "design-given-up-beside"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
 REFUSED_TEXT = "design-refused-text-under-edit"
+REFUSED_RUNNING = "design-refused-save-running"
 LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound in go/internal/gitstore/lockwait.go)
 
 SAID = {
@@ -48,6 +49,8 @@ SAID = {
     GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
     REFUSED_TEXT: "a person's edit came over a save just placed, which was then refused as the page had changed, and the cut took the edit's file: "
                   "the refused text lies there without a commit, as it did before the edit, and the text before both is in the history",
+    REFUSED_RUNNING: "the cut came while a save ran that had placed its text, and was refused only later: the text lies there, as any running save may leave it, "
+                     "and the one before it is in the history",
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mend*.go) that a limit may be. Any other words are a finding.
@@ -339,6 +342,21 @@ def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history:
         return False
     return any(ledger.marks[n].get("refused") and ledger.marks[n]["how"] == VERSION and ["page", name, text] in (ledger.marks[n].get("meant") or [])
                and _ran(ledger, n, saved_at) and _ran(ledger, n, edit_at) for n in group)
+
+
+def refused_running(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool]) -> bool:
+    """The page name holds text after a cut before op k, and the recording shows
+    that it held it right before the cut. A save that was running then had put
+    it there, and was refused later: at the cut it was one whose text may be
+    there or not, like any other's. The text before it is in a commit that is
+    there (in_history), so nothing is lost."""
+    now = state(ledger.log, whole(ledger.log, k)).get(name)
+    if now is None or now.data != text.encode() or not (puts := _puts(ledger.log, name, k)):
+        return False
+    saved_at, before = puts[-1]
+    if not before or not in_history(before.data):
+        return False
+    return any(mark.get("refused") and mark["how"] == VERSION and not ledger.is_answered(n, k) and _ran(ledger, n, saved_at) for n, mark in ledger.begun_by(k))
 
 
 def _puts(log: Log, name: str, k: int) -> list[tuple[int, Node | None]]:
