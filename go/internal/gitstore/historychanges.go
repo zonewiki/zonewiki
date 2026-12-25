@@ -12,23 +12,33 @@ import (
 )
 
 // Changes: storage.History's Changes: the commits ids name (commitsOf),
-// then one git log of them (--no-walk=unsorted: in the order asked, none
-// walked), read as Change reads one; an error where the log gave other
-// commits than those, or fewer.
+// then one git log of them (logOf).
 func (s *Store) Changes(ctx context.Context, ids []storage.Version, ask storage.ChangesAsk, see func(storage.Change) bool) error {
 	shas, err := s.commitsOf(ctx, ids)
-	if err != nil || len(shas) == 0 {
+	if err != nil {
 		return err
 	}
+	return s.logOf(ctx, shas, ask.Moves, see)
+}
+
+// logOf: the commits shas (whole ids, each once) handed to see, from one
+// git log of them (--no-walk=unsorted: in the order asked, none walked),
+// read as Change reads one, moves found or not; an error where the log
+// gave other commits than those, or fewer. No git where there are none: a
+// log given no commit is HEAD's.
+func (s *Store) logOf(ctx context.Context, shas []string, findMoves bool, see func(storage.Change) bool) error {
+	if len(shas) == 0 {
+		return ctx.Err()
+	}
 	args := append(append([]string{}, logConfig...), "log", "-z", "--no-walk=unsorted", "--stdin", logFormat,
-		"--name-status", "--diff-merges=separate", moves(ask.Moves))
+		"--name-status", "--diff-merges=separate", moves(findMoves))
 	asked := map[string]bool{}
 	for _, sha := range shas {
 		asked[sha] = true
 	}
 	stopped, handed := false, 0
 	var other error
-	err = s.logStreamIn(ctx, strings.Join(shas, "\n")+"\n", nil, func(c storage.Change) bool {
+	err := s.logStreamIn(ctx, strings.Join(shas, "\n")+"\n", nil, func(c storage.Change) bool {
 		if !asked[string(c.ID)] {
 			other = fmt.Errorf("gitstore: git log gave %s, not asked", c.ID)
 			return false
@@ -44,7 +54,7 @@ func (s *Store) Changes(ctx context.Context, ids []storage.Version, ask storage.
 	case other != nil:
 		return other
 	case !stopped && handed != len(shas):
-		// As Change fails on a short answer: a commit cat-file found is
+		// As Change fails on a short answer: a commit git found before is
 		// never "not known" because git's log left it out.
 		return fmt.Errorf("gitstore: git log gave %d of %d commits", handed, len(shas))
 	}

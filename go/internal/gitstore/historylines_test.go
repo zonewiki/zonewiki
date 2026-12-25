@@ -117,8 +117,8 @@ func TestGitstoreLogCountsLinesOfTheVersionsItHandsOut(t *testing.T) {
 		{storage.LogAsk{Rel: "main/a.md", Author: "somebody", Max: 3}, map[string]bool{newest: true}, 1},
 	} {
 		got, err := s.lineCounts(t.Context(), nil, revs, c.ask, c.ids)
-		if err != nil || len(got) != c.want {
-			t.Errorf("lineCounts(%+v) in %s: %d versions %v, want %d", c.ask, dir, len(got), err, c.want)
+		if err != nil || len(got.ids) != c.want || len(got.lines) != c.want {
+			t.Errorf("lineCounts(%+v) in %s: %d versions %v, want %d", c.ask, dir, len(got.ids), err, c.want)
 		}
 	}
 }

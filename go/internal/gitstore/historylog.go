@@ -280,11 +280,8 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if ask.Rel == "" && ask.In.Empty() {
 		return ctx.Err()
 	}
-	if err := s.askOK(ask.Rel, ask.In); err != nil {
+	if err := s.logAskOK(ask); err != nil {
 		return err
-	}
-	if ask.Lines && ask.Rel == "" {
-		return fmt.Errorf("gitstore: lines counted for a part of the wiki: %w", errors.ErrUnsupported)
 	}
 	if none, err := s.opts.noRepository(); none || err != nil {
 		return err // none: no version to see
@@ -293,17 +290,20 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if err != nil || len(revs) == 0 {
 		return err
 	}
+	if ask.Lines && ask.Author == "" {
+		return s.logCounted(ctx, ask, revs, unchecked, see)
+	}
 	ids, stop, err := s.logAuthors(ctx, ask, revs, unchecked)
 	if stop {
 		return err
 	}
 	var countErr error
-	lines, see, err := s.logLines(ctx, ask, revs, unchecked, ids, see, &countErr)
+	counted, see, err := s.logLines(ctx, ask, revs, unchecked, ids, see, &countErr)
 	if err != nil {
 		return err
 	}
 	args, env, in, apart := logArgs(ask, revs)
-	keep := logKeeper(ask, in, lines, see)
+	keep := logKeeper(ask, in, counted.lines, see)
 	var mergeErr error
 	if apart {
 		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
@@ -315,11 +315,27 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	return cmp.Or(mergeErr, countErr)
 }
 
+// logCounted: Log of ask over revs where Lines are counted and no Author is
+// asked (a page's history), in two gits: the count's log is the only one
+// that walks (lineCounts), the changes are read by the ids it gave (logOf:
+// a merge's files with them).
+func (s *Store) logCounted(ctx context.Context, ask storage.LogAsk, revs []string, unchecked []storage.Version, see func(storage.Change) bool) error {
+	var countErr error
+	counted, see, err := s.logLines(ctx, ask, revs, unchecked, nil, see, &countErr)
+	if err != nil {
+		return err
+	}
+	if err := s.logOf(ctx, counted.ids, ask.Moves, logKeeper(ask, ask.In, counted.lines, see)); err != nil {
+		return err
+	}
+	return countErr
+}
+
 // logRevsOf: logRevs of ask's versions; HEAD itself where none pins the
-// log (one git: Head only where it failed, logFailed), but for Lines,
-// whose two gits walk the one commit Head gave.
+// log (one git: Head only where it failed, logFailed), but for Lines of an
+// Author, whose gits all walk the one commit Head gave.
 func (s *Store) logRevsOf(ctx context.Context, ask storage.LogAsk) ([]string, []storage.Version, error) {
-	if ask.Upto == "" && ask.After == "" && ask.Before == "" && !ask.Lines {
+	if ask.Upto == "" && ask.After == "" && ask.Before == "" && !(ask.Lines && ask.Author != "") {
 		return []string{"HEAD"}, nil, nil
 	}
 	return s.logRevs(ctx, ask.Upto, ask.After, ask.Before)
@@ -445,6 +461,18 @@ func (s *Store) askOK(rel string, in storage.Scope) error {
 	return nil
 }
 
+// logAskOK: nil where Log may read ask (askOK), and counts Lines of one
+// file alone.
+func (s *Store) logAskOK(ask storage.LogAsk) error {
+	if err := s.askOK(ask.Rel, ask.In); err != nil {
+		return err
+	}
+	if ask.Lines && ask.Rel == "" {
+		return fmt.Errorf("gitstore: lines counted for a part of the wiki: %w", errors.ErrUnsupported)
+	}
+	return nil
+}
+
 // logArgs: the git log of ask over revs, the environment it runs with,
 // the scope its versions are picked by (changesIn; Folded for Fold), and
 // whether a merge's files are read apart (mergesRead): where the log has
@@ -557,24 +585,25 @@ func (s *Store) logAuthors(ctx context.Context, ask storage.LogAsk, revs []strin
 	return ids, len(ids) == 0, nil
 }
 
-// logLines: for a Log that counts Lines, the counts of its versions
+// logLines: for a Log that counts Lines, its versions counted
 // (lineCounts, of ids alone where an Author picks them) and see handed
 // each change with its move's lines counted (movesCounted, a count that
-// fails in *failed); none and see itself where it counts none.
+// fails in *failed); none and see itself where it counts none, or where
+// the repository has no commit yet (logFailed).
 func (s *Store) logLines(ctx context.Context, ask storage.LogAsk, revs []string, unchecked []storage.Version, ids map[string]bool,
-	see func(storage.Change) bool, failed *error) (map[string]map[string]int, func(storage.Change) bool, error) {
+	see func(storage.Change) bool, failed *error) (lineCount, func(storage.Change) bool, error) {
 	if !ask.Lines {
-		return nil, see, nil
+		return lineCount{}, see, nil
 	}
-	ownText, err := s.ownTextEnv(ctx)
+	ownText, err := s.countEnv(ctx)
 	if err != nil {
-		return nil, nil, err
+		return lineCount{}, nil, err
 	}
-	lines, err := s.lineCounts(ctx, ownText, revs, ask, ids)
+	counted, err := s.lineCounts(ctx, ownText, revs, ask, ids)
 	if err != nil {
-		return nil, nil, s.failedOn(ctx, err, unchecked...)
+		return lineCount{}, see, s.logFailed(ctx, err, revs, unchecked)
 	}
-	return lines, s.movesCounted(ctx, ownText, ask.Rel, see, failed), nil
+	return counted, s.movesCounted(ctx, ownText, ask.Rel, see, failed), nil
 }
 
 // authorsKept: keep, handed only the commits of ids (authorsIDs; nil:
@@ -805,21 +834,29 @@ func hasFile(files []storage.FileChange, rel string) bool {
 	return false
 }
 
+// lineCount: the commits lineCounts counted, in its log's order, and the
+// lines each added and deleted, by id, then by the path git counted them
+// under ("+" and "-" before it; -1 where binary).
+type lineCount struct {
+	ids   []string
+	lines map[string]map[string]int
+}
+
 // lineCounts: the lines each commit of revs added and deleted in ask's
-// Rel (by id, then by the path git counted them under; -1 where binary),
-// of its own text (env ownTextEnv's; no textconv nor external diff), from
+// Rel, of its own text (env ownTextEnv's; no textconv nor external diff), from
 // one git log --numstat of the Rel alone (never a whole commit's count),
 // of the commits Log hands out: as ask picks them, in its order, at most
 // its Max; with an Author, each of its commits (ids, authorsIDs: none
 // where it has none), whatever Max. No merge counted (--diff-merges=off): a mode that counts one
 // makes git walk the whole history, past the versions Log hands out
-// (logArgs), so Max would stop it short of them.
-func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk, ids map[string]bool) (map[string]map[string]int, error) {
+// (logArgs), so Max would stop it short of them. An error, errNoneRead in
+// it (nothing was handed out), where git failed, whatever it gave.
+func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk, ids map[string]bool) (lineCount, error) {
 	args := append(append([]string{}, logConfig...), "log", "-z", "--date-order", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=off")
 	input := ""
 	switch {
 	case ids != nil && len(ids) == 0:
-		return map[string]map[string]int{}, nil
+		return lineCount{lines: map[string]map[string]int{}}, nil
 	case ids != nil: // an Author's commits (authorsIDs), each counted, as git can't pick them
 		args = append(args, "--no-walk=unsorted", "--stdin")
 		revs, input = nil, strings.Join(slices.Collect(maps.Keys(ids)), "\n")+"\n"
@@ -829,17 +866,18 @@ func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.
 	args = append(append(args, logPicks(ask)...), "--end-of-options")
 	r, err := s.historyGit(ctx, input, env, append(append(args, revs...), "--", ask.Rel)...)
 	if err != nil {
-		return nil, err
+		return lineCount{}, err
 	} else if r.Code != 0 {
-		return nil, gitFailed("log --numstat", r)
+		return lineCount{}, fmt.Errorf("%w: %w", errNoneRead, gitFailed("log --numstat", r))
 	}
-	out := map[string]map[string]int{}
+	out := lineCount{lines: map[string]map[string]int{}}
 	var id string
 	toks := strings.Split(r.Stdout, "\x00")
 	for i := 0; i < len(toks); i++ {
 		tok := strings.TrimLeft(toks[i], "\n")
 		if strings.HasPrefix(tok, "\x1e") {
-			id, out[tok[1:]] = tok[1:], map[string]int{}
+			id = tok[1:]
+			out.ids, out.lines[id] = append(out.ids, id), map[string]int{}
 			continue
 		}
 		f := strings.SplitN(tok, "\t", 3)
@@ -847,7 +885,7 @@ func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.
 			continue
 		}
 		added, deleted := count(f[0]), count(f[1])
-		out[id]["+"+f[2]], out[id]["-"+f[2]] = added, deleted
+		out.lines[id]["+"+f[2]], out.lines[id]["-"+f[2]] = added, deleted
 	}
 	return out, nil
 }

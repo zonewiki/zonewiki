@@ -11,9 +11,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -205,6 +207,24 @@ func (s *Store) ownTextEnv(ctx context.Context) ([]string, error) {
 		return nil, gitFailed("hash-object", tree)
 	}
 	return []string{"GIT_ATTR_SOURCE=" + strings.TrimSpace(tree.Stdout)}, nil
+}
+
+// emptyTrees: the empty tree's id by the length of a repository's ids,
+// SHA-1's and SHA-256's.
+var emptyTrees = map[int]string{
+	40: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+	64: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321",
+}
+
+// countEnv: ownTextEnv without a git of its own, for a page's history: the
+// empty tree's id by the length of the id HEAD is at; asked of git where
+// git's files don't tell that one (HeadID: no commit yet, reftable).
+func (s *Store) countEnv(ctx context.Context) ([]string, error) {
+	_, id := gitrepo.HeadID(filepath.Join(s.root, ".git"))
+	if tree := emptyTrees[len(id)]; tree != "" {
+		return []string{"GIT_ATTR_SOURCE=" + tree}, nil
+	}
+	return s.ownTextEnv(ctx)
 }
 
 // diffArgs: the git diff of ask's versions (From, To or both), as git
