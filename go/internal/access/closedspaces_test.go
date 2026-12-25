@@ -1,0 +1,63 @@
+package access
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
+)
+
+// A closed private space whose line on the list of the repositories is
+// gone, its .git gone or not, is left out of what the wiki's stores answer
+// together: with tasks in its folder, their files alone among them, which
+// ids are free can't be told, nor whether a folder of a task's files is
+// there; without any they can, as with a folder made by hand.
+func TestAClosedSpaceOffTheListOfRepositoriesKeepsItsTaskIDs(t *testing.T) {
+	accessOnDiskOnly(t, "a repository per space, and the list of them")
+	for _, c := range []struct {
+		what, file string // the one file below _tasks; "": none
+		git, told  bool
+	}{
+		{"tasks, no .git", "tasks.json", false, false},
+		{"a task's files alone, no .git", "files/t1/a.txt", false, false},
+		{"tasks, a .git", "tasks.json", true, false},
+		{"no tasks, no .git", "", false, true},
+		{"no tasks, a .git", "", true, true},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			ac := closedPrivateAccess(t, "")
+			storetest.GitOn(t, ac.Store)
+			writeSpace(t, ac, "~alice/journal", "title = J\nended = yes\n")
+			dir := filepath.Join(ac.Cfg.Data, "~", "alice", "journal")
+			mustDo(t, os.RemoveAll(filepath.Join(dir, "_tasks")))
+			if c.file != "" {
+				mustDo(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, "_tasks", c.file)), 0o777))
+				mustDo(t, os.WriteFile(filepath.Join(dir, "_tasks", c.file), []byte(oneTaskJSON), 0o666))
+			}
+			if !c.git {
+				mustDo(t, os.RemoveAll(filepath.Join(dir, ".git")))
+			}
+			var listed []store.RepoMade // but the closed space's
+			for _, key := range []string{"main", "~/alice/home", "~/bob/home", "~/dana/home"} {
+				listed = append(listed, store.RepoMade{Key: key, How: store.RepoByFormat})
+			}
+			mustDo(t, store.ListRepos(ac.Cfg.Data, true, listed...))
+			storetest.ReadAgain(ac.Store)
+			ac.TaskFiles.ForgetParsed()
+			if folders, err := ac.PageStore().Folders(t.Context(), "~/alice"); err != nil || len(folders) != 1 {
+				t.Fatalf("alice's folders: %q, %v; want her home alone", folders, err)
+			}
+			ac.TaskFiles.Lock()
+			defer ac.TaskFiles.Unlock()
+			if ids, err := ac.TaskFiles.IDsLocked(); c.told && err != nil || !c.told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("ids %v, %v; told: %v", ids, err, c.told)
+			}
+			if ids, err := ac.TaskFiles.TakenLocked([]string{"t1"}); c.told && err != nil || !c.told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("of t1 taken %v, %v; told: %v", ids, err, c.told)
+			}
+		})
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -25,7 +26,7 @@ import (
 // them. No reader's: their ids alone are taken from their tasks. An error
 // where a user's folders can't all be listed, or a closed store that Folders
 // leaves out may hold something (HistoriesIn of the whole wiki passes over
-// one never ours alone), never fewer; and where a made
+// one never ours alone, whose folder is looked into: leftOutTasks), never fewer; and where a made
 // space's file is there but no file that can be looked at (a link, a
 // folder), or none of them can be told (MadeUnread), or a space's folder is
 // there and its file isn't (UnlistedSpaces), or the folder of a space
@@ -55,7 +56,43 @@ func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 	if err := ac.HistoriesIn(storage.LogAsk{In: storage.Whole()}, func(storage.History) error { return nil }); err != nil {
 		return nil, fmt.Errorf("a space that may hold tasks can't be told: %w", err)
 	}
-	return out, nil
+	return ac.leftOutTasks(every, out)
+}
+
+// leftOutTasks: closed, closedTaskSpaces' so far, with each other space
+// every hasn't either whose store answers by now. An error where one
+// doesn't and its folder holds something of tasks, or can't be looked into:
+// by the list of the repositories it was never the wiki's, but the list may
+// be older than the space. One without any (made by hand) is no matter.
+func (ac *Access) leftOutTasks(every, closed []Owner) ([]Owner, error) {
+	if ac.KeptWhole() {
+		return closed, nil // Folders told them all
+	}
+	parts, err := ac.EveryPart()
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range parts {
+		o, ok := place.FolderOwner(part)
+		if !ok || slices.Contains(every, o) || slices.Contains(closed, o) {
+			continue
+		}
+		if _, err := ac.HistoryIn(storage.StoreKey(part)); err == nil {
+			closed = append(closed, o)
+			continue
+		}
+		files, holds, err := ac.unlistedFiles(o, nil) // holds: main's, never looked into so
+		if err == nil && !holds {
+			err = files.Entries(context.Background(), storage.Under(taskfiles.DirName), func(storage.Entry) bool {
+				holds = true
+				return false
+			})
+		}
+		if err != nil || holds {
+			return nil, fmt.Errorf("%s may hold tasks, and its store can't be read (%v)", part, err)
+		}
+	}
+	return closed, nil
 }
 
 // madeTaskSpacesLeft: closedTaskSpaces' part of the made spaces the
