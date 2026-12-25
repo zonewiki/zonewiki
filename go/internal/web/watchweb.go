@@ -50,12 +50,16 @@ func watchBack(r *http.Request, key string) string {
 }
 
 // watchReadRoute: POST /watch/read: every watched page's news is read.
+// 500 where it couldn't be kept.
 func (sv *Server) watchReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Shared.MayWatch(rq.User) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.News.ReadWatched(rq)
+	if err := sv.wk.News.ReadWatched(rq); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
 	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
 }

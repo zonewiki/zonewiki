@@ -3,10 +3,12 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -165,6 +167,56 @@ func TestAWatchNotKeptIsSaid(t *testing.T) {
 			jsonobj.Obj{"slug": json.RawMessage(`"` + slug + `"`), "watch": json.RawMessage("true")})
 		if err == nil || !strings.HasPrefix(err.Error(), "nothing was changed: ") {
 			t.Errorf("watch_page %s: %v", slug, err)
+		}
+	}
+}
+
+// Mark read and Mark unread on Updates whose watch file can't be read, or
+// can't be written, aren't answered as done, and leave the news as it was.
+func TestAMarkOnUpdatesNotKeptIsSaid(t *testing.T) {
+	for how, stop := range map[string]func(t *testing.T, wk *wiki.Wiki){
+		"unread": followKeptBreak,
+		"unwritten": func(t *testing.T, wk *wiki.Wiki) { // a folder in the file's place
+			path := wk.Shared.WatchPath("alice")
+			if err := errors.Join(os.Remove(path), os.MkdirAll(path+"/x", 0o755)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			wk, _, _ := followKeptWeb(t)
+			now := fmt.Sprintf(`"at": %d`, wk.Shared.Now().Unix())
+			if err := os.WriteFile(wk.Shared.WatchPath("alice"), []byte(`{"watch": {}, "mentions": {"main/a": {`+now+`, "by": "bob"}},
+				"read": {`+now+`, "mentions": {"main/b": {`+now+`, "by": "bob"}}},
+				"asks": {"garden/carol": {`+now+`}, "garden/dan": {`+now+`, "read": true}}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			wk.Shared.WatchStore.By = nil // read as at a start
+			if w := wk.Shared.WatchesOf("alice"); len(w.Mentions) != 1 || len(w.Asks) != 2 || w.Read == nil {
+				t.Fatalf("not read: %+v", w)
+			}
+			stop(t, wk)
+			before := wk.Shared.WatchesOf("alice")
+			for _, c := range []struct{ target, form string }{
+				{"/updates/read", ""}, {"/updates/read", "mention=main/a"}, {"/updates/read", "ask=garden/carol"},
+				{"/updates/unread", "mention=main/b"}, {"/updates/unread", "ask=garden/dan"},
+			} {
+				w := followKeptAsk(t, wk, "POST", c.target, "application/x-www-form-urlencoded", c.form)
+				if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "wasn't all kept") {
+					t.Errorf("%s %s: %d %s", c.target, c.form, w.Code, w.Body)
+				}
+			}
+			if got := wk.Shared.WatchesOf("alice"); !reflect.DeepEqual(got, before) {
+				t.Errorf("it counts: %+v, was %+v", got, before)
+			}
+		})
+	}
+	// The watched pages' news, by its own route and by Updates'.
+	wk, _, _ := followKeptWeb(t)
+	followKeptBreak(t, wk)
+	for target, form := range map[string]string{"/watch/read": "", "/updates/read": "watched=main/a", "/updates/unread": "watched=main/a"} {
+		if w := followKeptAsk(t, wk, "POST", target, "application/x-www-form-urlencoded", form); w.Code != http.StatusInternalServerError {
+			t.Errorf("%s: %d %s", target, w.Code, w.Body)
 		}
 	}
 }

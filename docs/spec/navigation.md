@@ -611,6 +611,7 @@ The list switcher of Tasks has no entry for it, as it is no view of Tasks (Updat
 How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/sidebar.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
 **The rows** are `MentionsShown` (`go/internal/news/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/news/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
 **Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`MarkReadUndo`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
+Where the watch file can't be read or written, both answer 500, never 204, and the page says "Not saved" (`updatesMarked`).
 A page opened is read for good: nothing of it is kept.
 The tasks' news the task app reads itself (Updates in `docs/spec/tasks.md`).
 **In the browser** `js/updates.js` keeps the page: the sections shown, their counts, the line for nothing new, the heading's button (**Mark all read**, or **Undo** with what it read: the rows' slugs and the tasks' ids; what a refused Undo didn't put back stays in it, to be tried again);
@@ -748,7 +749,7 @@ News known from before stay meanwhile, but not of a page that is no longer there
 `FreshFor` marks a row: it changed a page that has news, after the commit seen.
 
 **The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 for a visitor).
-A watch that can't be kept, as your watch file can't be read or written, is a 500 (an error of the tool's) that nothing was changed, never said as done.
+A watch, or a mark of its news as read, that can't be kept, as your watch file can't be read or written, is a 500 (an error of the tool's) that nothing was changed, never said as done.
 A change counts only once it is in the file (`ChangeWatches` changes a copy): a page looked at while the file can't be written keeps its news, and the log says why once.
 A page must be one the asker sees, and there; a folder is any path pages can be in, and its watch tells nothing of what is in it.
 An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`WatchesFolder`, which asks `CanSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.

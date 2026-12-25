@@ -11,6 +11,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"net/http"
 	"zonewiki/internal/access"
@@ -76,6 +77,7 @@ func (sv *Server) updatesCount(rq *shared.Req) int {
 // Mark read on a row. With none named, every mention, ask and watched
 // page's news: Mark all read (the tasks' news the task app reads itself). The user's own, and nothing of the
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
+// 500 where it couldn't be kept (updatesMarked).
 func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Tasks.HasUpdatesFor(rq) || r.ParseForm() != nil {
@@ -84,14 +86,27 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	mentions, watched, asks := r.PostForm["mention"], r.PostForm["watched"], r.PostForm["ask"]
 	all := len(mentions)+len(watched)+len(asks) == 0
+	var kept []error
 	if all || len(mentions) > 0 {
-		sv.wk.News.MarkMentionsRead(rq.Who().Name, mentions...)
+		kept = append(kept, sv.wk.News.MarkMentionsRead(rq.Who().Name, mentions...))
 	}
 	if all || len(asks) > 0 {
-		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, true, asks...)
+		kept = append(kept, sv.wk.Spaces.MarkAsksRead(rq.Who().Name, true, asks...))
 	}
 	if all || len(watched) > 0 {
-		sv.wk.News.ReadWatched(rq, watched...)
+		kept = append(kept, sv.wk.News.ReadWatched(rq, watched...))
+	}
+	updatesMarked(w, r, kept)
+}
+
+// updatesMarked answers /updates/read and /updates/unread by what keeping
+// each kind of row gave: 204, or 500 where one couldn't be kept.
+func updatesMarked(w http.ResponseWriter, r *http.Request, kept []error) {
+	if err := errors.Join(kept...); err != nil {
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		http.Error(w, "What you marked wasn't all kept: the file this wiki keeps it in couldn't be read, or couldn't be saved. "+
+			"Tell whoever runs this wiki: its log says why.", http.StatusInternalServerError)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -100,18 +115,18 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // watched pages' news (watched) and the asks to join (ask, while they are
 // kept) that the user marked read on Updates are unread again: Mark unread on a row, and Undo after Mark all read. Only
 // what /updates/read took, within a day; anything else is left as it is.
+// 500 as /updates/read's.
 func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Tasks.HasUpdatesFor(rq) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.News.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
+	kept := []error{sv.wk.News.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)}
 	if asks := r.PostForm["ask"]; len(asks) > 0 {
-		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, false, asks...)
+		kept = append(kept, sv.wk.Spaces.MarkAsksRead(rq.Who().Name, false, asks...))
 	}
-	sv.wk.News.UnreadWatched(rq, r.PostForm["watched"]...)
-	w.WriteHeader(http.StatusNoContent)
+	updatesMarked(w, r, append(kept, sv.wk.News.UnreadWatched(rq, r.PostForm["watched"]...)))
 }
 
 // updatesPage: GET /updates. Who has nothing to be told (an asker of no

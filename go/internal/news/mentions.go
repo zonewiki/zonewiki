@@ -302,12 +302,10 @@ func (nw *News) readMention(user, slug string) {
 
 // MarkMentionsRead: user's mentions on the pages slugs are read, all of
 // theirs with none named, without the pages opened (Mark read and Mark all
-// read on Updates). They are kept (MarkReadUndo), for UnreadMentions.
-func (nw *News) MarkMentionsRead(user string, slugs ...string) {
-	if len(nw.WatchesOf(user).Mentions) == 0 {
-		return
-	}
-	nw.ChangeWatches(user, func(w *shared.Watched) bool {
+// read on Updates). They are kept (MarkReadUndo), for UnreadMentions. An
+// error where that couldn't be written (KeepWatches).
+func (nw *News) MarkMentionsRead(user string, slugs ...string) error {
+	return nw.KeepWatches(user, func(w *shared.Watched) bool {
 		if len(slugs) == 0 {
 			slugs = tasksyntax.SortedKeys(w.Mentions)
 		}
@@ -325,9 +323,9 @@ func (nw *News) MarkMentionsRead(user string, slugs ...string) {
 
 // UnreadMentions: the mentions on the pages slugs that user marked read
 // without opening the pages are unread again; not one whose page has
-// named them anew since.
-func (nw *News) UnreadMentions(user string, slugs ...string) {
-	nw.ChangeWatches(user, func(w *shared.Watched) bool {
+// named them anew since. An error as MarkMentionsRead's.
+func (nw *News) UnreadMentions(user string, slugs ...string) error {
+	return nw.KeepWatches(user, func(w *shared.Watched) bool {
 		if w.Read == nil {
 			return false
 		}

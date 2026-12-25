@@ -390,8 +390,9 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 // ReadWatched: the news of the watched pages slugs is read by the
 // request's user, of all of them with none named (Mark read and Mark all
 // read on Updates). What they had seen of each before is kept (MarkReadUndo),
-// for UnreadWatched.
-func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) {
+// for UnreadWatched. An error where it couldn't be written (KeepWatches),
+// or their watch file, so what is news to them, can't be read.
+func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 	news := nw.WatchNews(rq)
 	if len(slugs) > 0 {
 		only := map[string]history.LastCommit{}
@@ -402,11 +403,11 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) {
 		}
 		news = only
 	}
-	if len(news) == 0 {
-		return
-	}
 	rq.WatchNews = nil
-	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
+	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
+		if len(news) == 0 {
+			return false
+		}
 		back := keep(w, nw)
 		for slug, c := range news {
 			back.Seen[slug] = w.Seen[slug]
@@ -418,10 +419,10 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) {
 
 // UnreadWatched: the watched pages slugs that the request's user marked
 // read without opening them have their news again: what they had seen of
-// each before is put back.
-func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) {
+// each before is put back. An error as ReadWatched's.
+func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) error {
 	rq.WatchNews = nil
-	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
+	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		if w.Read == nil {
 			return false
 		}
