@@ -315,9 +315,9 @@ export function commentWhen(at) {
 }
 
 // When, and who: "12 Mar 09:30 · alice" (a comment, or a
-// History entry).
+// History entry); a comment written by hand may have no time.
 export function commentStamp(c) {
-  return commentWhen(c.at) + (c.by ? ` · ${c.by}` : '');
+  return [c.at && commentWhen(c.at), c.by].filter(Boolean).join(' · ');
 }
 // A task's importance, before its title: "!" for high, "↓" for low; normal
 // (most tasks) shows nothing.

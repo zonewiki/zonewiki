@@ -1711,6 +1711,7 @@ A comment still in its field is not lost: the modal's Save saves it with the tas
 A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
 Signed out meanwhile, a comment's save or delete is not done either: the notice says so (Whom a page was opened for in `docs/spec/security.md`), and the field keeps its text (the list its comment) for another try once signed in.
 A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskedit.js`); a comment refused then is told by the notice only.
+One that waited for a file whose link would make it too long is saved without the link, and the notice says so (`writeClosed`): its text is in no field any more.
 Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 

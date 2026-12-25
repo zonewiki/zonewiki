@@ -168,13 +168,18 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // skipped), once they are done: for a save that goes on after its dialog
   // closed (a comment's Add), whose field may be another's by then. Those
   // uploads link into no field after that, and say nothing (claim; false for
-  // a save that doesn't go on then).
+  // a save that doesn't go on then). { linked, bare }: bare without the links,
+  // for a text they would make too long.
   async function linksFor(text, { claim = true } = {}) {
     const mine = running();
     for (const run of mine) run.claimed = claim;
     await uploadsDone();
-    for (const run of mine) for (const [placeholder, link] of run.outcomes) text = text.replace(placeholder, () => link);
-    return text;
+    let linked = text, bare = text;
+    for (const run of mine) for (const [placeholder, link] of run.outcomes) {
+      linked = linked.replace(placeholder, () => link);
+      bare = bare.replace(placeholder, '');
+    }
+    return { linked, bare };
   }
 
   async function uploadFileAtCursor(file, run, unique) {

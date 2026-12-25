@@ -257,9 +257,9 @@ async function saveComment(pressed = true) {
   const wait = { opening, done: null, dropped: false };
   commentWait = wait;
   const keeps = !!opening?.host.keeps;
-  wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(linked => {
+  wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(texts => {
     if (wait.dropped) return 'dropped';
-    if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, linked, { cid: editingCid, known: [commentWas, commentSent] });
+    if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, texts, { cid: editingCid, known: [commentWas, commentSent] });
     return writeComment(taskId, opening);
   }).finally(() => { if (commentWait === wait) commentWait = null; });
   return wait.done;
@@ -305,9 +305,12 @@ function settleComment(text, take) {
 // opening's by now) is left alone. False: this opening is over; a refusal
 // is told by its notice only. An edit (cid) only of the text it began from
 // (known, with the one an edit without an answer had sent): the comment may
-// have been edited again since, and that be on its way.
-async function writeClosed(taskId, linked, { cid, known }) {
-  const text = linked.trim();
+// have been edited again since, and that be on its way. Too long with its
+// files' links, it is saved without them (bare): refused, its text would be
+// nowhere.
+async function writeClosed(taskId, { linked, bare }, { cid, known }) {
+  const unlinked = TasksCore.commentTooLong(linked), text = (unlinked ? bare : linked).trim();
+  const sayUnlinked = () => { if (unlinked) showNotice(`Comment saved without its file’s link: ${unlinked} with it`); };
   if (!text) return false;
   let now;
   if (cid) {
@@ -317,13 +320,14 @@ async function writeClosed(taskId, linked, { cid, known }) {
       ({ task, why } = await app.loadFor(taskId));
     } while (app.lastOpening().commenting);
     now = task?.comments?.find(c => c.id === cid)?.text.trim();
+    if (now === text) sayUnlinked();
     if (now === text || why === 'signed out') return false;
     if (!task || now !== undefined && !known.includes(now)) {
       showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
       return false;
     }
   }
-  await (now === undefined ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid));
+  if (await (now === undefined ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid))) sayUnlinked();
   return false;
 }
 async function writeComment(taskId, opening) {
