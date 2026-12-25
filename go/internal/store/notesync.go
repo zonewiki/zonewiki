@@ -47,12 +47,12 @@ func (r *repo) syncNoteSoon() {
 // syncNotes: r's note synced till no line was closed since the last sync
 // began. Without CommitMu: a line of the next save may go to the disk with
 // it, early, which does no harm. A failure is no save's: logged, the first
-// till one succeeds, and not tried again, as the next save syncs the line
-// with its own. A note that went away meanwhile is none: it was synced
+// till one succeeds, and not tried again, as the next save writes the note
+// anew (gitstore's Options.NoteUnsure). A note that went away meanwhile is none: it was synced
 // before it was renamed, or it isn't needed any more.
 func (r *repo) syncNotes() {
 	for r.noteSync.due() {
-		err := gitstore.SyncSaved(r.dir())
+		err := gitstore.SyncSaved(r.dir(), &r.noteUnsure)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -61,6 +61,14 @@ func (r *repo) syncNotes() {
 		}
 		r.noteSync.failing = err != nil
 	}
+}
+
+// runs: whether a sync runs or is due, so that a failure may not be
+// remembered yet.
+func (n *noteSync) runs() bool {
+	n.Lock()
+	defer n.Unlock()
+	return n.running
 }
 
 // due: whether a line was closed since the last sync began; if not, none

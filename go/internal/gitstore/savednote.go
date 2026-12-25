@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -61,6 +62,42 @@ const parentUnknown = "unknown"
 type savedNote struct {
 	path string
 	was  int64 // its size before the line
+	// wrote: the open file that wrote the line, till syncWith syncs by it:
+	// Linux tells each open file of a failed write once, so one opened
+	// later may hear nothing of an error the background's sync was told of.
+	wrote  *os.File
+	unsure *atomic.Bool // Options.NoteUnsure
+}
+
+// sureOf: err, a sync's of the saved note, remembered in unsure
+// (Options.NoteUnsure) where it is one.
+func sureOf(unsure *atomic.Bool, err error) error {
+	if err != nil && unsure != nil {
+		unsure.Store(true)
+	}
+	return err
+}
+
+// mendNote: the note at path written anew, synced, where a sync of it
+// failed (unsure): the system may count what it couldn't write as written,
+// so no later sync of that file tells whether it is on disk. Under the
+// commit lock, as a line added meanwhile would be lost. Its folder isn't
+// synced. Where it fails unsure stays.
+func mendNote(path string, unsure *atomic.Bool) error {
+	if unsure == nil || !unsure.Swap(false) { // before it is read: a failure from here on counts anew
+		return nil
+	}
+	size, _, err := noteFile(path)
+	if err == nil && size > 0 {
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			err = atomicfile.WriteFromSynced(path, bytes.NewReader(b), 0o600)
+		}
+	}
+	if err != nil {
+		return sureOf(unsure, fmt.Errorf("the saved note not written anew after a failed sync: %w", err))
+	}
+	return nil
 }
 
 // noteSaved: the line of a landing of rels added to root's note, not
@@ -83,16 +120,20 @@ func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &savedNote{path: filepath.Join(gitDir, savedNoteName)}
-	if n.was, err = savedNoteSize(n.path); err != nil {
+	n := &savedNote{path: filepath.Join(gitDir, savedNoteName), unsure: o.NoteUnsure}
+	if err := mendNote(n.path, n.unsure); err != nil {
 		return nil, err
 	}
-	return n, n.add(line)
+	if n.was, err = savedNoteSize(n.path, n.unsure); err != nil {
+		return nil, err
+	}
+	n.wrote, err = n.add(line)
+	return n, err
 }
 
 // savedNoteSize: the size of the note at path, 0 where there is none, also
 // after it was renamed to .old for its size.
-func savedNoteSize(path string) (int64, error) {
+func savedNoteSize(path string, unsure *atomic.Bool) (int64, error) {
 	size, _, err := noteFile(path)
 	if err != nil || size <= savedNoteMax {
 		return size, err
@@ -104,7 +145,7 @@ func savedNoteSize(path string) (int64, error) {
 	if time.Since(last) < savedNoteKept { // one in the future too
 		return size, nil
 	}
-	if err := atomicfile.SyncFiles(filepath.Dir(path), path); err != nil {
+	if err := sureOf(unsure, atomicfile.SyncFiles(filepath.Dir(path), path)); err != nil {
 		return 0, err
 	}
 	return 0, os.Rename(path, path+".old")
@@ -126,13 +167,21 @@ func noteFile(path string) (int64, time.Time, error) {
 }
 
 // add: line at the note's end, in one write; on a line of its own, also
-// after one a crash cut short.
-func (n *savedNote) add(line []byte) (err error) {
+// after one a crash cut short. The file is handed back open, nil with an
+// error.
+func (n *savedNote) add(line []byte) (*os.File, error) {
 	f, err := os.OpenFile(n.path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
+	if err := addLine(f, line); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
+// addLine: add's write to the note open as f.
+func addLine(f *os.File, line []byte) error {
 	st, err := f.Stat()
 	if err != nil {
 		return err
@@ -153,21 +202,26 @@ func (n *savedNote) add(line []byte) (err error) {
 
 // syncWith: files, the folders of paths under root and the note synced side
 // by side (atomicfile.SyncDirsAndFiles), .git with them: nothing else puts
-// the note's name on the disk.
+// the note's name on the disk. The note's by the file that wrote its line,
+// which is closed.
 func (n *savedNote) syncWith(root string, files, paths []string) error {
-	if n != nil {
-		files, paths = append(files, n.path), append(paths, filepath.Dir(n.path))
+	if n == nil {
+		return atomicfile.SyncDirsAndFiles(root, files, paths...)
 	}
-	return atomicfile.SyncDirsAndFiles(root, files, paths...)
+	noted := make(chan error, 1)
+	go func() { noted <- sureOf(n.unsure, errors.Join(atomicfile.SyncFile(n.wrote), n.wrote.Close())) }()
+	err := atomicfile.SyncDirsAndFiles(root, files, append(paths, filepath.Dir(n.path))...)
+	return errors.Join(err, <-noted)
 }
 
-// SyncSaved: the saved note of the store in root on disk as it is, the line
-// that closed the last landing too, which that left unsynced: for a change
-// that rests on it (store's beginSequence), under the commit lock, and in
-// the background once a line was closed (NoteClosed), without it: a landing
-// may then add a line meanwhile, or rename the note after it was looked at
-// (fs.ErrNotExist). Nothing where there is no note, or an empty one.
-func SyncSaved(root string) error {
+// SyncSaved: the saved note of the store in root synced as it is, the line
+// that closed the last landing too, which that left unsynced: in the
+// background once a line was closed (NoteClosed), without the commit lock:
+// a landing may add a line meanwhile, or rename the note after it was
+// looked at (fs.ErrNotExist). Nothing where there is no note, or an empty
+// one. A failure is remembered in unsure (Options.NoteUnsure); a success
+// takes back none, as it says nothing of what failed before (MendSaved).
+func SyncSaved(root string, unsure *atomic.Bool) error {
 	path := filepath.Join(root, ".git", savedNoteName)
 	size, _, err := noteFile(path)
 	if notThere(err) || err == nil && size == 0 {
@@ -176,10 +230,23 @@ func SyncSaved(root string) error {
 	if err == nil {
 		err = atomicfile.SyncDirsAndFiles(filepath.Dir(path), []string{path})
 	}
-	if err != nil {
-		return fmt.Errorf("the saved note not synced: %w", err)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if !errors.Is(err, fs.ErrNotExist) {
+		err = sureOf(unsure, err)
+	}
+	return fmt.Errorf("the saved note not synced: %w", err)
+}
+
+// MendSaved: SyncSaved for a change that rests on the note (store's
+// beginSequence), under the commit lock: written anew first where a sync of
+// it failed (unsure), so that without an error all its lines are on disk.
+func MendSaved(root string, unsure *atomic.Bool) error {
+	if err := mendNote(filepath.Join(root, ".git", savedNoteName), unsure); err != nil {
+		return err
+	}
+	return SyncSaved(root, unsure)
 }
 
 // close: the landing's line closed: the commit d and its parent, or that
@@ -194,7 +261,11 @@ func (n *savedNote) close(d storage.Landed) bool {
 		made, parent = string(d.Version), string(d.Parent)
 	}
 	line, err := json.Marshal(savedEnd{&made, parent})
-	return err == nil && n.add(line) == nil
+	if err != nil {
+		return false
+	}
+	f, err := n.add(line)
+	return err == nil && f.Close() == nil
 }
 
 // cutBack: the landing's line taken out again, on disk: its writer is told
@@ -212,7 +283,7 @@ func (n *savedNote) cutBack() error {
 		f, err = os.OpenFile(n.path, os.O_WRONLY, 0)
 	}
 	if err == nil {
-		err = errors.Join(f.Truncate(n.was), atomicfile.SyncFile(f), f.Close())
+		err = errors.Join(f.Truncate(n.was), sureOf(n.unsure, atomicfile.SyncFile(f)), f.Close())
 	}
 	if err != nil {
 		return fmt.Errorf("the saved note not cut back: %w", err)

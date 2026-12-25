@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -62,6 +63,12 @@ type Options struct {
 	// note is to be (SyncSaved), as nothing here waits for it; nil: the line
 	// is synced with the next landing's.
 	NoteClosed func()
+	// NoteUnsure: a sync of the saved note failed, a landing's or the
+	// background's (SyncSaved), so lines before its end may be on no disk
+	// though a later sync succeeds: the next landing writes the note anew
+	// first (mendNote), and is refused where that fails; one for all of the
+	// repository's landings; nil: not remembered.
+	NoteUnsure *atomic.Bool
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
 	Author func(user string) string

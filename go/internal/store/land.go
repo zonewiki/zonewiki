@@ -515,7 +515,7 @@ func (st *Store) gitOptions(l *Landing, key router.Key) gitstore.Options {
 	r := st.repoOf(key)
 	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &r.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
 		NoRepository: r.noRepositoryOf(r.dir()), Aside: st.asideDir(), Space: string(key),
-		SyncWhole: func() error { return r.gitRepo().SyncWhole() }, KeptUnsynced: &r.keptUnsynced, NoteClosed: r.syncNoteSoon,
+		SyncWhole: func() error { return r.gitRepo().SyncWhole() }, KeptUnsynced: &r.keptUnsynced, NoteClosed: r.syncNoteSoon, NoteUnsure: &r.noteUnsure,
 		Hooks: router.RelsOf(key).Hooks(storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(r, asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },

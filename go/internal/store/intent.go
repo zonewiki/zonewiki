@@ -212,7 +212,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 }
 
 // syncSavedOf: the saved note of each store of parts on disk
-// (gitstore.SyncSaved), where the wiki syncs: the line that names the head
+// (gitstore.MendSaved), where the wiki syncs: the line that names the head
 // just read closes the last landing there and may not be synced yet, and by it
 // alone a start tells that a power cut took that commit (cutTook). An error
 // where one can't be: nothing is written yet.
@@ -228,7 +228,11 @@ func (st *Store) syncSavedOf(parts []intentPart) error {
 			continue
 		}
 		done[p.Store] = true
-		if err := gitstore.SyncSaved(st.repoOf(p.Store).dir()); err != nil {
+		r := st.repoOf(p.Store)
+		if r.noteSync.runs() { // it may be told of an error that nobody else is then
+			r.noteUnsure.Store(true)
+		}
+		if err := gitstore.MendSaved(r.dir(), &r.noteUnsure); err != nil {
 			return fmt.Errorf("a sequence's store %q: %w: refused, nothing written", p.Store, err)
 		}
 	}

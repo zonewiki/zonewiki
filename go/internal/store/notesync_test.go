@@ -161,3 +161,64 @@ func TestNoteSyncIsOffTillTurnedOn(t *testing.T) {
 		}
 	}
 }
+
+// After a failed sync in the background, or beside one that still runs and
+// may fail, a sequence rests on no line it can't tell is on disk: it has the
+// note written anew. A save does after a failed one, and waits for none.
+func TestNoteSyncThatMayHaveFailedIsMadeGood(t *testing.T) {
+	var closed atomic.Pointer[func() error]
+	st := noteSyncStore(t, func() error { return (*closed.Load())() })
+	st.KeepNotesSynced()
+	path := filepath.Join(st.repoOf("dev").dir(), ".git", "zonewiki-saved")
+	file := func() os.FileInfo {
+		t.Helper()
+		fi, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi
+	}
+	sequence := func() {
+		t.Helper()
+		if err := st.syncSavedOf([]intentPart{{Store: "dev"}}); err != nil {
+			t.Error(err)
+		}
+	}
+	good, broken := func() error { return nil }, func() error { return errors.New("the disk refuses") }
+	for name, next := range map[string]func(){"a save": func() { noteSyncSave(t, st, "after\n") }, "a sequence": sequence} {
+		closed.Store(&broken)
+		finishStderr(t, func() { noteSyncSave(t, st, name+"\n"); noteSyncIdle(t, st) })
+		closed.Store(&good)
+		was := file()
+		next()
+		if os.SameFile(was, file()) {
+			t.Errorf("after a failed sync %s trusts the note", name)
+		}
+		noteSyncIdle(t, st)
+	}
+
+	began, release := make(chan bool), make(chan bool)
+	var first atomic.Bool
+	runs := func() error {
+		if first.CompareAndSwap(false, true) {
+			close(began)
+			<-release
+		}
+		return nil
+	}
+	closed.Store(&runs)
+	was := file()
+	noteSyncSave(t, st, "beside\n")
+	<-began
+	sequence()
+	if os.SameFile(was, file()) {
+		t.Error("beside a sync that runs a sequence trusts the note")
+	}
+	close(release)
+	noteSyncIdle(t, st)
+	was = file()
+	sequence()
+	if !os.SameFile(was, file()) {
+		t.Error("the note written anew though every sync succeeded")
+	}
+}

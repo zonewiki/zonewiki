@@ -68,6 +68,8 @@ type repo struct {
 	keptUnsynced bool
 	// noteSync: the background's sync of its saved note (syncNoteSoon).
 	noteSync noteSync
+	// noteUnsure: gitstore's Options.NoteUnsure.
+	noteUnsure atomic.Bool
 	// setUp: the folder GitSetup found the repository in ("":
 	// none yet), for noRepository: in memory, as nothing on disk tells a
 	// folder before its first start from one whose .git went away under
