@@ -409,6 +409,7 @@ Tags, the title and the order are not news.
   You hear of each task someone else adds: a new one, or one they move there from another list or their Inbox.
   **Unfollow** on one task stops that task's news; **Unfollow list** stops the rest.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
+  A name you add when you edit a comment or description tells them too; a name that was already there doesn't tell them again.
 - **Mail**: Zonewiki can mail you about your tasks, and send one mail each morning with your news and what is due.
   Nothing is mailed until you tick it in **Settings › Notifications** ([Notifications](teams.md#notifications)).
   A mail marks nothing as read.

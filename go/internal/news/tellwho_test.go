@@ -114,3 +114,27 @@ func TestTasksGivenInOneWriteAreOneMail(t *testing.T) {
 		t.Errorf("mailed %v, want carol twice: what she was given, and the mention", to)
 	}
 }
+
+// An edit of a comment mails who it names now, with its text, and no one
+// else: no "alice commented" to who has or follows the task.
+func TestACommentsEditIsMailedToWhoItNamesNow(t *testing.T) {
+	t.Parallel()
+	wk, smtp := tellWhoWiki(t)
+	task := tellWhoTask("t9")
+	task.Assignee, task.Followers = "carol", []string{"carol"}
+	edit := tasks.TaskWrite{By: "alice", Task: task, Comment: "Done, see the file", Commented: true, Edited: true}
+	wk.TaskWritten(edit)
+	if to := tellWhoTo(t, smtp, 0); len(to) != 0 {
+		t.Fatalf("an edit that names no one is mailed to %v", to)
+	}
+	edit.Named = []string{"bob", "carol"} // (bob doesn't see the task)
+	wk.TaskWritten(edit)
+	if to := tellWhoTo(t, smtp, 1); len(to) != 1 || to[0] != "carol@example.org" {
+		t.Errorf("mailed %v, want carol alone", to)
+	}
+	smtp.mu.Lock()
+	defer smtp.mu.Unlock()
+	if !strings.Contains(smtp.data, "alice mentioned you") || !strings.Contains(smtp.data, "Done, see the file") {
+		t.Errorf("the mail: %s", smtp.data)
+	}
+}

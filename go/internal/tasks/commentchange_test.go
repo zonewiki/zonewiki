@@ -22,7 +22,7 @@ func commentsHeld(t *testing.T, cn *Tasks, id string) string {
 
 // A comment is its author's alone to edit, and its author's or its space's
 // owners' (alice) to delete; refused, nothing is written. Each is one
-// commit, and no one is told.
+// commit; the hook is told of the two edits, not of a delete or a refusal.
 func TestACommentIsChangedByWhoMay(t *testing.T) {
 	garden := taskmodel.SpaceOwner("garden")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -65,7 +65,7 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: New" {
 		t.Error("left:", now)
 	}
-	if want := []string{"Edit task comment", "Delete task comment", "Edit task comment"}; !reflect.DeepEqual(*commits, want) || told != 0 {
+	if want := []string{"Edit task comment", "Delete task comment", "Edit task comment"}; !reflect.DeepEqual(*commits, want) || told != 2 {
 		t.Errorf("commits %q, %d told", *commits, told)
 	}
 	// What each took away is known as Zonewiki's, so an import may bring it back.

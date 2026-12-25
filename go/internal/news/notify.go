@@ -94,7 +94,8 @@ func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *acc
 // TaskWritten: the task layer's hook (Hooks.TaskWritten, through start's
 // taskWritten), of the writes one user made in one commit: who was given a
 // task is told of all of them at once (tellAssigned), then who each one's
-// text names (tellMentioned); a comment is told as one (tellComment).
+// text names (tellMentioned); a comment is told as one (tellComment), an
+// edited one only to who it names now.
 func (nw *News) TaskWritten(writes ...taskspkg.TaskWrite) {
 	by, before := "", taskspkg.AssignedBefore{}
 	var written []*access.Task
@@ -106,10 +107,10 @@ func (nw *News) TaskWritten(writes ...taskspkg.TaskWrite) {
 	}
 	nw.tellAssigned(by, before, written...)
 	for _, w := range writes {
-		if w.Commented {
+		if w.Commented && !w.Edited {
 			nw.tellComment(w.By, w.Task, w.Comment, w.Named)
 		} else {
-			nw.tellMentioned(w.By, w.Task, w.Named)
+			nw.tellMentioned(w.By, w.Task, w.Named, w.Comment)
 		}
 	}
 }

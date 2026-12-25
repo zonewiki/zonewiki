@@ -707,7 +707,8 @@ type AssignedBefore map[string]string
 // (Hooks.TaskWritten): By wrote Task (as written); Before, who had it
 // before, by id (nil for a new task); Named, who its text names
 // (logMentions); and, when Commented, the comment's text as the file
-// holds it (tasklogic.CommentText).
+// holds it (tasklogic.CommentText), Edited where it was there before with
+// another: only who it names now is told, no one of a comment.
 type TaskWrite struct {
 	By        string
 	Task      *access.Task
@@ -715,14 +716,15 @@ type TaskWrite struct {
 	Named     []string
 	Comment   string
 	Commented bool
+	Edited    bool
 }
 
 // Hooks: what content tells the layers above, handed to New and
 // never nil.
 type Hooks struct {
 	// TaskWritten: told of every task write that went through (CreateTask,
-	// updateTaskLocked, AddComment), after its commit, under TaskFiles'
-	// lock still, and of a comment beside fields as of a second write; of
+	// updateTaskLocked, AddComment, EditComment), after its commit, under
+	// TaskFiles' lock still, and of a comment beside fields as of a second write; of
 	// several tasks one user changed in one commit (ChangeTasks) at once, as
 	// who is given several gets one mail; news's TaskWritten (package news),
 	// which NewWiki hands in through the wiki's own taskWritten.
@@ -1048,7 +1050,9 @@ func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, was *Comment, 
 }
 
 // changeComment: EditComment with the new text, DeleteComment where it is
-// nil. It takes TaskFiles' lock, and tells no one.
+// nil. It takes TaskFiles' lock. Once written, an edit tells the hook, with
+// who the text names that the one before didn't (logMentions); a delete
+// tells no one.
 func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, text *string, undos tasklogic.Undos) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1069,17 +1073,20 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 		}
 	}
 	tk.rememberBy(t) // an import may bring the comment, or its old text, back
-	msg := commitwords.TaskCommentDeleted.Say()
 	if text == nil {
 		var off tasklogic.DeletedComment
 		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
 		tk.rememberDeleted(user, id, off)
 		undos.NoteDeleted(id, off)
-	} else {
-		t.Comments[i].Text = *text
-		msg = commitwords.TaskCommentEdited.Say()
+		return t, tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentDeleted.Say())
 	}
-	return t, tk.TaskFiles.WriteBothLocked(user, active, closed, msg)
+	named := tk.logMentions(t, user, t.Comments[i].Text, *text)
+	t.Comments[i].Text = *text
+	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
+		return t, err
+	}
+	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: *text, Commented: true, Edited: true})
+	return t, nil
 }
 
 // noteBrought: user imported the tasks.

@@ -1754,7 +1754,7 @@ Undo on Changes and `undo_changes` refuse the same case by a rule of their own: 
 A comment says what happened on a task, dated: a quick status line ("called Bob, waiting", "Alex: 6 people") or several lines.
 A comment is markdown, rendered as the description is (How a description renders): paragraphs, lists, code, links, `[[task:…]]` chips.
 Unlike a description, a comment keeps its lines: Enter starts a new line and the comment shows it (a `<br>`), without the blank line a new paragraph takes.
-Comments are not part of the History: they are never capped, undo of other changes never touches them, and adding one logs no event of its own, only `mentioned` for each user it names with `@name` (History).
+Comments are not part of the History: they are never capped, undo of other changes never touches them, and adding or editing one logs no event of its own, only `mentioned` for each user it newly names with `@name` (History).
 
 ### Writing a comment
 
@@ -1970,7 +1970,8 @@ Neither the Tasks links nor the pills have that number: they count what is due a
 ### Mentions
 
 `@name` in a comment or a description, of a user who can be given tasks (not in code, not the `@` of a mail address), is logged in the task's history as `mentioned` (`mentionsOf`, `logMentions`), with who was named, by who wrote it; it is news to them, on a task they have nothing else to do with too.
-A description logs only the names it didn't have before.
+A description, and a comment that is edited, logs only the names it didn't have before; who an edited comment names now is mailed as by a new one, and nobody else is told of the edit (`changeComment`, `TaskWrite.Edited`).
+Putting a deleted comment back, an undo from Changes and an import tell nobody.
 In a group's list only its members are mentioned (Assigning in a group's list).
 In a task's description and comments such a name is a chip, as on a page (Mentions in `docs/spec/rendering.md`), and `@` in those fields offers who a task can be given to (Mentions in the editor in `docs/spec/editor.md`).
 
