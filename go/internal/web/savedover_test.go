@@ -47,6 +47,16 @@ func savedOverChanges() map[string]savedOverChange {
 			f.Set("alice", "email", "alice@example.org")
 			f.Set("alice", "email-pending", "alice@example.org")
 		}, func(u *people.User) bool { return u.Email == "alice@example.org" && u.EmailPending == "" }, notChanged, mayHold},
+		"make a token": {"alice", "/assistant/token", url.Values{"password": {"alice-pw"}}, nil,
+			func(u *people.User) bool { return u.MCPToken != "" }, notChanged, mayHold},
+		"make a reading token": {"alice", "/assistant/token", url.Values{"password": {"alice-pw"}, "kind": {"read"}},
+			func(f *settingsfile.File) { f.Set("alice", people.TokenKey(true), people.HashToken("old")) },
+			func(u *people.User) bool { return u.MCPReadToken != people.HashToken("old") }, notChanged, mayHold},
+		"take a token": {"alice", "/assistant/revoke", url.Values{}, func(f *settingsfile.File) { f.Set("alice", people.TokenKey(false), people.HashToken("old")) },
+			func(u *people.User) bool { return u.MCPToken == "" }, notChanged, mayHold},
+		"take a reading token": {"alice", "/assistant/revoke", url.Values{"kind": {"read"}},
+			func(f *settingsfile.File) { f.Set("alice", people.TokenKey(true), people.HashToken("old")) },
+			func(u *people.User) bool { return u.MCPReadToken == "" }, notChanged, mayHold},
 		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
 			hasNew, "you aren't in effect: send the form again.", "so the wiki may not be named"},
 	}
@@ -97,7 +107,7 @@ func TestAChangeOfAUserSavedOverIsNotSaidDone(t *testing.T) {
 			if c.done(wk.Store.Settings().Users["alice"]) {
 				t.Fatal("the change is in effect: nothing was saved over it")
 			}
-			if w := post(); w.Code != http.StatusSeeOther || !c.done(wk.Store.Settings().Users["alice"]) {
+			if w := post(); w.Code >= 400 || !c.done(wk.Store.Settings().Users["alice"]) {
 				t.Errorf("again: %d, %s", w.Code, w.Body)
 			}
 		})
@@ -146,7 +156,8 @@ func savedOverEdited(t *testing.T, text string, edit func(f *settingsfile.File))
 }
 
 // A change of a user the host took out at that moment isn't said done, but
-// for their removal, which is in effect whoever made it.
+// for their removal and what is taken from them ("take …"), which are in
+// effect whoever made them.
 func TestAChangeOfAUserTakenOutMeanwhileIsNotSaidDone(t *testing.T) {
 	for name, c := range savedOverChanges() {
 		if c.by == "" {
@@ -160,7 +171,7 @@ func TestAChangeOfAUserTakenOutMeanwhileIsNotSaidDone(t *testing.T) {
 			w := post()
 			saved()
 			want := http.StatusConflict
-			if name == "remove" {
+			if name == "remove" || strings.HasPrefix(name, "take ") {
 				want = http.StatusSeeOther
 			}
 			if w.Code != want || len(w.Result().Cookies()) != 0 {
@@ -182,5 +193,24 @@ func TestAnAddressConfirmedWhileAnotherComesIsSaidConfirmed(t *testing.T) {
 	saved()
 	if u := wk.Store.Settings().Users["alice"]; w.Code != http.StatusSeeOther || u.Email != "alice@example.org" || u.EmailPending != "new@example.org" {
 		t.Errorf("%d, address %q, waiting %q, %s", w.Code, u.Email, u.EmailPending, w.Body)
+	}
+}
+
+// What a user takes away is gone, and said so, where another of its kind
+// came right after: only what the change took is looked for.
+func TestWhatIsTakenIsSaidGoneWhereAnotherComesRightAfter(t *testing.T) {
+	for name, next := range map[string]func(f *settingsfile.File){
+		"take a token":         func(f *settingsfile.File) { f.Set("alice", people.TokenKey(false), people.HashToken("new")) },
+		"take a reading token": func(f *settingsfile.File) { f.Set("alice", people.TokenKey(true), people.HashToken("new")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, post := savedOverWiki(t, savedOverChanges()[name])
+			saved := wikitest.WriteOverNext(t, wk, func(_, now string) string { return savedOverEdited(t, now, next) })
+			w := post()
+			saved()
+			if w.Code != http.StatusSeeOther {
+				t.Errorf("%d, %s", w.Code, w.Body)
+			}
+		})
 	}
 }

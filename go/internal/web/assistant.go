@@ -246,9 +246,12 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 // name is no user in the file (removed meanwhile, or ""): nothing is
 // written, else it made a section without a password, or a top-level token.
 // A token made asks passwordStill of the password checked for it (its
-// hash); taking one away asks for none.
+// hash); taking one away asks for none. Said done only where it is in
+// effect (TookEffect): the token made is the one that works, the one taken
+// away works no more (another may have come right after).
 func (sv *Server) setToken(r *http.Request, name, checked, hash string, read bool) error {
-	return sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	was := ""
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name == "" || f.User(name) == nil {
 			return errors.New("That account is no user of this wiki any more: no token was changed.")
 		}
@@ -256,6 +259,7 @@ func (sv *Server) setToken(r *http.Request, name, checked, hash string, read boo
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
+			was = f.User(name).Values[people.TokenKey(read)].Value
 			f.Unset(name, people.TokenKey(read))
 			return nil
 		}
@@ -264,6 +268,22 @@ func (sv *Server) setToken(r *http.Request, name, checked, hash string, read boo
 		}
 		f.Set(name, people.TokenKey(read), hash)
 		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return sv.wk.Spaces.TookEffect(name, "token", func(now *wiki.User) bool {
+		if now == nil {
+			return hash == "" // no user, no token
+		}
+		kept := now.MCPToken
+		if read {
+			kept = now.MCPReadToken
+		}
+		if hash == "" {
+			return was == "" || kept != was
+		}
+		return kept == hash
 	})
 }
 
