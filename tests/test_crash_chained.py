@@ -436,6 +436,20 @@ def test_o6_asks_for_a_save_the_base_brought_along(repo):
     assert ask(VERSION, edit, commit, base=None) == [] and ask(VERSION, commit, base=None) == [("append", "page uncommitted")]
 
 
+def test_o6_asks_for_what_a_start_brought_over_in_a_move_a_kill_stopped(repo):
+    """Once it has answered; and an epoch later."""
+    repo.save("old", "a.md")
+    (repo.repo / "a.md").write_text("mine")
+    there, objects = look(repo.wiki), oracles.history(repo.repo).objects
+    finished = lambda answered: ("start", "", 2, answered, [["page", A, "mine"]])
+    ask = lambda ledger: [(f.op, f.lost) for f in oracles.o6(ledger, 9, repo.wiki, "main", {}, there, objects)]
+    ledger = chained_ledger(finished(3), base="old")
+    assert ask(ledger) == [("start", "page uncommitted")] and ask(chained_ledger(finished(None), base="old")) == []
+    later = made.spaces_ledger(base=there)
+    later.brought = ledger.hand_on(9, there, False, {"main": [A]}, {})
+    assert ask(later) == [("start", "page uncommitted")]
+
+
 def test_what_an_epoch_hands_on():
     page = lambda name: ("page", f"main/{name}.md")
     marks = [("save", VERSION, 0, 1, [[*page("saved"), "s"], [*page("gone"), None]]), ("edit by hand", SAFE, 1, 2, [[*page("safe"), "h"]]),

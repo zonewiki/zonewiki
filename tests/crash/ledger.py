@@ -44,6 +44,14 @@ PLACE, SAFE, REMOVED = "place", "safe", "removed"   # by hand: in place; synced 
 COMMIT, PERSONS = "commit", "persons"           # a commit alone, Zonewiki's or a person's
 HAND = (PLACE, SAFE, REMOVED)
 
+
+def saved(mark: dict) -> bool:
+    """Whether Zonewiki, once it answered, owes a commit of what the mark's
+    operation wrote: a save, or a start, which writes only what a stopped move
+    had still to bring."""
+    return mark["how"] == VERSION or mark["name"] == "start"
+
+
 Thing = tuple[str, str]
 
 
@@ -382,7 +390,7 @@ class Ledger:
             value, first = (there.get(thing) or [None])[0], 0
             if by := self.last_of(name, value, k, kind):
                 first, mark = by
-                how = mark["how"] if mark["how"] != VERSION or self.is_answered(first, k) else "", mark["name"]
+                how = (VERSION if self.is_answered(first, k) else "") if saved(mark) else mark["how"], mark["name"]
             elif value == self.value(name, -1, kind):
                 how = self._made().get(thing, ("", ""))
             else:       # an edit in place, cut

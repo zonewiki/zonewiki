@@ -37,7 +37,7 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, VERSION, Kept, Ledger, look, places, short, space_of
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, VERSION, Kept, Ledger, look, places, saved, short, space_of
 from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
 from tests.goserver import REPO, GoClient, _flags, _settings, binary
 
@@ -408,7 +408,7 @@ def o6(ledger: Ledger, k: int, folder: Path, space: str, notes: dict[str, list],
             continue
         if ledger.only_written((kind, path), value, k):
             continue
-        if by and by[1]["how"] == VERSION and ledger.is_answered(by[0], k):
+        if by and saved(by[1]) and ledger.is_answered(by[0], k):
             if may_lack([by]):
                 continue
             out.append(Finding("O6", by[1]["name"], f"{kind} uncommitted", f"{path} lies as {by[1]['name']} was answered, and is in no version"))
