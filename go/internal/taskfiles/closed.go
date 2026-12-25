@@ -348,9 +348,9 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 	defer s.readUnlock()
 	open, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
-		folders, err := s.taskFoldersOf(o)
-		if err != nil {
-			oplog.Logf("task files: %v", err)
+		folders, _ := s.taskFoldersOf(o)
+		untold := folders.untold()
+		if s.saidUnlisted(o, untold); untold != nil {
 			return nil, nil, ErrCorrupt
 		}
 		a, err := s.readDirs(o, folders.dirs, true, oneFile(openIn))

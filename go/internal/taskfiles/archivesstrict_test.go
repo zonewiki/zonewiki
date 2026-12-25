@@ -29,15 +29,19 @@ func archivesStrictStore(t *testing.T) *fixture {
 }
 
 // A write's basis (baseOwner) and its look for a task among the archives
-// (ReadTasksForWriteLocked) and the plan of the closed files refuse where
-// a folder's archives can't be told, never taking it for one with none (a task there would be
-// missed, its id free, its archive written without it).
+// (ReadTasksForWriteLocked) that doesn't find it, and the plan of the closed
+// files refuse where a folder's archives can't be told, never taking it for
+// one with none (a task there would be missed, its id free, its archive
+// written without it).
 func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
 	alice, shared := asker.User("alice"), taskmodel.SharedOwner()
 	for name, read := range map[string]func(f *fixture) error{
 		"the basis": func(f *fixture) error { return f.baseOwner(f.newRead(alice, []Owner{shared}), shared, true) },
 		"the look among the archives": func(f *fixture) error {
-			_, _, err := f.ReadTaskForWriteLocked(alice, "a1")
+			if _, c, err := f.ReadTaskForWriteLocked(alice, "a1"); err != nil || !plannedIDs(c)["a1"] {
+				t.Errorf("a1, in an archive that can be read: %d closed tasks, %v", len(c), err)
+			}
+			_, _, err := f.ReadTaskForWriteLocked(alice, "a2")
 			return err
 		},
 		"the plan of the closed files": func(f *fixture) error {

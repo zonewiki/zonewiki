@@ -11,19 +11,29 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 )
 
 // ---- reading what a user sees ----
 
 // ReadOpenStrict: the open tasks user sees, read for a write (under
-// Lock: the write rests on its read, writeRead).
-func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
+// Lock: the write rests on its read, writeRead); ids: those the write is
+// about. ErrCorrupt where one of them isn't there and a folder couldn't be
+// listed: it may be in that one.
+func (s *Store) ReadOpenStrict(user asker.Asker, ids ...string) ([]*Task, error) {
 	r := s.beginRead(user, s.Owners(user))
 	tasks, err := s.readOpenFor(r)
-	if err == nil {
-		s.read = r
+	if err != nil {
+		return nil, err
 	}
-	return tasks, err
+	if slices.ContainsFunc(r.owners, func(o Owner) bool { return r.folders[o].failed != nil }) {
+		there := plannedIDs(tasks)
+		if slices.ContainsFunc(ids, func(id string) bool { return !there[id] }) {
+			return nil, ErrCorrupt
+		}
+	}
+	s.read = r
+	return tasks, nil
 }
 
 // readOpenFor: ReadOpenStrict's read of r's owners.
@@ -375,11 +385,13 @@ type writeRead struct {
 	spent   bool                  // the read failed, or its write landed: nothing may rest on it
 }
 
-// newRead: owners' folders, listed for a read by user.
+// newRead: owners' folders, listed for a read by user; why one couldn't be
+// goes to the log once (saidUnlisted).
 func (s *Store) newRead(user asker.Asker, owners []Owner) *writeRead {
 	r := &writeRead{owners: owners, folders: map[Owner]taskFolders{}, based: map[Owner]bool{}}
 	for _, o := range owners {
 		r.folders[o], _ = s.taskFoldersOf(o)
+		s.saidUnlisted(o, r.folders[o].untold())
 		r.based[o] = s.mayWrite(user, o) == nil
 	}
 	return r
@@ -430,7 +442,7 @@ func (s *Store) readFoldersStrict(owner Owner, folders taskFolders) (active, clo
 	if err = owner.Check(); err != nil {
 		return nil, nil, err
 	}
-	err = folders.err()
+	err = folders.untold()
 	if s.saidUnlisted(owner, err); err != nil {
 		return nil, nil, ErrCorrupt
 	}
@@ -455,7 +467,9 @@ func (s *Store) readFoldersStrict(owner Owner, folders taskFolders) (active, clo
 
 // saidUnlisted logs err, why owner's task folders can't be listed, once
 // while it stays the same: every opening of a task's file reads them
-// (FindStrict). nil: they can, and the next error is said again.
+// (FindStrict), and every write. nil: they can, and the next error is said
+// again, so each strict read says the same one of a folder
+// (taskFolders.untold).
 func (s *Store) saidUnlisted(owner Owner, err error) {
 	s.unlistedSaid.Lock()
 	defer s.unlistedSaid.Unlock()
@@ -556,12 +570,19 @@ func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, clo
 // task of the wiki's years; the write that follows (WriteBothLocked) writes
 // whole only the closed files read here, and reads any other it has to put
 // a task into (planClosed).
+//
+// An id that no file has is no task's only where every file could be told:
+// beside a folder that couldn't be listed, or a closed file that is there and
+// can't be read or is a link, it is ErrCorrupt, to be tried again, so no
+// delete answers "done" for a task nobody looked for. A list's folder that is
+// a link is none of Zonewiki's: what it leads to is no task here.
 func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (active, closed []*Task, err error) {
 	// Closed tasks that wait to be filed (a month has ended): this write
 	// reads everything and files them,
-	// as every write did; the next one reads its own files again.
+	// as every write did; the next one reads its own files again. Where not
+	// everything can be told they wait on, and the write reads its own.
 	r := s.beginRead(user, s.Owners(user))
-	if slices.ContainsFunc(r.owners, func(o Owner) bool { return s.unfiledIn(o, r.folders[o].dirs) }) {
+	if s.filesNow(r) {
 		if active, closed, err = s.readEveryFor(r); err == nil {
 			err = s.asLooked(r, ids, closed)
 		}
@@ -591,17 +612,24 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 		return nil, nil, err
 	}
 	if len(l.found) < len(ids) {
-		archives, err := r.archivesOf(current)
-		if err == nil {
-			err = l.look(archives, true)
-		}
-		if err != nil {
+		archives, untold := r.archivesOf(current)
+		if err := l.look(archives, true); err != nil {
 			return nil, nil, err
+		}
+		if len(l.found) < len(ids) && (untold != nil || l.unread) {
+			return nil, nil, ErrCorrupt
 		}
 	}
 	s.read = r
 	active, closed = oneOfTwo(active, l.closed)
 	return active, closed, nil
+}
+
+// filesNow: a closed task of r's owners waits to be filed (unfiledIn), and
+// all of their files can be told.
+func (s *Store) filesNow(r *writeRead) bool {
+	return !slices.ContainsFunc(r.owners, func(o Owner) bool { return r.folders[o].untold() != nil }) &&
+		slices.ContainsFunc(r.owners, func(o Owner) bool { return s.unfiledIn(o, r.folders[o].dirs) })
 }
 
 // readAgain: owner's tasks as the read of the write in progress gave them,
@@ -614,8 +642,9 @@ func (s *Store) readAgain(r *writeRead, owner Owner, withClosed bool) (active, c
 	if withClosed && r.every {
 		return s.readOwnerStrict(owner)
 	}
-	dirs, err := s.listedDirs(owner)
-	if s.saidUnlisted(owner, err); err != nil {
+	folders, err := s.taskFoldersOf(owner)
+	dirs := folders.dirs
+	if s.saidUnlisted(owner, folders.untold()); err != nil {
 		return nil, nil, ErrCorrupt
 	}
 	if active, err = s.openStrict(owner, dirs); err != nil {
@@ -695,33 +724,35 @@ func (r *writeRead) everyClosed(owners ...Owner) ([]closedFile, error) {
 	return append(files, archives...), err
 }
 
-// archivesOf: the archives beside the files current, the newest first;
-// ErrCorrupt (the error logged) where they can't be told
+// archivesOf: the archives beside the files current, the newest first; with
+// ErrCorrupt (newRead logged why) where not all of them can be told
 // (taskFolders.archives), never "no archives".
 func (r *writeRead) archivesOf(current []closedFile) ([]closedFile, error) {
 	var archives []closedFile
+	var untold error
 	for _, f := range current {
 		in, err := r.folders[f.owner].archives(filepath.Dir(f.path))
 		if err != nil {
-			oplog.Logf("task files: %v", err)
-			return nil, ErrCorrupt
+			untold = ErrCorrupt
 		}
 		for _, p := range in {
 			archives = append(archives, closedFile{p, f.owner})
 		}
 	}
 	sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
-	return archives, nil
+	return archives, untold
 }
 
 // closedLook: ReadTasksForWriteLocked's look for the tasks ids among the
-// closed ones: those found so far, and the closed tasks read.
+// closed ones: those found so far, the closed tasks read, and whether a file
+// that is there couldn't be read (unread): what it holds isn't known.
 type closedLook struct {
 	s      *Store
 	r      *writeRead
 	ids    map[string]bool
 	found  map[string]bool
 	closed []*Task
+	unread bool
 }
 
 // look: the files that hold one of the tasks read whole into l.closed and
@@ -732,18 +763,13 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 		if archive && len(l.found) >= len(l.ids) {
 			break
 		}
-		kept, at, _, ok := l.s.peekFileAt(f.path)
+		kept, at, exists, ok := l.s.peekFileAt(f.path)
+		l.unread = l.unread || exists && !ok
 		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
 			continue
 		}
-		if l.r.based[f.owner] { // the write rests on this look (baseOwner)
-			rel, err := l.s.fileRel(f.path)
-			if err != nil {
-				return err
-			}
-			if err := l.s.based(rel, at); err != nil {
-				return err
-			}
+		if err := l.restsOn(f, at); err != nil {
+			return err
 		}
 		tasks, err := l.s.ReadStrict(f.path)
 		if err != nil {
@@ -759,6 +785,19 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 		l.r.closed = append(l.r.closed, f)
 	}
 	return nil
+}
+
+// restsOn: the write rests on the look at f that found the stamp at, where
+// user writes in its owner's space (baseOwner).
+func (l *closedLook) restsOn(f closedFile, at storage.Stamp) error {
+	if !l.r.based[f.owner] {
+		return nil
+	}
+	rel, err := l.s.fileRel(f.path)
+	if err != nil {
+		return err
+	}
+	return l.s.based(rel, at)
 }
 
 // Unfiled: the closed tasks of any of owners (of EveryOwner) wait to be

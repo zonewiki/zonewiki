@@ -147,6 +147,18 @@ type taskFolders struct {
 // err: taskFoldersOf's error of f.
 func (f taskFolders) err() error { return cmp.Or(f.failed, f.link) }
 
+// untold: why not every task file of f can be told: err, or a link in an
+// archive's name, which no list's folder need hold.
+func (f taskFolders) untold() error {
+	err := f.err()
+	for _, d := range f.dirs {
+		if links := f.linked[d]; err == nil && len(links) > 0 {
+			err = linkedErr(links[0])
+		}
+	}
+	return err
+}
+
 // taskFoldersOf: owner's task folders (taskFolders), by one walk of the
 // store's Entries, which hands out a link as one and names a folder it
 // couldn't list; the error of a lists folder that is there and can't be

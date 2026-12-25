@@ -678,6 +678,15 @@ func PlaceReopened(active, reopened []*taskmodel.Task) {
 // "top" or "bottom", or "after" or "before" the task Task (its id).
 type OrderPos struct{ At, Task string }
 
+// IDs: ids, moved to pos, with the task pos names: those a write of the
+// move is about.
+func (pos OrderPos) IDs(ids []string) []string {
+	if pos.Task == "" {
+		return ids
+	}
+	return append(slices.Clone(ids), pos.Task)
+}
+
 // Field: pos as a write's position (PositionField).
 func (pos OrderPos) Field() any {
 	if pos.Task == "" {

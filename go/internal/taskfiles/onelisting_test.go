@@ -64,7 +64,8 @@ func (r partRun) lost() []string {
 // Whichever listing of a write fails, from its read on, that one alone or
 // every one from there on: the write is refused with nothing changed, or
 // leaves the files as it does where none fails; a start's filing leaves each
-// owner's so.
+// owner's so, and a write by id after a month ended each file it writes (what
+// waits to be filed waits on).
 func TestAWriterLosesNothingWhicheverListingFails(t *testing.T) {
 	n, k := 0, 0
 	faults := map[string]countedFiles{
@@ -99,7 +100,7 @@ func TestAWriterLosesNothingWhicheverListingFails(t *testing.T) {
 					r := broken.run(t, all, 0, partKill)
 					unchanged := maps.Equal(r.after.bytes, r.before.bytes)
 					ok := unchanged || r.err == nil && maps.Equal(r.after.bytes, whole.after.bytes)
-					if c.start {
+					if c.start || !c.now.IsZero() && !all && r.err == nil && len(changedFiles(r)) > 0 {
 						ok = !slices.ContainsFunc(changedFiles(r), func(rel string) bool { return r.after.bytes[rel] != whole.after.bytes[rel] })
 					}
 					if !ok || len(r.lost()) > 0 {

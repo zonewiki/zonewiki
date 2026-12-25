@@ -277,12 +277,12 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 	if f.text(t, "main/_tasks/lists/team/closed-2024-01.json") != "not json" {
 		t.Error("the unreadable archive was written")
 	}
-	// A task no file has: nothing read for it but the open ones, and the caller finds none.
+	// A task no file that can be read has may be in the unreadable one.
 	f.Lock()
 	_, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), "nope")
 	f.Unlock()
-	if err != nil || len(closed) != 0 {
-		t.Errorf("a task that isn't there: %v, %v", ids(closed), err)
+	if !errors.Is(err, ErrCorrupt) || len(closed) != 0 {
+		t.Errorf("a task that isn't found: %v, %v, want ErrCorrupt", ids(closed), err)
 	}
 	// A write that reads everything still refuses over the unreadable file.
 	f.Lock()
@@ -339,9 +339,15 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	if want := []string{"alice|Open ones|main/_tasks/lists/shop/tasks.json ~/alice/home/_tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
-	// An open one, two of one archive, one of another owner's and one nobody
-	// has: each file once, April's and the unreadable one not at all.
-	some("Mixed", []string{"i1", "c-may", "c-may2", "mine-old", "nope"}, []string{"c-may", "c-may2", "mine-old"},
+	// One that isn't found may be in the unreadable file: none is written.
+	f.Lock()
+	if _, _, err := f.ReadTasksForWriteLocked(asker.User("alice"), map[string]bool{"i1": true, "nope": true}); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("with one that isn't found: %v, want ErrCorrupt", err)
+	}
+	f.Unlock()
+	// An open one, two of one archive and one of another owner's: each file
+	// once, April's and the unreadable one not at all.
+	some("Mixed", []string{"i1", "c-may", "c-may2", "mine-old"}, []string{"c-may", "c-may2", "mine-old"},
 		retitle("i1", "c-may", "c-may2", "mine-old"))
 	if want := []string{"alice|Mixed|main/_tasks/tasks.json main/_tasks/lists/shop/closed-2026-05.json ~/alice/home/_tasks/closed-2025-03.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)

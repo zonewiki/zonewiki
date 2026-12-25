@@ -993,7 +993,7 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, err := tk.TaskFiles.ReadOpenStrict(user)
+	active, err := tk.TaskFiles.ReadOpenStrict(user, pos.IDs(ids)...)
 	if err != nil {
 		return nil, err
 	}

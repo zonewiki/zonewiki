@@ -79,12 +79,23 @@ func TestATaskMovedOntoItsLikeInASpaceOnlyReadIsRefused(t *testing.T) {
 	}
 }
 
-// unlistedFiles: a store that can't list the folder of the list herbs.
-type unlistedFiles struct{ storage.Files }
+// unlistedFiles: a store that can't list the folder of the list named, in
+// whichever space has one.
+type unlistedFiles struct {
+	storage.Files
+	list string
+}
 
 func (u unlistedFiles) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
-	err := u.Files.Entries(ctx, in, func(e storage.Entry) bool { return strings.Contains(e.Rel, "/herbs/") || see(e) })
-	return cmp.Or(err, errors.New("can't list herbs"))
+	var left error
+	err := u.Files.Entries(ctx, in, func(e storage.Entry) bool {
+		if strings.Contains(e.Rel, "/"+u.list+"/") {
+			left = errors.New("can't list " + u.list)
+			return true
+		}
+		return see(e)
+	})
+	return cmp.Or(err, left)
 }
 
 // A list's last task taken away by who only reads the space, where the
@@ -96,7 +107,7 @@ func TestARemovalIsRefusedWhereItsListCantBeListed(t *testing.T) {
 		gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", ""))(t, f)
 	}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
 		files := f.Storage()
-		f.Storage = func() storage.Files { return unlistedFiles{files} }
+		f.Storage = func() storage.Files { return unlistedFiles{files, "herbs"} }
 		return slices.DeleteFunc(a, func(x *Task) bool { return x.ID == "h1" }), cl
 	}}
 	for _, all := range []bool{false, true} {

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -80,9 +79,6 @@ func (s *Store) plan(user asker.Asker, r *writeRead, active, closed []*Task, wit
 		if err != nil {
 			return nil, err
 		}
-		if err := s.unlisted(r.folders[o].err(), o, mine); err != nil {
-			return nil, err
-		}
 		files = append(files, mine...)
 	}
 	return files, nil
@@ -96,23 +92,6 @@ func (s *Store) planOwner(r *writeRead, owner Owner, open, closed []*Task, withC
 	}
 	more, err := s.planClosed(r, owner, closed)
 	return append(files, more...), err
-}
-
-// unlisted: ErrCorrupt (err logged) where owner's lists folder
-// couldn't be listed (err) and files, owner's, change one in it: a list's file
-// that wasn't read is never written with only the tasks put into it.
-func (s *Store) unlisted(err error, owner Owner, files []planned) error {
-	if err == nil {
-		return nil
-	}
-	in := filepath.Join(s.Dir(owner), ListsDirName) + string(filepath.Separator)
-	for _, f := range files {
-		if strings.HasPrefix(f.path, in) && !s.holds(f.path, f.tasks) {
-			oplog.Logf("task files: %v", err)
-			return ErrCorrupt
-		}
-	}
-	return nil
 }
 
 // planOpen: the files of owner's open tasks, one in each folder a task
