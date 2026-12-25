@@ -897,7 +897,7 @@ A task's text comes in as it is: a plain link in it (`[[beds]]`) is read from th
 `private/<space>/<list>` names a list of your own private space of that name, whoever exported it: another user's file goes into your space's list, or where you have no such space or list, or it is removed, into your Inbox; an import makes no space and writes into no removed one.
 Imported on the Inbox's view, every task goes into the Inbox: yours alone, without an assignee (an importer with no Inbox of their own is refused: 400).
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
-A task that names an assignee and comes in as no one's is counted, and the toast says how many ("…; 2 lost their assignee"; `unassigned`): someone who can't be given tasks here (no user of this wiki, disabled, a viewer, or none of those a list for some it goes into is for), or any name on a task that goes into the Inbox or a private list. The tasks tagged `#imported` are not counted again: their part of the notice says it.
+A task that names an assignee and comes in as no one's is counted, and the toast says how many ("…; 2 lost their assignee"; `unassigned`): someone who can't be given tasks here (no user of this wiki, disabled, a viewer, or one who doesn't write in the space of the list it goes into, whether or not the task was in this wiki before), or any name on a task that goes into the Inbox or a private list. The tasks tagged `#imported` are not counted again: their part of the notice says it.
 
 #### A task keeps its id
 

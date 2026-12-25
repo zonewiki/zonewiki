@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/taskmodel"
 )
 
 // listArrivalWay: a write by alice that takes the task id somewhere, first
@@ -154,8 +155,13 @@ func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 		t.Errorf("deleted and imported into another list: %q", got)
 	}
 	// Nor does it stay someone's who isn't in the other list's space, as carol
-	// isn't in garden; bob is.
-	for who, want := range map[string]string{"carol": "", "bob": "bob"} {
+	// isn't in garden; bob is. So too where the file, edited by hand, names
+	// that list itself.
+	for _, c := range []struct {
+		who, want string
+		edited    bool
+	}{{"carol", "", false}, {"bob", "bob", false}, {"carol", "", true}, {"bob", "bob", true}} {
+		who, want := c.who, c.want
 		theirs := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "board", "assignee", who)
 		if file, err = json.Marshal([]any{cn.APITaskFor(alice, theirs)}); err != nil {
 			t.Fatal(err)
@@ -163,9 +169,19 @@ func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 		if err := cn.DeleteTask(alice, theirs.ID, "Delete"); err != nil {
 			t.Fatal(err)
 		}
-		imported(string(file), "garden/beds")
+		if c.edited {
+			there := *theirs
+			there.Owner, there.List = taskmodel.SpaceOwner("garden"), "beds"
+			if file, err = json.Marshal([]any{cn.APITaskFor(alice, &there)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := cn.ImportTasksOp(ph, alice, file, "garden/beds", "", "", "")
+		if err != nil || len(out.IDs) != 1 || out.Unassigned == 0 != (want == who) {
+			t.Fatalf("%s's imported into garden (edited: %v): %+v, %v", who, c.edited, out, err)
+		}
 		if got := cn.TaskFiles.Find(theirs.ID); got.Owner.Shared() || got.Assignee != want {
-			t.Errorf("%s's imported into garden: in %q, assigned to %q, want %q", who, got.Owner, got.Assignee, want)
+			t.Errorf("%s's imported into garden (edited: %v): in %q, assigned to %q, want %q", who, c.edited, got.Owner, got.Assignee, want)
 		}
 	}
 }

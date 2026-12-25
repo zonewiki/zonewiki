@@ -263,9 +263,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		existing[strings.ToLower(t.ID)] = true
 		others[t.ID] = !known
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		if !known || !tk.inListOf(user, t, snap) {
-			tk.importedAnew(user, t)
-		}
+		tk.importedInto(user, t, !known || !tk.inListOf(user, t, snap))
 		// Imported as no one's, though the file names someone (who can't be
 		// given tasks here, or the task is private now), and said so: for
 		// the Inbox's diverted ones with their number.
@@ -289,14 +287,18 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 	return plan, nil
 }
 
-// importedAnew: the task t, which doesn't come back as Zonewiki had it, comes
-// into its list by user's import: its assignee as any write takes one, one of
-// the list's members, and its history says so.
-func (tk *Tasks) importedAnew(user access.Asker, t *access.Task) {
+// importedInto: the task t comes into its list by user's import: its
+// assignee as any write takes one, one who writes in the list's space, also
+// where the task comes back as Zonewiki had it, since the file may name
+// another list than it had. anew: it doesn't come back so, into the list its
+// file names, and its history says it came in (logListed).
+func (tk *Tasks) importedInto(user access.Asker, t *access.Task, anew bool) {
 	if !t.Private() && tk.AssigneeGone(t) {
 		t.Assignee = ""
 	}
-	tk.logListed(t, user.Name)
+	if anew {
+		tk.logListed(t, user.Name)
+	}
 }
 
 // inListOf: the imported task t was put into the list its file, snap, names.
