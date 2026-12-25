@@ -84,7 +84,7 @@ func savedOverChanges() map[string]savedOverChange {
 		"take oneself off a group": {"alice", "/groups/dev/leave", url.Values{}, in, has(), notChanged, mayHold},
 		"make a group":             {"bob", "/groups", url.Values{"name": {"dev"}, "people": {"alice"}}, nil, has("dev"), notChanged, mayHold},
 		"rename a group": {"bob", "/groups/dev/rename", url.Values{"name": {"build"}}, in, has("build"),
-			notChanged + " The spaces' member lists may name @build already, which is no group: put @dev back on them first", mayHold},
+			"not changed: the settings were changed at the same time. Before you try again, have @dev put back on the spaces' member lists", mayHold},
 		"end a group": {"bob", "/groups/dev/remove", url.Values{}, in, has(),
 			notChanged + " @dev may be off the spaces' member lists already.", mayHold},
 		"take the last of groups": {"bob", "/admin/users/alice/groups", url.Values{"groups": {""}},

@@ -62,11 +62,18 @@ func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit fun
 	if err != nil {
 		return err
 	}
-	if err = sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) }); err == nil {
+	holds := func(now *people.Settings) bool { return groupsHold(was, made, now) }
+	for _, name := range renamed {
+		// Nobody comes or leaves by it: it is made where there is a group of
+		// the new name, which there wasn't, whoever left that right after.
+		holds = func(now *people.Settings) bool { return slices.Contains(access.KnownGroups(now), name) }
+	}
+	if err = sps.SettingsTook(user, "change of a group", holds); err == nil {
 		return nil
 	}
 	for old, name := range renamed {
-		return fmt.Errorf("%w The spaces' member lists may name @%s already, which is no group: put @%s back on them first, or its people stay out of those spaces.", err, name, old)
+		return fmt.Errorf("not changed: the settings were changed at the same time. Before you try again, have @%s put back on the spaces' member lists: "+
+			"they may name @%s now, which is no group, and renaming again takes that off them.", old, name)
 	}
 	left := access.KnownGroups(made)
 	if ended := slices.DeleteFunc(access.KnownGroups(was), func(g string) bool { return slices.Contains(left, g) }); len(ended) > 0 {

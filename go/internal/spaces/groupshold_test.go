@@ -1,7 +1,11 @@
 package spaces
 
 import (
+	"os"
+	"strings"
 	"testing"
+	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -63,5 +67,99 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 	}
 	if s := SettingsOf(was); !groupsHold(s, s, s) {
 		t.Error("a change that set nothing isn't so")
+	}
+}
+
+// groupsHoldOver makes change while the host's text, made by host of the
+// settings file's before the change (old) and with it (now), is written over
+// it before Zonewiki takes it up.
+func groupsHoldOver(t *testing.T, wk *spacesTestWiki, host func(old, now string) string, change func() error) error {
+	t.Helper()
+	read := func() string {
+		b, err := os.ReadFile(wk.ConfigPath())
+		if err != nil {
+			t.Error(err)
+		}
+		return string(b)
+	}
+	old, written := read(), make(chan error, 1)
+	wk.ReloadMu.Lock() // the change's look waits for it
+	go func() {
+		defer wk.ReloadMu.Unlock()
+		end := time.Now().Add(time.Minute)
+		for read() == old && time.Now().Before(end) {
+			time.Sleep(time.Millisecond)
+		}
+		written <- settingsfile.Write(wk.ConfigPath(), host(old, read()))
+	}()
+	err := change()
+	if werr := <-written; werr != nil {
+		t.Fatal(werr)
+	}
+	return err
+}
+
+// A renaming or an end saved over says what the spaces' lists may name by
+// then; a renaming whose new name is a group's is made, whoever of its people
+// left it, or took its old name, right after: told that it is no group, its
+// owner would take the lists off a group that there is.
+func TestAGroupsChangeSavedOverSaysWhatTheListsName(t *testing.T) {
+	t.Parallel()
+	older := func(old, _ string) string { return old + "# a note\n" }
+	since := func(edit func(f *settingsfile.File)) func(old, now string) string {
+		return func(_, now string) string {
+			f := spacesMustParse(t, now)
+			edit(f)
+			return f.Text()
+		}
+	}
+	rename := func(wk *spacesTestWiki) error {
+		_, err := wk.RenameGroupOp(access.AsUser("ann"), "dev", "build")
+		return err
+	}
+	end := func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev") }
+	for name, c := range map[string]struct {
+		change func(wk *spacesTestWiki) error
+		host   func(old, now string) string
+		said   string // "": it is made
+		list   string
+	}{
+		"renamed, saved over":              {rename, older, "Before you try again, have @dev put back on the spaces' member lists", "@build:writes"},
+		"renamed, one left since":          {rename, since(func(f *settingsfile.File) { f.Unset("ben", "groups") }), "", "@build:writes"},
+		"renamed, the old name made since": {rename, since(func(f *settingsfile.File) { f.Set("root", "groups", "dev") }), "", "@build:writes"},
+		"ended, saved over":                {end, older, "@dev may be off the spaces' member lists already.", "ann:owns"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, _ := spacesConfig(t, spacesEntriesUser("root", "role = admin\n")+spacesEntriesUser("ann", "groups = dev\n")+
+				spacesEntriesUser("ben", "groups = dev\n")+"[group dev]\nowners = ann\n")
+			spacesWriteSpace(t, wk, "shed", "members = ann:owns, @dev:writes\n")
+			err := groupsHoldOver(t, wk, c.host, func() error { return c.change(wk) })
+			if c.said == "" && err != nil || c.said != "" && (err == nil || !strings.Contains(err.Error(), c.said)) {
+				t.Errorf("said %v, want %q", err, c.said)
+			}
+			if list := spacesMembersOf(t, wk, "shed"); !strings.Contains(list, c.list) || strings.Contains(list, "@dev") {
+				t.Errorf("the list: %s, want %s", list, c.list)
+			}
+		})
+	}
+}
+
+// Who left is told by the file that the change was made on: someone put in a
+// group by hand, not in effect yet, and taken out by an admin, is looked for
+// when the file saved over the change has them in it.
+func TestOneTakenOutBeforeTheirGroupWasInEffectIsLookedFor(t *testing.T) {
+	t.Parallel()
+	text := spacesEntriesUser("root", "role = admin\n") + spacesEntriesUser("ben", "")
+	wk, _ := spacesConfig(t, text)
+	put := spacesMustParse(t, text)
+	put.Set("ben", "groups", "dev")
+	if err := settingsfile.Write(wk.ConfigPath(), put.Text()); err != nil {
+		t.Fatal(err)
+	}
+	err := groupsHoldOver(t, wk, func(old, _ string) string { return old + "# a note\n" }, func() error {
+		return wk.ChangeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { SetGroups(f, "ben", nil); return nil })
+	})
+	if err == nil || !strings.Contains(err.Error(), "not changed") || !wk.Settings().MemberOf("ben", "dev") {
+		t.Errorf("said %v, ben in dev %v", err, wk.Settings().MemberOf("ben", "dev"))
 	}
 }
