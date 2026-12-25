@@ -222,8 +222,8 @@ var processStart = time.Now()
 // handed to content.New by NewWiki): news tells who it concerns
 // (TaskWritten). Start's own, as committed and settingsTaken are, so the
 // hook is bound to the wiki, whose News is made after its Content.
-func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
-	wk.News.TaskWritten(w)
+func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
+	wk.News.TaskWritten(writes...)
 }
 
 // MakeReady: the wiki made ready to serve: .zone kept out of a repository

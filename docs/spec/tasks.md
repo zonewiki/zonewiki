@@ -1939,8 +1939,8 @@ The tab is there where Zonewiki sends mail (the deployment's mail server, `ZONE_
 
 | Box | Mail | |
 |-----|------|---|
-| a task is given to me | `TellAssigned`: "bob gave you a task: <title>" | several given in one write one mail, "bob gave you N tasks" |
-| someone mentions me (@name), on a page or in a task | `TellMentioned`: "bob mentioned you: <title>" | with the text; on a page `pageMentionMail`, with the page's link (Mentions on pages in `docs/spec/navigation.md`) |
+| a task is given to me | `tellAssigned`: "bob gave you a task: <title>" | several given in one write one mail, "bob gave you N tasks" |
+| someone mentions me (@name), on a page or in a task | `tellMentioned`: "bob mentioned you: <title>" | with the text; on a page `pageMentionMail`, with the page's link (Mentions on pages in `docs/spec/navigation.md`) |
 | someone comments on a task I have, gave or follow | `tellComment`: "bob commented: <title>" | with the comment; not to who it mentions, who gets that mail |
 | the day starts: what is new on my tasks, which pages I watch changed, and what is due today | The morning's mail, below | once a morning, and only one that has something |
 

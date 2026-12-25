@@ -74,7 +74,7 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 		}, func() {},
-		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(...tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}

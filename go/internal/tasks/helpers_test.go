@@ -81,7 +81,7 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 		t.Fatal(err)
 	}
 	sh := shared.New(st, func(paths []string) error { return tk.CatchUpTasks(paths) })
-	tk = New(sh, Hooks{TaskWritten: func(TaskWrite) {}})
+	tk = New(sh, Hooks{TaskWritten: func(...TaskWrite) {}})
 	t.Cleanup(func() { settleTasks(tk) })
 	if err := st.StartFolder(st.Settings()); err != nil {
 		t.Fatal(err)
@@ -1172,7 +1172,7 @@ func taskWrittenContent(t *testing.T) (*Tasks, *[]TaskWrite) {
 		}
 	})
 	var got []TaskWrite
-	cn.Hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
+	cn.Hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
 	return cn, &got
 }
 

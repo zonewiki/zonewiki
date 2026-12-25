@@ -1,10 +1,7 @@
 // The tasks API: the /api/tasks routes. Each reads its request and answers.
-// The writes of one task (create, change, comment, tag, delete) are in
-// tasks.go, which the MCP tools share, and so are moves in the manual order
-// (tasklogic.PlaceTasks), and so is an import (taskimport.go);
-// the routes that write several at once and have no tool (batch complete,
-// batch update, a comment's edit) put theirs together here from the same
-// parts (ChangeTaskFields, CompleteTask, KeepDone, UncompleteTask …).
+// The writes, of one task or of several, are operations of package tasks,
+// which the MCP tools share: each takes the task files' lock and asks who
+// writes itself.
 
 package web
 
@@ -809,32 +806,8 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// arrivedOnTop: the tasks of a batch that came into another space on top
-// there (a closed one out of its old order), and the batch's commit
-// message, which says a move first.
-func (sv *Server) arrivedOnTop(active, updated []*access.Task, space map[*access.Task]access.Owner) string {
-	var arrived []*access.Task
-	msg := commitwords.TasksUpdated.Say()
-	for _, t := range updated {
-		if sv.wk.Tasks.OtherSpace(space[t], t.Owner) {
-			msg = tasklogic.MovedMessage(commitwords.TasksUpdated.Say(), true)
-		}
-		switch {
-		case t.IsOpen() && t.Owner != space[t]:
-			arrived = append(arrived, t)
-		case t.Owner != space[t]:
-			tasklogic.LeftItsSpace(t)
-		}
-	}
-	tasklogic.PutOnTop(active, arrived)
-	return msg
-}
-
-// apiBatchUpdate changes fields of several tasks in one commit: tasks is a
-// list of {id, …fields as PUT takes them}, each task once (a second entry
-// would ride beside a move to another space, checked against the space
-// entered: the move is a write of its own); status changes are refused, ids
-// no longer there skipped.
+// apiBatchUpdate answers POST /api/tasks/batch-update: tasks is a list of
+// {id, …fields as PUT takes them} (ChangeTasks).
 func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -854,75 +827,14 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	if !valid {
 		return refusal.Refuse(wiki.MsgTaskBatchNotObjects)
 	}
-	for _, c := range changes {
-		for _, k := range []string{"completed", "wont_do", "skip"} {
-			if c.Has(k) {
-				return refusal.Refuse(wiki.MsgTaskBatchNoStatus)
-			}
-		}
+	updated, id, err := sv.wk.Tasks.ChangeTasks(userOf(r), changes)
+	if ask := (*shared.AskError)(nil); id != "" && errors.As(err, &ask) {
+		// tasksRoute's answer, with which task asks.
+		writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes(), "id": id})
+		return nil
 	}
-	named := map[string]bool{}
-	for _, c := range changes {
-		if id, ok := jsonobj.As[string](c["id"]); ok {
-			if named[id] {
-				return refusal.Refuse(wiki.MsgTaskBatchTwice)
-			}
-			named[id] = true
-		}
-	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	active, closed, err := sv.wk.Access.TaskFiles.ReadTasksForWriteLocked(userOf(r), named)
 	if err != nil {
 		return err
-	}
-	byID := map[string]*access.Task{} // of two of one id the first, as FindForWriteLocked
-	for _, t := range slices.Backward(slices.Concat(active, closed)) {
-		byID[t.ID] = t
-	}
-	updated := []*access.Task{}
-	var own tasks.Own // kept in the user's own files once all are written
-	mentioned := map[*access.Task][]string{}
-	before := tasks.AssignedBefore{}
-	space := map[*access.Task]access.Owner{} // where each was: one that came into another goes on top there
-	for _, change := range changes {
-		id, _ := jsonobj.As[string](change["id"])
-		t := byID[id]
-		if t == nil {
-			continue
-		}
-		before[id], space[t] = t.Assignee, t.Owner
-		// As one task's update changes its fields (ChangeTaskFields): a text
-		// that changed meanwhile is a conflict, and who a description names
-		// now is logged and told.
-		who, keep, err := sv.wk.Tasks.ChangeTaskFields(userOf(r), t, change)
-		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
-			// A move to another space asks first, task by task: the question
-			// of the first that asks, which task it is, and its yes, nothing
-			// written (tasksRoute's answer, with the id).
-			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes(), "id": id})
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		sv.wk.Tasks.SentBack(userOf(r), t, change)
-		updated, own, mentioned[t] = append(updated, t), append(own, keep...), who
-	}
-	msg := sv.arrivedOnTop(active, updated, space)
-	var notKept error // the tasks are written, and told, all the same
-	if len(updated) > 0 {
-		if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
-			return own.KeepAfter(err)
-		}
-		notKept = own.Keep()
-		sv.wk.News.TellAssigned(userOf(r).Name, before, updated...)
-		for _, t := range updated {
-			sv.wk.News.TellMentioned(userOf(r).Name, t, mentioned[t])
-		}
-	}
-	if notKept != nil {
-		return notKept
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, updated))
 	return nil

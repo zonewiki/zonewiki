@@ -71,7 +71,7 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 		func(old, s *people.Settings) {
 			cn.EndGoneUsersGrants(old, s)
 		}, func() {},
-		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(...tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,8 @@
 package news
 
-// Who a task's mail tells (design row 12): TellMentioned, tellComment and
-// TellAssigned mail only who sees the task (CanSeeTask, asked as the
-// user, AsUser), and TellAssigned no one about a private task. Each check
+// Who a task's mail tells (design row 12): tellMentioned, tellComment and
+// tellAssigned mail only who sees the task (CanSeeTask, asked as the
+// user, AsUser), and tellAssigned no one about a private task. Each check
 // alone fails its test when its answer is ignored.
 
 import (
@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 )
 
 // tellWhoWiki: test news with alice and carol in dev, bob in ops, each
@@ -60,7 +61,7 @@ func tellWhoTask(id string) *access.Task {
 func TestAMentionIsMailedToWhoSeesTheTask(t *testing.T) {
 	t.Parallel()
 	wk, smtp := tellWhoWiki(t)
-	wk.TellMentioned("alice", tellWhoTask("t1"), []string{"bob", "carol"})
+	wk.tellMentioned("alice", tellWhoTask("t1"), []string{"bob", "carol"})
 	if to := tellWhoTo(t, smtp, 1); len(to) != 1 || to[0] != "carol@example.org" {
 		t.Errorf("mailed %v, want carol alone", to)
 	}
@@ -88,8 +89,28 @@ func TestATaskGivenIsMailedToWhoSeesItAndNotPrivate(t *testing.T) {
 	toCarol, toBob := tellWhoTask("t3"), tellWhoTask("t4")
 	toCarol.Assignee, toBob.Assignee = "carol", "bob"
 	private := &access.Task{ID: "t5", Title: "Bob's own", Owner: taskmodel.UserOwner("bob"), Assignee: "bob"}
-	wk.TellAssigned("alice", nil, toBob, private, toCarol)
+	wk.tellAssigned("alice", nil, toBob, private, toCarol)
 	if to := tellWhoTo(t, smtp, 1); len(to) != 1 || to[0] != "carol@example.org" {
 		t.Errorf("mailed %v, want carol alone", to)
+	}
+}
+
+// Several tasks given in one write are one mail to who has them now, and
+// each task's mention is told beside it.
+func TestTasksGivenInOneWriteAreOneMail(t *testing.T) {
+	t.Parallel()
+	wk, smtp := tellWhoWiki(t)
+	var writes []tasks.TaskWrite
+	for _, id := range []string{"t6", "t7"} {
+		task := tellWhoTask(id)
+		task.Assignee = "carol"
+		writes = append(writes, tasks.TaskWrite{By: "alice", Task: task, Before: tasks.AssignedBefore{id: ""}})
+	}
+	kept := tellWhoTask("t8")
+	kept.Assignee = "carol"
+	writes = append(writes, tasks.TaskWrite{By: "alice", Task: kept, Before: tasks.AssignedBefore{"t8": "carol"}, Named: []string{"carol"}})
+	wk.TaskWritten(writes...)
+	if to := tellWhoTo(t, smtp, 2); len(to) != 2 || to[0] != "carol@example.org" || to[1] != "carol@example.org" {
+		t.Errorf("mailed %v, want carol twice: what she was given, and the mention", to)
 	}
 }

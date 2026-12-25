@@ -1,0 +1,118 @@
+package tasks
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
+)
+
+// changeTasksOf: a batch's changes, each from its JSON.
+func changeTasksOf(changes ...string) []jsonobj.Obj {
+	var out []jsonobj.Obj
+	for _, c := range changes {
+		out = append(out, changeTaskData(c))
+	}
+	return out
+}
+
+// Fields of several tasks are one commit, which the hook is told of once,
+// with every task; one no longer there is skipped, and where none is there
+// nothing is written or told.
+func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
+	alice := access.AsUser("alice")
+	cn, ids, _, commits := completeTasksWiki(t, map[string]string{"One": "", "Two": `, "assignee": "carol"`})
+	var told [][]TaskWrite
+	cn.Hooks.TaskWritten = func(w ...TaskWrite) { told = append(told, w) }
+	got, refused, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "`+ids["One"]+`", "assignee": "bob", "description": "Ask @carol"}`,
+		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`", "assignee": "bob"}`))
+	if err != nil || refused != "" || len(got) != 2 {
+		t.Fatalf("answered %d tasks, %q, %v", len(got), refused, err)
+	}
+	want := [][]TaskWrite{{{By: "alice", Task: got[0], Before: AssignedBefore{ids["One"]: ""}, Named: []string{"carol"}},
+		{By: "alice", Task: got[1], Before: AssignedBefore{ids["Two"]: "carol"}}}}
+	if !reflect.DeepEqual(told, want) {
+		t.Errorf("the hook got %+v, want %+v", told, want)
+	}
+	if !reflect.DeepEqual(*commits, []string{"Update tasks"}) {
+		t.Errorf("commits %q", *commits)
+	}
+	if got, _, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "gone", "title": "x"}`)); err != nil || got == nil || len(got) != 0 || len(told) != 1 || len(*commits) != 1 {
+		t.Errorf("none there: %v, %v; told %d, commits %q", got, err, len(told), *commits)
+	}
+}
+
+// One change refused refuses all, and says which task's it is: a move to
+// another space that asks first among them. A status, or a task named
+// twice, is refused before.
+func TestChangeTasksRefusesAllAndSaysWhich(t *testing.T) {
+	alice := access.AsUser("alice")
+	cn := taskMoveWiki(t)
+	one := seriesTask(t, cn, `{"title": "One", "list": "board"}`).ID
+	two := seriesTask(t, cn, `{"title": "Two", "list": "board"}`).ID
+	commits, told := changeTaskCommits(cn), 0
+	cn.Hooks.TaskWritten = func(...TaskWrite) { told++ }
+	titled := `{"id": "` + one + `", "title": "Changed"}`
+	for _, c := range []struct{ change, refused string }{
+		{`{"id": "` + two + `", "list": "garden/beds"}`, two},
+		{`{"id": "` + two + `", "title": ""}`, two},
+		{`{"id": "` + two + `", "completed": true}`, ""},
+		{`{"id": "` + two + `", "wont_do": false}`, ""},
+		{`{"id": "` + two + `", "skip": true}`, ""},
+		{titled, ""},
+	} {
+		got, refused, err := cn.ChangeTasks(alice, changeTasksOf(titled, c.change))
+		if err == nil || refused != c.refused || got != nil {
+			t.Errorf("%s: %v, refused %q, want %q; %v", c.change, got, refused, c.refused, err)
+		}
+	}
+	if x := cn.TaskFiles.Find(one); x.Title != "One" || len(*commits) != 0 || told != 0 {
+		t.Errorf("refused, and written: %q, %q, %d told", x.Title, *commits, told)
+	}
+}
+
+// Tasks that come into another space go on top there together, in the order
+// they had, and the commit says the move, once the question is answered.
+func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
+	alice := access.AsUser("alice")
+	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store, "garden")
+	there := seriesTask(t, cn, `{"title": "There", "list": "garden/beds"}`).ID
+	two := seriesTask(t, cn, `{"title": "Two", "list": "board"}`).ID
+	one := seriesTask(t, cn, `{"title": "One", "list": "board"}`).ID // on top of Two
+	commits := changeTaskCommits(cn)
+	yes := map[string]string{}
+	var err error
+	for range 3 { // each asks first, one by one
+		var changes []string
+		for _, id := range []string{two, one} {
+			changes = append(changes, `{"id": "`+id+`", "list": "garden/beds", "confirm": "`+yes[id]+`"}`)
+		}
+		var refused string
+		_, refused, err = cn.ChangeTasks(alice, changeTasksOf(changes...))
+		ask := (*shared.AskError)(nil)
+		if !errors.As(err, &ask) {
+			break
+		}
+		yes[refused] = ask.Yes()
+	}
+	if err != nil || len(yes) != 2 {
+		t.Fatalf("asked of %d: %v", len(yes), err)
+	}
+	place := func(id string) float64 {
+		x := cn.TaskFiles.Find(id)
+		if x.SortOrder == nil || x.List != "beds" {
+			t.Fatalf("%s: list %q, place %v", x.Title, x.List, x.SortOrder)
+		}
+		return *x.SortOrder
+	}
+	if place(one) >= place(two) || place(two) >= place(there) {
+		t.Errorf("One %v, Two %v, There %v", place(one), place(two), place(there))
+	}
+	if !reflect.DeepEqual(*commits, []string{"Move tasks to another space"}) {
+		t.Errorf("commits %q", *commits)
+	}
+}

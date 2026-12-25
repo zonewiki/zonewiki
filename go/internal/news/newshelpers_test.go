@@ -93,7 +93,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 			_ = cn.EndGoneUsersGrants(old, s)
 			nw.KickDigests()
 		}, func() {},
-		tasks.Hooks{TaskWritten: func(w tasks.TaskWrite) { nw.TaskWritten(w) }})
+		tasks.Hooks{TaskWritten: func(w ...tasks.TaskWrite) { nw.TaskWritten(w...) }})
 	if err != nil {
 		t.Fatal(err)
 	}

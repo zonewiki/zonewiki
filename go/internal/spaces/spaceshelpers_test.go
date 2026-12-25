@@ -89,7 +89,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			nw.KickDigests()
 		},
 		func() { cn.Tasks.SeedMineTabs() },
-		taskspkg.Hooks{TaskWritten: func(w taskspkg.TaskWrite) { nw.TaskWritten(w) }})
+		taskspkg.Hooks{TaskWritten: func(writes ...taskspkg.TaskWrite) { nw.TaskWritten(writes...) }})
 	if err != nil {
 		t.Fatal(err)
 	}

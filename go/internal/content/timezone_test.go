@@ -15,7 +15,7 @@ import (
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
 	t.Parallel()
-	cn := New(store.New(func(store.Commit) {}, func(_, _ *people.Settings) {}, func() {}), tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
+	cn := New(store.New(func(store.Commit) {}, func(_, _ *people.Settings) {}, func() {}), tasks.Hooks{TaskWritten: func(...tasks.TaskWrite) {}})
 	old := cn.Current.Load()
 	t.Cleanup(func() { cn.Current.Store(old) })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,

@@ -561,7 +561,7 @@ func MentionedNames(text string, ok func(name string) bool) []string {
 // logMentions logs "mentioned" for each user text names that before didn't
 // (a comment: before is ""; a description: what it was), by user, on a
 // shared task: it is news to them (NewsFor), and whoever turned it on is
-// mailed (TellMentioned). Not for naming oneself. Returns who was named.
+// mailed (tellMentioned). Not for naming oneself. Returns who was named.
 func (tk *Tasks) logMentions(t *access.Task, user access.Asker, before, text string) []string {
 	if t.Owner.Personal() || user.Name == "" {
 		return nil

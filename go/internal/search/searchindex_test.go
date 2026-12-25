@@ -15,7 +15,7 @@ import (
 func TestSearchsPlacesKeyIsKeptWithoutUsers(t *testing.T) {
 	t.Parallel()
 	cn, err := content.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {}, func() {},
-		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(...tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}

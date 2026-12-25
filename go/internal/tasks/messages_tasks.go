@@ -10,6 +10,12 @@ const (
 	msgTaskIdExists   message = "There is a task with this id already"
 )
 
+// Changing fields of several tasks (ChangeTasks).
+const (
+	msgTaskBatchNoStatus message = "batch-update changes fields, not status"
+	msgTaskBatchTwice    message = "batch-update names each task once: put a task's changes in one entry (a move to another space is a change of its own)"
+)
+
 // Changing a task's text and order (applyText, tasklogic.ApplyOrder).
 const (
 	msgTaskCommentsNotList message = "comments must be a list"

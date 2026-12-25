@@ -1,8 +1,7 @@
 // Telling a user that a task was given to them (Assigning tasks in
 // docs/spec/users.md): a mail, at once, when someone else assigns them a
-// task. The task writes call TellAssigned after a write went through
-// (CreateTask and updateTaskLocked through Hooks.TaskWritten,
-// apiBatchUpdate itself), with who had each task before. No mail without
+// task. The task writes call tellAssigned after a write went through
+// (through Hooks.TaskWritten), with who had each task before. No mail without
 // an SMTP server (mail.go), to a user without an address, or to one who
 // didn't turn that mail on (Mails; Settings, Notifications). In the app
 // such a task is marked on its card and counted on the Tasks links
@@ -12,6 +11,7 @@ package news
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -92,21 +92,31 @@ func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *acc
 }
 
 // TaskWritten: the task layer's hook (Hooks.TaskWritten, through start's
-// taskWritten): a comment is told as one (tellComment); any other write
-// tells who was given the task (TellAssigned), then who its text names
-// (TellMentioned).
-func (nw *News) TaskWritten(w taskspkg.TaskWrite) {
-	if w.Commented {
-		nw.tellComment(w.By, w.Task, w.Comment, w.Named)
-		return
+// taskWritten), of the writes one user made in one commit: who was given a
+// task is told of all of them at once (tellAssigned), then who each one's
+// text names (tellMentioned); a comment is told as one (tellComment).
+func (nw *News) TaskWritten(writes ...taskspkg.TaskWrite) {
+	by, before := "", taskspkg.AssignedBefore{}
+	var written []*access.Task
+	for _, w := range writes {
+		if !w.Commented {
+			by, written = w.By, append(written, w.Task)
+			maps.Copy(before, w.Before)
+		}
 	}
-	nw.TellAssigned(w.By, w.Before, w.Task)
-	nw.TellMentioned(w.By, w.Task, w.Named)
+	nw.tellAssigned(by, before, written...)
+	for _, w := range writes {
+		if w.Commented {
+			nw.tellComment(w.By, w.Task, w.Comment, w.Named)
+		} else {
+			nw.tellMentioned(w.By, w.Task, w.Named)
+		}
+	}
 }
 
-// TellMentioned mails the users a comment or a description of by's named
+// tellMentioned mails the users a comment or a description of by's named
 // with @name (logMentions), those who turned that mail on.
-func (nw *News) TellMentioned(by string, t *access.Task, named []string, text ...string) {
+func (nw *News) tellMentioned(by string, t *access.Task, named []string, text ...string) {
 	s := nw.Settings()
 	if by == "" || !nw.Cfg.Mail.On() {
 		return
@@ -128,7 +138,7 @@ func (nw *News) tellComment(by string, t *access.Task, text string, named []stri
 	if by == "" || !nw.Cfg.Mail.On() || t.Private() {
 		return
 	}
-	nw.TellMentioned(by, t, named, text)
+	nw.tellMentioned(by, t, named, text)
 	var told []string
 	of := nw.TaskAsTold(t)
 	for _, name := range slices.Concat([]string{of.Assignee, of.CreatedBy}, of.Followers, nw.ListFollowers(t)) {
@@ -144,11 +154,11 @@ func (nw *News) tellComment(by string, t *access.Task, text string, named []stri
 	}
 }
 
-// TellAssigned mails each user the open tasks among tasks that by gave them
+// tellAssigned mails each user the open tasks among tasks that by gave them
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
 // task one takes oneself, or given by no one (by "").
-func (nw *News) TellAssigned(by string, before taskspkg.AssignedBefore, tasks ...*access.Task) {
+func (nw *News) tellAssigned(by string, before taskspkg.AssignedBefore, tasks ...*access.Task) {
 	s := nw.Settings()
 	if by == "" || !nw.Cfg.Mail.On() {
 		return

@@ -45,9 +45,9 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"logMentions",    // who is mentioned: do they see the task's list
 		"ownsListed",     // who asked to join, by an owner's watch file: is the space listed to them still, before their ask is shown
 		"EveryReaderAsk", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker is handed only to TasksEveryReaderSees
-		"TellAssigned",   // the assignee: do they see the task, before a mail
+		"tellAssigned",   // the assignee: do they see the task, before a mail
 		"tellComment",    // who has or gave the task: do they see it, before a mail
-		"TellMentioned",  // who was mentioned: do they see the task, before a mail
+		"tellMentioned",  // who was mentioned: do they see the task, before a mail
 		"tellMentions",   // who a page names: do they see the page, before a note and a mail
 		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (PlacePeople: a task's files)
 		"sessionRequest", // a session's user, or a public wiki's visitor

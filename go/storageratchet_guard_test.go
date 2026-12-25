@@ -314,7 +314,7 @@ var storageReadsIn = map[string]string{
 	"internal/news/digest.go loadDigests":       zoneOwnFile,
 	"internal/news/digest.go sendDigests":       "the digests told, in .zone, and " + mailSent,
 	"internal/news/mentions.go pageMentionMail": mailSent,
-	"internal/news/notify.go TellAssigned":      mailSent,
+	"internal/news/notify.go tellAssigned":      mailSent,
 	"internal/news/notify.go taskMail":          mailSent,
 	"internal/news/tell.go tellMail":            mailSent,
 
