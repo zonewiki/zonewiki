@@ -244,7 +244,7 @@ func TestWhoManagesAGroupAndTheGroupEdits(t *testing.T) {
 	// The line edits: a key that goes leaves the section while it says something else.
 	spaces.SetIncludes(f, "all", nil)
 	spaces.SetOwners(f, "apollo", []string{"alice"})
-	spaces.DropOwner(f, "bob")
+	spaces.RemoveUserInFile(f, "bob")
 	if strings.Contains(f.Text(), "[group all]") || !strings.Contains(f.Text(), "[group apollo]\nowners = alice\n") {
 		t.Errorf("after the edits:\n%s", f.Text())
 	}

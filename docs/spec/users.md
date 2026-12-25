@@ -748,6 +748,7 @@ The `was` of **Everyone in** and of a user's **Groups** says each group with its
 One of names alone (a page open since before an update) is refused as any that isn't so (409).
 A form without one of these fields (a page open since before an update) is refused as any form that lacks a field (400).
 A name typed into a field means the group that has it when it is saved.
+While the settings file has an error none of these forms changes it: **Everyone in**, a group of groups and a user's **Groups** say the error with its line (409, `changeGroupsAsAdmin`), the others find no group in it (404).
 
 The id is on the pages of who manages the group alone (**Groups**, and an admin's Users tab), and who doesn't gets the 404 whatever id they send, so it tells nobody whether there is a group.
 **Leave…** sends no id: it takes only the asker out, and is shown to members who don't manage the group.
@@ -828,7 +829,7 @@ An owner's change touches that one name on the users and the group's `owners`, n
 Taking someone out is a narrowing, as an admin's is: they are no longer in the spaces they were in only by the group at their next request, and the page says who that was.
 A group keeps an owner (the last can't take themselves out; they name who takes it over first).
 An owner needn't be in the group: they are then in none of the spaces it is named in by it.
-A removed user owns nothing (`DropOwner`), and a name in `owners` that is no user is none.
+A removed user owns nothing (`RemoveUserInFile`, also where the settings file had an error in their section, which goes with it), and a name in `owners` that is no user is none.
 Who doesn't manage a group gets a 404 from its routes, as for a group there isn't (`refuseGroups`); a refused change brings `/groups` back saying why (409, or the refusal's own status).
 
 Taking someone out says whom first (`js/admin.js`): a Save that takes names out of People (Manage…) turns into "Yes, take out bob", one that takes groups off a user (the admin page) into "Yes, take bob out of dev", and the second click saves, as Leave… asks; the spaces they were in by the group are theirs no longer at once.

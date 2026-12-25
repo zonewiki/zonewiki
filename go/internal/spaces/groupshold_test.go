@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 			func(f *settingsfile.File) { f.Set("ann", "groups", "dev") }, false},
 		"an owner": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben"}) }, nil, true},
 		"an owner, gone since": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ann", "ben"}) },
-			func(f *settingsfile.File) { DropOwner(f, "ben"); f.RemoveUser("ben") }, true},
+			func(f *settingsfile.File) { RemoveUserInFile(f, "ben") }, true},
 		"an owner, another since": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben"}) },
 			func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben", "root"}) }, true},
 		"what it includes": {func(f *settingsfile.File) { SetIncludes(f, "all", nil) }, nil, true},
@@ -67,6 +68,23 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 	}
 	if s := SettingsOf(was); !groupsHold(s, s, s) {
 		t.Error("a change that set nothing isn't so")
+	}
+}
+
+// Who is removed owns no group after it, also where the file was whole only
+// without their section: whoever is added by the name later owns none.
+func TestAUserRemovedFromAFileOwnsNothing(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{"", "role = boss\n", "rolle = admin\n"} {
+		f := spacesMustParse(t, userSection("ann", "role = admin\n")+userSection("ben", "")+"[group dev]\nowners = ann, ben\n[group ops]\nowners = ben\nid = 9f2c41d07ab35e68\n")
+		f.Lines = strings.Split(strings.Replace(f.Text(), "[user ben]\n", "[user ben]\n"+line, 1), "\n")
+		if broken := settingsError(f.Text()) != nil; broken != (line != "") {
+			t.Fatalf("%q: broken %v", line, broken)
+		}
+		RemoveUserInFile(f, "ben")
+		if s := SettingsOf(f.Text()); len(s.Users) != 1 || !slices.Equal(s.Owners["dev"], []string{"ann"}) || len(s.Owners["ops"]) != 0 {
+			t.Errorf("with %q, ben removed: the owners are %v", line, s.Owners)
+		}
 	}
 }
 

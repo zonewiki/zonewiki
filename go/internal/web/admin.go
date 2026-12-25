@@ -436,8 +436,7 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		if ended, err = sv.wk.BeginRemoval(u.Name); err != nil {
 			return err
 		}
-		spaces.DropOwner(f, u.Name)
-		f.RemoveUser(u.Name)
+		spaces.RemoveUserInFile(f, u.Name)
 		return nil
 	}) {
 		return

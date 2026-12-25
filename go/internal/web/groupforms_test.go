@@ -234,6 +234,8 @@ func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 			func(f *settingsfile.File) { f.RemoveGroup("ops") }, 400, "There is no group called ops"},
 		"the user in others": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
 			func(f *settingsfile.File) { f.Set("bob", "groups", "design") }, 409, groupFormsRefused},
+		"the group of others": {"/groups/includes", url.Values{"group": {"product"}, "id": {""}, "was": {"build " + groupFormsBuildID + ", dev -"}, "includes": {"build"}},
+			func(f *settingsfile.File) { f.SetGroup("product", "includes", "build") }, 409, groupFormsRefused},
 		"a user's form from before an update": {"/admin/users/carl/groups", url.Values{"groups": {""}, "was": {"build"}},
 			func(*settingsfile.File) {}, 409, groupFormsRefused},
 		"an included group's form from before an update": {"/groups/includes", url.Values{"group": {"product"}, "id": {""}, "was": {"build, dev"}, "includes": {"dev"}},

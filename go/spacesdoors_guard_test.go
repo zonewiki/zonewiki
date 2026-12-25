@@ -17,7 +17,7 @@ var spacesForDoors = []string{
 	"ErrRenamedLost", "ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacesLogFile",
 	// Pure functions of the settings and their file a door reads or edits
 	// with (the admin page, the commands, sign-up and the reset mail).
-	"DomainAllowed", "DropOwner", "GroupLine", "GroupsWithIDs", "LeftGroup", "OrList", "ParseSpaceEntries", "ResetTarget", "ShownGroup",
+	"DomainAllowed", "GroupLine", "GroupsWithIDs", "LeftGroup", "OrList", "ParseSpaceEntries", "RemoveUserInFile", "ResetTarget", "ShownGroup",
 	"SetGroups", "SetIncludes", "SetOwners", "SetUserDisabled", "SetUserRole", "SettingsOf", "SignupWho",
 	"SpaceEntriesText", "SpaceNameOf",
 	// The file a private space's Close and Reopen name it by (EndSpaceOp).

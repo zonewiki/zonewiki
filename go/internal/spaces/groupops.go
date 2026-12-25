@@ -454,10 +454,13 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group, id string) error {
 	})
 }
 
-// DropOwner takes user out of the owners of every group, in the settings
-// file f: a user who is removed owns nothing, and whoever is added by that
-// name later doesn't either.
-func DropOwner(f *settingsfile.File, user string) {
+// RemoveUserInFile takes user out of the settings file f: their section, and
+// their name off the owners of every group, as a user who is removed owns
+// nothing, and whoever is added by that name later doesn't either. The
+// owners are read once the section is gone: an error in it would hide them
+// (SettingsOf), and goes with it.
+func RemoveUserInFile(f *settingsfile.File, user string) {
+	f.RemoveUser(user)
 	s := SettingsOf(f.Text())
 	for _, g := range tasksyntax.SortedKeys(s.Owners) {
 		if owners := s.Owners[g]; slices.Contains(owners, user) {
