@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
@@ -629,5 +631,40 @@ func TestASpaceEditsErrorWritesNothing(t *testing.T) {
 		if err != why || read(people.SpaceFilesDir+"/"+name) != was || read(people.SpacesLogName) != log {
 			t.Errorf("%s: answered %v, the file %q", name, err, read(people.SpaceFilesDir+"/"+name))
 		}
+	}
+}
+
+// What lies at a space's file's name and can't be read is never taken for
+// a file that isn't there: no edit is asked, a link to nowhere's neither,
+// and the answer says why, not where the wiki lies on the host.
+func TestASpaceFileThatCantBeReadIsNotMissing(t *testing.T) {
+	t.Parallel()
+	for what, c := range map[string]struct {
+		put func(t *testing.T, path string) error
+		why string
+	}{
+		"a link to nowhere": {func(t *testing.T, path string) error { return os.Symlink(filepath.Join(t.TempDir(), "away"), path) }, people.MsgSpaceNoFile},
+		"a folder":          {func(_ *testing.T, path string) error { return os.Mkdir(path, 0o700) }, people.MsgSpaceNoFile},
+		"not readable": {func(t *testing.T, path string) error {
+			err := os.WriteFile(path, nil, 0o600)
+			modetest.Unreadable(t, path)
+			return err
+		}, "permission denied"},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			ac := spacesWiki(t)
+			path := ac.StatePath(people.SpaceFilesDir, "attic")
+			mustDo(t, c.put(t, path))
+			asked := false
+			err := ac.ChangeSpaceFile("bob", "attic", func(*settingsfile.File, people.Space, *people.SpaceLogLine) error {
+				asked = true
+				return nil
+			})
+			want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName("attic"), c.why)
+			if asked || err == nil || err.Error() != want.Error() {
+				t.Errorf("edit asked %v, answered %v", asked, err)
+			}
+		})
 	}
 }

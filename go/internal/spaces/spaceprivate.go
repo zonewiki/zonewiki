@@ -135,7 +135,7 @@ func (sps *Spaces) setPrivateTitle(user, name, title string, may func(f *setting
 // writePrivateTitle: setPrivateTitle, not taken up, through put
 // (WriteSpaceFile, or the held one: adoptPrivateFile), claimed
 // (nil: nothing) asked of the space's key, under the file's lock, where
-// the file is to be made.
+// the file is to be made. An emptied file is there, and refused as taken.
 func (sps *Spaces) writePrivateTitle(user, name, title string, may func(f *settingsfile.File, was people.Space) error, claimed func(key string) error,
 	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error) error {
 	if title = strings.TrimSpace(title); title == "" {
@@ -149,6 +149,9 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, may func(f *setti
 	return put(PrivateSpaceFile(user, name), read, func(f *settingsfile.File, was people.Space) error {
 		if err := may(f, was); err != nil {
 			return err
+		}
+		if was.Broken != "" { // an emptied one, the one broken file that gets here, is there too
+			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 		}
 		if claimed != nil && keyed && strings.TrimSpace(f.Text()) == "" {
 			if err := claimed(key); err != nil {

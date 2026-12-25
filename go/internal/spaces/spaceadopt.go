@@ -209,8 +209,8 @@ func (sps *Spaces) adoptMadeFile(h *store.SettingsLock, name, title string, entr
 // where there is no file (one there refuses as taken). As
 // adoptMadeFile, the caller has run AdoptSpaceChecks under h.
 func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title string) error {
-	may := func(f *settingsfile.File, was people.Space) error {
-		if strings.TrimSpace(f.Text()) != "" || was.Broken != "" { // an emptied one is there too
+	may := func(f *settingsfile.File, _ people.Space) error {
+		if strings.TrimSpace(f.Text()) != "" { // an emptied one: writePrivateTitle
 			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 		}
 		return nil

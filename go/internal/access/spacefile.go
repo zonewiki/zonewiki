@@ -202,7 +202,8 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit
 // lock, so a made space's log lines follow its writes in order. after has
 // no error to give: the change is made by then, and an answer that it
 // failed would be untrue. Refused: a
-// file there that can't be read, and what edit gives an error for, the
+// file there that can't be read (a link to nowhere and a folder too:
+// spaceFileUnread), and what edit gives an error for, the
 // file left as it is. The one writer of
 // the spaces' files.
 func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error {
@@ -219,8 +220,8 @@ func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Spac
 func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error {
 	f, was := settingsfile.Empty(), people.Space{Name: filepath.Base(file), Title: people.DefaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if why := spaceFileUnread(path, err); why != "" {
+		return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), why)
 	}
 	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
 		if was = read(path); was.Broken != "" { // first: its words name no list, the parser's may
@@ -243,6 +244,26 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 		after()
 	}
 	return nil
+}
+
+// spaceFileUnread: why what lies at a space's file's path isn't read,
+// where reading it gave err: "" where it was read, or nothing lies there,
+// which a link to nowhere, not there to a read either, isn't.
+func spaceFileUnread(path string, err error) string {
+	if err == nil {
+		return ""
+	}
+	st, lerr := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) && errors.Is(lerr, os.ErrNotExist) {
+		return ""
+	}
+	if lerr == nil && !st.Mode().IsRegular() {
+		return people.MsgSpaceNoFile
+	}
+	if at := (*os.PathError)(nil); errors.As(err, &at) {
+		err = at.Err // without the path on the host: a user is told this
+	}
+	return err.Error()
 }
 
 // LockSpaceFile: the path of the space's file (a made space's name, or

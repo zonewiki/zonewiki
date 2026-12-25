@@ -327,12 +327,12 @@ func (sps *Spaces) spaceFilesUnread() bool {
 
 // writeNewSpace writes the file of the new space name, by by: its title
 // (unless it is the name) and its entries. Refused as taken when, under
-// the file's lock, a file is found there after all (made meanwhile, or
-// one that can't be read), or a line on .zone/repos (an adopt's) or a
-// space's deletion left open names the name (keyHeld): adopt holds the
-// settings lock from its last check to its file, so a maker that checked
-// before it sees one of the two here (design-8 S6). may (nil for the
-// host) is asked under the lock first; its error is why nothing is written.
+// the file's lock, a file is found there after all (made meanwhile, an
+// empty one, a link or a folder too, or one that can't be read), or a line
+// on .zone/repos (an adopt's) or a space's deletion left open names the
+// name (keyHeld): adopt holds the settings lock from its last check to its
+// file, so a maker that checked before it sees one of the two here
+// (design-8 S6). may (nil for the host) is asked under the lock first; its error is why nothing is written.
 // Then the entries are checked against the settings file (namedInFile;
 // adopt, which holds the settings lock, has checked them under it itself).
 func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry, may func() error) error {
