@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -68,6 +69,15 @@ func TestPlanTagSettingsAsksEachSetting(t *testing.T) {
 		if !plan.Seen || plan.Shared != c.shared || plan.Changed != c.changed || plan.Kept != c.kept || plan.Misfits != 0 {
 			t.Errorf("%s: %+v", c.owner, plan)
 		}
+	}
+	// A connection not given his private place changes none of his own, his
+	// tabs of the lists it may write among them.
+	if plan := tagSettingsPlan(t, cn, access.Asker{Name: "bob", NoPrivate: true}, "new", bobs); !plan.Seen || plan.Changed != 0 {
+		t.Errorf("a connection without his private place: %+v", plan)
+	}
+	// A tag no setting names is neither seen nor renamed in any.
+	if plan, err := cn.PlanTagSettings(bob, []access.Owner{main, dev, read, bobs}, "ol", "new"); err != nil || !reflect.DeepEqual(plan, &TagSettings{regs: []tagRegistry{}}) {
+		t.Errorf("a tag not named: %+v, %v", plan, err)
 	}
 	plan := tagSettingsPlan(t, cn, bob, "new", main, dev, read, bobs)
 	paths, err := cn.PendTagSettings(bob, plan)
