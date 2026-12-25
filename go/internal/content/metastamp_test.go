@@ -81,48 +81,37 @@ func metaEntryWas(text string) (lists []string, taskRefs bool) {
 
 // ListPages reads a page's lists from its meta entry's refs: a page that
 // shows the list in prose, by its name or with a mark, is listed; one
-// whose embed of it stands only in code is not, as before.
+// whose embed of it stands only in code is not, as before. A [[task:…]] is
+// not a list's embed even when its id's start is a list's name: only the
+// refs of the tasks kind count.
 func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 	t.Parallel()
-	cn := importOpContent(t)
-	ph := sharedtest.HoldPages(t, cn)
-	ref := mustList(t, ph, cn, "alice", "jam", false)
-	var files []string
-	for name, text := range metaEntryTexts {
-		files = append(files, "main/"+name+".md", text)
-	}
-	moveWriteFiles(t, cn, "Pages", files...)
-	var got []string
-	pages, unread, err := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref)
-	if unread != nil || err != nil {
-		t.Fatal(unread, err)
-	}
-	for _, p := range pages {
-		got = append(got, p.Slug)
-	}
-	if want := []string{"main/both", "main/inline", "main/lists"}; !slices.Equal(got, want) {
-		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
-	}
-}
-
-// A [[task:…]] is not a list's embed even when its id's start is a list's
-// name: ListPages takes only the refs of the tasks kind.
-func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
-	t.Parallel()
-	cn := importOpContent(t)
-	ph := sharedtest.HoldPages(t, cn)
-	ref := mustList(t, ph, cn, "alice", "cafe", false)
-	moveWriteFiles(t, cn, "Pages", "main/one.md", "see [[task:cafe]]\n", "main/two.md", "[[tasks: list=cafe]]\n")
-	var got []string
-	pages, unread, err := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref)
-	if unread != nil || err != nil {
-		t.Fatal(unread, err)
-	}
-	for _, p := range pages {
-		got = append(got, p.Slug)
-	}
-	if want := []string{"main/two"}; !slices.Equal(got, want) {
-		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
+	for list, c := range map[string]struct {
+		texts map[string]string
+		want  []string
+	}{
+		"jam":  {metaEntryTexts, []string{"main/both", "main/inline", "main/lists"}},
+		"cafe": {map[string]string{"one": "see [[task:cafe]]\n", "two": "[[tasks: list=cafe]]\n"}, []string{"main/two"}},
+	} {
+		cn := importOpContent(t)
+		ph := sharedtest.HoldPages(t, cn)
+		ref := mustList(t, ph, cn, "alice", list, false)
+		var files []string
+		for name, text := range c.texts {
+			files = append(files, "main/"+name+".md", text)
+		}
+		moveWriteFiles(t, cn, "Pages", files...)
+		var got []string
+		pages, unread, err := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref)
+		if unread != nil || err != nil {
+			t.Fatal(list, unread, err)
+		}
+		for _, p := range pages {
+			got = append(got, p.Slug)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("the pages of %s: %q, want %q", ref, got, c.want)
+		}
 	}
 }
 
