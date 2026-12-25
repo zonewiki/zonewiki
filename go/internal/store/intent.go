@@ -157,8 +157,8 @@ type sequenceIntent struct {
 // beginSequence: the intent of the sequence id of parts (l cut, with
 // seq) written, after every part's Expect is read as it is now
 // (sequenceRead), with what it finds of the parts before it (restsOn), and
-// each store's head, whose line in its saved note is synced (syncSavedOf):
-// refused before anything is
+// each store's head, whose line in its saved note is synced (syncSavedOf),
+// and the files it found (syncFound): refused before anything is
 // written where an Expect doesn't hold (storage.ErrChanged) or can't be
 // read, or a head can't be told; and where a part after the first holds
 // an upload's bytes (they can't be recorded). A write that fails takes
@@ -190,6 +190,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		in.f.Parts = append(in.f.Parts, intentPart{Store: p.Key, Before: string(head), State: partPending})
 	}
 	if err := st.syncSavedOf(in.f.Parts); err != nil {
+		return nil, err
+	}
+	if err := st.syncFound(files); err != nil {
 		return nil, err
 	}
 	for i := range parts {
@@ -225,6 +228,31 @@ func (st *Store) syncSavedOf(parts []intentPart) error {
 		if err := gitstore.SyncSaved(st.repoOf(p.Store).dir()); err != nil {
 			return fmt.Errorf("a sequence's store %q: %w: refused, nothing written", p.Store, err)
 		}
+	}
+	return nil
+}
+
+// syncFound: every file files' expects found, to be taken away, written
+// over or only rested on, and the folders that name them, on disk where the
+// wiki syncs: a person's edit may be on none yet, and a power cut in the
+// sequence would bring back the text before it, which the start can't tell
+// from a later edit (judgePart). Where they found no file, the folder it
+// would be in: a person may just have deleted it. Called after the expects
+// are read, so that a file changed since fails its part's landing; one gone
+// since is passed over, that landing's to say. An error where one can't be
+// synced: nothing is written yet. The commit lock isn't held.
+func (st *Store) syncFound(files []partFile) error {
+	if openStore != nil || !st.Cfg.Sync {
+		return nil
+	}
+	var paths []string
+	for _, f := range files {
+		for _, e := range f.Expect {
+			paths = append(paths, filepath.Join(st.Cfg.Data, filepath.FromSlash(e.Rel)))
+		}
+	}
+	if err := atomicfile.SyncFiles(st.Cfg.Data, paths...); err != nil {
+		return fmt.Errorf("a sequence's files as found, not synced: %w: refused, nothing written", err)
 	}
 	return nil
 }

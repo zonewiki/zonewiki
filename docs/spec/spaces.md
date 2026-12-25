@@ -416,6 +416,7 @@ The start takes the parts of the change (each one commit in one repository) in t
    A record from before Zonewiki noted this has its later part written over what is there.
 
 So a page edited at its old place before that start stays there whole with the edit, and the new space gets it as it was moved.
+An edit made on disk before the move is no such edit: what the change found is synced before its record is written (Which writes are synced, `docs/spec/deployment.md`), so a power cut doesn't bring an older text back.
 A task moved by itself and edited so, before its first part was noted as landed, stays with the edit too: whoever reads both spaces reads both copies, whoever reads only the old one the edited copy. Once that part is noted, the new copy is the one read, and an edit of the old one goes into the old space's history before a write drops it (An edit of a hidden copy, `docs/spec/tasks.md`).
 Of a list edited so, the old place's `lists.json` no longer names it, its task files stay there, and the new space has the list whole.
 Of a page or list whose new space was closed, whatever the stop hadn't yet taken away stays at the old place. A task moved by itself stays there too, and is shown there again (Which old copies are hidden, `docs/spec/tasks.md`).

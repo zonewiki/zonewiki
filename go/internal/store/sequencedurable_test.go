@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
@@ -110,5 +111,98 @@ func TestSequenceSyncsItsStoresNotesFirst(t *testing.T) {
 	m.Cfg.Sync, all = false, nil
 	if err := move("dev/again.md", "plans/p.md"); err != nil || len(all) != 0 {
 		t.Errorf("with ZONE_SYNC off: %v, synced %q", err, all)
+	}
+}
+
+// foundSync: a wiki whose plans/deep/c.md a person replaced as editors do (a
+// new file renamed over it), and its move to dev/made, which writes dev/p.md over
+// too, to a folder with no such page. At each sync before the record is there, synced is asked with the rel.
+func foundSync(t *testing.T, synced func(m *mendStart, rel string) error) (*mendStart, func() (SequenceLanded, error)) {
+	t.Helper()
+	m := newMendStart(t)
+	if _, err := madeLand(t, m.Store, "plans/deep/c.md", "# Old\n"); err != nil {
+		t.Fatal(err)
+	}
+	old, hand := filepath.Join(m.Cfg.Data, "plans/deep/c.md"), filepath.Join(m.Cfg.Data, "plans/deep/.c.md.hand")
+	if err := errors.Join(os.Mkdir(filepath.Join(m.Cfg.Data, "dev/made"), 0o700), os.WriteFile(hand, []byte("# By hand\n"), 0o600), os.Rename(hand, old)); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		rel, err := filepath.Rel(m.Cfg.Data, f.Name())
+		if _, open := os.Lstat(m.StatePath(sequencesFolder)); err != nil || open == nil {
+			return err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return synced(m, filepath.ToSlash(rel))
+	})
+	return m, func() (SequenceLanded, error) {
+		return m.LandSequence(t.Context(), Landing{User: "alice", Message: "Move",
+			Writes: []storage.Write{routedText("dev/made/c.md", "# By hand\n"), routedText("dev/p.md", "# Linked\n"), {Rel: "plans/deep/c.md"}},
+			Expect: []storage.Expect{{Rel: "dev/made/c.md"}, {Rel: "dev/p.md", At: sequenceIntentStamp(t, m.Store, "dev/p.md")},
+				{Rel: "plans/deep/c.md", At: sequenceIntentStamp(t, m.Store, "plans/deep/c.md")}}}, sequenceSays(SequenceMove))
+	}
+}
+
+// Before a sequence's record is written, the files it says it found are on
+// disk as they are then, and the folders that name them, each once: a power
+// cut brings back no text older than the record's, and no page deleted by hand. With ZONE_SYNC off none is.
+func TestSequenceSyncsTheFilesItFoundFirst(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		var early []string
+		m, move := foundSync(t, func(_ *mendStart, rel string) error {
+			if !strings.Contains(rel, ".git") {
+				early = append(early, rel)
+			}
+			return nil
+		})
+		m.Cfg.Sync = on
+		if _, err := move(); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{".", "dev", "dev/made", "dev/p.md", "plans", "plans/deep", "plans/deep/c.md"}
+		if !on {
+			want = nil
+		}
+		slices.Sort(early)
+		if !slices.Equal(early, want) {
+			t.Errorf("ZONE_SYNC %v: synced before the record %q, want %q", on, early, want)
+		}
+	}
+}
+
+// Where a file it found or its folder can't be synced, a sequence is refused,
+// nothing written; one gone since it was read refuses nothing: the new page is
+// made and the removal left, as for any old copy changed meanwhile.
+func TestSequenceWhoseFoundFilesCantBeSynced(t *testing.T) {
+	broken := errors.New("the disk refuses")
+	for _, bad := range []string{"plans/deep/c.md", "plans/deep"} {
+		m, move := foundSync(t, func(_ *mendStart, rel string) error {
+			if rel == bad {
+				return broken
+			}
+			return nil
+		})
+		at := m.head("dev")
+		if _, err := move(); !errors.Is(err, broken) || pagefiles.WrittenAnyway(err) || len(sequenceIntentDirs(t, m.Store)) != 0 {
+			t.Errorf("%s not synced: %v, open %q", bad, err, sequenceIntentDirs(t, m.Store))
+		}
+		if _, err := os.Lstat(filepath.Join(m.Cfg.Data, "dev/made/c.md")); !errors.Is(err, os.ErrNotExist) || m.head("dev") != at {
+			t.Errorf("%s not synced: the new page is there (%v), dev at %s", bad, err, m.head("dev"))
+		}
+	}
+	m, move := foundSync(t, func(m *mendStart, rel string) error {
+		if strings.HasSuffix(rel, "/.git/zonewiki-saved") { // after the reads, before the files' syncs
+			_ = os.Remove(filepath.Join(m.Cfg.Data, "plans/deep/c.md"))
+		}
+		return nil
+	})
+	s, err := move()
+	if !pagefiles.WrittenAnyway(err) || !slices.Equal(s.Left, []storage.StoreKey{"plans"}) {
+		t.Errorf("gone since it was read: %v, left %q", err, s.Left)
+	}
+	if b, err := os.ReadFile(filepath.Join(m.Cfg.Data, "dev/made/c.md")); err != nil || string(b) != "# By hand\n" {
+		t.Errorf("gone since it was read: the new page has %q (%v)", b, err)
 	}
 }
