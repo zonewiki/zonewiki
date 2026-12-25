@@ -1,0 +1,125 @@
+package taskfiles
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
+)
+
+// changedAt: a copy of garden's x1, in list, last changed at at; closed at
+// closedAt ("" open).
+func changedAt(list, closedAt, at string) *Task {
+	x := doubledTask("x1", list, closedAt)
+	x.History = []taskmodel.HistoryEntry{{At: at, Event: "created"}}
+	return x
+}
+
+// A task open and in two of the closed files the write reads is weighed
+// against the copy read last (oneOfTwo), so the files are read again in the
+// write's order: this month's, the archives, the newest first, those of one
+// month as the lists' folders come. Else the write beside it is refused.
+func TestClosedFilesAreReadAgainInTheWritesOrder(t *testing.T) {
+	const older, open, newer = "2026-01-01T00:00:00", "2026-01-02T00:00:00", "2026-01-03T00:00:00"
+	type file struct{ list, name, closedAt string }
+	for name, files := range map[string][2]file{
+		"this month's, then an archive":  {{"beds", "closed.json", "2026-06-01T08:00:00"}, {"beds", "closed-2026-03.json", "2026-03-01T08:00:00"}},
+		"a newer archive, then an older": {{"beds", "closed-2026-03.json", "2026-03-01T08:00:00"}, {"beds", "closed-2026-02.json", "2026-02-01T08:00:00"}},
+		"another list's of the month":    {{"beds", "closed-2026-03.json", "2026-03-01T08:00:00"}, {"herbs", "closed-2026-03.json", "2026-03-01T08:00:00"}},
+		"a later list's this month's":    {{"herbs", "closed.json", "2026-06-01T08:00:00"}, {"beds", "closed-2026-03.json", "2026-03-01T08:00:00"}},
+	} {
+		// Of the three copies the last file's is the newest, then the first's.
+		for _, at := range [][2]string{{older, newer}, {newer, older}} {
+			c := partCase{name: name, ids: []string{"p1", "k0", "k1"}, reads: []Owner{garden}, hand: func(t *testing.T, f *fixture) {
+				gardenHand("beds", "tasks.json", changedAt("beds", "", open))(t, f)
+				for i, h := range files {
+					// k0, k1: what the write reads each file for.
+					gardenHand(h.list, h.name, doubledTask([]string{"k0", "k1"}[i], h.list, h.closedAt), changedAt(h.list, h.closedAt, at[i]))(t, f)
+				}
+			}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+				if len(f.scope) != 2 {
+					t.Errorf("%s: read %v, not both files", name, f.scope)
+				}
+				retitle(a, cl, "p1")
+				return a, cl
+			}}
+			r := c.run(t, false, 0, partKill)
+			if r.err != nil || r.commits != 1 || r.after.only(t, "p1").task.Title != "Another" || !maps.Equal(gardenBytes(r.before), gardenBytes(r.after)) {
+				t.Errorf("%s, changed at %v: err %v, %d commits", name, at, r.err, r.commits)
+			}
+		}
+	}
+}
+
+// A reader's own closed task moved into the space, in the place of one there
+// of its id and text in an archive the write doesn't read, is a change of the
+// space, though each file is to hold what a write that changes nothing would
+// put there (a closed task beside it filed under another month).
+func TestATaskMovedOntoItsLikeInASpaceOnlyReadIsRefused(t *testing.T) {
+	const feb = "2026-02-01T08:00:00"
+	c := partCase{name: "a move onto its like", ids: []string{"z", "m"}, reads: []Owner{garden}, hand: func(t *testing.T, f *fixture) {
+		f.putTasks(t, archiveIn(f.dirOf(mine, "own"), "2026-02"), []*Task{doubledTask("z", "own", feb)})
+		gardenHand("beds", "closed-2026-02.json", doubledTask("z", "beds", feb))(t, f)
+		gardenHand("beds", "closed-2026-01.json", doubledTask("m", "beds", feb))(t, f)
+	}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+		if f.scope != nil && (len(f.scope) != 2 || f.scope[archiveIn(f.dirOf(garden, "beds"), "2026-02")]) {
+			t.Errorf("read %v", f.scope)
+		}
+		moveTo(a, cl, "z", garden, "beds")
+		return a, cl
+	}}
+	for _, all := range []bool{false, true} {
+		refusedWhole(t, c, "a closed task in another month's archive", all)
+	}
+}
+
+// unlistedFiles: a store that can't list the folder of the list herbs.
+type unlistedFiles struct{ storage.Files }
+
+func (u unlistedFiles) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
+	err := u.Files.Entries(ctx, in, func(e storage.Entry) bool { return strings.Contains(e.Rel, "/herbs/") || see(e) })
+	return cmp.Or(err, errors.New("can't list herbs"))
+}
+
+// A list's last task taken away by who only reads the space, where the
+// list's folder can't be listed once the write is planned, is refused: neither
+// its plan nor that of a write that changes nothing has the list's file.
+func TestARemovalIsRefusedWhereItsListCantBeListed(t *testing.T) {
+	c := partCase{name: "a removal", ids: []string{"p1"}, reads: []Owner{garden}, hand: func(t *testing.T, f *fixture) {
+		gardenHand("herbs", "tasks.json", doubledTask("h1", "herbs", ""))(t, f)
+		gardenHand("", "tasks.json", doubledTask("n1", "", ""), doubledTask("n1", "", ""))(t, f)
+	}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+		files := f.Storage()
+		f.Storage = func() storage.Files { return unlistedFiles{files} }
+		return slices.DeleteFunc(a, func(x *Task) bool { return x.ID == "h1" }), cl
+	}}
+	for _, all := range []bool{false, true} {
+		refusedWhole(t, c, "a list that can't be listed", all)
+	}
+}
+
+// So is the removal of a closed file's only task where that file can't be read
+// once the write is planned.
+func TestARemovalIsRefusedWhereItsClosedFileCantBeRead(t *testing.T) {
+	alice := asker.User("alice")
+	c := partCase{name: "a removal", ids: []string{"gc"}, reads: []Owner{garden}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
+		rel := f.relIn(closedIn(f.dirOf(garden, "beds")))
+		was := f.text(t, rel)
+		f.put(t, rel, "not a task list")
+		without := slices.DeleteFunc(slices.Clone(cl), func(x *Task) bool { return x.ID == "gc" })
+		if _, err := f.writeLocked(alice, f.Owners(alice), a, without, true); err == nil {
+			t.Error("the removal went through")
+		}
+		f.put(t, rel, was)
+		return a, cl
+	}}
+	for _, all := range []bool{false, true} {
+		c.run(t, all, 0, partKill)
+	}
+}

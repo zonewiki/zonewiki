@@ -536,9 +536,15 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 // from the files as they are now: the open ones and, withClosed, the closed
 // ones of the files it read (scope), in the order it met them (closedLook:
 // this month's, then the archives, the newest first), or all of them.
+// ErrCorrupt where one of the owner's folders can't be listed: what it holds
+// would be missing here without a word.
 func (s *Store) readAgain(user asker.Asker, owner Owner, withClosed bool) (active, closed []*Task, err error) {
 	if withClosed && s.scope == nil {
 		return s.readOwnerStrict(user, owner)
+	}
+	_, err = s.listedDirs(owner)
+	if s.saidUnlisted(owner, err); err != nil {
+		return nil, nil, ErrCorrupt
 	}
 	if active, err = s.openOf(user, owner, true); err != nil {
 		return nil, nil, err
