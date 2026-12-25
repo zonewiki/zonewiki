@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -397,5 +398,28 @@ func TestUndoneSaidDropsAPartItsReaderMayNotUndo(t *testing.T) {
 	}
 	if said := cn.UndoneSaid(alice, "", parts[0]); said != "" {
 		t.Errorf("UndoneSaid of dev's part alone: %q; want nothing", said)
+	}
+}
+
+// laterPartTakenBack: Steps failing a sequence's later part as the git
+// store answers a landing taken back in part.
+func laterPartTakenBack(step store.Step, _ store.Landing) error {
+	if step != store.StepLand {
+		return nil
+	}
+	return pagefiles.NotCommitted(fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack))
+}
+
+// An undo whose second part (main's) is taken back in part says main/a
+// not undone, as where it changed: never that the next start undoes it.
+func TestUndoAcrossStoresLaterPartTakenBackIsLeft(t *testing.T) {
+	cn, devHead := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	cn.Steps = laterPartTakenBack
+	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)
+	cn.Steps = nil
+	if err != nil || done == nil || done.Rest != history.UndoRestLeft || !slices.Equal(done.Left, []string{"main/a"}) {
+		t.Fatalf("an undo whose main part is taken back in part: %+v, %v; want main/a left", done, err)
 	}
 }

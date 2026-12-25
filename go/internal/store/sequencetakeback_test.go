@@ -1,0 +1,205 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"zonewiki/internal/modetest"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
+)
+
+// takenBackMove: st with main/one.md and main/two.md and the move of both
+// to dev, where before is dev/two.md's text ("": not there), which the move
+// writes over; laterGain: main/links.md is written first, so that dev's
+// part is a later one.
+func takenBackMove(t *testing.T, before string, laterGain bool) (st *Store, main, dev *repo, l Landing) {
+	t.Helper()
+	if openStore != nil {
+		t.Skip("the wiki kept in another store")
+	}
+	st, main, dev, _ = routedStore(t)
+	for _, ws := range [][]storage.Write{{routedText("main/one.md", "one\n"), routedText("main/two.md", "two\n")}, {routedText("dev/two.md", before)}} {
+		if *ws[len(ws)-1].Text == "" {
+			continue
+		}
+		if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add", Writes: ws}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ws []storage.Write
+	if laterGain {
+		ws = append(ws, routedText("main/links.md", "links\n"))
+	}
+	return st, main, dev, Landing{User: "alice", Writes: append(ws,
+		routedText("dev/one.md", "one\n"), routedText("dev/two.md", "two\n"), storage.Write{Rel: "main/one.md"}, storage.Write{Rel: "main/two.md"})}
+}
+
+// takenBackIn: the landing in the store of r that writes rel answers as one
+// taken back in part (storage.ErrTakeBack, in the git store's words), rel
+// back at text and the others left as placed.
+func takenBackIn(t *testing.T, r *repo, rel, text string) func(Step, Landing) error {
+	return func(step Step, l Landing) error {
+		if step != StepSync || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+			return nil
+		}
+		finishFirstPut(t, r, rel, text)
+		return fmt.Errorf("%w: the disk refused", storage.ErrTakeBack)
+	}
+}
+
+// takenBackOld: fails where an old copy of the move isn't as it was.
+func takenBackOld(t *testing.T, when string, main *repo) {
+	t.Helper()
+	if one, two := sequenceFile(main, "main/one.md"), sequenceFile(main, "main/two.md"); one != "one\n" || two != "two\n" {
+		t.Errorf("%s: the old copies are %q and %q, want both kept", when, one, two)
+	}
+}
+
+// A move whose first part is taken back in part: that error, nothing after
+// it landed, no old copy taken away, then or at the next start.
+func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
+	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
+	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
+	if !errors.Is(err, storage.ErrTakeBack) || len(s.Parts) != 1 || s.InPart(err) {
+		t.Errorf("%+v, %v; want the first part's ErrTakeBack alone", s, err)
+	}
+	takenBackOld(t, "after the move", main)
+	finishStart(t, st)
+	takenBackOld(t, "after the start", main)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+}
+
+// A later part taken back in part, a gain or a loss, is left as one refused
+// as changed is, and said so (storage.ErrChanged, never ErrTakeBack or
+// ErrNotCommitted: the callers tell "left" from "finished at the next start"
+// by it); after a gain no old copy is taken away, then or at the next start.
+func TestSequenceLaterPartTakenBackInPartIsLeft(t *testing.T) {
+	for name, loss := range map[string]bool{"a gain": false, "a loss": true} {
+		t.Run(name, func(t *testing.T) { takenBackLaterPart(t, loss) })
+	}
+}
+
+// takenBackLaterPart: TestSequenceLaterPartTakenBackInPartIsLeft of a gain,
+// or of a loss.
+func takenBackLaterPart(t *testing.T, loss bool) {
+	st, main, dev, l := takenBackMove(t, "dev's own\n", !loss)
+	want, left := []string{partLanded, partLeft, partLeft}, 0
+	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
+	if loss {
+		want, left = []string{partLanded, partLeft}, 1
+		st.Steps = takenBackIn(t, main, "main/two.md", "two\n")
+	}
+	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
+	if !errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrTakeBack) || errors.Is(err, storage.ErrNotCommitted) ||
+		!pagefiles.WrittenAnyway(err) || !s.InPart(err) || len(s.Left) != left || len(s.Pending) != 0 {
+		t.Errorf("loss %v: %+v, %v; want made in part, that part left", loss, s, err)
+	}
+	for _, when := range []string{"after the move", "after the start"} {
+		if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
+			t.Fatalf("loss %v, %s: intents %v, want one", loss, when, dirs)
+		}
+		if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), want) {
+			t.Errorf("loss %v, %s: states %q, want %q", loss, when, sequenceIntentStates(f), want)
+		}
+		if !loss {
+			takenBackOld(t, when, main)
+		} else if got := sequenceFile(main, "main/two.md") + sequenceFile(dev, "dev/two.md"); got != "two\ntwo\n" {
+			t.Errorf("%s: two.md is %q in both spaces, want it in each", when, got)
+		}
+		finishStart(t, st)
+	}
+}
+
+// A later gain landed at the start and taken back in part there, over a
+// file that was there before: its part stays pending and no old copy is
+// taken away; the next start finishes the move.
+func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "dev's own\n", true)
+	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
+		t.Fatal("a move stopped before its second part answered as made")
+	}
+	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	takenBackOld(t, "after the start", main)
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
+		t.Fatalf("intents %v, want the move's", dirs)
+	}
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
+		t.Errorf("states %q, want dev's part and the loss pending", sequenceIntentStates(f))
+	}
+	finishStart(t, st)
+	if one, two := sequenceFile(dev, "dev/one.md"), sequenceFile(dev, "dev/two.md"); one != "one\n" || two != "two\n" {
+		t.Errorf("after the next start dev has %q and %q, want both moved", one, two)
+	}
+	if one, two := sequenceFile(main, "main/one.md"), sequenceFile(main, "main/two.md"); one != "" || two != "" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("after the next start main has %q and %q, intents %v; want the move finished", one, two, sequenceIntentDirs(t, st))
+	}
+}
+
+// partInPlace says of each answer of a part's landing whether all of it is
+// in place, so that what loses may land after it: never of one taken back in
+// part, though that is an ErrNotCommitted too.
+func TestPartInPlace(t *testing.T) {
+	notCommitted := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, errors.New("hook")))
+	takeBack := pagefiles.NotCommitted(fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack))
+	for _, c := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"landed", nil, partLanded},
+		{"not committed", notCommitted, partWritten},
+		{"taken back in part", takeBack, ""},
+		{"refused as changed", storage.ErrChanged, ""},
+		{"failed", errors.New("disk full"), ""},
+	} {
+		if got := partInPlace(c.err); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A later gain landed at the start whose one write failed (MayFail) and
+// whose rest wasn't committed: pending, not noted in place, so that the next
+// start lands what failed.
+func TestFinishPartNotCommittedWithAFailedWriteStaysPending(t *testing.T) {
+	st, main, dev, l := takenBackMove(t, "", true)
+	l.Writes[2].Rel, l.Writes[2].MayFail = "dev/sub/two.md", true
+	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
+		t.Fatal("a move stopped before its second part answered as made")
+	}
+	sub := filepath.Join(dev.dir(), "sub")
+	if err := os.Mkdir(sub, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process writes into a folder it may not")
+	}
+	st.Steps = putTwiceAt(StepSync, 1, errors.New("no space left on device"), func() {})
+	if err := st.FinishSequences(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	takenBackOld(t, "after the start", main)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
+		t.Errorf("states %q, want dev's part and the loss pending", sequenceIntentStates(f))
+	}
+	if err := os.Chmod(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if got := sequenceFile(dev, "dev/sub/two.md"); got != "two\n" || len(sequenceIntentDirs(t, st)) != 0 {
+		t.Errorf("after the next start dev/sub/two.md is %q, intents %v; want the move finished", got, sequenceIntentDirs(t, st))
+	}
+}

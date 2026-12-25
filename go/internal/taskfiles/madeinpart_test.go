@@ -170,14 +170,11 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 	}
 }
 
-// A list's delete whose list is gone says that a start finishes the rest,
-// but not where a file couldn't be taken back: no start does; and a move
-// whose open moves can't be told isn't said to have closed itself.
+// A list's delete whose list is gone says that a start finishes the rest;
+// and a move whose open moves can't be told isn't said to have closed itself.
 func TestMadeInPartAnswerWhereNoStartFinishesIt(t *testing.T) {
-	stuck := errors.Join(errors.New("no space left on device"), storage.ErrTakeBack)
 	for name, c := range map[string]struct{ err, want, not error }{
-		"the start's":        {storage.ErrChanged, ErrListGone, storage.ErrTakeBack},
-		"not taken back":     {stuck, storage.ErrTakeBack, ErrListGone},
+		"the start's":        {storage.ErrChanged, ErrListGone, ErrChanged},
 		"moves told no more": {errors.New("no space left on device"), ErrListStays, ErrChanged},
 	} {
 		f, moves, _ := madeInPartStore(t)

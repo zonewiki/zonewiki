@@ -29,6 +29,12 @@ var TasksFilesByHand func(st storage.Store, root, rel string, text *string) erro
 // files only. Set beside OpenTasksFilesStore.
 var TasksFilesUnreadable func(t testing.TB, st storage.Store, root, rel string)
 
+// TasksFilesTakenBack: the error with which the tests' store answers a
+// landing taken back in part (storage.ErrTakeBack), in its own wrapping;
+// nil on the SQLite store, which has no such answer. Set beside
+// OpenTasksFilesStore.
+var TasksFilesTakenBack func(t testing.TB) error
+
 // TasksFilesOnDisk: whether the tests' store keeps its files on the disk
 // under the fixture's root (the git store), so a test may look at them,
 // hand-edit them, or stop the disk under them; false under the tag

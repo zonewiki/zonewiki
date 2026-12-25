@@ -895,9 +895,9 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // its tasks gone from it), but ErrChanged where the sequence closed
 // itself (closeGivenBack: an empty list's, its registry changed by hand):
 // the start has nothing to do, and trying again works. Where the list is
-// gone already and the rest isn't whole, it is ErrListGone, but err itself
-// where a file couldn't be taken back (storage.ErrTakeBack: noted as
-// written, so no start finishes it).
+// gone already and the rest isn't whole, it is ErrListGone. err is never a
+// storage.ErrTakeBack: of a sequence only its first part's is, which ends it
+// and isn't answered here (landTasks); a later part's is an ErrChanged.
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := s.takingLists(regs)
 	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
@@ -923,7 +923,7 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	}
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
 	if len(tl.takes) > 0 && len(taking) == 0 {
-		return listGoneAnswer(d, err)
+		return "", ErrListGone
 	}
 	if len(taking) > 0 && s.sequenceLeft(tl, err) {
 		return "", ErrListPartly
@@ -931,20 +931,11 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLandi
 	return "", ErrChanged
 }
 
-// listGoneAnswer: madeInPartAnswer's where the list is gone and the rest
-// isn't whole: err itself where a file couldn't be taken back, as no start
-// ends that (in place in part, said as that).
-func listGoneAnswer(d storage.Landed, err error) (string, error) {
-	if errors.Is(err, storage.ErrTakeBack) {
-		return string(d.Version), err
-	}
-	return "", ErrListGone
-}
-
 // sequenceLeft: a landing that failed to commit (err) also left a task
 // file of tl's out of place: a loss left or pending beside a part not
 // committed, as the open moves now say (openLosses); not where a write
-// could not be taken back (storage.ErrTakeBack, no sequence's).
+// could not be taken back (storage.ErrTakeBack: one store's landing or a
+// sequence's first part, nothing after it landed).
 func (s *Store) sequenceLeft(tl *taskLanding, err error) bool {
 	if errors.Is(err, storage.ErrTakeBack) {
 		return false
@@ -1095,12 +1086,14 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 // answered d and err placed any of them. Of one that couldn't be taken
 // back (storage.ErrTakeBack) only the files left changed (Landed.Written;
 // all where it names none): a new task in another isn't there, and its
-// claim stays. Of one made in part all: the rest lands at the start.
+// claim stays. The git store's says it is written (madeInPart) as one made
+// in part does, but no later part's is an ErrTakeBack (store.LandSequence).
+// Of one made in part all: the rest lands at the start.
 func (s *Store) filed(tl *taskLanding, d storage.Landed, err error) {
 	if s.Filed == nil || !placedSome(err) {
 		return
 	}
-	leftOnly := errors.Is(err, storage.ErrTakeBack) && !madeInPart(err) && len(d.Written) > 0
+	leftOnly := errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0
 	ids := map[string]bool{}
 	for rel, tasks := range tl.last {
 		if leftOnly && !slices.Contains(d.Written, rel) {

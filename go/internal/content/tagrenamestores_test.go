@@ -224,3 +224,15 @@ func TestTagRenameInOneStoreUnmarked(t *testing.T) {
 		t.Errorf("a sequence's folder with one store: %v", err)
 	}
 }
+
+// A tag's rename whose second part is taken back in part (the store's
+// ErrTakeBack) says the change left, as where a file changed: no start
+// finishes it.
+func TestTagRenameLaterPartTakenBackIsLeft(t *testing.T) {
+	cn := tagRenameStoresWiki(t)
+	cn.Steps = laterPartTakenBack
+	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
+	if err != nil || done == nil || done.InPart != "left" {
+		t.Fatalf("the rename, its second part taken back in part: %+v, %v; want it left", done, err)
+	}
+}

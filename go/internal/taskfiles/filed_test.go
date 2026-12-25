@@ -17,6 +17,9 @@ import (
 func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 	const a, b = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
 	takeBack := fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack)
+	if TasksFilesTakenBack != nil {
+		takeBack = TasksFilesTakenBack(t)
+	}
 	for _, c := range []struct {
 		name    string
 		err     error
@@ -26,7 +29,6 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 		{"made", nil, []string{a}, []string{"x", "y"}},
 		{"not committed", storage.ErrNotCommitted, []string{a}, []string{"x", "y"}},
 		{"made in part", madeInPartErr{storage.ErrChanged}, []string{a}, []string{"x", "y"}},
-		{"made in part, a part not taken back", madeInPartErr{takeBack}, []string{a}, []string{"x", "y"}},
 		{"not taken back", takeBack, []string{a}, []string{"x"}},
 		{"not taken back, which files not said", takeBack, nil, []string{"x", "y"}},
 		{"refused", storage.ErrChanged, []string{a}, nil},

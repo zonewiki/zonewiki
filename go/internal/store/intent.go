@@ -1138,7 +1138,8 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 // noted; the files done taken into its version as they are (Also: a
 // kill left them placed, uncommitted; nothing where a commit has them).
 // An error, nothing noted (still pending, tried at the next start),
-// where it fails or one of its writes did.
+// where it fails, is taken back in part (partInPlace) or one of its writes
+// failed, committed or not.
 func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged) error {
 	also := slices.Clone(f.Also)
 	for _, w := range f.Writes {
@@ -1162,11 +1163,9 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 		l.Writes = append(l.Writes, storage.Write{Rel: w.Rel, Text: w.Text, From: w.From, Durable: w.Durable, MayFail: w.MayFail})
 	}
 	d, err := st.landWrites(ctx, l)
-	state := partLanded
+	state := partInPlace(err)
 	switch {
-	case errors.Is(err, storage.ErrNotCommitted):
-		state = partWritten
-	case err != nil:
+	case state == "":
 		return fmt.Errorf("its part in the store %q didn't land: %w", f.Store, err)
 	case len(d.Failed) > 0:
 		return fmt.Errorf("its part in the store %q landed without %v, so nothing after it lands", f.Store, d.Failed)

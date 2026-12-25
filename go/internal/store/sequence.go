@@ -235,7 +235,9 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // gains, failing, ends it with its error, made in part (pending in the
 // intent, for the start). A part that loses, failing, is Left where
 // refused as changed, else Pending, and the parts after it go on: the
-// error says the change is made (pagefiles.MadeInPart). A part that
+// error says the change is made (pagefiles.MadeInPart). A part taken back
+// in part (storage.ErrTakeBack) didn't land: part 1 ends it as any failure
+// of it, a later one is as one refused as changed (takenBackLater). A part that
 // writes a file one before it put rests on that text (landRested). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
 // A gain that won't land (refused as changed) or whose MayFail write
@@ -265,6 +267,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		if err == nil {
 			d, err = st.landRested(ctx, p)
 		}
+		err = takenBackLater(i, err)
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
 		switch {
@@ -356,19 +359,48 @@ func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, sto
 	return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", err)
 }
 
+// partInPlace: the state noted of a part whose landing answered err where
+// all of it is in place: partLanded, or partWritten without a version
+// (storage.ErrNotCommitted); "" where it isn't: refused, failed, or taken
+// back in part (storage.ErrTakeBack, which is an ErrNotCommitted too), when
+// no part that loses may land after it. The one answer to that, for the
+// running sequence (partState) and the start (replayPart).
+func partInPlace(err error) string {
+	switch {
+	case err == nil:
+		return partLanded
+	case errors.Is(err, storage.ErrTakeBack):
+		return ""
+	case errors.Is(err, storage.ErrNotCommitted):
+		return partWritten
+	}
+	return ""
+}
+
+// takenBackLater: err, parts[i]'s, where that is a later part taken back in part
+// (storage.ErrTakeBack), as one refused as changed (storage.ErrChanged: left,
+// never landed again), by which the callers tell it from one the next start
+// finishes; what failed only as text, as no caller may take the sequence for
+// uncommitted or for taken back itself. Any other err, part 1's too, as it is.
+func takenBackLater(i int, err error) error {
+	if i == 0 || !errors.Is(err, storage.ErrTakeBack) {
+		return err
+	}
+	return fmt.Errorf("%w: %v", storage.ErrChanged, err)
+}
+
 // partState: the state in the intent of parts[i], p, whose landing
 // answered err (Left and Pending noted in s), or the error that ends
 // the sequence: part 1's as LandWrites says it, a later gain's made in part, left
-// where refused as changed (it won't land: nor will the losses after
-// it), else pending, to be tried again.
+// where refused as changed or taken back in part (it won't land: nor will
+// the losses after it), else pending, to be tried again.
 func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) {
+	state := partInPlace(err)
 	switch {
-	case err == nil:
-		return partLanded, nil
-	case errors.Is(err, storage.ErrNotCommitted):
-		return partWritten, nil
+	case state != "":
+		return state, nil
 	case i == 0:
-		return "", pagefiles.StoreAway(err) // nothing written: its refusal
+		return "", pagefiles.StoreAway(err) // its refusal, or what couldn't be taken back
 	case p.Loses() && errors.Is(err, storage.ErrChanged):
 		s.Left = append(s.Left, p.Key)
 		return partLeft, nil
@@ -376,7 +408,7 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 		s.Pending = append(s.Pending, p.Key)
 		return partPending, nil
 	case errors.Is(err, storage.ErrChanged):
-		return partLeft, pagefiles.MadeInPart("a change across stores made in part, a file it was to write changed meanwhile", err)
+		return partLeft, pagefiles.MadeInPart("a change across stores made in part, a file it was to write changed meanwhile or couldn't be taken back", err)
 	}
 	return partPending, pagefiles.MadeInPart("a change across stores made in part, the rest landed at the next start", err)
 }
