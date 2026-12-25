@@ -2,7 +2,8 @@
 // every idleSaveEvery it saves the drafts that sat idle long enough as
 // versions in their writers' names (content's CommitIdleDraft), each under
 // the page lock taken for it alone, so an editor's save waits at most one
-// commit. Started by main beside the morning mails' loop, stopped by
+// commit; before them it looks again at the git locks the start left
+// (idleLook). Started by main beside the morning mails' loop, stopped by
 // Settle. It is no request: it neither counts as use for the idle exit
 // nor wakes a Zonewiki started on a socket.
 
@@ -47,11 +48,23 @@ func (wk *Wiki) StartIdleSaves() {
 			case <-stop:
 				return
 			case <-tick.C:
-				// The machine's wall time, as a draft's Since is.
-				wk.saveIdleDrafts(time.Now(), stop)
+				wk.idleLook(time.Now(), stop)
 			}
 		}
 	}()
+}
+
+// idleLook: one look of the loop at now, the machine's time: its wall time
+// as a draft's Since is, its monotonic one for the locks of a stopped git
+// the start left (ClearLeftLocks). Where one goes, the task files whose
+// commits failed beside it are committed as a start does
+// (CommitLeftTaskFiles), who wrote them named beside; a page's text is a draft, as after any failed
+// commit, saved like the others (saveIdleDrafts).
+func (wk *Wiki) idleLook(now time.Time, stop <-chan struct{}) {
+	if wk.Store.ClearLeftLocks(now) {
+		wk.Tasks.CommitLeftTaskFiles()
+	}
+	wk.saveIdleDrafts(now, stop)
 }
 
 // stopIdleSaves ends the loop and waits for it (a save under way
@@ -67,7 +80,7 @@ func (wk *Wiki) stopIdleSaves() {
 	}
 }
 
-// saveIdleDrafts: one look of the loop at now: the drafts that may be due
+// saveIdleDrafts: idleLook's saves: the drafts that may be due
 // read without the lock, then each saved under a hold of its own
 // (CommitIdleDraft), until stop is closed; one that failed waits out its
 // backoff (idleSaveDue, idleSaveTried).

@@ -295,7 +295,7 @@ func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
 // the two left (Zonewiki, its container or machine ended), which fail the
 // commits after it ("index.lock: File exists") or the mending of the logs,
 // where older than a minute; a younger one may be a person's git, and is
-// left. GitSetup asks it of each repository before the start's first git
+// left for ClearLeftLocks. GitSetup asks it of each repository before the start's first git
 // write there, and the check of its history before that.
 func (r *repo) removeStaleLocks() {
 	dir := r.gitDir()
@@ -304,24 +304,23 @@ func (r *repo) removeStaleLocks() {
 		locks = append(locks, ref+".lock", "logs/"+ref+".lock")
 	}
 	for _, name := range locks {
-		removeStaleLock(filepath.Join(dir, name))
+		r.removeStaleLock(filepath.Join(dir, name))
 	}
 }
 
 // removeStaleLock: removeStaleLocks of the one at lock.
-func removeStaleLock(lock string) {
-	info, err := os.Stat(lock)
-	if err != nil {
+func (r *repo) removeStaleLock(lock string) {
+	info := lookAtLock(lock)
+	if info == nil {
 		return
 	}
 	age := time.Since(info.ModTime()).Round(time.Second)
-	if age <= time.Minute {
-		oplog.Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or git fails beside it", lock, age)
-	} else if err := os.Remove(lock); err != nil {
-		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): git fails beside it until it is removed", lock, age, err)
-	} else {
-		oplog.Logf("removed %s, %v old, which a stopped git left", lock, age)
+	if age > time.Minute {
+		removeLock(lock, age.String()+" old")
+		return
 	}
+	r.st.leftLocks.leave(r.key, lock, info)
+	oplog.Logf("left %s, %v old: a git may be running in the wiki's folder, and git fails beside it; Zonewiki, while it runs, removes it once it has lain unchanged for a minute", lock, age)
 }
 
 // WikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,

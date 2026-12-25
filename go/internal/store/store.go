@@ -86,6 +86,10 @@ type Store struct {
 		keys map[storage.StoreKey]bool
 	}
 
+	// leftLocks: the locks of a git a start left, being young, until
+	// ClearLeftLocks looks at them again.
+	leftLocks leftLocks
+
 	// placing: one store put in place at a time (placeMade), taken before
 	// the settings lock.
 	placing sync.Mutex

@@ -207,6 +207,7 @@ Two people typing in turns make one version when both stop for 10 minutes, or wh
 The times are fixed, no setting.
 An editor left open goes on as before: the file is as it wrote it, so its next save is accepted and starts a new draft, and its Done later makes another version.
 A wiki's loop looks every 30 seconds (`StartIdleSaves` in `go/internal/wiki/idlesaves.go`, started beside the morning's mail and stopped by `Settle`): it reads the drafts without the page lock, then takes the lock for each one due and decides again under it, so a save that came meanwhile, its time moved, keeps the draft.
+The same loop first looks again at a git lock the start left (`idleLook`; `docs/spec/deployment.md`, `ClearLeftLocks`).
 Only a page's draft with a writer is saved: text edited on disk never is (on git a draft's writer counts only while its file holds what their write left, Another user's draft below), a task file waits for its task write's catch-up and an upload for the exit; a draft typed back to its version's text (git) is forgotten, no version made.
 A commit that fails is logged once, and the text and its writer stay: the loop tries that draft again after a minute, then after twice the wait each time, up to an hour, as long as its time is unchanged, and logs once more when it goes through (`idleSaveTried`).
 On git the writers are in memory, so after a restart the drafts left are not saved (they stay among the uncommitted changes); SQLite keeps writer and time, and its first look saves the drafts idle long enough.

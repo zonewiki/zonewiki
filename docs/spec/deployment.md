@@ -1709,12 +1709,17 @@ and a commit beside it failed (`index.lock: File exists`), so a write (a task ti
 A page's diffs and line counts (its history, a version's diff, its uncommitted change) are of its own text: git runs them with `--no-textconv --no-ext-diff` and `GIT_ATTR_SOURCE` set to the empty tree, so neither the repository's config (`diff.external`, a textconv) nor a `.gitattributes` committed in the wiki (`*.md -diff`) makes them a program's output, "Binary files … differ" or 0 lines; `.git/info/attributes` still holds (`ownTextEnv` and, for the line counts, `countEnv` in `go/internal/gitstore/historyread.go`; a git older than 2.40 ignores the variable). A search (`git grep -I`) is given the same attributes, so a committed `*.md binary` doesn't hide every page from it (the git store's `Grep`, `go/internal/gitstore/grep.go`); where the wiki has no `.git`, or one git doesn't open as a repository (git 2.56), git refuses the variable and the search goes without it (`grepEnv`).
 A git stopped while it writes the index (Zonewiki, its container or machine ended) leaves `.git/index.lock`, and every commit after it fails the same way, at once
 (a save waits only for a lock less than a second old, a person's git at work: How a page write is made in `docs/spec/rendering.md`):
-at start, before its first git write, Zonewiki removes one older than a minute and logs it; a younger one may be a person's git, and is left, logged with what to do (`removeStaleLocks`, called by `GitSetup`, and before a history is checked: A history a power cut broke, below).
+at start, before its first git write, Zonewiki removes one older than a minute and logs it; a younger one may be a person's git, and is left, logged (`removeStaleLocks`, called by `GitSetup`, and before a history is checked: A history a power cut broke, below).
+A lock left so is looked at once more while Zonewiki runs, by the idle saves' loop (each 30 seconds: Saved after 10 minutes in `docs/spec/editor.md`), once it was seen over a minute ago by the server's own clock (`ClearLeftLocks` in `go/internal/store/leftlocks.go`):
+still the same file, unchanged (inode, size, times), it is removed under the commit lock, so a Zonewiki killed inside a git and started again within seconds commits again without another restart;
+another file by then is a living git's, and stays; one that can't be looked at stays too, with a line in the log.
+What waited is then committed: the task files at once, as at a start (`CommitLeftTaskFiles`: in Zonewiki's name, a writer still known as co-author), a page's text as any draft left idle.
+A change across spaces that the lock kept open, and a history that couldn't be checked beside it, wait for the next start.
 The same goes for `HEAD.lock`, the branch's lock and `packed-refs.lock`, which git holds only while it writes a ref, or while its `reference-transaction` hook runs: a person's git still at it after a minute fails there, or, where another git took the lock again meanwhile, puts that one's half-written file in place.
 And for `logs/HEAD.lock` and the lock of the branch's log (`logs/refs/heads/main.lock`), which git holds as it writes a log anew (`git reflog expire`, a start's own too: A history a power cut broke): a commit goes on beside one, but the logs can't be mended, and what was saved there without its commit waits for a start that can.
 Zonewiki's own git calls end within the minute (`GitTimeout`), so an older one is a stopped git's, or a person's: `git commit -a` or `git commit PATH` holds it while its editor is open (git 2.43; a plain `git commit` doesn't),
-and one open over a minute when Zonewiki starts loses it: git then says the repository was updated but its index not, and `git restore --staged :/` mends the index.
-A time in the future (a clock set back) counts as young.
+and one open over a minute when Zonewiki starts, or for the minute after, loses it: git then says the repository was updated but its index not, and `git restore --staged :/` mends the index.
+A time in the future (a clock set back) counts as young, and the lock goes the same way after its minute.
 
 ### A history a power cut broke
 

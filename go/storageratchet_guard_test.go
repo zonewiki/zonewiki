@@ -398,6 +398,7 @@ var storageReadsIn = map[string]string{
 
 	"internal/wiki/gettingstarted.go examplePages": builtIntoZonewiki,
 	"internal/wiki/imports.go":                     importWaiting,
+	"internal/wiki/idlesaves.go idleLook":          "the git locks a start left, looked at once more in each .git",
 	"internal/wiki/startup.go MakeReady":           startOfStore,
 	"internal/wiki/startup.go OpenFolder":          startOfStore,
 	"internal/wiki/startup.go StartFromSettings":   startOfStore,

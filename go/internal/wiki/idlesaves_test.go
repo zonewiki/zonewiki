@@ -2,10 +2,12 @@ package wiki
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -49,6 +51,38 @@ func TestIdleSavesStartOnceAndSettleStopsThem(t *testing.T) {
 	wk.saveIdleDrafts(later, make(chan struct{}))
 	if got := strings.TrimSpace(storetest.GitIn(t, wk.Store, "main", "log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save main/p" {
 		t.Errorf("the idle draft's version: %q; want alice's Save main/p", got)
+	}
+}
+
+// A task written while a stopped git's lock, too young for the start to
+// remove, fails its commit is committed, as a start does, its writer named,
+// by the look that finds the lock lying there still after its minute; not before.
+func TestTheLoopCommitsWhatAStoppedGitsLockKeptBack(t *testing.T) {
+	t.Parallel()
+	if storetest.KeptWhole() {
+		t.Skip("no git holds a lock on this store")
+	}
+	wk := importOpWiki(t)
+	const home = "~/alice/home"
+	lock := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(home), ".git", "index.lock")
+	if err := errors.Join(os.WriteFile(lock, nil, 0o666), wk.Store.GitSetup()); err != nil { // the next start
+		t.Fatal(err)
+	}
+	data := JSONObj{}
+	data.Set("title", "Water the plants")
+	data.Set("list", "")                                                    // the Inbox, in her home
+	_, _ = wk.Tasks.CreateTask(access.AsUser("alice"), data, "Create task") // in its file, uncommitted
+	last := func() string {
+		return strings.TrimSpace(storetest.GitIn(t, wk.Store, home, "log", "-1", "--format=%an: %s%n%(trailers:key=Co-authored-by,valueonly)", "--", "_tasks/tasks.json").Stdout)
+	}
+	now := time.Now()
+	wk.idleLook(now.Add(30*time.Second), nil)
+	if got := last(); got != "" {
+		t.Errorf("within the lock's minute: committed as %q", got)
+	}
+	wk.idleLook(now.Add(2*time.Minute), nil)
+	if got := last(); !strings.HasPrefix(got, "Zonewiki: Save tasks not committed before\nalice") {
+		t.Errorf("after the lock's minute the task's commit is %q; want Zonewiki's, with alice", got)
 	}
 }
 
