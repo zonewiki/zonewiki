@@ -221,6 +221,16 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
   return { read, fill };
 }
 
+// The writes of one Save, a list's own settings (list) and the page's
+// (page), either null: '' when all went through, else why not (post's
+// message), and which of two was not saved.
+export async function saveParts(post, list, page) {
+  const why = list ? await post(list) : '';
+  if (why) return page ? `${why} This page’s settings were not saved.` : why;
+  const pageWhy = page ? await post(page) : '';
+  return pageWhy && list ? `The list’s settings are saved, this page’s are not: ${pageWhy}` : pageWhy;
+}
+
 export function initTaskSettings(app) {
   const { appEl, sfx } = app;
   const moreBtn = document.getElementById('task-more-btn' + sfx);
@@ -296,8 +306,9 @@ export function initTaskSettings(app) {
   // {all, was, set}, {mine, was, set} or {inbox, was, set}); its error's message, '' when it
   // went through.
   async function post(body) {
-    const res = await sendJson('/api/tasks/settings', body);
-    return res.ok ? '' : whyNot(res, 'The settings couldn’t be saved.');
+    const failed = 'The settings couldn’t be saved.';
+    const res = await sendJson('/api/tasks/settings', body).catch(() => null);
+    return !res ? failed : res.ok ? '' : whyNot(res, failed);
   }
 
   async function save() {
@@ -315,8 +326,9 @@ export function initTaskSettings(app) {
         // (on the list's own page, /tasks?list=, all of them the list's).
         const ofPage = {}, ofList = {};
         for (const [k, v] of Object.entries(set)) (embed && PAGE_KEYS.includes(k) ? ofPage : ofList)[k] = v;
-        if (Object.keys(ofList).length) message = await post({ list, set: ofList });
-        if (!message && Object.keys(ofPage).length) message = await post({ page, index, was: raw, set: ofPage });
+        const some = o => Object.keys(o).length > 0;
+        message = await saveParts(post, some(ofList) ? { list, set: ofList } : null,
+          some(ofPage) ? { page, index, was: raw, set: ofPage } : null);
       }
       if (!message) {
         // The new defaults count from now: what this tab remembered goes.

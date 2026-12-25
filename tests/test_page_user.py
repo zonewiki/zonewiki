@@ -381,6 +381,18 @@ def test_a_list_not_made_says_why_and_keeps_its_name(tmp_path):
             None, {"hidden": False, "textContent": WHY}, "Garden"]
 
 
+def test_settings_of_a_list_and_its_page_say_which_were_saved(tmp_path):
+    """One Save, two writes: a message of one alone would read as of both."""
+    assert page_user_run(tmp_path, """
+        const { saveParts } = await js('tasksettings.js');
+        const parts = [], save = (list, page, why) => saveParts(async part => { parts.push(part); return why[part] || ''; }, list, page);
+        out = [await save('list', 'page', {}), await save('list', 'page', { list: 'Saved, not committed.' }),
+          await save('list', 'page', { page: 'Changed.' }), await save('list', null, { list: 'No.' }),
+          await save(null, 'page', { page: 'No.' }), parts.length];""", TASK_STUBS) == [
+            "", "Saved, not committed. This page’s settings were not saved.",
+            "The list’s settings are saved, this page’s are not: Changed.", "No.", "No.", 7]
+
+
 def test_an_upload_refused_to_no_one_signed_in_says_why(tmp_path):
     up, alerts, sends = page_user_run(tmp_path, """
         const { uploadFile } = await js('uploads.js');
