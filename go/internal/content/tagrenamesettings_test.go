@@ -262,3 +262,34 @@ func TestATagRenameCountsTheSettingsKept(t *testing.T) {
 		t.Errorf("the rename: %+v, %v", done, err)
 	}
 }
+
+// What a rename would leave is known before it (the dialog's line), for any
+// new name: the tab and the tags of bob's list, which alice sees and can't
+// change. None are what she can change, what is of a space she isn't in or
+// one a connection wasn't given; a registry she sees that can't be read is
+// an error, never none.
+func TestTagSettingsKeptBeforeARename(t *testing.T) {
+	cn := tagRenameSettingsWiki(t)
+	tabs := `"tabs": [{"name": "T", "filter": "#old"}]`
+	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[1], `{"lists": [{"name": "l", "owners": ["bob"], "new": "old", `+tabs+`}]}`)
+	alice := access.AsUser("alice")
+	kept := func(name string, user access.Asker, tag string, want int) {
+		t.Helper()
+		if n, err := cn.TagSettingsKept(user, tag); err != nil || n != want {
+			t.Errorf("%s: %d kept, want %d, %v", name, n, want, err)
+		}
+	}
+	kept("bob's list", alice, "Old", 2)
+	kept("another tag", alice, "other", 0)
+	kept("no tag", alice, " ", 0)
+	kept("a connection not given dev", access.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main", "~/alice/home"}}, "old", 0)
+	withGroups(t, cn, nil, "alice", "bob")
+	writeSpace(t, cn, "dev", "members = bob:owns\n")
+	kept("a space she isn't in", alice, "old", 0)
+	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[1], `{"lists": [`)
+	kept("one there that can't be read", alice, "old", 0)
+	tagRenameKeptWrite(t, cn, tagRenameSettingsRegs[0], `{"lists": [`)
+	if n, err := cn.TagSettingsKept(alice, "old"); err == nil {
+		t.Errorf("her registry can't be read: %d kept", n)
+	}
+}

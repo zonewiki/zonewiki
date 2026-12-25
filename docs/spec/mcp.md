@@ -492,7 +492,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `replace_in_pages(find, replace, regex=false, ignore_case=false, include_code=false, under, dry_run=true, max_pages=50, limit=50, summary)` | Find and replace across pages, in one commit per space; a dry run by default. |
 | `append_to_page(slug, content, under_heading, summary, source)` | Adds at the end of the page, or of the section under a heading. |
 | `rename_page(slug, new_slug, confirm, summary)` | Renames or moves a page or a folder, links following, in one commit. |
-| `rename_task_tag(tag, new_tag, merge, summary)` | A task tag renamed on all tasks and in embeds and `/tasks` links on pages. |
+| `rename_task_tag(tag, new_tag, merge, summary)` | A task tag renamed on all tasks, in embeds and `/tasks` links on pages, and in the filter tabs and tags of new tasks the user may change. |
 | `delete_page(slug, summary)` | Deletes and commits (restorable from Deleted Pages); names the pages that still link to it. Not the home page. |
 | `undo_changes(versions, summary)` | Takes back changes named by their versions, as Undo on Changes. |
 | `restore_page(slug, version, summary)` | Writes a version's text back; brings back a deleted page, under its old name (`main/README`). |
@@ -623,9 +623,9 @@ To whoever doesn't write in both it is refused as a move to a place that isn't t
 
 #### `rename_task_tag`
 
-`RenameTagOp`, as Rename tag… on `/tasks?tag=` (Renaming a tag in `docs/spec/tasks.md`): a task tag on all tasks, done ones too, and in embeds and `/tasks` links on pages, in one commit (where its files are kept in several stores, one per store, and the result says how many; made in some of them only, it says so: `pages.TagRenamedInPartSaid`).
+`RenameTagOp`, as Rename tag… on `/tasks?tag=` (Renaming a tag in `docs/spec/tasks.md`): a task tag on all tasks, done ones too, in embeds and `/tasks` links on pages, and in the filter tabs and "Tags of a new task" the user may change, in one commit (where its files are kept in several stores, one per store, and the result says how many; made in some of them only, it says so: `pages.TagRenamedInPartSaid`).
 A `new_tag` in use is refused unless `merge` is true.
-Says how many tasks and which pages it changed, of those the user sees, and that some keep the old tag where they see tasks or pages with it they can't change; refused where only those have it.
+Says how many tasks, which pages and how many tabs and tags of new tasks (", 3 filter tabs or settings for new tasks") it changed, of those the user sees, that some keep the old tag where they see tasks or pages with it they can't change, and how many tabs and tags of new tasks keep it; refused where only what they can't change has it.
 Reads and writes only the places the connection was given and the user sees: a broken file elsewhere refuses nothing and is never named (Renaming a tag).
 Not pages' frontmatter tags.
 

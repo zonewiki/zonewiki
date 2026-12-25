@@ -406,6 +406,7 @@ A `list=mine` embed on a page draws the reader's own My tasks tabs and edits the
 The Inbox's tabs are yours, as My tasks' are, on `/tasks?list=inbox` and in a `list=inbox` embed alike (`data-tabs-whose` `inbox`, saves `{inbox: true}`).
 An embed of no list draws All tasks' sets and edits them as `/tasks` does.
 What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
+A tag's rename changes it in the filters of the sets you may save, too (Renaming a tag).
 
 | Where | You save |
 |-------|----------|
@@ -2763,7 +2764,7 @@ A file's history is its folder's space's (above).
 
 ## Renaming a tag
 
-**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/internal/content/tagrename.go`) changes in one commit (one landing of yours, every file resting on the stamp of its read, Writes in How a page write is made in `docs/spec/rendering.md`) the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
+**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/internal/content/tagrename.go`) changes in one commit (one landing of yours, every file resting on the stamp of its read, Writes in How a page write is made in `docs/spec/rendering.md`) the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`, and with them the tag in the filters of tabs and in the "Tags of a new task" you may change (below).
 Where the files it changes are kept in several stores (the main space's and a made space's, each its own repository), it is one commit per store, each in the same words without the summary or source an assistant gave (A change across several repositories in `docs/spec/rendering.md`), each marked `Zone-Step: <id>` with one id and naming only its own store's tasks (`store.LandSequence` of the kind `tag`, every part a rewrite); a stop between two of them leaves the tag renamed in some stores, and the start finishes the rest as recorded (`TestTagRenameAcrossStores`, `TestTagRenameStopBetweenPartsThenStart` in `go/internal/content/tagrenamestores_test.go`). With one store, as in production today, it stays one commit, unmarked.
 A list is no tag: one of that name, its embeds and its links stay.
 Code stays as written, and so do a `#word` in prose and the `tags:` in pages' frontmatter, which sort pages rather than tasks.
@@ -2775,11 +2776,22 @@ A task with both tags ends up with one.
 Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed), a backslash at its end (a pipe after it there would be the name's own) or a line break (`mdtext.HasLineBreak`: written into every page the rename writes, it would end a line there), or pages that can't be listed, a folder among them ("Nothing was renamed: the pages can't be listed", never read as no page naming the tag: `TestATagRenameRefusesPagesItCantList`, `SeenPagesStrict`), or a tasks file or page that can't be read, or one changed after the rename read it ("Nothing was written: “p” was changed meanwhile."; a task file's: "Nothing was written: the tasks were changed meanwhile. Try again.", naming no file; the browser's dialog comes back with the name typed), never written over.
 Text not yet in git is committed first (`KeepPendingPages`).
 
+**Tabs and "Tags of a new task"**: the rename changes each one that names the tag where its own save would let you (`tasks.PlanTagSettings`, asked per setting): a list's tabs and tags if you manage the list, All tasks' if you may change them, your own tabs of My tasks, the Inbox, All tasks and lists.
+Your own tab of a list whose tasks you only read keeps the old name, as those tasks do, and so does a setting the new name doesn't fit (a filter grown too long, a character it can't hold).
+Other people's own tabs are never read, changed or counted; nor is a tab you keep of a list that is gone, private or not seen by you.
+In a filter the tag is renamed as a word of its own (`#a`, `-#a`, `#a|b`), whatever its case; every other text of the tab, and a tab no reader takes, stays byte for byte (`tasksyntax.EditTagSettings`).
+A tag only such a setting names can be renamed too, and the new name in a setting alone is no merge.
+The lists' registries (The registry) land with the tasks and pages, last in each store's commit; one you see that can't be read, or that changed since it was read, refuses the whole rename, one you don't see is never read.
+Undo of the rename gives these settings their old text back as well and leaves the rest of the registry as it is; it is refused, nothing written, where one was changed since or you may no longer change it.
+The dialog says beforehand how many you see and can't change ("2 filter tabs or settings for new tasks that you can't change keep the old name.", `#tag-rename-kept`, `Content.TagSettingsKept`): for who may write tasks alone, never in sharing mode, and not where a registry can't be read (the rename then refuses).
+Afterwards the new tag's view (`kept_tabs=<how many>`, not said in sharing mode) and the MCP tool's answer say how many kept it: "2 filter tabs or settings for new tasks keep the old tag: you can't change them, or the new name doesn't fit there"; the tool also says how many it changed.
+Both count only what you see, and name no list, tab or space.
+
 A tag on anything shared that you see (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches the tasks and pages of every space you write in; the tasks and pages of a space you aren't in, another user's personal one too, keep the old tag, as nothing is written there in your name.
 A tag only you see stays yours: another user's private tag of that name is another tag and isn't touched.
 What you see but can't change (the tasks and pages of a space you only read, or of an archived one, its owner's too) keeps the old tag too, and you are told so: the new tag's view (`kept=1`) and the MCP tool's answer say "Tasks or pages you can read but not change keep the old tag", beside what they say of a rename made in part (`pages.TagRenamedInPartSaid`).
-Where only such would change, the rename is refused, before a merge is offered: "The tag can't be renamed: all it would change is in tasks and pages you can read but not change" (in the browser's dialog, and by the tool).
-Neither gives a number or names a space, and a space you don't see brings neither: you are answered as if its tasks and pages weren't there (`go/internal/content/tagrenamekept_test.go`).
+Where only such would change, the rename is refused, before a merge is offered: "The tag can't be renamed: all it would change is in tasks, pages and tabs you can read but not change" (in the browser's dialog, and by the tool); where only settings the new name doesn't fit would, as a name a tag can't have.
+Neither gives a number of them or names a space, and a space you don't see brings neither: you are answered as if its tasks and pages weren't there (`go/internal/content/tagrenamekept_test.go`).
 A tag only someone else has is refused as if it didn't exist, a new name only they use is no merge for you, and the answer counts only the tasks and pages you see.
 The rename reads only what you see: the task files of the places whose tasks you see (`SeesTasksAt`, a closed space's none) and the pages you may read (`CanSee`, listed over `SeenScope` alone; with a store per space only the stores you see are listed at all), and writes only among those (`TagOwners`, cut to the same places).
 A broken or unlisted tasks file, or a page that can't be read or listed, among them refuses the whole rename, nothing written in any store, never read as one without the tag; one in a place you don't see is never read, so it refuses nothing and is never named, and that place keeps the old tag as it would anyway (`TestTagRenameSeenSkipsAnUnseenBrokenStore`, `TestTagRenameSeenRefusesABrokenSeenFile` in `go/internal/content/tagrenameseen_test.go`).

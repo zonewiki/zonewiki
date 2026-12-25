@@ -502,6 +502,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
+		"internal/content/tagrename.go TagSettingsKept":         1, // the registries of the owners whose tasks user sees alone (tagSeenOwners), told as a number of what they see there
 		"internal/content/tagrename.go RenameTagOp":             2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
 		"internal/shared/placelanding.go TaskFilesRewritten":    1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
 		"internal/shared/placelanding.go EveryTaskFile":         2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader

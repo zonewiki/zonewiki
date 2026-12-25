@@ -100,6 +100,28 @@ func (cn *Content) CheckTagRename(user access.Asker, tag, newName string, merge 
 	return cn.checkTagRenameLocked(user, tag, newName, merge)
 }
 
+// TagSettingsKept: how many tabs' filters and "Tags of a new task" that user
+// sees name tag and would keep it in a rename, whatever the new name, as
+// they may not change them (PlanTagSettings): asked before a rename, of the
+// registries alone, no task or page read. One of those that can't be read
+// is an error, never none kept.
+func (cn *Content) TagSettingsKept(user access.Asker, tag string) (int, error) {
+	olds := taskmodel.CleanTags([]string{tag})
+	if len(olds) == 0 {
+		return 0, nil
+	}
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	old := strings.ToLower(olds[0])
+	// Any other name counts the same: whether one fits is not in Kept. A
+	// letter more is another however tags are cleaned up.
+	plan, err := cn.PlanTagSettings(user, cn.tagSeenOwners(user, cn.TaskFiles.EveryOwner()), old, old+"x")
+	if err != nil {
+		return 0, err
+	}
+	return plan.Kept, nil
+}
+
 // checkTagRenameLocked: CheckTagRename, under the task files' lock, which
 // the caller holds (and RenameTagOp holds on to while it writes, so where
 // user writes is asked as it is when the files are written).

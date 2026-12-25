@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
@@ -53,16 +54,38 @@ func (sv *Server) newListDialog(rq *shared.Req, q url.Values, v *tasksPageView, 
 }
 
 // tagMenuOf: of the view of every place (all) filtered by one tag
-// (?tag=<one tag>), the tag's Rename… in the menu.
+// (?tag=<one tag>), the tag's Rename… in the menu, and what the rename
+// just made left (renamed=, kept=, and kept_tabs=, which sharing mode
+// doesn't say).
 func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, place string) {
 	if tags := taskmodel.CleanTags([]string{q.Get("tag")}); place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		v.Tag = tags[0]
 		v.RenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), v.Tag)
-		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"), q.Has("kept"))
+		v.SettingsKept = sv.tagSettingsKept(rq, v)
+		kept, err := strconv.Atoi(q.Get("kept_tabs"))
+		if err != nil || rq.Sharing {
+			kept = 0 // nothing said
+		}
+		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"), q.Has("kept"), kept)
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"), q.Get("refused"))
 		}
 	}
+}
+
+// tagSettingsKept: how many settings a rename of v.Tag would leave, for its
+// dialog: asked for who is offered the rename alone, so none in sharing
+// mode. Where it can't be known the dialog says nothing of it, and the
+// rename itself refuses.
+func (sv *Server) tagSettingsKept(rq *shared.Req, v *tasksPageView) int {
+	if !v.Write || rq.Sharing {
+		return 0
+	}
+	n, err := sv.wk.Content.TagSettingsKept(rq.Who(), v.Tag)
+	if err != nil {
+		oplog.Logf("what a rename of tag #%s would leave: %v", v.Tag, err)
+	}
+	return n
 }
 
 // listReadsWhy: why user, who sees the list l, writes nothing in it, in
@@ -384,20 +407,23 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		}
 		return
 	}
-	http.Redirect(w, r, tagRenamedTo(name, done.InPart, done.Kept), http.StatusFound)
+	http.Redirect(w, r, tagRenamedTo(name, done.InPart, done.Kept, done.SettingsKept), http.StatusFound)
 }
 
 // tagRenamedTo: where a tag's rename to name goes when made: the tag's
-// view, with renamed=<inPart> where it was made in some spaces only, and
-// kept=1 where the user can't change all they see of it (tagMenuOf says so
-// there).
-func tagRenamedTo(name, inPart string, kept bool) string {
+// view, with renamed=<inPart> where it was made in some spaces only,
+// kept=1 where the user can't change all they see of it, and kept_tabs=<how
+// many> where settings they see keep the old tag (tagMenuOf says so there).
+func tagRenamedTo(name, inPart string, kept bool, settings int) string {
 	to := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(name, "#"))
 	if inPart != "" {
 		to += "&renamed=" + url.QueryEscape(inPart)
 	}
 	if kept {
 		to += "&kept=1"
+	}
+	if settings > 0 {
+		to += "&kept_tabs=" + strconv.Itoa(settings)
 	}
 	return to
 }

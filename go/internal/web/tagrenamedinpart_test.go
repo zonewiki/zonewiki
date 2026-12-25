@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -14,14 +16,14 @@ import (
 // goes there plainly and says nothing.
 func TestTagRenamedInPartSaidOnTheTagsView(t *testing.T) {
 	t.Parallel()
-	if got := tagRenamedTo("#new", "", false); got != "/tasks?tag=new" {
+	if got := tagRenamedTo("#new", "", false, 0); got != "/tasks?tag=new" {
 		t.Errorf("made whole: %q", got)
 	}
-	if got := tagRenamedTo("new", "left", false); got != "/tasks?tag=new&renamed=left" {
+	if got := tagRenamedTo("new", "left", false, 0); got != "/tasks?tag=new&renamed=left" {
 		t.Errorf("made in part: %q", got)
 	}
 	wk := tagUndoChangedWiki(t)
-	said := pages.TagRenamedInPartSaid("left", false)
+	said := pages.TagRenamedInPartSaid("left", false, 0)
 	if body := team15aGet(t, wk, "alice", "/tasks?tag=old&renamed=left").Body.String(); !strings.Contains(body, `id="tag-renamed-in-part"`) || !strings.Contains(body, said) {
 		t.Errorf("the tag's view doesn't say it was renamed in part:\n%s", body)
 	}
@@ -40,7 +42,7 @@ func TestATagRenameSaysWhatItsUserOnlyReads(t *testing.T) {
 		"dev/b": "# B\n\n[[tasks: tag=both]]\n\n[[tasks: tag=theirs]]\n"})
 	gitDoorSpaceFile(t, wk, "dev", "members = bob:owns, alice:reads\n")
 	wikitest.WithGroups(t, wk, nil, "alice", "bob", "carol") // the file taken up
-	kept, only := html.EscapeString(pages.TagRenamedInPartSaid("", true)), html.EscapeString("The tag can't be renamed: all it would change is in tasks and pages you can read but not change")
+	kept, only := html.EscapeString(pages.TagRenamedInPartSaid("", true, 0)), html.EscapeString("The tag can't be renamed: all it would change is in tasks, pages and tabs you can read but not change")
 	rename := func(user, tag, name string) (to, body string) {
 		w := saveChangedPost(wk, user, "/tasks/rename", url.Values{"tag": {tag}, "new_name": {name}}, underPagesLock(web(wk), web(wk).renameTagRoute))
 		to = w.Header().Get("Location")
@@ -58,4 +60,53 @@ func TestATagRenameSaysWhatItsUserOnlyReads(t *testing.T) {
 	if to, body := rename("carol", "shared", "again"); to != "/tasks?tag=again" || strings.Contains(body, kept) {
 		t.Errorf("carol, not in dev: to %s, or she is told some is kept", to)
 	}
+}
+
+// The Rename tag… dialog says how many tabs and tags of new tasks its user
+// sees but can't change, and the new tag's view how many kept the old one
+// (kept_tabs, a whole number). Sharing her screen, or where she can't write
+// tasks or the count isn't known, neither says a number; who isn't in the
+// space is told of none.
+func TestATagRenameSaysTheSettingsKept(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\n[[tasks: tag=old]]\n", "dev/b": "# B\n"})
+	gitDoorSpaceFile(t, wk, "dev", "members = bob:owns, alice:reads\n")
+	wikitest.WithGroups(t, wk, nil, "alice", "bob", "carol") // the file taken up
+	registry := func(text string) {
+		t.Helper()
+		wikitest.LandTexts(t, wk, "bob", "Set dev's lists", map[string]*string{"dev/_tasks/lists.json": &text})
+	}
+	registry(`{"lists": [{"name": "l", "owners": ["bob"], "new": "old", "tabs": [{"name": "T", "filter": "#old"}]}]}`)
+	const line = `id="tag-rename-kept"`
+	says := func(user, target, want string, is bool) {
+		t.Helper()
+		if body := team15aGet(t, wk, user, target).Body.String(); strings.Contains(body, want) != is {
+			t.Errorf("%s at %s, %q there: %v, want %v", user, target, want, !is, is)
+		}
+	}
+	says("alice", "/tasks?tag=old", line+">2 filter tabs or settings for new tasks that you can't change keep the old name.", true)
+	says("carol", "/tasks?tag=old", line, false)
+	says("alice", "/tasks?tag=other", line, false)
+	menu := func(sharing, write bool) *tasksPageView {
+		v := &tasksPageView{Write: write}
+		web(wk).tagMenuOf(&shared.Req{User: access.AsUser("alice"), Sharing: sharing}, url.Values{"tag": {"old"}, "kept_tabs": {"2"}}, v, "all")
+		return v
+	}
+	if v := menu(false, true); v.SettingsKept != 2 || v.RenamedInPart != pages.TagRenamedInPartSaid("", false, 2) {
+		t.Errorf("alice's view: %d kept, says %q", v.SettingsKept, v.RenamedInPart)
+	}
+	if v := menu(true, true); v.SettingsKept != 0 || v.RenamedInPart != "" {
+		t.Errorf("sharing: %d kept, says %q", v.SettingsKept, v.RenamedInPart)
+	}
+	if v := menu(false, false); v.SettingsKept != 0 {
+		t.Errorf("who can't rename: %d kept", v.SettingsKept)
+	}
+	w := saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}}, underPagesLock(web(wk), web(wk).renameTagRoute))
+	if to := w.Header().Get("Location"); to != "/tasks?tag=new&kept_tabs=2" {
+		t.Errorf("renamed, to %s", to)
+	}
+	says("alice", "/tasks?tag=new&kept_tabs=2", html.EscapeString(pages.TagRenamedInPartSaid("", false, 2)), true)
+	says("alice", "/tasks?tag=new&kept_tabs=two", `id="tag-renamed-in-part"`, false)
+	registry(`{"lists": [`)
+	says("alice", "/tasks?tag=old", line, false)
 }

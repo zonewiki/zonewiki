@@ -6,9 +6,10 @@ import "strings"
 
 // TagRenamedInPartSaid: what a tag's rename tells its user of what it left:
 // made in some stores only (inPart, content's tagRename.InPart: "later" or
-// "left"; any other says nothing), and with tasks or pages they see but
-// can't change (kept, its Kept); "" for neither.
-func TagRenamedInPartSaid(inPart string, kept bool) string {
+// "left"; any other says nothing), with tasks or pages they see but
+// can't change (kept, its Kept), and with how many tabs and tags of new
+// tasks they see (settings, its SettingsKept); "" for none of them.
+func TagRenamedInPartSaid(inPart string, kept bool, settings int) string {
 	var said []string
 	switch inPart {
 	case "later":
@@ -18,6 +19,12 @@ func TagRenamedInPartSaid(inPart string, kept bool) string {
 	}
 	if kept {
 		said = append(said, msgTagRenamedKept.With().String())
+	}
+	switch {
+	case settings == 1:
+		said = append(said, msgTagRenamedTabKept.With().String())
+	case settings > 1:
+		said = append(said, msgTagRenamedTabs.With(settings).String())
 	}
 	return strings.Join(said, ". ")
 }
