@@ -1,0 +1,154 @@
+package spaces
+
+import (
+	"cmp"
+	"errors"
+	"io/fs"
+	"os"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+)
+
+// spaceGoneOps: each change of the space name that is there and open, by
+// who may make it: dana an admin outside it, alice its owner.
+func spaceGoneOps(wk *spacesTestWiki, name string) map[string]func(yes string) error {
+	alice, dana := access.AsUser("alice"), access.AsUser("dana")
+	list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceOwns}}
+	ops := map[string]func(yes string) error{
+		"title":            func(string) error { return wk.SpaceTitleOp(dana, name, "Mine") },
+		"members":          func(yes string) error { return wk.SpaceMembersOp(dana, name, list, yes) },
+		"leave":            func(string) error { return wk.LeaveSpaceOp(alice, name) },
+		"title, the host":  func(string) error { return wk.SpaceTitleOnHost(name, "Mine") },
+		"members, on host": func(string) error { return wk.SpaceMembersOnHost(name, list, nil) },
+	}
+	if name != "main" { // never archived, listed or closed
+		ops["archive"] = func(string) error { return wk.SpaceArchiveOp(dana, name, true) }
+		ops["listed"] = func(string) error { return wk.SpaceListedOp(alice, name, true) }
+		ops["close"] = func(yes string) (err error) {
+			wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.EndSpaceOp(ph, dana, name, yes) })
+			return err
+		}
+	}
+	return ops
+}
+
+// spaceGoneDo: op done, its question answered with yes.
+func spaceGoneDo(op func(yes string) error) error {
+	err := op("")
+	if yes := spaceGoneYes(err); yes != "" {
+		return op(yes)
+	}
+	return err
+}
+
+// spaceGoneYes: the yes to the question err is, "" where it is none.
+func spaceGoneYes(err error) string {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+		return ask.Digest()
+	}
+	return ""
+}
+
+// spaceGoneWiki: a wiki whose space name is alice's and bob's, in effect.
+func spaceGoneWiki(t *testing.T, name string) (wk *spacesTestWiki, path string) {
+	t.Helper()
+	wk, _ = spacesConfig(t, "listed-spaces = yes\n"+userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
+	spacesWriteSpace(t, wk, name, "members = alice:owns, bob:owns\n")
+	return wk, wk.StatePath(people.SpaceFilesDir, name)
+}
+
+// A space whose file was taken away and not looked at since is changed by
+// nobody, the main space neither: it isn't there, and no file is made for
+// it, which would hold the change alone and no members.
+func TestAChangeOfASpaceWhoseFileIsGoneMakesNoFile(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"recipes", "main"} {
+		for what := range spaceGoneOps(nil, name) {
+			t.Run(name+", "+what, func(t *testing.T) {
+				t.Parallel()
+				wk, path := spaceGoneWiki(t, name)
+				op, yes := spaceGoneOps(wk, name)[what], ""
+				if what == "close" { // its yes is from before: a question takes up that the file is gone
+					yes = spaceGoneYes(op(""))
+				}
+				mustDo(t, os.Remove(path))
+				if err := op(yes); err != refusal.ErrNotFound {
+					t.Errorf("answered %v", err)
+				}
+				if b, err := os.ReadFile(path); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("a file is made: %q, %v", b, err)
+				}
+			})
+		}
+	}
+}
+
+// One closed meanwhile is changed by nobody either, the host's title
+// neither, and its file stays as it is.
+func TestAChangeOfASpaceClosedMeanwhileChangesNothing(t *testing.T) {
+	t.Parallel()
+	const closed = "members = alice:owns, bob:owns\nended = yes\n"
+	for what := range spaceGoneOps(nil, "recipes") {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			wk, path := spaceGoneWiki(t, "recipes")
+			mustDo(t, os.WriteFile(path, []byte(closed), 0o600))
+			if err := spaceGoneDo(spaceGoneOps(wk, "recipes")[what]); err != refusal.ErrNotFound {
+				t.Errorf("answered %v", err)
+			}
+			if b, err := os.ReadFile(path); err != nil || string(b) != closed {
+				t.Errorf("the file is %q, %v", b, err)
+			}
+		})
+	}
+}
+
+// An emptied file is there: an admin, or the host, gives its space, the
+// main one too, a list again.
+func TestAnEmptiedSpaceFileIsGivenAListAgain(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"recipes", "main"} {
+		for _, what := range []string{"members", "members, on host"} {
+			t.Run(name+", "+what, func(t *testing.T) {
+				t.Parallel()
+				wk, _ := spaceGoneWiki(t, name)
+				spacesWriteSpace(t, wk, name, "")
+				if err := spaceGoneDo(spaceGoneOps(wk, name)[what]); err != nil {
+					t.Fatal(err)
+				}
+				if got := spacesMembersOf(t, wk, name); got != "alice:owns, bob:owns" {
+					t.Errorf("its list is %q", got)
+				}
+			})
+		}
+	}
+}
+
+// Who is lowered while the space they make waits for its file's lock is
+// told that, not that the name is taken; a file there by then that can't be
+// read takes the name.
+func TestANewSpacesRefusalUnderItsLockIsSaidAsItIs(t *testing.T) {
+	t.Parallel()
+	settings := func(bob string) string { return userSection("alice", "role = admin\n") + userSection("bob", bob) }
+	for what, c := range map[string]struct {
+		meanwhile func(t *testing.T, wk *spacesTestWiki, path string)
+		want      string // "": why bob makes no space now
+	}{
+		"lowered": {func(t *testing.T, wk *spacesTestWiki, path string) {
+			writeSettings(t, wk, path, settings("role = viewer\n"))
+		}, ""},
+		"a file that can't be read": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, "attic"), []byte("[section]\nx = y\n"), 0o600))
+		}, msgSpaceNameTaken.With("attic").String()},
+	} {
+		wk, path := spacesConfig(t, settings(""))
+		whileItWaits(wk, func() { c.meanwhile(t, wk, path) })
+		if _, err := wk.MakeSpaceOp(access.AsUser("bob"), "attic", "", nil); err == nil || err.Error() != cmp.Or(c.want, wk.WriteRefused(access.AsUser("bob"), place.Place{}).String()) {
+			t.Errorf("%s: answered %v", what, err)
+		}
+	}
+}

@@ -438,8 +438,9 @@ func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
 func TestAMemberChangeIsCheckedOnTheListInTheFile(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
-	if err := wk.EditSpaceFile("bob", "garden", func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) {
+	if err := wk.EditSpaceFile("bob", "garden", func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) error {
 		f.Set("", "members", "alice:owns, bob:writes, frank:writes")
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}

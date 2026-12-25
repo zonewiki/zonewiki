@@ -116,14 +116,6 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	return true, nil
 }
 
-// ErrOrElse: err, or other when there is none.
-func ErrOrElse(err, other error) error {
-	if err != nil {
-		return err
-	}
-	return other
-}
-
 // PendingNote: what a tool's answer says when keepPending committed text
 // the user may still be editing.
 func PendingNote(slug string, kept bool) string {

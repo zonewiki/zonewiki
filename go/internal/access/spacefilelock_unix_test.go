@@ -38,7 +38,10 @@ func TestAMadeSpacesLogLineIsWrittenUnderItsFilesLock(t *testing.T) {
 	}
 	done := make(chan error)
 	go func() {
-		done <- ac.EditSpaceFile("alice", "dev", func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) { f.Set("", "title", "Dev two") })
+		done <- ac.EditSpaceFile("alice", "dev", func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) error {
+			f.Set("", "title", "Dev two")
+			return nil
+		})
 	}()
 	for b, _ := os.ReadFile(ac.StatePath(people.SpaceFilesDir, "dev")); !strings.Contains(string(b), "Dev two"); b, _ = os.ReadFile(ac.StatePath(people.SpaceFilesDir, "dev")) {
 		time.Sleep(time.Millisecond)

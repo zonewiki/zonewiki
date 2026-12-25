@@ -103,42 +103,41 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 	if err != nil {
 		return "", err
 	}
-	var have error
-	err = sps.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File, was people.Space) bool {
+	err = sps.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File, was people.Space) error {
 		switch {
 		case was.Ended:
-			have = refusal.RefuseAs(refusal.RefusedExists, msgPrivateSpaceClosed, name)
+			return refusal.RefuseAs(refusal.RefusedExists, msgPrivateSpaceClosed, name)
 		case strings.TrimSpace(f.Text()) != "":
-			have = refusal.RefuseAs(refusal.RefusedExists, msgPrivateSpaceHave, name)
+			return refusal.RefuseAs(refusal.RefusedExists, msgPrivateSpaceHave, name)
 		}
-		return have == nil
+		return nil
 	})
-	if have != nil {
-		return "", have
+	if err != nil {
+		return "", err
 	}
-	if key, ok := place.PrivateSpaceFolder(user.Name, name); ok && err == nil {
+	if key, ok := place.PrivateSpaceFolder(user.Name, name); ok {
 		sps.MakeStore(storage.StoreKey(key))
 	}
-	return name, err
+	return name, nil
 }
 
 // setPrivateTitle: the title (its name where empty) written into the file
-// of user's private space name where write says so of the file as it is
-// (empty where there is none), and taken up. Refused: a title that is no
+// of user's private space name unless may, asked of the file as it is
+// (empty where there is none), says why not, and taken up. Refused: a title that is no
 // space's (SpaceTitleBad), a file there that can't be read, and a file
 // to be made where its key is claimed (privateKeyClaimed: an adopt cut
 // off in its switch, a folder on the disk).
-func (sps *Spaces) setPrivateTitle(user, name, title string, write func(f *settingsfile.File, was people.Space) bool) error {
+func (sps *Spaces) setPrivateTitle(user, name, title string, may func(f *settingsfile.File, was people.Space) error) error {
 	defer sps.TakeSpacesNow()
-	return sps.writePrivateTitle(user, name, title, write, sps.privateKeyClaimed, sps.WriteSpaceFile)
+	return sps.writePrivateTitle(user, name, title, may, sps.privateKeyClaimed, sps.WriteSpaceFile)
 }
 
 // writePrivateTitle: setPrivateTitle, not taken up, through put
 // (WriteSpaceFile, or the held one: adoptPrivateFile), claimed
 // (nil: nothing) asked of the space's key, under the file's lock, where
 // the file is to be made.
-func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *settingsfile.File, was people.Space) bool, claimed func(key string) error,
-	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error) error {
+func (sps *Spaces) writePrivateTitle(user, name, title string, may func(f *settingsfile.File, was people.Space) error, claimed func(key string) error,
+	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error) error {
 	if title = strings.TrimSpace(title); title == "" {
 		title = name
 	}
@@ -146,27 +145,30 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *set
 		return refusal.Refuse(msgSpaceTitleBad)
 	}
 	key, keyed := place.PrivateSpaceFolder(user, name)
-	var cut error
 	read := func(path string) people.Space { return people.ReadPrivateSpace(path, user, name) }
-	err := put(PrivateSpaceFile(user, name), read, func(f *settingsfile.File, was people.Space) {
-		if !write(f, was) {
-			return
+	return put(PrivateSpaceFile(user, name), read, func(f *settingsfile.File, was people.Space) error {
+		if err := may(f, was); err != nil {
+			return err
 		}
 		if claimed != nil && keyed && strings.TrimSpace(f.Text()) == "" {
-			if cut = claimed(key); cut != nil {
-				return
+			if err := claimed(key); err != nil {
+				return privateNameTaken(name, key, err)
 			}
 		}
 		f.Set("", "title", title)
+		return nil
 	}, nil)
+}
+
+// privateNameTaken: the refusal of a private space name whose store key is
+// taken for cut (privateKeyClaimed), which only the log says where it
+// isn't what lies at its place.
+func privateNameTaken(name, key string, cut error) error {
 	if there := (placeKept{}); errors.As(cut, &there) {
 		return refusal.RefuseAs(refusal.RefusedExists, msgPrivatePlaceTaken, name, there.key)
 	}
-	if cut != nil {
-		oplog.Logf("the private space %s isn't made, its name counts as taken: %v", key, cut)
-		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
-	}
-	return err
+	oplog.Logf("the private space %s isn't made, its name counts as taken: %v", key, cut)
+	return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 }
 
 // PrivateSpaceTitleOp gives user's private space name the title (its name
@@ -176,13 +178,10 @@ func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) er
 	if err := sps.ownPrivateRefused(user, name); err != nil {
 		return err
 	}
-	gone := false
-	err := sps.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File, was people.Space) bool {
-		gone = was.Ended || strings.TrimSpace(f.Text()) == ""
-		return !gone
+	return sps.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File, was people.Space) error {
+		if was.Ended || strings.TrimSpace(f.Text()) == "" {
+			return refusal.ErrNotFound
+		}
+		return nil
 	})
-	if gone {
-		return refusal.ErrNotFound
-	}
-	return err
 }

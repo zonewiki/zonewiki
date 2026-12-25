@@ -60,8 +60,6 @@ var pagesNotForDoors = []string{
 	"UploadRef",
 	// A draft a user left, as its file holds it.
 	"LeftDraft",
-	// The first of two errors.
-	"ErrOrElse",
 	// The bases an edit's merge keeps, their count and size.
 	"BaseBytes", "BaseCount",
 	// A deleted page as the list has it, what a replace did (its fields
@@ -89,6 +87,6 @@ var pagesForLayers = map[string][]string{
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameReadOnly", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
-	"internal/spaces": {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan"},
+	"internal/spaces": {"LinksLeft", "PageWrite", "PagesWrite", "UploadPlan"},
 	"internal/wiki":   {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
 }

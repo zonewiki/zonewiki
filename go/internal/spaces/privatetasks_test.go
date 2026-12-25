@@ -22,7 +22,7 @@ func TestAPrivateSpaceMadeIsAnOwnerAtOnce(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	alice, under := access.AsUser("alice"), access.AsUser("alice")
 	under.Under = wk.Settings()
-	if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File, people.Space) bool { return true }); err != nil {
+	if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File, people.Space) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || !wk.CanSeeTask(alice, &access.Task{Owner: journalOwner}) {

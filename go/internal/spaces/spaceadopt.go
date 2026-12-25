@@ -209,24 +209,21 @@ func (sps *Spaces) adoptMadeFile(h *store.SettingsLock, name, title string, entr
 // where there is no file (one there refuses as taken). As
 // adoptMadeFile, the caller has run AdoptSpaceChecks under h.
 func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title string) error {
-	have := false
-	write := func(f *settingsfile.File, _ people.Space) bool {
-		have = strings.TrimSpace(f.Text()) != ""
-		return !have
+	may := func(f *settingsfile.File, _ people.Space) error {
+		if strings.TrimSpace(f.Text()) != "" {
+			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+		}
+		return nil
 	}
 	// TakeSpacesNow takes ReloadMu under h: the one taker of the settings
 	// lock under ReloadMu, the reload's naming (nameAtReload), runs only
 	// while the settings have no users, which adopt's spaces need (check
 	// details 1), so the two never wait on each other.
 	defer sps.TakeSpacesNow()
-	err := sps.writePrivateTitle(user, name, title, write, nil, func(file string, read func(string) people.Space,
-		edit func(*settingsfile.File, people.Space), after func()) error {
+	return sps.writePrivateTitle(user, name, title, may, nil, func(file string, read func(string) people.Space,
+		edit func(*settingsfile.File, people.Space) error, after func()) error {
 		return sps.WriteHeldSpaceFile(h, file, read, edit, after)
 	})
-	if err == nil && have {
-		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
-	}
-	return err
 }
 
 // keyHeld: why the store key is taken though nothing may show at it yet:

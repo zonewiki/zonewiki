@@ -133,7 +133,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 		if err := c.make(); err != nil {
 			t.Fatal(err)
 		}
-		want := wk.setPrivateTitle("alice", "journal", "", func(*settingsfile.File, people.Space) bool { return false })
+		want := wk.setPrivateTitle("alice", "journal", "", func(*settingsfile.File, people.Space) error { return nil })
 		_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "")
 		unchanged(when, err)
 		if err == nil || want == nil || err.Error() != want.Error() {

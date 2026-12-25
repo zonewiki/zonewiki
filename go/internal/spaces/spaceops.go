@@ -34,7 +34,6 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -314,33 +313,37 @@ func (sps *Spaces) spaceFilesUnread() bool {
 // before it sees one of the two here (design-8 S6). may (nil for the
 // host) is asked under the lock first; its error is why nothing is written.
 func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry, may func() error) error {
-	var refused error
-	err := sps.writeNewSpaceFile(name, title, entries, sps.keyHeld, func(edit people.SpaceEdit) error {
-		return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-			if may != nil {
-				refused = may()
+	return sps.writeNewSpaceFile(name, title, entries, func() error {
+		if may != nil {
+			if err := may(); err != nil {
+				return err
 			}
-			if refused == nil {
-				edit(f, was, line)
-			}
-		})
-	})
-	return pages.ErrOrElse(refused, err)
+		}
+		if sps.keyHeld(name) != nil {
+			return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+		}
+		return nil
+	}, func(edit people.SpaceEdit) error { return sps.ChangeSpaceFile(by, name, edit) })
 }
 
 // writeNewSpaceFile: writeNewSpace through write (ChangeSpaceFile, or
-// the held file: adoptMadeFile), claimed (nil: nothing) asked of the
-// name under the file's lock, its error taking the name.
-func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceEntry, claimed func(key string) error, write func(people.SpaceEdit) error) error {
+// the held file: adoptMadeFile), may (nil: nothing) asked first under the
+// file's lock, its error why nothing is written.
+func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceEntry, may func() error, write func(people.SpaceEdit) error) error {
 	words, err := access.MemberWords(entries)
 	if err != nil {
 		return err
 	}
-	taken := false
-	err = write(func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if strings.TrimSpace(f.Text()) != "" || claimed != nil && claimed(name) != nil {
-			taken = true
-			return
+	taken, read := refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name), false
+	err = write(func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+		read = true
+		if may != nil {
+			if err := may(); err != nil {
+				return err
+			}
+		}
+		if strings.TrimSpace(f.Text()) != "" {
+			return taken
 		}
 		f.Set("", "members", strings.Join(words, ", "))
 		if title != "" && title != name {
@@ -348,9 +351,10 @@ func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceE
 			line.Title = &title
 		}
 		line.Diff(was, entries)
+		return nil
 	})
-	if _, broken := refusal.RefusalOf(err); broken || taken {
-		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
+	if _, broken := refusal.RefusalOf(err); broken && !read { // a file there that can't be read
+		return taken
 	}
 	return err
 }
@@ -584,18 +588,36 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 	})
 }
 
+// thereAndOpen: nil where the space, whose file is being written, is there
+// and open as its file has it (was), read under its lock; else there is no
+// such space to change: its file is gone since the settings in effect read
+// it, so writing it would make one that holds the change alone, or it was
+// closed or deleted for good. An empty file is there: a list written into
+// it mends it. The main space is asked as any: what makes its first file
+// (WriteMainSpace) doesn't come here.
+func (sps *Spaces) thereAndOpen(was people.Space) error {
+	switch there, err := sps.SpaceFileThere(was.Name); {
+	case err != nil:
+		return err
+	case !there, was.Ended:
+		return refusal.ErrNotFound
+	}
+	return nil
+}
+
 // spaceToEdit: why user doesn't change the space whose file is being
 // written, nil where they do: spaceToManage, and asked of the space as its
 // file has it too (was), read under its lock: another's change written and
-// not in effect yet may have lowered them, taken them off or closed it. An
-// admin manages it whatever its list says (AdminAt).
+// not in effect yet may have lowered them, taken them off or closed it
+// (thereAndOpen). An admin manages it whatever its list says (AdminAt).
 func (sps *Spaces) spaceToEdit(user access.Asker, was people.Space) error {
 	sp, p, err := sps.spaceToManage(user, was.Name)
+	if err == nil {
+		err = sps.thereAndOpen(was)
+	}
 	switch {
 	case err != nil:
 		return err
-	case was.Ended:
-		return refusal.ErrNotFound
 	case sps.AdminAt(user, p), sps.inAsRead(user, was).Owns():
 		return nil
 	case sps.inAsRead(user, was).In():
@@ -665,18 +687,12 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 	if err := sps.listedRefused(user, name); err != nil {
 		return err
 	}
-	var refused error
-	err := sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if _, there := f.Top["members"]; was.Ended || !there { // ended, or gone, meanwhile
-			refused = refusal.ErrNotFound
-			return
-		}
-		if refused = cmp.Or(sps.spaceToEdit(user, was), sps.listedRefused(user, name)); refused != nil {
-			return
+	return sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+		if err := cmp.Or(sps.thereAndOpen(was), sps.spaceToEdit(user, was), sps.listedRefused(user, name)); err != nil {
+			return err
 		}
 		if !sps.inAsRead(user, was).Owns() { // an admin
-			refused = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceListedOwners, was.Title)
-			return
+			return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceListedOwners, was.Title)
 		}
 		if listed {
 			f.Set("", "listed", "yes")
@@ -684,8 +700,8 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 			f.Unset("", "listed")
 		}
 		line.Listed = &listed
+		return nil
 	})
-	return pages.ErrOrElse(refused, err)
 }
 
 // listedRefused: why user doesn't mark the space name listed, or not
@@ -719,10 +735,9 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 	if name == place.MainSpaceFile {
 		return refusal.Refuse(msgSpaceMainStays, sp.Title)
 	}
-	var refused error
-	err = sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if refused = sps.spaceToEdit(user, was); refused != nil {
-			return
+	return sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+		if err := sps.spaceToEdit(user, was); err != nil {
+			return err
 		}
 		if archived {
 			f.Set("", "archived", "yes")
@@ -730,37 +745,35 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 			f.Unset("", "archived")
 		}
 		line.Archived = &archived
+		return nil
 	})
-	return pages.ErrOrElse(refused, err)
 }
 
 // editSpaceMembers changes the member list of the space name as change
 // says, onto the list its file has under the file's lock (so a change made
 // meanwhile isn't lost), by by: change returns the new list, or why not,
 // and then nothing is written. An ended space's list stays as it stood
-// (ended meanwhile: refused as no space to change).
+// (ended or gone meanwhile: refused as no space to change, thereAndOpen).
 func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Space) ([]people.SpaceEntry, error)) error {
-	var refused error
-	err := sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-		if was.Ended {
-			refused = refusal.ErrNotFound
-			return
+	return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+		if err := sps.thereAndOpen(was); err != nil {
+			return err
 		}
 		entries, err := change(was)
-		if err == nil && !keepsOwner(entries) && keepsOwner(was.Entries) {
-			err = refusal.Refuse(msgSpaceKeepsOwner)
+		if err != nil {
+			return err
 		}
-		var words []string
-		if err == nil {
-			words, err = access.MemberWords(entries)
+		if !keepsOwner(entries) && keepsOwner(was.Entries) {
+			return refusal.Refuse(msgSpaceKeepsOwner)
 		}
-		if refused = err; err != nil {
-			return
+		words, err := access.MemberWords(entries)
+		if err != nil {
+			return err
 		}
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
+		return nil
 	})
-	return pages.ErrOrElse(refused, err)
 }
 
 // LeaveSpaceOp takes user's own entry out of the space name's list, for
@@ -938,12 +951,13 @@ func (sps *Spaces) SpaceMembersOnHost(name string, add []people.SpaceEntry, remo
 }
 
 // SpaceTitleOnHost gives the space name (main: the main space) the title,
-// for zonewiki space title, by the host.
+// for zonewiki space title, by the host; one gone or ended meanwhile is no
+// space to change (thereAndOpen).
 func (sps *Spaces) SpaceTitleOnHost(name, title string) error {
 	if sp, ok := sps.spaceOf(name); !ok || sp.Ended {
 		return refusal.ErrNotFound
 	}
-	return sps.SetSpaceTitle("", name, title, nil)
+	return sps.SetSpaceTitle("", name, title, sps.thereAndOpen)
 }
 
 // SpaceOnHost: the space name's file as read (main: the main space's),

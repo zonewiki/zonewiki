@@ -103,9 +103,10 @@ func (ac *Access) SetSpaceMembers(by, name string, entries []people.SpaceEntry) 
 	if err != nil {
 		return err
 	}
-	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
+		return nil
 	})
 }
 
@@ -132,8 +133,8 @@ func MemberWords(entries []people.SpaceEntry) ([]string, error) {
 // empty), written into its file with a line in .zone/spaces.log, as
 // SetSpaceMembers writes a list. Refused: a name that is no space's, a
 // title over a line, one with a lock (mdtext.HasLockSign) but the one it
-// has already, and a file that is there and can't be read. may (nil
-// for the host) is asked under the file's lock with the space as its file has it, who may retitle it being
+// has already, and a file that is there and can't be read. may (nil:
+// nothing) is asked under the file's lock with the space as its file has it, who may retitle it being
 // the caller's to say: its error is why nothing is written.
 func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Space) error) error {
 	title = strings.TrimSpace(title)
@@ -143,16 +144,14 @@ func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Spac
 	case people.SpaceTitleBad(title):
 		return refusal.Refuse(MsgSpaceTitleBad)
 	}
-	var refused error
-	err := ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		if may != nil {
-			refused = may(was)
+			if err := may(was); err != nil {
+				return err
+			}
 		}
-		if refused == nil && title != was.Title && mdtext.HasLockSign(title) {
-			refused = refusal.Refuse(MsgSpaceTitleLock)
-		}
-		if refused != nil {
-			return
+		if title != was.Title && mdtext.HasLockSign(title) {
+			return refusal.Refuse(MsgSpaceTitleLock)
 		}
 		if title == "" {
 			f.Unset("", "title")
@@ -160,11 +159,8 @@ func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Spac
 			f.Set("", "title", title)
 		}
 		line.Title = &title
+		return nil
 	})
-	if refused != nil {
-		return refused
-	}
-	return err
 }
 
 // ChangeSpaceFile: editSpaceFile, and the change taken up (TakeSpacesNow).
@@ -176,8 +172,8 @@ func (ac *Access) ChangeSpaceFile(by, name string, edit people.SpaceEdit) error 
 // EditSpaceFile: edit made to the space name's file under its lock, onto
 // the file as it is (a missing one empty), the keys edit leaves kept as
 // they were; then the file written whole and its line in the log
-// (RecordSpaceChange), unless edit left its text as it was. An error: the
-// file is as it was. Not taken up: the caller's to do, or the next look's.
+// (RecordSpaceChange), unless edit left its text as it was. An error,
+// edit's too: the file is as it was. Not taken up: the caller's to do, or the next look's.
 func (ac *Access) EditSpaceFile(by, name string, edit people.SpaceEdit) error {
 	return ac.EditHeldSpaceFile("", by, name, edit)
 }
@@ -191,7 +187,7 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit
 		line.At = ac.Now().UTC().Format("2006-01-02T15:04:05Z")
 		ac.RecordSpaceChange(line)
 	}
-	write := func(f *settingsfile.File, was people.Space) { edit(f, was, &line) }
+	write := func(f *settingsfile.File, was people.Space) error { return edit(f, was, &line) }
 	if held != "" {
 		return writeHeldSpaceFile(held, name, read, write, log)
 	}
@@ -206,9 +202,10 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit
 // lock, so a made space's log lines follow its writes in order. after has
 // no error to give: the change is made by then, and an answer that it
 // failed would be untrue. Refused: a
-// file there that can't be read, which is left as it is. The one writer of
+// file there that can't be read, and what edit gives an error for, the
+// file left as it is. The one writer of
 // the spaces' files.
-func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
+func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error {
 	path, unlock, err := ac.LockSpaceFile(file)
 	if err != nil {
 		return err
@@ -219,7 +216,7 @@ func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Spac
 
 // writeHeldSpaceFile: WriteSpaceFile of the file at path, whose lock the
 // caller holds.
-func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
+func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error {
 	f, was := settingsfile.Empty(), people.Space{Name: filepath.Base(file), Title: people.DefaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -234,9 +231,8 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 		}
 	}
 	before := f.Text()
-	edit(f, was)
-	if f.Text() == before {
-		return nil
+	if err := edit(f, was); err != nil || f.Text() == before {
+		return err
 	}
 	if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil {
 		return err
@@ -285,7 +281,7 @@ func (ac *Access) HeldSpaceFile(_ *store.SettingsLock, file string) (path string
 // h (HeldSpaceFile), which takes no lock of its own: a private space's
 // file written by zonewiki space adopt, which holds LockSettings to its
 // last write (a made space's: EditHeldSpaceFile).
-func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func()) error {
+func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error {
 	path, err := ac.HeldSpaceFile(h, file)
 	if err != nil {
 		return err
@@ -315,19 +311,16 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []str
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	var bad error
-	err = writeHeldSpaceFile(path, name, func(path string) people.Space { return people.ReadSpace(path, name) },
-		func(f *settingsfile.File, was people.Space) {
+	return writeHeldSpaceFile(path, name, func(path string) people.Space { return people.ReadSpace(path, name) },
+		func(f *settingsfile.File, was people.Space) error {
 			left := settingsfile.Empty()
 			left.Set("", "ended", people.EndedErased)
-			if bad = people.KeepLists(left, was, lists); bad == nil {
-				*f = *left
+			if err := people.KeepLists(left, was, lists); err != nil {
+				return fmt.Errorf("%s: %w", people.SpaceFileName(name), err)
 			}
+			*f = *left
+			return nil
 		}, nil)
-	if bad != nil {
-		return fmt.Errorf("%s: %w", people.SpaceFileName(name), bad)
-	}
-	return err
 }
 
 // SpaceFileNow: the space's file (a made space's, or user's private space
@@ -552,9 +545,10 @@ func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
 			people.SpaceFileName(place.MainSpaceFile), strings.Join(EntryWords(people.MainFirstList()), ", "))
 	}
 	words := EntryWords(people.MainFirstList())
-	return ac.EditSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
+	return ac.EditSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, people.MainFirstList())
+		return nil
 	})
 }
 

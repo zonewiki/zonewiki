@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/said"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -601,5 +602,32 @@ func TestASharedSpacesTitleTakesNoLock(t *testing.T) {
 	}
 	if err := ac.SetSpaceTitle("bob", "recipes", "Recipes", nil); err != nil {
 		t.Errorf("without the lock: %v", err)
+	}
+}
+
+// An edit of a space's file that gives an error writes nothing, neither
+// the file, changed already or not there yet, nor its line in the log, and
+// its error is the answer.
+func TestASpaceEditsErrorWritesNothing(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	why := errors.New("not now")
+	read := func(name string) string {
+		b, err := os.ReadFile(ac.StatePath(name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	log := read(people.SpacesLogName)
+	for _, name := range []string{"dev", "attic"} {
+		was := read(people.SpaceFilesDir + "/" + name)
+		err := ac.ChangeSpaceFile("bob", name, func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) error {
+			f.Set("", "title", "Half")
+			return why
+		})
+		if err != why || read(people.SpaceFilesDir+"/"+name) != was || read(people.SpacesLogName) != log {
+			t.Errorf("%s: answered %v, the file %q", name, err, read(people.SpaceFilesDir+"/"+name))
+		}
 	}
 }

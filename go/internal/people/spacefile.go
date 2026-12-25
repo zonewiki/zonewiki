@@ -933,8 +933,8 @@ func SpaceTitleBad(title string) bool {
 }
 
 // SpaceEdit: a change of a space's file as read (was), with its line in
-// the log (editSpaceFile).
-type SpaceEdit = func(f *settingsfile.File, was Space, line *SpaceLogLine)
+// the log (editSpaceFile); its error is why nothing is written.
+type SpaceEdit = func(f *settingsfile.File, was Space, line *SpaceLogLine) error
 
 // SpaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),
 // who ("" for Zonewiki or the host), which space, the entries added, taken

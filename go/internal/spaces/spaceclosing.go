@@ -11,7 +11,6 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -131,27 +130,24 @@ func (sps *Spaces) reopensPrivate(user access.Asker, owner, name string) bool {
 // one's has none, as its file is its user's, and one whose file is gone
 // meanwhile isn't there (ErrNotFound). Nor is another user's (theirs) whose
 // file can't be read: why not may quote it, so only the log says it.
-func (sps *Spaces) changeClosing(user access.Asker, c closing, edit func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error) error {
-	var refused, err error
+func (sps *Spaces) changeClosing(user access.Asker, c closing, edit people.SpaceEdit) error {
 	if c.user == "" {
-		err = sps.ChangeSpaceFile(user.Name, c.name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
-			refused = edit(f, was, line)
-		})
-		return pages.ErrOrElse(refused, err)
+		return sps.ChangeSpaceFile(user.Name, c.name, edit)
 	}
 	defer sps.TakeSpacesNow() // once the lock is let go
 	read, looked := func(path string) people.Space { return people.ReadPrivateSpace(path, c.user, c.name) }, false
-	err = sps.WriteSpaceFile(c.file(), read, func(f *settingsfile.File, was people.Space) {
+	err := sps.WriteSpaceFile(c.file(), read, func(f *settingsfile.File, was people.Space) error {
 		looked = true
-		if refused = refusal.ErrNotFound; strings.TrimSpace(f.Text()) != "" {
-			refused = edit(f, was, &people.SpaceLogLine{})
+		if strings.TrimSpace(f.Text()) == "" {
+			return refusal.ErrNotFound
 		}
+		return edit(f, was, &people.SpaceLogLine{})
 	}, nil)
 	if err != nil && !looked && c.theirs(user) {
 		oplog.Logf("the private space %s isn't reopened by %s: %v", c.file(), user.Name, err)
 		return refusal.ErrNotFound
 	}
-	return pages.ErrOrElse(refused, err)
+	return err
 }
 
 // PrivateClosed: another user's closed private space, or any of a removed
