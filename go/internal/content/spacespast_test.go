@@ -46,9 +46,7 @@ func spacesPastMoved(t *testing.T) *Content {
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	commit := func(msg string, paths ...string) {
 		t.Helper()
-		if err := cn.GitCommit("alice", msg, paths...); err != nil {
-			t.Fatal(err)
-		}
+		storetest.Commit(t, cn.Store, "alice", msg, paths...)
 	}
 	commit("Create main/old/diary", spacesPastWrite(t, cn, "main/old/diary.md", "# Diary\n\nfirst\n"))
 	commit("Update main/old/diary", spacesPastWrite(t, cn, "main/old/diary.md", "# Diary\n\nfirst\nsecond\n"))
@@ -74,9 +72,7 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	cn := spacesPastMoved(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
 	p := spacesPastWrite(t, cn, "main/new/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
-	if err := cn.GitCommit("alice", "Tag main/new/diary", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, "alice", "Tag main/new/diary", p)
 	if !strings.Contains(aliceChanges(cn), "main/new/diary") {
 		t.Fatalf("out of sharing mode Changes hasn't the tag's commit: %q", aliceChanges(cn))
 	}

@@ -70,7 +70,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	if err := os.WriteFile(b, []byte("# B\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.GitCommit("", "Create b", b); err == nil {
+	if _, err := st.Land(Landing{Message: "Create b", Paths: []string{b}}); err == nil {
 		t.Errorf("a commit went through")
 	}
 	var err error
@@ -82,7 +82,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	if err == nil {
 		t.Errorf("the start went on")
 	}
-	st.SetCommitter() // as GitSetup would, past the start's check
+	gitStoreMain(st).configure("user.name", AppName) // as GitSetup may, past the start's check
 	if got := outerGit("rev-parse", "HEAD"); got != head {
 		t.Errorf("the outer repository's HEAD moved: %s, was %s", got, head)
 	}

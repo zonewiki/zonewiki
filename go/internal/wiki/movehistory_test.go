@@ -109,8 +109,6 @@ func gitOpsWiki(t *testing.T) *Wiki {
 	}
 	wk := opsWiki(t)
 	storetest.GitOn(t, wk.Store, "garden") // its folder written by hand (opsWiki)
-	if err := wk.Store.GitCommit("alice", "Save", filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "alice", "Save", filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden", "beds.md")))
 	return wk
 }

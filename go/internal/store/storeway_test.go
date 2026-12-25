@@ -144,7 +144,7 @@ func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 	}
 }
 
-// A file of the wiki's on disk landed by its path (GitCommit, landPaths)
+// A file of the wiki's on disk landed by its path (Land's Paths, landPaths)
 // in a store whose folder is now a link is refused, and nothing is
 // committed in the repository linked to.
 func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
@@ -156,8 +156,8 @@ func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(to, "q.md"), []byte("# q\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err := st.GitCommit("alice", "Add q", filepath.Join(st.Cfg.Data, "dev", "q.md"))
-	storeWayRefused(t, "GitCommit", err)
+	_, err := st.Land(Landing{User: "alice", Message: "Add q", Paths: []string{filepath.Join(st.Cfg.Data, "dev", "q.md")}})
+	storeWayRefused(t, "Land of paths", err)
 	if log := makeRepoGit(t, to, "log", "--format=%s"); strings.Contains(log, "Add q") {
 		t.Errorf("committed through the link: %q", log)
 	}

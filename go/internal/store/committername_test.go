@@ -65,7 +65,7 @@ func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
 			t.Errorf("%q <%s> is %q <%s> after a start, want %q <%s>", c.name, c.mail, name, mail, c.wantName, c.wantMail)
 		}
 		gitStoreWrite(t, st, "main/p.md", "# P\n")
-		if err := st.GitCommit("alice", "Add p", filepath.Join(st.Cfg.Data, "main", "p.md")); err != nil {
+		if _, err := st.Land(Landing{User: "alice", Message: "Add p", Paths: []string{filepath.Join(st.Cfg.Data, "main", "p.md")}}); err != nil {
 			t.Errorf("%q <%s>: %v", c.name, c.mail, err)
 		}
 	}

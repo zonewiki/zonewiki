@@ -42,7 +42,7 @@ type SpaceRepoRun struct {
 }
 
 // zonewikiCommitter: the environment of a commit by Zonewiki itself,
-// author and committer (as setCommitter's), at the unix time at.
+// author and committer (as ownCommitter's), at the unix time at.
 func zonewikiCommitter(at int64) []string {
 	date := strconv.FormatInt(at, 10) + " +0000"
 	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=" + history.OwnEmail, "GIT_COMMITTER_NAME=" + AppName,

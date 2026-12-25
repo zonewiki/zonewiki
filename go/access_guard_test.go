@@ -2605,8 +2605,9 @@ var layerMembersToday = map[string][]string{
 		// A test's wiki turned to what a start makes of it (GitOn, StartStores;
 		// Unmade takes a repository off its list again; which stores are not made:
 		// SequenceHistoryRefused), and which store the
-		// tests run on (KeptWhole; WrapOpened closes the pages, so that they open wrapped).
-		"Store.Cfg", "Store.ClosePages", "Store.GitSetup", "Store.KeepStoresMade", "Store.KeptWhole", "Store.MakeStores", "Store.Repositories", "Store.SequenceHistoryRefused", "Store.Settings",
+		// tests run on (KeptWhole; WrapOpened closes the pages, so that they open wrapped);
+		// a test's own files committed (Commit), as wikitest lands them.
+		"Store.Cfg", "Store.ClosePages", "Store.GitSetup", "Store.KeepStoresMade", "Store.KeptWhole", "Store.Land", "Store.MakeStores", "Store.Repositories", "Store.SequenceHistoryRefused", "Store.Settings",
 		"Store.ShareSettings", "Store.StartFolder", "Store.StartStores", "Store.StatePath",
 	},
 	"internal/wiki/wikitest": {

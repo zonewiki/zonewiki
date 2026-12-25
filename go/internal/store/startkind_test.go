@@ -67,9 +67,7 @@ func startKindSettings(t *testing.T, st *Store, text string) {
 func startKindCommit(t *testing.T, st *Store, user, rel string) {
 	t.Helper()
 	writePage(t, st, rel)
-	if err := st.GitCommit(user, "By "+user, filepath.Join(st.Cfg.Data, rel)); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, user, "By "+user, filepath.Join(st.Cfg.Data, rel))
 }
 
 // namingStartError: why a start on st, its format file saying it isn't

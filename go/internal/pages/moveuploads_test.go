@@ -45,9 +45,7 @@ func TestUntrackedLeavesOutWhatGitTracks(t *testing.T) {
 	if err := os.WriteFile(tracked, []byte("x"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("", "Tracked", tracked); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, "", "Tracked", tracked)
 	var paths []string
 	for i := range 3 {
 		paths = append(paths, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))

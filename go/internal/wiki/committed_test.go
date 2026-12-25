@@ -35,7 +35,9 @@ func committedWiki(t *testing.T) *Wiki {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
 	wk.Store.Cfg.Caps.History = true
-	wk.Store.SetCommitter()
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	history.ExcludeState(main)
 	return wk
 }
@@ -67,9 +69,7 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	}
 	commit := func(message string, paths ...string) {
 		t.Helper()
-		if err := wk.Store.GitCommit("bob", message, paths...); err != nil {
-			t.Fatal(err)
-		}
+		storetest.Commit(t, wk.Store, "bob", message, paths...)
 	}
 	commit("Save roadmap", writePageSaying(t, wk, "main/roadmap.md", "Ask @alice."))
 	if m := committedMentions(wk, "alice"); len(m) != 1 || m["main/roadmap"].By != "bob" || m["main/roadmap"].Sha == "" {

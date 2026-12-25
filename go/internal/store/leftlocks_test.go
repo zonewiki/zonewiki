@@ -26,7 +26,8 @@ func leftLockAt(t *testing.T, st *Store, name string, age time.Duration) string 
 func leftLockCommit(t *testing.T, st *Store) error {
 	t.Helper()
 	writePage(t, st, "main/p.md")
-	return st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "main", "p.md"))
+	_, err := st.Land(Landing{Message: "Add p.md", Paths: []string{filepath.Join(st.Cfg.Data, "main", "p.md")}})
+	return err
 }
 
 // A server killed inside a git and started again within the minute leaves

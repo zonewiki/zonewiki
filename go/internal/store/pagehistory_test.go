@@ -21,9 +21,7 @@ func pageHistoryWrite(t *testing.T, st *Store, rel, text, message string) string
 	if message == "" {
 		return ""
 	}
-	if err := st.GitCommit("", message, p); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", message, p)
 	return pageHistoryHead(t, st)
 }
 

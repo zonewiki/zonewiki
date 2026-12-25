@@ -30,7 +30,7 @@ import (
 // (Access, through it Shared and the rest), the one pointer every layer
 // holds, and never copied: its locks are its own.
 type Store struct {
-	// CommitMu: one commit at a time (GitCommit), and no commit while a
+	// CommitMu: one commit at a time (Land), and no commit while a
 	// pack removes the loose objects it made superfluous (PackNow,
 	// JoinPacks): one for the whole wiki, every repository's (repos.go
 	// says the order of the locks).

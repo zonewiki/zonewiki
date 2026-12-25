@@ -66,18 +66,14 @@ func TestACommitTakesMoreFilesThanACommandLine(t *testing.T) {
 	root := filepath.Join(st.Cfg.Data, "main") // the repository: git is handed paths from it
 	dir := filepath.Join(root, "many")
 	paths := storeLongNamedFiles(t, root, "many", func(i int) string { return fmt.Sprintf("# Page %d\n", i) })
-	if err := st.GitCommit("", "Add many pages", paths...); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "Add many pages", paths...)
 	if n := tracked(st, "many"); n != len(paths) {
 		t.Fatalf("%d of %d files committed", n, len(paths))
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.GitCommit("", "Remove many pages", paths...); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "Remove many pages", paths...)
 	if n := tracked(st, "many"); n != 0 {
 		t.Errorf("%d files left in git", n)
 	}
@@ -121,9 +117,7 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 				paths = append(paths, p)
 			}
 			// a.md, x.md and -.md are left out: a pattern would take them.
-			if err := st.GitCommit("", "Add odd pages", paths[:len(names)]...); err != nil {
-				t.Fatal(err)
-			}
+			commitFiles(t, st, "", "Add odd pages", paths[:len(names)]...)
 			out := st.repoOf("main").RunGit("show", "-z", "--name-only", "--format=", "HEAD").Stdout
 			got := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 			for _, name := range odd {

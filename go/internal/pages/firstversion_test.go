@@ -43,9 +43,7 @@ func TestAPagesFirstVersionReadsCreatedOnEveryStore(t *testing.T) {
 		} else {
 			storeByHand(t, cn, "main/sty.md", nil)
 			storeByHand(t, cn, "main/pen.md", &text)
-			if err := cn.GitCommit("alice", msg, filepath.Join(cn.Cfg.Data, "main/sty.md"), filepath.Join(cn.Cfg.Data, "main/pen.md")); err != nil {
-				t.Fatal(err)
-			}
+			storetest.Commit(t, cn.Store, "alice", msg, filepath.Join(cn.Cfg.Data, "main/sty.md"), filepath.Join(cn.Cfg.Data, "main/pen.md"))
 		}
 		for slug, want := range map[string][]string{
 			"main/hut":  {"Renamed from “main/shed”", "Edited", "Created"},

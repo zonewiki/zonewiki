@@ -834,7 +834,7 @@ func storeByHandAt(t testing.TB, cn *Tasks, path, text string) {
 	storeByHand(t, cn, storeRel(cn, path), &text)
 }
 
-// storeCommit: GitCommit of the files at paths (absolute; a folder: every
+// storeCommit: Land of the files at paths (absolute; a folder: every
 // file in it but hidden ones and the store's database) as the test wrote
 // them on disk: on git a commit in each store's repository, in the order
 // paths first name them; on the SQLite store, which can't land
@@ -856,7 +856,7 @@ func storeCommit(t testing.TB, cn *Tasks, user, message string, paths ...string)
 			byKey[key] = append(byKey[key], p)
 		}
 		for _, key := range keys {
-			if err := cn.GitCommit(user, message, byKey[key]...); err != nil {
+			if _, err := cn.Land(store.Landing{User: user, Message: message, Paths: byKey[key]}); err != nil {
 				return err
 			}
 		}

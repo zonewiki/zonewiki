@@ -20,7 +20,6 @@ func sha256Repo(t *testing.T) (*Store, storeGitWrites) {
 	if r := gitStoreMain(st).RunGit("init", "-q", "--object-format=sha256"); r.Code != 0 {
 		t.Skip("no SHA-256 repositories here: ", r.Stderr)
 	}
-	st.SetCommitter()
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

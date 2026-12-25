@@ -32,9 +32,7 @@ func pruneAtStartStore(t *testing.T, locked bool) (st *Store, old string) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.GitCommit("", "Pages", paths...); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "Pages", paths...)
 	old = strings.TrimSpace(gitStoreMain(st).RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
 	then := time.Now().Add(-gitrepo.PruneAfter - 7*24*time.Hour)
 	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", ".git", "objects", old[:2], old[2:]), then, then); err != nil {
@@ -142,9 +140,7 @@ exit $c
 		}
 	}
 	writePage(t, st, "main/during.md")
-	if err := st.GitCommit("", "During", filepath.Join(st.Cfg.Data, "main", "during.md")); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "During", filepath.Join(st.Cfg.Data, "main", "during.md"))
 	<-done
 	log, _ := os.ReadFile(filepath.Join(dir, "log"))
 	if got := strings.Fields(string(log)); strings.Join(got, " ") != "prune prune repack prune commit-graph commit" {
@@ -186,9 +182,7 @@ func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 	}
 	t.Cleanup(func() { st.folderLock.Close() })
 	writePage(t, st, "main/p.md")
-	if err := st.GitCommit("", "Page", filepath.Join(st.Cfg.Data, "main", "p.md")); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "Page", filepath.Join(st.Cfg.Data, "main", "p.md"))
 	loose := gitStoreMain(st).looseObjects()
 	st.pruneAtStart(takeFolderAllRepos(t, st), true)
 	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.pack")); len(packs) != 0 || gitStoreMain(st).looseObjects() != loose {

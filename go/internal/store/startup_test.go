@@ -104,7 +104,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	check("a .git file", st)
 
 	st.Cfg.Data = main
-	st.repoOf("").setCommitter()
+	st.repoOf("").giveCommitter()
 	if r := st.repoOf("").RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -166,7 +166,7 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	if r := st.repoOf("").RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	st.repoOf("").setCommitter()
+	st.repoOf("").giveCommitter()
 	if r := st.repoOf("").RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

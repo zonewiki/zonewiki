@@ -43,9 +43,7 @@ func TestZonewikisOwnCommitsNameTheirAuthor(t *testing.T) {
 	for user, msg := range map[string]string{"": "Own landing", "alice": "Alice's landing"} {
 		rel := "main/by-" + user + ".md"
 		writeRel(t, st, rel, "# "+msg+"\n")
-		if err := st.GitCommit(user, msg, filepath.Join(st.Cfg.Data, rel)); err != nil {
-			t.Fatal(err)
-		}
+		commitFiles(t, st, user, msg, filepath.Join(st.Cfg.Data, rel))
 	}
 	by := map[string]string{}
 	for _, line := range strings.Split(git("log", "--format=%s|%an <%ae>"), "\n") {

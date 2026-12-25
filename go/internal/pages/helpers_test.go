@@ -568,9 +568,7 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	storetest.GitOn(t, cn.Store, storage.StoreKey(key)) // garden's repository made before its page, which then is Save's
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
 	storetest.StartStores(t, cn.Store, cn.Settings())
-	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, "alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md")))
 	return cn
 }
 
@@ -1147,7 +1145,7 @@ func storeByHandAt(t testing.TB, cn *Pages, path, text string) {
 	storeByHand(t, cn, storeRel(cn, path), &text)
 }
 
-// storeCommit: GitCommit of the files at paths (absolute; a folder: every
+// storeCommit: Land of the files at paths (absolute; a folder: every
 // file in it but hidden ones and the store's database) as the test wrote
 // them on disk: on git that commit; on the SQLite store, which can't land
 // files written on disk, their texts landed through it as user's version
@@ -1155,7 +1153,8 @@ func storeByHandAt(t testing.TB, cn *Pages, path, text string) {
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string) error {
 	if !storetest.KeptWhole() {
-		return cn.GitCommit(user, message, paths...)
+		_, err := cn.Land(store.Landing{User: user, Message: message, Paths: paths})
+		return err
 	}
 	var writes []storage.Write
 	var files []string
@@ -1712,9 +1711,7 @@ func x3Delete(t testing.TB, cn *Pages, user, msg, rel string) string {
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit(user, msg, p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, user, msg, p)
 	return storeHead(t, cn)
 }
 

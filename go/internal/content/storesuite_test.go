@@ -242,7 +242,7 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 	storeLandByHand(t, cn, "", "", writes)
 }
 
-// storeCommit: GitCommit of the files at paths (absolute; a folder: every
+// storeCommit: Land of the files at paths (absolute; a folder: every
 // file in it but hidden ones and the store's database) as the test wrote
 // them on disk: on git that commit; on the SQLite store, which can't land
 // files written on disk, their texts landed through it as user's version
@@ -250,7 +250,8 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Content, user, message string, paths ...string) error {
 	if !storetest.KeptWhole() {
-		return cn.GitCommit(user, message, paths...)
+		_, err := cn.Land(store.Landing{User: user, Message: message, Paths: paths})
+		return err
 	}
 	var writes []storage.Write
 	var files []string

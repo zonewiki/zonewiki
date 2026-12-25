@@ -34,7 +34,7 @@ func (st *Store) NoteDraft(path, user string) {
 	}
 }
 
-// ForgetDrafts: the files were committed (GitCommit; wiki rels), each
+// ForgetDrafts: the files were committed (Land; wiki rels), each
 // forgotten in its repository's drafts.
 func (st *Store) ForgetDrafts(rels ...string) {
 	by := map[*repo][]string{}

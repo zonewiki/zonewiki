@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
@@ -64,9 +65,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 			}
 			paths = append(paths, at(files[i]))
 		}
-		if err := cn.GitCommit(author, msg, paths...); err != nil {
-			t.Fatal(err)
-		}
+		storetest.Commit(t, cn.Store, author, msg, paths...)
 		return headSHA(t, cn)
 	}
 	rows := map[string]string{}

@@ -146,7 +146,7 @@ func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*
 	spacesByHand(t, wk, spacesRelOf(t, wk, path), text)
 }
 
-// spacesCommitAs: wk.GitCommit of paths by user where git keeps the wiki;
+// spacesCommitAs: wk.Land of paths by user where git keeps the wiki;
 // else each landed in the wiki's store by user with message: a file put
 // on disk with its text (the disk's copy then taken away), one only in
 // the store with its text again, and what is neither, every file the
@@ -154,7 +154,8 @@ func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*
 func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, paths ...string) error {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return wk.GitCommit(user, message, paths...)
+		_, err := wk.Land(store.Landing{User: user, Message: message, Paths: paths})
+		return err
 	}
 	var writes []storage.Write
 	for _, p := range paths {

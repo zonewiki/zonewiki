@@ -30,7 +30,7 @@ func membersWiki(t *testing.T) *Content {
 	return cn
 }
 
-// commitPage changes a page and commits it, by Zonewiki's GitCommit
+// commitPage changes a page and commits it, by the store's Land
 // (storeCommit: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
 	t.Helper()

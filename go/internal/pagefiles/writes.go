@@ -69,7 +69,7 @@ func NotCommittedFirst(what string, told error) error {
 	return NothingWritten(what+" couldn't be committed first", told)
 }
 
-// NotCommitted: a write's own commit failed (GitCommit): the change is on
+// NotCommitted: a write's own commit failed (Land): the change is on
 // disk, in the Uncommitted list, but not in the history. One whose files
 // didn't stay (storage.ErrPutBack) is never said to be written: err as it is
 // where nothing of it is, else that it is there in part.

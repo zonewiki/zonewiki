@@ -14,8 +14,7 @@ import (
 // which syncs a write's folders, commits its paths and tells who is to be
 // told, with the fault points between: a commit made elsewhere would skip
 // them. Counted, by what they are (a call or a value handed on, promoted
-// through a layer that embeds the store): the store's GitCommit (a one-line caller of
-// Land), and the git store's commitChanged,
+// through a layer that embeds the store): the git store's commitChanged,
 // the commit step of Land (go/internal/gitstore); and a git subcommand
 // that makes a commit (landOnlySubcommands), as a string: in the store,
 // the git store and gitrepo, where an
@@ -26,24 +25,18 @@ import (
 // (gitArgsCallers). landOnlyToday lists today's, each function (or
 // constant) with how many; the list only gets shorter. Not seen: the tests
 // and wikitest, which TestTheStoreIsReachedThroughTheWiki holds to the
-// store's members they select (Land, not GitCommit); a subcommand put
+// store's members they select (Land among them); a subcommand put
 // together from pieces ("com"+"mit").
 func TestContentIsCommittedByLandOnly(t *testing.T) {
 	s := readTypedSource(t)
 	git := gitArgsCallers(t, s)
 	commits := map[types.Object]bool{}
-	tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName)
 	var fn *types.Func
-	if tn != nil {
-		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, "GitCommit")
-		fn, _ = obj.(*types.Func)
-	}
-	if gs := typedSource.im.pkgs["zonewiki/internal/gitstore"]; fn != nil && gs != nil {
-		commits[fn] = true
+	if gs := typedSource.im.pkgs["zonewiki/internal/gitstore"]; gs != nil {
 		fn, _ = gs.Scope().Lookup("commitChanged").(*types.Func)
 	}
 	if fn == nil {
-		t.Fatal("the store has no method Store.GitCommit, or the git store no function commitChanged: the guard would pass whatever the source says. Name what commits now.")
+		t.Fatal("the git store has no function commitChanged: the guard would pass whatever the source says. Name what commits now.")
 	}
 	commits[fn] = true
 	// A subcommand's literal: in the store and gitrepo any; elsewhere one
@@ -91,7 +84,7 @@ func TestContentIsCommittedByLandOnly(t *testing.T) {
 		lit, ok := n.(*ast.BasicLit)
 		return ok && toGit[lit]
 	})
-	holdTo(t, nil, found, landOnlyToday, "a commit made outside Land (GitCommit, commitChanged, or a git subcommand that commits: "+strings.Join(landOnlySubcommands, ", ")+")",
+	holdTo(t, nil, found, landOnlyToday, "a commit made outside Land (commitChanged, or a git subcommand that commits: "+strings.Join(landOnlySubcommands, ", ")+")",
 		"Hand the write's paths to the store's Land (store.Landing), which syncs, commits and tells.")
 }
 

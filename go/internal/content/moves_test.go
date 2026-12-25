@@ -327,9 +327,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[/main/y]] and [[/main/x]].\n", storeRel(cn, ops): "See [[/main/x]].\n", storeRel(cn, files["~alice"]): "See [[/main/y]] and [[/main/x]].\n"})
 	} else {
 		for _, p := range []string{dev, ops, files["~alice"]} { // a commit per space
-			if err := cn.GitCommit("alice", "More links", p); err != nil {
-				t.Fatal(err)
-			}
+			storetest.Commit(t, cn.Store, "alice", "More links", p)
 		}
 	}
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
@@ -383,9 +381,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 			storeByHand(t, cn, storeRel(cn, path), plaintest.TextPtr(links))
 		}
 		if !storetest.KeptWhole() {
-			if err := cn.GitCommit("alice", "More links", path); err != nil { // a commit per space
-				t.Fatal(err)
-			}
+			storetest.Commit(t, cn.Store, "alice", "More links", path) // a commit per space
 		}
 	}
 	notePath, _ := cn.WikiRel(cn.SafePath(note))
@@ -495,9 +491,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					}
 				}
 				for _, p := range commit { // a commit per space
-					if err := cn.GitCommit("alice", "More", p); err != nil {
-						t.Fatal(err)
-					}
+					storetest.Commit(t, cn.Store, "alice", "More", p)
 				}
 				if locked != "" {
 					if err := os.Chmod(locked, 0o555); err != nil {
@@ -696,9 +690,7 @@ func moveGitOpsContent(t *testing.T) *Content {
 	}
 	storetest.GitOn(t, cn.Store, "garden")
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
-	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, "alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md")))
 	return cn
 }
 
@@ -737,9 +729,7 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		if message == "" {
 			break
 		}
-		if err := cn.GitCommit("", message, p); err != nil {
-			t.Fatal(err)
-		}
+		storetest.Commit(t, cn.Store, "", message, p)
 	}
 }
 

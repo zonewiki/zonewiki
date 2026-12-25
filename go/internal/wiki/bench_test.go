@@ -60,9 +60,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 					b.StopTimer()
 					path := filepath.Join(wk.Store.Cfg.Data, "main", fmt.Sprintf("f%d/page-%d.md", i%50, i))
 					_ = os.WriteFile(path, []byte(fmt.Sprintf("# Page\n\nChange %d\n", i)), 0o666)
-					if err := wk.Store.GitCommit("alice", "Update", path); err != nil {
-						b.Fatal(err)
-					}
+					storetest.Commit(b, wk.Store, "alice", "Update", path)
 					b.StartTimer()
 					if wk.Pages.WhoChanged(rq()) == nil {
 						b.Fatal("not known")
@@ -130,7 +128,9 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 	benchGit(b, main, stream.String(), "fast-import", "--quiet")
 	benchGit(b, main, "", "checkout", "-q", "-f", "main")
 	wk.Store.Cfg.Caps.History = true
-	wk.Store.SetCommitter()
+	if err := wk.Store.GitSetup(); err != nil {
+		b.Fatal(err)
+	}
 	past := time.Unix(at-3600*24*365, 0)
 	for i := range pages {
 		_ = os.Chtimes(filepath.Join(main, name(i)), past, past)

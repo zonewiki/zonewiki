@@ -71,13 +71,13 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	}
 	dev := filepath.Join(ac.Cfg.Data, "dev")
 	storetest.StartStores(t, ac.Store, ac.Settings())
-	ac.SetCommitter()
+	mustDo(t, ac.GitSetup())
 	if ac.FolderHasHistory("Dev") || historyHasAuthor(ac, "") {
 		t.Error("no commit yet: a past")
 	}
 	p := filepath.Join(dev, "x.md")
 	mustDo(t, os.WriteFile(p, []byte("# X\n"), 0o666))
-	mustDo(t, ac.GitCommit("alice", "Save x", p))
+	storetest.Commit(t, ac.Store, "alice", "Save x", p)
 	if historyHasGit(t, ac, "dev", "log", "--format=%an", "--", "x.md") != "alice" {
 		t.Fatal("alice's commit isn't dev's")
 	}

@@ -43,7 +43,6 @@ import (
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
-	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "commitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothSaidLocked": {3}, "archiveStore": {1, 2}, "listMoveSays": {4}, "listOwnStoreSays": {1},
 	"MovePage": {6}, "moveFolder": {4}, "movedAcrossSaid": {2, 3}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "MoveListTo": {4},
@@ -674,9 +673,9 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 func TestCommitWordsGuardRefusesAMessageConversion(t *testing.T) {
 	src := `package content
 func (cn *Content) save(slug string, p undoPlan) {
-	cn.GitCommit(author, saidpkg.Message("Saved "+slug), path)
-	cn.GitCommit(author, message("Saved "+slug), path)
-	cn.GitCommit(author, p.Message(), path)
+	cn.landTasks(author, saidpkg.Message("Saved "+slug), path)
+	cn.landTasks(author, message("Saved "+slug), path)
+	cn.landTasks(author, p.Message(), path)
 }`
 	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
 	if err != nil {
@@ -696,7 +695,7 @@ var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "Message": "../pages", "MessageIn": "../pages", "undoMessage": "../pages", "repointedSaid": "../pages", "linkToSaid": "../pages", "movedPartSaid": "../pages",
 	"WithTrailers": "../history", "commitMsg": "../mcp", "otherStoresNamed": "../store",
-	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
+	"Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "commitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"MovePage": "../pages", "moveFolder": "../pages", "movedAcrossSaid": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "LandPlace": "../shared", "MoveListTo": "../tasks",
@@ -910,7 +909,7 @@ func TestCommitWordsGuardRefusesAMessageOfAnotherType(t *testing.T) {
 type plantIn struct{ Message string }
 func (cn *Content) PlantC2(user access.Asker, in plantIn, paths []string) error {
 	_, err := cn.Land(store.Landing{User: user.Name, Message: in.Message, Paths: paths})
-	cn.GitCommit(user.Name, in.Message, paths...)
+	cn.landTasks(user.Name, in.Message, paths...)
 	return err
 }
 func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
@@ -918,7 +917,7 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 	return 0, err
 }
 func (cn *Content) shadowed(user access.Asker, w PagesWrite) {
-	func(w plantIn) { cn.GitCommit(user.Name, w.Message) }(plantIn{})
+	func(w plantIn) { cn.landTasks(user.Name, w.Message) }(plantIn{})
 }`
 	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
 	if err != nil {

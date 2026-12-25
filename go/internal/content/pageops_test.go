@@ -232,9 +232,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 			}
 			paths = append(paths, p)
 		}
-		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
-			t.Fatal(err)
-		}
+		storetest.Commit(t, cn.Store, "alice", "Make pages", paths...)
 		asked, err := cn.UndoAsked(access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)))
 		if err != nil {
 			t.Fatal(err)
@@ -267,9 +265,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	if err := os.WriteFile(up, []byte("png"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", "Upload pic", up); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, "alice", "Upload pic", up)
 	alice := access.AsUser("alice")
 	asked, err := cn.UndoAsked(alice, versionAtMain(t, cn, storeHead(t, cn)))
 	if err != nil {

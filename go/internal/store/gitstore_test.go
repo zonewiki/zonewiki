@@ -124,9 +124,7 @@ func TestPackSoon(t *testing.T) {
 		n++
 		name := fmt.Sprintf("p%d.md", n)
 		writePage(t, st, "main/"+name)
-		if err := st.GitCommit("", "Add "+name, filepath.Join(st.Cfg.Data, "main", name)); err != nil {
-			t.Fatal(err)
-		}
+		commitFiles(t, st, "", "Add "+name, filepath.Join(st.Cfg.Data, "main", name))
 	}
 	// A commit counts, and packs nothing.
 	set(0, false)
@@ -138,9 +136,7 @@ func TestPackSoon(t *testing.T) {
 		t.Fatalf("after 3 commits: counted %d, running %v, %d loose objects, %d packs", c, running, loose, packs)
 	}
 	// A commit that commits nothing (the file is as committed) doesn't count.
-	if err := st.GitCommit("", "Nothing", filepath.Join(st.Cfg.Data, "main", "p1.md")); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "Nothing", filepath.Join(st.Cfg.Data, "main", "p1.md"))
 	if c, _ := state(); c != 3 {
 		t.Errorf("a commit of nothing counted: %d", c)
 	}
@@ -295,9 +291,7 @@ func TestPackSoon(t *testing.T) {
 	st.Cfg.Caps.History = false
 	set(history.PackEvery-1, false)
 	st.PackAtStart()
-	if err := st.GitCommit("", "No git", filepath.Join(st.Cfg.Data, "main", "p1.md")); err != nil {
-		t.Fatal(err)
-	}
+	commitFiles(t, st, "", "No git", filepath.Join(st.Cfg.Data, "main", "p1.md"))
 	if c, running := state(); c != history.PackEvery-1 || running {
 		t.Errorf("without git: counted %d, running %v", c, running)
 	}
@@ -376,12 +370,12 @@ func TestNamingRefusesAWikiThatHadUsers(t *testing.T) {
 	}
 	st.GitSetup()
 	writePage(t, st, "main/p.md")
-	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "main", "p.md"))
+	commitFiles(t, st, "", "By Zonewiki", filepath.Join(st.Cfg.Data, "main", "p.md"))
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users ever: %v", err)
 	}
 	writePage(t, st, "main/q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	err := namingStartError(t, st)
 	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("users in history: %v", err)
@@ -442,7 +436,7 @@ func TestNamingRefusesWhenGitCantSay(t *testing.T) {
 	st.Cfg.Caps.History = true
 	st.GitSetup()
 	writePage(t, st, "main/q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if r := gitStoreMain(st).RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -482,7 +476,7 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	writePage(t, st, "main/q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, "main", ".git")) {
 		t.Fatal(".git is a folder, not a file pointing at the repository")
 	}
@@ -546,7 +540,7 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	if r := gitStoreMain(st).RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	st.SetCommitter()
+	gitStoreMain(st).giveCommitter()
 	if r := gitStoreMain(st).RunGit("commit", "-q", "--allow-empty", "-m", "Outer"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -584,8 +578,8 @@ func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("an added file, no commit: %v", err)
 	}
-	st.SetCommitter()
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	gitStoreMain(st).giveCommitter()
+	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("maria's commit: %v", err)
 	}
@@ -642,7 +636,7 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 		if user {
 			author = "maria"
 		}
-		st.GitCommit(author, "q", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		commitFiles(t, st, author, "q", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		head := strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)
 		r := gitStoreMain(st).RunGit("commit-tree", "-m", "Other", strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD^{tree}").Stdout))
 		if r.Code != 0 || head == "" {
@@ -723,7 +717,7 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 		t.Errorf("%d packs without their index, no user's commit: %v", len(lone), err)
 	}
 	writePage(t, st, "main/q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -772,7 +766,7 @@ func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 		writePage(t, st, "main/q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
@@ -851,7 +845,7 @@ func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 			t.Fatal(err)
 		}
 		writePage(t, st, "main/q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if args := hide(st, strings.TrimSpace(gitStoreMain(st).RunGit("rev-parse", "HEAD").Stdout)); args != nil {
 			if r := gitStoreMain(st).RunGit(args...); r.Code != 0 {
 				t.Fatal(name, r.Stderr)
@@ -890,7 +884,7 @@ func TestNamingRefusesWhatACommitsEncodingCantHide(t *testing.T) {
 		}
 		gitStoreMain(st).RunGit("config", "i18n.commitEncoding", enc)
 		writePage(t, st, "main/q.md")
-		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+		commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "had users") {
 			t.Errorf("%s, branches intact: %v", enc, err)
 		}
@@ -925,7 +919,7 @@ func TestNamingRefusesInAFolderOfAnotherOwner(t *testing.T) {
 		if users {
 			st.GitSetup()
 			writePage(t, st, "main/q.md")
-			st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
+			commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 		}
 		t.Setenv("PATH", bin)
 		if err := st.GitSetup(); err != nil {
@@ -961,9 +955,7 @@ func (g storeGitWrites) write(st *Store, rel, text string) {
 	if err := os.WriteFile(g.at(st, rel), []byte(text), 0o666); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := st.GitCommit("", "Save "+rel, g.at(st, rel)); err != nil {
-		g.t.Fatal(err)
-	}
+	commitFiles(g.t, st, "", "Save "+rel, g.at(st, rel))
 }
 
 func (g storeGitWrites) remove(st *Store, rel string) {
@@ -971,9 +963,7 @@ func (g storeGitWrites) remove(st *Store, rel string) {
 	if err := os.Remove(g.at(st, rel)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := st.GitCommit("", "Delete "+rel, g.at(st, rel)); err != nil {
-		g.t.Fatal(err)
-	}
+	commitFiles(g.t, st, "", "Delete "+rel, g.at(st, rel))
 }
 
 // Zonewiki writes the commit-graph, with the paths each commit changed, when it
@@ -1139,7 +1129,7 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		}
 		st.GitSetup() // the next start
 		writePage(t, st, "main/p.md")
-		err := st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "main", "p.md"))
+		_, err := st.Land(Landing{Message: "Add p.md", Paths: []string{filepath.Join(st.Cfg.Data, "main", "p.md")}})
 		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
 			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
 		}

@@ -2,7 +2,7 @@
 // in a page's text tells that user, once, when a commit adds the name: on
 // Updates (updates.go), by mail for who turned it on (notify.go), and in
 // the morning's mail (digest.go). Found where every commit of a page is
-// made (GitCommit), so the editor's Done, a section's edit and an
+// made (Land), so the editor's Done, a section's edit and an
 // assistant's write are told alike; a file changed on disk, an import and
 // a write of many pages at once tell nobody. A mention is kept with what
 // its user watches (Watched.Mentions), theirs alone, until they open the

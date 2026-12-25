@@ -54,7 +54,7 @@ func folderLockLonePack(t *testing.T, wk *Wiki) string {
 	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.GitCommit("alice", "By alice", page)
+	storetest.Commit(t, wk.Store, "alice", "By alice", page)
 	wk.Settle()
 	if r := storetest.GitIn(t, wk.Store, "main", "repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)

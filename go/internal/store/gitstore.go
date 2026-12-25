@@ -540,26 +540,10 @@ func (st *Store) sayRemoteIgnored() {
 // any store, never by a type assertion.
 type gitSide struct{ st *Store }
 
-// SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>", in
-// each of the wiki's repositories (allRepos).
-func (st *Store) SetCommitter() {
-	rs, _ := st.allRepos() // none where the table refuses: nothing written then
-	for _, r := range rs {
-		r.setCommitter()
-	}
-}
-
 // ownCommitter: git's settings for a commit by Zonewiki.
 var ownCommitter = [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}}
 
-// setCommitter: SetCommitter of the one repository.
-func (r *repo) setCommitter() {
-	for _, kv := range ownCommitter {
-		r.configure(kv[0], kv[1])
-	}
-}
-
-// giveCommitter: setCommitter's name and address, each only where git has
+// giveCommitter: ownCommitter's name and address, each only where git has
 // none, in the repository's config or the host's: exit 1 and no word, or
 // an empty value (git refuses to commit with an empty name). On any other
 // failure (one that couldn't start says why) nothing is set, so a person's
@@ -591,13 +575,6 @@ func (st *Store) CommitAuthor(name string) string {
 		return ""
 	}
 	return name
-}
-
-// GitCommit: Land of paths (in the wiki) by user (the author; "":
-// Zonewiki itself), the sha left out.
-func (st *Store) GitCommit(user, message string, paths ...string) error {
-	_, err := st.Land(Landing{User: user, Message: message, Paths: paths})
-	return err
 }
 
 // Commit: a commit git made, as the hook Committed hears of it: by User
@@ -849,7 +826,7 @@ func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 }
 
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
-// commits as "name <name@zone>" for a user: GitCommit; from 2026-10-27 to
+// commits as "name <name@zone>" for a user: commitAuthor; from 2026-10-27 to
 // 10-31 it wrote name@leaf, which counts too), "" if none did.
 // A wiki with such commits had users, so it isn't named as a new one
 // (HadUsersBefore). A

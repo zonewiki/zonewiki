@@ -268,6 +268,16 @@ func gitOnMakeRepos(t testing.TB, st *store.Store, dirs map[storage.StoreKey]str
 	}
 }
 
+// Commit: the files at paths (in the wiki), as a test wrote or removed
+// them on disk, landed by user (the author; "": Zonewiki itself); the test
+// fails where Land does.
+func Commit(t testing.TB, st *store.Store, user, message string, paths ...string) {
+	t.Helper()
+	if _, err := st.Land(store.Landing{User: user, Message: message, Paths: paths}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // GitIn: git run as Zonewiki runs it (gitrepo) in the repository of the
 // store key of st (its folder in the wiki's, "main", "dev",
 // "~/alice/home"), its result as git gave it. The test fails where that

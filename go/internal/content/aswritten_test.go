@@ -76,9 +76,7 @@ func asWrittenGit(t *testing.T, cn *Content, author, msg string, files ...string
 // asWrittenFor: main's file committed by Zonewiki for user ("": for itself).
 func asWrittenFor(t *testing.T, cn *Content, user, msg, file string) {
 	t.Helper()
-	if err := cn.GitCommit(user, msg, asWrittenFile(t, cn, "main/"+file, "# "+file+"\n")); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, cn.Store, user, msg, asWrittenFile(t, cn, "main/"+file, "# "+file+"\n"))
 }
 
 // asWrittenRows: of user's Changes as of filters them, each row's message
