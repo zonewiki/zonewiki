@@ -1249,6 +1249,9 @@ Following and pinning the list stay.
 
 The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `opened` in `js/taskedit.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
+Of the tags Save sends what was put on and taken off in the dialog (`add_tags`, `remove_tags`; `TasksCore.tagsChange`), never the list, so a tag someone else added meanwhile stays and one they took off stays off;
+a new order or another spelling (`Work` for `work`) of the tags there is no change: a tag keeps its place and spelling, one added comes last.
+The undo of a save takes back that save's own tags the same way (`TasksCore.tagsUndo`).
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).
 Both are compared as the dialog's fields give them, line ends as `\n`, no blanks around the text and no line break in a title: a text the API or a file edited by hand keeps otherwise counts as unchanged. Any other difference is a change, blanks and empty lines within the text too.
@@ -1436,7 +1439,7 @@ A click or tap cycles all → none → some, back to some only where the tag sta
 The field below adds tags as chips (`chipField`; completion from every tag in use, minus those every selected task has; a comma makes a chip).
 Opened with T, the field has no chips: it completes to the selection's own tags and turns the completed one off.
 Enter or Apply sends only the changed rows plus the typed tags (`TasksCore.bulkTagChange`) in one `batch-tag` request, a half-typed tag included; nothing changed sends nothing.
-The toast names the change ("#work added to 3 tasks", "#old removed from 2 tasks", else "Tags changed on N tasks"; counting only tasks whose tags changed), or where tasks went if the change took them out of the view; its Undo puts back each changed task's tags in one `batch-update`.
+The toast names the change ("#work added to 3 tasks", "#old removed from 2 tasks", else "Tags changed on N tasks"; counting only tasks whose tags changed), or where tasks went if the change took them out of the view; its Undo takes back on each task what the change did there (`TasksCore.tagsUndo`) in one `batch-update`, so a tag someone else added or removed since stays so; a tag put back comes last.
 On touch the field is not focused while there are rows to tick, so the keyboard waits until it is tapped.
 
 ### Drag and drop

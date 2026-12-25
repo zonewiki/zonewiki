@@ -294,7 +294,7 @@ function fillForm(task, draft) {
 function changedFields(data) {
   const was0 = opened.data;
   if (!was0) return data;
-  const same = k => JSON.stringify(data[k]) === JSON.stringify(was0[k]);
+  const same = k => TasksCore.sameField(k, data[k], was0[k]);
   const rec = ['rec_type', 'rec_interval', 'rec_from'];
   const out = {};
   for (const k of Object.keys(data)) {
@@ -311,6 +311,13 @@ function changedFields(data) {
   for (const k of ['title', 'description']) if (k in out) was[k] = was0[k];
   if (Object.keys(was).length) out.was = was;
   return out;
+}
+
+// Those fields as they are written: of the tags what was put on and taken off
+// here, so one that someone else put on meanwhile stays.
+function asWritten(changed, was0) {
+  const { tags, ...rest } = changed;
+  return tags ? { ...rest, ...TasksCore.tagsChange(was0.tags, tags) } : changed;
 }
 
 // The form's Save. (The browser has checked the fields before it submits.)
@@ -448,7 +455,7 @@ async function sendOpening(mine, again = false) {
   const { keeps } = mine.host;
   let task, why;
   try {
-    ({ task, why } = id ? await app.writeTask(id, sent, { quiet: keeps }) : { task: await app.createTask(sent) });
+    ({ task, why } = id ? await app.writeTask(id, asWritten(sent, mine.data), { quiet: keeps }) : { task: await app.createTask(sent) });
   } catch (e) { refused(); throw e; }
   if (why === 'unanswered') {
     draft.sent = { ...mine.sent, ...sent };
@@ -485,8 +492,10 @@ function broughtBack(mine, created) { mine.onCreated = created; mine.host.refuse
 function refuseList(why) { app.refuseList(why); return null; }
 // The opening goes on after its save: what was sent is what the form is held
 // against from now on, so what was typed meanwhile is still to be saved. The
-// answer is then merged as any change is: another field may be someone's.
+// answer is then merged as any change is: another field may be someone's, and
+// so are the tags where one came with it that wasn't sent.
 function takeIn(mine, task, typed, sent) {
+  if (!TasksCore.sameField('tags', task.tags, typed.tags)) sent = sent.filter(k => k !== 'tags');
   mine.data = mine.seen = typed;
   mine.sent = null;
   app.mergeOpening(task, sent);

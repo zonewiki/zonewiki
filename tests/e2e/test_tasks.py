@@ -2768,8 +2768,8 @@ def test_undo_a_bulk_untag_on_a_tag_page(page, wiki):
     toast.locator(".task-undo-btn").click()
     expect(card(page, "Nails")).to_be_visible()
     expect(card(page, "Glue")).to_be_visible()
-    wait_for_field(page, "Nails", "tags", ["misc", "hardware"])
-    wait_for_field(page, "Glue", "tags", ["misc", "hardware"])
+    wait_for_field(page, "Nails", "tags", ["hardware", "misc"])   # put back: last
+    wait_for_field(page, "Glue", "tags", ["hardware", "misc"])
 
 
 def select_by_keys(page, first: str, count: int):
@@ -2819,7 +2819,7 @@ def test_bulk_tag_dialog_three_states(page, wiki):
     wait_for_field(page, "Nuts", "tags", ["y", "new", "more"])
     expect(card(page, "Nuts").locator(".task-tag")).to_have_text(["#y", "#new", "#more"])
     toast.locator(".task-undo-btn").click()
-    wait_for_field(page, "Bolts", "tags", ["x", "y"])
+    wait_for_field(page, "Bolts", "tags", ["y", "x"])   # put back: last
     wait_for_field(page, "Nuts", "tags", ["x"])
     expect(card(page, "Nuts").locator(".task-tag")).to_have_text(["#x"])
 

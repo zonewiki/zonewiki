@@ -525,7 +525,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
       const msg = leftViewMessage(before, updated);
       if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
       else st.tasks.splice(idx, 1);
-      if (msg) offerUndoLeave(msg, [[id, editSnapshot(before)]]);
+      if (msg) offerUndoLeave(msg, [[id, { ...editSnapshot(before), ...TasksCore.tagsUndo(before.tags, data) }]]);
     }
     // Completion/skip/reopen of a recurring task spawns or removes an
     // instance server-side — re-fetch to pick it up.
@@ -596,16 +596,16 @@ function leftViewMessage(before, after) {
   return null;
 }
 
-// Everything an edit-modal save can change, as PUT fields: undoing a save
-// restores the task as it was, not just the field that moved it. The old
-// history goes too, so the undo leaves no trace. Not the list of a task
-// that was private: a save that shared it can't be taken back (a shared
-// task stays shared).
+// Everything an edit-modal save can change but the tags (TasksCore.tagsUndo:
+// only its own are taken back), as PUT fields: undoing a save restores the
+// task as it was, not just the field that moved it. The old history goes too,
+// so the undo leaves no trace. Not the list of a task that was private: a save
+// that shared it can't be taken back (a shared task stays shared).
 /** @param {Task} t */
 function editSnapshot(t) {
   const rec = t.recurrence;
   return {
-    title: t.title, description: t.description || '', tags: t.tags || [],
+    title: t.title, description: t.description || '',
     ...(t.private ? {} : { list: t.list || '' }),
     ...(people.users ? { assignee: t.assignee || null } : {}),
     due_date: t.due_date || null, start_date: t.start_date || null, keep: !!t.keep,

@@ -190,3 +190,34 @@ func batchMoveSameID(t *testing.T, wk *wiki.Wiki) {
 		}
 	}
 }
+
+// A batch's add_tags and remove_tags change each task's tags as the write
+// finds them, as one task's update does: the undo of a bulk tag.
+func TestBatchUpdateChangesTheTagsEachTaskHas(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	alice := access.AsUser("alice")
+	ids := map[string]string{}
+	for title, tags := range map[string]string{"One": `["theirs", "batch"]`, "Two": `["batch"]`} {
+		data, _ := jsonobj.As[jsonobj.Obj](json.RawMessage(`{"title": "` + title + `", "tags": ` + tags + `}`))
+		task, err := wk.Tasks.CreateTask(alice, data, "Add")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[title] = task.ID
+	}
+	body := `{"tasks": [{"id": "` + ids["One"] + `", "add_tags": ["old"], "remove_tags": ["BATCH"]}, {"id": "` + ids["Two"] + `", "remove_tags": ["batch"]}]}`
+	w := httptest.NewRecorder()
+	if err := web(wk).apiBatchUpdate(w, withUser(httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(body)), "alice")); err != nil {
+		t.Fatal(err)
+	}
+	for title, want := range map[string]string{"One": "theirs old", "Two": ""} {
+		_, _, task, err := wk.Tasks.FindForWriteLocked(alice, ids[title])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(task.Tags, " "); got != want {
+			t.Errorf("%s has %q, not %q", title, got, want)
+		}
+	}
+}

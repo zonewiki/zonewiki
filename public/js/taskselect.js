@@ -9,7 +9,7 @@ import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
-const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
+const { tagCounts, selectionTags, bulkTagChange, tagsUndo, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
 const MANY_PEOPLE = 12;
 
@@ -422,9 +422,9 @@ function openBulkAssignModal(ids) {
 }
 
 // Add and remove tags on the tasks `ids` (batch-tag), with one undo that
-// puts back each changed task's tags (batch-update). Tasks the change takes
-// out of this view (another list, the filter) say where they went, unless
-// `label` says what happened (a move to a list).
+// takes back on each what the change did there (batch-update). Tasks the
+// change takes out of this view (another list, the filter) say where they
+// went, unless `label` says what happened (a move to a list).
 async function bulkTag(ids, add, remove, label = '') {
   const idSet = new Set(ids);
   const before = new Map(st.tasks.filter(t => idSet.has(t.id)).map(t => [t.id, t]));
@@ -435,8 +435,9 @@ async function bulkTag(ids, add, remove, label = '') {
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
   const updated = await res.json();
-  const sameTags = (a, b) => (a || []).join('\n') === (b || []).join('\n');
-  const changed = updated.filter(u => !sameTags(before.get(u.id)?.tags, u.tags));
+  const undos = updated.filter(u => before.has(u.id))
+    .map(u => ({ id: u.id, ...tagsUndo(before.get(u.id).tags, { add_tags: add, remove_tags: remove }) }))
+    .filter(u => u.add_tags || u.remove_tags);
   const gone = [];
   for (const u of updated) {
     const idx = st.tasks.findIndex(t => t.id === u.id);
@@ -448,8 +449,8 @@ async function bulkTag(ids, add, remove, label = '') {
   }
   app.render();
   app.refreshOtherInstances(app.instanceId);
-  if (!changed.length) return;
-  const n = changed.length;
+  if (!undos.length) return;
+  const n = undos.length;
   const what = `${n} task${n > 1 ? 's' : ''}`;
   let msg = add.length === 1 && !remove.length ? `#${add[0]} added to ${what}`
     : remove.length === 1 && !add.length ? `#${remove[0]} removed from ${what}`
@@ -460,7 +461,7 @@ async function bulkTag(ids, add, remove, label = '') {
     msg = gone.length === 1 ? gone[0].msg
       : one ? `${gone.length} tasks saved to list “${app.listLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
   }
-  app.showUndo(label || msg, () => batchUpdate(changed.map(u => ({ id: u.id, tags: before.get(u.id).tags || [] }))));
+  app.showUndo(label || msg, () => batchUpdate(undos));
 }
 
 // ── Selection ──────────────────────────────────────────────────────────────

@@ -686,6 +686,29 @@ function bulkTagChange(states, added) {
   return { add, remove };
 }
 
+// What makes the tags `before` into `after`, as a write of a task that exists
+// says it: never the whole list, which would take off what someone else put on
+// meanwhile. Case and order are no change (a tag there keeps its spelling, one
+// added comes last: Retag in go/internal/tasksyntax); a side with nothing is
+// left out.
+/** @typedef {{add_tags?: string[], remove_tags?: string[]}} TagsChange */
+/** @param {string[]|undefined} before @param {string[]|undefined} after @returns {TagsChange} */
+function tagsChange(before, after) {
+  const lacking = (tags, there) => {
+    const seen = new Set((there || []).map(t => t.toLowerCase()));
+    return (tags || []).filter(t => !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
+  };
+  const add = lacking(after, before), remove = lacking(before, after);
+  return { ...(add.length ? { add_tags: add } : {}), ...(remove.length ? { remove_tags: remove } : {}) };
+}
+// What takes `change` back on a task that had the tags `before`: only what it
+// did there, so a tag it added that was there already stays.
+/** @param {string[]|undefined} before @param {TagsChange} change @returns {TagsChange} */
+function tagsUndo(before, { add_tags = [], remove_tags = [] }) {
+  const gone = new Set(remove_tags.map(t => t.toLowerCase()));
+  return tagsChange([...(before || []), ...add_tags].filter(t => !gone.has(t.toLowerCase())), before);
+}
+
 // Tag suggestions, best first — every tag field completes to the first one
 // on Tab/Enter. Exact match, then prefix, substring and in-order letters
 // (tagMatchScore); within a level the most-used tag wins, then A–Z. An empty
@@ -1057,6 +1080,9 @@ const REPEAT_FIELDS = ['rec_type', 'rec_interval', 'rec_from', 'keep'];
 const plainRepeat = form => form && 'rec_type' in form && !form.rec_type
   ? { ...form, rec_interval: 1, rec_from: 'due' } : form || {};
 
+// Whether the form's field k says the same in both: as Save compares it.
+const sameField = (k, a, b) => k === 'tags' ? !Object.keys(tagsChange(a, b)).length : JSON.stringify(a) === JSON.stringify(b);
+
 // What becomes of the form of an open task whose task changed from outside.
 // Each field that did is in one of the three, with its value now:
 //   write     nobody touched it: the form takes the value; base is then what
@@ -1089,7 +1115,8 @@ function mergeOpened(base, seen, typed, now, sent) {
     if (same(now, seen)) continue;
     const saved = same(now, { ...seen, ...arrived });
     // Typed back to base after a save had sent it, it is touched all the same.
-    const untouched = same(typed, base) && same({ ...base, ...arrived }, base);
+    const asBase = form => keys.every(k => sameField(k, form[k], base[k]));
+    const untouched = asBase(typed) && asBase({ ...base, ...arrived });
     const to = saved || same(meant, now) ? out.move : untouched ? out.write : out.conflict;
     for (const k of keys) to[k] = now[k];
   }
@@ -1106,13 +1133,13 @@ function commentTooLong(text) {
 }
 
 const TasksCore = {
-  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
+  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange, tagsUndo,
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
-  formOf, mergeOpened, commentTooLong,
+  formOf, sameField, mergeOpened, commentTooLong,
 };
 
 export default TasksCore;

@@ -429,7 +429,7 @@ a `rec_…` field not sent stays the task's own.
 `POST /api/tasks/batch-complete` handles recurring spawn/cleanup; keep tasks stay open (see Keep tasks).
 With `wont_do: true` the open ones are closed undone instead, as `PUT`'s `wont_do` does one: no next occurrence, a keep task archived too.
 
-`POST /api/tasks/batch-update` gives each task its own fields (a selection's Start today, the undo of a bulk tag or start).
+`POST /api/tasks/batch-update` gives each task its own fields, `add_tags` and `remove_tags` among them (a selection's Start today, the undo of a bulk tag or start).
 Status keys (`completed`, `wont_do`, `skip`) are refused (400), and so is a task named twice: a second entry would ride beside a move to another space, checked against the space entered, and a move is a write of its own; ids no longer in the tasks are skipped.
 It returns the updated tasks.
 Each change is one task's update (`ChangeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.

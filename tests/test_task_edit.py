@@ -338,10 +338,10 @@ def test_the_merge_takes_for_touched_what_save_sends(tmp_path):
         app.fillFields = () => { fields = { ...base }; };
         out = [];
         for (const typed of [{ title: 'B' }, { description: 'B' }, { due_date: '2026-02-02' }, { start_date: '2026-02-02' },
-          { tags: ['y', 'x'] }, { tags: [] }, { importance: 'low' }, { list: 'b' }, { assignee: null }, { keep: true },
+          { tags: ['y'] }, { tags: [] }, { importance: 'low' }, { list: 'b' }, { assignee: null }, { keep: true },
           { rec_type: 'weekly' }, { rec_interval: 3 }, { rec_from: 'completion' }, { assignee: undefined }]) {
           app.openEditModal('a'); Object.assign(fields, typed); await save();
-          out.push([Object.keys(asked.at(-1)[2]).filter(k => k !== 'was'), Object.keys(mergeOpened(base, base, { ...base, ...typed }, now).write)]);
+          out.push([Object.keys(asked.at(-1)[2]).filter(k => k !== 'was').map(k => k.replace(/^(add|remove)_/, '')), Object.keys(mergeOpened(base, base, { ...base, ...typed }, now).write)]);
           await answers({ id: 'a' });
         }""")
     repeat = {"rec_type", "rec_interval", "rec_from", "keep"}
@@ -406,6 +406,28 @@ def test_a_value_the_server_keeps_otherwise_is_no_one_elses(tmp_path):
     assert edited(tmp_path, PANEL + OUTSIDE + """
         fields.tags = ['X']; await save(); fields.tags = ['X', 'y']; await answers({ id: 'a', title: 'A', tags: ['x'] });
         out = [mine.outside, mine.data.tags, fields.tags];""") == [{}, ["x"], ["X", "y"]]
+
+
+def test_tags_are_sent_as_what_changed(tmp_path):
+    """Against what the form began from; a new order or spelling is none, and
+    an untouched field takes the task's tags all the same."""
+    assert edited(tmp_path, PANEL + OUTSIDE + """
+        change({ tags: ['x', 'y'] }); fields.tags = ['Y', 'x']; out = [app.unsaved()];
+        change({ tags: ['x', 'y', 'z'] }); out.push(fields.tags, mine.outside);
+        fields.tags = ['x', 'z', 'new']; await save(); out.push(asked[0][2]);""") == [
+        False, ["x", "y", "z"], {}, {"add_tags": ["new"], "remove_tags": ["y"]}]
+
+
+@pytest.mark.parametrize("typed_on", [False, True])
+def test_a_tag_that_came_with_the_answer_is_someone_elses(tmp_path, typed_on):
+    """The form takes it; with more typed meanwhile it is asked about, never
+    taken off by the next Save."""
+    outside, tags, unsaved = edited(tmp_path, PANEL + OUTSIDE + f"const typedOn = {json.dumps(typed_on)};" + """
+        fields.tags = ['mine']; await save(); if (typedOn) fields.tags = ['mine', 'more'];
+        await answers({ id: 'a', title: 'A', tags: ['theirs', 'mine'] });
+        out = [mine.outside, fields.tags, app.unsaved()];""")
+    assert (outside, tags, unsaved) == (({"tags": ["theirs", "mine"]}, ["mine", "more"], True) if typed_on
+                                        else ({}, ["theirs", "mine"], False))
 
 
 def test_an_answer_during_a_composition_is_merged_after_it(tmp_path):
