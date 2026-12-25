@@ -205,14 +205,15 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 
 // joined: a closed file's tasks there with those a write puts into it, each
 // in the place of the one there of its id, whose ids are replaced: the
-// owner's own older copy, or another task, which oneOfEachID refuses.
+// owner's own older copy, or another task, which oneOfEachID refuses. One
+// without an id takes no other's place (unique).
 func joined(there, put []*Task) (tasks []*Task, replaced []string) {
 	if len(there) == 0 {
 		return put, nil
 	}
 	ids := plannedIDs(put)
 	for _, t := range there {
-		if ids[t.ID] {
+		if ids[t.ID] && t.ID != "" {
 			replaced = append(replaced, t.ID)
 		} else {
 			tasks = append(tasks, t)
