@@ -19,7 +19,6 @@ In it:
 | Zonewiki's own state | `.zone/`, and the file `.zone-format` | Settings, users and indexes, not in git |
 
 A page's title is its first `# Heading`, and links between pages are `[[wikilinks]]` in the text.
-Tasks are JSON because Markdown can't safely hold their dates, lists and comments.
 Open tasks are in `tasks.json`, closed ones in `closed.json` and a file for each earlier month.
 
 The space a page is in decides who sees it ([Teams](teams.md)).
@@ -47,10 +46,11 @@ The full list: [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 ## Every change is a commit
 
 Every change you make in Zonewiki becomes a git commit in its space's folder, in your name.
-Text you type and checkboxes you tick are saved at once and committed a little later ([Uncommitted changes](history.md#uncommitted-changes)).
-From these commits come every page's versions, **Changes** and the way back for deleted pages: see [History and undo](history.md).
+Text you type and checkboxes you tick are saved at once and [committed a little later](history.md#uncommitted-changes).
+The commits hold every page's versions and the deleted pages: see [History and undo](history.md).
 
-The exception is a page or file that git ignores, because a `.gitignore` file in the space's folder names it: Zonewiki keeps no versions of it, and [what you overwrite or delete there is gone](history.md#every-change-is-a-commit).
+Zonewiki keeps no versions of a page or file that git ignores (a `.gitignore` file in the space's folder names it).
+[What you overwrite or delete there is gone](history.md#every-change-is-a-commit).
 
 ## Editing the files with another editor
 
@@ -98,7 +98,7 @@ git remote add origin git@github.com:anna/wiki.git
 git push origin HEAD
 ```
 
-The push copies only what is committed, so no page or file that git ignores.
+A push copies only what is committed, and never a page or file that git ignores.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
 If a push is refused after a power cut, fetch and merge, then push again.
 
@@ -207,7 +207,7 @@ The full rules: [Storage limit](../spec/users.md#storage-limit).
 
 Zonewiki stays quick up to several thousand pages and open tasks.
 Past about ten thousand of either, pages open noticeably slower, sooner on a NAS; closed tasks cost nothing until you look at them.
-Page saves are committed one at a time, so a wiki isn't made for many people saving at the same moment.
+A wiki isn't made for many people saving at the same moment.
 
 ## Leaving Zonewiki
 

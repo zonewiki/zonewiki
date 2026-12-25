@@ -3012,6 +3012,7 @@ It is read leniently (a value of another kind as text, a list without a name lef
 ### Storage
 
 The tasks are plain JSON files in the wiki, committed to git; this is where they are and how Zonewiki reads and writes them.
+They are JSON because markdown can't safely hold their dates, lists and comments.
 
 #### The task files
 
