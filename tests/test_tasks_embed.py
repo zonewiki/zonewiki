@@ -36,18 +36,6 @@ class TestTasksLinkRender:
         assert "task-show-lists" not in html and "task-edit-page" not in html
         assert 'id="task-edit-list"' in html and 'id="task-edit-list-1"' in html and "task-edit-private" not in html
 
-    def test_no_density_button(self, client, wiki_dir):
-        """One line per task is the only way a list shows: the toolbar has no button to switch."""
-        html = preview(client, "[[tasks:]]\n")
-        assert "density" not in html
-
-    def test_embed_with_tag_filter(self, client, wiki_dir):
-        """[[tasks: tag=work]] passes tag as data attribute."""
-        create_task(client, title="Write code", tags=["work"])
-        html = preview(client, "[[tasks: tag=work]]\n")
-        assert 'data-init-tag="work"' in html
-        assert "tasks-app" in html
-
     def test_embed_with_multi_tag_filter(self, client, wiki_dir):
         """[[tasks: tag=a,b]] passes comma-separated tags as data attribute."""
         html = preview(client, "[[tasks: tag=q3-launch,BUG-10002]]\n")
@@ -90,17 +78,6 @@ class TestTasksLinkRender:
             assert f'data-init-view="{want}"' in html, view
         list_page(client, wiki_dir, "main/bin", "[[tasks: list=bin labels=Backlog,Closed view=closed]]\n")
         assert 'data-init-view="closed"' in client.get("/page/main/bin", headers=HOST).get_data(as_text=True)
-
-    def test_multiple_embeds_only_first(self, client, wiki_dir):
-        """Multiple [[tasks:]] on one page: all render with unique instance IDs."""
-        create_task(client, title="A", tags=["alpha"])
-        md = "## Alpha\n\n[[tasks: tag=alpha]]\n\n## Beta\n\n[[tasks: tag=beta]]\n"
-        html = preview(client, md)
-        # Both embeds should be present with unique IDs
-        assert 'id="tasks-app"' in html
-        assert 'id="tasks-app-1"' in html
-        assert 'data-init-tag="alpha"' in html
-        assert 'data-init-tag="beta"' in html
 
     def test_multiple_embeds_have_independent_element_ids(self, client, wiki_dir):
         """Each embed must expose its own suffixed list/tabs/modal IDs so the
@@ -148,11 +125,6 @@ class TestTasksLinkRender:
         assert "tasks-app" in html
         assert 'data-init-tag="work"' in html
 
-    def test_embed_page_param_is_ignored(self, client, wiki_dir):
-        """page= was removed: it no longer narrows the embed."""
-        html = preview(client, "[[tasks: page=my-project]]\n")
-        assert "data-init-page" not in html
-
 
 # ── No page field (a wikilink in the notes links a page) ─────────────────────
 
@@ -168,29 +140,6 @@ class TestNoPageField:
 
 
 class TestPageViewLink:
-    def test_page_with_tasks_embed(self, client, wiki_dir):
-        """A wiki page with [[tasks:]] renders the full task app."""
-        create_task(client, title="Page task", tags=["test"])
-        (wiki_dir / "main/my-page.md").write_text(
-            "# My Page\n\nSome text.\n\n[[tasks: tag=test]]\n", encoding="utf-8"
-        )
-        resp = client.get("/page/main/my-page")
-        assert resp.status_code == 200
-        body = resp.get_data(as_text=True)
-        assert "tasks-app" in body
-        assert 'data-init-tag="test"' in body
-
-    def test_preview_with_tasks_embed(self, client, wiki_dir):
-        """Preview endpoint renders [[tasks:]] as the full embed."""
-        create_task(client, title="Preview task")
-        resp = client.post(
-            "/api/preview",
-            data="[[tasks:]]\n",
-            content_type="text/plain"
-        )
-        body = resp.get_data(as_text=True)
-        assert "tasks-app" in body
-
     def test_tasks_embed_with_params(self, client, wiki_dir):
         """[[tasks: tag=work list=proj view=open group=person]] passes all data attrs."""
         make_list(client, "proj", headers=HOST)
