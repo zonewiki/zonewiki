@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -262,7 +263,8 @@ func TestTheFirstAdminIsLoggedWhereTheFileIsLost(t *testing.T) {
 
 // A renaming that holds but whose new name was taken off some lists (the
 // spaces' log cut since: twinsJudged) isn't answered as made and no more:
-// who renamed the group is told, no space named.
+// who renamed the group is told (ErrRenamedLost), and nothing is said to be
+// taken off.
 func TestARenamingThatLostSomeListsIsSaid(t *testing.T) { // not beside others: it reads what goes to stderr
 	for _, cut := range []bool{false, true} {
 		wk := twinsWiki(t)
@@ -281,8 +283,12 @@ func TestARenamingThatLostSomeListsIsSaid(t *testing.T) { // not beside others: 
 		if !cut && err != nil {
 			t.Errorf("no list lost: said %v", err)
 		}
-		if cut && (err == nil || !strings.Contains(err.Error(), "@dev is called @build now") || strings.Contains(err.Error(), "barn")) {
+		if cut && !errors.Is(err, ErrRenamedLost) {
 			t.Errorf("barn lost @build: said %v", err)
+		}
+		found.stuck = true // a list that couldn't be written keeps the renamed group's name: rightly
+		if err := wk.renameSaid("ann", "dev", "build", found); cut && err != ErrRenamedLost {
+			t.Errorf("another list stuck: said %v", err)
 		}
 	}
 }

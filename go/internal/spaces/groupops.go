@@ -255,7 +255,8 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // no group's and counts for no one: its people keep those spaces by the
 // other, and nobody else is let in, as a group made later by the name left
 // has such entries taken out first. A connection's limit names spaces, not
-// groups, so it stays as it is.
+// groups, so it stays as it is. ErrRenamedLost with the new name: it is
+// made, but some lists lost that name.
 func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
 	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {

@@ -9,6 +9,7 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -131,6 +132,8 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 		return "Made the group " + group + ". A space whose member list names @" + group + " is its people's: no list names it yet."
 	case "renamed":
 		return "The group is called " + group + " now. Every space's member list that named it names @" + group + ", so its people are where they were."
+	case "renamed-lost":
+		return "The group is called " + group + " now, but some spaces' member lists that name a group of its old name too had @" + group + " taken off, as Zonewiki couldn't tell which group was meant there. Have it put back where it is missing."
 	case "people", "includes":
 		out := spaces.GroupLine(s, group) + "."
 		var gone []string
@@ -381,15 +384,20 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name
-// (RenameGroupOp).
+// (RenameGroupOp); one that is made but lost some lists is answered as made
+// (spaces.ErrRenamedLost), the page after it saying so.
 func (sv *Server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
 	name, err := sv.wk.Spaces.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
+	done := "renamed"
+	if errors.Is(err, spaces.ErrRenamedLost) {
+		done, err = "renamed-lost", nil
+	}
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
-	http.Redirect(w, r, "/groups?done=renamed&group="+url.QueryEscape(name), http.StatusSeeOther)
+	http.Redirect(w, r, "/groups?done="+done+"&group="+url.QueryEscape(name), http.StatusSeeOther)
 }

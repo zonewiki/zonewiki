@@ -876,7 +876,7 @@ So where a list has both names, `@new` is taken out of it, unless `.zone/spaces.
 Zonewiki takes a name's entries out of every list before it makes the name, so the entry there now is a later one, and both stay; an edit of the settings file by hand writes no such line.
 Two renames close together so shut nobody out.
 A log that can't be read says nothing: `@new` is taken out, so nobody is let in for want of it.
-The rename is made where one of its `@new` stays, and where other lists had theirs taken out the answer says so, naming no space (the asker may not see it); where none stays, the answer says that there are both groups, and that the lists name `@old` still.
+The rename is made where one of its `@new` stays, and where other lists had theirs taken out the page after it says so (`?done=renamed-lost`, `ErrRenamedLost`: made, not refused), naming no space (the asker may not see it); where none stays, the answer says that there are both groups, and that the lists name `@old` still.
 
 A file that is gone, can't be read as settings, or names no user where there were some, decides nothing, and neither does a lock that can't be had: no entry is touched, and the log names the entries that may be left.
 

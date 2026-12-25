@@ -369,3 +369,30 @@ func TestASettingOfTheWikiTakenBackIsSaidDone(t *testing.T) {
 		}
 	}
 }
+
+// A renaming that holds, but whose new name was taken off a list that names
+// a group of the old name too, is answered as made, not as refused; the page
+// after it says that lists lost the name, and which space's isn't said.
+func TestARenamingThatLostSomeListsIsAnsweredAsMade(t *testing.T) {
+	wk, post := savedOverWiki(t, savedOverChanges()["rename a group"])
+	gitDoorSpaceFile(t, wk, "barn", "title = Barn\nmembers = @dev:writes\n")
+	gitDoorSpaceFile(t, wk, "shed", "title = Shed\nmembers = @dev:owns\n")
+	saved := wikitest.WriteOverNext(t, wk, func(_, now string) string {
+		gitDoorSpaceFile(t, wk, "shed", "title = Shed\nmembers = @build:owns\n") // by hand: the renamed group's alone
+		return savedOverEdited(t, now, func(f *settingsfile.File) { f.SetGroup("dev", "owners", "alice") })
+	})
+	w := post()
+	saved()
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/groups?done=renamed-lost&group=build" {
+		t.Fatalf("%d to %q, %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	req := withUser(httptest.NewRequest("GET", w.Header().Get("Location"), nil), "bob")
+	req.AddCookie(gateSession(t, wk, "bob"))
+	page := httptest.NewRecorder()
+	web(wk).routes().ServeHTTP(page, req)
+	_, said, _ := strings.Cut(page.Body.String(), "The group is called build now, but ")
+	said, _, _ = strings.Cut(said, "</p>")
+	if page.Code != http.StatusOK || !strings.Contains(said, "@build taken off") || strings.Contains(said, "arn") {
+		t.Errorf("the page after it: %d, says %q", page.Code, said)
+	}
+}

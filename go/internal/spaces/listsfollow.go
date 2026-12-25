@@ -289,9 +289,15 @@ func (sps *Spaces) takenOutSince(logged int64) map[string][]string {
 	return out
 }
 
+// ErrRenamedLost: a renaming that is made, though some lists that name a
+// group of the old name too had the new one taken out (twinsJudged): no
+// refusal, and the Groups page says it (done=renamed-lost).
+var ErrRenamedLost = errors.New("renamed, but some spaces' member lists had the new name taken off")
+
 // renameSaid: what whoever renamed the group old to name is told, by what
 // was found as the lists followed; nil where it is made and no list lost
-// the new name. No space is named: they may not see it.
+// the new name, ErrRenamedLost where one did. No space is named: they may
+// not see it.
 func (sps *Spaces) renameSaid(user, old, name string, found renameFound) error {
 	var err error
 	switch found.end {
@@ -302,7 +308,7 @@ func (sps *Spaces) renameSaid(user, old, name string, found renameFound) error {
 		err = fmt.Errorf("There is a group %s in the settings now, and a group %s too. See on Groups who is in them; the spaces' member lists that named @%s name it still.", name, old, old)
 	case renameMade:
 		if found.lost {
-			err = fmt.Errorf("@%s is called @%s now, but some spaces' member lists that name a group @%s too had @%s taken off, as Zonewiki couldn't tell which group it meant there. Have it put back where it is missing.", old, name, old, name)
+			return ErrRenamedLost // a new name stuck in a list is the renamed group's: not to be taken off
 		}
 	default:
 		err = sps.SettingsTook(user, "change of a group", func(*people.Settings) bool { return false })

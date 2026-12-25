@@ -12,9 +12,9 @@ package main
 var spacesForDoors = []string{
 	// Types a door is handed by the wiki's operations, or shows.
 	"ListedSpace", "MemberNames", "PrivateClosed", "SettingsRefused", "ShareTarget", "ShownAsk", "SpaceChange", "SpaceShown", "WelcomeLink",
-	// An error a door tells apart, constants a door spells (a log's file,
+	// Errors a door tells apart (ErrRenamedLost since), constants a door spells (a log's file,
 	// a space's folder, what ending a space does with its pages, a limit).
-	"ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacesLogFile",
+	"ErrRenamedLost", "ErrTooManySignups", "LinksPerHour", "SpaceFilesFolder", "SpacesLogFile",
 	// Pure functions of the settings and their file a door reads or edits
 	// with (the admin page, the commands, sign-up and the reset mail).
 	"DomainAllowed", "DropOwner", "GroupLine", "LeftGroup", "OrList", "ParseSpaceEntries", "ResetTarget",
