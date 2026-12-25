@@ -263,12 +263,15 @@ func (ac *Access) RegroupGrants(names []string, to string) error {
 func (ac *Access) GrantsPath() string { return ac.StatePath("grants") }
 
 // ReadGrants: the connections whose refresh token hasn't expired, oldest
-// first. The slice is the cache's: not to be changed.
+// first; none without the file, but a link that leads nowhere is one that
+// can't be read. The slice is the cache's: not to be changed.
 func (ac *Access) ReadGrants() ([]Grant, error) {
 	path := ac.GrantsPath()
 	st, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		if l, lerr := os.Lstat(path); lerr != nil || l.Mode()&os.ModeSymlink == 0 { // a file: just made
+			return nil, nil
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -449,7 +452,7 @@ func (ac *Access) GrantOf(access string) *Grant {
 
 // RevokeGrants ends the connections gone says to; how many there were.
 func (ac *Access) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
-	if _, statErr := os.Stat(ac.GrantsPath()); errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Lstat(ac.GrantsPath()); errors.Is(statErr, os.ErrNotExist) {
 		return 0, nil // none were ever made: no file for it
 	}
 	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
