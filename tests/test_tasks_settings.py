@@ -212,21 +212,6 @@ class TestSave:
             assert tab(client.get(url, headers=HOST).get_data(as_text=True)) == ["Open"], url
         assert json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())["mine_tabs"] == open_alone
 
-    def test_the_inbox_keeps_its_settings_and_tabs_in_ones_registry(self, client, wiki_dir):
-        # {inbox: true, was, set} and {inbox: true, was_tabs, tabs}: the
-        # user's own registry's inbox and inbox_tabs, as My tasks' are.
-        assert save(client, inbox=True, was="", set={"view": "open", "group": "none"}).status_code == 200
-        assert save(client, inbox=True, was_tabs=[{"name": "Open", "open": "1"}],
-                    tabs=[{"name": "Open", "open": "1", "limit": "20"}, {"name": "Soon", "filter": "by:+7"}]).status_code == 200
-        data = json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())
-        assert data["inbox"] == {"view": "open", "group": "none"} and data["inbox_tabs"][1] == {"name": "Soon", "filter": "by:+7"}
-        shared = wiki_dir / layout.lists_file()
-        assert not shared.exists() or "inbox" not in json.loads(shared.read_text())
-        html = client.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
-        assert ">Soon</button>" in html and 'data-tabs-whose="inbox"' in html and 'data-init-limit="20"' in html
-        for bad in ({"limit": "5"}, {"labels": "In"}, {"new": "x"}):
-            assert save(client, inbox=True, was="view=open group=none", set=bad).status_code == 400
-
 
 def test_a_save_is_one_commit(client, git_wiki_dir):
     import subprocess

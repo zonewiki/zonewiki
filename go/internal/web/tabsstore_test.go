@@ -156,6 +156,15 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 		!strings.Contains(suiteStoreText(t, wk, alices), `"inbox": {"view": "Soon", "group": "day"}`) {
 		t.Errorf("alice's settings: %d\n%s", code, suiteStoreText(t, wk, alices))
 	}
+	alice := access.AsUser("alice")
+	h := appViewDrawn(sv, &shared.Req{User: alice}, wk.Tasks.InboxParams(alice))
+	limit, _ := tabsViewAttr(h, "data-init-limit")
+	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Soon|by:+7" || limit != "20" {
+		t.Errorf("alice's Inbox draws %q, limit %q", got, limit)
+	}
+	if text := suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner())); strings.Contains(text, "inbox") {
+		t.Errorf("in the shared registry:\n%s", text)
+	}
 	before := suiteStoreText(t, wk, alices)
 	if code := tabsStoreInboxPost(sv, "bob", `{"inbox": true, "was_tabs": `+def+`, "tabs": `+set+`}`); code != http.StatusOK ||
 		!strings.Contains(suiteStoreText(t, wk, bobs), "inbox_tabs") || suiteStoreText(t, wk, alices) != before {
@@ -169,12 +178,12 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 			t.Errorf("a viewer's %s: %d", body, code)
 		}
 	}
-	for _, body := range []string{`{"inbox": true, "was": "", "set": {"limit": "5"}}`, `{"inbox": true, "was": "", "set": {"labels": "In"}}`} {
+	for _, body := range []string{`{"inbox": true, "was": "", "set": {"limit": "5"}}`, `{"inbox": true, "was": "", "set": {"labels": "In"}}`,
+		`{"inbox": true, "was": "", "set": {"new": "x"}}`} {
 		if code := tabsStoreInboxPost(sv, "bob", body); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", body, code)
 		}
 	}
-	alice := access.AsUser("alice")
 	if at := sv.embedSettingsFor(alice, sv.appViewOf(&shared.Req{User: alice}, wk.Tasks.InboxParams(alice), "", "")); at == nil || !at.Inbox || at.Mine || at.Raw != "view=Soon group=day" {
 		t.Errorf("the Inbox's dialog: %+v", at)
 	}

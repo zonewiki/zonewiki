@@ -139,18 +139,6 @@ def test_an_ask_of_a_space_no_longer_listed_to_its_asker_isnt_shown(mailing, wik
     assert until(lambda: ask_rows(client) == [])
 
 
-def test_the_mark_of_who_asked_is_in_no_file_that_cant_be_read(client, wiki):
-    """alice's watch file can't be read: carol's ask writes nothing over
-    it, bob is told, and the row says Asked by bob's."""
-    (wiki / ".zone/watch").mkdir(parents=True, exist_ok=True)
-    (wiki / ".zone/watch/alice.json").write_text("{not json")
-    write_space(wiki, "garden", GARDEN)
-    sign_in(client, "carol")
-    assert ask(client).status_code == 303
-    assert (wiki / ".zone/watch/alice.json").read_text() == "{not json"
-    assert list(kept(wiki, "bob")) == ["garden/carol"] and "Asked" in row(page(client))
-
-
 def test_without_an_owner_who_can_be_told_the_ask_is_answered_the_same(client, wiki):
     write_space(wiki, "garden", "title = Garden beds\nmembers = dana:owns\nlisted = yes\n")
     (wiki / ".zone/watch").mkdir(parents=True, exist_ok=True)

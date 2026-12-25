@@ -117,4 +117,7 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	if asksOf(wk, "bob") != 1 {
 		t.Error("bob, whose file reads, not told")
 	}
+	if !wk.ListedSpaces(&shared.Req{User: access.AsUser("frank")}, "")[0].Asked {
+		t.Error("the row doesn't say Asked, which bob's file has")
+	}
 }
