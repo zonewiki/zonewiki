@@ -158,15 +158,48 @@ func TestTaskComment(t *testing.T) {
 		{ID: "x", At: "2026-01-01T10:01", Text: "  "}, // no text: cleaned away
 		{ID: "b2", At: "2026-01-01T10:02", Text: " two "},
 	}}
-	if i, err := TaskComment(task, "b2"); err != nil || i != 1 || task.Comments[i].Text != "two" {
+	if i, err := TaskComment(task, "b2", nil); err != nil || i != 1 || task.Comments[i].Text != "two" {
 		t.Errorf("b2: %d %v %+v", i, err, task.Comments)
 	}
 	if task.Comments[0].At != "2026-01-01T10:00" {
 		t.Errorf("not cleaned: %+v", task.Comments)
 	}
 	for _, id := range []string{"x", "", "zz"} {
-		if _, err := TaskComment(task, id); err != refusal.ErrNotFound {
+		if _, err := TaskComment(task, id, nil); err != refusal.ErrNotFound {
 			t.Errorf("%q: %v, want not found", id, err)
+		}
+	}
+}
+
+// A comment without an id is found by the time and text it was read with,
+// and gets the id asked for; one that has that id already is it (a request
+// sent again); none that reads so, or two, are refused, and so is one that
+// has an id.
+func TestTaskCommentWithoutAnID(t *testing.T) {
+	t.Parallel()
+	const at = "2026-01-01T10:00"
+	long := " by hand\n"
+	for name, tc := range map[string]struct {
+		cs   []taskmodel.Comment
+		cid  string
+		i    int
+		want error
+	}{
+		"the one":             {[]taskmodel.Comment{{ID: "a", At: at, Text: long}, {At: at, Text: "other"}, {At: at, Text: long, By: "bob"}}, "new", 2, nil},
+		"asked again":         {[]taskmodel.Comment{{ID: "a", Text: "x"}, {ID: "new", At: at, Text: "changed"}}, "new", 1, nil},
+		"another text":        {[]taskmodel.Comment{{At: at, Text: "by hand, more"}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
+		"another time":        {[]taskmodel.Comment{{Text: long}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
+		"it has an id by now": {[]taskmodel.Comment{{ID: "a", At: at, Text: long}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
+		"two":                 {[]taskmodel.Comment{{At: at, Text: long}, {At: at, Text: long, By: "bob"}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentTwice)},
+		"no id to give":       {[]taskmodel.Comment{{At: at, Text: long}}, "a b", 0, refusal.ErrNotFound},
+	} {
+		task := &taskmodel.Task{Comments: tc.cs}
+		i, err := TaskComment(task, tc.cid, &taskmodel.Comment{At: at, Text: long})
+		if i != tc.i || fmt.Sprint(err) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: %d %v, want %d %v", name, i, err, tc.i, tc.want)
+		}
+		if err == nil && task.Comments[i].ID != tc.cid {
+			t.Errorf("%s: its id is %q", name, task.Comments[i].ID)
 		}
 	}
 }

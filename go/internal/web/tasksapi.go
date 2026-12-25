@@ -563,6 +563,23 @@ func (sv *Server) yearArg(r *http.Request) (string, error) {
 	return year, nil
 }
 
+// commentWas: the comment without an id a change means, as it was read
+// ({"was": {at, text}}; tasklogic.TaskComment); nil where data has none.
+func commentWas(data jsonobj.Obj) (*taskmodel.Comment, error) {
+	if data.Null("was") {
+		return nil, nil
+	}
+	o, _ := jsonobj.As[jsonobj.Obj](data["was"]) // no object: its text is missing
+	text, err := tasklogic.AsStr(o["text"], "was.text")
+	if err != nil {
+		return nil, err
+	}
+	at, err := tasklogic.AsStr(o["at"], "was.at")
+	return &taskmodel.Comment{At: at, Text: text}, err
+}
+
+// apiEditComment answers PUT /api/tasks/{id}/comments/{cid}: the comment's
+// text {text}; one without an id told by {was}, which gets the id cid.
 func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -575,13 +592,17 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if text, err = tasklogic.CommentText(text); err != nil {
 		return err
 	}
+	was, err := commentWas(data)
+	if err != nil {
+		return err
+	}
 	sv.wk.Access.TaskFiles.Lock()
 	defer sv.wk.Access.TaskFiles.Unlock()
 	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
-	i, err := tasklogic.TaskComment(t, r.PathValue("cid"))
+	i, err := tasklogic.TaskComment(t, r.PathValue("cid"), was)
 	if err != nil {
 		return err
 	}
@@ -597,14 +618,26 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// apiDeleteComment answers DELETE /api/tasks/{id}/comments/{cid}, with a
+// body only for a comment without an id: {was}, as in apiEditComment.
 func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
+	var was *taskmodel.Comment
+	if r.ContentLength != 0 {
+		data, err := jsonObject(r)
+		if err != nil {
+			return err
+		}
+		if was, err = commentWas(data); err != nil {
+			return err
+		}
+	}
 	sv.wk.Access.TaskFiles.Lock()
 	defer sv.wk.Access.TaskFiles.Unlock()
 	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
-	i, err := tasklogic.TaskComment(t, r.PathValue("cid"))
+	i, err := tasklogic.TaskComment(t, r.PathValue("cid"), was)
 	if err != nil {
 		return err
 	}

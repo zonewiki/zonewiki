@@ -458,15 +458,46 @@ func TextUnchanged(t *taskmodel.Task, data jsonobj.Obj) error {
 }
 
 // TaskComment: the index of a task's comment by id (its comments cleaned
-// first).
-func TaskComment(t *taskmodel.Task, cid string) (int, error) {
-	t.Comments = CleanCommentList(t.Comments)
-	for i, c := range t.Comments {
-		if c.ID == cid {
-			return i, nil
+// first). With was, a comment that had no id as it was read (written into
+// the file by hand), and none with the id cid there: the one comment
+// without an id that has was's time and text still, which gets cid; none or
+// several are refused. Whose it is stays MayChangeComment's to ask.
+func TaskComment(t *taskmodel.Task, cid string, was *taskmodel.Comment) (int, error) {
+	hasID := func(c taskmodel.Comment) bool { return c.ID == cid }
+	if was != nil && !slices.ContainsFunc(t.Comments, hasID) {
+		t.Comments = slices.Clone(t.Comments) // refused, the task stays as read
+		if err := giveCommentID(t.Comments, cid, *was); err != nil {
+			return 0, err
 		}
 	}
+	t.Comments = CleanCommentList(t.Comments)
+	if i := slices.IndexFunc(t.Comments, hasID); i >= 0 {
+		return i, nil
+	}
 	return 0, refusal.ErrNotFound
+}
+
+// giveCommentID gives the id cid to the one of cs without an id that has
+// was's time and text (TaskComment).
+func giveCommentID(cs []taskmodel.Comment, cid string, was taskmodel.Comment) error {
+	if !SnapshotRefRE.MatchString(cid) {
+		return refusal.ErrNotFound
+	}
+	at := -1
+	for i, c := range cs {
+		if c.ID != "" || c.At != was.At || c.Text != was.Text {
+			continue
+		}
+		if at >= 0 {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentTwice)
+		}
+		at = i
+	}
+	if at < 0 {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)
+	}
+	cs[at].ID = cid
+	return nil
 }
 
 // ErrNotYours: a task only its maker or its space's owners delete.

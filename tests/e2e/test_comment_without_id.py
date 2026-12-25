@@ -1,0 +1,110 @@
+"""A comment written into the task's file by hand, without an id: ✎ changes it
+and × deletes it (with undo), as any other (commentKey in
+public/js/taskcomments.js; Who may change a comment in docs/spec/tasks.md)."""
+
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import wait_until
+from editor_driver import task_comment
+from test_task_panel import panel, pick
+from test_tasks import open_edit, task_by_title
+from tests.conftest import own_tasks_file
+
+HAND = {"at": "2026-01-02T10:00", "text": 'By "hand"\n\n- two lines'}
+OTHER = {"at": "2026-01-02T10:01", "text": "Other"}
+
+
+def by_hand(wiki, *comments):
+    """The one task there is, with the comments a hand wrote."""
+    path = own_tasks_file(wiki.root, "tasks.json")
+    [task] = json.loads(path.read_text())
+    path.write_text(json.dumps([{**task, "comments": list(comments)}]))
+
+
+def texts(page):
+    return [c["text"] for c in task_by_title(page, "Shop")["comments"]]
+
+
+def opened(page, beside):
+    """The task's details: beside the list, or its dialog."""
+    page.goto("/tasks?view=open&group=none")
+    if not beside:
+        return open_edit(page, "Shop")
+    pick(page, "Shop")
+    return panel(page)
+
+
+def press(form, which, name):
+    item = form.locator(".task-comment-list li").nth(which)
+    item.hover()
+    item.get_by_role("button", name=name).click()
+
+
+def edited(page, wiki, beside):
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, HAND, OTHER)
+    form = opened(page, beside)
+    press(form, 1, "Edit comment")
+    field = task_comment(form)
+    field.expect_text(HAND["text"])
+    field.set_text("Changed")
+    field.press("Control+Enter")
+    expect(form.locator(".task-comment-text")).to_have_text(["Other", "Changed"])
+    assert texts(page) == ["Changed", "Other"]
+    press(form, 1, "Edit comment")                     # it has an id by now
+    field.set_text("Again")
+    field.press("Control+Enter")
+    expect(form.locator(".task-comment-text")).to_have_text(["Other", "Again"])
+    assert texts(page) == ["Again", "Other"]
+
+
+@pytest.mark.task_dialog
+def test_an_edit_changes_it_in_the_dialog(page, wiki):
+    edited(page, wiki, beside=False)
+
+
+def test_an_edit_changes_it_beside_the_list(page, wiki):
+    edited(page, wiki, beside=True)
+
+
+def refused(page, wiki, beside):
+    """Changed in the file while it is edited: nothing is written, no comment
+    is added beside it, and what was typed stays in its field."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, HAND)
+    form = opened(page, beside)
+    press(form, 0, "Edit comment")
+    field = task_comment(form)
+    field.set_text("Mine")
+    by_hand(wiki, {**HAND, "text": "Theirs"})
+    field.press("Control+Enter")
+    expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
+    field.expect_text("Mine")
+    assert texts(page) == ["Theirs"]
+
+
+@pytest.mark.task_dialog
+def test_one_changed_meanwhile_is_refused_in_the_dialog(page, wiki):
+    refused(page, wiki, beside=False)
+
+
+def test_one_changed_meanwhile_is_refused_beside_the_list(page, wiki):
+    refused(page, wiki, beside=True)
+
+
+@pytest.mark.task_dialog
+def test_a_delete_and_its_undo(page, wiki):
+    """It comes back where it was, and neither it nor the other is said to be
+    anyone's now: both are still no one's."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, HAND, OTHER)
+    form = opened(page, beside=False)
+    press(form, 1, "Delete comment")
+    expect(form.locator(".task-comment-text")).to_have_text(["Other"])
+    assert texts(page) == ["Other"]
+    page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
+    wait_until(page, lambda: texts(page) == [HAND["text"], "Other"])
+    assert [c.get("by") for c in task_by_title(page, "Shop")["comments"]] == [None, None]

@@ -33,6 +33,12 @@ const (
 	msgTaskCommentTooLong  said.Message = "A comment has at most %d characters, this one has %d" // commentTooLong in public/tasks-core.js says it too
 )
 
+// A change to a comment without an id, told by its time and text (TaskComment).
+const (
+	msgTaskCommentChanged said.Message = "This comment isn't there any more as you saw it, so nothing was changed. Load the page again to see it as it is now"
+	msgTaskCommentTwice   said.Message = "This task has the same comment twice, so nothing was changed. Add a comment to the task, load the page again, then each can be changed by itself"
+)
+
 // The status a write asks for (StatusAsked).
 const (
 	msgTaskTwoStatuses said.Message = "completed, wont_do and skip ask for one status: send one of them"

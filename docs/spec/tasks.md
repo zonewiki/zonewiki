@@ -1732,6 +1732,10 @@ A longer comment that is there already (written into the file by hand) stays who
 A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before the wiki was named, or written by hand) is anyone's to edit or delete: on a wiki used before it was named that is every older comment, and none is rewritten to give it an author.
 The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by its space's owners).
 
+A comment written into the task's file by hand may have no id, until the next write of the task's comments gives it one.
+A change of it says which one is meant by its time and text as it was read (`was`), with the id it is to have (`commentKey` in `js/taskcomments.js`, `TaskComment` in `go/internal/tasklogic/tasks.go`): the server looks for it among the comments without an id, under the lock, and who may change it is asked as of any other.
+Where none reads so any more, or two do, it answers 409 with what to do, nothing is written, and an edit's text stays in its field; no comment is added beside the old one.
+
 ### Comments on a card
 
 A `💬 N` button (`.task-comments-btn`) sits after the tags; its tooltip is the latest comment with its time.
