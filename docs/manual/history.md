@@ -25,6 +25,7 @@ or until they sit 10 minutes untouched (2 for ticks alone): then they are commit
 One kind of page has no versions: a page that git ignores, because a `.gitignore` file in the space's folder names it or its folder.
 **Text you overwrite or delete there is gone**, and can't be brought back.
 The page says so beside **Changed …**, and so does its **History**: "Git ignores this page (.gitignore), so Zonewiki keeps no new versions of it".
+**Delete…** says it too, before you confirm.
 To keep versions of it, take its line out of the `.gitignore` file, or move the page to a folder that isn't ignored.
 
 Because it's plain git, you can also read the history with any git tool, or back each space up with `git push` (see [Your data](your-data.md)).
@@ -62,7 +63,8 @@ You see the lines that save took out in red and the lines it put in in green.
 
 On an old version, click **Restore this version** and confirm.
 The page becomes that version again, as a new commit.
-Nothing is thrown away: the page as it was before the restore stays in its history, so you can go back to it the same way.
+Nothing is thrown away: the page as it was before the restore stays in its history, so you can go back to it the same way
+(but for a page [git ignores](#every-change-is-a-commit): the question you confirm says so).
 
 ## Changes across the wiki
 

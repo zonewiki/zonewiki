@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -167,4 +168,47 @@ func TestATaskWriteGitIgnoresSaysSo(t *testing.T) {
 		say("rename_task_list", map[string]any{"list": "main/chores", "new_name": "jobs"})
 		say("update_task", map[string]any{"id": id, "status": "done"})
 	}
+}
+
+// In a group's and a private space, each a repository of its own, as in
+// the main one; a page of theirs that is not ignored says nothing.
+func TestAWriteGitIgnoresInEachSpaceSaysSo(t *testing.T) {
+	t.Parallel()
+	wk := unversionedWiki(t, "")
+	for _, space := range []string{"dev", "~/alice/home"} {
+		unversionedCall(t, wk, "write_page", map[string]any{"slug": space + "/shown", "content": "# Shown\n"})
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, space, ".gitignore"), []byte("drafts/\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		for name, ignored := range map[string]bool{"drafts/x": true, "drafts/y": true, "open": false} {
+			got := unversionedCall(t, wk, "write_page", map[string]any{"slug": space + "/" + name, "content": "# X\n"})
+			if strings.Contains(got, "git ignores "+space+"/"+name+".md") != ignored || strings.Contains(got, "isn't known") {
+				t.Errorf("%s/%s: %s", space, name, got)
+			}
+		}
+	}
+}
+
+// history of a page that is there and in no version says so and why, not
+// that there is none of that name; one with versions from before git
+// ignored it says that its text now is in none.
+func TestHistoryOfAPageInNoVersionSaysWhy(t *testing.T) {
+	wk := unversionedWiki(t, "drafts/\n")
+	wikitest.WritePageNow(t, wk, "main/loose", "# Loose\n")
+	ask := func(slug, want string) {
+		t.Helper()
+		got, _ := spacedToolsCall(t, wk, "history", map[string]any{"slug": slug}, access.AsUser("alice"))
+		if !strings.Contains(got, want) || strings.Contains(got, "list_pages") != (slug == "main/nosuch") {
+			t.Errorf("history of %s: %s; want %q", slug, got, want)
+		}
+	}
+	ask("main/nosuch", "No history for")
+	ask("main/loose", "not committed yet")
+	ask("main/drafts/a", "git ignores it (.gitignore)")
+	storetest.GitIn(t, wk.Store, "main", "rm", "-q", "--cached", "drafts/kept.md")
+	storetest.GitIn(t, wk.Store, "main", "commit", "-q", "-m", "Untrack")
+	ask("main/drafts/kept", "git ignores it (.gitignore)")
+	wikitest.FailingGit(t, "status")
+	ask("main/drafts/a", "couldn't say why")
+	ask("main/drafts/kept", "isn't known")
 }

@@ -462,11 +462,12 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		return tl.wikiHistory(args, limit, user)
 	}
 	slug, path, entries, err := tl.pageLog(raw, user)
-	if err == nil && len(entries) == 0 {
-		err = ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
-	}
 	if err != nil {
 		return "", err
+	}
+	there, unread := tl.wk.Pages.PageThere(nil, slug)
+	if len(entries) == 0 {
+		return "", cmp.Or(unread, tl.noVersions(raw, slug, there))
 	}
 	if version != "" {
 		return tl.pageChange(slug, path, entries, version)
@@ -481,18 +482,36 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
 	state := ""
-	if there, err := tl.wk.Pages.PageThere(nil, slug); err != nil {
-		return "", err
+	if unread != nil {
+		return "", unread
 	} else if !there {
 		state = " (deleted: restore_page brings back a version)"
-	} else if held, err := tl.wk.Shared.IsUncommitted(path); err != nil {
-		oplog.Logf("history of %s: %v", slug, err) // a note on the list alone: the list stays
+	} else if held, ignored, _, ok := tl.wk.Shared.PageChange(slug+".md", path); !ok {
+		oplog.Logf("history of %s: git couldn't say whether its text is in a version", slug) // a note on the list alone: the list stays
+		state = " (whether its text now is in a version isn't known: git couldn't say)"
+	} else if ignored {
+		state = " (git ignores it (.gitignore), so its text now is in none of them, and no new ones are kept)"
 	} else if held {
 		state = " (it has changes not committed yet, newer than the first version listed)"
 	}
 	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
 		"removed | what (\"through …\" after it: written by an assistant). history with a version shows " +
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
+}
+
+// noVersions: history's refusal for raw, whose page slug has no versions:
+// of a page that is there, why.
+func (tl *Tools) noVersions(raw, slug string, there bool) error {
+	if !there {
+		return ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+	}
+	why := "its text is not committed yet."
+	if u := tl.unversionedPages(slug); u.unknown {
+		why = "git couldn't say why (see Zonewiki's log)."
+	} else if !u.none() {
+		why = "git ignores it (.gitignore), so Zonewiki keeps none of it."
+	}
+	return ToolErr("The page " + slug + " is there but has no versions: " + why)
 }
 
 // wikiHistory: history without a slug: the wiki's changes, as its other

@@ -96,7 +96,7 @@
 {{- end}}
 
 {{define "delete_dialog" -}}
-<dialog id="page-delete-dialog" class="modal"><p class="modal-label">Delete page</p><p class="modal-desc">Delete &ldquo;{{.Title}}&rdquo;? {{if .Git}}It can be restored from history.{{else}}This cannot be undone.{{end}}</p><form method="post" action="{{url "delete" .Slug}}"><div class="modal-actions"><button type="button" class="btn" id="page-delete-cancel">Cancel</button><button type="submit" class="btn btn-danger">Delete</button></div></form></dialog>
+<dialog id="page-delete-dialog" class="modal"><p class="modal-label">Delete page</p><p class="modal-desc">Delete &ldquo;{{.Title}}&rdquo;? {{if not .Git}}This cannot be undone.{{else if .Facts.Ignored}}Its text can&rsquo;t be restored: git ignores this page (.gitignore), so Zonewiki kept no version of that text.{{else if .Facts.Unknown}}Whether it can be restored couldn&rsquo;t be read (see Zonewiki&rsquo;s log).{{else}}It can be restored from history.{{end}}</p><form method="post" action="{{url "delete" .Slug}}"><div class="modal-actions"><button type="button" class="btn" id="page-delete-cancel">Cancel</button><button type="submit" class="btn btn-danger">Delete</button></div></form></dialog>
 {{- end}}
 
 {{- /* The "Move to wiki" dialog of a note: a folder (suggesting the

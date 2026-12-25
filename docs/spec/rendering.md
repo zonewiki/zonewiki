@@ -605,8 +605,9 @@ Every save of a page is a git commit, so each page has a history of versions, an
 
 **The exception is a file git ignores**: one that a `.gitignore` (or `.git/info/exclude`) of its space's repository names and git doesn't track.
 Zonewiki shows, finds and changes such a page as any other, but no commit takes it, so none of its text is in a version: what is overwritten or deleted is gone, and no remote has it.
-A page git tracks already keeps its versions, in an ignored folder too.
-Zonewiki says so instead of promising a version (`Shared.GitIgnored`, git status' own answer; where git can't say, that, never that versions are kept):
+A page git tracks already is no such page: it keeps its versions, and where a rule names the file itself, new ones too.
+In a folder a rule names, though, `git add` refuses even a tracked file: its new text stays uncommitted, and an assistant's write, a delete and Commit answer with the error.
+Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitIgnored`, git status' own answer; where git can't say, that, never that versions are kept):
 
 | Where | What is said |
 |-------|--------------|
@@ -614,9 +615,11 @@ Zonewiki says so instead of promising a version (`Shared.GitIgnored`, git status
 | Its History | the same line, above the versions from before, if any |
 | An assistant's write | a note that no version is kept (Every write is a version, in `docs/spec/mcp.md`) |
 | An undo that would write over it | refused with that, as committing it first is no way out |
-| `POST /api/commit-file` | 400, that git ignores the file |
+| `POST /api/commit-file` | 400, that git ignores the file, to who could commit it; to another reader "File is not uncommitted", as of any file |
 
-The browser's delete and the editor say nothing of their own: the page they are opened from does.
+The browser's Delete page asks with that in place of "It can be restored from history", and so does Restore this version of what the page holds now; where git can't say, they say that.
+`history` (MCP) of such a page says why it has no versions, or no new ones.
+The editor's row says nothing: the page it is opened from does.
 
 ### Setup and commits
 

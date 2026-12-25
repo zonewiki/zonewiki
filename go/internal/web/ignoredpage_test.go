@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -92,5 +94,73 @@ func TestCommitOfAFileGitIgnoresSaysSo(t *testing.T) {
 		if code, body := commit(rel); code != http.StatusBadRequest || !strings.Contains(body, want) {
 			t.Errorf("%s: %d %s, want %q", rel, code, body, want)
 		}
+	}
+}
+
+// Who may only read a page isn't told that git ignores it by a commit
+// they couldn't make: the answer is that of any file, there or not.
+func TestCommitOfAFileGitIgnoresTellsAReaderNothing(t *testing.T) {
+	wk, sv := ignoredPageWiki(t)
+	wk.Store.Settings().Users["vera"] = &people.User{Name: "vera", Role: "viewer"}
+	for _, rel := range []string{"main/hidden.md", "main/no-such-page.md"} {
+		r := withUser(httptest.NewRequest("POST", "/api/commit-file", strings.NewReader(`{"filepath": "`+rel+`"}`)), "vera")
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		underPagesLock(sv, sv.apiCommitFile)(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "File is not uncommitted") {
+			t.Errorf("%s: %d %s", rel, w.Code, w.Body)
+		}
+	}
+}
+
+// Delete…, on the page and in its editor, promises a way back only where
+// there is one: not for a page git ignores, nor where git couldn't say.
+func TestDeleteOfAPageGitIgnoresPromisesNoRestore(t *testing.T) {
+	_, sv := ignoredPageWiki(t)
+	const promise, gone, unknown = "It can be restored from history", "can’t be restored: git ignores this page", "Whether it can be restored couldn’t be read"
+	check := func(slug, want string) {
+		t.Helper()
+		for at, view := range map[string]http.HandlerFunc{"/page/": sv.viewPage, "/edit/": sv.editPage} {
+			r := withUser(httptest.NewRequest("GET", at+slug, nil), "alice")
+			r.SetPathValue("slug", slug)
+			w := httptest.NewRecorder()
+			view(w, r)
+			_, dialog, _ := strings.Cut(html.UnescapeString(w.Body.String()), `<dialog id="page-delete-dialog"`)
+			dialog, _, _ = strings.Cut(dialog, "</dialog>")
+			for _, said := range []string{promise, gone, unknown} {
+				if strings.Contains(dialog, said) != (said == want) {
+					t.Errorf("%s%s, %d: %q; want %q", at, slug, w.Code, dialog, want)
+				}
+			}
+		}
+	}
+	check("main/kept", promise)
+	check("main/hidden", gone)
+	wikitest.WritePageNow(t, sv.wk, "main/hidden", "# Hidden\n\nand changed\n") // nothing kept of it
+	wikitest.FailingGit(t, "status")
+	check("main/hidden", unknown)
+}
+
+// Restore this version says that the text there now is lost, not that it
+// stays in the history, of a page git ignores since it was committed.
+func TestRestoreOverATextGitIgnoresPromisesNoVersionOfIt(t *testing.T) {
+	wk, sv := ignoredPageWiki(t)
+	sha := wikitest.HeadSHA(t, wk, "main")
+	question := func() string {
+		r := withUser(httptest.NewRequest("GET", "/revision/main/kept/"+sha, nil), "alice")
+		r.SetPathValue("rest", "main/kept/"+sha)
+		w := httptest.NewRecorder()
+		sv.revisionView(w, r)
+		_, asks, _ := strings.Cut(html.UnescapeString(w.Body.String()), `data-confirm="`)
+		asks, _, _ = strings.Cut(asks, `">`)
+		return asks
+	}
+	wikitest.WritePageNow(t, wk, "main/kept", "# Kept\n\nand changed\n")
+	if got := question(); !strings.Contains(got, "stays in its history") {
+		t.Errorf("a tracked page: %q", got)
+	}
+	storetest.GitIn(t, wk.Store, "main", "rm", "-q", "--cached", "kept.md")
+	if got := question(); !strings.Contains(got, ignoredSaid) || strings.Contains(got, "stays in its history") {
+		t.Errorf("an ignored page: %q", got)
 	}
 }

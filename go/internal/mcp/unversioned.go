@@ -101,7 +101,7 @@ func (u unversioned) deleted() string {
 	case u.unknown:
 		return " Whether it can be restored isn't known: git couldn't say whether it ignores the page."
 	case len(u.files) > 0:
-		return " Its text can't be restored: git ignores the page (.gitignore), so Zonewiki kept no version of it."
+		return " Its text can't be restored: git ignores the page (.gitignore), so Zonewiki kept no version of that text."
 	}
 	return " It can be restored from Deleted Pages (the wiki's history)."
 }

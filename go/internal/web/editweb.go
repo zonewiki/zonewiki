@@ -133,9 +133,11 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 			return err
 		}
 	}
+	var facts wiki.ChangeFacts
 	f.Editing = true // the file row holds who else is editing (file_row)
 	if !a.isNew && !v.HasSection {
-		f.FileRowHTML = macro("file_row", sv.fileRow(rq, f, path, a.content, false))
+		row := sv.fileRow(rq, f, path, a.content, false)
+		f.FileRowHTML, facts = macro("file_row", row), row.Facts
 	}
 	if f.FileRowHTML == "" {
 		f.FileRowHTML = seenRow(f) // a section, a new page: who sees it alone
@@ -159,7 +161,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		sv.menuRename(rq, slug, a.q, f.Menu)
 	}
 	if f.Menu.Renamable {
-		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, a.title)
+		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, a.title, facts)
 	}
 	v.pageFrame = f
 	return nil

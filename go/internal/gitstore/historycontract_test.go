@@ -395,3 +395,46 @@ func TestGitstoreUnversionedTellsWhatGitIgnores(t *testing.T) {
 		}
 	}
 }
+
+// Whatever git's status could take for a pattern in a name, and whichever
+// file names the rule (a nested .gitignore, .git/info/exclude, the
+// configured excludes file), only the ignored files are told.
+func TestGitstoreUnversionedTellsIgnoredFilesOfOddNames(t *testing.T) {
+	t.Parallel()
+	odd := []string{"!bang.md", ":(glob)x.md", ":colon.md", "a b.md", " lead.md", "[ab].md", "star*.md", "Übersicht ✓.md"}
+	files := map[string]string{"main/drafts/.gitignore": "*.md\n", "main/a.md": "x\n", "main/excluded.md": "x\n", "main/global.md": "x\n"}
+	for _, name := range odd {
+		files["main/drafts/"+name], files["main/"+name], files[name] = "x\n", "x\n", "x\n" // at the top as in a space's own store
+	}
+	h, _ := historyGitMake(t, storagetest.Rules(), nil, files)
+	root := h.(*Store).root
+	historyGitWrite(t, root, ".git/info/exclude", "excluded.md\n")
+	historyGitWrite(t, root, ".git/global", "global.md\n")
+	historyGitRun(t, root, "x", time.Now(), "config", "core.excludesFile", filepath.Join(root, ".git/global"))
+	want := map[string]storage.How{"main/a.md": storage.Untracked, "main/excluded.md": storage.Ignored, "main/global.md": storage.Ignored}
+	for _, name := range odd {
+		want["main/drafts/"+name], want["main/"+name] = storage.Ignored, storage.Untracked
+	}
+	for rel, how := range want {
+		got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{Rel: rel, Ignored: true})
+		if err != nil || len(got) != 1 || got[0].Rel != rel || got[0].How != how {
+			t.Errorf("%q: %+v %v, want %c", rel, got, err, how)
+		}
+	}
+	for _, name := range odd {
+		got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{Rel: name, Ignored: true})
+		if err != nil || len(got) != 1 || got[0].Rel != name || got[0].How != storage.Untracked {
+			t.Errorf("%q at the top: %+v %v", name, got, err)
+		}
+	}
+	got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{In: storage.In("main", "main/drafts"), Ignored: true})
+	for _, u := range got {
+		if how, is := want[u.Rel]; is && how != u.How {
+			t.Errorf("%q among its folder's: %c, want %c", u.Rel, u.How, how)
+		}
+		delete(want, u.Rel)
+	}
+	if err != nil || len(want) > 0 {
+		t.Errorf("not told of the folders: %v %v", want, err)
+	}
+}

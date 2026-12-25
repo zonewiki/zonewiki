@@ -95,6 +95,7 @@ type revisionPageView struct {
 	Slug, Sha, RestoreSha, PageTitle, When string // RestoreSha: Sha's parent for a deletion
 	PageExists, Current                    bool
 	NoRestore                              string // why Restore isn't theirs (NoRestoreWhy): no Restore
+	Unkept                                 string // historyListView's, which Restore's question then says
 	Gone                                   bool   // Sha took the page away, its log doesn't reach it: Restore is Deleted Pages' (DeletedVersion)
 	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
@@ -336,7 +337,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Entries: entries,
+		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Unkept: sv.unkeptSaid(slug, pageExists), Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Rel: rel})), BreadcrumbHTML: bc})
 }
@@ -614,13 +615,15 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 
 // notUncommitted answers a commit of fp, no uncommitted file the user
 // sees: that git ignores it, where it does and they see it (the check the
-// list's files pass, visibleUncommitted).
+// list's files pass, visibleUncommitted) and could commit it, as the page's
+// row says it: to another reader the answer would tell of any file of a
+// guessed name.
 func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp string) {
 	asked := wiki.UncommittedFile{Filepath: fp}
 	if slug, is := strings.CutSuffix(fp, ".md"); is {
 		asked.Slug = slug
 	}
-	if storage.CleanRel(fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 {
+	if storage.CleanRel(fp) && sv.wk.Pages.MayCommit(userOf(r), fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 {
 		ignored, err := sv.wk.Shared.GitIgnored(fp)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})

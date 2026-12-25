@@ -1484,15 +1484,18 @@ func pasteLink(slug, title string) string {
 	return mdtext.PageWikilink(page, title)
 }
 
-// buildDeleteDialog: the page view's delete confirmation; none for the home page.
-func (sv *Server) buildDeleteDialog(slug, title string) template.HTML {
+// buildDeleteDialog: the page view's delete confirmation; none for the home
+// page. It promises a way back only where facts, what git says of the page
+// (fileRow's), leave one.
+func (sv *Server) buildDeleteDialog(slug, title string, facts wiki.ChangeFacts) template.HTML {
 	if sv.wk.Pages.IsProtected(slug) {
 		return ""
 	}
 	return macro("delete_dialog", struct {
 		Slug, Title string
 		Git         bool
-	}{slug, title, sv.wk.Store.Cfg.Caps.History})
+		Facts       wiki.ChangeFacts
+	}{slug, title, sv.wk.Store.Cfg.Caps.History, facts})
 }
 
 // pageMenu: what the page view's ⋯ menu and its dialogs need.
@@ -1736,10 +1739,11 @@ type fileRowView struct {
 	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
 	Changed *changedView
 	Commit  *commitView
-	Ignored string     // that no versions are kept of the page (ignoredSaid), beside when it changed; "" where they are
-	Draft   *draftView // whose edits its uncommitted text is, where one is noted (draftOf)
-	Editing bool       // the editor's: who else is editing, after who sees it (js/editor.js editingNote)
-	Watch   *watchMark // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
+	Ignored string           // that no versions are kept of the page (ignoredSaid), beside when it changed; "" where they are
+	Facts   wiki.ChangeFacts // what git said of the page, for its delete dialog, which only who may write it gets
+	Draft   *draftView       // whose edits its uncommitted text is, where one is noted (draftOf)
+	Editing bool             // the editor's: who else is editing, after who sees it (js/editor.js editingNote)
+	Watch   *watchMark       // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
 }
 
 // watchMark: 👁 in the tags' row of a page its reader watches: the page
@@ -1790,26 +1794,26 @@ type draftView struct {
 // changes not committed. What git says is kept per page (pageChanges) for as
 // long as neither the page's file nor the repository changed, so a view of a
 // page seen before starts no git. A page the store can't look at (Stat)
-// shows neither, and nothing is kept for it. ignored: git ignores the file,
-// from the same answer of git's; changed is then when the file did.
-func (sv *Server) lastChanged(slug, path, title string) (changed *changedView, commit *commitView, ignored bool) {
+// shows neither, and nothing is kept for it. facts: that answer of git's;
+// changed is, of a file git ignores, when the file did.
+func (sv *Server) lastChanged(slug, path, title string) (changed *changedView, commit *commitView, facts wiki.ChangeFacts) {
 	if !sv.wk.Store.Cfg.Caps.History {
-		return nil, nil, false
+		return nil, nil, facts
 	}
 	pi, err := sv.wk.Access.PageStore().Stat(context.Background(), slug) // a stat: nothing to cancel
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, wiki.ChangeFacts{Unknown: true}
 	}
 	c := sv.changeOf(slug, path, pi)
 	switch {
 	case c.Ignored:
-		return sv.changedAt(pi.Modified), nil, true
+		return sv.changedAt(pi.Modified), nil, c
 	case c.Dirty:
-		return sv.changedAt(pi.Modified), &commitView{slug + ".md", title, c.OnlyTicks}, false
+		return sv.changedAt(pi.Modified), &commitView{slug + ".md", title, c.OnlyTicks}, c
 	case !c.At.IsZero():
-		return sv.changedAt(c.At), nil, false
+		return sv.changedAt(c.At), nil, c
 	}
-	return nil, nil, false
+	return nil, nil, c
 }
 
 func (sv *Server) changedAt(t time.Time) *changedView {
@@ -1834,6 +1838,7 @@ func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFa
 	c := wiki.ChangeFacts{Stamp: stamp}
 	var ok bool
 	c.Dirty, c.Ignored, c.At, ok = sv.wk.Shared.PageChange(slug+".md", path)
+	c.Unknown = !ok
 	if c.Dirty && ok {
 		// Read once per change: the newest version's text. What can't be
 		// told names no writer (ticks), and isn't kept.

@@ -116,11 +116,13 @@ func LastCommitOf(c storage.Change, names map[string]string) LastCommit {
 // a page git doesn't know. stamp: what they were found under. OnlyTicks:
 // dirty, and apart from its newest version by ticks alone
 // (Pages.DraftOnlyTicks), so its view names no writer. Ignored: git ignores
-// its file (Shared.GitIgnored): never dirty, no version is kept of it.
+// its file (Shared.GitIgnored): never dirty, no version is kept of it. Unknown: git
+// couldn't say, so nothing is promised of its versions (and nothing kept).
 type ChangeFacts struct {
 	Stamp     string
 	Dirty     bool
 	OnlyTicks bool
 	Ignored   bool
+	Unknown   bool
 	At        time.Time
 }

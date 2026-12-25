@@ -401,6 +401,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	}
 	title := f.Title
 	var metaRow template.HTML
+	var facts wiki.ChangeFacts
 	var start *gettingStartedView
 	var spaceImport string
 	if fromUncommitted {
@@ -421,9 +422,10 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		f.Menu.Contents = len(toc) >= railTocMinHeadings
 		row := sv.fileRow(rq, f, path, content, true)
 		f.FileRowHTML, metaRow = macro("file_row", row), metaRowOf(content, row)
+		facts = row.Facts
 	}
 	if f.Menu != nil && f.Menu.Renamable {
-		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
+		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title, facts) // Delete…'s, and Ctrl+Delete's
 	}
 	readsAlone := ""
 	if f.ReadOnly {
@@ -480,19 +482,19 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 // same people.
 func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, commits bool) fileRowView {
 	slug := f.Slug
-	changed, commit, ignored := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
+	changed, commit, facts := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
 	var draft *draftView
 	if commits && commit != nil && !commit.OnlyTicks {
 		draft = sv.draftOf(rq, slug)
 	}
 	unkept := ""
-	if ignored {
+	if facts.Ignored {
 		unkept = ignoredSaid
 	}
 	if !commits || !sv.wk.Pages.MayCommit(rq.User, slug+".md") {
 		commit, unkept = nil, "" // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Ignored: unkept, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
+	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Ignored: unkept, Facts: facts, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
 }
 
 // watchMarkOf: the 👁 after "Changed …" of the page in f, where its reader
