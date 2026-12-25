@@ -1233,9 +1233,12 @@ A run says that before it puts anything in place, with the files the space keeps
 | A commit by a user of a Zonewiki (`…@zone`) | This wiki's users aren't known to be the same people |
 | Less free room than three times the source's `.git/objects`; the space's place on another mount than `.zone/tmp` | |
 
-The source is opened once, and the checks and the copy read the folder that was opened; its head is read once too, so a commit made meanwhile isn't taken.
+**How it is taken**: no git runs in the source or on it, whatever its `.git/config` says (a filter, `core.worktree`: never read).
+Its objects are copied, never linked, and the branch laid out in a repository of its own, without the source's config, hooks, `info/` or index (`MakeSkeleton` in `go/internal/adopt`); from there it is fetched into one Zonewiki makes.
+The source is opened once, and the checks and the copy read the folder that was opened (`os.Root`), so one swapped for a link meanwhile, itself or a folder on its way, gives nobody another's repository; its head is read once too, so a commit made meanwhile isn't taken.
 
-**After a stop**: what a run does, in order, is a temp folder in `.zone/tmp/`, the space's line on `.zone/repos`, the rename into the space's place, the space's file.
+**After a stop**: what a run does, in order, is a temp folder in `.zone/tmp/`, the space's line on `.zone/repos`, the rename into the space's place (both under the settings lock), the space's file.
+Until that file is there no one reads a made or private space, and no other of its name is made.
 The exit code says where it stopped, and the way on is always the same command again:
 
 | Exit | The wiki | What to do |
@@ -1976,7 +1979,7 @@ A `.git` that is a file naming the repository elsewhere, and a partial clone's p
 ### Uploads
 
 **Uploads are left out of the comparing** (`NoDeltaForUploadsIn`):
-`-delta` for each uploads' folder, in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there (the line that keeps files as they are stored among it: No hook, fsmonitor or signing of a repository's runs in `docs/spec/security.md`).
+`-delta` for each uploads' folder, in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there (the line that keeps files as they are stored among it: A repository's filters and config in `docs/spec/security.md`).
 In format 4 each space's repository gets the two its folder has, `_assets/**` and `_tasks/files/*/_assets/**`.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 

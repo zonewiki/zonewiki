@@ -371,7 +371,7 @@ A `.git` nobody listed (one put there by hand, one cloned in, a `.git` inside an
 Only at the place of a space on the list whose own folder is gone, or was never put there (its making cut off), git looks at the `.git` that came there, to tell whether it holds the space's first commit; nothing its config or hooks name runs (`TestFinishTempsForeignAtThePlace`, `TestALostStoreRunsNothingOfAnothersRepository`), and one that lacks the commit opens nothing.
 The way to give such a repository to a space is `zonewiki space adopt SOURCE SPACE`, which reads it outside the wiki's folder.
 Its writers are the maker of a space's repository (together with the space), the start, `--init`, an import and `zonewiki space adopt`, each listing only a repository it made itself: `--init` lists `main/.git` right after it makes it, under the same settings lock, and refuses a `main/.git` it finds unlisted, even one whose first commit names Zonewiki (anyone can write such a commit), or one that appears while it waits for its answer, so a folder handed to `--init` gives none of its own histories a space, unless it comes with a `.zone/repos` that lists `main`: that list is trusted as the wiki's own state (a stopped `--init`'s), as a `.zone/repos` in any wiki's folder is, and its `main/.git` becomes main's.
-The list trusts the folder at a listed key, not the repository in it: an admin who replaces the `.git` of a listed space's folder by hand gives that repository the space's readers, its history read as that space's by whoever may read that space, and has Zonewiki run git in it, so its config (a filter driver, No hook, fsmonitor or signing of a repository's runs, below) reaches those runs.
+The list trusts the folder at a listed key, not the repository in it: an admin who replaces the `.git` of a listed space's folder by hand gives that repository the space's readers, its history read as that space's by whoever may read that space, and has Zonewiki run git in it, so its config (a filter driver, A repository's filters and config, below) reaches those runs.
 That is the admin's own doing on the host, who already holds every file, as editing the settings by hand changes who reads what.
 A list that is unreadable or malformed refuses the scan and every making of a repository, so a damaged list never opens a repository.
 
@@ -1326,21 +1326,41 @@ A failure while matching is said without git's words (`grep_wiki` in `docs/spec/
 
 ### No hook, fsmonitor or signing of a repository's runs
 
-Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false`, `log.showSignature=false` and `hook.<event>.enabled=false` for every event of git's hook list (`hookEvents`) in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
-`GIT_NO_LAZY_FETCH=1` there too (`baseEnv`): in a partial clone git would fetch an object it lacks from the remote the config names, by a program the config names (`remote.<name>.uploadpack`, `core.sshCommand`, an `ext::` address); Zonewiki fetches only by a `git fetch` of its own (`TestNoLazyFetch`). A git without the fixes of 2.43.4 doesn't know the variable.
-`core.hooksPath` reaches only a hook folder; a config-based hook (`hook.<name>.event` and `hook.<name>.command`, git 2.54+, in the repository's config, the user's or the system's) runs under it, and only its event's `enabled=false` (git 2.55+) stops it.
-git has no key for all events, so each is named, also those no command of Zonewiki's runs today; a git without config-based hooks (2.53 and earlier, as the tools image's 2.43) ignores the keys.
-Git 2.54 has config-based hooks but not `hook.<event>.enabled`: Zonewiki refuses to start with it (`gitrepo.CheckHooks`, where the store looks for git), and with a git whose version it can't read.
-The list is git 2.56's (`hookEventsGit`); an event a newer git adds would run, so `TestHookEventsGuard` fails on a git newer than that until the list is checked against its `hook.c` and hook documentation; at run time a newer git isn't refused.
-So a hook, in the repository's `hooks/` folder, one its config names or a config-based one, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
-A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys, or any key of the `hook` section, is refused before git runs (`settingInArgs`).
-What no fixed key turns off, a filter driver (`filter.<name>.clean` and `smudge`, named by any driver name in `.gitattributes` or `info/attributes`) and the other keys that name a command, rests on no config but the wiki's and the host's own (`~/.gitconfig`, the system's) reaching git: an import never unpacks the archive's (An imported archive, below), and Zonewiki takes up no folder's `.git` but the wiki's own.
-A `.gitattributes` in the files can still name a driver the host's config defines, so each repository Zonewiki makes or takes a history into (an import's, an adopted space's, a made space's, the format switch's, one a start makes, an export's copy) is told before its first add or checkout to store files byte for byte (`KeepFilesAsStored`); where that can't be written, nothing is added to it or checked out.
+No hook, fsmonitor command or `gpg.program` runs as Zonewiki's user, whoever put it there (a host's hook, an archive's), named by the repository, the user's git config or the system's.
+Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has the settings that turn them off in its environment (`basePairs` and `baseEnv` in `go/internal/gitrepo`):
+
+| What could run | What stops it |
+|---|---|
+| A hook in a hook folder: the repository's `hooks/`, one its config names, hooks `git init` copied from `init.templateDir` | `core.hooksPath=/dev/null` |
+| A hook in a config (`hook.<name>.event` and `hook.<name>.command`, git 2.54+), which `core.hooksPath` doesn't reach | `hook.<event>.enabled=false` (git 2.55+) for every event of git's hook list (`hookEvents`), as git has no key for all |
+| An fsmonitor command | `core.fsmonitor=false` |
+| A `gpg.program` | `commit.gpgSign=false`, `tag.gpgSign=false`, `log.showSignature=false` |
+| The program of the remote a partial clone fetches a missing object from (`remote.<name>.uploadpack`, `core.sshCommand`, an `ext::` address) | `GIT_NO_LAZY_FETCH=1`; Zonewiki fetches only by a `git fetch` of its own |
+| A filter driver, and any other key that names a command | No key does (A repository's filters and config, below) |
+
+**A caller can't turn one back on.**
+The settings come after a caller's own environment (`Repo.Env`, `Call.Env`), a `GIT_CONFIG_PARAMETERS` in it is left out, and a `-c` or `--config-env` that names one of them, a key of the sections `hook`, `include` or `includeIf`, or an alias that isn't a shell command, is refused before git runs (`settingInArgs`).
+
+**The git's version** decides what these settings reach:
+
+- 2.53 and earlier has no hooks in a config and ignores their keys; one without the fixes of 2.43.4 doesn't know `GIT_NO_LAZY_FETCH` either.
+- 2.54 has such hooks but not the key that turns them off: Zonewiki refuses to start with it, and with a git whose version it can't read (`gitrepo.CheckHooks`).
+- The list of events is git 2.56's (`hookEventsGit`). A newer git isn't refused, and an event it adds would run; `TestHookEventsGuard` fails on such a git until the list is checked against its `hook.c` and hook documentation.
+
+### A repository's filters and config
+
+No setting turns every filter driver off (`filter.<name>.clean` and `smudge`, by any driver name in `.gitattributes` or `info/attributes`), nor every other key that names a command.
+So no config reaches git but that of the wiki's own repositories and the host's (`~/.gitconfig`, the system's):
+
+- **An import** never unpacks the archive's (An imported archive, below).
+- **An adopt** runs no git in the source or on it and takes neither its config nor its hooks, `info/` or index (Adopting a repository in `docs/spec/deployment.md`).
+- **A `.git` Zonewiki didn't make** opens no store: only a folder whose repository is on `.zone/repos`, the list of those it made or took in, is handed to git.
+  A space the settings list elsewhere is closed, every write refused, and the log names `zonewiki space adopt` (A repository per space in `docs/spec/deployment.md`; what the list trusts: Each space is its own repository, above).
+
+A `.gitattributes` in the files can still name a driver the host's config defines.
+So each repository Zonewiki makes or takes a history into (at a start, for a made space, by an import, an adopt or the format's switch, an export's copy) is told before its first add or checkout to store files byte for byte (`KeepFilesAsStored`); where that can't be written, nothing is added to it or checked out.
 That is the line `* -filter !working-tree-encoding -text !eol -ident` (`gitrepo.AsStoredAttributes`) in its own `.git/info/attributes`, which wins over every `.gitattributes`, their macros, `core.attributesFile` and `core.autocrlf`.
 A repository made before Zonewiki wrote that line doesn't get it at a start: there a committed `.gitattributes` still acts.
-In a wiki kept in a repository per space, that means a store's folder whose `.git` is on `.zone/repos`, the list of the repositories Zonewiki made (with a space, at the start, `--init` for the `main/` it made in the same run, never one it found there, the format's switch, an import, an adopt); a `.git` at any other folder opens no store: a space the settings list there is closed, every write refused, and the log names `zonewiki space adopt`; what the list trusts, a listed folder's `.git` replaced by hand too, is said in Each space is its own repository, above.
-Adopting a repository never runs git in it or on it and writes nothing there, whatever its `.git/config` says (filters and `core.worktree` are never read): the objects are copied, never linked, and the branch's commits laid out in a repository of their own, without the folder's config, hooks, `info/` or index (`MakeSkeleton` in `go/internal/adopt`), and fetched from there into one Zonewiki makes, so none of these reaches a git Zonewiki runs. SOURCE is opened once, the checks and the copy both read the folder that was opened (`os.Root`), and so one swapped for a link meanwhile, itself or a folder on its way, gives nobody another's repository. That one is put on `.zone/repos` and renamed into the space's place under the settings lock, and the space's file is written last: until then no one reads the space, and no other of its name is made. A second run finishes only its own source's: Zonewiki's commit must still be the last there and lie on the source's head, and the files there must be that commit's, none more (an ignored one too), changed or missing, since the space's members would read them (`Store.AdoptedHead`).
-Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks`, `TestRunSignsNothing`, `TestEnvConfigParametersDontWin`, `TestArgsCantSetTheSettings`, `TestBaseEnvCountMatchesPairs`, `TestRunSkipsConfigHooks`, `TestHookEventsGuard` and `TestHooksVersionGuard` in `go/internal/gitrepo`, `TestLoadWikiRefusesGit254` in `go/internal/store` (the config-based hooks' test skips on a git without them, as the tools image's 2.43), `TestAdoptStageNeverRunsFolderConfig` and `TestAdoptStageConfigOnlyZonewiki` in `go`, `test_dry_run_runs_no_folder_config` in `tests/test_adopt.py`, `tests/test_git_hooks.py`.
 
 ### An imported archive
 
