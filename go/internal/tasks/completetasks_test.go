@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -176,5 +178,39 @@ func TestCompleteTasksAsksWhoMayWrite(t *testing.T) {
 	got, err := cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, jsonobj.Obj{})
 	if err != nil || len(got) != 1 || got[0].Owner != garden {
 		t.Errorf("of two: %v, %v", completeTasksSaid(got), err)
+	}
+}
+
+// A keep task done among several gets its whole history back from the undo,
+// as one done alone does: the entry its "done" pushed out at the cap too.
+func TestCompleteTasksHistoryComesBackAtTheCap(t *testing.T) {
+	garden, alice := taskmodel.SpaceOwner("garden"), access.AsUser("alice")
+	for _, batch := range []bool{false, true} {
+		cn := sameIDWiki(t, nil)
+		tools := &access.Task{ID: sameIDWritten, Title: "Tools", Owner: garden, Keep: true, CreatedAt: "2026-01-01T00:00:00"}
+		for i := range 30 { // as many as are kept (tasklogic.CapHistory)
+			tools.History = append(tools.History, HistoryEntry{At: fmt.Sprintf("2026-01-01T00:%02d", i), Event: "done", By: "alice"})
+		}
+		storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(garden), tools)
+		var err error
+		if batch {
+			_, err = cn.CompleteTasks(alice, []string{sameIDWritten}, tasklogic.StatusDone, nil)
+		} else {
+			_, err = cn.UpdateTask(alice, sameIDWritten, changeTaskData(`{"completed": true}`), "")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		was, err := json.Marshal(tools.History)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := cn.UpdateTask(alice, sameIDWritten, changeTaskData(`{"history": `+string(was)+`}`), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.History, tools.History) {
+			t.Errorf("batch %v: %d entries from %s, want the 30 it had", batch, len(got.History), got.History[0].At)
+		}
 	}
 }

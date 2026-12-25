@@ -1297,6 +1297,7 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 		kept := tasklogic.SelectTasks(moving, func(t *access.Task) bool { return t.Keep })
 		moving = append(kept, tasklogic.Without(moving, kept...)...)
 	}
+	tk.rememberBy(moving...) // the undo of a keep task's done sends its history back
 	m := tk.statusMoves(user, active, set)
 	for _, t := range moving {
 		active, closed = tk.moveStatus(m, t, t.Owner, st, active, closed)
