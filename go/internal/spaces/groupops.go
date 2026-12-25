@@ -8,6 +8,7 @@
 package spaces
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -67,8 +68,15 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 
 // changeGroupsAsAdmin: ChangeAsAdmin of who is in which group, or of what
 // a group includes, said done only where it is in effect (changeGroups).
+// Not of a file with an error, which seems to have no group and no user
+// (SettingsOf): the edit could write over the very line.
 func (sps *Spaces) changeGroupsAsAdmin(user access.Asker, edit func(f *settingsfile.File) error) error {
-	return sps.changeGroups(user.Name, nil, sps.asAdmin(user, edit))
+	return sps.changeGroups(user.Name, nil, sps.asAdmin(user, func(f *settingsfile.File) error {
+		if err := settingsError(f.Read); err != nil {
+			return fmt.Errorf("not changed: %w", err)
+		}
+		return edit(f)
+	}))
 }
 
 // changeGroups: changeSettings by an edit of the groups, and then the look

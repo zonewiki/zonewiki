@@ -199,6 +199,7 @@ func TestAFormOfAGroupThatHasGoneMakesNone(t *testing.T) {
 // user who went isn't either.
 func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 	t.Parallel()
+	broken := func(f *settingsfile.File) { f.SetGroup("product", "includes", "dev, not/one") }
 	another := func(f *settingsfile.File) { f.SetGroup("dev", "id", "8899aabbccddeeff") }
 	for name, c := range map[string]struct {
 		target string
@@ -209,6 +210,10 @@ func TestAGroupsFormIsJudgedByTheFileItChanges(t *testing.T) {
 	}{
 		"a group of groups' name taken": {"/groups/includes", url.Values{"new": {"1"}, "group": {"all"}, "includes": {"dev"}},
 			func(f *settingsfile.File) { f.SetGroup("all", "includes", "design") }, 400, "There is a group all already."},
+		"a group of groups' name, its line in the file broken": {"/groups/includes", url.Values{"new": {"1"}, "group": {"product"}, "includes": {""}},
+			broken, 409, "isn't a group's name"},
+		"a user's groups, the file broken": {"/admin/users/bob/groups", url.Values{"groups": {"ops"}, "was": {""}},
+			broken, 409, "isn't a group's name"},
 		"an included group ended": {"/groups/includes", url.Values{"new": {"1"}, "group": {"all"}, "includes": {"ops"}},
 			func(f *settingsfile.File) { f.RemoveGroup("ops") }, 400, "There is no group called ops"},
 		"the group another": {"/groups/includes", url.Values{"group": {"dev"}, "id": {""}, "was": {""}, "includes": {"ops"}},
