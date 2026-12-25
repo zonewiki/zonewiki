@@ -64,7 +64,7 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // storage.ErrPutBack l.Also alone) and
 // no line; a line that can't be taken out is an error too. disturbed (nil:
 // l placed nothing) is syncDue's and stillLies'.
-func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() bool) (d storage.Landed, err error) {
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() []string) (d storage.Landed, err error) {
 	var note *savedNote
 	good := false
 	defer func() {
@@ -119,8 +119,8 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 // and the write after l finds it committed. Asked once git is done, so no
 // edit it took in is missed; one after it costs a sync nobody needed. Not
 // for a landing of its own writes alone that lie as it placed them.
-func (o *Options) syncDue(l storage.Landing, disturbed func() bool) {
-	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Also) > 0 || disturbed != nil && disturbed()) {
+func (o *Options) syncDue(l storage.Landing, disturbed func() []string) {
+	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Also) > 0 || disturbed != nil && len(disturbed()) > 0) {
 		o.syncNext()
 	}
 }
@@ -214,7 +214,7 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
 	if err == nil {
 		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
-			return storage.Landed{}, fmt.Errorf("%w; the commit %q: %w", back, d.Version, errMadeWithout)
+			return storage.Landed{}, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
 		}
 	}
 	if _, refused := err.(refusedError); !refused {

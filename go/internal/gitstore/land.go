@@ -277,7 +277,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
 	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before,
-		func() bool { return p.disturbed(d.At) })
+		func() []string { return p.disturbed(d.At) })
 	if errors.Is(err, storage.ErrPutBack) {
 		left := p.stillPut()
 		s.opts.keepDrafts(s.root, l, left, before)
@@ -300,7 +300,19 @@ func putBack(err error, left, touched []string) (storage.Landed, error) {
 	if len(left) == 0 {
 		return storage.Landed{}, fmt.Errorf("%w: %w", storage.ErrChanged, err)
 	}
-	return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w", storage.ErrTakeBack, err))
+	if !errors.Is(err, errMadeWithout) {
+		err = fmt.Errorf("%w: %w", storage.ErrNotCommitted, err)
+	}
+	return storage.Landed{Written: left}, pagefiles.NotCommitted(putBackInPart{err})
+}
+
+// putBackInPart: a storage.ErrPutBack in place in part: an ErrTakeBack and
+// an ErrNotCommitted that doesn't say their words, as no write failed and a
+// commit may have been made; what it holds says which.
+type putBackInPart struct{ error }
+
+func (e putBackInPart) Unwrap() []error {
+	return []error{storage.ErrTakeBack, storage.ErrNotCommitted, e.error}
 }
 
 // stillPut: the rels the writes placed or took away that lie as they left
@@ -914,20 +926,22 @@ func (p *landPlan) asPut(path string) (now fs.FileInfo, same bool, err error) {
 	return now, put != nil && os.SameFile(put, now) && put.ModTime().Equal(now.ModTime()) && put.Size() == now.Size(), nil
 }
 
-// disturbed: a path the writes placed or took away isn't as they left it
-// (asPut, and its stamp at, taken once all were placed), or can't be looked
-// at: someone else's hand was there since. asPut tells an edit made before
+// disturbed: the rels, sorted, of the paths the writes placed or took away
+// that aren't as they left them (asPut, and its stamp at, taken once all
+// were placed), or can't be looked at: someone else's hand was there since. asPut tells an edit made before
 // the stamp was taken, the stamp one that kept the file's times; a text
 // whose stamp alone differs (a chmod, a backup's hard link) is read, and is
 // undisturbed where it is the one put there.
-func (p *landPlan) disturbed(at map[string]storage.Stamp) bool {
+func (p *landPlan) disturbed(at map[string]storage.Stamp) []string {
+	var rels []string
 	for path := range p.put {
 		now, same, err := p.asPut(path)
 		if err != nil || !same || now != nil && storage.FileStamp(now) != at[p.rel(path)] && !p.holdsText(path) {
-			return true
+			rels = append(rels, p.rel(path))
 		}
 	}
-	return false
+	slices.Sort(rels)
+	return rels
 }
 
 // holdsText: the file at path reads as the text the last write there puts;

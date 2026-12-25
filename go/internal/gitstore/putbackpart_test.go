@@ -3,9 +3,11 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/pagefiles"
@@ -71,6 +73,10 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 				!slices.Equal(d.Written, c.left) || d.Version != "" || w.commits() != "2" || !due || told != 0 {
 				t.Errorf("%+v, %v, %s commits, due %v, told %d; want ErrPutBack, %q left, due a sync", d, err, w.commits(), due, told, c.left)
 			}
+			if said, head := fmt.Sprint(err), strings.TrimSpace(w.git.RunGit("rev-parse", "HEAD").Stdout); !strings.Contains(said, "told: "+c.rel+";") ||
+				!strings.Contains(said, head) || strings.Contains(said, storage.ErrNotCommitted.Error()) {
+				t.Errorf("says %q, want it to name %s and the commit %s made", said, c.rel, head)
+			}
 			if got, _ := os.ReadFile(file); string(got) != c.back {
 				t.Errorf("%s is %q, want it as the hand left it", c.rel, got)
 			}
@@ -92,8 +98,8 @@ func TestGitstoreACommitWithoutADraftPutBackIsNoSave(t *testing.T) {
 	w.write(file, text, 0o644)
 	_, err := putBackPartLand(w, storage.Landing{Also: []string{"main/a.md"}, Writes: []storage.Write{{Rel: "main/n.md", Text: &text}}},
 		func() { w.write(file, "# A\n", 0o644) })
-	if !errors.Is(err, storage.ErrPutBack) || w.commits() != "2" {
-		t.Errorf("%v, %s commits; want ErrPutBack", err, w.commits())
+	if !errors.Is(err, storage.ErrPutBack) || !strings.Contains(err.Error(), "told: main/a.md;") || w.commits() != "2" {
+		t.Errorf("%v, %s commits; want ErrPutBack of main/a.md", err, w.commits())
 	}
 }
 

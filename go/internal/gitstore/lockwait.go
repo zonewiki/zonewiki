@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -108,8 +109,9 @@ func commitAgain(o *Options, rules storage.NameRules, root string, l storage.Lan
 // folder can't, but for one that is a repository of its own (.git), of which
 // git commits the name of its commit alone; a file made anew with the same text differs too.
 // It looks once git add has read the files, so a change between the two, or
-// after the look, isn't seen. A stat a file each time, none read.
-func stillLies(root string, l storage.Landing, disturbed func() bool) func() error {
+// after the look, isn't seen. A stat a file each time, none read. The error names
+// those that differ or can't be told.
+func stillLies(root string, l storage.Landing, disturbed func() []string) func() error {
 	look := func(rel string) (at storage.Stamp, told bool) {
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		st, err := os.Lstat(path)
@@ -122,19 +124,25 @@ func stillLies(root string, l storage.Landing, disturbed func() bool) func() err
 		return storage.FileStamp(st), err == nil
 	}
 	lay := make(map[string]storage.Stamp, len(l.Also))
-	untold := false
+	untold := map[string]bool{}
 	for _, rel := range l.Also {
 		at, told := look(rel)
-		lay[rel], untold = at, untold || !told
+		lay[rel], untold[rel] = at, !told
 	}
 	return func() error {
-		differs := untold || disturbed != nil && disturbed()
+		var differ []string
+		if disturbed != nil {
+			differ = disturbed()
+		}
 		for rel, was := range lay {
 			at, told := look(rel)
-			differs = differs || !told || at != was
+			if untold[rel] || !told || at != was {
+				differ = append(differ, rel)
+			}
 		}
-		if differs {
-			return fmt.Errorf("commit %q: %w, or that can't be told", l.Message, storage.ErrPutBack)
+		if len(differ) > 0 {
+			slices.Sort(differ)
+			return fmt.Errorf("commit %q: %w, or that can't be told: %s", l.Message, storage.ErrPutBack, strings.Join(slices.Compact(differ), ", "))
 		}
 		return nil
 	}

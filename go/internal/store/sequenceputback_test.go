@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,14 @@ func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 				if !errors.Is(err, storage.ErrPutBack) || len(s.Parts) != 1 || s.InPart(err) ||
 					pagefiles.WrittenAnyway(err) != c.part || errors.Is(err, storage.ErrChanged) == c.part {
 					t.Errorf("%+v, %v; want the first part's ErrPutBack alone", s, err)
+				}
+				var names []string
+				for rel := range c.back {
+					names = append(names, rel[len("dev/"):])
+				}
+				slices.Sort(names)
+				if said := fmt.Sprint(err); !strings.Contains(said, "told: "+strings.Join(names, ", ")+";") || strings.Contains(said, storage.ErrNotCommitted.Error()) != c.part {
+					t.Errorf("says %q, want it to name %q, and no version where some lie there", said, names)
 				}
 				takenBackOld(t, "after the move", main)
 				if s := takenBackStates(t, st); s != nil {
