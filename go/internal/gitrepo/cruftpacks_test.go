@@ -40,30 +40,30 @@ func cruftPacksOf(t *testing.T, r Repo, path string) string {
 func TestJoinLeavesACruftPackOut(t *testing.T) {
 	r, cruft, blob := cruftPacksRepo(t, "nothing reaches this\n")
 	ctx := context.Background()
-	for first := 10; len(r.packs()) < packsMany+1; first += 3 {
+	for first := 10; len(packsOf(t, r)) < packsMany+1; first += 3 {
 		commitFiles(t, r, Call{}, first, 3)
 		must(t, r, Call{}, "repack", "-q")
 	}
 	if r.TimeToJoin() {
-		t.Errorf("%d packs, one of them a cruft pack: not yet to be joined", len(r.packs()))
+		t.Errorf("%d packs, one of them a cruft pack: not yet to be joined", len(packsOf(t, r)))
 	}
 	commitFiles(t, r, Call{}, 100, 3)
 	must(t, r, Call{}, "repack", "-q")
 	if !r.TimeToJoin() {
-		t.Fatalf("%d packs beside the cruft pack: to be joined", len(r.packs())-1)
+		t.Fatalf("%d packs beside the cruft pack: to be joined", len(packsOf(t, r))-1)
 	}
-	before := r.packs()
+	before := packsOf(t, r)
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
 	if res.Code != 0 || len(old) != len(before)-1 || slicesContain(old, cruft) {
 		t.Fatalf("join: %+v, %d to drop of %d, the cruft pack among them: %v", res, len(old), len(before), slicesContain(old, cruft))
 	}
 	r.Drop(old)
-	for _, p := range r.packs() {
+	for _, p := range packsOf(t, r) {
 		if p != cruft && strings.Contains(cruftPacksOf(t, r, p), blob) {
 			t.Errorf("the joined pack %s holds the cruft pack's blob", filepath.Base(p))
 		}
 	}
-	if got := r.packs(); len(got) != 2 || !slicesContain(got, cruft) {
+	if got := packsOf(t, r); len(got) != 2 || !slicesContain(got, cruft) {
 		t.Errorf("after the drop: %v, the cruft pack there: %v", got, slicesContain(got, cruft))
 	}
 	if res := r.Run(ctx, Call{Timeout: time.Minute}, "cat-file", "-e", blob); res.Code != 0 {
@@ -117,7 +117,7 @@ func TestAStrayMtimesIsNoCruftPack(t *testing.T) {
 		t.Fatalf("join beside a stray .mtimes: %+v, to drop %v", res, old)
 	}
 	r.Drop(old)
-	if got := r.packs(); len(got) != 1 {
+	if got := packsOf(t, r); len(got) != 1 {
 		t.Errorf("after the drop: %v", got)
 	}
 }

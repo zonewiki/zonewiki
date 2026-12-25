@@ -319,10 +319,34 @@ func (r Repo) HasGraph() bool {
 // packDir: where the repository's packs are.
 func (r Repo) packDir() string { return filepath.Join(r.Dir, ".git", "objects", "pack") }
 
+// packFiles: the names of the files in the packs' folder; none where it
+// isn't there (a .git file that names the repository elsewhere: SyncPacks).
+// One that can't be listed is an error, never a repository without packs:
+// what is dropped goes by it.
+func (r Repo) packFiles() ([]string, error) {
+	entries, err := os.ReadDir(r.packDir())
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the packs' folder can't be listed: %w", err)
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return names, nil
+}
+
 // packs: the repository's packs (their .pack files).
-func (r Repo) packs() []string {
-	packs, _ := filepath.Glob(filepath.Join(r.packDir(), "*.pack"))
-	return packs
+func (r Repo) packs() (packs []string, err error) {
+	names, err := r.packFiles()
+	for _, name := range names {
+		if strings.HasSuffix(name, ".pack") {
+			packs = append(packs, filepath.Join(r.packDir(), name))
+		}
+	}
+	return packs, err
 }
 
 // joinable: the repository's packs a join makes one (Join, TimeToJoin),
@@ -331,22 +355,25 @@ func (r Repo) packs() []string {
 // cruft pack (git repack --cruft's, of objects nothing reaches, each
 // object's age in its .mtimes; a <stem>.pack with its <stem>.mtimes) is
 // left out, else each join copied its objects into the joined pack with
-// a fresh age and none ever expired. A .mtimes that can't be looked at
-// counts as none: its objects are then joined (none lost, their age begun
-// again); never the other way, a pack to drop not joined.
-func (r Repo) joinable() (packs, cruft []string) {
-	for _, p := range r.packs() {
-		stem := strings.TrimSuffix(p, ".pack")
-		if _, err := os.Stat(stem + ".keep"); err == nil {
-			continue
-		}
-		if _, err := os.Stat(stem + ".mtimes"); err == nil {
-			cruft = append(cruft, filepath.Base(p))
-			continue
-		}
-		packs = append(packs, p)
+// a fresh age and none ever expired. One listing says all of it: a .keep
+// looked for by itself and not read would have its pack dropped, which git
+// left out of the joined one.
+func (r Repo) joinable() (packs, cruft []string, err error) {
+	names, err := r.packFiles()
+	if err != nil {
+		return nil, nil, err
 	}
-	return packs, cruft
+	for _, name := range names {
+		stem, ok := strings.CutSuffix(name, ".pack")
+		switch {
+		case !ok || slices.Contains(names, stem+".keep"):
+		case slices.Contains(names, stem+".mtimes"):
+			cruft = append(cruft, name)
+		default:
+			packs = append(packs, filepath.Join(r.packDir(), name))
+		}
+	}
+	return packs, cruft, nil
 }
 
 // TimeToJoin: the repository's packs are to be made one (Join): there are
@@ -361,10 +388,10 @@ func (r Repo) joinable() (packs, cruft []string) {
 // mostly uploads, which no number of changes outweighs.
 //
 // Only the packs a join would make one count (joinable): not one kept by
-// hand, nor a cruft pack.
+// hand, nor a cruft pack. Never while they can't be listed.
 func (r Repo) TimeToJoin() bool {
-	packs, _ := r.joinable()
-	if len(packs) <= packsMany {
+	packs, _, err := r.joinable()
+	if err != nil || len(packs) <= packsMany {
 		return false
 	}
 	var largest, all int64
@@ -390,7 +417,7 @@ func (r Repo) TimeToJoin() bool {
 //
 // Beside commits, like Pack: it removes nothing (no -d), so nobody waits
 // for it, however long the history is, but while it lists the packs to
-// drop (commits: the commit lock, held a glob's time); what is committed
+// drop (commits: the commit lock, held a listing's time); what is committed
 // meanwhile stays loose, or in a pack git add wrote (a big file's), for the next
 // Pack or Join. It reads every object, so it takes as long as
 // the repository is large, on half of the machine's processors (the other
@@ -398,8 +425,11 @@ func (r Repo) TimeToJoin() bool {
 // (NoDeltaAttributes). A pack that is kept by hand (a .keep file beside it)
 // is left out by git and is none of those returned; so is a cruft pack
 // (joinable). No packs are returned
-// when it failed, or when git wrote no pack that wasn't there (nothing to
-// join): there is nothing to drop then.
+// when it failed, the packs' folder that can't be listed too, or when git
+// wrote none (nothing to join): there is nothing to drop then. The packs
+// git wrote are never among those returned, by the names it says: where a
+// join was stopped before its Drop, the next one's pack has the name of the
+// one that is there.
 //
 // What git reads to join is the refs, reflogs and index of that moment,
 // and every object of the packs (--keep-unreachable): a packed blob that
@@ -417,9 +447,11 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	// listed with its commit made, its blobs joined. Listed beside the
 	// landing, its blobs were left out of the join and dropped with it.
 	commits.Lock()
-	old, cruft := r.joinable()
-	before := r.packs()
+	old, cruft, err := r.joinable()
 	commits.Unlock()
+	if err != nil {
+		return nil, Result{1, "", err.Error()}
+	}
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	// git repack -a -l -f as it calls pack-objects, and --keep-unreachable:
 	// repack passes that on only with -d, which removes packs and loose
@@ -435,13 +467,15 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	if res.Code != 0 {
 		return nil, res
 	}
-	fresh := 0
-	for _, p := range r.packs() {
-		if !slices.Contains(before, p) {
-			fresh++
+	wrote := strings.Fields(res.Stdout) // an id a pack: more than one by pack.packSizeLimit
+	for _, id := range wrote {
+		p := filepath.Join(r.packDir(), "pack-"+id+".pack")
+		if _, err := os.Lstat(p); err != nil || !fullIDRe.MatchString(id) {
+			return nil, Result{1, "", fmt.Sprintf("the joined pack %q can't be looked at, so nothing is removed: %v", id, err)}
 		}
+		old = slices.DeleteFunc(old, func(o string) bool { return o == p })
 	}
-	if fresh == 0 {
+	if len(wrote) == 0 {
 		return nil, res
 	}
 	return old, res
@@ -484,10 +518,14 @@ func (r Repo) SyncWhole() error {
 // files that belong to it; its index first, as git does, so that no git
 // finds a pack that is half gone. A git that is reading one of them looks
 // for its objects again and finds them in the pack that stands for it (as
-// beside git's own repack -d). Quick: it reads no object.
+// beside git's own repack -d). Quick: it reads no object. One kept by hand
+// since they were listed stays, and one of which that can't be told.
 func (r Repo) Drop(packs []string) {
 	for _, p := range packs {
 		stem := strings.TrimSuffix(p, ".pack")
+		if _, err := os.Lstat(stem + ".keep"); !errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".pack"} {
 			_ = os.Remove(stem + ext)
 		}
@@ -607,7 +645,11 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 		return quiet(r.Run(ctx, call, append(args, "-d")...))
 	}
 	before := map[string]os.FileInfo{}
-	for _, p := range r.packs() {
+	packs, err := r.packs()
+	if err != nil {
+		return Result{1, "", err.Error()}
+	}
+	for _, p := range packs {
 		if info, err := os.Stat(p); err == nil {
 			before[p] = info
 		}
@@ -624,7 +666,10 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 		return res
 	}
 	args = append(args, "-d", "--no-pack-kept-objects")
-	for _, p := range r.packs() {
+	if packs, err = r.packs(); err != nil { // unlisted, the new ones would go
+		return Result{1, "", err.Error()}
+	}
+	for _, p := range packs {
 		info, err := os.Stat(p)
 		if err != nil {
 			return Result{1, "", fmt.Sprintf("a pack can't be looked at, so nothing is removed: %v", err)}

@@ -214,9 +214,9 @@ func (h *mendHist) put(rel, text string) {
 // the older saves' in a pack of its own (a mendHist packed after save 3).
 func (h *mendHist) newestPack(ext string) string {
 	h.t.Helper()
-	before := h.r.packs()
+	before := packsOf(h.t, h.r)
 	h.pack()
-	for _, p := range h.r.packs() {
+	for _, p := range packsOf(h.t, h.r) {
 		if !slices.Contains(before, p) {
 			return strings.TrimSuffix(p, ".pack") + ext
 		}
@@ -612,7 +612,7 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 	h.git("tag", "v1")
 	h.put("refs/tags/v1", "")
 	h.put("objects/pack/multi-pack-index", "torn")
-	idx := strings.TrimSuffix(h.r.packs()[0], ".pack") + ".idx"
+	idx := strings.TrimSuffix(packsOf(t, h.r)[0], ".pack") + ".idx"
 	h.put("objects/pack/.tmp-7-"+filepath.Base(idx), string(mendIndexRead(t, idx))) // cut off between its renames
 	h.put("objects/pack/.tmp-7-pack-1234.pack", "PACKhalf")                         // a repack's, cut off
 	h.empty("HEAD")

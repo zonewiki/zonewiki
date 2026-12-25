@@ -54,13 +54,13 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 	pruneAgeAll(t, r)
 	fresh := pruneLoose(t, r, "fresh loose\n")
 	r.Sync = true
-	before, loose := r.packs(), pruneSyncLoose(t, r)
+	before, loose := packsOf(t, r), pruneSyncLoose(t, r)
 	broken := errors.New("the disk refuses")
 	answer := broken
 	var synced map[string]os.FileInfo // the packs there at the last sync
 	pruneSyncSeen(t, r, func() error {
 		for _, p := range before {
-			if !slices.Contains(r.packs(), p) {
+			if !slices.Contains(packsOf(t, r), p) {
 				t.Errorf("%s removed before the sync", p)
 			}
 		}
@@ -68,7 +68,7 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 			t.Errorf("%s loose objects at the sync, %s before", got, loose)
 		}
 		synced = map[string]os.FileInfo{}
-		for _, p := range r.packs() {
+		for _, p := range packsOf(t, r) {
 			info, err := os.Stat(p)
 			if err != nil {
 				t.Error(err)
@@ -84,7 +84,7 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 		t.Errorf("unsynced: %s loose objects left of %s, synced %v", got, loose, synced)
 	}
 	for _, p := range before {
-		if !slices.Contains(r.packs(), p) {
+		if !slices.Contains(packsOf(t, r), p) {
 			t.Errorf("unsynced: %s removed", p)
 		}
 	}
@@ -95,8 +95,8 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 	if pruneHas(r, oldLoose) || pruneHas(r, oldPacked) || !pruneHas(r, fresh) || pruneSyncLoose(t, r) != "0" {
 		t.Errorf("old kept: %v, %v; fresh kept: %v; %s loose", pruneHas(r, oldLoose), pruneHas(r, oldPacked), pruneHas(r, fresh), pruneSyncLoose(t, r))
 	}
-	left := r.packs()
-	if _, cruft := r.joinable(); len(left) != 2 || len(cruft) != 1 {
+	left := packsOf(t, r)
+	if _, cruft, err := r.joinable(); err != nil || len(left) != 2 || len(cruft) != 1 {
 		t.Errorf("packs %q, cruft %q: want one and a cruft pack", left, cruft)
 	}
 	for _, p := range left {
@@ -126,7 +126,7 @@ func TestPruneUnreachableSyncedWithBitmapsAndAlternates(t *testing.T) {
 	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || pruneHas(r, old) {
 		t.Errorf("prune %+v; the old object kept: %v", res, pruneHas(r, old))
 	}
-	if left := r.packs(); len(left) != 1 {
+	if left := packsOf(t, r); len(left) != 1 {
 		t.Errorf("packs %q: want one", left)
 	}
 }

@@ -268,8 +268,8 @@ func TestPruneUnreachableLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 	}
 	p, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
 	after, _ := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "??"))
-	if res.Code != 0 || len(after) != len(before)+1 || p.Left != p.Objects || len(r.packs()) != 0 {
-		t.Errorf("prune %+v %+v; object folders %d, before %d and one empty; packs %v", res, p, len(after), len(before), r.packs())
+	if res.Code != 0 || len(after) != len(before)+1 || p.Left != p.Objects || len(packsOf(t, r)) != 0 {
+		t.Errorf("prune %+v %+v; object folders %d, before %d and one empty; packs %v", res, p, len(after), len(before), packsOf(t, r))
 	}
 }
 
@@ -305,8 +305,8 @@ func TestPruneUnreachableCountsOnlyObjects(t *testing.T) {
 		young := pruneLoose(t, r, "young\n")
 		loose := pruneLooseFiles(r)
 		_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
-		if res.Code != 0 || pruneLooseFiles(r) != loose || len(r.packs()) != 1 || !pruneHas(r, young) {
-			t.Errorf("prune %+v; loose %d of %d, packs %v: want it skipped", res, pruneLooseFiles(r), loose, r.packs())
+		if res.Code != 0 || pruneLooseFiles(r) != loose || len(packsOf(t, r)) != 1 || !pruneHas(r, young) {
+			t.Errorf("prune %+v; loose %d of %d, packs %v: want it skipped", res, pruneLooseFiles(r), loose, packsOf(t, r))
 		}
 	})
 }
@@ -337,8 +337,8 @@ func TestPruneUnreachableRunsWhereACountFails(t *testing.T) {
 			pruneLoose(t, r, "young\n")
 			pruneCountFailing(t, match)
 			_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
-			if res.Code != 0 || len(r.packs()) == 0 {
-				t.Errorf("prune %+v; packs %v: want the repack run", res, r.packs())
+			if res.Code != 0 || len(packsOf(t, r)) == 0 {
+				t.Errorf("prune %+v; packs %v: want the repack run", res, packsOf(t, r))
 			}
 		})
 	}

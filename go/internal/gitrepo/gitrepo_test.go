@@ -303,6 +303,16 @@ func must(t *testing.T, r Repo, call Call, args ...string) string {
 	return res.Stdout
 }
 
+// packsOf: the repository's packs.
+func packsOf(t *testing.T, r Repo) []string {
+	t.Helper()
+	packs, err := r.packs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return packs
+}
+
 // objects: the repository's loose objects and packs (git count-objects -v).
 func objects(t *testing.T, r Repo) (loose, packs int) {
 	t.Helper()

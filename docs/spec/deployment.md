@@ -1812,7 +1812,7 @@ with the repository at most half again its joined size meanwhile.
 the one pack is written beside whatever commits, on half of the machine's processors,
 and only the packs it stands for (`Repo.Drop`) and what is loose and packed now are removed while no commit runs, which reads no object;
 what is committed meanwhile stays loose, or in a pack `git add` wrote (a big file's), for the next pack.
-The packs it stands for are listed under the commit lock before git reads what to join (a glob's wait for a commit): a pack `git add` writes is renamed into place before the index names its blobs, so listed beside the landing it would be dropped without them, its commit then naming blobs that are gone.
+The packs it stands for are listed under the commit lock before git reads what to join (a listing's wait for a commit): a pack `git add` writes is renamed into place before the index names its blobs, so listed beside the landing it would be dropped without them, its commit then naming blobs that are gone.
 Every object of the packs is joined, whether anything reaches it or not (`--keep-unreachable`): a packed blob nothing reached when git read the refs and the index (a bulk add cut before its index write, its pack indexed again at start; a blob staged and staged away again) may be named by a commit meanwhile, since `git add` finds it packed and writes no copy, and a join of what was reached would drop it.
 The cost: what no commit reaches stays, packed or loose (a cut add's blobs, undo's leftovers), until the start's prune takes it away two weeks after nothing reaches it (below).
 
@@ -1822,7 +1822,8 @@ and a pack kept by hand (a `.keep` file) is left alone.
 So is a cruft pack (git's `repack --cruft`: a pack of objects nothing reaches, each object's age in its `.mtimes`; a `.pack` with its `.mtimes` beside it, `Repo.joinable`):
 it isn't counted, isn't dropped, and its objects aren't copied into the joined pack (`--keep-pack`), else each join gave them a fresh age and none ever grew old;
 an object in it that a commit named since stays there, kept.
-A `.mtimes` that can't be looked at counts as none: its pack is then joined and dropped, nothing lost.
+The packs, the `.keep` and the `.mtimes` files come from one listing of the folder; where it can't be listed, the join fails and nothing is dropped.
+The joined pack itself is never dropped: a join after one that was stopped before its drop writes it under the same name, which git says.
 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
 That needs `-f`: a pack of what was loose holds each file it touches whole once more, and a join without `-f` keeps what the packs have.
