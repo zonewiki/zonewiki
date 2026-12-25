@@ -253,6 +253,23 @@ def noted(repo: Path) -> dict[str, list]:
     """What the saved note in repo says of each file: its times and sizes, None
     for gone, the last one last."""
     out: dict[str, list] = {}
+    for line in _note_lines(repo):
+        for file, said in line.get("files", {}).items():
+            out.setdefault(file, []).append(said)
+    return out
+
+
+def told(repo: Path, space: str) -> limits.Told:
+    """What a cut left there to tell whose a lost commit is."""
+    head = re.fullmatch(r"ref: (refs/heads/\S+)\s*", (repo / ".git/HEAD").read_text(errors="replace"))
+    if not head or not (log := repo / ".git/logs" / head[1]).is_file():
+        return limits.Told(_note_lines(repo))
+    return limits.Told(_note_lines(repo), f"{space}/.git/logs/{head[1]}", log.read_bytes())
+
+
+def _note_lines(repo: Path) -> list[dict]:
+    """The saved note's, but for one cut short."""
+    out = []
     for name in (NOTE + ".old", NOTE):
         try:
             text = (repo / ".git" / name).read_text(encoding="utf-8", errors="replace")
@@ -260,11 +277,11 @@ def noted(repo: Path) -> dict[str, list]:
             continue
         for line in text.splitlines():
             try:
-                files = json.loads(line).get("files", {})
-            except (ValueError, AttributeError):    # the end of a note cut short
+                said = json.loads(line)
+            except ValueError:      # the end of a note cut short
                 continue
-            for file, said in files.items():
-                out.setdefault(file, []).append(said)
+            if isinstance(said, dict):
+                out.append(said)
     return out
 
 
@@ -533,14 +550,15 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
     v = Verdict()
     now = ledger.time(k)
     shutil.copy2(config, folder / ".zone" / "config")
-    before, whole_ones, notes, standing = {}, {}, {}, {}
+    before, whole_ones, notes, standing, tells = {}, {}, {}, {}, {}
     for space in spaces(folder):
         # Head and line alone: a git that finds the history broken says less.
         h = before[space] = history(folder / space, check=False)
         whole_ones[space] = _newest_of(folder / space, h.head, [lines.get(space, []), *(given or {}).get(space, [])])
         notes[space] = noted(folder / space)
         standing[space] = on_lost(folder / space, ledger, k, space)
-    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, now, v, killed, given or {})
+        tells[space] = told(folder / space, space)
+    ask = _Ask(folder, ledger, k, lines, before, whole_ones, notes, standing, tells, now, v, killed, given or {})
     if young := [lock for lock in locks(folder) if time.time() - lock.stat().st_mtime < 60]:
         with v.part("a start beside a young lock"):
             _beside_young(ask, young, logs)
@@ -668,6 +686,7 @@ class _Ask:
     whole_ones: dict[str, str]
     notes: dict[str, dict]
     standing: dict[str, set[str]]                   # what on_lost says of each space
+    tells: dict[str, limits.Told]                   # what told does
     now: float
     v: Verdict
     killed: bool
@@ -695,7 +714,7 @@ class _Ask:
             with v.part(f"the history of {space}"):
                 self.space(space, said, not texts)
         with v.part("the moves"):       # after the histories: a move may wait for one left as it is
-            access.o4(self.ledger, self.k, self.folder, self.there, said, v, self.excused, self.accepted)
+            self.rights.twice = access.o4(self.ledger, self.k, self.folder, self.there, said, v, self.excused, self.accepted)
         with v.part("the pages served"):
             _served(server, self.rights, v)
         users, failed = {}, {}
@@ -743,12 +762,17 @@ class _Ask:
             left = self.now - AGE
             objects, torn = rest(repo, line)
             objects |= set() if after.broken else after.objects
-            lost = limits.persons_commit(_reason(said, repo), space, ledger, k, torn, texts_hold)
+            reason, tells = _reason(said, repo), self.tells.get(space, limits.Told())
+            lost = limits.persons_commit(reason, space, ledger, k, torn, texts_hold)
             gone = [(sha, self.now - at - 1) for sha, at in torn if sha != lost and at + 1 <= self.now]
             if lost:
                 self.accepted[space] = limits.PERSONS_COMMIT
             elif limits.persons_on_lost(_named(said, repo), self.standing.get(space, set()), texts_hold):
                 self.accepted[space] = limits.ON_LOST
+            elif limits.log_cut(reason, space, ledger, k, torn, tells, texts_hold):
+                self.accepted[space] = limits.LOG_CUT
+            elif limits.killed_save(reason, space, ledger, k, torn, line, tells, texts_hold):
+                self.accepted[space] = limits.KILLED_SAVE
             if space in self.accepted:
                 v.met[self.accepted[space]] += 1
             else:

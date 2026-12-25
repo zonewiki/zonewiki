@@ -90,6 +90,7 @@ class Rights:
     there: There
     past: Callable[[str], set[str]] = lambda space: set()   # the tokens in a space's history after the start
     versions: dict[str, str] = field(default_factory=dict)  # a page of each space: its last commit
+    twice: dict[str, str] = field(default_factory=dict)     # what o4 gives
 
     def may(self, user: str, space: str, roles: tuple[str, ...] = ("reads", "writes", "owns")) -> bool:
         """Whether the user has one of these roles: by the file that lies there
@@ -231,7 +232,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
         elif path.startswith("/search") and text.count("search-result-card") >= SEARCH_MAX:
             v.skip("O3", "what /search leaves out, as it is full")
         elif path == "/api/tasks":
-            out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights)
+            out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights, v)
 
 
 def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str], accepted: dict[str, str], v: "Verdict") -> None:
@@ -260,7 +261,7 @@ def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str]
     v.met.update(met)
 
 
-def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
+def _tasks(user: str, ids: Counter, rights: Rights, v: "Verdict") -> list[Finding]:
     out = []
     open_in = {task: [v for v in values if v[:1] == "[" and not json.loads(v)[2]] for (kind, task), values in rights.there.items() if kind == "task"}
     if missing := [t for t, values in open_in.items() if any(rights.may(user, task_space(v)) for v in values) and t not in ids]:
@@ -268,7 +269,11 @@ def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
     for task in (t for t, values in open_in.items() if t in ids and values and not any(rights.may(user, task_space(v)) for v in values)):
         space = task_space(open_in[task][0])
         out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a task", f"/api/tasks shows {user} {task}, of {space}"))
-    if twice := [t for t, n in ids.items() if n > 1]:
+    twice = [t for t, n in ids.items() if n > 1]
+    # A move that waits left it in both spaces, and the user reads both.
+    waits = [t for t in twice if ids[t] == 2 and t in rights.twice and all(rights.may(user, task_space(value)) for value in rights.there["task", t])]
+    v.met.update(rights.twice[t] for t in waits)
+    if twice := [t for t in twice if t not in waits]:
         out.append(Finding("O4", "none", "task shown twice", f"/api/tasks shows {user} {twice} more than once"))
     return out
 
@@ -360,11 +365,13 @@ def stands(move: dict, there: There) -> list[tuple[str, str]]:
 
 
 def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict", excused: set[str],
-       accepted: dict[str, str] | None = None) -> None:
+       accepted: dict[str, str] | None = None) -> dict[str, str]:
     """The findings, the limits met and what wasn't asked go to v; to excused,
     the records left open that a limit or a finding here speaks of. accepted: the
-    spaces whose history was left as it is within a limit, and which."""
-    begun, left = ledger.begun_by(k), records(folder)
+    spaces whose history was left as it is within a limit, and which. Given are
+    the tasks a move that waits for such a one left in its old file and its new,
+    and nowhere else, each with that limit."""
+    begun, left, twice = ledger.begun_by(k), records(folder), {}
     for at, (i, mark) in enumerate(begun):
         if not (move := mark.get("move")):
             continue
@@ -389,12 +396,15 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
             excused.update(r.id for r in its)
             if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, accepted or {})):
                 v.met[limit] += 1
+                if move["task"] and limit in (accepted or {}).values() and len(there["task", move["task"][0]]) == 2:
+                    twice[move["task"][0]] = limit
                 continue
             broken = [f"{r.id}: {r.broken}" for r in left if r.broken]
             none = "no record that can be read" if broken else "no record"
             v.findings.append(Finding("O4", mark["name"], f"{what}, " + (f"its record left open: {why_open(its[0].id, log, folder)}" if its else none),
                                f"{mark['name']} from {move['from']} to {move['to']}, {'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}\n"
                                f"  the records left open: {[r.id for r in its] or broken or 'none'}"))
+    return twice
 
 
 def _left_by(did: dict, was: dict[tuple[str, str], Allowed], move: dict, there: There) -> bool:

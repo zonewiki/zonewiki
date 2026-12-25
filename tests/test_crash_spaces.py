@@ -494,6 +494,42 @@ def test_a_record_that_waits_for_a_history_left_is_part_of_its_limit(tmp_path, l
     assert of({**BOTH, ("page", OLD): ["cut"]})[0] == of({**BEFORE, ("page", NEW): [TEXT]})[0] - 1 == 1       # never a copy or an upload lost
 
 
+TWICE = {("task", "t"): [FROM, TO]}
+
+
+@pytest.mark.parametrize("line, there, met", [
+    (FIRST, TWICE, True), (CANT_TELL, TWICE, True),
+    (WAITS + "why", TWICE, False), ("", TWICE, False),                                          # left for another reason, or for none that is said
+    ('has its part in the store "main" left (why, never tried again), kept for an admin', TWICE, False),
+    (FIRST, {("task", "t"): [FROM, TO, TO]}, False), (FIRST, {("task", "t"): [TO, TO]}, False),   # not the old file and the new
+    (FIRST, {("task", "t"): [FROM, TO.replace("T", "cut")]}, False)])
+def test_a_task_shown_twice_is_the_limits_only_while_its_own_move_waits(tmp_path, line, there, met):
+    record_in(tmp_path, "_tasks/lists/l/tasks.json")
+    for space in ("main", "dev"):
+        (tmp_path / space / ".git").mkdir(parents=True)
+    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})
+    twice = o4(ledger, 3, tmp_path, there, f"A sequence 00ab {line}", oracles.Verdict(), set(), {"main": limits.PERSONS_COMMIT})
+    assert twice == ({"t": limits.PERSONS_COMMIT} if met else {})
+
+
+def test_a_doubled_task_is_excused_by_its_own_name_to_who_reads_both():
+    there = {**TWICE, ("task", "u"): [FROM, TO], ("space", "main"): [MAIN], ("space", "dev"): [WITHOUT_BOB]}
+    ledger = spaces_ledger(base=there)
+
+    def asked(user, twice, **ids):
+        rights = Rights(ledger, 1, ledger.allowed(1), there, twice=twice)
+        found = spaces._tasks(user, oracles.Counter({"t": 1, "u": 1, **ids}), rights, v := oracles.Verdict())
+        return [f.said for f in found if f.lost == "task shown twice"], dict(v.met)
+
+    waits = {"t": limits.PERSONS_COMMIT}
+    assert asked("carol", waits, t=2) == ([], {limits.PERSONS_COMMIT: 1}) and asked("carol", waits) == ([], {})
+    for user, twice, ids in (("carol", {}, {"t": 2}), ("carol", waits, {"t": 3}), ("carol", waits, {"u": 2}), ("bob", waits, {"t": 2})):
+        said, met = asked(user, twice, **ids)
+        assert len(said) == 1 and met == {}
+    said, met = asked("carol", waits, t=2, u=2)
+    assert "'u'" in said[0] and "'t'" not in said[0] and met == {limits.PERSONS_COMMIT: 1}
+
+
 def test_every_record_of_a_move_must_wait_for_it(tmp_path):
     for its in ("00ab", "00cd"):
         record_in(tmp_path, id=its)

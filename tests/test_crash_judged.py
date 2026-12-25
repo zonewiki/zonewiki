@@ -10,6 +10,7 @@ import random
 import shutil
 import subprocess
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
@@ -351,7 +352,8 @@ def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="
     return limits.persons_commit(reason, space, ledger, k, list(torn), o1) == SHA
 
 
-@pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it", NO_NOTE])
+@pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it",
+                                    f"someone else's commit {SHA} is newer than the last save", NO_NOTE])
 def test_design_persons_commit_lost(reason):
     def met(**how):
         return persons_commit_met(reason, **how)
@@ -384,6 +386,74 @@ def test_a_lost_commit_the_log_doesnt_name_is_a_persons_only_where_all_that_are_
     monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha == OTHER)
     assert not persons_commit_met(NO_NOTE, torn=((OTHER, AGE), (SHA, 0)))       # or before it
     assert persons_commit_met(torn=((SHA, 0), (OTHER, 0)))                      # named: the other is asked for by itself
+
+
+FROM = "ef" * 20
+CUT_LINE = f"the branch's log ends in a cut line from {FROM} to {SHA}, which isn't Zonewiki's"
+FULL = f"{'0' * 40} {FROM} Zonewiki <z> 1 +0000\tcommit: a\n{FROM} {SHA} Zonewiki <z> 2 +0000\tcommit: b\n".encode()
+LOG = "main/.git/logs/refs/heads/main"
+
+
+def test_design_branch_log_cut(monkeypatch):
+    def met(reason=CUT_LINE, left=-20, was=FULL, torn=((SHA, 1),), note=(), o1=True, mark=None, k=5, later=2.0, logged=None):
+        monkeypatch.setattr(limits, "state", lambda log, cut: {LOG: SimpleNamespace(data=was)} if was else {})
+        ledger = judged_ledger(*([(PERSONS, 1, 3, [], {"sha": SHA, "synced": False, **mark})] if mark is not None else []), times=[0.0] + [later] * (STEPS - 1))
+        told = limits.Told(list(note), LOG, FULL[:left] if logged is None else logged)
+        return limits.log_cut(reason, "main", ledger, k, list(torn), told, o1)
+
+    assert met() and met(mark={}) and met(note=[{"made": FROM, "parent": "x"}, {"at": 1, "head": FROM}])     # Zonewiki's; a person's; the note without it
+    assert not met(mark={"synced": True}) and not met(mark={"space": "dev"})        # a person's that was synced, or of another space
+    assert not met(torn=()) and not met(torn=((OTHER, 1),)) and not met(o1=False)    # it is whole
+    assert not met(later=AGE + 3)
+    assert not met(note=[{"made": SHA, "parent": FROM}]) and not met(note=[{"at": 1, "head": SHA}])     # the note could tell
+    assert not met(left=len(FULL)) and not met(logged=FULL[:-20] + b"\0" * 20)     # no line is cut in the image, or by something else
+    assert not met(was=FULL[:-20]) and not met(was=None)                            # it was cut before
+    assert not met(reason=CUT_LINE.replace(SHA, OTHER)) and not met(reason=CUT_LINE.replace(FROM, OTHER)) and not met(reason=LOST)
+
+
+OPEN = [{"at": 1, "head": FROM, "files": {}}, {"at": 2, "head": SHA, "files": {}}, {"made": OTHER, "parent": SHA}]
+
+
+def test_design_killed_save_open(monkeypatch):
+    def met(reason=LOST, note=OPEN, torn=((OTHER, 2), (SHA, 1)), o1=True, answered=None, name="move page", then="start", kill=0.0, made=range(3, 99), k=8, more=()):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha == SHA and k in made)
+        ledger = judged_ledger((VERSION, 1, 2, "a"), (VERSION, 2, answered, "b", {"name": name}), (VERSION, 4, 5, [], {"name": then, "run": 2}), *more,
+                               times=[0.0] * 4 + [limits.LANDING - kill] * (STEPS - 4))
+        return limits.killed_save(reason, "main", ledger, k, list(torn), [(OTHER, 2), (SHA, 1), (FROM, 0)], limits.Told(list(note)), o1)
+
+    assert met() and met(name="kill", answered=3) and not met(kill=-0.1)            # a minute, no more
+    assert not met(answered=3) and not met(name="stop", answered=3)                 # no kill
+    assert not met(made=range(5, 99)) and not met(made=range(99))                   # in the run after it, or before it
+    assert not met(k=4)                                                             # the kill comes after the cut
+    assert not met(more=((PERSONS, 6, 7, [], {"sha": SHA, "synced": False, "run": 2}),))      # a person's: that limit's
+    assert not met(torn=((OTHER, 2),)) and not met(o1=False)
+    assert not met(note=[OPEN[0], {"made": SHA, "parent": FROM}, *OPEN[1:]])        # the note tells whose it is
+    assert not met(note=OPEN[1:]) and not met(note=OPEN[:1]) and not met(note=[{**OPEN[0], "head": OTHER}, *OPEN[1:]])     # no line of it is open
+    assert not met(reason=LOST.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save")
+
+
+def test_a_history_left_for_a_cut_log_line_is_counted_and_a_reason_the_image_belies_isnt(judged, monkeypatch):
+    repo = judged.repo
+    sha, under = repo.git("rev-parse", "HEAD"), repo.git("rev-parse", "HEAD~1")
+    log = repo.repo / ".git/logs/refs/heads/main"
+    full = log.read_bytes()
+    monkeypatch.setattr(limits, "state", lambda log, cut: {LOG: SimpleNamespace(data=full)})
+    said = LEFT_LOST.replace("the lost commit {sha} isn't Zonewiki's, or not known to be", f"the branch's log ends in a cut line from {under} to {sha}, which isn't Zonewiki's")
+    repo.torn(sha)
+    verdict, found = judged(log=said)
+    assert [key.partition(":")[0] for key in found] == ["O5 history broken"] and not verdict.met[limits.LOG_CUT]
+    verdict, found = judged(lambda: log.write_bytes(full[:-5]), said)
+    assert found == [] and verdict.met[limits.LOG_CUT] == 1
+
+
+def test_what_the_image_tells_is_read_from_its_note_and_its_branchs_log(repo):
+    sha = repo.save("a")
+    (repo.repo / ".git/zonewiki-saved.old").write_text('{"at":1}\n')
+    (repo.repo / ".git/zonewiki-saved").write_text('{"made":"x"}\n[1]\n{"at":')
+    told = oracles.told(repo.repo, "main")
+    assert told.note == [{"at": 1}, {"made": "x"}] and told.log == LOG and f" {sha} ".encode() in told.logged
+    (repo.repo / ".git/HEAD").write_text("")
+    assert oracles.told(repo.repo, "main") == limits.Told(told.note)
 
 
 def test_a_persons_lost_commit_excuses_its_own_repository_alone(judged):
