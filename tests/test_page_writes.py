@@ -639,7 +639,7 @@ def test_a_corrupt_tasks_file_stops_a_tag_rename_with_nothing_written(client, sh
     (shop / layout.closed_file()).write_text("{not json")
     before = (shop / "main/lists.md").read_text(), (shop / layout.tasks_file()).read_text()
     if door == "browser":
-        assert client.post("/tasks/rename", data={"tag": "shop", "new_name": "food"}, headers=HOST).status_code == 500
+        assert client.post("/tasks/rename", data={"tag": "shop", "new_name": "food"}, headers=HOST).status_code == 503
     else:
         assert rename_tag(client, door, "shop", "food") is False
     assert ((shop / "main/lists.md").read_text(), (shop / layout.tasks_file()).read_text()) == before
