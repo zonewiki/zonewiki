@@ -95,3 +95,39 @@ def test_a_chips_undo_leaves_a_later_done(page, wiki):
     expect(toast.locator(".task-undo-btn")).to_have_count(0)
     expect(page.locator(".task-ref-done .task-ref-check")).to_be_checked()
     assert closed(page)[tid] == now
+
+
+def several_ticked(page, ids):
+    for title in ids:
+        card(page, title).locator(".task-title").click(modifiers=["Control"])
+    page.keyboard.press("Space")
+
+
+def test_unticking_one_of_several_before_the_list_is_read_anew(page, wiki):
+    """Its closing is known by then, so it is no other one."""
+    ids = seed(page, "Bolts", "Nuts")
+    page.goto("/tasks?view=open&group=none")
+    held, asked = [], []
+    page.route("**/api/tasks", lambda r: held.append(r) if r.request.method == "GET" and not asked else r.continue_())
+    several_ticked(page, ids)
+    wait_until(page, lambda: held, settled=False)
+    card(page, "Bolts").locator(".task-title").click()
+    page.keyboard.press("Space")
+    page.wait_for_timeout(300)
+    asked.append(True)
+    for route in held:
+        route.continue_()
+    wait_until(page, lambda: list(closed(page)) == [ids["Nuts"]])
+
+
+def test_the_undo_of_several_opens_one_the_list_still_had_as_closed(page, wiki):
+    ids = seed(page, "Bolts", "Nuts")
+    page.goto("/tasks?view=open&group=none")
+    card(page, "Bolts").locator(".task-checkbox input").click()
+    wait_until(page, lambda: ids["Bolts"] in closed(page))
+    assert page.request.put(f"/api/tasks/{ids['Bolts']}", data={"completed": False}).ok
+    several_ticked(page, ids)
+    undo = page.locator(".task-undo-toast .task-undo-btn")
+    wait_until(page, lambda: len(closed(page)) == 2)
+    undo.click()
+    wait_until(page, lambda: not closed(page))

@@ -1700,6 +1700,7 @@ The undo is a commit like any other, in Changes with the task named, and can be 
 ### Undo leaves no trace
 
 Every undo that PUTs old fields also sends the task's old `history` (`oldHistory` in `js/taskdata.js`: start-date, won't-do, skip and keep undos), and the server applies a sent `history` last (`cleanHistory` validates it), replacing what that request logged.
+What someone else did in the meantime stays in the history, and so does the closing of a task that is still closed (`knownHistory`): an undo takes back only what its user did.
 An import keeps it too.
 The undo of a reopening (Won't do and Skip) and that of several closed at once do log (`done`, `wontdo`, `skipped`; `reopened`).
 
@@ -1712,7 +1713,7 @@ Of several, those still closed by the undone step are reopened, and the notice c
 A task open again already has no closing to lose, and reopening by hand (Reopen, or a write that names no closing) opens any.
 
 The undo names the closing in `takes_back` (`closingOf` in `js/util.js`, made of the task as the write that closed it answered it): its `closed_at`, its entry in the history (`at`, `event`, `by`), and how many like that entry there were (`times`).
-The server compares it with the closing the task has as the write reads it, under the files' lock (`ClosedAnew` in `go/internal/tasklogic/closing.go`); one that names nothing it can read (`null` too) matches none.
+The server compares it with the closing the task has as the write reads it, under the files' lock (`closedAnew` in `go/internal/tasklogic/closing.go`); one that names nothing it can read (`null` too) matches none.
 Undo on Changes and `undo_changes` refuse the same case by a rule of their own: a task changed again since.
 
 ## Comments

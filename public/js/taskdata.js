@@ -726,13 +726,23 @@ async function tickTask(id) {
     if (cb) cb.checked = true;
     if (li) li.classList.add('task-completing');
   }
-  const save = updateTask(id, { completed: true });
-  tickSaves.set(id, save);
-  const done = await save;
-  tickSaves.delete(id);
-  held.takes_back = closingOf(done);
+  const done = await tickSaved([held], updateTask(id, { completed: true }).then(t => t && [t]));
   if (!done && st.ticked.delete(id)) { holdTicked(); app.render(); }
   return !!done;
+}
+
+// The write that closes the ticked tasks `held`, on its way: unticking one
+// waits for it (untickTask), then knows the closing it takes back.
+/** @param {Task[]} held @param {Promise<Task[]|null|false>} write */
+async function tickSaved(held, write) {
+  const save = write.then(done => {
+    for (const t of held) t.takes_back = closingOf((done || []).find(d => d.id === t.id));
+    return done;
+  });
+  for (const t of held) tickSaves.set(t.id, save);
+  const done = await save;
+  for (const t of held) tickSaves.delete(t.id);
+  return done;
 }
 
 // A ticked task unticked: open again as it was, with no trace in its
@@ -871,5 +881,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, takeBackMany, sayLeft, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

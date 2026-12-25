@@ -44,13 +44,13 @@ type takenBack struct {
 	Times    int    `json:"times"`
 }
 
-// ClosedAnew: the closing t has isn't the one user's undo takes back, but
+// closedAnew: the closing t has isn't the one user's undo takes back, but
 // one made since, or another's that their own click only found there. What
 // can't be read as a closing (null too) is none, so any t has is another.
 // An open task has none to lose; a keep task, open when done, has the last
 // of its history. Where that has lost the undo's own (it was taken back
 // already, by an undo whose answer was lost), only a later one is another.
-func ClosedAnew(t *taskmodel.Task, takesBack json.RawMessage, user string) bool {
+func closedAnew(t *taskmodel.Task, takesBack json.RawMessage, user string) bool {
 	if t.IsOpen() && !t.Keep {
 		return false
 	}
@@ -79,10 +79,10 @@ func ClosedAnew(t *taskmodel.Task, takesBack json.RawMessage, user string) bool 
 }
 
 // UndoneClosing: refused (409) where data is an undo that takes back a
-// closing (takes_back) and t was closed anew since (ClosedAnew): nothing
+// closing (takes_back) and t was closed anew since (closedAnew): nothing
 // of it is undone. A write that names none is no such undo.
 func UndoneClosing(t *taskmodel.Task, data jsonobj.Obj, user string) error {
-	if data.Has("takes_back") && ClosedAnew(t, data["takes_back"], user) {
+	if data.Has("takes_back") && closedAnew(t, data["takes_back"], user) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskClosedAnew, undoTitle(t))
 	}
 	return nil
@@ -91,10 +91,10 @@ func UndoneClosing(t *taskmodel.Task, data jsonobj.Obj, user string) error {
 // ToReopen: of the closed tasks those of ids a batch reopens (one of each
 // id: FirstOfIDs), and those it leaves closed: where data is the undo of a
 // closing of several (takes_back: each one's, by its id), the ones closed
-// anew since, one it names no closing of among them (ClosedAnew).
+// anew since, one it names no closing of among them (closedAnew).
 func ToReopen(closed []*taskmodel.Task, ids map[string]bool, data jsonobj.Obj, user string, may func(*taskmodel.Task) bool) (moving, left []*taskmodel.Task) {
 	of, _ := jsonobj.As[jsonobj.Obj](data["takes_back"])
-	anew := func(t *taskmodel.Task) bool { return data.Has("takes_back") && ClosedAnew(t, of[t.ID], user) }
+	anew := func(t *taskmodel.Task) bool { return data.Has("takes_back") && closedAnew(t, of[t.ID], user) }
 	closed = SelectTasks(closed, func(t *taskmodel.Task) bool { return !t.IsOpen() })
 	moving = FirstOfIDs(SelectTasks(closed, func(t *taskmodel.Task) bool { return !anew(t) }), ids, may)
 	rest := maps.Clone(ids)

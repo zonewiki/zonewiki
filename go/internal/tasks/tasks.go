@@ -657,9 +657,9 @@ func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange
 // several's (the batch update): the text is the one the change started
 // from (tasklogic.TextUnchanged: or it is a conflict), the closing an undo
 // takes back the one the task has (tasklogic.UndoneClosing: likewise), the
-// fields are applied, and who the description names now is logged. Returns them, to be told once
-// the task is written (TellMentioned), and what is kept then in user's own
-// files (Own).
+// fields are applied, and who the description names now is logged. Returns
+// them, to be told once the task is written (TellMentioned), and what is
+// kept then in user's own files (Own).
 func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, own Own, err error) {
 	tk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
@@ -676,11 +676,12 @@ func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonob
 }
 
 // SentBack: an undo sends the old history back with the old fields: of
-// the entries Zonewiki has had for the task (knownHistory). Who made it is
+// the entries Zonewiki has had for the task, with what others did since
+// (knownHistory). Who made it is
 // the task's created_by, which no history sent changes.
 func (tk *Tasks) SentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
 	if data.Has("history") {
-		t.History = tk.knownHistory(t.ID, sentHistory(tasklogic.CleanHistory(data["history"]), t.History), t.History)
+		t.History = tk.knownHistory(user.Name, t, sentHistory(tasklogic.CleanHistory(data["history"]), t.History))
 		tk.checkBy(user.Name, t)
 	}
 }

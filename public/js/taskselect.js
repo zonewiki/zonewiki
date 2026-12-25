@@ -677,8 +677,6 @@ async function completeMany(ids) {
   let apart = completing ? open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)])
     : ids.map(id => [id, app.closedAs(id)]).filter(([, fields]) => !fields.completed);
   const apartIds = new Set(apart.map(([id]) => id));
-  // (Not those closed before: the undo doesn't open them.)
-  const undone = completing ? open.map(t => t.id) : ids, others = undone.filter(id => !apartIds.has(id));
   app.dismissUndo();
   const stay = app.initUpdates ? [] : open;
   const held = stay.map(t => ({ ...t }));
@@ -686,10 +684,13 @@ async function completeMany(ids) {
   const unstay = () => { for (const t of stay) st.ticked.delete(t.id); app.holdTicked(); };
   if (!completing) for (const id of ids) st.ticked.delete(id);   // ticked here, reopened: as any open task
   app.holdTicked();
-  const written = await app.completeTasks(ids, completing);
+  const written = await app.tickSaved(held, app.completeTasks(ids, completing));
   if (!written) { unstay(); app.render(); return; }
+  // Not those closed before, which the undo doesn't open; but one the list had
+  // as closed, open on the server by then, was closed too.
+  const undone = completing ? [...new Set([...open, ...written].map(t => t.id))] : ids;
+  const others = undone.filter(id => !apartIds.has(id));
   const closings = new Map(completing ? written.map(t => [t.id, closingOf(t)]) : []);
-  for (const t of held) t.takes_back = closings.get(t.id) || null;
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
   await app.holdClosed(stay.filter(t => !t.keep).map(t => t.id));

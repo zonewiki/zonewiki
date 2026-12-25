@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -142,8 +143,13 @@ func (tk *Tasks) RememberBy(tasks ...*access.Task) {
 // "created" in their own name (who made a task may delete it, created_by) or an
 // "assigned" that hands it to whom the history says had it (tasklogic.HadAssignee);
 // and its "created" entry stays, so nobody makes a task no one's by
-// dropping it.
-func (tk *Tasks) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
+// dropping it. What others than user did stays too, as an undo takes back
+// only what its user did, and so does the closing of a task closed still.
+func (tk *Tasks) knownHistory(user string, t *access.Task, sent []HistoryEntry) []HistoryEntry {
+	id, had, closing := t.ID, t.History, HistoryEntry{}
+	if !t.IsOpen() {
+		closing = tasklogic.LastClosing(t)
+	}
 	has := map[string]bool{}
 	for _, e := range had {
 		has[historyKey(id, e)] = true
@@ -154,12 +160,15 @@ func (tk *Tasks) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntr
 		return !has[k] && !tk.seenBy.set[k]
 	})
 	tk.seenBy.Unlock()
+	rest := slices.Clone(out) // of two alike in one minute each counts
 	for _, e := range had {
-		if e.Event == "created" && !slices.Contains(out, e) {
+		if i := slices.Index(rest, e); i >= 0 {
+			rest = slices.Delete(rest, i, i+1)
+		} else if e.Event == "created" || e.By != user || e == closing {
 			out = insertByTime(out, e)
 		}
 	}
-	return out
+	return tasklogic.CapHistory(out)
 }
 
 // ownNewComments: a comment a whole-list write brings that the

@@ -49,7 +49,7 @@ func TestClosedAnew(t *testing.T) {
 		"a keep task done again, mine lost":    {closingTask("", true, e("10:01", "done", "bob")), keep, true, "alice"},
 		"a keep task closed since":             {closingTask(at, true, mine, e("10:00", "wontdo", "alice")), keep, true, "alice"},
 	} {
-		if got := ClosedAnew(c.task, json.RawMessage(c.sent), c.asker); got != c.anew {
+		if got := closedAnew(c.task, json.RawMessage(c.sent), c.asker); got != c.anew {
 			t.Errorf("%s: %v, want %v", name, got, c.anew)
 		}
 		err := UndoneClosing(c.task, jsonobj.Obj{"takes_back": json.RawMessage(c.sent)}, c.asker)
