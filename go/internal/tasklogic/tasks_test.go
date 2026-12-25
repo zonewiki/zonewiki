@@ -137,6 +137,16 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"no comments", func(s *taskmodel.Task) { s.Comments = nil }, true},
 		{"no history", func(s *taskmodel.Task) { s.History = nil }, false},
 		{"changed since", func(s *taskmodel.Task) { s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}) }, false},
+		{"moved with its list, or as that was deleted", func(s *taskmodel.Task) {
+			s.History = append(s.History, taskmodel.HistoryEntry{Event: "moved"}, taskmodel.HistoryEntry{Event: "listed"})
+		}, true},
+		{"changed, then moved with its list", func(s *taskmodel.Task) {
+			s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}, taskmodel.HistoryEntry{Event: "moved"})
+		}, false},
+		{"moved alone to another space", func(s *taskmodel.Task) {
+			s.Owner = taskmodel.UserOwner("anna")
+			s.History = append(s.History, taskmodel.HistoryEntry{Event: "moved"}, taskmodel.HistoryEntry{Event: "listed"})
+		}, false},
 		{"kept", func(s *taskmodel.Task) { s.Keep = true }, false},
 		{"title", func(s *taskmodel.Task) { s.Title = "Water!" }, false},
 		{"notes", func(s *taskmodel.Task) { s.Description = "" }, false},

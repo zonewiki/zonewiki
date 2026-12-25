@@ -282,7 +282,7 @@ A series without any date (only the API makes one) gets a due date.
 The next occurrence stays in its list (so a private one stays private), keeps the title, description, tags, place in the order, assignee, followers, importance and maker, and carries the series' history on (History); it starts without comments (Comments of a series).
 The one write that moves the task into another space and closes it (completed or skipped) puts the next occurrence on top of the new space's order instead (`PutOnTop`): the place it had was the old space's.
 
-Un-completing removes the spawned occurrence while it is untouched (`untouchedSpawn`: its history ends with the `repeat`, title, description, tags, importance, comments and repetition are the reopened task's, and no one follows it who doesn't follow that one; a place given to it in the manual order alone doesn't count);
+Un-completing removes the spawned occurrence while it is untouched (`untouchedSpawn`: its history ends with the `repeat`, but for `moved` and `listed` while both are in one space, title, description, tags, importance, comments and repetition are the reopened task's, and no one follows it who doesn't follow that one; a place given to it in the manual order alone doesn't count);
 one you changed since stays.
 Closing the reopened task again (done or skipped, by any door) spawns no second one while the series goes on from the first: it is open, or it is closed and the occurrences after it lead to an open one (`nextMade`, which follows `spawned_from`, so also renamed, archived or in another list).
 Where they are all closed the series has stopped (its last one closed as won't do, or its repeat taken off before it was done), and closing the reopened task spawns a next one.
@@ -1832,7 +1832,7 @@ Nothing else says there that a task has news either, a number included: `is:upda
 You have to do with a task that you are assigned, that you made (`created_by`) or that you follow (`followers`: Following a task); a mention reaches you whatever the task.
 Only shared tasks: a private one has nobody else.
 
-A task has news for you when the latest of these is someone else's and after the last thing you did on it (anything of yours in its history, or a comment of yours):
+A task has news for you when the latest of these is someone else's and after the last thing you did on it (anything of yours in its history but `moved` and `listed`, or a comment of yours; who moves a task, or a whole list, needn't have read it):
 
 | News | For |
 |------|-----|
@@ -1883,7 +1883,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 **Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else or taken), and also that someone else **added** a task to it ("bob added it").
 Every way in counts, once: a task made there, filed from an Inbox or a private list, moved from another list or space, put there as its list was deleted, or imported.
 It is told that it was added, never from where, and only to who sees the task now, as all news.
-A task filed and given to you in one go is only given to you, and one its filer took by filing it is only added; a series' next occurrence isn't added again.
+A task filed and given to you in one go is only given to you, and one its filer took by filing it is only added; a series' next occurrence isn't added again, and a task that was closed before it came isn't told.
 A list that moves to another space with its tasks tells its followers of none of them.
 A move from before Zonewiki logged `listed` is no news.
 It is opt-in: being one of a list's members follows nothing, since most of a team's list is someone else's work, and a badge that counts all of it stops meaning "something needs you".

@@ -177,3 +177,40 @@ func TestTheUndoOfAMoveTakesItsEntryBack(t *testing.T) {
 		}
 	}
 }
+
+// Who moves a whole list, or deletes it into another, hasn't read its tasks:
+// what was news to them on each still is.
+func TestAListsMoveReadsNoneOfItsTasksNews(t *testing.T) {
+	t.Parallel()
+	for name, way := range map[string]listArrivalWay{
+		"moved to another space": listArrivalList(func(cn *Tasks, ph shared.PagesHeld, yes string) error {
+			_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", yes, "")
+			return err
+		}),
+		"deleted into another space's": listArrivalDelete("garden/beds"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := taskMoveWiki(t)
+			storetest.GitOn(t, cn.Store) // a move across spaces needs history
+			now := clock(t, cn, time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC))
+			ph := sharedtest.HoldPages(t, cn)
+			task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
+			*now = now.Add(time.Hour)
+			if _, err := cn.UpdateTask(access.AsUser("bob"), task.ID, changeTaskData(`{"due_date": "2026-08-01"}`), ""); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(time.Hour)
+			err := way(cn, ph, task.ID, nil)
+			if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+				err = way(cn, ph, task.ID, ask)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := cn.TaskFiles.Find(task.ID)
+			if said := tasklogic.NewsText(cn.NewsAll(got, access.AsUser("alice")), "you", " · "); !got.Owner.Shared() || said != "bob changed the due date" {
+				t.Errorf("in %q of %q, alice is told %q", got.List, got.Owner, said)
+			}
+		})
+	}
+}

@@ -217,7 +217,7 @@ type newsReader struct {
 	has          bool   // the task is assigned to them
 	made         bool   // they made it or follow it
 	since        string // they follow its list since this minute; "" not
-	mine         int    // their last entry in the history, -1 none
+	mine         int    // their last entry in the history that isPlacing isn't, -1 none
 	myAct        string // its minute
 	sawIt        bool   // it is their look at the task ("seen")
 	sawComment   string // the last comment that look saw (taskseen.go)
@@ -235,7 +235,7 @@ func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user aske
 	r := newsReader{t: t, user: user.Name, since: since, mine: -1, myComment: -1,
 		lastAssigned: lastEvent(history, "assigned"), lastListed: lastEvent(history, "listed"), repeated: lastEvent(history, "repeat")}
 	for i, e := range history {
-		if e.By == user.Name {
+		if e.By == user.Name && !isPlacing(e) {
 			r.mine, r.myAct, r.sawIt, r.sawComment = i, minuteOf(e.At), e.Event == "seen", ""
 			if r.sawIt {
 				r.sawComment = e.To
@@ -250,6 +250,18 @@ func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user aske
 	return r
 }
 
+// isPlacing: e says only where the task was put, alone or with its whole list:
+// who did it needn't have read the task, nor changed it.
+func isPlacing(e taskmodel.HistoryEntry) bool { return e.Event == "moved" || e.Event == "listed" }
+
+// beforePlacings: h without the entries at its end that isPlacing is.
+func beforePlacings(h []taskmodel.HistoryEntry) []taskmodel.HistoryEntry {
+	for len(h) > 0 && isPlacing(h[len(h)-1]) {
+		h = h[:len(h)-1]
+	}
+	return h
+}
+
 // told: what happened at is told to who made it or follows it, to this
 // user, who has it, made it, follows it, or follows its list since then.
 func (r newsReader) told(at string) bool { return r.has || r.made || r.since != "" && at >= r.since }
@@ -257,9 +269,11 @@ func (r newsReader) told(at string) bool { return r.has || r.made || r.since != 
 // added: the history's entry i, a "created" or a "listed" of the minute at, is
 // how the task came into the list it is in, since the user follows that: the
 // last "listed", as one before it was into another list, else "created". Not
-// a "listed" that a series' occurrence has from the one before it.
+// a "listed" that a series' occurrence has from the one before it, nor one of
+// a task closed already, which comes along with its list's.
 func (r newsReader) added(i int, at string) bool {
-	return r.since != "" && at >= r.since && (r.lastListed < 0 || i == r.lastListed && i > r.repeated)
+	return r.since != "" && at >= r.since &&
+		(r.lastListed < 0 || i == r.lastListed && i > r.repeated && (r.t.IsOpen() || at < minuteOf(r.t.ClosedAt)))
 }
 
 // givenOn: the news that by gave a task to someone else (to), or took it.
@@ -537,11 +551,15 @@ func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 }
 
 // UntouchedSpawn: the occurrence task spawned is still as the spawn made it
-// (its history ends with the "repeat", its title, notes, tags, importance,
+// (its history ends with the "repeat", but for moves that left it in task's
+// space, as with their list; its title, notes, tags, importance,
 // comments and repetition are task's, and no one follows it who doesn't
 // follow task); only such a spawn may go when task is reopened.
 func UntouchedSpawn(spawn, task *taskmodel.Task) bool {
 	h := spawn.History
+	if spawn.Owner == task.Owner {
+		h = beforePlacings(h)
+	}
 	if len(h) == 0 || h[len(h)-1].Event != "repeat" || spawn.Keep {
 		return false
 	}
