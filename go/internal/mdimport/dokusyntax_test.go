@@ -105,6 +105,8 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 			lost: []string{"`<WRAP>`, a plugin's syntax, is kept as text", "`{{tag>…}}`, a plugin's syntax, is kept as text",
 				"`~~NOTOC~~`, a plugin's or DokuWiki's instruction, is kept as text"}},
 		{name: "smileys stay", in: ":-) 8-) ;-)", want: ":-) 8-) ;-)"},
+		{name: "a missing file's caption", in: "{{x.png|- a}}\n\n  * {{x.png|1. b}}\n> {{x.png|: c}}\nd(({{x.png|+ e}}))",
+			want: "\\- a (missing file: `wiki/x.png`)\n\n- 1\\. b (missing file: `wiki/x.png`)\n\n> \\: c (missing file: `wiki/x.png`)\n\nd[^1]\n\n[^1]: \\+ e (missing file: `wiki/x.png`)"},
 		{name: "a tag alone", in: "<del>\nx\n</del>", want: "<del>&#32;\nx\n</del>&#32;"},
 	})
 }
@@ -167,7 +169,11 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		`((\%%<img src=x onerror=alert(1)>%%))`,
 		`\[[\\share\x|<img src=x onerror=alert(1)>]]`,
 		`\[[foo>bar|<img src=x onerror=alert(1)>]]`,
-		// A file the DokuWiki hasn't: its text, escaped.
+		// The same "\" at a bare URL's end, which isn't escaped.
+		`https://x.org/\[[foo>bar|<img src=x onerror=alert(1)>]]`,
+		`https://x.org/\%%<img src=x onerror=alert(1)>%%`,
+		`https://x.org/\{{missing.png|<img src=x onerror=alert(1)>}}`,
+		// A file the DokuWiki hasn't: its caption, escaped.
 		`{{missing.png|<img src=x onerror=alert(1)>}}`,
 		`[[https://x.org|{{missing.png|<img src=x onerror=alert(1)>}}]]`,
 		// A code block's language with a backtick.
@@ -209,9 +215,11 @@ func TestADokuWikisTextMakesNoZonewikiSyntax(t *testing.T) {
 		"<del>a</del>@bob __u__@bob x\\\\ @bob",
 		"%%a%%@bob [[https://x.org|y]]@bob",
 		"[[x [[wiki:syntax]]",
-		"{{missing.png|@bob $x$ [[a]]}}",
+		"{{missing.png|@bob $x$ *y* `z` [[a]]}}",
 	} {
 		md, html := dokuRendered(t, in)
+		// The converter's own code span, a missing file's path.
+		html = strings.Replace(html, "(missing file: <code>wiki/missing.png</code>)", "", 1)
 		for _, bad := range []string{`class="mention"`, "math", "<em>", "<code>", `class="wikilink">a<`, "width:300px", `class="wikilink">x`} {
 			if strings.Contains(html, bad) {
 				t.Errorf("%q: %s on the page\nmd   %q\nhtml %s", in, bad, md, html)

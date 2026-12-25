@@ -212,8 +212,24 @@ func TestADokuWikisMedia(t *testing.T) {
 			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
 		}
 	}
+	for _, c := range []struct{ in, want string }{
+		{"{{:ns:interviews:Bob_Interview.mp4|Bob Martin}}", "Bob Martin (missing file: `ns/interviews/bob_interview.mp4`)"},
+		{"{{ nowhere.png?200&nolink |*A* pic}}", "\\*A\\* pic (missing file: `wiki/nowhere.png`)"},
+		{"[[https://example.com|{{:nowhere.png|A pic}}]]", "[A pic (missing file: `nowhere.png`)](https://example.com)"},
+		{"| {{:nowhere.png|a|b}} |", "|  |\n|---|\n| a&#124;b (missing file: `nowhere.png`) |"},
+		{"{{:nowhere.png|''m'' x((note))}}", "`m` x (missing file: `nowhere.png`)[^1]\n\n[^1]: note"},
+		// What names no file, or not by its text alone, stays as written.
+		{"{{ }}", "{{ }}"},
+		{"{{?200|a}}", "{{?200&#124;a}}"},
+		{"{{:''x''.png|a}}", "{{:`x`.png&#124;a}}"},
+		{"{{:%%x%%.png|a}}", "{{:x.png&#124;a}}"},
+	} {
+		if got, plan := dokuLine(t, c.in); got != c.want || len(plan.Report.Missing) != 1 {
+			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
+		}
+	}
 	got, plan := dokuLine(t, "{{nowhere.png}} {{wiki:logo.png}} {{:doc.pdf}}")
-	if got != "{{nowhere.png}} ![](/_assets/logo.png) [doc.pdf](/_assets/doc.pdf)" {
+	if got != "(missing file: `wiki/nowhere.png`) ![](/_assets/logo.png) [doc.pdf](/_assets/doc.pdf)" {
 		t.Errorf("got %s", got)
 	}
 	if want := []string{"`pages/wiki/syntax.txt`: `{{nowhere.png}}` finds no file"}; !reflect.DeepEqual(plan.Report.Missing, want) {
@@ -265,13 +281,14 @@ func TestWhatADokuWikiTakesAsWrittenStaysSo(t *testing.T) {
 
 func TestADokuWikisOddNames(t *testing.T) {
 	plan := dokuConvert(t, true, map[string]string{
-		"pages/a.txt":         "[[nowhere:]] [[:A__B]] [[:日本]] // // {{.x.png}}\n",
+		"pages/a.txt":         "[[nowhere:]] [[:A__B]] [[:日本]] // // {{.x.png}} {{bad.bin|B}}\n",
 		"pages/con/x.txt":     "x\n",
 		"pages/100%.txt":      "y\n",
 		"pages/.hidden/h.txt": "h\n",
 		"pages/.h.txt":        "h\n",
 		"media/.thumbs/x.png": "png",
 		"media/.x.png":        "png",
+		"media/bad.bin":       "bin", // there, but given no name in the uploads
 	})
 	var slugs []string
 	for _, p := range plan.Pages {
@@ -280,13 +297,13 @@ func TestADokuWikisOddNames(t *testing.T) {
 	if want := []string{"dw/100", "dw/a", "dw/con-/x"}; !reflect.DeepEqual(slugs, want) {
 		t.Errorf("slugs %q", slugs)
 	}
-	if want := "# a\n\n[[dw/nowhere/index|nowhere:]] [[dw/a_b|:A\\_\\_B]] [[dw|:日本]] // // {{.x.png}}\n"; page(t, plan, "dw/a") != want {
+	if want := "# a\n\n[[dw/nowhere/index|nowhere:]] [[dw/a_b|:A\\_\\_B]] [[dw|:日本]] // // (missing file: `x.png`) {{bad.bin&#124;B}}\n"; page(t, plan, "dw/a") != want {
 		t.Errorf("got %q", page(t, plan, "dw/a"))
 	}
 	if want := "`pages/con/` → `dw/con-/` (not a name a page may have)"; !reflect.DeepEqual(plan.Report.Renamed, []string{want}) {
 		t.Errorf("renamed %q", plan.Report.Renamed)
 	}
-	if len(plan.Report.Missing) != 4 || len(plan.Files) != 0 || len(plan.Report.LeftOut) != 0 {
+	if len(plan.Report.Missing) != 4 || len(plan.Files) != 0 || !reflect.DeepEqual(plan.Report.LeftOut, []string{"`media/bad.bin`: no name a file in the wiki can have"}) {
 		t.Errorf("missing %q, files %v, left out %q", plan.Report.Missing, plan.Files, plan.Report.LeftOut)
 	}
 }

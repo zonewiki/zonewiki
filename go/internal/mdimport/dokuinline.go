@@ -18,7 +18,9 @@ var (
 	footnoteRE  = regexp.MustCompile(`\(\((.+?)\)\)`)
 	dokuLinkRE  = regexp.MustCompile(`\[\[[^\[\]\n]+\]\]`)
 	dokuMediaRE = regexp.MustCompile(`\{\{[^{}\n]+\}\}`)
-	bareURLRE   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"\[\]{}]+`)
+	// bareURLRE ends at a mark of what is held aside: a "\" of the URL,
+	// written as it is, would undo the escape that text starts with.
+	bareURLRE   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"\[\]{}\x{E000}\x{E002}]+`)
 	boldRE      = regexp.MustCompile(`\*\*(.+?)\*\*`)
 	italicRE    = regexp.MustCompile(`//(.+?)//`)
 	underlineRE = regexp.MustCompile(`__(.+?)__`)

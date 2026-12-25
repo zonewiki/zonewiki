@@ -558,7 +558,9 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 
 // media: what {{…}} (m) in n becomes: an image, or a link to the file.
 // Spaces around the reference (its alignment) go; of its parameters
-// after "?", a width stays, linkonly makes a link, the rest go.
+// after "?", a width stays, linkonly makes a link, the rest go. A file
+// the DokuWiki hasn't is its caption and the path it was looked for at;
+// a reference with no such path stays as written.
 func (d *dokuwiki) media(n *note, m string) string {
 	target, caption, _ := strings.Cut(m[2:len(m)-2], "|")
 	caption = escapeText(strings.TrimSpace(caption))
@@ -571,8 +573,11 @@ func (d *dokuwiki) media(n *note, m string) string {
 		linkOnly = linkOnly || p == "linkonly"
 	}
 	u, name, ok := d.mediaURL(n, m, ref)
-	if !ok {
+	switch {
+	case !ok && name == "":
 		return escapeText(m)
+	case !ok:
+		return strings.TrimSpace(caption + " (missing file: " + code(name) + ")")
 	}
 	if isImage(name) && !linkOnly {
 		if width != "" {
@@ -584,8 +589,9 @@ func (d *dokuwiki) media(n *note, m string) string {
 }
 
 // mediaURL: where the media reference ref in n leads, and the file's
-// name; false for a file the DokuWiki hasn't (reported) or one with no
-// name in the uploads.
+// name. False for a file the DokuWiki hasn't (reported), with its path
+// for the name (missingPath), and for one with no name in the uploads,
+// with "".
 func (d *dokuwiki) mediaURL(n *note, m, ref string) (string, string, bool) {
 	if externalRE.MatchString(ref) {
 		return escapeURL(ref), path.Base(ref), true
@@ -594,8 +600,22 @@ func (d *dokuwiki) mediaURL(n *note, m, ref string) (string, string, bool) {
 	src, found := d.files[id]
 	if !found {
 		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no file", code(n.src), code(m)))
-		return "", "", false
+		return "", missingPath(id, ref), false
 	}
 	u, ok := d.fileURL(src)
-	return u, path.Base(src), ok
+	if !ok {
+		return "", "", false
+	}
+	return u, path.Base(src), true
+}
+
+// missingPath: the path in media/ of the file ref names by its id, "" when
+// ref names none (its last part is empty: it would be the namespace) or
+// holds text held aside, whose mark isn't what the page says.
+func missingPath(id, ref string) string {
+	last := ref[strings.LastIndexAny(ref, ":;")+1:]
+	if cleanPart(last) == "" || strings.ContainsAny(ref, "\uE000\uE002") {
+		return ""
+	}
+	return strings.ReplaceAll(id, ":", "/")
 }

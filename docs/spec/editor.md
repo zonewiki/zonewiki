@@ -829,7 +829,8 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `{{wiki:pic.png?linkonly}}`, `{{doc.pdf\|caption}}` | `[pic.png](URL)`, `[caption](URL)`: a link to the file, its caption or name the label |
 | `{{https://example.com/x.png?50}}` | `![\|50](https://example.com/x.png)`; another external file a link |
 | `{{page>ns:p}}`, `{{tag>a b}}`, `{{indexmenu>…}}` (a plugin's) | as written, reported as lost |
-| a file the DokuWiki hasn't | its text (escaped, as DokuWiki's text is), reported in Links to nothing |
+| a file the DokuWiki hasn't, `{{ns:pic.png?200\|caption}}` | ``caption (missing file: `ns/pic.png`)``, without a caption ``(missing file: `ns/pic.png`)``: the path its id means; its parameters go; reported in Links to nothing |
+| a reference that names no file (`{{ }}`, `{{ns:}}`), or a missing one with `''…''` or `%%…%%` in its id | its text (escaped, as DokuWiki's text is), reported in Links to nothing |
 
 **Headings and inline formatting.**
 
