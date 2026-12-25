@@ -171,7 +171,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
 | `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
-| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below; not finished: many reads are refused there yet). A build without the tag ignores it |
+| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below). A build without the tag ignores it |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
@@ -1016,7 +1016,7 @@ The commands (`user`, `space`, `group`, `config`, `export`, `import`) refuse it 
 What a start or a naming reads of the SQLite store before the server opened it makes no database where none is: no `wiki.db` yet is a wiki with no version and no folder (`openedStore`), which only a folder the check passed reaches.
 It keeps a history, but no remote (`git-remote` is said in the log to be ignored, once at each start and change) and no `export`/`import` of a repository.
 The server and the commands start on it, and the access checks ask its history as they ask git's: a removed user's or space's name its versions hold stays taken (`HistoryHas`), and a `wiki.db` copied without `.zone` (no format file) is refused where it holds any folder, main's too, or a user's or a visitor's version (`storeNewWikiError`); with `.zone/format` but no users' file, always where the file says `4`, and where it says `4 unnamed` if it holds a folder at its top other than `main/` (`~`, a made space's) or such a version (`reposLostUsers`) (Settings that name no user in `docs/spec/users.md`).
-It isn't finished: a page opens in its view and its editor, the assistants' tools find a page by its name and read its text, history and tags from the store, a noshare tag is read from the page's text there, but many reads still go by a page's file on disk (`PagePath`), which it refuses (an error, or the closed answer, never "nothing there"), until the storage design's B6.8b3 moves them to the store; an editor's save is refused with an error there for now.
+Pages are read and written there by their names, an editor's save too (Names in the SQLite store, below); a page's file on disk (`PagePath`) it refuses, so the tools name none.
 
 ### The data format
 
@@ -1144,7 +1144,10 @@ Content, access, the web, the MCP tools and news read a page's text and list the
 
 Where `PagePathKey` gives a write no path, `pathUnjudged` says why, a file in the way included.
 
-**Files** (`fileOK`, the store's `NameRules.File`): the store takes what `SafeSlug` takes (a file put in a page's folder by hand) and an upload: a file directly in one of the uploads' folders (`place.UploadFolderGlobs`, each `*` a name a page's folder may have and no `~`), under a name an upload may have (`pagefiles.UploadNamed`: no leading `.`, so no temp file or staged copy); nothing else in a `_` or `.` folder.
+**Files** (`fileOK`, the store's `NameRules.File`): the store takes what `SafeSlug` takes (a file put in a page's folder by hand), an upload and a task file.
+An upload is a file directly in one of the uploads' folders (`place.UploadFolderGlobs`, each `*` a name a page's folder may have and no `~`), under a name an upload may have (`pagefiles.UploadNamed`: no leading `.`, so no temp file or staged copy).
+A task file is an owner's `tasks.json`, `closed.json`, `closed-YYYY-MM.json` or `lists.json` in their `_tasks` folder, the first three in a list's folder there too (`taskfiles.TaskRel`).
+Nothing else in a `_` or `.` folder is taken.
 It says what the store may name, not who may write there: `~/<user>/<folder>/_assets` is an upload's folder whether `<folder>` is a private space or a page's folder, and the checks above the store decide.
 An upload is read by `OpenUpload` and `StatUpload` (`Files.Open`, `Stat`), which judge the way to it a part at a time and open it through no link, so a link swapped in after the name was judged is not followed either.
 Every writer lands the file as a write of its own (an upload, an import's file, a move's copy, an undo's), whose path the store judges the same way.
@@ -1159,7 +1162,8 @@ A seen store is read whole, as each of its pages is in the one space asked.
 
 The store reads a file through no link: one on the way to it (to a folder, a file or nothing, or a chain of them), there or not, or at its place is an error to Stat, Open and List, never "not there", so a write by its path is refused rather than led into another folder.
 It reads only the file it looked at (`os.SameFile` of the open file and its look, the open not following a link), and looks again when the file changed between the two.
-On Linux it opens a page's file a folder at a time from the wiki's folder, none of them through a link (`openat` with `O_NOFOLLOW`), so no folder on the way is swapped for a link; elsewhere only the file's own look holds.
+On Linux it opens a page's file from the store's folder through no link on the way, so no folder there is swapped for one: in one call (`openat2` with `RESOLVE_NO_SYMLINKS`), or, where the kernel or a sandbox refuses that call or renames keep racing it, a folder at a time (`openat` with `O_NOFOLLOW`).
+Elsewhere only the file's own look holds.
 A name through a file is not there, with `ENOTDIR` beside it.
 
 A space's folder is its store's root, which judges only the way below it.
