@@ -47,8 +47,10 @@ func (c *replaceStopsContext) Err() error {
 }
 
 // A regex past the limits, though short in characters, is the tool's
-// error, nothing written; a text as long is replaced.
+// error, nothing written; a text as long is replaced. Not parallel: it sets
+// clientregex.Timeout, as a loaded machine took over 10 s for the long text.
 func TestReplaceInPagesRefusesTooLargeARegex(t *testing.T) {
+	wikitest.Set(t, &clientregex.Timeout, 5*time.Minute)
 	long := strings.Repeat("x.", 10_000)
 	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": long + "\n"})
 	_, err := replaceNow(toolsFor(wk), replaceStopsArgs("old|(?:abcdefghijk){1000}", true), "", asker.Asker{})
