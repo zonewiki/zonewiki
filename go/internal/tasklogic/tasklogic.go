@@ -254,9 +254,16 @@ func newsReaderOf(t *taskmodel.Task, history []taskmodel.HistoryEntry, user aske
 // who did it needn't have read the task, nor changed it.
 func isPlacing(e taskmodel.HistoryEntry) bool { return e.Event == "moved" || e.Event == "listed" }
 
-// beforePlacings: h without the entries at its end that isPlacing is.
+// beforePlacings: h without the entries at its end that say where the task
+// was put: those isPlacing is, and "shared", with the "assigned" right after
+// it that gave it to who shared it.
 func beforePlacings(h []taskmodel.HistoryEntry) []taskmodel.HistoryEntry {
-	for len(h) > 0 && isPlacing(h[len(h)-1]) {
+	for len(h) > 0 {
+		last := h[len(h)-1]
+		given := last.Event == "assigned" && last.From == "" && last.To == last.By && len(h) > 1 && h[len(h)-2].Event == "shared"
+		if !given && !isPlacing(last) && last.Event != "shared" {
+			break
+		}
 		h = h[:len(h)-1]
 	}
 	return h
@@ -551,17 +558,12 @@ func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 }
 
 // UntouchedSpawn: the occurrence task spawned is still as the spawn made it
-// (its history ends with the "repeat", but for moves that were was's too, as
-// with their list, and left both in one space; its title, notes, tags,
-// importance, comments and repetition are task's, and no one follows it who
-// doesn't follow task); only such a spawn may go when task is reopened.
+// (where it was put, its history with it: spawnLeftAlone; its title, notes,
+// tags, importance, comments and repetition are task's, and no one follows it
+// who doesn't follow task); only such a spawn may go when task is reopened.
 // was: task as the write read it, before its own move.
 func UntouchedSpawn(spawn, task, was *taskmodel.Task) bool {
-	h := spawn.History
-	if made := beforePlacings(h); spawn.Owner == was.Owner && len(lacking(h[len(made):], was.History)) == 0 {
-		h = made
-	}
-	if len(h) == 0 || h[len(h)-1].Event != "repeat" || spawn.Keep {
+	if spawn.Keep || !spawnLeftAlone(spawn, was) {
 		return false
 	}
 	if spawn.Title != task.Title || spawn.Description != task.Description || !slices.Equal(spawn.Tags, task.Tags) ||
@@ -579,6 +581,37 @@ func UntouchedSpawn(spawn, task, was *taskmodel.Task) bool {
 		}
 	}
 	return true
+}
+
+// spawnLeftAlone: spawn's history ends with the "repeat", but for moves and a
+// sharing that were was's too, as with their list, and left both in one list.
+// In another list than was's it is taken as moved by itself, unless it is a
+// shared one and was's history says that was went: a move between private
+// lists is in no history, so which of the two somebody moved can't be told.
+func spawnLeftAlone(spawn, was *taskmodel.Task) bool {
+	h := spawn.History
+	if spawn.Owner == was.Owner && spawn.List == was.List {
+		if made := beforePlacings(h); len(lacking(h[len(made):], was.History)) == 0 {
+			h = made
+		}
+	} else if spawn.Owner.Personal() || !placedSinceClosed(was) {
+		return false
+	}
+	return len(h) > 0 && h[len(h)-1].Event == "repeat"
+}
+
+// placedSinceClosed: t's history says that it was put into another list or
+// space (isPlacing) since its last closing.
+func placedSinceClosed(t *taskmodel.Task) bool {
+	for _, e := range slices.Backward(t.History) {
+		if isPlacing(e) {
+			return true
+		}
+		if isClosing(e) || e.Event == "repeat" {
+			return false
+		}
+	}
+	return false
 }
 
 // sameRepetition: a and b repeat alike. Not their day of month and lead,

@@ -115,7 +115,8 @@ func TestDaysBetween(t *testing.T) {
 
 // A spawn may go when its task is reopened only as the spawn made it: its
 // history ending with the repeat, not kept, its title, notes, tags,
-// importance as the task's and no comment the task hasn't.
+// importance as the task's and no comment the task hasn't, and in no list
+// somebody may have chosen for it alone.
 func TestUntouchedSpawn(t *testing.T) {
 	t.Parallel()
 	c1 := taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hi"}
@@ -123,7 +124,10 @@ func TestUntouchedSpawn(t *testing.T) {
 		Recurrence: &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, Followers: []string{"anna"}}
 	// Its list went to another space and was deleted into one there since.
 	withList := []taskmodel.HistoryEntry{{At: "2026-01-02T10:00", Event: "moved", By: "anna"}, {At: "2026-01-02T11:00", Event: "listed", By: "anna"}}
+	// Its private list was made shared before that, which gave it to anna.
+	withList = append([]taskmodel.HistoryEntry{{At: "2026-01-02T09:00", Event: "shared", By: "anna"}, {At: "2026-01-02T09:00", Event: "assigned", By: "anna", To: "anna"}}, withList...)
 	task.History = append([]taskmodel.HistoryEntry{{Event: "created"}, {Event: "done"}}, withList...)
+	task.List, task.Assignee = "garden", "anna"
 	spawned := func(change func(*taskmodel.Task)) *taskmodel.Task {
 		s := task
 		s.Tags = slices.Clone(task.Tags)
@@ -146,8 +150,19 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"moved with its list, then alone in its space", func(s *taskmodel.Task) {
 			s.History = append(append(s.History, withList...), taskmodel.HistoryEntry{At: "2026-01-02T12:00", Event: "listed", By: "anna"})
 		}, false},
+		{"shared with its list, given to nobody", func(s *taskmodel.Task) { s.History = append(s.History, withList[0]) }, true},
+		{"shared alone", func(s *taskmodel.Task) {
+			s.History = append(s.History, taskmodel.HistoryEntry{At: "2026-01-02T09:05", Event: "shared", By: "anna"}, taskmodel.HistoryEntry{At: "2026-01-02T09:05", Event: "assigned", By: "anna", To: "anna"})
+		}, false},
+		{"given as the task was, by hand", func(s *taskmodel.Task) { s.History = append(s.History, withList[1]) }, false},
+		{"shared as the task was, into another list", func(s *taskmodel.Task) {
+			s.List = "board"
+			s.History = append(s.History, withList...)
+		}, false},
+		{"in a private list the task isn't in", func(s *taskmodel.Task) { s.Owner = taskmodel.UserOwner("anna") }, false},
+		{"in the list the task was moved from alone", func(s *taskmodel.Task) { s.List = "board" }, true},
 		{"changed, then moved with its list", func(s *taskmodel.Task) {
-			s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}, withList[0])
+			s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}, withList[2])
 		}, false},
 		{"moved alone to another space", func(s *taskmodel.Task) {
 			s.Owner = taskmodel.UserOwner("anna")
@@ -177,6 +192,13 @@ func TestUntouchedSpawn(t *testing.T) {
 	} {
 		if got := UntouchedSpawn(spawned(c.change), &task, &task); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	// Nothing says that the task went: the next one may have, before "listed" was logged.
+	task.History = task.History[:2]
+	for list, want := range map[string]bool{"garden": true, "board": false} {
+		if got := UntouchedSpawn(spawned(func(s *taskmodel.Task) { s.List = list }), &task, &task); got != want {
+			t.Errorf("in %s, the task never moved: %v, want %v", list, got, want)
 		}
 	}
 }

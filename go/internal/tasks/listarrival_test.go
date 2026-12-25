@@ -305,8 +305,10 @@ func TestANarrowedConnectionHearsOfNoListOutsideIt(t *testing.T) {
 }
 
 // Reopening takes the next occurrence away where both went with their list,
-// also on the way to another space; one that was moved alone stays, within
-// its space or back into it too, wherever the reopened task goes in that write.
+// also on the way to another space or as it was made shared or renamed; one
+// that was moved alone stays, within its space or back into it too, wherever
+// the reopened task goes in that write, and so does one in another private
+// list than the reopened task, as such a move is in no history.
 func TestAReopenAfterItsListWent(t *testing.T) {
 	t.Parallel()
 	gone := func(to string) func(*Tasks, shared.PagesHeld, string, string, *shared.AskError) error {
@@ -319,37 +321,68 @@ func TestAReopenAfterItsListWent(t *testing.T) {
 			return err
 		}
 	}
-	alone := func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
-		return listArrivalMove("garden/beds")(cn, ph, next, ask)
+	toList := func(to string) func(*Tasks, shared.PagesHeld, string, string, *shared.AskError) error {
+		return func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
+			return listArrivalMove(to)(cn, ph, next, ask)
+		}
 	}
-	within := func(cn *Tasks, ph shared.PagesHeld, _, next string, ask *shared.AskError) error {
-		return listArrivalMove("board")(cn, ph, next, ask)
-	}
+	alone, within := toList("garden/beds"), toList("board")
 	back := func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error {
 		if err := within(cn, ph, id, next, ask); err != nil {
 			return err
 		}
 		return listArrivalMove("later")(cn, ph, next, nil)
 	}
+	shareTo := func(space string) func(*Tasks, shared.PagesHeld, string, string, *shared.AskError) error {
+		return func(cn *Tasks, ph shared.PagesHeld, id, _ string, ask *shared.AskError) error {
+			return listArrivalList(func(cn *Tasks, ph shared.PagesHeld, yes string) error {
+				_, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/own", space, yes, "")
+				return err
+			})(cn, ph, id, ask)
+		}
+	}
+	renamed := func(cn *Tasks, ph shared.PagesHeld, _, _ string, _ *shared.AskError) error {
+		_, err := cn.RenameListOp(ph, access.AsUser("alice"), "private/own", "chores", "")
+		return err
+	}
+	sharedThenGiven := func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error {
+		if err := shareTo("")(cn, ph, id, next, ask); err != nil {
+			return err
+		}
+		_, err := cn.UpdateTask(access.AsUser("alice"), next, changeTaskData(`{"assignee": "bob"}`), "")
+		return err
+	}
 	for name, c := range map[string]struct {
+		in     string // the list both are made in
 		way    func(cn *Tasks, ph shared.PagesHeld, id, next string, ask *shared.AskError) error
 		reopen string
 		stays  bool
 	}{
-		"its list deleted into another":                      {gone("board"), `{"completed": false}`, false},
-		"its list deleted into another space's":              {gone("garden/beds"), `{"completed": false}`, false},
-		"its list deleted, reopened on its way to the board": {gone("garden/beds"), `{"completed": false, "list": "board"}`, false},
-		"the next moved alone":                               {alone, `{"completed": false}`, true},
-		"the next moved alone, reopened on its way after it": {alone, `{"completed": false, "list": "garden/beds"}`, true},
-		"the next moved alone within the space":              {within, `{"completed": false}`, true},
-		"the next moved alone within it, the task after it":  {within, `{"completed": false, "list": "board"}`, true},
-		"the next moved alone, and back":                     {back, `{"completed": false}`, true},
+		"its list deleted into another":                                 {"later", gone("board"), `{"completed": false}`, false},
+		"its list deleted into another space's":                         {"later", gone("garden/beds"), `{"completed": false}`, false},
+		"its list deleted, reopened on its way to the board":            {"later", gone("garden/beds"), `{"completed": false, "list": "board"}`, false},
+		"the next moved alone":                                          {"later", alone, `{"completed": false}`, true},
+		"the next moved alone, reopened on its way after it":            {"later", alone, `{"completed": false, "list": "garden/beds"}`, true},
+		"the next moved alone within the space":                         {"later", within, `{"completed": false}`, true},
+		"the next moved alone within it, the task after it":             {"later", within, `{"completed": false, "list": "board"}`, true},
+		"the next moved alone, and back":                                {"later", back, `{"completed": false}`, true},
+		"its private list made shared":                                  {"private/own", shareTo(""), `{"completed": false}`, false},
+		"its private list made a space's":                               {"private/own", shareTo("garden"), `{"completed": false}`, false},
+		"its private list renamed":                                      {"private/own", renamed, `{"completed": false}`, false},
+		"its private list made shared, then the next given to bob":      {"private/own", sharedThenGiven, `{"completed": false}`, true},
+		"the next shared alone":                                         {"private/own", toList("board"), `{"completed": false}`, true},
+		"the next moved alone between private lists":                    {"private/own", toList("private/other"), `{"completed": false}`, true},
+		"the next moved alone to the Inbox":                             {"private/own", toList(""), `{"completed": false}`, true},
+		"the next moved alone between private lists, the task after it": {"private/own", toList("private/other"), `{"completed": false, "list": "private/other"}`, true},
 	} {
 		for _, closing := range []string{`{"completed": true}`, `{"skip": true}`} {
 			cn := taskMoveWiki(t)
 			storetest.GitOn(t, cn.Store) // a move across spaces needs history
 			ph := sharedtest.HoldPages(t, cn)
-			task := seriesTask(t, cn, `{"title": "Water", "list": "later", "due_date": "2026-12-08", "rec_type": "daily"}`)
+			if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "other", true, false, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			task := seriesTask(t, cn, `{"title": "Water", "list": "`+c.in+`", "due_date": "2026-12-08", "rec_type": "daily"}`)
 			next := seriesNext(t, cn, task.ID, closing)
 			reopen := changeTaskData(c.reopen)
 			for _, do := range []func(ask *shared.AskError) error{
