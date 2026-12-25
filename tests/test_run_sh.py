@@ -365,20 +365,93 @@ def _build_cache(tmp_path):
 @pytest.mark.parametrize("over, held, gone", [(False, False, set()), (True, False, {6, 7, 8}), (True, True, set())])
 def test_gocache_trims_what_went_unused_longest_only_over_its_cap_and_unused(tmp_path, over, held, gone):
     cache, entries, others, size = _build_cache(tmp_path)
-    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64))
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64),
+               ZONE_GOCACHE_WAIT_S="1")
     script = str(REPO / "scripts" / "gocache.sh")
     with open(cache / "zone.lock", "a") as lock:
-        if held:  # another command is building
+        if held:  # another command builds for longer than the wait
             fcntl.flock(lock, fcntl.LOCK_SH)
         r = subprocess.run(["sh", script, "sh", "-c", "exit 7"], env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 7, r.stderr
     assert {hours for hours, path in entries.items() if not path.exists()} == gone
     assert [path for path in others if not path.exists()] == []
     assert ("over its cap: deleting" in r.stderr) == bool(gone)
+    assert ("not trimmed" in r.stderr) == held
     assert "still over" not in r.stderr
-    if not held:  # measured: not again for an hour
-        subprocess.run(["sh", script, "true"], env=dict(env, ZONE_GOCACHE_CAP_KB="1"), check=True, timeout=30)
-        assert {hours for hours, path in entries.items() if not path.exists()} == gone
+    # Measured: not again for an hour, trimmed or not.
+    subprocess.run(["sh", script, "true"], env=dict(env, ZONE_GOCACHE_CAP_KB="1"), check=True, timeout=30)
+    assert {hours for hours, path in entries.items() if not path.exists()} == gone
+
+
+@contextlib.contextmanager
+def _gocache_waits_to_trim(cache, size):
+    """A command that found the cache over its cap and waits for the one
+    (the lock given) that builds."""
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1), ZONE_GOCACHE_WAIT_S="60")
+    with open(cache / "zone.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        with _gocache(env, "echo trimmer; exit 7") as run:
+            try:
+                assert "over its cap: waiting" in run.stderr.readline()
+                yield run, lock, env
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _gocache(env, command):
+    return subprocess.Popen(["sh", str(REPO / "scripts" / "gocache.sh"), "sh", "-c", command], env=env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_trims_once_the_command_that_builds_ends(tmp_path):
+    cache, entries, _, size = _build_cache(tmp_path)
+    with _gocache_waits_to_trim(cache, size) as (run, lock, _):
+        with pytest.raises(subprocess.TimeoutExpired):
+            run.wait(0.3)
+        assert all(path.exists() for path in entries.values())
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        out, err = run.communicate(timeout=30)
+    assert (run.returncode, out) == (7, "trimmer\n"), err
+    assert {hours for hours, path in entries.items() if not path.exists()} == {6, 7, 8}, err
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_queues_a_command_behind_one_that_waits_to_trim(tmp_path):
+    cache, entries, _, size = _build_cache(tmp_path)
+    with _gocache_waits_to_trim(cache, size) as (_, lock, env):
+        with _gocache(env, f"test -e '{entries[8]}' || echo after the trim") as late:
+            assert "Waiting for another command to trim" in late.stderr.readline()
+            with pytest.raises(subprocess.TimeoutExpired):
+                late.wait(0.3)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            out, err = late.communicate(timeout=30)
+    assert (late.returncode, out) == (0, "after the trim\n"), err
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+def test_gocache_queues_no_longer_than_the_wait(tmp_path):
+    cache, _, _, size = _build_cache(tmp_path)
+    with _gocache_waits_to_trim(cache, size) as (run, _, env):
+        with _gocache(dict(env, ZONE_GOCACHE_WAIT_S="1"), "echo ran") as late:
+            out, err = late.communicate(timeout=30)
+        assert (late.returncode, out) == (0, "ran\n"), err
+        assert "Waiting for another command to trim" in err
+        assert run.poll() is None
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+@pytest.mark.parametrize("over, busy, checked", [(False, "zone.lock", True), (True, "zone.measuring", False)])
+def test_gocache_waits_for_nobody_under_its_cap_or_while_another_measures(tmp_path, over, busy, checked):
+    cache, entries, _, size = _build_cache(tmp_path)
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64))
+    with open(cache / busy, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        with _gocache(env, "echo ran") as run:
+            out, err = run.communicate(timeout=30)
+    assert (run.returncode, out, err) == (0, "ran\n", "")
+    assert (cache / "zone.checked").exists() == checked
+    assert all(path.exists() for path in entries.values())
 
 
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
@@ -401,7 +474,7 @@ def test_gocache_runs_the_command_once_another_ones_trim_is_done(tmp_path):
         with subprocess.Popen(["sh", str(REPO / "scripts" / "gocache.sh"), "sh", "-c", "echo ran; exit 7"],
                               env=dict(os.environ, GOCACHE=str(tmp_path)), text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
-            assert "Waiting for another command" in run.stderr.readline()
+            assert "Waiting for another command's trim" in run.stderr.readline()
             with pytest.raises(subprocess.TimeoutExpired):
                 run.wait(0.3)
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -426,13 +499,13 @@ def test_gocache_runs_the_command_when_the_trim_fails(tmp_path, broken):
 
 
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
-@pytest.mark.parametrize("broken", ["lock", "du"])
+@pytest.mark.parametrize("broken", ["lock", "gate", "measuring", "du"])
 def test_gocache_runs_the_command_when_it_cannot_check(tmp_path, broken):
     cache, bin_ = tmp_path / "cache", tmp_path / "bin"
     cache.mkdir()
     bin_.mkdir()
-    if broken == "lock":  # can't be opened for writing
-        (cache / "zone.lock").mkdir()
+    if broken != "du":  # can't be opened for writing
+        (cache / f"zone.{broken}").mkdir()
     else:
         (bin_ / "du").write_text("#!/bin/sh\nexit 1\n")
         (bin_ / "du").chmod(0o755)
