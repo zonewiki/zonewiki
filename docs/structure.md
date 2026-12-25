@@ -107,7 +107,7 @@ web. Each imports of Zonewiki only what is below it
 - **internal/storage**, **gitstore**, **router**: the storage interface,
   the git store (pages, Land, grep), the router (a store per space).
 - **internal/store**: land.go, openstore.go, gitstore.go, repos.go,
-  pagehistory.go, versionreads.go, commits.go,
+  notesync.go, pagehistory.go, versionreads.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Shared embeds (*Access, ac;

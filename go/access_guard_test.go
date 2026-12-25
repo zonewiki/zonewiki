@@ -2562,6 +2562,8 @@ var layerMembersToday = map[string][]string{
 		// The settings, the clock and the usage, as before the store was a package.
 		"Store.BuildOf", "Store.Cfg", "Store.ConfigPath", "Store.Current", "Store.LoadConfig", "Store.LoadWiki", "Store.Settings", "Store.SettingsError",
 		"Store.StartKind", "Store.StartSettings", "Store.StartUsage", "Store.StatePath",
+		// The server's start turns on the background's sync of the saved notes: no page.
+		"Store.KeepNotesSynced",
 		// A folder taken, or made a wiki, as the start does it, by who runs the
 		// command on the host.
 		"Store.InitFolder", "Store.StartFolder", "Store.StartStores", "Store.TakeFolder",

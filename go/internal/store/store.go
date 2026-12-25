@@ -76,6 +76,9 @@ type Store struct {
 	// makes: this process makes the stores the settings list
 	// (KeepStoresMade): a server's, never a command's.
 	makes atomic.Bool
+	// syncsNotes: a closed line of a saved note is synced in the
+	// background (KeepNotesSynced): a server's, never a command's.
+	syncsNotes atomic.Bool
 	// round: the stores a round is making now (takeRound), which no other
 	// round takes on; its own lock, held over the map alone.
 	round struct {

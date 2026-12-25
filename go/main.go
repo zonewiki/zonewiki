@@ -126,6 +126,7 @@ func main() {
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
 	wk.MakeReady(kind)
+	wk.Store.KeepNotesSynced()
 	sv.LogStartWarnings(s) // of the wiki made ready: pages no one sees, a wiki without users (a "~" where none may be: MakeReady)
 	// The semantic index's worker reads tasks: after the task files are set up.
 	wk.StartSemantic(*semanticTest)

@@ -935,3 +935,52 @@ func TestMadeSince(t *testing.T) {
 		t.Error("no note: told")
 	}
 }
+
+// NoteClosed is called once for each landing whose line was closed, after
+// that, also where nothing was to commit; not for a draft, a save that
+// failed, a line that couldn't be closed, nor where there is no note.
+func TestSavedNoteClosedIsTold(t *testing.T) {
+	t.Parallel()
+	for door, land := range savedNoteDoors {
+		st, _, path := savedNoteStore(t)
+		git, told := st.opts.Git, 0
+		st.opts.NoteClosed = func() {
+			told++
+			if lines := savedNoteLines(t, st); len(lines) == 0 || !lines[len(lines)-1].Closed {
+				t.Errorf("%s: told before the line is closed: %+v", door, lines)
+			}
+		}
+		is := func(what string, err error, fails bool, want int) {
+			t.Helper()
+			if (err != nil) != fails || told != want {
+				t.Errorf("%s, %s: %v, told %d times, want %d", door, what, err, told, want)
+			}
+			told = 0
+		}
+		_, err := land(t, st, "# B\n")
+		is("a save", err, false, 1)
+		_, err = land(t, st, "# B\n")
+		is("nothing to commit", err, false, 1)
+		_, err = st.Land(context.Background(), storage.Landing{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "main/w.md", Text: storagetest.Text("typed")}}})
+		is("a draft", err, false, 0)
+		st.opts.Git = savedNoteGit{git, func(args []string) bool { return slices.Contains(args, "commit") }}
+		_, err = land(t, st, "# C\n")
+		is("a commit refused", err, true, 0)
+		st.opts.Git = savedNoteGit{git, func(args []string) bool {
+			if slices.Contains(args, "commit") { // the line stands by now, and can't be closed
+				if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o755)); err != nil {
+					t.Error(err)
+				}
+			}
+			return false
+		}}
+		_, err = land(t, st, "# D\n")
+		is("a line not closed", err, false, 0)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		st.opts.Git, st.opts.Sync = git, false
+		_, err = land(t, st, "# E\n")
+		is("no note", err, false, 0)
+	}
+}

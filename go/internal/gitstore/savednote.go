@@ -162,9 +162,11 @@ func (n *savedNote) syncWith(root string, files, paths []string) error {
 }
 
 // SyncSaved: the saved note of the store in root on disk as it is, the line
-// that closed the last landing too, which that left to the next one's sync:
-// for a change that rests on it (store's beginSequence), under the commit
-// lock. Nothing where there is no note, or an empty one.
+// that closed the last landing too, which that left unsynced: for a change
+// that rests on it (store's beginSequence), under the commit lock, and in
+// the background once a line was closed (NoteClosed), without it: a landing
+// may then add a line meanwhile, or rename the note after it was looked at
+// (fs.ErrNotExist). Nothing where there is no note, or an empty one.
 func SyncSaved(root string) error {
 	path := filepath.Join(root, ".git", savedNoteName)
 	size, _, err := noteFile(path)
@@ -181,19 +183,18 @@ func SyncSaved(root string) error {
 }
 
 // close: the landing's line closed: the commit d and its parent, or that
-// none was made. Not synced, and a failure passed over: the line stands,
-// not closed.
-func (n *savedNote) close(d storage.Landed) {
+// none was made; whether it is. Not synced (NoteClosed), and a failure
+// passed over: the line stands, not closed.
+func (n *savedNote) close(d storage.Landed) bool {
 	if n == nil {
-		return
+		return false
 	}
 	made, parent := "", ""
 	if fullID(d.Version) {
 		made, parent = string(d.Version), string(d.Parent)
 	}
-	if line, err := json.Marshal(savedEnd{&made, parent}); err == nil {
-		_ = n.add(line)
-	}
+	line, err := json.Marshal(savedEnd{&made, parent})
+	return err == nil && n.add(line) == nil
 }
 
 // cutBack: the landing's line taken out again, on disk: its writer is told

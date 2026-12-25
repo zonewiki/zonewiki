@@ -89,7 +89,9 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 		return storage.Landed{}, err
 	}
 	good = true
-	note.close(d)
+	if note.close(d) && o.NoteClosed != nil {
+		o.NoteClosed()
+	}
 	if d.Parent == parentUnknown {
 		d.Parent = ""
 	}

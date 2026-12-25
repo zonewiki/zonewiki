@@ -56,6 +56,11 @@ type Options struct {
 	// that fails: one for all of the repository's landings, under the commit
 	// lock; nil: not remembered.
 	KeptUnsynced *bool
+	// NoteClosed: called under the commit lock once a landing's line in the
+	// saved note was closed, which isn't synced: it only marks that the
+	// note is to be (SyncSaved), as nothing here waits for it; nil: the line
+	// is synced with the next landing's.
+	NoteClosed func()
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
 	Author func(user string) string
