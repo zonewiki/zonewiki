@@ -247,7 +247,7 @@ func (ac *Access) RegroupGrants(names []string, to string) error {
 		ac.AuthCodes.ByHash[hash] = c
 	}
 	ac.AuthCodes.Unlock()
-	if _, err := os.Stat(ac.GrantsPath()); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(ac.GrantsPath()); errors.Is(err, os.ErrNotExist) { // a link that leads nowhere: ReadGrants
 		return nil
 	}
 	return ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {

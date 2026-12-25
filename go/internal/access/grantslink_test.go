@@ -3,6 +3,7 @@ package access
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -31,5 +32,21 @@ func TestAGrantsLinkThatLeadsNowhereIsUnread(t *testing.T) {
 	}
 	if n, err := ac.RevokeGrantsOf("bob"); n != 1 || err != nil || ac.GrantOf(tokens.Access) != nil {
 		t.Errorf("with the file back: %d ended, %v", n, err)
+	}
+}
+
+// Such a link refuses a space's end too: its name would stay in the limits
+// of the connections in the file, which reach the space once it is open again.
+func TestAGrantsLinkThatLeadsNowhereEndsNoLimit(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	if err := ac.RegroupGrants([]string{"dev"}, ""); err != nil {
+		t.Errorf("without a file: %v", err)
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Dir(ac.GrantsPath()), 0o700), os.Symlink(ac.GrantsPath()+".away", ac.GrantsPath())); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.RegroupGrants([]string{"dev"}, ""); err == nil {
+		t.Error("the space's name is said to be out of every limit")
 	}
 }
