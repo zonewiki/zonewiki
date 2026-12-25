@@ -8,7 +8,8 @@
 // (UserFolders: where Zonewiki keeps them, beside the settings, however
 // the wiki keeps its repositories), and in .zone/spaces/ a file a space
 // with its member list, and a folder ~<user> of each user's private
-// spaces' files, with .zone/spaces.log (SpacesFolder).
+// spaces' files, with .zone/spaces.log (SpacesFolder). An archive
+// that is without something of the wiki says so in LeftOutName.
 //
 // Format 3 says the format of the wiki's files in its list; format 2 has
 // the list without it; format 1, written before either, has none and one
@@ -48,6 +49,13 @@ import (
 
 // Top: the one folder an archive holds.
 const Top = "wiki"
+
+// LeftOutName: the file of wiki/ that says, to whoever unpacks an archive,
+// what its export left out; none where that was nothing. No space's folder
+// has such a name (capitals, a dot), and a build that doesn't know it
+// passes it by (v0.9.1 does; anything beside wiki/ it refuses). Read notes
+// it (Found.LeftOut) and leaves it in the archive.
+const LeftOutName = "NOT-IN-THIS-EXPORT.txt"
 
 // ConfigMax: the biggest settings file an archive may hold. Zonewiki's own is a
 // few lines a user.
@@ -271,6 +279,7 @@ type Found struct {
 	WikiFormat    int
 	HasWikiFormat bool
 	Unnamed       bool // the List says the wiki is not named yet
+	LeftOut       bool // it holds a list of what its export left out (LeftOutName)
 	// StateFormat: the format the archive's wiki/.zone/StateFormatName
 	// says (0: it holds none); one that says anything but a format is an
 	// error of Read's.
@@ -336,6 +345,9 @@ func (rd *reading) keep(name []string, kind Kind) (Take, error) {
 		}
 	}
 	switch {
+	case len(rel) == 1 && rel[0] == LeftOutName && kind == File:
+		rd.found.LeftOut = true
+		return Take{}, nil
 	case isSpacesFile(rel) && kind == File && len(rel) > 2:
 		return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
 	case isSpacesFile(rel) && kind == File:

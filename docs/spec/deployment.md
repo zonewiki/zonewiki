@@ -1542,7 +1542,8 @@ The file is a gzipped tar with one folder, `wiki/`:
 - `wiki/.zone/archive.json`, the list of the wiki's git repositories, the archive's first entry: `{"format": 3, "wiki_format": 4, "repos": [{"folder": "main"}]}`: the format of the wiki's files, with `"unnamed": true` beside it where the wiki has no user yet (`.zone/format` says `4 unnamed`; refused beside any other format), and each repository by its folder relative to `ZONE_DATA` : one for each space (`main`, `dev`, `~/alice/home`);
 - of each repository listed, a clone at `wiki/<folder>`, its git data in `wiki/<folder>/.git`, with its files checked out: every commit, the branch that is checked out, the tags; no remote;
 - `wiki/.zone/config`, the settings file, when the wiki has one: the settings, the users, their roles and groups, and the hashes of passwords and MCP tokens;
-- `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), each user's private spaces' titles (`~<user>/<name>`), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below).
+- `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), each user's private spaces' titles (`~<user>/<name>`), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below);
+- `wiki/NOT-IN-THIS-EXPORT.txt`, only when the export left something out: what isn't in the file (The list of what was left out, below).
 
 So it holds every user's private pages and the password hashes, and is as confidential as the wiki: the command says so, and writes the file for its owner alone (0600).
 An export doesn't write over a file that is there.
@@ -1650,7 +1651,21 @@ The export says so apart, of the pages, uploads and task files among them (`2 fi
 **A git repository inside a space's folder** is told apart too, by its folder, ignored or not, and one committed as a gitlink: a commit takes none of its files, also not once its `.git` is taken away, so they are copied by hand or moved to a folder that is no repository.
 Ignored files the wiki shows nowhere, such as an editor's backup, aren't told.
 Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
-All of this is on stderr alone, the exit code 0: a script that deletes the wiki after an export reads stderr first.
+The exit code is 0 all the same: a script that deletes the wiki after an export reads stderr first, or looks for the list in the archive.
+
+### The list of what was left out
+
+Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts not committed, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
+A sentence saying what the file is comes first, then the lines of stderr, in the same words (`addLeftOut` in `go/transfer.go`).
+Where nothing was left out there is no such file, and where it can't be written the export fails.
+
+- It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
+- A line names the first three files of its kind and counts the rest, as on stderr.
+- A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
+- Paths are given from the wiki's folder: where that is on its computer the archive doesn't say.
+- The names in it are of the whole wiki, private spaces too, as the archive's pages are; there is no export of a part of a wiki.
+
+An import passes the file by, says so in a line, and never writes it into the wiki; Zonewiki 0.9 passes it by without a word.
 
 ### Where an import puts the wiki
 

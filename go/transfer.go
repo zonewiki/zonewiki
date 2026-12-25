@@ -32,6 +32,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -155,6 +156,8 @@ type exportRun struct {
 	spaces    int              // how many spaces' files came along
 	closed    int              // how many of the spaces that came along are closed
 	spacesOut []string         // the spaces' files left out for their size
+	usersOut  []string         // what the log said of the users' files left out (exportUserFiles)
+	leftOut   string           // what the archive is without, as stderr says it (addLeftOut)
 	size      int64            // the size of the file written; 0 for stdout
 	format    int              // of the wiki's files, which the archive says (readFormat)
 	unnamed   bool             // the wiki is not named yet, which the archive says too (readFormat)
@@ -227,10 +230,13 @@ func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 	if err := r.addUserFiles(wk); err != nil {
 		return err
 	}
+	if err := r.addLeftOut(wk); err != nil {
+		return err
+	}
 	if err := r.writeArchive(); err != nil {
 		return err
 	}
-	r.report(wk)
+	r.report()
 	return nil
 }
 
@@ -531,7 +537,7 @@ func (r *exportRun) addUserFiles(wk *wiki.Wiki) error {
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
-		if r.withFiles, err = exportUserFiles(wk, r.clone, names); err != nil {
+		if r.withFiles, r.usersOut, err = exportUserFiles(wk, r.clone, names); err != nil {
 			return err
 		}
 	}
@@ -577,20 +583,10 @@ func (r *exportRun) writeArchive() error {
 	return err
 }
 
-// report: what the command says when the archive is written: what changes
-// it is without, on stderr, and what it holds.
-func (r *exportRun) report(wk *wiki.Wiki) {
-	r.reportNotInGit(wk)
-	if len(r.spacesOut) > 0 {
-		fmt.Fprintf(r.stderr, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
-			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
-	}
-	if slices.Contains(r.spacesOut, people.SpaceFileName(place.MainSpaceFile)) {
-		fmt.Fprintln(r.stderr, "zonewiki export: where this file is imported, the main space is no one's until an admin says who is in it.")
-	}
-	for _, left := range r.behind {
-		fmt.Fprintf(r.stderr, "zonewiki export: an import of this file leaves out %s.\n", left)
-	}
+// report: what the command says when the archive is written: what it is
+// without, on stderr (addLeftOut), and what it holds.
+func (r *exportRun) report() {
+	fmt.Fprint(r.stderr, r.leftOut)
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
 	if r.hasConfig {
@@ -613,17 +609,62 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
 }
 
-// reportNotInGit: which files of the wiki the archive is without, as git
+// leftOutHead: how the archive's list of what it is without begins
+// (addLeftOut).
+const leftOutHead = "What this export of the wiki left out: the texts and files named below are not in this archive, or only as it says there.\n\n"
+
+// addLeftOut: what the archive is without (sayLeftOut), for stderr once
+// it is written (report) and as a file in it, for whoever gets the archive
+// alone: a hosted wiki's owner, who may delete the wiki next. No file
+// where nothing was left out. The file names what is in the wiki's folder
+// from there: where that was the archive doesn't say (cloneWiki).
+func (r *exportRun) addLeftOut(wk *wiki.Wiki) error {
+	r.leftOut = r.sayLeftOut(wk)
+	list := ""
+	for _, left := range r.usersOut { // stderr has it already, as the log
+		list += "Zonewiki: " + left + "\n"
+	}
+	list += r.leftOut
+	if list == "" {
+		return nil
+	}
+	inFolder := regexp.MustCompile(`(^|[\s'"(])` + regexp.QuoteMeta(wk.Store.Cfg.Data) + "/")
+	list = oplog.Printable(inFolder.ReplaceAllString(list, "$1"))
+	if err := atomicfile.WriteOwnerOnly(filepath.Join(r.clone, wikiarchive.LeftOutName), leftOutHead+list); err != nil {
+		return fmt.Errorf("the archive's list of what isn't in it couldn't be written: %w", err)
+	}
+	return nil
+}
+
+// sayLeftOut: what the archive is without, or an import of it will be, in
+// lines for a person: none where that is nothing.
+func (r *exportRun) sayLeftOut(wk *wiki.Wiki) string {
+	var to strings.Builder
+	sayNotInGit(wk, &to)
+	if len(r.spacesOut) > 0 {
+		fmt.Fprintf(&to, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
+			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
+	}
+	if slices.Contains(r.spacesOut, people.SpaceFileName(place.MainSpaceFile)) {
+		fmt.Fprintln(&to, "zonewiki export: where this file is imported, the main space is no one's until an admin says who is in it.")
+	}
+	for _, left := range r.behind {
+		fmt.Fprintf(&to, "zonewiki export: an import of this file leaves out %s.\n", left)
+	}
+	return to.String()
+}
+
+// sayNotInGit: which files of the wiki the archive is without, as git
 // doesn't hold them (notInGit): those to commit, and those no commit
 // brings along, as git ignores them or they are another repository's.
-func (r *exportRun) reportNotInGit(wk *wiki.Wiki) {
+func sayNotInGit(wk *wiki.Wiki, to io.Writer) {
 	held, err := notInGit(wk)
 	pending, ignored := held.pending, held.ignored
 	if err != nil {
-		fmt.Fprintf(r.stderr, "zonewiki export: which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told: %v\n", err)
+		fmt.Fprintf(to, "zonewiki export: which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told: %v\n", err)
 	}
 	if len(pending) > 0 {
-		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
+		fmt.Fprintf(to, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
 			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
 	}
@@ -632,12 +673,12 @@ func (r *exportRun) reportNotInGit(wk *wiki.Wiki) {
 		if len(ignored) > 3 {
 			all = " (git status --ignored in a space's folder lists them)"
 		}
-		fmt.Fprintf(r.stderr, "zonewiki export: %s in the export, and committing (Done) won't change that: %s%s. "+
+		fmt.Fprintf(to, "zonewiki export: %s in the export, and committing (Done) won't change that: %s%s. "+
 			"To take such a file along, take the line that names it out of .gitignore (git check-ignore -v FILE says which line, and where a rule is kept elsewhere), commit the file and export again, or copy it by hand.\n",
 			history.Counted(len(ignored), "file that git ignores (.gitignore) isn't", "files that git ignores (.gitignore) aren't"), shownNames(ignored), all)
 	}
 	if len(held.repos) > 0 {
-		fmt.Fprintf(r.stderr, "zonewiki export: %s inside a space's folder, and committing takes none of the files there, so they aren't in the export: %s. "+
+		fmt.Fprintf(to, "zonewiki export: %s inside a space's folder, and committing takes none of the files there, so they aren't in the export: %s. "+
 			"Copy such a folder by hand, or move its files to a folder of the space that is no repository, commit them and export again.\n",
 			history.Counted(len(held.repos), "git repository is", "git repositories are"), shownNames(held.repos))
 	}
@@ -1401,6 +1442,10 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	if len(r.left) > 0 {
 		fmt.Fprintf(r.stdout, "Not taken from its settings file, as this host has its own: %s (zonewiki config set KEY VALUE).\n",
 			strings.Join(r.left, ", "))
+	}
+	if r.found.LeftOut {
+		fmt.Fprintf(r.stdout, "The archive holds a list of what its export left out (%s/%s), which isn't in this wiki, nor is the list: read it in the archive.\n",
+			wikiarchive.Top, wikiarchive.LeftOutName)
 	}
 	if n := r.theirs.users(); n > 0 {
 		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", history.Counted(n, "user", "users"))
