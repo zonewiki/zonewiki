@@ -850,19 +850,25 @@ def test_design_refused_save_running(repo):
     assert asked() == found                                                         # the text before it is in no version
 
 
-def refused_delete_beside(delete=(1, 7), edit=(3, 6), how=PLACE, synced=5, **its):
+def refused_delete_beside(delete=(1, 7), edit=(3, 6), how=PLACE, synced=5, over=False, **its):
     """A delete takes p.md away, which held old, and syncs the folder (ops 1 and
     2); an edit makes it anew (3 and 4), and the delete is refused over it.
-    synced: the op that syncs the folder after that."""
+    synced: the op that syncs the folder after that. over: a file is renamed
+    over the page instead of its removal, and another one over that (op 3)."""
     log = Log()
     main = log.there(0, "main", Inode(FOLDER, 0o755))
+    for name in ("one", "two") if over else ():
+        log.there(main, name, Inode(FILE, 0o644, b"the edit"))
     log.there(main, "p.md", Inode(FILE, 0o644, b"old"))
     x = log.there(0, "x", Inode(FILE, 0o644))
     when = lambda: (float(n := len(log.ops)), float(n), n, 2 * n, 2 * n + 1)
     log.write(when(), x, 0, b"x")
-    log.remove(when(), main, "p.md")
+    log.rename(when(), main, "one", main, "p.md") if over else log.remove(when(), main, "p.md")
     log.sync(when(), main)
-    log.write(when(), log.make(when(), main, "p.md", FILE, 0o644), 0, b"the edit")
+    if over:
+        log.rename(when(), main, "two", main, "p.md")
+    else:
+        log.write(when(), log.make(when(), main, "p.md", FILE, 0o644), 0, b"the edit")
     while len(log.ops) < STEPS:
         log.sync(when(), main) if len(log.ops) == synced else log.write(when(), x, 0, b"x")
 
@@ -888,7 +894,8 @@ def test_design_refused_delete_running(repo):
     found = ["page gone"], 0
     assert asked() == asked(k=2) == asked(k=3) == asked(k=4) == asked(delete=(1, None)) == ([], 1)
     assert asked("old") == asked("the edit") == ([], 0) and asked("else", how=SAFE) == (["page cut"], 0)
-    assert asked(killed=True) == found                                              # a kill takes no edit
+    assert asked(killed=True) == asked(k=3, killed=True) == found                   # a kill takes no edit, and leaves what was found
+    assert asked(over=True) == found                                                # the page was never away
     assert asked(k=1) == found                                                      # nothing had taken it away
     assert asked(k=7) == asked(delete=(1, 5)) == asked(delete=(2, 7)) == found      # refused by then, or not taken away by that delete
     assert asked(k=6) == found and asked(k=6, synced=6) == ([], 1)                  # the edit is synced

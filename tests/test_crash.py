@@ -766,14 +766,16 @@ def a_recording(tmp_path, *said, start):
 
 
 def test_the_self_check_wants_the_folder_byte_for_byte(tmp_path):
-    rec = a_recording(tmp_path, "1 rename(\"‹/w/a›\", \"‹/w/b›\") = 0", start={"a": b"text"})
+    line = "Zonewiki: a power cut broke the history in /w/main: x\n"
+    rec = a_recording(tmp_path, "1 rename(\"‹/w/a›\", \"‹/w/b›\") = 0", f'1 write(2<‹/x/server.log›>, "‹{line}›", 9) = 9', start={"a": b"text"})
     wiki = tmp_path / "wiki"
     wiki.mkdir(mode=0o755)
     (wiki / "b").write_bytes(b"text")
     (wiki / "b").chmod(0o644)
     record.self_check(rec, wiki)
     assert files(rec) == {"b": b"text"}
-    assert files(record.load(rec.folder)) == {"b": b"text"}
+    assert files(loaded := record.load(rec.folder)) == {"b": b"text"}
+    assert [said for _, said in rec.said] == [line] and loaded.said == rec.said
     for spoil, said in ((lambda: (wiki / "b").write_bytes(b"texT"), "b: other contents"),
                         (lambda: (wiki / "b").write_bytes(b"text") and (wiki / "b").chmod(0o600), "b: mode 600, 644 in the log"),
                         (lambda: (wiki / "c").touch(), "only in the folder: c"),
