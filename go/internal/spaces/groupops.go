@@ -292,13 +292,13 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // section), and every space's list that names @old names the new name, with
 // the role it had, in the same change (saveConfig): nothing moves, as a
 // group has no folder. In this order: the entries already naming the new
-// name are taken out first, then the settings are written, then the
-// entries of the old name carried. A stop between the last two leaves
-// lists naming @old, which names no group then and counts for no one: its
-// people miss those spaces until an owner names the group again, and
-// nobody else is let in, as a group made later as old has such entries
-// taken out first. A connection's limit names spaces, not groups, so it
-// stays as it is.
+// name are taken out first, then the new name is written beside the old in
+// every list, then the settings are written, then the old name is taken out
+// of the lists. A stop between any two leaves a name in some lists that is
+// no group's and counts for no one: its people keep those spaces by the
+// other, and nobody else is let in, as a group made later by the name left
+// has such entries taken out first. A connection's limit names spaces, not
+// groups, so it stays as it is.
 func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
 	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {

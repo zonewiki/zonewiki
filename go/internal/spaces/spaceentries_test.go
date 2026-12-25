@@ -77,7 +77,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 }
 
 // A rename carries the group's name in every list, with the role it had,
-// each change a line of the log, and moves nothing; the new name's entries
+// the new name and then the old one's end each a line of the log, and moves nothing; the new name's entries
 // left by hand are taken out first, so the renamed group's people get only
 // what was the old name's.
 func TestARenameCarriesTheGroupsEntries(t *testing.T) {
@@ -105,7 +105,8 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 		t.Error("the carried entry lost its role")
 	}
 	log, _ := spacesReadFile(t, wk, wk.StatePath(people.SpacesLogName))
-	if !strings.Contains(string(log), `"space":"team","added":["@new:writes"],"removed":["@old"]`) || strings.Contains(string(log), `"came_in"`) {
+	added, removed := strings.Index(string(log), `"space":"team","added":["@new:writes"]}`), strings.Index(string(log), `"space":"team","removed":["@old"]}`)
+	if added < 0 || removed < added || strings.Contains(string(log), `"came_in"`) {
 		t.Errorf("the log (no one came into a space by the rename): %s", log)
 	}
 	// A group made later as old has nothing of it.
@@ -122,10 +123,19 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 // group's end or rename of the same name leaves them as they are.
 func TestTheEntriesChangeLeavesATombstonesListNames(t *testing.T) {
 	t.Parallel()
-	const text = "ended = erased\nlists = @old, bob, old\nmembers = bob, @old\n"
-	got, err := rewrittenLines(text, map[string]string{"bob": "", "@old": "@new"}, &people.SpaceLogLine{})
-	if want := "ended = erased\nlists = @old, bob, old\nmembers = @new:writes\n"; err != nil || got != want {
-		t.Errorf("%q, %v; want %q", got, err, want)
+	text := "ended = erased\nlists = @old, bob, old\nmembers = bob, @old\n"
+	for _, c := range []struct {
+		change map[string]string
+		want   string // the members left
+	}{
+		{map[string]string{"bob": "", "@old": "@new"}, "@old, @new:writes"},
+		{map[string]string{"@old": ""}, "@new:writes"},
+	} {
+		got, err := rewrittenLines(text, c.change, &people.SpaceLogLine{})
+		if want := "ended = erased\nlists = @old, bob, old\nmembers = " + c.want + "\n"; err != nil || got != want {
+			t.Errorf("%q, %v; want %q", got, err, want)
+		}
+		text = got
 	}
 }
 
@@ -485,11 +495,11 @@ func TestANameIsNotMadeWhileTheSpacesFilesAreAway(t *testing.T) {
 	inS("made with the disk back")
 }
 
-// A rename carries an entry only as it is read: one that can't be read
-// but names the group by a looser reading (a space inside it, capitals
-// and spaces, no role Zonewiki knows) is taken out, never carried into
+// A rename gives an entry the new name only as it is read: one that can't
+// be read but names the group by a looser reading (a space inside it,
+// capitals and spaces, no role Zonewiki knows) is taken out, never made into
 // one that can, and the other entries are left byte for byte. @old:reads,
-// read, is carried as @new:reads.
+// read, becomes @new:reads.
 func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = old\n")+spacesEntriesUser("member", "groups = old\n")+spacesEntriesUser("other", "")+

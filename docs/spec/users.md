@@ -836,16 +836,23 @@ The new name must be free, as a new group's (A name that is taken, above), and n
 There is no command for it.
 
 The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig` in `go/internal/spaces/settingsedit.go`): its people are where they were.
-Each list it changes is a line of `.zone/spaces.log` by whoever renamed it.
+Each list it changes has two lines in `.zone/spaces.log` by whoever renamed it, each written with the list it describes: `@new` added, then `@old` removed.
 Nothing moves and nothing is committed: a group has no folder, so its spaces' folders, pages, uploads, lists and watches stay as they are.
 A connection's limit names spaces, not groups, so it stays as it is too (A connection's limit names spaces, in `docs/spec/mcp.md`).
 
 #### How a rename is ordered
 
-Under the settings file's lock: first every entry already naming the new name is taken out (left there by hand: the renamed group gets what was the old name's, never that entry's), then the settings file is written, then the entries of the old name are carried.
-An entry that names no group counts for no one, so no step leaves an entry naming the wrong people:
-should the first step fail, nothing is written and the rename is refused;
-should the last one stop part way, a list still saying `@old` names no group then, which counts for no one: the group's people miss that space until someone names the group there again, Zonewiki's log says so, and a group made later by the old name has that entry taken out before it is made.
+Under the settings file's lock: first every entry already naming the new name is taken out (left there by hand: the renamed group gets what was the old name's, never that entry's), then `@new` is written beside every `@old` with the same role, then the settings file is written (`writeWithEntries`), then `@old` is taken out of the lists.
+An entry that names no group counts for no one, so with both names in the lists the group's people are in their spaces whichever name the settings have, and no step leaves an entry naming the wrong people:
+
+- should a list not be writable before the settings are, or the settings file itself, the `@new` already written is taken out again and the rename is refused, naming the list's file to an admin;
+- should Zonewiki stop before the settings are written, `@new` is left beside `@old` and names no group: renaming again, or making a group of that name, takes it out first;
+- should it stop after, or a list not be writable then, `@old` is left beside `@new` and names no group: the group's people have the space all the same, Zonewiki's log names the file where it couldn't be written, and a group made later by the old name has that entry taken out before it is made.
+
+The rename is refused as "not changed", to be tried again, and leaves no `@new`, in two more cases:
+
+- the settings in effect still have a group of the new name, which the file has lost since (a command, an edit by hand, not taken up yet): its people would be let in by `@new` until the next look at the file, within the second;
+- the settings file isn't the one the rename was made on any more once the lists are written: an edit by hand takes no lock, and the file is read once more right before it is written (for every change of it), so the edit isn't overwritten.
 
 ### A group ended
 
@@ -1815,7 +1822,7 @@ A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces a
 **The file first, then its line, then the answer**, both writes under the file's lock.
 Once the file is written the change is made, and it is answered as made: where `.zone/spaces.log` can't be written (a full disk, a folder at its name), the whole line goes to the server's log instead (a `zonewiki` command on the host is its own process: to its error output, stderr) (`RecordSpaceChange`), so who let whom in, or took them out, is on record there, though Changes under Manage… doesn't list it.
 No one is let in while the answer says it failed, and nobody taken out stays in for the sake of the log.
-The same holds for every change with a line: a space made, archived, listed, closed or reopened, and an entry taken out or carried when a user or group is made, removed or renamed.
+The same holds for every change with a line: a space made, archived, listed, closed or reopened, and an entry taken out or written when a user or group is made, removed or renamed.
 The line never comes first: one for a change that then failed would tell Changes and an export what never was, and the naming takes a line of the main space for a file written whole (`SpaceFileCutOff`).
 Only a deletion for good is an error where its line can't be written, as it is run again (`LogSpaceDeleted`).
 A stop between the two writes leaves the change without a line.
@@ -1829,12 +1836,12 @@ A list names users and groups by their names, so what becomes of a name is carri
 |---------------------|---------------------------|
 | a user removed (Users, `zonewiki user remove`) | taken out, after the file is written |
 | a group ended (Remove on Groups, or its last person, section and includes gone) | taken out, after the file is written, the last entry that owns a space too, which leaves that space without an owner |
-| a group renamed | carried to the new name with its role, after the file is written (How a rename is ordered, above) |
+| a group renamed | the new name written beside the old with its role before the file is written, the old one taken out after (How a rename is ordered, above) |
 | a user or group made (Groups, the Users tab, an invite, sign-up, the commands), a user approved | any entry already naming it (left by a change by hand, or a file from a backup) taken out first: the file isn't written if that can't be done |
 
 So a new user or group is in no space by its name alone, and an entry left naming no one (where a step after the write stopped) counts for no one until the next user or group of that name has it taken out.
-An entry is carried only as it is read (`ParseSpaceEntry`, no space inside it): `@old:reads` is carried as `@new:reads`;
-an entry that can't be read but names the name by a looser reading (`@old : owns`, `@ OLD:writes`, `@old:boss`) is taken out, by a rename too, never carried, so no change makes an entry readable that wasn't;
+A rename gives the new name only to an entry as it is read (`ParseSpaceEntry`, no space inside it): `@old:reads` becomes `@new:reads`;
+an entry that can't be read but names the name by a looser reading (`@old : owns`, `@ OLD:writes`, `@old:boss`) is taken out, by a rename too, and gets no new name, so no change makes an entry readable that wasn't;
 the other entries of a list are left as written.
 No space's file is skipped: one that can't be read as a space (a key Zonewiki doesn't know, a yes or no that is neither, a section) has its lines edited all the same (every `key = value` line but `title`, `archived`, `listed` and `ended`), the rest of it byte for byte, and is no one's while it can't be read.
 The lines edited are split at a lone CR too, and at any other character an editor may show as a line break (`lineBreak`), though the file is read split at line feeds alone: an entry after one (`title = x␍members = @ops:owns`) would be read once an editor mended the file, so it is taken out as one on its own line is.

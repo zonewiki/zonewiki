@@ -387,7 +387,9 @@ def test_a_rename_carries_the_groups_entries(client, wiki, launch):
     assert section(wiki, "group artemis") == ["owners = alice"] and "[group apollo]" not in config(wiki)
     assert section(wiki, "group program") == ["includes = artemis"]
     assert space(wiki, "launch") == "@artemis:writes, carol:owns"
-    assert {"space": "launch", "by": "alice", "added": ["@artemis:writes"], "removed": ["@apollo"]}.items() <= log_lines(wiki)[-1].items()
+    added, removed = log_lines(wiki)[-2:]
+    assert {"space": "launch", "by": "alice", "added": ["@artemis:writes"]}.items() <= added.items() and "removed" not in added
+    assert {"space": "launch", "by": "alice", "removed": ["@apollo"]}.items() <= removed.items() and "added" not in removed
     assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
     assert (wiki / ".zone/watch/alice.json").read_text() == watched
     for who in ("alice", "bob", "carol"):

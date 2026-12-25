@@ -2,7 +2,7 @@
 // space's list names users and groups by their names, so what becomes of
 // a name is carried into every list in the same change of the settings
 // file. A user removed, or a group ended, has its entries taken out of
-// every list; a group renamed has its entries carried to the new name; and
+// every list; a group renamed has the new name in the old one's place; and
 // a user or group made has taken out first any entry that already names
 // it (left by a change by hand, or a file from a backup), so that a new
 // user or group is in no space by its name alone.
@@ -10,15 +10,19 @@
 // saveConfig asks this file with the settings before and after its write
 // (namesChange), under the settings file's lock: what makes a name has its
 // entries taken out before the file is written (takeOutEntries), what ends
-// or renames one after (entriesAfter). Neither order ever lets an entry
+// one after (entriesAfter). A group renamed is in every list by both names
+// while the file is written: @new beside @old before it, @old taken out
+// after (writeWithEntries), so its people keep their spaces wherever that
+// stops. No order ever lets an entry
 // name the wrong people: an entry that names no user or group counts for
 // no one (access/membership.go), so a list still saying @old after the group is
-// called new, or naming a user removed, is closed, and the next user or
+// called new, or @new where the renaming wasn't written, or naming a user
+// removed, lets nobody in by it, and the next user or
 // group of that name has the entry taken out before its settings are
 // written, or isn't made. So no file is skipped: one that can't be read as
 // a space is edited as lines (rewriteSpaceMembers), and one that can't be
-// edited stops the name from being made. And an entry is carried only as
-// it is read, one that isn't but names the name taken out, so a rename
+// edited stops the name from being made. And an entry gets the new name only as
+// it is read, one that isn't but names the old one is taken out with it, so a rename
 // never makes an entry readable that wasn't (rewrittenMembers). A reload
 // of a settings file edited by hand writes no space's file: entries naming
 // no one then count for no one, as said.
@@ -144,8 +148,8 @@ func keptNameCome(before, after *people.Settings) error {
 
 // rewriteEntries: in every space's list (the main space's too), each entry
 // that names a key of change ("member", "@ops") taken out where its value is
-// "", else carried to the value with the role it had ("@old:owns" →
-// "@new:owns"), as rewriteSpaceMembers does it, where the open intents can be read
+// "", else left, with its twin beside it: the value with the same role
+// ("@old:owns" → "@old:owns, @new:owns"), as rewriteSpaceMembers does it, where the open intents can be read
 // (moveIntentsRead); each space whose list
 // changes is a line of .zone/spaces.log by by. Not taken up: the settings'
 // reload, or the next look, takes it with the settings it goes with. No
@@ -292,12 +296,12 @@ func rewrittenLine(l string, change map[string]string, log *people.SpaceLogLine)
 }
 
 // rewrittenMembers: a members value with change made (rewriteEntries), and
-// what it does in line; ok false when no entry names a key of change. An
-// entry is carried only as ParseSpaceEntry reads it, a space inside it
-// making it one that isn't read (parseMembers): @old:reads is carried as
-// @new:reads, the same group under its new name. One that isn't read but names a key by a looser reading
-// (looseWho: "@old : owns", "@ OLD:writes", "@old:boss") is taken out,
-// never carried, since carried it could become one that is read. Every
+// what it does in line; ok false when that is nothing. An entry gets a
+// twin only as ParseSpaceEntry reads it, a space inside it making it one
+// that isn't read (parseMembers): beside @old:reads comes @new:reads, the
+// same group under its new name. One that isn't read but names a key by a looser reading
+// (looseWho: "@old : owns", "@ OLD:writes", "@old:boss") is taken out where
+// the key is, and never gets a twin, since that could be one that is read. Every
 // other entry, and the commas and spaces between, are left as written, so
 // no entry is made more readable than it was.
 func rewrittenMembers(value string, change map[string]string, line *people.SpaceLogLine) (string, bool) {
@@ -311,19 +315,20 @@ func rewrittenMembers(value string, change map[string]string, line *people.Space
 		if read {
 			who, as = e.Who, e.Who
 		}
-		to, named := change[who]
-		if w == "" || !named {
-			out = append(out, piece)
+		twin, named := change[who]
+		if w != "" && named && twin == "" {
+			ok = true
+			line.Removed = append(line.Removed, as)
+			continue
+		}
+		out = append(out, piece)
+		if w == "" || !named || !read {
 			continue
 		}
 		ok = true
-		line.Removed = append(line.Removed, as)
-		if to == "" || !read {
-			continue
-		}
-		carried := people.SpaceEntry{Who: to, Role: e.Role}.String()
-		out = append(out, piece[:len(piece)-len(strings.TrimLeftFunc(piece, unicode.IsSpace))]+carried)
-		line.Added = append(line.Added, carried)
+		beside := people.SpaceEntry{Who: twin, Role: e.Role}.String()
+		out = append(out, piece[:len(piece)-len(strings.TrimLeftFunc(piece, unicode.IsSpace))]+beside)
+		line.Added = append(line.Added, beside)
 	}
 	return strings.Join(out, ","), ok
 }
@@ -360,24 +365,35 @@ func (sps *Spaces) takeOutEntries(h *store.SettingsLock, by string, names []stri
 	return sps.rewriteEntries(h, by, change, true)
 }
 
-// entriesAfter: what a change of the settings does to the spaces' lists
-// once it is written: the entries of the names it ended (gone) taken out,
-// but those of a group renamed (renamed: old → new name, the new one a
-// group there is after) carried to its new name. What can't be written is
-// logged: such an entry names no one, so it counts for no one, and the next
-// user or group of that name has it taken out first.
-func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, gone []string, renamed map[string]string, after *people.Settings) {
-	change := map[string]string{}
-	is := entryNames(after)
-	for _, n := range gone {
-		change[n] = ""
-		if g, ok := strings.CutPrefix(n, "@"); ok && renamed[g] != "" && is["@"+renamed[g]] {
-			change[n] = "@" + renamed[g]
+// twinsOf: which entry each entry of a renamed group gets beside it
+// (rewriteEntries: "@old" → "@new"), for the groups of renamed (old → new
+// name) whose old name the change ends (gone) and whose new name it makes
+// (come): never a name that was a group's before, whose people a twin would
+// let in.
+func twinsOf(renamed map[string]string, come, gone []string) map[string]string {
+	twins := map[string]string{}
+	for old, name := range renamed {
+		if slices.Contains(gone, "@"+old) && slices.Contains(come, "@"+name) {
+			twins["@"+old] = "@" + name
 		}
 	}
+	return twins
+}
+
+// entriesAfter: what is left to do in the spaces' lists once a change of the
+// settings is written, or couldn't be: the entries of the names that name no
+// one by then taken out (those it ended, a renamed group's old name among
+// them; the new name where the renaming wasn't written: writeWithEntries).
+// What can't be written is logged: such an entry counts for no one, and the
+// next user or group of that name has it taken out first.
+func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string) {
+	change := map[string]string{}
+	for _, n := range names {
+		change[n] = ""
+	}
 	if file, err := sps.rewriteEntries(h, by, change, false); err != nil {
-		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
-			"making that name again is refused until it can be taken out", file, err, strings.Join(gone, ", "))
+		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them counts for no one while no user or group has that name; "+
+			"making it is refused until it can be taken out", file, err, strings.Join(names, ", "))
 	}
 }
 
@@ -387,8 +403,8 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, gone []string,
 // who left it. Its members see these under Manage…, as they see an admin
 // adding themselves to its list. The lists are read as they are after the
 // change, a group renamed (renamed: old → new name) by its old name before
-// it: an entry the change took out or carried is a line of its own
-// (entriesAfter). A closed space gets its line too, read once it is
+// it: an entry the change took out or wrote is in a line of its own
+// (rewriteSpaceMembers). A closed space gets its line too, read once it is
 // reopened (SpaceChanges); one closed for good, never reopened, and
 // a file that can't be read get none; nor does any space when the settings before aren't known. Who of whom
 // is in which group, and who is an admin, is compared once for all the

@@ -12,6 +12,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -53,10 +55,11 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // (settingsBefore): a user or group it makes has every entry already
 // naming it taken out first, and the file isn't written if that can't be
 // done (entriesStuck), nor for a group of a name no group may have
-// (GroupNameKept); after the write a user or group it ends has its entries
-// taken out, and a group renamed (renamed: old → new name, by its
-// operation) its entries carried to the new name; and each space whose
-// people it changes by way of a group or admins has a line of who came
+// (GroupNameKept); a group renamed (renamed: old → new name, by its
+// operation) has its new name written beside the old in every list before
+// the file is (writeWithEntries); after the write a user or group it ends
+// has its entries taken out, a renamed group's old name too; and each space
+// whose people it changes by way of a group or admins has a line of who came
 // in and left (logPeopleMoved). by is who a line of .zone/spaces.log
 // names ("" for Zonewiki or the host). An old no-login line, which
 // nothing reads, is left out of what is written.
@@ -107,18 +110,54 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		return false, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
-	if file, err := sps.takeOutEntries(h, by, come); err != nil {
-		return false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
+	if err := sps.writeWithEntries(h, f, by, before, come, twinsOf(renamed, come, gone)); err != nil {
+		return errors.Is(err, errSettingsMoved), err
 	}
-	sps.SettingsWrote.Store(&store.SettingsWrote{By: by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
-	if err = h.Write(f.Text()); err != nil {
-		return false, err
-	}
-	sps.entriesAfter(h, by, gone, renamed, s)
-	if known {
-		sps.logPeopleMoved(by, before, s, renamed)
-	}
+	sps.entriesAfter(h, by, gone)
+	sps.logPeopleMoved(by, before, s, renamed)
 	return false, nil
+}
+
+// writeWithEntries: f written as the settings file, under the settings lock
+// h, and before it what the spaces' lists need for it: the entries naming a
+// name it makes (come) taken out, then beside each entry of a group it
+// renames the same one of the new name (twins: "@old" → "@new"), so that the
+// group's people are in its spaces by whichever name the settings have, and
+// a stop at any step takes nobody out and lets nobody in. Where a list or
+// the file can't be written, the twins are taken out again and nothing is
+// changed.
+//
+// Refused as errSettingsMoved: a renaming while the settings in effect
+// still have a group of the new name, which the file has lost since (the
+// next look takes that up): a twin would let its people in until then. And
+// where the file isn't f.Read any more once the lists are written: a host's
+// edit takes no lock, and isn't overwritten.
+func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File, by string, before *people.Settings, come []string, twins map[string]string) error {
+	made := slices.Collect(maps.Values(twins))
+	if inEffect := sps.Settings(); inEffect != nil {
+		if names := entryNames(inEffect); slices.ContainsFunc(made, func(n string) bool { return names[n] }) {
+			return errSettingsMoved
+		}
+	}
+	if file, err := sps.takeOutEntries(h, by, come); err != nil {
+		return fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
+	}
+	if file, err := sps.rewriteEntries(h, by, twins, true); err != nil {
+		sps.entriesAfter(h, by, made)
+		return fmt.Errorf("not changed: %w", entriesStuck(before, by, made, file, err))
+	}
+	now, _, err := h.Text()
+	if err == nil && now != f.Read {
+		err = errSettingsMoved
+	}
+	if err == nil {
+		sps.SettingsWrote.Store(&store.SettingsWrote{By: by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
+		err = h.Write(f.Text())
+	}
+	if err != nil {
+		sps.entriesAfter(h, by, made)
+	}
+	return err
 }
 
 // settingsError: what is wrong with the settings text makes, nil if
