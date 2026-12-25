@@ -693,10 +693,8 @@ func notKnown(x string) error {
 // where none is known. Any other is someone else's: an error, as where the
 // branch may be another one or shows someone else's commit.
 func (m *historyMend) lastLanding() (to string, err error) {
-	if len(m.landings) == 0 && m.torn { // its last commit may be whole
-		return "", errors.New("the branch's file is torn, and there is no saved note")
-	} else if len(m.landings) == 0 {
-		return "", errors.New("the branch's last commit is lost, and there is no saved note")
+	if len(m.landings) == 0 { // the file is torn: before asks only with a landing
+		return "", errors.New("the branch's file is torn, and no line of a saved note can be read")
 	}
 	last, written := m.last(), m.written.Unix()
 	before := m.torn && written < last.At

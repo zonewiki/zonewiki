@@ -402,8 +402,7 @@ def test_design_last_half_minute():
 
 SHA, OTHER = "ab" * 20, "cd" * 20
 LOST = f"the lost commit {SHA} isn't Zonewiki's, or not known to be"
-NO_NOTE = "the branch's last commit is lost, and there is no saved note"
-TORN = "the branch's file is torn, and there is no saved note"
+TORN = "the branch's file is torn, and no line of a saved note can be read"
 
 
 def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="main", torn=((SHA, 0),), more=(), **mark):
@@ -414,7 +413,7 @@ def persons_commit_met(reason=LOST, o1=True, later=AGE, k=5, answered=3, space="
 
 @pytest.mark.parametrize("reason", [LOST, f"someone else's commit {SHA} stands on the last save's or beside it",
                                     f"someone else's commit {SHA} is newer than the last save",
-                                    f"the branch's log ends at {SHA}, which isn't Zonewiki's", NO_NOTE, TORN])
+                                    f"the branch's log ends at {SHA}, which isn't Zonewiki's", TORN])
 def test_design_persons_commit_lost(reason):
     def met(**how):
         return persons_commit_met(reason, **how)
@@ -442,11 +441,11 @@ def test_a_commit_was_made_before_the_cut_by_the_recording():
 
 def test_a_lost_commit_the_log_doesnt_name_is_a_persons_only_where_all_that_are_lost_are(monkeypatch):
     mine = [(PERSONS, 2, 3, [], {"sha": OTHER, "synced": False})]
-    assert not persons_commit_met(NO_NOTE, torn=((SHA, 0), (OTHER, 0))) and not persons_commit_met(NO_NOTE, torn=((OTHER, 1), (SHA, 0)))     # one of Zonewiki's, that had a note
-    assert persons_commit_met(NO_NOTE, torn=((SHA, 0), (OTHER, 0)), more=mine)
-    assert persons_commit_met(NO_NOTE, torn=((OTHER, AGE), (SHA, 0)))           # made after the cut, in its second
+    assert not persons_commit_met(TORN, torn=((SHA, 0), (OTHER, 0))) and not persons_commit_met(TORN, torn=((OTHER, 1), (SHA, 0)))     # one of Zonewiki's, that had a note
+    assert persons_commit_met(TORN, torn=((SHA, 0), (OTHER, 0)), more=mine)
+    assert persons_commit_met(TORN, torn=((OTHER, AGE), (SHA, 0)))           # made after the cut, in its second
     monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha == OTHER)
-    assert not persons_commit_met(NO_NOTE, torn=((OTHER, AGE), (SHA, 0)))       # or before it
+    assert not persons_commit_met(TORN, torn=((OTHER, AGE), (SHA, 0)))       # or before it
     assert persons_commit_met(torn=((SHA, 0), (OTHER, 0)))                      # named: the other is asked for by itself
 
 
@@ -531,7 +530,7 @@ def test_design_persons_whole_commit_with_no_note(monkeypatch):
         return limits.persons_on_save(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged, heads), o1)
 
     later_one = ((OTHER, 9), (SHA, 1), (FROM, 0))
-    assert met() and met(reason=NO_NOTE) and met(logged=FULL) and met(logged=FULL, heads=b"")      # the branch's own log has their line
+    assert met() and met(logged=FULL) and met(logged=FULL, heads=b"")      # the branch's own log has their line
     assert met(torn=((OTHER, 9),), line=later_one)                      # one made after the cut
     assert not met(torn=((OTHER, 1),), line=((OTHER, 1), *later_one[1:])) and not met(torn=((OTHER, 9),), line=later_one, made=True)     # one lost
     assert not met(torn=((SHA, 1),)) and not met(torn=((SHA, 1), (FROM, 0))) and not met(line=())      # theirs isn't whole; no history is known
