@@ -495,7 +495,8 @@ function refuseList(why) { app.refuseList(why); return null; }
 // answer is then merged as any change is: another field may be someone's, and
 // so are the tags where one came with it that wasn't sent.
 function takeIn(mine, task, typed, sent) {
-  if (!TasksCore.sameField('tags', task.tags, typed.tags)) sent = sent.filter(k => k !== 'tags');
+  const plain = tags => (tags || []).map(t => t.toLowerCase());
+  if (!TasksCore.sameField('tags', plain(task.tags), plain(typed.tags))) sent = sent.filter(k => k !== 'tags');
   mine.data = mine.seen = typed;
   mine.sent = null;
   app.mergeOpening(task, sent);

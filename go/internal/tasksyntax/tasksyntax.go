@@ -435,27 +435,38 @@ func TaskTagsLower(t *taskmodel.Task) map[string]bool {
 }
 
 // Retag: tags with those of add it lacks appended and those of remove taken
-// off, case ignored (a tag it has keeps its spelling).
+// off, case ignored (a tag it has keeps its spelling). One that both name, in
+// two spellings, is spelled as in add where tags has it, in its place, and
+// not put on where it hasn't; named the same in both, it is taken off.
 func Retag(tags, add, remove []string) []string {
-	all := append([]string{}, tags...)
-	have := map[string]bool{}
-	for _, t := range tags {
-		have[strings.ToLower(t)] = true
+	adds, drop, anew, have := map[string]string{}, map[string]bool{}, map[string]string{}, map[string]bool{}
+	for _, t := range slices.Backward(add) { // of two spellings the first
+		adds[strings.ToLower(t)] = t
 	}
-	for _, t := range add {
-		if !have[strings.ToLower(t)] {
-			all = append(all, t)
-			have[strings.ToLower(t)] = true
+	for _, t := range remove {
+		k := strings.ToLower(t)
+		if to, both := adds[k]; both && to != t {
+			anew[k] = to
+		} else {
+			drop[k] = true
 		}
 	}
-	drop := map[string]bool{}
-	for _, t := range remove {
-		drop[strings.ToLower(t)] = true
-	}
 	out := []string{}
-	for _, t := range all {
-		if !drop[strings.ToLower(t)] {
+	for _, t := range tags {
+		k := strings.ToLower(t)
+		have[k] = true
+		if to, ok := anew[k]; ok {
+			t = to
+		}
+		if !drop[k] {
 			out = append(out, t)
+		}
+	}
+	for _, t := range add {
+		k := strings.ToLower(t)
+		if !have[k] && !drop[k] && anew[k] == "" {
+			out = append(out, t)
+			have[k] = true
 		}
 	}
 	return out

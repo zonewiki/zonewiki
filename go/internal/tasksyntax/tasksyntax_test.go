@@ -3,6 +3,7 @@ package tasksyntax
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
@@ -277,6 +278,25 @@ func TestRetag(t *testing.T) {
 	}
 	if got := Retag(nil, nil, nil); got == nil || len(got) != 0 {
 		t.Errorf("retag of nothing: %#v", got)
+	}
+}
+
+// A tag named in add and in remove in two spellings is spelled as in add,
+// where it stands; one that isn't there isn't put on, and one named the
+// same in both goes.
+func TestRetagSpellsATagAnew(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ tags, add, remove, want string }{
+		"in its place":              {"a work b", "Work", "work", "a Work b"},
+		"beside other changes":      {"a work b", "new Work", "a work", "Work b new"},
+		"spelled otherwise by then": {"WORK b", "Work", "work", "Work b"},
+		"taken off by then":         {"b", "Work", "work", "b"},
+		"the same in both":          {"work b", "Work", "Work", "b"},
+		"the same, not there":       {"b", "work", "work", "b"},
+	} {
+		if got := strings.Join(Retag(strings.Fields(c.tags), strings.Fields(c.add), strings.Fields(c.remove)), " "); got != c.want {
+			t.Errorf("%s: %q, not %q", name, got, c.want)
+		}
 	}
 }
 

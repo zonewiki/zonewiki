@@ -1148,6 +1148,9 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, u
 	if (u.data.Has("rec_interval") || u.data.Has("rec_from")) && !u.data.Has("rec_type") && task.Recurrence == nil {
 		head += " It doesn't repeat, so repeat_every and repeat_from changed nothing: give repeat with them."
 	}
+	add, _ := tasklogic.AsStrList(u.data["add_tags"], "add_tags") // checked by the write
+	remove, _ := tasklogic.AsStrList(u.data["remove_tags"], "remove_tags")
+	head += notSpelledAnew(add, remove, task)
 	lists := tl.wk.Tasks.TaskLists(user)
 	out := head + "\n\n" + tl.mcpTaskText(task, base, user, lists)
 	if u.status == "done" || u.status == "skip" {
@@ -1159,6 +1162,25 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, u
 		}
 	}
 	return out
+}
+
+// notSpelledAnew: which tags add and remove name in two spellings, to be
+// spelled as in add (tasksyntax.Retag), that one of the tasks written doesn't
+// have, so there it wasn't put on; "" for none.
+func notSpelledAnew(add, remove []string, written ...*access.Task) string {
+	add, remove = taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
+	var missed []string
+	for _, a := range add {
+		same := func(t string) bool { return strings.ToLower(t) == strings.ToLower(a) }
+		lacks := func(t *access.Task) bool { return !slices.ContainsFunc(t.Tags, same) }
+		if !slices.Contains(remove, a) && slices.ContainsFunc(remove, same) && slices.ContainsFunc(written, lacks) {
+			missed = append(missed, "#"+a)
+		}
+	}
+	if missed == nil {
+		return ""
+	}
+	return " " + strings.Join(missed, ", ") + " wasn't put on where the task has no such tag: one named in add_tags and remove_tags is only spelled anew."
 }
 
 // More ids than this in one call is likely a mistake (a whole tasks retagged).
@@ -1341,7 +1363,7 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user 
 	} else if changed < len(tasks) {
 		head += " (the others had them so already)"
 	}
-	return head + ".\n\n" + strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(tasks...)).note(), nil
+	return head + "." + notSpelledAnew(b.add, b.remove, tasks...) + "\n\n" + strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(tasks...)).note(), nil
 }
 
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the

@@ -63,6 +63,8 @@ func TestUpdateTaskKeepsWhatChangedSinceItsRead(t *testing.T) {
 	for _, c := range []struct{ name, args, between, tags, repeat, says string }{
 		{"add_tags", `"add_tags": ["#mine"]`, `{"tags": ["old", "theirs"]}`, "old theirs mine", "weekly 2 due", "#old #theirs #mine"},
 		{"remove_tags", `"remove_tags": ["OLD"]`, `{"tags": ["old", "theirs"]}`, "theirs", "weekly 2 due", "tags: #theirs"},
+		{"a tag spelled anew", `"add_tags": ["Old"], "remove_tags": ["old"]`, `{"add_tags": ["theirs"]}`, "Old theirs", "weekly 2 due", "Updated.\n"},
+		{"one gone by then", `"add_tags": ["Old"], "remove_tags": ["old"]`, `{"tags": ["theirs"]}`, "theirs", "weekly 2 due", "Updated. #Old wasn't put on"},
 		{"repeat_every", `"repeat_every": 3`, `{"rec_type": "monthly", "rec_interval": 5, "rec_from": "completion"}`, "old", "monthly 3 completion", "every 3 months"},
 		{"repeat", `"repeat": "daily"`, `{"rec_type": "monthly", "rec_interval": 5, "rec_from": "completion"}`, "old", "daily 5 completion", "every 5 days"},
 		{"repeat_from", `"repeat_from": "completion"`, `{"rec_type": null}`, "old", "none", "Updated."},
@@ -240,6 +242,29 @@ func TestTagBatchCountsItsOwnChanges(t *testing.T) {
 	said, err = tl.tagBatch(args, b, found, alice)
 	if err != nil || !strings.HasPrefix(said, "Tags changed on 0 of 2 tasks (1 had them so already, 1 no longer there).") {
 		t.Errorf("with one gone: %v: %s", err, said)
+	}
+}
+
+// A tag spelled anew on several tasks counts as a change where it is, and
+// the answer says that it wasn't put on where it isn't.
+func TestTagBatchSpellsATagAnew(t *testing.T) {
+	alice := access.AsUser("alice")
+	wk, tl, task := underLockTask(t, `{"title": "Report", "tags": ["work", "b"]}`)
+	other, err := wk.Tasks.CreateTask(alice, underLockObj(t, `{"title": "Letter", "tags": ["b"]}`), "Add")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ ids, says string }{
+		{`"` + task.ID + `"`, "Tags changed on 1 of 1 task.\n"},
+		{`"` + task.ID + `", "` + other.ID + `"`, "Tags changed on 0 of 2 tasks (the others had them so already). #Work wasn't put on"},
+	} {
+		said, err := tl.updateTaskTool(underLockObj(t, `{"ids": [`+c.ids+`], "add_tags": ["Work"], "remove_tags": ["work"]}`), "", alice)
+		if err != nil || !strings.HasPrefix(said, c.says) {
+			t.Errorf("%v: %s", err, said)
+		}
+	}
+	if a, b := underLockNow(t, wk, task.ID).Tags, underLockNow(t, wk, other.ID).Tags; strings.Join(a, " ") != "Work b" || strings.Join(b, " ") != "b" {
+		t.Errorf("tags %v and %v", a, b)
 	}
 }
 

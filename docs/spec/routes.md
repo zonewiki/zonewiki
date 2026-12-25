@@ -411,6 +411,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 
 `PUT /api/tasks/<id>` changes title, tags, due_date, start_date, completed, recurrence via `rec_type`/`rec_interval`/`rec_from`, keep, last_done, wont_do, skip.
 `add_tags` and `remove_tags` change the tags the task has as the write reads it, where `tags` replaces them;
+case is ignored and a tag there keeps its spelling, but one named in both in two spellings is spelled as in `add_tags`, in its place (one the task doesn't have isn't put on); named the same in both, it is taken off;
 a `rec_…` field not sent stays the task's own.
 
 - The two dates are independent: setting one never moves the other.

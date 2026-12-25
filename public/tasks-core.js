@@ -686,27 +686,34 @@ function bulkTagChange(states, added) {
   return { add, remove };
 }
 
+// Tags by their lowercase, of two spellings of one the first.
+/** @param {string[]|undefined} tags @returns {Map<string, string>} */
+function tagsByKey(tags) {
+  const byKey = new Map();
+  for (const t of tags || []) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
+  return byKey;
+}
 // What makes the tags `before` into `after`, as a write of a task that exists
 // says it: never the whole list, which would take off what someone else put on
-// meanwhile. Case and order are no change (a tag there keeps its spelling, one
-// added comes last: Retag in go/internal/tasksyntax); a side with nothing is
-// left out.
+// meanwhile. One spelled anew is in both, which keeps its place (Retag in
+// go/internal/tasksyntax); an order is no change; a side with nothing is left
+// out.
 /** @typedef {{add_tags?: string[], remove_tags?: string[]}} TagsChange */
 /** @param {string[]|undefined} before @param {string[]|undefined} after @returns {TagsChange} */
 function tagsChange(before, after) {
-  const lacking = (tags, there) => {
-    const seen = new Set((there || []).map(t => t.toLowerCase()));
-    return (tags || []).filter(t => !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
-  };
-  const add = lacking(after, before), remove = lacking(before, after);
+  const was = tagsByKey(before), is = tagsByKey(after);
+  const lacking = (tags, there) => [...tags].filter(([k, t]) => there.get(k) !== t).map(([, t]) => t);
+  const add = lacking(is, was), remove = lacking(was, is);
   return { ...(add.length ? { add_tags: add } : {}), ...(remove.length ? { remove_tags: remove } : {}) };
 }
 // What takes `change` back on a task that had the tags `before`: only what it
 // did there, so a tag it added that was there already stays.
 /** @param {string[]|undefined} before @param {TagsChange} change @returns {TagsChange} */
-function tagsUndo(before, { add_tags = [], remove_tags = [] }) {
-  const gone = new Set(remove_tags.map(t => t.toLowerCase()));
-  return tagsChange([...(before || []), ...add_tags].filter(t => !gone.has(t.toLowerCase())), before);
+function tagsUndo(before, { add_tags, remove_tags }) {
+  const was = tagsByKey(before), after = new Map(was), added = tagsByKey(add_tags), gone = tagsByKey(remove_tags);
+  for (const [k, t] of added) if (was.has(k) === gone.has(k)) after.set(k, t);   // spelled anew, or new
+  for (const k of gone.keys()) if (!added.has(k)) after.delete(k);
+  return tagsChange([...after.values()], before);
 }
 
 // Tag suggestions, best first — every tag field completes to the first one

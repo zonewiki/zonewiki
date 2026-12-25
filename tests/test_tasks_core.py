@@ -446,7 +446,8 @@ class TestTagChanges:
     @pytest.mark.parametrize("before, after, change", [
         (["a", "b"], ["a", "b"], {}),
         (["a", "b"], ["b", "a"], {}),                    # an order is no change
-        (["Work"], ["work"], {}),                        # nor is a spelling
+        (["a", "work"], ["Work", "a"], {"add_tags": ["Work"], "remove_tags": ["work"]}),   # spelled anew
+        (["work"], ["work", "Work"], {}),                # the first counts
         (None, [], {}),
         (["a"], ["a", "new", "NEW"], {"add_tags": ["new"]}),
         (["a", "B"], ["a"], {"remove_tags": ["B"]}),
@@ -461,6 +462,8 @@ class TestTagChanges:
         (["a"], ["A"], ["b"], {}),                               # nothing it did
         (["a"], ["b"], ["a"], {"add_tags": ["a"], "remove_tags": ["b"]}),
         (None, ["a"], None, {"remove_tags": ["a"]}),
+        (["b", "work"], ["Work"], ["work"], {"add_tags": ["work"], "remove_tags": ["Work"]}),
+        (["b"], ["Work"], ["work"], {}),                         # spelled anew nowhere
     ])
     def test_an_undo_takes_back_what_the_change_did(self, before, add, remove, undo):
         change = {k: v for k, v in (("add_tags", add), ("remove_tags", remove)) if v is not None}

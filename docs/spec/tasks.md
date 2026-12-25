@@ -1250,7 +1250,8 @@ Following and pinning the list stay.
 The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `opened` in `js/taskedit.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
 Of the tags Save sends what was put on and taken off in the dialog (`add_tags`, `remove_tags`; `TasksCore.tagsChange`), never the list, so a tag someone else added meanwhile stays and one they took off stays off;
-a new order or another spelling (`Work` for `work`) of the tags there is no change: a tag keeps its place and spelling, one added comes last.
+one spelled anew (`Work` for `work`) is in both, which spells it so in its place, and doesn't bring it back where someone took it off meanwhile;
+a new order of the tags there is no change: a tag keeps its place, one added comes last.
 The undo of a save takes back that save's own tags the same way (`TasksCore.tagsUndo`).
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).

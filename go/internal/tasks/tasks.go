@@ -1061,8 +1061,8 @@ func (tk *Tasks) TagsRefused(user access.Asker, t *access.Task, add, remove []st
 }
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them
-// (case ignored; a tag a task has keeps its spelling), open and closed,
-// in one commit; the batch-tag route and the MCP tools share it. Returns
+// (case ignored; a tag a task has keeps its spelling, unless add and remove
+// name it in two: tasksyntax.Retag), open and closed, in one commit; the batch-tag route and the MCP tools share it. Returns
 // the tasks, without those no longer there, and on how many of them the
 // tags changed.
 func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string) (updated []*access.Task, changed int, err error) {

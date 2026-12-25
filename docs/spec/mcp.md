@@ -713,7 +713,7 @@ It takes `create_task`'s fields, and:
 
 | Argument | Does |
 |----------|------|
-| `add_tags`, `remove_tags` | Work on the tags the task has when it is written (case ignored), so several calls at once lose none; not beside `tags`, which replaces them all: a tool error, nothing written. |
+| `add_tags`, `remove_tags` | Work on the tags the task has when it is written (case ignored), so several calls at once lose none; a tag named in both in two spellings is spelled as in `add_tags`, in its place, and the answer says so where the task doesn't have it and it wasn't put on; not beside `tags`, which replaces them all: a tool error, nothing written. |
 | `repeat_every`, `repeat_from` | Alone, keep the task's repeat type; `repeat` alone keeps these two. On a task that doesn't repeat they change nothing, and the answer says so. |
 | `list`, `confirm` | Move the task to another list; to another space with the yes the first try's refusal gave (`create_task`, Lists). |
 | `position`, `after`, `before` | Its place in the manual order (`create_task`, A task's place in the order). |
@@ -747,7 +747,7 @@ With a position the tasks are moved too, **in the order given**: the first at th
 So one call puts a whole list in order (`ids` in that order, `position: "top"`); every task must be open, and an id given twice counts once.
 
 - Only `add_tags`, `remove_tags`, `position`, `after`, `before` and `summary` go with it, anything else is refused.
-- Case is ignored; a tag a task has keeps its spelling; a leading `#` is dropped.
+- Case is ignored; a tag a task has keeps its spelling, unless `add_tags` and `remove_tags` name it in two (above); a leading `#` is dropped.
 - An unknown or ambiguous id fails the whole call, before anything is written; at most 200 per call.
 - The result says on how many tasks this call changed the tags (and that the others had them so already, or are no longer there) and lists each task's tags; a move lists the tasks in their new order.
 

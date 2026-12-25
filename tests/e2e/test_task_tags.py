@@ -59,6 +59,25 @@ def test_undo_of_a_save_out_of_view_takes_back_its_own_tags(page, wiki):
     wait_for_tags(page, "Shed", "sam", "theirs")
 
 
+def test_a_tag_spelled_anew_and_back_by_the_undo(page, wiki):
+    """In its place; a tag added elsewhere meanwhile stays."""
+    task = made(page, "Shed", "work,garden,sam")
+    wiki.write("main/sam", "# Sam\n\n[[tasks: tag=sam]]\n")
+    page.goto("/page/main/sam?view=open&group=none")
+    for typed, tags in (("Work,", ["Work", "garden", "sam", "theirs"]), ("WORK,", ["WORK", "garden", "theirs"])):
+        modal = open_edit(page, "Shed")
+        elsewhere(page, task, add_tags=["theirs"])
+        if typed == "WORK,":
+            modal.get_by_role("button", name="Remove #sam").click()
+        modal.get_by_role("button", name="Remove #work").click()
+        modal.locator("#task-edit-tags").press_sequentially(typed)
+        modal.get_by_role("button", name="Save").click()
+        wait_until(page, lambda: task_by_title(page, "Shed")["tags"] == tags)
+    expect(card(page, "Shed")).to_have_count(0)
+    page.locator(".task-undo-btn").click()
+    wait_until(page, lambda: task_by_title(page, "Shed")["tags"] == ["Work", "garden", "theirs", "sam"])
+
+
 def test_undo_of_a_bulk_tag_takes_back_its_own_tags(page, wiki):
     """A tag there before the change that this page didn't know of, too."""
     bolts, nuts = made(page, "Bolts", "a,b"), made(page, "Nuts", "a,new")

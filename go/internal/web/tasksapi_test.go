@@ -198,7 +198,7 @@ func TestBatchUpdateChangesTheTagsEachTaskHas(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	alice := access.AsUser("alice")
 	ids := map[string]string{}
-	for title, tags := range map[string]string{"One": `["theirs", "batch"]`, "Two": `["batch"]`} {
+	for title, tags := range map[string]string{"One": `["theirs", "batch"]`, "Two": `["batch"]`, "Three": `["work", "b"]`} {
 		data, _ := jsonobj.As[jsonobj.Obj](json.RawMessage(`{"title": "` + title + `", "tags": ` + tags + `}`))
 		task, err := wk.Tasks.CreateTask(alice, data, "Add")
 		if err != nil {
@@ -206,12 +206,12 @@ func TestBatchUpdateChangesTheTagsEachTaskHas(t *testing.T) {
 		}
 		ids[title] = task.ID
 	}
-	body := `{"tasks": [{"id": "` + ids["One"] + `", "add_tags": ["old"], "remove_tags": ["BATCH"]}, {"id": "` + ids["Two"] + `", "remove_tags": ["batch"]}]}`
+	body := `{"tasks": [{"id": "` + ids["One"] + `", "add_tags": ["old"], "remove_tags": ["BATCH"]}, {"id": "` + ids["Two"] + `", "remove_tags": ["batch"]}, {"id": "` + ids["Three"] + `", "add_tags": ["Work"], "remove_tags": ["work"]}]}`
 	w := httptest.NewRecorder()
 	if err := web(wk).apiBatchUpdate(w, withUser(httptest.NewRequest("POST", "/api/tasks/batch-update", strings.NewReader(body)), "alice")); err != nil {
 		t.Fatal(err)
 	}
-	for title, want := range map[string]string{"One": "theirs old", "Two": ""} {
+	for title, want := range map[string]string{"One": "theirs old", "Two": "", "Three": "Work b"} {
 		_, _, task, err := wk.Tasks.FindForWriteLocked(alice, ids[title])
 		if err != nil {
 			t.Fatal(err)

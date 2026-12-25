@@ -409,13 +409,13 @@ def test_a_value_the_server_keeps_otherwise_is_no_one_elses(tmp_path):
 
 
 def test_tags_are_sent_as_what_changed(tmp_path):
-    """Against what the form began from; a new order or spelling is none, and
-    an untouched field takes the task's tags all the same."""
+    """Against what the form began from; a new order is none, and an
+    untouched field takes the task's tags all the same; a spelling is one."""
     assert edited(tmp_path, PANEL + OUTSIDE + """
-        change({ tags: ['x', 'y'] }); fields.tags = ['Y', 'x']; out = [app.unsaved()];
+        change({ tags: ['x', 'y'] }); fields.tags = ['y', 'x']; out = [app.unsaved()];
         change({ tags: ['x', 'y', 'z'] }); out.push(fields.tags, mine.outside);
-        fields.tags = ['x', 'z', 'new']; await save(); out.push(asked[0][2]);""") == [
-        False, ["x", "y", "z"], {}, {"add_tags": ["new"], "remove_tags": ["y"]}]
+        fields.tags = ['x', 'Z', 'new']; await save(); out.push(asked[0][2]);""") == [
+        False, ["x", "y", "z"], {}, {"add_tags": ["Z", "new"], "remove_tags": ["y", "z"]}]
 
 
 @pytest.mark.parametrize("typed_on", [False, True])
