@@ -281,18 +281,24 @@ func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in func(*taskm
 // aren't in it, each where it stands there: a task that isn't seen now (its
 // space closed or not given to the connection, its file unreadable) keeps
 // its place.
-// Only an id closed names, a task known to be closed, is let go; one of no
-// task any more can't be told from one not seen, and does no harm
-// (MineOrderOf shows open tasks alone).
+// Only an id closed names, a task known to be closed, is let go. One of a
+// deleted task stays, and is shown to nobody (MineOrderOf shows open tasks
+// alone): that it is in no space, a closed private one too, is known only
+// from a strict read of every space's files (taskfiles' TakenLocked), which
+// a move doesn't make; Tasks.TasksOfIDs calls a task of such a space gone.
 func MineOrderToSave(reg *taskfiles.Registry, shown []string, closed map[string]bool) []string {
+	saved, open := make(map[string]bool, len(reg.Order)), make(map[string]bool, len(shown))
+	for _, id := range reg.Order {
+		saved[id] = true
+	}
 	var order []string
 	for _, id := range shown {
-		if !slices.Contains(reg.Order, id) {
+		if open[id] = true; !saved[id] {
 			order = append(order, id) // new, on top: before all of reg's
 		}
 	}
 	for _, id := range reg.Order {
-		if !closed[id] || slices.Contains(shown, id) {
+		if !closed[id] || open[id] {
 			order = append(order, id)
 		}
 	}

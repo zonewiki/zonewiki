@@ -353,7 +353,7 @@ A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmVal
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
   A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.
 - `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list.
-- `/tasks/pin-order` takes every field `list` a ref, in the order wanted; the pinned ones among them come first, the rest stay as they were, nothing is pinned or unpinned.
+- `/tasks/pin-order` takes every field `list` a ref, in the order wanted; the pinned ones among them come first, then the rest as they were, nothing is pinned or unpinned; a pin whose list the user doesn't see just now stays at its place in the row (Dragging the pills in `docs/spec/tasks.md`).
 
 ## Task API
 

@@ -299,3 +299,33 @@ func TestOrdersInAnUnreadableRegistryAreRefusedOnEveryStore(t *testing.T) {
 		}
 	})
 }
+
+// A task of a private space of alice's that is closed keeps its place in a
+// move, though TasksOfIDs, which looks at the open spaces alone, says no
+// task has its id: what it calls gone can't be let go of the order.
+func TestReorderMineKeepsTasksOfAClosedPrivateSpace(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	const space, open = "~alice/journal", "title = Journal\n"
+	keptOrderLists(t, ph, cn)
+	id, name := keptOrderTasks(t, cn, ph, false)
+	writeSpace(t, cn, space, open)
+	listsContentJournalList(t, cn, "todo")
+	const j = "j-todo" // the task it makes
+	name[j] = "j"
+	if err := cn.PositionMine(keptOrderAlice, []string{j}, tasklogic.OrderPos{At: "after", Task: id["p1"]}, "Reorder My tasks"); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, cn, space, open+"ended = yes\n")
+	if _, gone := cn.TasksOfIDs(keptOrderAlice, map[string]bool{j: true}); !gone[j] {
+		t.Error("TasksOfIDs tells a closed private space's task from a deleted one: MineOrderToSave could let go of the deleted")
+	}
+	if err := cn.PositionMine(keptOrderAlice, []string{id["p3"]}, tasklogic.OrderPos{At: "top"}, "Reorder My tasks"); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, cn, space, open)
+	if got := keptOrderNames(name, cn.MineOrder(keptOrderAlice)); got != "p3 p1 j d1 p2 d2" {
+		t.Errorf("open again: %q", got)
+	}
+}

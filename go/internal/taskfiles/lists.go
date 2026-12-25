@@ -132,9 +132,10 @@ func ParseRegistry(raw []byte) (*Registry, bool) {
 		return nil, false
 	}
 	r := &Registry{All: textMap(o["all"]), Mine: textMap(o["mine"]), Inbox: textMap(o["inbox"]), PinsSet: o.Has("pinned"), OrderSet: o.Has("order")}
+	placed := map[string]bool{}
 	for _, id := range jsonobj.TextList(o["order"]) {
-		if id = strings.TrimSpace(id); id != "" && !slices.Contains(r.Order, id) {
-			r.Order = append(r.Order, id)
+		if id = strings.TrimSpace(id); id != "" && !placed[id] {
+			r.Order, placed[id] = append(r.Order, id), true
 		}
 	}
 	seen := map[string]bool{}

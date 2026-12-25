@@ -532,12 +532,7 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 // lists, moves nothing there. Until they rank something it is the order
 // a view over several spaces shows their tasks in (OpenOrder).
 func (tk *Tasks) MineOrder(user access.Asker) []string {
-	return tk.mineOrderIn(tk.mineRegistry(user), user)
-}
-
-// mineOrderIn: MineOrder by reg, the registry it is kept in.
-func (tk *Tasks) mineOrderIn(reg *taskfiles.Registry, user access.Asker) []string {
-	return tasksyntax.MineOrderOf(reg, tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user))
+	return tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user))
 }
 
 // ReorderMine changes the manual order of user's My tasks by the moves that
@@ -558,18 +553,21 @@ func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order
 	if err := tk.inboxRefused(user); err != nil {
 		return err
 	}
+	// Read before the lock (Store.Lock): a task made or reopened since is one
+	// not seen, and keeps its place.
+	open, in := tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user))
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
-	shown := tk.mineOrderIn(reg, user)
+	shown := tasksyntax.MineOrderOf(reg, open, in, tk.SpaceOrder(user))
 	made, err := moves(slices.Clone(shown))
 	if err != nil {
 		return err
 	}
-	closed := map[string]bool{}
+	closed := map[string]bool{} // as of now, under the lock: what is let go is closed
 	_, done := tk.taskRecords(user)
 	for _, d := range done {
 		closed[d.Task.ID] = true
