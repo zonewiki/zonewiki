@@ -368,7 +368,9 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 // (the registries pended are dropped at Unlock): no other place names
 // an address no list has. Once it is placed (committed or not), who
 // followed the list follows it by its new name, whatever the other
-// places' landings do.
+// places' landings do. Taken back in part, the list still standing under
+// its old name (listStands), who follows it and every other place keep
+// that name.
 func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "ApplyListRename"); err != nil {
 		return nil, err
@@ -391,7 +393,10 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
-	tk.listFollowsLanded(err, l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	if tk.listStands(l.Owner, l.Name, err) {
+		return plan.Done, err // the registries of theirs dropped at Unlock
+	}
+	tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
 	return plan.Done, errors.Join(err, tk.LandApart(ph, user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
 }
 

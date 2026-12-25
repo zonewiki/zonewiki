@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -21,8 +23,9 @@ import (
 // back, or put back by a person's git, in part and its place's registry still
 // has it (a move's first part is the new place's: the old one always has);
 // where the registry was left changed, and where the change is written and
-// only not committed, they go along. So does bob's pin of a list deleted: it
-// stays where the list still stands or that can't be told.
+// only not committed, they go along. So do bob's pin of a list deleted or
+// renamed and another space's embed of one renamed: they keep its name where
+// it still stands or that can't be told.
 func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) {
 	storetest.OnDiskOnly(t, "a failed write taken back in part")
 	alice, shares, dev := access.AsUser("alice"), taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
@@ -86,15 +89,20 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				if got := slices.Sorted(maps.Keys(cn.WatchesOf("alice").Lists)); !slices.Equal(got, follow) {
 					t.Errorf("alice follows %q, want %q", got, follow)
 				}
-				if op != "delete" {
-					return
+				if op == "move" {
+					return // what names it is re-pointed all the same
 				}
 				reg, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner("bob"))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if pinned := strings.Contains(reg.Encode(), "board"); pinned != (len(follow) > 0) {
-					t.Errorf("bob's pin there: %t, want %t", pinned, len(follow) > 0)
+				stands := slices.Equal(follow, []string{board})
+				if pinned := strings.Contains(reg.Encode(), "board"); pinned != stands {
+					t.Errorf("bob's pin there: %t, want %t", pinned, stands)
+				}
+				page := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")))
+				if old := strings.Contains(page, "main/board"); old != (stands || op == "delete") {
+					t.Errorf("dev's page after the %s, the list standing %t: %q", op, stands, page)
 				}
 			})
 		}
