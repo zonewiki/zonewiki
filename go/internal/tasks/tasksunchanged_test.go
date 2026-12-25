@@ -1,9 +1,11 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -41,12 +43,15 @@ func (h *unchangedHistory) Log(ctx context.Context, ask storage.LogAsk, see func
 // Whether the task files are as the mark's commit left them: no log is
 // asked where that is still the newest commit; a page's commit after it
 // leaves them so, a task file's by hand doesn't, one made just after what
-// isn't committed was asked neither; and a newest commit the history
-// can't say, or doesn't have, is never taken for the mark's.
+// isn't committed was asked neither; a newest commit the history can't
+// say, or doesn't have, is never taken for the mark's; and a mark whose
+// commit is gone, or no longer in the history, says nothing.
 func TestTasksUnchangedSinceTheMarksCommit(t *testing.T) {
 	const page, task = "main/c.md", "main/_tasks/tasks.json"
 	for name, c := range map[string]struct {
-		after, meanwhile string // a file committed by hand after the mark; and once the status was asked
+		after, meanwhile string          // a file committed by hand after the mark; and once the status was asked
+		git              []string        // run in the store after that
+		mark             storage.Version // "": the commit before all that
 		head             func() (storage.Version, error)
 		want             bool
 		logs             int
@@ -55,13 +60,16 @@ func TestTasksUnchangedSinceTheMarksCommit(t *testing.T) {
 		"a page since":            {after: page, want: true, logs: 1},
 		"a task file since":       {after: task, logs: 1},
 		"a task file meanwhile":   {meanwhile: task, logs: 1},
+		"HEAD detached":           {git: []string{"checkout", "-q", "--detach"}, want: true},
+		"amended since":           {git: []string{"commit", "-q", "--amend", "--allow-empty", "-m", "Another"}, logs: 1},
+		"the mark's commit gone":  {mark: storage.Version(strings.Repeat("1", 40)), logs: 1},
 		"the newest can't be had": {head: func() (storage.Version, error) { return "", errors.New("on purpose") }},
 		"no commit at all":        {head: func() (storage.Version, error) { return "", nil }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tk := r5MarkSplit(t)
-			mark := r5MarkHead(t, tk, "main")
+			mark := cmp.Or(c.mark, r5MarkHead(t, tk, "main"))
 			commit := func(rel string) {
 				if rel == "" {
 					return
@@ -73,6 +81,9 @@ func TestTasksUnchangedSinceTheMarksCommit(t *testing.T) {
 				}
 			}
 			commit(c.after)
+			if c.git != nil {
+				listMove4g2Git(t, tk, "main", c.git...)
+			}
 			own, err := tk.HistoryIn("main")
 			if err != nil {
 				t.Fatal(err)
