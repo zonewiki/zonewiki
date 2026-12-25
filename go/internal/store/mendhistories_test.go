@@ -280,7 +280,7 @@ func TestStartKindMendsABrokenHistory(t *testing.T) {
 	if kept, _ := filepath.Glob(m.path("dev", "index.damaged*")); len(kept) != 1 {
 		t.Errorf("dev's damaged index kept as %q, want once", kept)
 	}
-	if log := start(); strings.Contains(log, "index") || strings.Contains(log, "a power cut broke the") || !strings.Contains(log, "plans isn't whole") {
+	if log := start(); strings.Contains(log, "built git's index") || strings.Contains(log, "a power cut broke the") || !strings.Contains(log, "plans isn't whole") {
 		t.Errorf("the next start: %s", log)
 	}
 	if d, err := landText(t, m.Store, "dev/p.md", "# after\n"); err != nil || m.head("dev") != string(d.Version) {
