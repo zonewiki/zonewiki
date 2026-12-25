@@ -1280,7 +1280,9 @@ def test_an_edited_comment_without_an_answer_is_no_one_elses(page, tasks, arrive
 
 
 @pytest.mark.parametrize("arrived", [True, False])
-def test_a_save_that_ends_in_the_servers_error_may_be_written(page, tasks, arrived):
+@pytest.mark.parametrize("answer", ["the server's error", "none"])
+def test_a_save_without_an_answer_is_looked_for_before_the_next(page, tasks, answer, arrived):
+    """It may be written: the next save goes from what the server has."""
     pick(page, "Two")
     title = panel(page).locator("#task-edit-title")
     title.fill("Mine")
@@ -1288,11 +1290,15 @@ def test_a_save_that_ends_in_the_servers_error_may_be_written(page, tasks, arriv
     def broken(route):
         if arrived:
             route.fetch()
-        route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>")
+        if answer == "none":
+            route.abort()
+        else:
+            route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>")
     page.route("**/api/tasks/*", broken)
     title.press("Control+s")
     expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
     expect(page.get_by_text("Update rejected")).to_have_count(0)
+    unsaved(page)
     page.unroute("**/api/tasks/*")
     saves = []
     page.on("response", lambda r: saves.append((r.status, r.request.post_data_json)) if r.request.method == "PUT" else None)
@@ -1301,6 +1307,7 @@ def test_a_save_that_ends_in_the_servers_error_may_be_written(page, tasks, arriv
     title.press("Control+s")
     saved(page)
     assert saves == [(200, {"title": "Mine, and on", "was": {"title": "Mine" if arrived else "Two"}})]
+    assert stored(page, tasks[1]["id"])["title"] == "Mine, and on"
 
 
 def test_the_foots_lines_are_heard_and_answered_one_after_the_other(page, tasks):
@@ -1346,31 +1353,6 @@ def test_an_open_comment_nobody_typed_in_takes_the_change(page, tasks):
     saved(page)
     page.keyboard.press("Escape")
     expect(panel(page).locator(".task-comment-text")).to_have_text(["Theirs"])
-
-
-@pytest.mark.parametrize("arrived", [True, False])
-def test_a_save_without_an_answer_is_looked_for_before_the_next(page, tasks, arrived):
-    pick(page, "Two")
-    title = panel(page).locator("#task-edit-title")
-    title.fill("Mine")
-    statuses = []
-
-    def lost(route):
-        if arrived:
-            route.fetch()
-        route.abort()
-    page.route("**/api/tasks/*", lost)
-    title.press("Control+s")
-    expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
-    unsaved(page)
-    page.unroute("**/api/tasks/*")
-    page.on("response", lambda r: statuses.append(r.status) if r.request.method == "PUT" else None)
-    title.press("End")
-    page.keyboard.type(", and on")
-    title.press("Control+s")
-    saved(page)
-    assert stored(page, tasks[1]["id"])["title"] == "Mine, and on"
-    assert statuses == [200]
 
 
 def test_without_a_list_an_unanswered_save_stays_as_typed(page, tasks):

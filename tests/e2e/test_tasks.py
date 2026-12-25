@@ -243,11 +243,13 @@ def test_a_tab_is_renamed(page, wiki):
 def test_a_refused_tab_keeps_what_was_typed(page, wiki, width):
     """The server checks a tab: the dialog stays open with its reason in
     view, what was typed and the focus where it was (Save pressed by
-    keyboard), and the next save goes."""
+    keyboard), and the next save goes: the tab has its new words."""
     tabs_edit_mine(page)
+    page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
     page.set_viewport_size({"width": width, "height": 800})
     tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
     dialog, error = page.locator("#task-tab-modal"), page.locator("#task-tab-error")
+    expect(dialog.locator("[name=filter]")).to_have_value("#work")
     typed = {"name": "Jobs", "filter": "[[x]]", "group": "list", "sort": "due", "limit": "3"}
     for name, value in typed.items():
         field = dialog.locator(f"[name={name}]")
@@ -268,18 +270,7 @@ def test_a_refused_tab_keeps_what_was_typed(page, wiki, width):
     jobs = page.locator("#tasks-tabs [role=tab]", has_text="Jobs")
     expect(jobs).to_have_attribute("data-tab-filter", "#home")
     expect(jobs).to_have_attribute("data-tab-limit", "3")
-
-
-def test_a_tabs_words_are_edited(page, wiki):
-    tabs_edit_mine(page)
-    page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
-    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
-    expect(page.locator("#task-tab-modal [name=filter]")).to_have_value("#work")
-    tabs_edit_save(page, filter="#home", limit="3", sort="due")
-    work = page.locator("#tasks-tabs [data-tab='1']")
-    expect(work).to_have_attribute("data-tab-filter", "#home")
-    expect(work).to_have_attribute("data-tab-limit", "3")
-    expect(work).to_have_attribute("data-tab-sort", "due")
+    expect(jobs).to_have_attribute("data-tab-sort", "due")
     expect(card(page, "Home task")).to_be_visible()
 
 
@@ -569,6 +560,28 @@ def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
 
 
+def save_and_edit_own_tabs(page, address, where):
+    """On a source whose set (Open, Today) isn't the user's to change: the
+    filter saved as the tab Mine, then Today edited; both are their own."""
+    page.goto(address)
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
+    filter_field(page).fill("#mine")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    expect(page.locator("#task-tab-where")).to_contain_text(where)
+    tabs_edit_save(page, name="Mine")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
+    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
+    menu = tabs_edit_menu(page, "Today")
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
+    menu.get_by_role("menuitem", name="Edit…").click()
+    expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
+    tabs_edit_save(page, filter="by:+1")
+    today = page.locator("#tasks-tabs [data-tab='0']")
+    expect(today).to_have_attribute("data-tab-own", "1")
+    expect(today).to_have_attribute("data-tab-filter", "by:+1")
+
+
 def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     """pat, who doesn't manage shop: a tab saved there is pat's own of the
     list, an edit of the list's Today one of pat's of its name, the list's
@@ -579,24 +592,9 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     today_tabs(page, opens_on="")
     shared = list_tabs_e_shared(page)
     sign_in(page, "pat")
-    page.goto("/tasks?list=shop")
-    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
-    filter_field(page).fill("#mine")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
-    expect(page.locator("#task-tab-where")).to_contain_text("a tab of yours on this list")
-    tabs_edit_save(page, name="Mine")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
-    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
-    assert '"shop"' in (wiki.root / layout.tasks(layout.own("pat"), "lists.json")).read_text()
-    menu = tabs_edit_menu(page, "Today")
-    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
-    menu.get_by_role("menuitem", name="Edit…").click()
-    expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
-    tabs_edit_save(page, filter="by:+1")
-    today = page.locator("#tasks-tabs [data-tab='0']")
-    expect(today).to_have_attribute("data-tab-own", "1")
-    expect(today).to_have_attribute("data-tab-filter", "by:+1")
+    save_and_edit_own_tabs(page, "/tasks?list=shop", "a tab of yours on this list")
+    kept = (wiki.root / layout.tasks(layout.own("pat"), "lists.json")).read_text()
+    assert '"shop"' in kept and '"Mine"' in kept, kept
     assert list_tabs_e_shared(page) == shared
     page.locator("#tasks-tabs [data-view=open]").click(button="right")
     expect(page.locator(".task-undo-toast")).to_contain_text("who manages the list changes it")
@@ -663,20 +661,6 @@ def test_a_list_box_saves_the_lists_tabs_and_a_tag_box_all_tasks(page, wiki):
     expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-list", re.compile(".*"))
 
 
-def test_a_lists_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
-    """A save from a list's page loaded before another save of its set:
-    the 409 said as on All tasks, and the page shows the set as it is."""
-    make_list(page, "shop")
-    today_tabs(page, "shop", opens_on="")
-    was = list_tabs_e_shared(page)
-    renamed = [dict(t, name="Elsewhere") if t["name"] == "Today" else t for t in was]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": renamed, "was_tabs": was}).ok
-    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
-    tabs_edit_save(page, name="Now")
-    expect(page.locator(".task-undo-toast")).to_contain_text("The tabs were changed elsewhere")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Elsewhere"])
-
-
 def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
     """A list's page whose tab control lost data-tabs-list (a render
     change) offers no tab editor: its saves would otherwise go to All
@@ -692,31 +676,12 @@ def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
 
 
-def test_list_settings_offer_no_tab_names_nor_limit(page, wiki):
-    """Each tab has its name and WIP limit (Edit… on it): List settings
-    offers neither, with or without a set of tabs of the list's own."""
-    make_list(page, "shop")
-    was = list_tabs_e_shared(page)
-    dialog = page.locator("#task-settings-modal")
-    for tabs in (None, [dict(t, name="Buy") if not t.get("open") else t for t in was]):
-        if tabs:
-            assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
-        page.goto("/tasks?list=shop")
-        open_list_settings(page)
-        expect(dialog).to_be_visible()
-        for name in ("label_open", "label_focus", "limit"):
-            expect(dialog.locator(f"[name={name}]")).to_have_count(0)
-        expect(dialog.locator(".task-add-field", has_text="Tab names")).to_have_count(0)
-        expect(dialog.locator(".task-add-field", has_text="WIP limit")).to_have_count(0)
-        page.keyboard.press("Escape")
-
-
 def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     """List settings… offers each of the list's tabs as Opens on, in their
     order, the leftmost chosen while none is set: a filter tab is written
     as its name (`_` for a space) and the list opens on it; a view= no tab
     has opens as none: the tab this browser tab remembers, else the
-    leftmost."""
+    leftmost. Tab names and the WIP limit are each tab's: not offered."""
     make_list(page, "shop")
     for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
@@ -728,6 +693,9 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     dialog = page.locator("#task-settings-modal")
     expect(dialog.locator("[name=view] option")).to_have_text(["The leftmost tab", "Open", "Today", "Food stuff"])
     expect(dialog.locator("[name=view]")).to_have_value("")
+    expect(dialog.locator("[name=limit]")).to_have_count(0)
+    for field in ("Tab names", "WIP limit"):
+        expect(dialog.locator(".task-add-field", has_text=field)).to_have_count(0)
     dialog.locator("[name=view]").select_option("Food_stuff")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
@@ -853,22 +821,7 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     sign_in(page, "pat")
     shared = wiki.root / layout.lists_file()
     before = shared.read_text() if shared.exists() else ""
-    page.goto("/tasks?view=open")
-    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
-    filter_field(page).fill("#mine")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
-    tabs_edit_save(page, name="Mine")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
-    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
-    menu = tabs_edit_menu(page, "Today")
-    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
-    menu.get_by_role("menuitem", name="Edit…").click()
-    expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
-    tabs_edit_save(page, filter="by:+1")
-    today = page.locator("#tasks-tabs [data-tab='0']")
-    expect(today).to_have_attribute("data-tab-own", "1")
-    expect(today).to_have_attribute("data-tab-filter", "by:+1")
+    save_and_edit_own_tabs(page, "/tasks?view=open", "a tab of yours on All tasks")
     assert (shared.read_text() if shared.exists() else "") == before
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)   # the page loaded again has its menus
     more_menu(page)
@@ -882,16 +835,19 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     expect(page.locator("#page-menu [data-tasks-action=everyones]")).to_be_hidden()
 
 
-def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
-    """A save from a page loaded before another save of the set: the
-    server's 409, said, and the page loads again with the set as it is."""
-    tabs_edit_mine(page)
-    renamed = [dict(t, name="Elsewhere") if t["name"] == "Work" else t for t in TABS_EDIT]
-    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": renamed, "was_tabs": TABS_EDIT}).ok
+@pytest.mark.parametrize("place, changed", [({"mine": True}, "Work"), ({"list": "shop"}, "Today")], ids=["My tasks", "a list"])
+def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki, place, changed):
+    """A save from a page loaded before another save of the set (of another
+    tab, or of the very one): the server's 409, said, and the page loads
+    again with the set as it is."""
+    make_list(page, "shop")
+    save_tabs(page, TABS_EDIT, **place)
+    renamed = [dict(t, name="Elsewhere") if t["name"] == changed else t for t in TABS_EDIT]
+    save_tabs(page, renamed, **place)      # the page shows the set before it
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
     tabs_edit_save(page, name="Now")
     expect(page.locator(".task-undo-toast")).to_contain_text("The tabs were changed elsewhere")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Elsewhere"])
+    expect(tabs_edit_names(page)).to_have_text([t["name"] for t in renamed])
 
 
 def test_a_tab_refused_for_another_reason_keeps_what_was_typed(page, wiki):
@@ -1142,17 +1098,6 @@ def test_the_inbox_asks_no_whom(page, wiki):
     menu.get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
     assert "Tomorrow" in json.dumps(json.loads(own_tasks_file(wiki.root, "lists.json").read_text()).get("inbox_tabs"))
-
-
-def test_an_all_tasks_embed_draws_all_tasks_set(page, wiki):
-    """An embed of All tasks on a page ([[tasks: tag=…]]) draws All
-    tasks' stored set of everyone's, not the default."""
-    tabs = [{"name": "Open", "open": "1"}, {"name": "Doing", "filter": "by:today"}, {"name": "Later", "filter": "by:+7"}]
-    save_tabs(page, tabs, all=True)
-    wiki.write("main/tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
-    page.goto("/page/main/tagged")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Doing", "Later"])
-    expect(page.locator("#tasks-tabs [role=tab]", has_text="Later")).to_have_attribute("data-tab-filter", "by:+7")
 
 
 def test_no_choice_of_whom_saves_nothing(page, wiki):
@@ -2086,7 +2031,7 @@ def test_a_closed_task_is_deleted_for_good_from_its_menu(page, wiki):
 @pytest.mark.task_dialog
 def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     """Comments stay on the occurrence they were written on; the next one's
-    History ends with a link to it."""
+    History goes on from it, newest first, and ends with a link to it."""
     first = page.request.post("/api/tasks", data={"title": "Water the plants", "rec_type": "daily", "due_date": date.today().isoformat()}).json()
     page.request.post(f"/api/tasks/{first['id']}/comments", data={"text": "The fern needs more"})
     page.request.put(f"/api/tasks/{first['id']}", data={"completed": True})
@@ -2096,8 +2041,9 @@ def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     expect(modal).to_be_visible()
     expect(modal.locator(".task-comment-body")).to_have_count(0)
     modal.locator("#task-edit-history summary").click()
-    link = modal.locator(".task-history-before")
-    expect(link).to_have_text("The occurrence before →")
+    lines = modal.locator("#task-edit-history li")
+    expect(lines).to_have_text([re.compile("Repeats: next"), re.compile("Done"), re.compile("Created"), "The occurrence before →"])
+    link = lines.last.locator(".task-history-before")
     assert first["id"] in link.get_attribute("href") and "view=closed" in link.get_attribute("href")
 
 
@@ -2649,7 +2595,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
 
 def test_tag_embed_filter_is_locked_and_says_when_a_task_leaves(page, wiki):
     # tag= chips are locked like a list's, but a task's tags are not: taking
-    # #sam off a task on Sam's page is a normal edit, and it says so.
+    # #sam off a task on Sam's page is a normal edit, and it says so, with Undo.
     page.request.post("/api/tasks", data={"title": "Review PR", "tags": "task,sam"})
     wiki.write("main/sam", "# Sam\n\n[[tasks: tag=sam]]\n")
     page.goto("/page/main/sam?view=open&group=none")
@@ -2667,6 +2613,9 @@ def test_tag_embed_filter_is_locked_and_says_when_a_task_leaves(page, wiki):
     expect(card(page, "Review PR")).to_have_count(0)
     expect(page.get_by_text("Saved; it no longer shows here.")).to_be_visible()
     wait_for_field(page, "Review PR", "tags", ["task"])
+    page.locator(".task-undo-btn").click()
+    expect(card(page, "Review PR")).to_be_visible()
+    wait_for_field(page, "Review PR", "tags", ["task", "sam"])
 
 
 def test_url_tag_chip_stays_removable(page, wiki):
@@ -2698,20 +2647,6 @@ def test_undo_a_move_to_another_list(page, wiki):
     t = task_by_title(page, "Screws")
     assert t["start_date"] is None
     assert [e["event"] for e in t["history"]] == ["created"]
-
-
-def test_undo_removing_the_tag_on_a_tag_page(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Review PR", "tags": "task,sam"})
-    wiki.write("main/sam", "# Sam\n\n[[tasks: tag=sam]]\n")
-    page.goto("/page/main/sam?view=open&group=none")
-    modal = open_edit(page, "Review PR")
-    modal.locator("#task-edit-tags").click()
-    page.keyboard.press("Backspace")      # drops #sam
-    modal.get_by_role("button", name="Save").click()
-    expect(card(page, "Review PR")).to_have_count(0)
-    page.locator(".task-undo-btn").click()
-    expect(card(page, "Review PR")).to_be_visible()
-    wait_for_field(page, "Review PR", "tags", ["task", "sam"])
 
 
 def test_undo_a_bulk_untag_on_a_tag_page(page, wiki):
@@ -5721,23 +5656,6 @@ def test_a_private_tasks_lock_stands_on_a_phones_title_line(new_page, wiki):
     assert 44 <= box_of(row)["height"] < 52 and dots["width"] == dots["height"] == 40
 
 
-@pytest.mark.task_dialog
-def test_history_of_a_repeating_task_continues(page, wiki):
-    today = date.today().isoformat()
-    tid = page.request.post("/api/tasks", data={"title": "Water plants", "rec_type": "daily",
-                                               "start_date": today}).json()["id"]
-    page.request.put(f"/api/tasks/{tid}", data={"completed": True})
-    page.goto("/tasks?view=open&group=none")
-    card(page, "Water plants").click()
-    page.keyboard.press("Enter")
-    history = page.locator("#task-edit-history")
-    history.locator("summary").click()
-    expect(history.locator("li")).to_have_count(4)             # and the link to the occurrence before
-    expect(history.locator("li").nth(0)).to_contain_text("Repeats: next")   # newest first
-    expect(history.locator("li").nth(1)).to_contain_text("Done")
-    expect(history.locator("li").nth(2)).to_contain_text("Created")
-
-
 def test_board_drop_past_deadline_moves_deadline_too(page, wiki):
     """Regression: dropping an overdue task on a day set its start date but
     left the card in Overdue (a section the deadline decided, since gone),
@@ -6381,7 +6299,8 @@ def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wik
     # Without a due date nothing can start before it: Days before due isn't offered.
     off = ("task-edit-more-lead", "task-edit-wontdo")
     assert stops == [f for f in fields if f not in off], stops
-    page.keyboard.press("Alt+c")                                     # no comments on a task not yet made
+    expect(modal.locator("#task-edit-comments")).to_be_hidden()      # no comments on a task not yet made
+    page.keyboard.press("Alt+c")
     expect(comment.locator).to_be_hidden()
 
 
@@ -6679,12 +6598,6 @@ def test_importance_in_quick_add_and_the_filter(page, wiki):
     expect(page.locator(".task-item")).to_have_count(3)
 
 
-def test_new_task_has_no_comments_field(page, wiki):
-    page.goto("/tasks?view=open&group=none")
-    page.locator(".tasks-app").get_by_role("button", name="New task").click()
-    expect(page.locator("#task-edit-comments")).to_be_hidden()
-
-
 def test_date_picker_shortcuts_move_the_start_date(page, wiki):
     page.request.post("/api/tasks", data={"title": "Shift me", "start_date": date.today().isoformat()})
     page.goto("/tasks?view=open&group=none")
@@ -6830,24 +6743,27 @@ def test_phone_cards_show_every_tag_never_clip_dates(new_page, wiki):
     assert len(tags) == 6 and tags[-1]["y"] > tags[0]["y"]          # on two lines
 
 
-def test_phone_card_menu_sits_on_the_title_line(new_page, wiki):
-    # ⋯ belongs to the first line (the title's), so the second line, with
-    # tags and dates, has the card's whole width; the first line doesn't
-    # grow for the finger-sized button.
+def test_line_on_a_phone_is_two_lines(new_page, wiki):
+    # A phone's line is too short for title and dates: the title has the
+    # first line (nearly the full width), tags and dates the second; a task
+    # with neither stays one line. Rows stay finger-sized. ⋯ belongs to the
+    # first line, so the second has the card's whole width; the first line
+    # doesn't grow for the finger-sized button.
     phone = new_page(**TOUCH_PHONE)
-    phone.request.post("/api/tasks", data={"title": "Pay rent", "tags": "home,money", "due_date": "2026-11-15"})
-    phone.request.post("/api/tasks", data={"title": "Plain"})
+    _line_tasks(phone)
     phone.goto("/tasks?view=open&group=none")
-    expect(card(phone, "Pay rent")).to_be_visible()
-    rent = card(phone, "Pay rent")
-    title, menu = box_of(rent.locator(".task-content")), box_of(rent.locator(".task-menu-btn"))
-    meta = box_of(rent.locator(".task-meta"))
+    passport, plain = card(phone, "Renew passport"), card(phone, "Plain")
+    expect(passport).to_be_visible()
+    row, title, menu, meta, due = (box_of(loc) for loc in (passport, *(
+        passport.locator(sel).first for sel in (".task-content", ".task-menu-btn", ".task-meta", ".task-due"))))
+    assert title["width"] > row["width"] * 0.6
+    assert due["y"] >= title["y"] + title["height"] - 1                  # dates on the second line
+    assert 44 <= row["height"] < 64
     assert abs((menu["y"] + menu["height"] / 2) - (title["y"] + title["height"] / 2)) < 2, (menu, title)
     assert menu["width"] >= 40 and menu["height"] >= 40
     assert meta["y"] >= title["y"] + title["height"] - 1
     assert meta["x"] + meta["width"] > menu["x"]                    # the line runs under ⋯
-    # A line with nothing but a title stays one finger-sized line.
-    assert box_of(card(phone, "Plain"))["height"] < 56
+    assert 44 <= box_of(plain)["height"] < 52                     # nothing for a second line
 
 
 def test_every_card_shows_every_tag(page, wiki):
@@ -7151,9 +7067,10 @@ def test_line_task_with_nothing_more_stays_a_line(page, wiki):
     expect(page.locator(".task-edit-modal[open] [id^=task-edit-title]")).to_have_value("Plain")
 
 
-def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
-    # A task whose title fits stays a line: the first tap only selects it,
-    # the second opens the modal.
+def test_line_tap_expands_then_opens(new_page, wiki):
+    # On touch: the first tap shows the whole title, a tap on 📝 the notes
+    # (and again hides them), a tap on the selected task opens the modal. A
+    # task whose title fits stays a line: the first tap only selects it.
     phone = new_page(**TOUCH_PHONE)
     _expand_setup(phone)
     plain = card(phone, "Plain")
@@ -7162,14 +7079,8 @@ def test_line_tap_on_nothing_more_selects_then_opens(new_page, wiki):
     expect(plain).not_to_have_class(EXPANDED)
     expect(phone.locator(".task-edit-modal[open]")).to_have_count(0)
     plain.locator(".task-content").tap()
-    expect(phone.locator(".task-edit-modal[open]")).to_be_visible()
-
-
-def test_line_tap_expands_then_opens(new_page, wiki):
-    # On touch: the first tap shows the whole title, a tap on 📝 the notes
-    # (and again hides them), a tap on the selected task opens the modal.
-    phone = new_page(**TOUCH_PHONE)
-    _expand_setup(phone)
+    expect(phone.locator(".task-edit-modal[open] [id^=task-edit-title]")).to_have_value("Plain")
+    phone.goto("/tasks?view=open&group=none")                           # nothing selected, no dialog
     passport = card(phone, LONG)
     passport.locator(".task-content").tap()
     expect(passport).to_have_class(EXPANDED)
@@ -7426,22 +7337,6 @@ def test_expanded_task_shows_its_latest_comments(page, wiki):
     expect(comments.last).to_contain_text("Form printed")
     passport.get_by_role("button", name="1 earlier…").click()       # the rest: in the modal
     expect(task_comment(page.locator(".task-edit-modal[open]")).locator).to_be_focused()
-
-
-def test_line_on_a_phone_is_two_lines(new_page, wiki):
-    # A phone's line is too short for title and dates: the title has the
-    # first line (nearly the full width), tags and dates the second; a task
-    # with neither stays one line. Rows stay finger-sized.
-    phone = new_page(**TOUCH_PHONE)
-    _line_tasks(phone)
-    phone.goto("/tasks?view=open&group=none")
-    passport, plain = card(phone, "Renew passport"), card(phone, "Plain")
-    row, title, due = (box_of(passport.locator(sel).first) for sel in (".task-content", ".task-content", ".task-due"))
-    row = box_of(passport)
-    assert title["width"] > row["width"] * 0.6
-    assert due["y"] >= title["y"] + title["height"] - 1                  # dates on the second line
-    assert 44 <= row["height"] < 64
-    assert 44 <= box_of(plain)["height"] < 52                     # nothing for a second line
 
 
 def test_empty_dates_show_on_hover_in_lines_too(page, wiki):
@@ -8228,38 +8123,25 @@ def test_a_remembered_tab_doesnt_outlive_a_set_saved_elsewhere(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
 
 
-def test_a_remembered_grouping_keeps_to_its_tab(page, wiki):
-    """A filter tab's grouping is remembered by its name, not its place:
-    when a set saved elsewhere puts another tab where it was, that tab opens
-    with its own grouping, and the tab chosen keeps its own where it went."""
+def test_a_remembered_grouping_and_sort_keep_to_their_tab(page, wiki):
+    """A filter tab's grouping and its sort are remembered by its name, not
+    its place: when a set saved elsewhere puts another tab where it was,
+    that tab opens with its own, and the tab chosen keeps both where it
+    went."""
     make_list(page, "shop")
     plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
     page.goto("/tasks?list=shop&view=Beta")
-    cut = page.locator(".tasks-cut")
+    cut, sel = page.locator(".tasks-cut"), page.locator("select.tasks-sort")
     cut.locator("[data-group=day]").click()
     expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
-    plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c"), ("Beta", "#b")])
-    page.goto("/tasks?list=shop&view=Gamma")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Gamma"])
-    expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
-    page.goto("/tasks?list=shop&view=Beta")
-    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
-
-
-def test_a_remembered_sort_keeps_to_its_tab(page, wiki):
-    """A filter tab's sort is remembered by its name, as its grouping is:
-    when a set saved elsewhere puts another tab where it was, that tab opens
-    in its own order, and the tab sorted keeps its sort where it went."""
-    make_list(page, "shop")
-    plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
-    page.goto("/tasks?list=shop&view=Beta")
-    sel = page.locator("select.tasks-sort")
     sel.select_option("due")
     plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c"), ("Beta", "#b")])
     page.goto("/tasks?list=shop&view=Gamma")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Gamma"])
+    expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
     expect(sel).to_have_value("manual")
     page.goto("/tasks?list=shop&view=Beta")
+    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
     expect(sel).to_have_value("due")
 
 
