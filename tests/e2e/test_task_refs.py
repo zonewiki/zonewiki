@@ -22,8 +22,9 @@ def _task(page, **fields):
 
 
 def _tasks_task(wiki, task_id):
-    """The task as stored, open or completed (None if neither)."""
-    for name in ("tasks.json", "closed.json"):
+    """The task as stored, open or completed (None if neither). Looked for
+    twice: it may move from closed.json to tasks.json between the two reads."""
+    for name in ("tasks.json", "closed.json") * 2:
         path = own_tasks_file(wiki.root, name)
         if path.exists():
             for t in json.loads(path.read_text()):

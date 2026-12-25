@@ -666,12 +666,16 @@ function mayComplete(ids) {
 
 // Complete the tasks `ids`, or reopen them if every one is completed, with
 // an undo. Keep tasks stay open when completed; undo restores their fields
-// instead of reopening them from Closed. The completed ones stay where they
-// were, ticked, as one ticked alone does (st.ticked in js/taskdata.js).
+// instead of reopening them from Closed. A reopened one that was closed
+// undone is closed as it was (closedAs), not completed. The completed ones
+// stay where they were, ticked, as one ticked alone does (st.ticked in
+// js/taskdata.js).
 async function completeMany(ids) {
   const open = ids.map(id => st.tasks.find(t => t.id === id)).filter(t => t && !t.closed_at && !st.ticked.has(t.id));
   const completing = open.length > 0;
-  const kept = open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)]);
+  // Those the undo writes one by one, with their fields; the others in one batch.
+  const apart = completing ? open.filter(t => t.keep).map(t => [t.id, app.keepSnapshot(t)])
+    : ids.map(id => [id, app.closedAs(id)]).filter(([, fields]) => !fields.completed);
   app.dismissUndo();
   const stay = app.initUpdates ? [] : open;
   for (const t of stay) st.ticked.set(t.id, { ...t });
@@ -685,9 +689,9 @@ async function completeMany(ids) {
   const label = completing ? `${ids.length} tasks completed` : `${ids.length} tasks reopened`;
   app.showUndo(label, async () => {
     unstay();
-    const keptIds = new Set(kept.map(([id]) => id));
-    const others = ids.filter(id => !keptIds.has(id));
-    const answers = await Promise.all(kept.map(([id, before]) => putTask(id, before).catch(() => null)));
+    const apartIds = new Set(apart.map(([id]) => id));
+    const others = ids.filter(id => !apartIds.has(id));
+    const answers = await Promise.all(apart.map(([id, before]) => putTask(id, before).catch(() => null)));
     const again = () => app.afterBatchWrite().catch(() => {});   // as they are now; signed out, that can't be read
     if (others.length && !await app.completeTasks(others, !completing)) { await again(); return false; }
     const refused = answers.findIndex(res => !res?.ok);

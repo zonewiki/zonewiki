@@ -1370,6 +1370,9 @@ Cards have no ✗ button.
 **Skip** (⏭, recurring only) archives as won't-do and spawns the next occurrence, the first after today (`spawnRecurring(…, skip)`): a daily task three days overdue comes back tomorrow, not as a card for today, so a skipped backlog leaves Today.
 Completing catches up to today instead.
 Both show an undo toast; reopening a skipped entry removes its spawn (while untouched, as for un-completing).
+Reopening has an undo too, which closes the task the way it was closed (`closedAs` in `js/taskdata.js`): a done one is done, a won't do is won't do and makes no next occurrence, a skipped one is skipped, with the next occurrence the reopening took away made again.
+Of several reopened at once the done ones go back in one `batch-complete`, each other one in a `PUT` of its own.
+Closed another way by someone since, the task stays as they closed it, and a notice says so (not of a done one among several, which the batch passes over).
 
 A closed task is reopened before it is closed another way: Won't do on a done one, Done on a won't do, Skip on either is refused, whole, with whatever else the write sends ("The task is already done: reopen it first"; `closedOtherwise` in `go/internal/tasks/tasks.go`), and the browser says so in a notice and reads the tasks (or the chip) anew, as the page still showed the task open.
 The status it has already is no error and changes nothing (a second click on Skip, a tick on a page drawn before).
@@ -1693,7 +1696,7 @@ The undo is a commit like any other, in Changes with the task named, and can be 
 
 Every undo that PUTs old fields also sends the task's old `history` (`oldHistory` in `js/taskdata.js`: start-date, won't-do, skip and keep undos), and the server applies a sent `history` last (`cleanHistory` validates it), replacing what that request logged.
 An import keeps it too.
-Reopen-undo and bulk-complete-undo go through `batch-complete` and do log (`done`/`reopened`).
+The undo of a reopening (Won't do and Skip) and that of several closed at once do log (`done`, `wontdo`, `skipped`; `reopened`).
 
 ## Comments
 

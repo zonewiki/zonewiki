@@ -787,10 +787,24 @@ function markWontDo(id) {
   return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), () => updateTask(id, { wont_do: false, history }));
 }
 
+// How the closed task id was closed, as PUT fields: what the undo of its
+// reopening sends. (A skip makes the next occurrence again, which the
+// reopening took away; the server refuses it where the task was closed
+// another way since.)
+/** @param {string} id */
+function closedAs(id) {
+  if (!st.tasks.find(t => t.id === id)?.wont_do) return { completed: true };
+  const closings = oldHistory(id).filter(e => ['done', 'wontdo', 'skipped'].includes(e.event));
+  return closings.pop()?.event === 'skipped' ? { skip: true } : { wont_do: true };
+}
+
 // A closed task open again. (Its undo is logged: Undo leaves no trace in
 // docs/spec/tasks.md.)
 /** @param {string} id */
-const reopenTask = id => withUndo('Task reopened', () => updateTask(id, { completed: false }), () => completeTasks([id], true));
+function reopenTask(id) {
+  const fields = closedAs(id);
+  return withUndo('Task reopened', () => updateTask(id, { completed: false }), () => updateTask(id, fields));
+}
 
 /** @param {string} id */
 function skipOccurrence(id) {
@@ -822,5 +836,5 @@ async function wontDoMany(ids) {
   await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, true), () => completeTasks(open, false));
 }
 
-return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

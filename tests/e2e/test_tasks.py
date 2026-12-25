@@ -3313,6 +3313,79 @@ def test_a_task_is_closed_undone_never_deleted(page, wiki):
     assert closed_titles(page) == ["Bolts", "Glue", "Nuts"]
 
 
+def closed_as(page) -> dict:
+    """How each closed task was closed, by its title."""
+    return {t["title"]: "skipped" if t["wont_do"] and t["history"][-1]["event"] == "skipped"
+            else "won't do" if t["wont_do"] else "done"
+            for t in page.request.get("/api/tasks/closed").json()}
+
+
+def close_task(page, title, how, **fields):
+    """A task made and closed by `how`, the field that closes it; its id."""
+    tid = page.request.post("/api/tasks", data={"title": title, **fields}).json()["id"]
+    assert page.request.put(f"/api/tasks/{tid}", data={how: True}).ok
+    return tid
+
+
+@pytest.mark.parametrize("repeats", [{}, {"due_date": "2026-01-05", "rec_type": "daily"}], ids=["once", "repeating"])
+def test_undoing_a_reopening_gives_back_wont_do(page, wiki, repeats):
+    close_task(page, "Saw", "wont_do", **repeats)
+    page.goto("/tasks?view=closed&group=none")
+    card(page, "Saw").locator("input[type=checkbox]").uncheck()
+    toast = page.locator(".task-undo-toast")
+    expect(toast).to_contain_text("Task reopened")
+    assert open_titles(page) == ["Saw"]
+    toast.locator(".task-undo-btn").click()
+    wait_until(page, lambda: closed_as(page) == {"Saw": "won't do"})
+    assert open_titles(page) == []
+
+
+def test_undoing_a_reopening_gives_back_a_skip_and_its_next(page, wiki):
+    close_task(page, "Water plants", "skip", due_date=date.today().isoformat(), rec_type="daily")
+    page.goto("/tasks?view=closed&group=none")
+    card(page, "Water plants").locator("input[type=checkbox]").uncheck()
+    toast = page.locator(".task-undo-toast")
+    expect(toast).to_contain_text("Task reopened")
+    assert task_by_title(page, "Water plants")["due_date"] == date.today().isoformat()
+    toast.locator(".task-undo-btn").click()
+    wait_until(page, lambda: closed_as(page) == {"Water plants": "skipped"})
+    assert open_titles(page) == ["Water plants"]
+    assert task_by_title(page, "Water plants")["due_date"] == tomorrow()
+
+
+def test_undoing_a_reopening_of_several_gives_back_each_ones_state(page, wiki):
+    daily = {"due_date": date.today().isoformat(), "rec_type": "daily"}
+    close_task(page, "Bolts", "wont_do")
+    close_task(page, "Glue", "completed")
+    close_task(page, "Nuts", "wont_do", **daily)
+    close_task(page, "Saw", "skip", **daily)
+    was = {"Bolts": "won't do", "Glue": "done", "Nuts": "won't do", "Saw": "skipped"}
+    assert closed_as(page) == was
+    page.goto("/tasks?view=closed&group=none")
+    for title in was:
+        card(page, title).locator(".task-title").click(modifiers=["Control"])
+    page.keyboard.press("Space")
+    toast = page.locator(".task-undo-toast")
+    expect(toast).to_contain_text("4 tasks reopened")
+    assert open_titles(page) == ["Bolts", "Glue", "Nuts", "Saw"]
+    toast.locator(".task-undo-btn").click()
+    wait_until(page, lambda: closed_as(page) == was)
+    assert open_titles(page) == ["Saw"]
+    assert task_by_title(page, "Saw")["due_date"] == tomorrow()
+
+
+def test_undoing_a_reopening_leaves_a_task_closed_another_way_since(page, wiki):
+    tid = close_task(page, "Saw", "wont_do")
+    page.goto("/tasks?view=closed&group=none")
+    card(page, "Saw").locator("input[type=checkbox]").uncheck()
+    toast = page.locator(".task-undo-toast")
+    expect(toast).to_contain_text("Task reopened")
+    page.request.put(f"/api/tasks/{tid}", data={"completed": True})
+    toast.locator(".task-undo-btn").click()
+    expect(page.get_by_text("The task is already done: reopen it first")).to_be_visible()
+    assert closed_as(page) == {"Saw": "done"}
+
+
 def test_a_task_closed_another_way_meanwhile_says_so_and_goes(page, wiki):
     """A task closed somewhere else since the list was drawn: closing it
     another way is refused with why, and the list is read anew, as its card
