@@ -7,31 +7,24 @@ Also: showing your screen to others, presenting, printing, dark mode and the pho
 
 On a computer, the sidebar at the left of every page has:
 
-- the green Z and **Zonewiki**, which take you home;
+- the green Z and **Zonewiki**, which take you home; a globe beside them says that the wiki can be reached from other computers;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Updates**, a bell, with how many things are new for you ([Updates](#updates));
-- **Notes**, and **Private**, your private pages;
+- **Notes**, and **Private**, your private pages: the small lock says that only you see what's in them (a viewer has neither);
 - **Spaces**: **Wiki** (or your wiki's title) and the spaces you're in;
-- **Tasks**: **My tasks**, with how many are due, and the list you had open last; on the Tasks page, all your lists
-  (until there is a task list, **All tasks** alone);
+- **Tasks**: **My tasks** and the list you had open last ([The Tasks counts](#the-tasks-counts)); on the Tasks page, all your lists;
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
-A globe beside the logo says that the wiki can be reached from other computers.
-Zonewiki's version is at the bottom right of the page, in a window wide enough for it.
-
-Click a line to go there; the one you're in is shaded.
+The line you're in is shaded.
 Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and again to open it.
 Folded, only the line you're in stays, and **Tasks** shows how many are due.
 
-**Private** and **Notes** carry a small lock: only you see what's in them.
-A viewer has neither.
-
-If you're in one space, its line carries the space's title and goes to its home page.
-In several, up to five have a line each: the one you're in and the ones you opened last.
-**All your spaces** under them opens a menu of every one, the ones you opened last first.
+A space's line goes to its home page.
+If you're in several spaces, up to five have a line: the one you're in and the ones you opened last.
+**All your spaces** under them opens a menu of every one.
 
 Once you have private spaces besides your private pages, they have a heading of their own, **Private spaces**.
-**Private** comes first, then up to five have a line each; with more, **All private spaces** opens a menu of them.
+Up to five have a line there, under **Private**; with more, **All private spaces** opens a menu of them.
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 [Teams](teams.md) explains private pages and spaces.
 
@@ -39,11 +32,13 @@ The button beside the logo, or `b`, collapses the sidebar to a strip of icons, a
 Point at an icon to see its name; **Spaces** and **Private** stand for all your spaces there, as on a phone.
 Zonewiki remembers in this browser what you folded or collapsed.
 
-In a narrow window, and beside the editor's preview, the sidebar is always the strip.
+Where there is no room for the names, as in a narrow window, the sidebar is always the strip.
 The button then opens it over the page: `Esc` or a click beside it closes it.
 
-With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
-On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
+With the keyboard, `Tab` reaches **Skip to the page** first, which goes past the sidebar.
+On a phone, the [tab bar](#the-tab-bar-on-a-phone) at the bottom takes its place.
+
+Zonewiki's version is at the bottom right of the page, in a window wide enough for it.
 
 ### Pages that link here
 
@@ -57,7 +52,7 @@ Above each page, the breadcrumb names the folders it is in, such as **The main s
 A private page starts with a lock and **Private**, a space's page with two people and the space, such as **dev**.
 Click a folder there to see what it holds, or the first crumb for the top folder.
 
-The list shows the folder's folders first, each with how many pages it holds, then its pages, its `index` page first.
+The list shows the folders in it, each with how many pages it holds, then its pages, its `index` page first.
 Each page has its title, the line that says what it is about, and the day it last changed.
 You see only folders and pages you may see.
 
@@ -70,16 +65,14 @@ The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 
 ## The user menu
 
-Your initial at the foot of the sidebar opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
+Your initial at the foot of the sidebar, on a phone at the top right, opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
 Signing out also makes this browser forget which pages and task lists you had open and what you folded in the lists.
+
 If whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.
 It goes to them by mail, not to the wiki's other users, and **What gets sent** shows what is added to your words.
 A photo is sent with all its file holds, often the place it was taken too.
 
-On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
-Search is in the tab bar there.
-
-On a computer there are no "new" buttons: a new note is `c` then `n`, a new task `c` then `t`, and a new page comes from a link to it (see [Pages](pages.md)).
+There are no "new" buttons on a computer: press `c` then `n` for a note, `c` then `t` for a task, and make a new page from a link to it (see [Pages](pages.md)).
 
 While you are the only one in the wiki, Zonewiki leaves out what is for working with others:
 
@@ -110,22 +103,24 @@ The bar hides while you type, since the keyboard needs the room.
 
 ## The Tasks counts
 
-The number beside **My tasks** in the sidebar (on the collapsed sidebar's **Tasks** icon, and on the phone's Tasks tab) is how many of your tasks are due today or overdue.
+The number beside **My tasks** is how many of your tasks are due today or overdue.
+On the collapsed sidebar it is on the **Tasks** icon, on a phone on the Tasks tab.
 Point at the heading **Tasks**, or at the icon, for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
 **My tasks** has your own tasks and the shared ones assigned to you.
-Until there is a task list, and for a viewer, **All tasks** stands in its place.
+Until there is a task list, and for a viewer, **All tasks** stands in its place, with the count.
+
 Once you open another list, it has a line of its own under **My tasks**.
-The icon, the phone's tab and `g` then `t` then go to that list, until you close the browser.
-The counts are always of My tasks (a viewer's of **All tasks**), and update every minute.
+The icon, the phone's tab and `g` then `t` then go to that list, until you close the browser; the count stays that of **My tasks**.
 See [Tasks](tasks.md).
 
 ## Updates
 
-The **bell** in the sidebar, on a phone at the top right, says how many things are new for you, on every page.
+The bell says on every page how many things are new for you; on a phone it is at the top right.
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 
+- **Asks to join**: people who asked to join a space you own.
 - **Mentions on pages**: pages where someone [mentioned you](writing.md#mentioning-someone) or [wants you to see](writing.md#telling-someone-about-a-page), each with the line about you.
 - **Pages you watch**: [watched pages](history.md#watching-pages) others changed, with who and how often.
   **What changed** shows everything since you last looked, in one view.
@@ -152,14 +147,14 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `S` (Shift+s) | Sharing mode on and off |
 | `g` then `h` | Go to the home page |
 | `g` then `n` | Go to Notes |
-| `g` then `t` | Go to Tasks (My tasks, or the list you were on last; All tasks until there is a list) |
+| `g` then `t` | Go to Tasks: [My tasks, or the list you were on last](#the-tasks-counts) |
 | `g` then `a` | Go to All tasks |
 | `g` then `u` | Go to Updates |
 | `g` then `c` | Go to Changes |
 | `g` then `p` | Go to your private home |
 | `g` then `g` | Go to your space's home (in a space) |
 | `c` then `n` | New note |
-| `c` then `t` | New task in your Inbox |
+| `c` then `t` | New task in your Inbox, starting today |
 
 ### On a page
 
@@ -184,8 +179,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `Ctrl+K` | Link |
 | `Ctrl+Shift+X` | Tick or untick a checkbox |
 | `Enter` | Follow the `[[link]]` at the cursor; turn a selection into a `[[link]]`; in a list, start the next item |
-| `Tab` | Indent, or expand a snippet |
-| `/date`, `/time`, `/datetime`, then `Tab` | Insert today's date, the time, or both |
+| `Tab` | Indent, or expand a [snippet](writing.md#snippets) such as `/date` |
 
 In the [visual editor](writing.md#the-visual-editor), also:
 
@@ -212,13 +206,12 @@ In the [visual editor](writing.md#the-visual-editor), also:
 | `↑` `↓` | Move through the results |
 | `Enter` | Open a result |
 
-The search syntax (`"a phrase"`, `-word`, `#tag`, `edited:`, `after:`, `before:`, `is:`, `in:`) is in [Search](search.md#search-syntax).
+What you can type there is in [Search syntax](search.md#search-syntax).
 
 ### In Tasks
 
 | Keys | Does |
 |------|------|
-| `c` then `t` | New task in your Inbox, starting today |
 | `n` | New task in this list |
 | `j` `k` or `↓` `↑` | Next / previous task |
 | `Shift+j` `Shift+k` or `Shift+↓` `Shift+↑` | Select more along the way |
@@ -289,31 +282,27 @@ Whoever runs your wiki can choose other tags or whole folders (see [Running Zone
 
 ## Presenting a page
 
-Any page with headings can be shown as slides.
-Choose **Present** in the page's **⋯** menu, or press `p`.
+Any page with headings can be shown as slides: choose **Present** in the page's **⋯** menu, or press `p`.
 
 The page fills the screen, in larger type, and each `##` and `###` heading starts a new slide.
 The first slide has the page's title and whatever comes before the first heading.
 A counter and a progress bar show where you are.
 
-Move with the arrow keys, `PgDn` and `PgUp`, or the mouse wheel.
+Move with the arrow keys or the mouse wheel; `Esc` ends the presentation.
 Press `e` (or click ✎ in the corner) to edit the current slide's section; after you save, the presentation comes back at that slide.
-`Esc` ends the presentation.
 
 ## Printing a page
 
 Choose **Print…** in the page's **⋯** menu.
 Your browser's print dialog opens, where you can print or choose "Save as PDF".
 
-Only the page itself is printed: its title, tags and text, without Zonewiki's buttons, columns and links around it.
+Only the page's title, tags and text are printed.
 Folded sections print unfolded, and a page always prints light, even when your screen is dark.
 
 ## Light and dark
 
 Zonewiki follows your device: when your system is set to dark mode, so is Zonewiki.
-To choose yourself, open **Settings**, then the **Appearance** tab, and click **Light** or **Dark**; **Automatic** follows your device again.
-
-You choose while signed in.
+To choose yourself, sign in, open **Settings › Appearance** and click **Light** or **Dark**; **Automatic** follows your device again.
 The choice holds for a year in the browser you make it in, also after you sign out, so your phone and your computer can differ.
 
 ## Zonewiki on your home screen
