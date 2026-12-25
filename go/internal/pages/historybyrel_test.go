@@ -76,8 +76,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if text, deleted, ok, err := pg.VersionText(ctx, b, log, string(log[1].Sha.ID)); text != "- [ ] b\n" || deleted || !ok || err != nil {
 		t.Errorf("VersionText: %q %v %v %v; want b's first text", text, deleted, ok, err)
 	}
-	if d, ok := pg.VersionDiff(ctx, b, log, devHead); !ok || !strings.Contains(d, "+more") {
-		t.Errorf("VersionDiff: %q, %v; want the line added", d, ok)
+	if d, err := pg.VersionDiff(ctx, b, log, devHead); err != nil || !strings.Contains(d, "+more") {
+		t.Errorf("VersionDiff: %q, %v; want the line added", d, err)
 	}
 	if text, err := pg.TextBefore(string(log[1].Sha.ID), "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("TextBefore: %q, %v", text, err)

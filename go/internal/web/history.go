@@ -328,21 +328,25 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		sv.noSuchPage(w, r)
 		return
 	}
-	diff, found := sv.wk.Pages.VersionDiff(r.Context(), path, entries, sha)
 	// ?since=<sha>: everything from that version of the page to this one
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
-	saves, since := 0, ""
-	if id, ok := sv.wk.Shared.PageVersion(slug, r.URL.Query().Get("since")); ok && i >= 0 {
-		base := id
-		if j := history.VersionIndex(entries, base); j > i+1 {
-			if d, ok := sv.wk.Pages.DiffRange(r.Context(), string(entries[j].Sha.ID), string(entries[i].Sha.ID), sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
-				diff, found, saves, since = d, true, j-i, entries[j].Time
-			}
-		}
+	from := -1
+	if id, ok := sv.wk.Shared.PageVersion(slug, r.URL.Query().Get("since")); ok {
+		from = history.VersionIndex(entries, id)
 	}
-	if !found {
-		sv.noSuchPage(w, r)
+	var diff, since string
+	var err error
+	saves := 0
+	if from > i+1 {
+		saves, since = from-i, entries[from].Time
+		base := string(entries[from].Sha.ID)
+		diff, err = sv.wk.Pages.DiffRange(r.Context(), base, string(entries[i].Sha.ID), sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha))
+	} else {
+		diff, err = sv.wk.Pages.VersionDiff(r.Context(), path, entries, sha)
+	}
+	if err != nil { // neither "no such page" nor the one save for the range
+		serverError(w, r, err)
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)

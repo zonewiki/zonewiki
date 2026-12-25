@@ -9,10 +9,10 @@ package pages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/history"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
 
@@ -91,13 +91,14 @@ func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.G
 
 // VersionDiff: what the version sha (a prefix) of a page (path, its
 // entries: PageLog) changed in it: its file at that commit against its
-// name before, where the commit moved it, so a move is seen as one. ok
-// false for a sha none of entries is, and where the history couldn't
-// give it (logged).
-func (pg *Pages) VersionDiff(ctx context.Context, path string, entries []history.GitEntry, sha string) (string, bool) {
+// name before, where the commit moved it, so a move is seen as one. An
+// error where the history couldn't give it, never "" in its place, which
+// is a version that changed nothing; storage.ErrNoVersion for a sha none
+// of entries is.
+func (pg *Pages) VersionDiff(ctx context.Context, path string, entries []history.GitEntry, sha string) (string, error) {
 	i := history.VersionIndex(entries, sha)
 	if i < 0 {
-		return "", false
+		return "", storage.ErrNoVersion
 	}
 	to := pg.VersionPath(path, entries, sha)
 	from := to
@@ -109,32 +110,31 @@ func (pg *Pages) VersionDiff(ctx context.Context, path string, entries []history
 
 // DiffRange: what changed in a page from the commit from to the commit
 // to, as one patch: its file then (fromPath) against its file at to
-// (toPath), which a move in between makes two names; ok false where the
-// history couldn't give it (logged).
-func (pg *Pages) DiffRange(ctx context.Context, from, to, fromPath, toPath string) (string, bool) {
+// (toPath), which a move in between makes two names; an error where the
+// history couldn't give it.
+func (pg *Pages) DiffRange(ctx context.Context, from, to, fromPath, toPath string) (string, error) {
 	return pg.diffOf(ctx, storage.DiffAsk{From: storage.Version(from), To: storage.Version(to)}, fromPath, toPath)
 }
 
 // diffOf: the history's diff ask of the files at fromPath and toPath (in
-// the wiki's folder), trimmed; ok false where the history couldn't give
-// it, said in the log.
-func (pg *Pages) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, toPath string) (string, bool) {
+// the wiki's folder), trimmed; an error, which names the file, where the
+// history couldn't give it.
+func (pg *Pages) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, toPath string) (string, error) {
 	var ok, ok2 bool
 	ask.FromRel, ok = pg.WikiRel(fromPath)
 	ask.ToRel, ok2 = pg.WikiRel(toPath)
 	if !ok || !ok2 {
-		return "", false
+		return "", fmt.Errorf("the diff of %s: not a file of the wiki", toPath)
 	}
 	_, h, err := pg.HistoryOfRel(ask.ToRel) // FromRel's too: a move never leaves its store
 	var d string
 	if err == nil {
 		d, err = h.Diff(ctx, ask)
 	}
-	if err == nil {
-		return strings.TrimSpace(d), true
+	if err != nil {
+		return "", fmt.Errorf("the diff of %s at %s couldn't be read: %w", ask.ToRel, ask.To, err)
 	}
-	oplog.Logf("the diff of %s at %s couldn't be read: %v", ask.ToRel, ask.To, err)
-	return "", false
+	return strings.TrimSpace(d), nil
 }
 
 // TextBefore: the text of the file rel as the version v has it, "" where

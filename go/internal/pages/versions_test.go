@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -201,8 +202,8 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 // A version's diff is what its commit did to the page: an edit its lines,
 // a rename both names (the one before from the next older entry). A sha
 // that is none of the page's versions as its reader has them (a commit
-// of another page, one git doesn't know) is no diff (ok false), not an
-// empty one, nor what that commit did; so is a path outside the wiki. A
+// of another page, one git doesn't know) is storage.ErrNoVersion, not an
+// empty diff, nor what that commit did; a path outside the wiki is an error too. A
 // range across the rename is the page's change from its file then.
 func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 	t.Parallel()
@@ -211,29 +212,45 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 	other := versionsTestWrite(t, cn, "main/o.md", "# O\nsecret\n", "Create o")
 	now := filepath.Join(cn.Cfg.Data, "main/c.md")
 	ctx := t.Context()
-	if d, ok := cn.VersionDiff(ctx, now, entries, second); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+two") {
-		t.Errorf("the update: %v %q", ok, d)
+	if d, err := cn.VersionDiff(ctx, now, entries, second); err != nil || !strings.Contains(d, "-one") || !strings.Contains(d, "+two") {
+		t.Errorf("the update: %v %q", err, d)
 	}
-	if d, ok := cn.VersionDiff(ctx, now, entries, storeShort(third, 7)); !ok || !strings.Contains(d, "-two") || !strings.Contains(d, "+three") {
-		t.Errorf("the update after the rename, by its short sha: %v %q", ok, d)
+	if d, err := cn.VersionDiff(ctx, now, entries, storeShort(third, 7)); err != nil || !strings.Contains(d, "-two") || !strings.Contains(d, "+three") {
+		t.Errorf("the update after the rename, by its short sha: %v %q", err, d)
 	}
-	if d, ok := cn.VersionDiff(ctx, now, entries, moved); !ok || !strings.Contains(d, "rename from a.md") || !strings.Contains(d, "rename to c.md") {
-		t.Errorf("the rename: %v %q", ok, d)
+	if d, err := cn.VersionDiff(ctx, now, entries, moved); err != nil || !strings.Contains(d, "rename from a.md") || !strings.Contains(d, "rename to c.md") {
+		t.Errorf("the rename: %v %q", err, d)
 	}
 	for _, sha := range []string{other, "0123456789abcdef"} {
-		if d, ok := cn.VersionDiff(ctx, now, entries, sha); ok || d != "" {
-			t.Errorf("%s, none of the page's versions: %q %v", sha, d, ok)
+		if d, err := cn.VersionDiff(ctx, now, entries, sha); !errors.Is(err, storage.ErrNoVersion) || d != "" {
+			t.Errorf("%s, none of the page's versions: %q %v", sha, d, err)
 		}
 	}
-	if d, ok := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "../x.md"}}, second); ok {
+	if d, err := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "../x.md"}}, second); err == nil {
 		t.Errorf("a path outside the wiki: %q", d)
 	}
 	a := filepath.Join(cn.Cfg.Data, "main/a.md")
-	if d, ok := cn.DiffRange(ctx, first, third, a, now); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+three") {
-		t.Errorf("the range across the rename: %v %q", ok, d)
+	if d, err := cn.DiffRange(ctx, first, third, a, now); err != nil || !strings.Contains(d, "-one") || !strings.Contains(d, "+three") {
+		t.Errorf("the range across the rename: %v %q", err, d)
 	}
-	if d, ok := cn.DiffRange(ctx, "0123456789abcdef", third, a, now); ok {
+	if d, err := cn.DiffRange(ctx, "0123456789abcdef", third, a, now); err == nil {
 		t.Errorf("a range from a sha git doesn't know: %q", d)
+	}
+}
+
+// A diff git can't give is an error, of one version and of a range, never
+// the empty diff of a version that changed nothing.
+func TestADiffGitCantGiveIsAnError(t *testing.T) {
+	storeOnDiskOnly(t, "git's commands failing")
+	cn := importOpContent(t)
+	entries, first, second, _, _, _ := versionsTestPage(t, cn)
+	a := filepath.Join(cn.Cfg.Data, "main/a.md")
+	plaintest.FailingGit(t, "")
+	if d, err := cn.VersionDiff(t.Context(), a, entries, second); err == nil || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("a version's: %q, %v", d, err)
+	}
+	if d, err := cn.DiffRange(t.Context(), first, second, a, a); err == nil || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("a range's: %q, %v", d, err)
 	}
 }
 

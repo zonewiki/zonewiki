@@ -45,6 +45,26 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	}
 }
 
+// A version whose diff alone git can't give (its log is read) is a tool
+// error too, not a version with "(no changes)".
+func TestAVersionsDiffGitCantGiveIsSaid(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commands failing")
+	wk := wikitest.New(t, nil)
+	storetest.GitOn(t, wk.Store)
+	text := "# P\n\none\n"
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &text})
+	tl, args := toolsFor(wk), storeReadsArgs("slug", "main/p", "version", wikitest.HeadSHA(t, wk, "main"))
+	if got, err := tl.history(args, "", access.AsUser("")); err != nil || !strings.Contains(got, "+one") {
+		t.Fatalf("before: %q, %v", got, err)
+	}
+	wikitest.FailingGit(t, "show")
+	got, err := tl.history(args, "", access.AsUser(""))
+	var te *toolError
+	if !errors.As(err, &te) || !strings.Contains(err.Error(), "can't be read right now") || strings.Contains(err.Error(), "purpose") {
+		t.Errorf("%q, %v; want told that the history can't be read", got, err)
+	}
+}
+
 // A wiki that keeps no history says so to the assistant in no store's
 // words: the history tools refuse with "keeps no history", never naming
 // git (a store without git keeps one too), nor do grep_wiki's note and

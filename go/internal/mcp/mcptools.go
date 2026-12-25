@@ -566,14 +566,18 @@ func (tl *Tools) versionOf(slug string, entries []wiki.GitEntry, version string)
 	return history.VersionIndex(entries, id)
 }
 
-// pageChange: what one version changed on the page, as a diff.
+// pageChange: what one version changed on the page, as a diff; a tool error
+// where the history couldn't give it.
 func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version string) (string, error) {
 	i := tl.versionOf(slug, entries, version)
 	if i < 0 {
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}
 	e := entries[i]
-	diff, _ := tl.wk.Pages.VersionDiff(context.Background(), path, entries, string(e.Sha.ID))
+	diff, err := tl.wk.Pages.VersionDiff(context.Background(), path, entries, string(e.Sha.ID))
+	if err != nil {
+		return "", historyErr(err)
+	}
 	if diff == "" {
 		diff = "(no changes)"
 	}
