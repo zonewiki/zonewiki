@@ -25,11 +25,14 @@ import (
 // escapes and all; an HTML attribute's value decoded), and whether it is
 // in an HTML attribute (a srcset's or not), where what replaces it is
 // escaped (attrHref); unshown: a srcset's a browser drops
-// (render.AttrLink.Unshown).
+// (render.AttrLink.Unshown); escapes: a markdown destination whose
+// escapes and character references the render reads (parseLinkedUpload),
+// not one with spaces, which it encodes as written (EncodeUploadLinks).
 type relUploadRef struct {
 	start, end            int
 	link                  string
 	html, srcset, unshown bool
+	escapes               bool
 }
 
 // relativeUploadRefs: every link in masked (a page's text, code masked)
@@ -97,7 +100,8 @@ func mdRefs(masked string, exists func(target string) bool, opens *linkOpeners) 
 		}
 		at, closed, unclosed := w.mdTarget(i, spaced, opens)
 		if closed {
-			refs = append(refs, relUploadRef{start: at[0], end: at[1], link: masked[at[0]:at[1]]})
+			_, whole := spaced[i]
+			refs = append(refs, relUploadRef{start: at[0], end: at[1], link: masked[at[0]:at[1]], escapes: !whole})
 		} else if unclosed {
 			dead = append(dead, at)
 		}
@@ -135,7 +139,7 @@ func attrRefs(masked string, every bool) []relUploadRef {
 	}
 	var refs []relUploadRef
 	for _, a := range attrLinks([]byte(masked)) {
-		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset, a.Unshown})
+		refs = append(refs, relUploadRef{start: a.Start, end: a.End, link: a.Link, html: true, srcset: a.Srcset, unshown: a.Unshown})
 	}
 	return refs
 }

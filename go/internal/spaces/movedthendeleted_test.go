@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -115,6 +116,45 @@ func TestAPageTakesTheFilesOfAnyOwnSpaceAlongOnEveryStore(t *testing.T) {
 		}
 		if h, m := movedThenServed(t, wk, "atlas", "h.png"), movedThenServed(t, wk, "", "m.png"); h != "home's" || m != "atlas's" {
 			t.Errorf("atlas's copy reads %q, home's %q", h, m)
+		}
+	})
+}
+
+// The pages moved out of a home keep the files they show once the user is
+// removed, an admin deletes the home for good and the user is added again,
+// also those an escaped address shows; the question says what loses its
+// files, for a home as for any space.
+func TestPagesMovedOutOfAHomeKeepTheirFilesOnceItIsDeletedOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk := movedThenWiki(t, sqlite, map[string]string{
+			"~/alice/home/_assets/a_b.png": "a's bytes", "~/alice/home/_assets/r.png": "r's bytes",
+			"~/alice/home/x.md": "![a](/uploads/~alice/a\\_b.png) ![r](_assets/r.png)\n",
+		})
+		wk.Settings().Users["dana"] = &people.User{Name: "dana", Role: people.RoleAdmin}
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, _, err := wk.RenamePageOp(ph, access.AsUser("alice"), "~/alice/home/x", "~/alice/journal/x", "", "")
+			mustDo(t, err)
+		})
+		mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
+		alice := wk.Settings().Users["alice"]
+		delete(wk.Settings().Users, "alice")
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err := wk.DeleteSpaceOp(ph, access.AsUser("dana"), "~alice", "", "", deleteSearch)
+			if err == nil || !strings.Contains(err.Error(), "Pages and tasks elsewhere that show a file kept in it lose that file.") {
+				t.Errorf("the home's question: %v", err)
+			}
+		})
+		_, err := deleteYes(t, wk, "dana", "~alice", "alice")
+		mustDo(t, err)
+		wk.Settings().Users["alice"] = alice
+		mustDo(t, wk.SwapSpacesNow()) // as a change of the settings file reads the stores again
+		if text, err := wk.ReadPage(t.Context(), "~/alice/journal/x"); err != nil || text != "![a](/uploads/~alice/journal/a_b.png) ![r](_assets/r.png)\n" {
+			t.Errorf("the page reads %q, %v", text, err)
+		}
+		for _, c := range [][3]string{{"journal", "a_b.png", "a's bytes"}, {"journal", "r.png", "r's bytes"}, {"", "a_b.png", ""}} {
+			if got := movedThenServed(t, wk, c[0], c[1]); got != c[2] {
+				t.Errorf("%s of %q reads %q, want %q", c[1], c[0], got, c[2])
+			}
 		}
 	})
 }

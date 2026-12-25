@@ -663,7 +663,7 @@ A link counts in every form the wiki serves as a link to an upload (`uploadRefs`
 | | Forms |
 |-|-------|
 | The address | `/spaces/~<you>/_assets/<file>`, a private space's `/spaces/~<you>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`, `/uploads/<space>/<file>`, or relative from the page, `_assets/<file>` (next section) |
-| Where it stands | a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out |
+| Where it stands | a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name, percent-encoded or escaped; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out |
 | Kept as written around it | a `?query` or `#fragment` after the name; the wiki's own address before it (`base-url`) |
 
 It counts where the text has it, in an HTML comment too, as a link written out does: the file is taken along, as the text names it to the new readers anyway.
@@ -676,7 +676,8 @@ A reference definition whose title isn't closed on its line (`[d]: /uploads/dev/
 An address written out in a sentence names the longest file there is (`see /uploads/dev/My Deck.pdf` the file `My Deck.pdf`, `Bob's.pdf` past its quote);
 where no longer name is a file's, its first word is the name, up to a space, a quote or a bracket, without the punctuation after it where only that is a file's (`a.png` in `/uploads/dev/a.png, and`).
 With the wiki's own address before it (`base-url`) it ends where the page's link does, without the sentence's full stop after it, unless a longer file is there.
-A markdown address written with escapes or character references (`a\_b.png`, `A&amp;B.png`) isn't taken along: the file stays, the text as written.
+A markdown link's or image's address written with escapes or character references (`a\_b.png`, `A&amp;B.png`) names the file the page shows, `a_b.png` or `A&B.png` (`parseLinkedUpload` reads it with the render's own function);
+in a relative link they are none, as the page shows no file for one (next section).
 
 #### A moved page's relative links to uploads
 

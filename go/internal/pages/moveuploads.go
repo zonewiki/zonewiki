@@ -35,6 +35,8 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+
+	"github.com/yuin/goldmark/util"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -498,25 +500,40 @@ func uploadRefs(masked, host string, there uploadsThere) []UploadRef {
 
 // parseLinkedUpload: the link l of masked as one to an upload
 // (parseUploadRef). In raw HTML the file is the one its decoded value
-// names, what follows the name (Keep) as it is written, or escaped where
-// the value as written reads as another name ("A&amp;B.png").
+// names, and in markdown the one of the address the render writes, its
+// escapes and references read ("a\_b.png", util.URLEscape); what follows
+// the name (Keep) as it is written, or escaped where the link as written
+// reads as another name ("A&amp;B.png").
 func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, bool) {
 	if l.unshown || l.overlong() {
 		return UploadRef{}, false
 	}
-	r, ok := parseUploadRef(l.link, host)
+	link := l.link
+	if l.escapes && strings.ContainsAny(link, `\&`) {
+		link = string(util.URLEscape([]byte(link), true))
+	}
+	r, ok := parseUploadRef(link, host)
 	if !ok {
 		return UploadRef{}, false
 	}
-	if l.html {
+	if l.html || link != l.link {
 		if raw, ok := parseUploadRef(masked[l.start:l.end], host); ok && raw.File == r.File {
 			r.Keep = raw.Keep
-		} else {
+		} else if l.html {
 			r.Keep = escapedKeep(r.Keep)
+		} else {
+			r.Keep = destinationKeep(r.Keep)
 		}
 	}
 	r.start, r.end = l.start, l.end
 	return r, true
+}
+
+// destinationKeep: keep, what follows a file's name in an address as the
+// render writes it (util.URLEscape), for a markdown destination: nothing in
+// it ends the link, starts math or reads as a reference.
+func destinationKeep(keep string) string {
+	return strings.NewReplacer("&", "&amp;", "(", "%28", ")", "%29", "$", "%24").Replace(keep)
 }
 
 // escapedKeep: keep, what follows a file's name in an attribute's decoded
