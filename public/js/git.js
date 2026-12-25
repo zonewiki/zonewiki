@@ -75,8 +75,9 @@ document.querySelectorAll('form[data-confirm]').forEach(form => form.addEventLis
 }));
 
 document.getElementById('commit-all-btn')?.addEventListener('click', async () => {
-  if (!confirm('Commit all uncommitted files? Each file will get its own commit.')) return;
   const btn = document.getElementById('commit-all-btn');
+  const also = btn.dataset.notShared ? `, also ${btn.dataset.notShared} not for sharing` : '';
+  if (!confirm(`Commit all uncommitted files${also}? Each file will get its own commit.`)) return;
   btn.disabled = true;
   btn.textContent = 'Committing…';
   try {

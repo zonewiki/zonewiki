@@ -284,6 +284,7 @@ Whoever runs your wiki can choose other tags or whole folders (see [Running Zone
 
 Uploaded files are hidden only when a whole space is not for sharing.
 Opening one then shows only "Hidden file", and downloading it may fail; a page you show keeps its pictures.
+**Changes** leaves them out, and **Uncommitted Changes** shows only how many there are; **Commit All** commits them too.
 Files on a page tagged `#noshare`, or in a hidden folder inside a space, are not hidden: anyone watching sees them if you open them.
 
 The full rules: [Files not for sharing](../spec/navigation.md#files-not-for-sharing).

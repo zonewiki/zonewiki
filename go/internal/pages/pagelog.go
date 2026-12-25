@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // pageVersion: a version of a page's file as its log reads it: the row
@@ -375,12 +376,16 @@ func (mv movePart) joined(moves map[string]string, gone, added []string, across 
 
 // ShownAt: whether a door shows the reader of past the file at path in
 // a commit, any alike: one they see there (CanSeeInHistory), in sharing mode
-// no page that isn't shared (as the page is now), both asked of one set of
-// settings (ShownTo).
+// no page that isn't shared (as the page is now) and no other file of a
+// folder that isn't (an upload, a task's file, one put there by hand),
+// both asked of one set of settings (ShownTo). But the tasks and lists
+// themselves (taskfiles.TaskRel), whose names tell nothing: noshare hides
+// no task, and Changes leaves out a commit with a file not shown.
 func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path string) bool {
 	return func(_, path string) bool {
 		slug, isPage := strings.CutSuffix(path, ".md")
-		seen, hidden := pg.ShownTo(past.Seer, sharing && isPage, slug, func() bool { return past.At(path) })
+		judged := sharing && (isPage || !taskfiles.TaskRel(path, pg.TaskFiles.FolderOwner))
+		seen, hidden := pg.ShownTo(past.Seer, judged, slug, func() bool { return past.At(path) })
 		return seen && !hidden
 	}
 }

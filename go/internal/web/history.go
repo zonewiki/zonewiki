@@ -6,7 +6,6 @@ package web
 import (
 	"html/template"
 	"net/http"
-	"slices"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
@@ -124,7 +123,9 @@ type diffPageView struct {
 type uncommittedListView struct {
 	view
 	Files          []wiki.UncommittedFile
-	CommitAll      bool // one of Files is the user's to commit (Pages.MayCommit): Commit All
+	NotShared      int  // files left out in sharing mode, told by their number alone
+	CommitAll      bool // one of Files or NotShared is the user's to commit (Pages.MayCommit): Commit All
+	AlsoCommits    int  // how many of NotShared Commit All commits
 	BreadcrumbHTML template.HTML
 }
 
@@ -459,9 +460,10 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		partUnread(w, r, err, "")
 		return
 	}
-	files := sv.visibleUncommitted(rq, entries)
-	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.wk.Pages.MayCommit(rq.User, f.Filepath) })
-	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
+	files, notShared := sv.visibleUncommitted(rq, entries)
+	also := len(sv.committable(rq, notShared))
+	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, NotShared: len(notShared),
+		CommitAll: also > 0 || len(sv.committable(rq, files)) > 0, AlsoCommits: also,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "")})
 }
 
@@ -517,7 +519,8 @@ func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []M{}
-	for _, f := range sv.visibleUncommitted(rq, entries) {
+	files, _ := sv.visibleUncommitted(rq, entries)
+	for _, f := range files {
 		var slug any
 		if f.Slug != "" {
 			slug = f.Slug
@@ -536,20 +539,38 @@ func uncommittedUnknown(r *http.Request, err error) string {
 }
 
 // visibleUncommitted: the uncommitted files the request may see: pages
-// as HiddenPage says, other files (uploads, tasks files) as CanSeePath.
-func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
-	var out []wiki.UncommittedFile
+// as HiddenPage says, other files (uploads, tasks files) as CanSeePath;
+// and apart (notShared) those of the others that sharing mode hides, whose
+// names no answer may tell. A page it hides is in neither.
+func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) (shown, notShared []wiki.UncommittedFile) {
 	for _, f := range files {
-		if sv.wk.Access.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.Pages.HiddenPage(rq, f.Slug)) {
+		seen, hidden := sv.wk.Pages.ShownTo(rq.User, rq.Sharing && f.Slug == "", f.Filepath, func() bool { return sv.wk.Access.CanSeePath(rq.User, f.Filepath) })
+		switch {
+		case !seen || f.Slug != "" && sv.wk.Pages.HiddenPage(rq, f.Slug):
+		case hidden:
+			notShared = append(notShared, f)
+		default:
+			shown = append(shown, f)
+		}
+	}
+	return shown, notShared
+}
+
+// committable: those of files rq's user may commit (Pages.MayCommit).
+func (sv *Server) committable(rq *shared.Req, files []wiki.UncommittedFile) (out []wiki.UncommittedFile) {
+	for _, f := range files {
+		if sv.wk.Pages.MayCommit(rq.User, f.Filepath) {
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
-// apiCommitAll commits every file the uncommitted list shows (uncommittedView:
-// in sharing mode no page not for sharing) that the user may commit
-// (Pages.MayCommit), one commit each. Where git can't say which are
+// apiCommitAll commits every file the uncommitted list shows or counts
+// (uncommittedView: in sharing mode no page not for sharing) that the user
+// may commit (committable), one commit each. The files not for sharing
+// come last, so that one that fails holds up no other, and are in
+// committed alone, never named. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
@@ -562,18 +583,25 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
 	}
+	shown, notShared := sv.visibleUncommitted(rq, entries)
 	committed := []string{}
-	for _, f := range sv.visibleUncommitted(rq, entries) {
-		if !sv.wk.Pages.MayCommit(rq.User, f.Filepath) {
-			continue
-		}
+	for _, f := range sv.committable(rq, shown) {
 		if err := sv.wk.Pages.CommitFile(ph, rq.User, f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
 		committed = append(committed, f.Filepath)
 	}
-	writeJSON(w, http.StatusOK, M{"committed": len(committed), "files": committed})
+	n := len(committed)
+	for _, f := range sv.committable(rq, notShared) {
+		if err := sv.wk.Pages.CommitFile(ph, rq.User, f.Filepath); err != nil {
+			oplog.Logf("%s %s: %s: %v", r.Method, r.URL.Path, f.Filepath, err)
+			writeJSON(w, http.StatusInternalServerError, M{"error": "A file not for sharing couldn't be committed (see Zonewiki's log)", "committed": n, "files": committed})
+			return
+		}
+		n++
+	}
+	writeJSON(w, http.StatusOK, M{"committed": n, "files": committed})
 }
 
 // apiCommitFile commits one file of the uncommitted list (the message is
@@ -595,7 +623,8 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		return
 	}
 	found := false
-	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
+	files, _ := sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries)
+	for _, f := range files {
 		if f.Filepath == fp {
 			if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
 				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.Access.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
@@ -625,7 +654,8 @@ func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp stri
 	if slug, is := strings.CutSuffix(fp, ".md"); is {
 		asked.Slug = slug
 	}
-	if storage.CleanRel(fp) && len(sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})) > 0 && sv.wk.Pages.MayCommit(userOf(r), fp) {
+	seen, _ := sv.visibleUncommitted(&shared.Req{User: userOf(r)}, []wiki.UncommittedFile{asked})
+	if storage.CleanRel(fp) && len(seen) > 0 && sv.wk.Pages.MayCommit(userOf(r), fp) {
 		ignored, err := sv.wk.Shared.GitIgnored(fp)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})

@@ -197,6 +197,28 @@ def test_files_not_for_sharing_show_in_a_page_and_not_opened(playwright_driver, 
     engine.close()
 
 
+def test_commit_all_counts_the_files_not_for_sharing(page, wiki, monkeypatch):
+    """In sharing mode Commit All says how many files it commits that the
+    list doesn't name; out of it the question is as ever."""
+    monkeypatch.setattr(settings, "NOSHARE_FOLDERS", ("~/tester/",))
+    page.goto("/page/main/index")   # her space is made
+    uploads = wiki.root / layout.uploads("~/tester/home")
+    uploads.mkdir(parents=True, exist_ok=True)
+    (uploads / "quince.png").write_bytes(PIXEL)
+    page.goto("/uncommitted")
+    expect(page.locator(".hist-table")).to_contain_text("quince.png")
+    asked = []
+    page.on("dialog", lambda d: (asked.append(d.message), d.accept() if "also" in d.message else d.dismiss()))
+    page.locator("#commit-all-btn").click()
+    sharing_on(page)
+    expect(page.locator(".hist-empty")).to_have_text("1 file not for sharing")
+    assert "quince" not in page.content()
+    page.locator("#commit-all-btn").click()
+    expect(page.locator(".hist-empty")).to_have_text("No uncommitted changes")
+    assert asked == ["Commit all uncommitted files? Each file will get its own commit.",
+                     "Commit all uncommitted files, also 1 not for sharing? Each file will get its own commit."]
+
+
 def said_in_the_task_app(page):
     """All that a box and its dialogs say, shown now or not: texts,
     tooltips, names for a screen reader, placeholders, links."""

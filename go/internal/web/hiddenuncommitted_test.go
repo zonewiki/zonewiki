@@ -1,0 +1,138 @@
+package web
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/layouttest"
+	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+const hiddenUncommittedTask = "d0000000-0000-4000-8000-00000000000d"
+
+// hiddenUncommittedFiles: files of dev, no page of them: an upload, a
+// task's file and one put there by hand.
+var hiddenUncommittedFiles = []string{
+	layouttest.Uploads(layouttest.Space("dev"), "quince.pdf"),
+	layouttest.TaskUpload(layouttest.Space("dev"), hiddenUncommittedTask, "quincetask.pdf"),
+	layouttest.Space("dev", "quincehand.csv"),
+}
+
+// hiddenUncommittedWiki: dev's folder is not for sharing, and
+// hiddenUncommittedFiles aren't committed, nor dev's task and its list, a
+// page and an upload of main and a page of dev; ask asks as alice, in sharing mode ("1") or not.
+func hiddenUncommittedWiki(t *testing.T) (wk *wiki.Wiki, ask func(method, path, sharing string) (int, string)) {
+	t.Helper()
+	wikitest.OnDiskOnly(t, "files left uncommitted on disk")
+	wk, _ = partWiki(t)
+	storetest.GitOn(t, wk.Store)
+	wk.Store.Settings().NoshareFolder = []string{"dev/"}
+	texts := map[string]string{
+		"main/pear.md": "# Pear\n", layouttest.Uploads(layouttest.Main, "pear.pdf"): "pear", layouttest.Space("dev", "quincepage.md"): "# Q\n",
+		layouttest.TasksFile("dev"): `[{"id":"` + hiddenUncommittedTask + `","title":"Prune","list":"general","created_by":"alice"}]`,
+		layouttest.ListsFile("dev"): `{"lists":[{"name":"general"}]}`,
+	}
+	for _, rel := range hiddenUncommittedFiles {
+		texts[rel] = "text"
+	}
+	for rel, text := range texts {
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := web(wk).NewHandler()
+	return wk, func(method, path, sharing string) (int, string) {
+		t.Helper()
+		w := gatesDo(t, h, method, "localhost:5080", path, http.Header{"Cookie": {gateSession(t, wk, "alice").String() + "; " + sharingCookie + "=" + sharing}, "Origin": {"http://localhost:5080"}}, nil)
+		return w.Code, w.Body.String()
+	}
+}
+
+// In sharing mode the uncommitted files not for sharing are a number, in
+// the list and in Commit All's question; Commit All commits them all the
+// same, but no page not for sharing, and neither its answer nor Changes
+// after it names one.
+func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
+	_, ask := hiddenUncommittedWiki(t)
+	for _, name := range append([]string{"quincepage"}, hiddenUncommittedFiles...) {
+		if _, body := ask("GET", "/uncommitted", "0"); !strings.Contains(body, name) || strings.Contains(body, "not for sharing") || strings.Contains(body, "data-not-shared") {
+			t.Errorf("without sharing mode the list doesn't name %s, or counts it", name)
+		}
+	}
+	_, list := ask("GET", "/uncommitted", "1")
+	if !strings.Contains(list, "5 files not for sharing") || !strings.Contains(list, `data-not-shared="5"`) || !strings.Contains(list, "main/_assets/pear.pdf") {
+		t.Errorf("the list in sharing mode: %s", list)
+	}
+	_, badge := ask("GET", "/api/uncommitted", "1")
+	code, answer := ask("POST", "/api/commit-all", "1")
+	if code != http.StatusOK || !strings.Contains(answer, `"committed":7`) || !strings.Contains(answer, "main/pear.md") {
+		t.Errorf("Commit All: %d %s", code, answer)
+	}
+	_, changes := ask("GET", "/changes", "1")
+	for _, listed := range []string{"main/pear", "main/_assets/pear.pdf", layouttest.TasksFile("dev")} { // noshare hides no task
+		if !strings.Contains(changes, listed) {
+			t.Errorf("Changes in sharing mode doesn't list the commit of %s", listed)
+		}
+	}
+	for door, body := range map[string]string{"/uncommitted": list, "/api/uncommitted": badge, "/api/commit-all": answer, "/changes": changes} {
+		if strings.Contains(body, "quince") {
+			t.Errorf("%s in sharing mode names a file not for sharing", door)
+		}
+	}
+	if _, after := ask("GET", "/uncommitted", "1"); !strings.Contains(after, "No uncommitted changes") || strings.Contains(after, "commit-all-btn") {
+		t.Errorf("after Commit All the list in sharing mode has something left")
+	}
+	_, open := ask("GET", "/changes", "0")
+	for _, rel := range hiddenUncommittedFiles {
+		if !strings.Contains(open, rel) {
+			t.Errorf("Changes without sharing mode doesn't name %s", rel)
+		}
+	}
+	if _, left := ask("GET", "/api/uncommitted", "0"); !strings.Contains(left, "quincepage") || strings.Contains(left, "quince.pdf") {
+		t.Errorf("left uncommitted: %s; want the page not for sharing alone", left)
+	}
+}
+
+// Where nothing but files not for sharing is uncommitted, the list says so
+// and has its button; to who may commit none of them it has none.
+func TestOnlyFilesNotForSharingUncommitted(t *testing.T) {
+	wk, ask := hiddenUncommittedWiki(t)
+	if code, body := ask("POST", "/api/commit-all", "0"); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(hiddenUncommittedFiles[0]))
+	if err := os.WriteFile(p, []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, list := ask("GET", "/uncommitted", "1")
+	if !strings.Contains(list, "1 file not for sharing") || !strings.Contains(list, `data-not-shared="1"`) || strings.Contains(list, "No uncommitted changes") {
+		t.Errorf("the list: %s", list)
+	}
+	wk.Store.Settings().Users["alice"].Role = "viewer"
+	if _, list = ask("GET", "/uncommitted", "1"); !strings.Contains(list, "1 file not for sharing") || strings.Contains(list, "commit-all-btn") {
+		t.Errorf("a viewer's list: %s", list)
+	}
+}
+
+// A file not for sharing that can't be committed is not named in Commit
+// All's answer, and holds up none of the others.
+func TestCommitAllFailingNamesNoFileNotForSharing(t *testing.T) {
+	wk, ask := hiddenUncommittedWiki(t)
+	lock := filepath.Join(wk.Store.Cfg.Data, "dev", ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, body := ask("POST", "/api/commit-all", "1")
+	if code != http.StatusInternalServerError || !strings.Contains(body, "A file not for sharing couldn't be committed (see Zonewiki's log)") ||
+		strings.Contains(body, "quince") || strings.Contains(body, "dev") || !strings.Contains(body, `"committed":2`) {
+		t.Errorf("Commit All, dev's repository locked: %d %s", code, body)
+	}
+}
