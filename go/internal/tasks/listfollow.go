@@ -10,7 +10,6 @@ package tasks
 import (
 	"slices"
 	"sort"
-	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -94,7 +93,7 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 	}
 	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok {
-		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, strings.TrimPrefix(ref, "#"))
+		return tasksyntax.ListInfo{}, tk.noList(user, ref)
 	}
 	if l.Private() {
 		return l, refusal.Refuse(msgListFollowPrivate, l.Name)

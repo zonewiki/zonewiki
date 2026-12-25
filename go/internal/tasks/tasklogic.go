@@ -296,7 +296,8 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 // a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
 // nor a private one shared: a private one of a user with no private
 // folder (Zonewiki itself, a visitor) is refused (snapshotPrivate). A
-// private task has no assignee.
+// private task has no assignee. A list that can't be read is refused
+// (ListUnread), never taken for gone.
 func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool, err error) {
 	private, err := tk.snapshotPrivate(user, snap)
 	if err != nil {
@@ -320,8 +321,12 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 		place = taskmodel.SharedOwner()
 	}
 	t.List, t.Owner = "", taskmodel.SharedOwner()
-	l, found := lists[tasksyntax.ListRef(owner, name)]
-	found = found && named && l.Owner == owner && l.Private() == private
+	l, found := tasksyntax.ListInfo{}, false
+	if named {
+		if l, found, err = tk.snapshotList(user, owner, name, private, lists); err != nil {
+			return false, err
+		}
+	}
 	switch {
 	case found:
 		t.List, t.Owner = l.Name, l.Owner
@@ -334,6 +339,17 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 		t.Assignee = ""
 	}
 	return general, nil
+}
+
+// snapshotList: the list name of owner a snapshot names, among lists, where
+// it is as private as the snapshot says (private); false for none, and an
+// error where that can't be told (ListUnread).
+func (tk *Tasks) snapshotList(user access.Asker, owner access.Owner, name string, private bool, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, bool, error) {
+	ref := tasksyntax.ListRef(owner, name)
+	if l, ok := lists[ref]; ok && l.Owner == owner && l.Private() == private {
+		return l, true, nil
+	}
+	return tasksyntax.ListInfo{}, false, tk.ListUnread(user, ref)
 }
 
 // snapshotPrivate: the snapshot snap is of a private task, for user to

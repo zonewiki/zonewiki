@@ -177,7 +177,8 @@ type importTarget struct {
 
 // importTargetOf: where the tasks of user's import into the list ref (""
 // none) go, under the task files' lock, which the caller holds: refused
-// when ref is no list user may write.
+// when ref is no list user may write, or one that can't be read
+// (ListUnread).
 func (tk *Tasks) importTargetOf(user access.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: tk.TaskLists(user)}
 	to.inbox = tasksyntax.IsInbox(ref, to.lists)
@@ -188,6 +189,9 @@ func (tk *Tasks) importTargetOf(user access.Asker, ref string) (importTarget, er
 	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := tasksyntax.ResolveList(ref, to.lists)
 		if !ok || !tk.CanSeeList(user, l) {
+			if err := tk.ListUnread(user, ref); err != nil {
+				return importTarget{}, err // it may be there
+			}
 			return importTarget{}, refusal.Refuse(shared.MsgNoList, ref)
 		}
 		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {

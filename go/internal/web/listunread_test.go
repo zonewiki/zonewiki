@@ -1,12 +1,15 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
@@ -152,4 +155,103 @@ func TestAWriteToAListThatCantBeReadIsNotRefusedAsNoneOnSQLiteToo(t *testing.T) 
 	wikitest.TasksUnread(t, wk, "main", "lists.json")
 	expect("bob", true, "team", "main/nosuch")
 	expect("alice", false, "dev/general", "dev/nosuch", "xyz/general", "private/bob/x")
+}
+
+// Pin, Follow and a task's writes (a new task, one or several changed, an
+// import into the list and one of tasks that name it, an assistant's) that
+// name a list of a space whose lists can't be read are refused as its
+// settings are, by who sees the space, nothing written; to alice, who
+// doesn't, each answers word for word as before.
+func TestEachWriteNamingAListThatCantBeReadOnSQLiteToo(t *testing.T) {
+	wk, _ := listUnreadWeb(t)
+	h := web(wk).NewHandler()
+	ids := map[string][2]string{}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, user := range []string{"alice", "bob"} {
+			ids[user] = [2]string{wikitest.NewTask(ph, t, wk, user, "One", true).ID, wikitest.NewTask(ph, t, wk, user, "Two", true).ID}
+		}
+	})
+	form := func(target string, more url.Values) func(user, list string) string {
+		return func(user, list string) string {
+			more.Set("list", list)
+			w := gatesDo(t, h, "POST", "localhost:5000", target, http.Header{"Cookie": {gateSession(t, wk, user).String()}}, more)
+			return fmt.Sprintf("%d %s", w.Code, w.Body)
+		}
+	}
+	post := func(target, body string) func(user, list string) string {
+		return func(user, list string) string {
+			w := brokenPastJSON(t, wk, user, target, strings.NewReplacer("LIST", list, "ONE", ids[user][0], "TWO", ids[user][1]).Replace(body))
+			return fmt.Sprintf("%d %s", w.Code, w.Body)
+		}
+	}
+	tool := func(name, arg, before string) func(user, list string) string {
+		return func(user, list string) string {
+			args := jsonobj.Obj{arg: json.RawMessage(`"` + before + list + `"`)}
+			if name == "create_task" {
+				args["title"] = json.RawMessage(`"Tool"`)
+			}
+			_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), user), name, args)
+			return fmt.Sprint(err)
+		}
+	}
+	doors := map[string]func(user, list string) string{
+		"pin":         form("/tasks/pin-list", url.Values{"pin": {"1"}}),
+		"follow":      form("/tasks/follow-list", url.Values{"follow": {"1"}}),
+		"new task":    post("/api/tasks", `{"title": "New", "list": "LIST"}`),
+		"batch":       post("/api/tasks/batch-update", `{"tasks": [{"id": "ONE", "title": "Changed"}, {"id": "TWO", "list": "LIST"}]}`),
+		"import":      post("/api/tasks/import", `{"list": "LIST", "file": [{"title": "Brought"}]}`),
+		"create_task": tool("create_task", "list", ""),
+		"watch_page":  tool("watch_page", "slug", "#"),
+	}
+	titles := func(user string) string {
+		var out []string
+		for _, id := range ids[user] {
+			out = append(out, wk.Tasks.TasksByID(access.AsUser(user), []string{id})[id].Title)
+		}
+		return fmt.Sprint(out, len(wk.Access.TaskFiles.Open(access.AsUser(user))))
+	}
+	before := map[string]string{}
+	for door, ask := range doors {
+		for _, list := range []string{"dev/nosuch", "xyz/nosuch"} {
+			before[door+list] = ask("alice", list)
+		}
+	}
+	had := titles("bob")
+	wikitest.TasksUnread(t, wk, "dev", "lists.json")
+	for door, ask := range doors {
+		want := "503 "
+		if strings.Contains(door, "_") {
+			want = "The tasks' storage can't be read right now; try again"
+		}
+		if got := ask("bob", "dev/nosuch"); !strings.HasPrefix(got, want) {
+			t.Errorf("bob, %s: %s", door, got)
+		}
+		for _, list := range []string{"dev/nosuch", "xyz/nosuch"} {
+			if got := ask("alice", list); got != before[door+list] {
+				t.Errorf("alice, %s of %s: %s, before %s", door, list, got, before[door+list])
+			}
+		}
+	}
+	if suiteOnSQLite { // on git nothing of dev's folder can be read, its tasks neither
+		if got := titles("bob"); got != had {
+			t.Errorf("written: %s, before %s", got, had)
+		}
+	}
+}
+
+// A task of the user's own imported by its own list, whose lists can't be
+// read, is refused, never put in the Inbox as one whose list is gone.
+func TestAnImportNamingAListThatCantBeReadIsRefusedOnSQLiteToo(t *testing.T) {
+	wk, _ := listUnreadWeb(t)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), "seeds", true, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	broken := "{nonsense"
+	wikitest.LandTexts(t, wk, "bob", "Break", map[string]*string{"~/bob/home/_tasks/lists.json": &broken})
+	w := brokenPastJSON(t, wk, "bob", "/api/tasks/import", `{"file": [{"title": "Brought", "list": "private/seeds", "private": true}]}`)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
 }

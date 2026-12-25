@@ -288,6 +288,9 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 	}
 	l, ok := tk.listWritten(user, ref, fresh)
 	if !ok {
+		if err := tk.ListUnread(user, ref); err != nil {
+			return err // it may be there
+		}
 		return refusal.Refuse(shared.MsgNoList, ref)
 	}
 	if l.Name != "" {

@@ -241,6 +241,7 @@ So a name has to be unique only within one registry, and nobody learns another u
 The API's task (`APITask`) says the list's address instead (A list's address: `"list": "dev/plans"`, `"private/gifts"`), which a snapshot of it carries back.
 
 A write takes a list by its address (A list's address: a plain name is the main space's), `""`, `null` or `inbox` for the Inbox (not for a shared task, which is always in a list, nor for an asker with no Inbox of their own, "Only a signed-in user has an Inbox: name a list": 400); a name no list has is a 400.
+Where the lists of the space it names can't be read, who sees that space gets a 503 instead (`ListUnread`), and nothing is written; so for an import into such a list or of tasks that name one, Pin and Follow, and an assistant's tools ("The tasks' storage can't be read right now; try again"); who doesn't see the space reads what they always do.
 The API also answers `"private": true|false`, from where the task is kept; `private` in a write is a 400 that points to `list`.
 
 ### Assignee, maker and followers

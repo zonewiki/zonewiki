@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/news"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -17,7 +18,9 @@ import (
 // (FollowListOp), or no longer.
 func (tl *Tools) followListTool(user asker.Asker, ref string, on bool) (string, error) {
 	l, err := tl.wk.Tasks.FollowListOp(user, tasksyntax.CleanList(ref), on)
-	if err != nil {
+	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
+		return "", err // lists that can't be read: said as every tool says it
+	} else if refused {
 		return "", ToolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
 	if !on {

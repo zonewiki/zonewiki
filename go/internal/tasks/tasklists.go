@@ -1526,7 +1526,7 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 	lists := tk.TaskLists(user)
 	l, ok := tasksyntax.ResolveList(ref, lists)
 	if !ok {
-		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
+		return tk.noList(user, ref)
 	}
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
