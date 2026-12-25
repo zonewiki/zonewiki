@@ -148,7 +148,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceReadsOnly", "MsgGuide",
 			"msgSpaceEndedClosed", "msgSpaceEndedPrivate") // the wiki's names for access's two (messages_spaces.go)
 	})
-	delete(found, "internal/access/access.go WriteRefused")
+	delete(found, "internal/access/access.go whyNotAt") // WriteRefused's words
 	holdTo(t, []string{"Access.WriteRefused"}, found, today, "a write's refusal worded on the spot",
 		"Say why with WriteRefused(user, place), or WriteRefused(user, Place{}) where no place is known yet.")
 }
@@ -191,7 +191,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		return s.of(n, "Membership", "Writes") || s.of(n, "MemberList", "RoleIn") || ordered(n) ||
 			s.named(n, "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "asArchivedOwner")
 	})
-	delete(found, "internal/access/access.go Writes")
+	delete(found, "internal/access/access.go writesUnder") // Writes under one set
 	holdTo(t, []string{"Access.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Writes(place, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
 }
@@ -214,7 +214,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/access/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/people/membership.go MemberList.MembershipIn": 2, // the roles lowered
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
-		"internal/access/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
+		"internal/access/access.go whyNotAt":                    1, // archivedTo: the refusal says it is archived
 		"internal/web/sidebar.go Server.sidebarOf":              1, // MenuSpaces: the Spaces menu
 		"internal/spaces/spaceend.go restoreAsk":                1, // Reopen's question: it comes back archived
 		"internal/spaces/spaceend.go endAsk":                    1, // Close's question: offers no Archive of one archived already

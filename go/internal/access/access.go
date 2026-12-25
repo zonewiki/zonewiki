@@ -86,7 +86,13 @@ func (ac *Access) KeepsUnsaved(user Asker) bool {
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
 func (ac *Access) Writes(p place.Place, user Asker) bool {
-	return ac.UnderBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.Member(p, u).Writes() })
+	return ac.UnderBoth(user, func(u Asker) bool { return ac.writesUnder(p, u) })
+}
+
+// writesUnder: Writes under the one set of settings u is put under
+// (UnderBoth), the only line that decides it. Why not is whyNotAt's.
+func (ac *Access) writesUnder(p place.Place, u Asker) bool {
+	return !ac.ChangesNothing(u) && ac.Member(p, u).Writes()
 }
 
 // UnderBoth: the write question asks holds for user under the settings
@@ -259,10 +265,20 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // who sees the task, say what the task's place says (listedAs). Said
 // under the settings that refuse it (UnderBoth) and still take them in at
 // p; a change that takes them off it says what the settings before it do
-// (they read it alone), not that the space is closed (refusedAs). The
-// connection's words only to one that was let only read.
+// (they read it alone), not that the space is closed (writeAsked). The
+// connection's words only to one that was let only read. It always says
+// something, also where Writes says yes by now: a door that was refused
+// asks it for the words alone.
 func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
-	user = ac.refusedAs(user, p)
+	told, _ := ac.writeAsked(user, p)
+	return ac.whyNotAt(p, told)
+}
+
+// whyNotAt: WriteRefused's words to user, asked and titled under the one set
+// they are put under (writeAsked). That set need not be the one that
+// refuses, so it may let them write: the last answers are for whoever has no
+// other, and nothing here says that a write is allowed.
+func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 	p = ac.listedAs(p, user)
 	s := ac.SettingsUnder(user) // the title too: a new one of a space they were taken off isn't theirs to read
 	user.Under = s              // what is asked below is of the same settings as the title
@@ -289,33 +305,39 @@ func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	return MsgSpaceReadsOnly.With(spaceTitleIn(s, p))
 }
 
-// refusedAs: user as WriteRefused says why they may not write at p, under
-// the settings that refuse it (UnderBoth), where those take them in at p
-// or close a space they may reopen (ClosedTo); else those their request
-// was let in under (Since), so that who was just taken off p is told what
-// they read there, by the title it had; those in effect where they weren't in
-// p then either (just added to it). With no place, whose account is gone
-// is put under the set it is gone from, which UnderBoth asks nothing of.
-func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
-	as := user
+// writeAsked: ok, whether user writes at p (Writes; with no place, whether
+// they write at all), and told: user under the settings a refusal is worded
+// from (whyNotAt), whatever ok is. Those that refuse it, where they take
+// them in at p or close a space they may reopen (ClosedTo); else those their
+// request was let in under (Since), where they were in p then, so that who
+// was just taken off p is told what they read there, by the title it had;
+// else those in effect (just added to it). With no place, whose account is
+// gone is put under the set it is gone from, which UnderBoth asks nothing of.
+func (ac *Access) writeAsked(user Asker, p place.Place) (told Asker, ok bool) {
+	noPlace := p == place.Place{}
+	inIt := func(u Asker) bool { return noPlace || ac.Member(p, u).In() }
+	told = user
 	if s := since(user); s != nil && user.Under == nil {
 		was := user
 		was.Under = s
-		if (p == place.Place{}) || ac.Member(p, was).In() {
-			as = was
+		if inIt(was) {
+			told = was
 		}
 	}
-	ac.UnderBoth(user, func(u Asker) bool {
-		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.ClosedTo(p, u) && (p == place.Place{} || ac.Writes(p, u))
-		if !writes && (p == place.Place{} || ac.Member(p, u).In() || ac.ClosedTo(p, u)) {
-			as = u
+	ok = ac.UnderBoth(user, func(u Asker) bool {
+		writes := ac.writesUnder(p, u)
+		if noPlace {
+			writes = u.Name != store.Visitor && !ac.ChangesNothing(u)
+		}
+		if !writes && (inIt(u) || ac.ClosedTo(p, u)) {
+			told = u
 		}
 		return writes
 	})
-	if s := ac.goneFrom(user); s != nil && p == (place.Place{}) {
-		as.Under = s
+	if s := ac.goneFrom(user); s != nil && noPlace {
+		told.Under = s
 	}
-	return as
+	return told, ok
 }
 
 // goneFrom: the settings in effect, where user can't sign in under them
