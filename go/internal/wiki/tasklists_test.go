@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -45,17 +46,17 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := "Add a task to #secretplan"
-	if got := wk.Access.HideNames(outsider, msg, nil); got == msg {
+	if got := wk.Access.HideCommitNames(outsider, storage.VersionAt{}, msg, nil); got == msg {
 		t.Fatalf("not hidden even before: %q", got)
 	}
 	if _, err := wk.Spaces.RenameGroupOp(owner, "dev", "core"); err != nil {
 		t.Fatal(err)
 	}
 	wk.Spaces.ReloadSettings()
-	if got := wk.Access.HideNames(outsider, msg, nil); got == msg {
+	if got := wk.Access.HideCommitNames(outsider, storage.VersionAt{}, msg, nil); got == msg {
 		t.Errorf("after the rename the space dev's list name is shown to an outsider: %q", got)
 	}
-	if got := wk.Access.HideNames(owner, msg, nil); got != msg {
+	if got := wk.Access.HideCommitNames(owner, storage.VersionAt{}, msg, nil); got != msg {
 		t.Errorf("hidden from the space's owner: %q", got)
 	}
 	// A name is one list's in its space only: the main space's may have it
@@ -67,7 +68,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	})
 	// The space lone's file gone: no one's.
 	lone := "Rename #lonelist to x"
-	if got := wk.Access.HideNames(owner, lone, nil); got != lone {
+	if got := wk.Access.HideCommitNames(owner, storage.VersionAt{}, lone, nil); got != lone {
 		t.Fatalf("hidden from lone's owner: %q", got)
 	}
 	if err := os.Remove(wk.Store.StatePath(people.SpaceFilesDir, "lone")); err != nil {
@@ -75,7 +76,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	}
 	wk.Access.TakeSpacesNow()
 	for _, user := range []access.Asker{owner, outsider} {
-		if got := wk.Access.HideNames(user, lone, nil); got == lone {
+		if got := wk.Access.HideCommitNames(user, storage.VersionAt{}, lone, nil); got == lone {
 			t.Errorf("a space with no file: its list's name shown to %s: %q", user.Name, got)
 		}
 	}

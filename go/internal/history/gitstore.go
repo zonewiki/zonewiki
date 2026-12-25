@@ -481,9 +481,9 @@ const FollowMost = 100
 // ago, message, author (CommitAuthor) and the files it changed (relative
 // to the wiki) and what it did to each (Kinds, a letter a file: A added, M
 // changed, D deleted; a rename is a D and an A); Hidden: how many more it
-// changed that see didn't take, hidden those files (for HideNames);
+// changed that see didn't take, hidden those files (for HideCommitNames);
 // outside: the files it changed that the log's paths didn't ask for, which
-// are no part of Files or Hidden (for HideNames too, and for what is asked
+// are no part of Files or Hidden (for HideCommitNames too, and for what is asked
 // of the whole commit: WikiChanges, UndoOffers).
 type LogEntry struct {
 	Sha                    storage.VersionAt // whole (String) where no page names its store
@@ -500,7 +500,7 @@ type LogEntry struct {
 
 // HiddenChanges: the files of e's commit that the log's see didn't take,
 // which its reader doesn't see. For the wiki alone, which holds them
-// against what a message names (HideNames) and what an undo takes back:
+// against what a message names (HideCommitNames) and what an undo takes back:
 // the access guard refuses the name to every package above it.
 func (e LogEntry) HiddenChanges() []FileChange { return e.hidden }
 

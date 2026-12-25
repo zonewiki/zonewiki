@@ -81,7 +81,7 @@ func TestDeletionKilledChild(t *testing.T) {
 		_, listed, err := wk.Store.RepoFirstCommit(storage.StoreKey(folder))
 		fmt.Printf("LEFT pages %v, history %v, listed %v %v; yard %v\n", there(folder), wk.Access.FolderHasHistory(folder), listed, err, there("yard"))
 		for _, user := range []string{"alice", "dana"} {
-			if strings.Contains(wk.Access.HideNames(access.AsUser(user), "Rename #attic to x", nil), "attic") {
+			if strings.Contains(wk.Access.HideCommitNames(access.AsUser(user), storage.VersionAt{}, "Rename #attic to x", nil), "attic") {
 				fmt.Println("SHOWN to", user)
 			}
 		}

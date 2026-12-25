@@ -11,7 +11,7 @@
 // An entry is its words, a %s for each slot, and what each slot holds
 // (a slot): a page's or file's name, a version, a number, free text. A
 // slot of a name (aName, aPhrase) is one a reader may not see the place
-// of, which the wiki's HideNames takes out of a subject: such a reader is told the
+// of, which the wiki's HideCommitNames takes out of a subject: such a reader is told the
 // part of the commit they see in the words of other entries (the wiki's partSaid).
 // How an entry reads back in a page's history is its label (none: the
 // subject as written).

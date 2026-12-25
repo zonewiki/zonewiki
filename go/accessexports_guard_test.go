@@ -60,10 +60,9 @@ var accessExports = []string{
 	// The spaces' files read for spaces' operations (spacefileread.go).
 	"Access.HasPrivateSpaceFiles", "Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
 	// Operations listed for the doors once, which no door calls now:
-	// content, the wiki and their tests ask them (HideNames and PlaceWho
-	// only tests).
+	// content, the wiki and their tests ask them (PlaceWho only tests).
 	"Access.CanSeeInHistory", "Access.ClaimUnsaved", "Access.EndedPlaces",
-	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
+	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.ClosedTo", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",

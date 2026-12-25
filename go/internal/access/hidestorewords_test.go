@@ -10,7 +10,10 @@ import (
 )
 
 // hidePrivateNamesCommit: a commit made by hand in main's store
-// where each space is a store, whose message the tests below read per reader.
+// where each space is a store, whose message the tests read per reader. No
+// store has it: a message about a list is hidden by it with every file whose
+// tasks its reader doesn't see (listChangeHidden), so a test of such a file
+// names the commit it made.
 var hidePrivateNamesCommit = storage.VersionAt{Store: "main", ID: "0123456789abcdef0123456789abcdef01234567"}
 
 // A hand commit in main's store whose message names dev/plan, alice's
@@ -93,7 +96,7 @@ func TestHiddenAsGroupPage(t *testing.T) {
 			t.Errorf("hiddenAs(%q) = %q, want %q", rel, got, want)
 		}
 	}
-	if got := ac.HideNames(AsUser("bob"), "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
+	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
 		t.Errorf("bob: %q", got)
 	}
 	if got := place.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {

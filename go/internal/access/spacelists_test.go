@@ -28,10 +28,10 @@ func TestAMadeSpacesListNameIsHiddenFromAnOutsider(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
 	msg := "Rename #newplan to x"
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
 		t.Errorf("frsh's list is named to an outsider: %q", got)
 	}
-	if got := ac.HideNames(AsUser("owner"), msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("owner"), hidePrivateNamesCommit, msg, nil); got != msg {
 		t.Errorf("hidden from frsh's owner: %q", got)
 	}
 }
@@ -57,7 +57,7 @@ func TestTheSpacesListNamesAreHiddenWhereTheSpacesCantBeListed(t *testing.T) {
 		t.Errorf("the names read: %v", names)
 	}
 	msg := "Rename #newplan to x"
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
 		t.Errorf("frsh's list is named to an outsider: %q", got)
 	}
 }

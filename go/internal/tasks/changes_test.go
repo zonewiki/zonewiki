@@ -39,9 +39,10 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 			t.Fatalf("no general of %q", owner)
 		}
 	}
+	made := storage.VersionAt{Store: "dev", ID: storage.Version(storetest.HeadSHA(t, cn.Store, "dev"))}
 	msg := "Create task in #general"
 	for _, who := range []string{"alice", "bob"} {
-		if got := cn.HideNames(access.AsUser(who), msg, nil); got != msg {
+		if got := cn.HideCommitNames(access.AsUser(who), made, msg, nil); got != msg {
 			t.Errorf("%s reads %q", who, got)
 		}
 	}

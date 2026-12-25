@@ -122,7 +122,7 @@ type Access struct {
 	// SpaceLists: the lists by name of the main space and of every made
 	// space with a folder, whose they are, and the look at the files they were read with
 	// (spaceListNames, spacelists.go): what a
-	// commit message names only to who sees a space's tasks (HideNames),
+	// commit message names only to who sees a space's tasks (HideCommitNames),
 	// asked for every commit shown. Replaced whole.
 	SpaceLists atomic.Pointer[tasksyntax.SpaceListBook]
 	// listNamesLog: why the names of the spaces' lists can't be told, as

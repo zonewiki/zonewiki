@@ -201,10 +201,10 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 		t.Errorf("PageSeenBy: %q", got)
 	}
 	msg := "Rename main/notes/idea-b to main/notes/idea-c"
-	if got := ac.HideNames(AsUser("bob"), msg, []string{"main/notes/idea-b.md", "main/notes/idea-c.md"}); strings.Contains(got, "main/notes/") {
+	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, []string{"main/notes/idea-b.md", "main/notes/idea-c.md"}); strings.Contains(got, "main/notes/") {
 		t.Errorf("bob reads %q", got)
 	}
-	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
 		t.Errorf("alice reads %q", got)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")

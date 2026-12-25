@@ -14,7 +14,7 @@
 //
 // What follows from who sees what is here too: the pages and folders an
 // asker sees (VisiblePages, SeenFolders, SeesIn), and a commit message with
-// the paths and lists they don't see taken out (HideNames).
+// the paths and lists they don't see taken out (HideCommitNames).
 //
 // This file, place.go and membership.go are the access files, and with
 // placewords.go (how a place is said and shown) the access code. This file
@@ -935,7 +935,8 @@ func cleanPath(rel string) bool {
 
 // listChangeHidden: the commit sha of msg, which wrote the files hidden
 // that user doesn't see, is about a list (mayNameList) kept where
-// user doesn't see the tasks (HideNames): the place of one of those files, a space they
+// user doesn't see the tasks (HideCommitNames): the place of one of those
+// files, a space they
 // aren't in, someone else's private place or the main space they aren't
 // in, had a list msg names in its registry when the commit was made or
 // just before (a list moved there or renamed there; one deleted from
@@ -948,7 +949,7 @@ func cleanPath(rel string) bool {
 // file hides it. The commit v is read in its store, as the caller has it,
 // never guessed from its files; a store that can't say hides it. A message about a list names it with "#"; one that names
 // a space without (a group renamed) has the space's paths taken out
-// instead (HideNames).
+// instead (HideCommitNames).
 func (ac *Access) listChangeHidden(user Asker, v storage.VersionAt, msg string, hidden []string) bool {
 	if !mayNameList(msg) {
 		return false
@@ -1276,8 +1277,9 @@ func sameLength(s string) string {
 	}, s)
 }
 
-// HideNames: a commit message for user, the paths in it user may not see
-// as "a private page" ("a group's page", "a task's file"): a commit that
+// HideCommitNames: the message of the commit v (its store's, as the caller
+// has it) for user, the paths in it user may not see as "a private page"
+// ("a group's page", "a task's file"): a commit that
 // moved a page out of a private folder, or rewrote links in one, is in the
 // shared page's history too. hidden: the names of the commit's files user
 // may not see (CanSeeInHistory: a message is the history's),
@@ -1300,22 +1302,17 @@ func sameLength(s string) string {
 // space, renamed in the pages that show it, deleted into a shared list)
 // is in their history; to them it says only that a list changed. That is
 // told by the commit's files and the registries as the commit has them
-// (HideCommitNames; HideNames has no commit, and any such file hides it),
-// as the names the lists have today may have changed since (a list
+// (without a commit any such file hides it), as the names the lists have
+// today may have changed since (a list
 // renamed, deleted, its name given to another); and by those names too
 // (spaceListNames: the main space's and those of every made space with a
 // folder; one with no file is no one's), for a message read without the
 // commit's files. A private space's list is hidden by the files alone.
-func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
-	return ac.HideCommitNames(user, storage.VersionAt{}, msg, hidden)
-}
-
-// HideCommitNames: HideNames of the message of the commit v (its store's,
-// as the caller has it), whose registries as they were then tell which
-// list it named (listChangeHidden). seen: the commit's files user sees,
-// whose names and folders are read whole (ownFiles); without them more is
-// hidden, never less. Not asked for a commit made by hand that its reader
-// reads as written (pages.AsWritten).
+//
+// seen: the commit's files user sees, whose names and folders are read
+// whole (ownFiles); without them more is hidden, never less. Not asked
+// for a commit made by hand that its reader reads as written
+// (pages.AsWritten).
 func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string, seen ...string) string {
 	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()

@@ -255,23 +255,23 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	t.Parallel()
 	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
 	msg := "Rename #newplan to x"
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got != msg { // the names read now, no frsh
+	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got != msg { // the names read now, no frsh
 		t.Fatalf("a list no space has is hidden: %q", got)
 	}
 	writeSpace(t, ac, "frsh", "members = owner:owns\n")
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
 	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
 		t.Errorf("before the stores are read again, the new space's list is named to an outsider: %q", got)
 	}
 	storetest.StartStores(t, ac.Store, ac.Settings()) // frsh's store in the table
 	if spaces, err := ac.madeSpaces(); err != nil || !slices.Contains(spaces, "frsh") {
 		t.Fatalf("the made spaces: %v, %v; want frsh among them", spaces, err)
 	}
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
 		t.Errorf("the new space's list is named to an outsider: %q", got)
 	}
-	if got := ac.HideNames(AsUser("owner"), msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("owner"), hidePrivateNamesCommit, msg, nil); got != msg {
 		t.Errorf("hidden from frsh's owner: %q", got)
 	}
 }

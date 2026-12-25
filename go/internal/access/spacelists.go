@@ -38,7 +38,7 @@ const stepListRegistryRead store.Step = "list-registry-read"
 // or without its file too, and whose (listNameOwners; each owner in the task store that
 // has a list of that name, as a name is one list's in its space only):
 // what a commit message names only to who sees that space's tasks
-// (HideNames). A name a tombstone keeps (people's KeptLists) is there with
+// (HideCommitNames). A name a tombstone keeps (people's KeptLists) is there with
 // no owner of its own: hidden from everyone, but from who sees a living
 // made space's list of that name.
 //

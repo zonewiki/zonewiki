@@ -55,7 +55,7 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	say("task spaces", len(ac.TaskPrivateSpaces(user)) > 0 || slices.Contains(ac.TaskFiles.Owners(user), owner) || slices.Contains(ac.OwnersWritten(user), owner))
 	say("spaces", len(ac.PrivateSpaces(user)) > 0 || ac.PrivateSpaceTitle(user, "journal") != "" || len(ac.PrivatePlaces(user)) > 1)
 	say("new page", strings.Contains(ac.privateOffered(user, "private:journal"), "journal"))
-	say("message", strings.Contains(ac.HideNames(user, "Write ~/alice/journal/day, https://h/uploads/~alice/journal/a", nil), "journal"))
+	say("message", strings.Contains(ac.HideCommitNames(user, hidePrivateNamesCommit, "Write ~/alice/journal/day, https://h/uploads/~alice/journal/a", nil), "journal"))
 	return open
 }
 
@@ -274,13 +274,13 @@ func closedURLHidden(t *testing.T, away func(t *testing.T, file string)) {
 	}
 	for _, msg := range []string{"See https://h.example/garden", "See https://h.example/garden/wombat", "See garden/wombat"} {
 		for _, user := range []string{"alice", "bob"} {
-			if got := ac.HideNames(AsUser(user), msg, nil); strings.Contains(got, "garden") {
+			if got := ac.HideCommitNames(AsUser(user), hidePrivateNamesCommit, msg, nil); strings.Contains(got, "garden") {
 				t.Errorf("shown to %s: %q", user, got)
 			}
 		}
 	}
-	if msg := "See https://h.example/meadow"; ac.HideNames(AsUser("alice"), msg, nil) != msg {
-		t.Errorf("no space's: %q", ac.HideNames(AsUser("alice"), msg, nil))
+	if msg := "See https://h.example/meadow"; ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil) != msg {
+		t.Errorf("no space's: %q", ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil))
 	}
 }
 
@@ -432,7 +432,7 @@ func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
 	if _, err := ac.UnlistedSpaces(); err == nil {
 		t.Fatal("the top is listed")
 	}
-	if got := ac.HideNames(AsUser("alice"), "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
 		t.Errorf("shown: %q", got)
 	}
 }

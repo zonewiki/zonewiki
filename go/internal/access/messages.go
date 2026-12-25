@@ -51,7 +51,7 @@ const (
 	MsgListGroupNotMember said.Message = "You aren't in a space called %s: a space's list is its members', and you wouldn't see it"
 )
 
-// A commit's message about a list to who doesn't see where it wrote (HideNames).
+// A commit's message about a list to who doesn't see where it wrote (HideCommitNames).
 const MsgListChangedHidden said.Message = "A list changed"
 
 // A list or a task put into the main space by who isn't in it (MayPutAt).

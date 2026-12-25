@@ -225,10 +225,10 @@ func TestListingsSpacedDevListNameHidden(t *testing.T) {
 	ac := listingsSpacedAccess(t)
 	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists":[{"name":"newplan"}]}`)
 	msg := "Rename #newplan to x"
-	if got := ac.HideNames(AsUser("bob"), msg, nil); got == msg {
+	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got == msg {
 		t.Errorf("dev's list is named to bob: %q", got)
 	}
-	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
 		t.Errorf("dev's list is hidden from alice, in dev: %q", got)
 	}
 }

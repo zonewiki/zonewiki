@@ -520,7 +520,7 @@ func (ac *Access) folderTargets(user Asker) []FolderTarget {
 // in the request is among them); for Zonewiki itself (taskfiles.Everyone)
 // every space there is a file of and every group the settings name, whose
 // folder may hold a list that no one sees (its words are still hidden from
-// everyone: HideNames).
+// everyone: HideCommitNames).
 func (ac *Access) TaskSpaces(user Asker) []string {
 	s := ac.SettingsUnder(user)
 	if user.Name == taskfiles.Everyone.Name {

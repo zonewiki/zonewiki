@@ -210,7 +210,7 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // between spaces lands as one commit in its own words, which name both,
 // the store landing them with every space's name taken out (store's
 // otherStoresNamed); what a reader is shown of it is the doors'
-// (CommitSaid, partSaid, HideNames).
+// (CommitSaid, partSaid, HideCommitNames).
 type movedAcross struct {
 	old                      string // the old name (a page's slug, a folder's)
 	lossMessage, gainMessage string

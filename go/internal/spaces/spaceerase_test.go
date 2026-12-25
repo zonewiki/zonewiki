@@ -107,7 +107,7 @@ func deleteStartWith(t *testing.T, wk *spacesTestWiki, search func(storage.Store
 // user of the wiki.
 func deleteHides(wk *spacesTestWiki) bool {
 	for _, user := range []string{"alice", "bob", "dana"} {
-		if strings.Contains(wk.HideNames(access.AsUser(user), "Rename #attic to x", nil), "attic") {
+		if strings.Contains(wk.HideCommitNames(access.AsUser(user), storage.VersionAt{}, "Rename #attic to x", nil), "attic") {
 			return false
 		}
 	}

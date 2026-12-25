@@ -144,7 +144,7 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // says to whom in docs/spec/rendering.md). One made by hand, to who reads
 // its store whole, is as written, its Source too (split.AsWritten). Of any
 // other, who sees every file of it reads it as written, the names in it they may not see taken out all
-// the same (HideNames: with them those of unlisted, the files a list of
+// the same (HideCommitNames: with them those of unlisted, the files a list of
 // the watched pages leaves out; the folders of the files they see read
 // whole; of its Source trailer, m.Source, HideSourceNames). Anyone else, and anyone of a commit
 // whose files aren't known, reads Zonewiki's words alone, never its

@@ -35,7 +35,7 @@ import (
 // history): of a commit only the files they may see (CanSeeInHistory; of the
 // watched changes only the pages they watch), not a
 // commit that changed none of those, and its message without the names of
-// what they don't see (HideNames), which are taken from all the commit's
+// what they don't see (HideCommitNames), which are taken from all the commit's
 // files, not only those the filter asked git for: a commit listed for a
 // watched page may name a private one it moved there. In sharing mode a
 // commit shows only when all it changed shows: its message names what it
@@ -171,7 +171,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 		hidden = append(hidden, c.Path)
 	}
 	// Only in a message that names a user's or a group's folder, a
-	// task's file or a list does HideNames look at the files: of any
+	// task's file or a list does HideCommitNames look at the files: of any
 	// other the files outside aren't asked about.
 	if history.MayNameHidden(e.Msg) {
 		for _, c := range e.Outside {

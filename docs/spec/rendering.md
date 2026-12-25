@@ -799,7 +799,7 @@ Who sees it is answered 500 with the sentence `MsgPartUnread`, which names no sp
 Names of lists in commit messages are the exception: while one space's lists can't be read they are hidden from everyone.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
-only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
+only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideCommitNames`).
 A row's time is when its author wrote it, in the wiki's zone (the setting `timezone`, else the server's, as git read it with the wiki's `TZ`), and how long ago in git's words ("3 weeks ago", "1 year, 2 months ago": `history.RelativeAge`, a port of git's `%ar`), its text the commit's subject as git's `%s` has it (its first paragraph on one line: `history.Subject`); a merge a remote brought is listed with no files, so it shows to no one, as git's log without `-m` gave it.
 What the list of all changes hides in a message, a list of the watched pages or of a folder hides too: the names are taken from all the commit's files, not only from those the list shows (A commit message names a file its reader may not see, in `docs/spec/security.md`; `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py`).
 The list of the watched pages hides one name more (but in a commit made by hand its reader reads as written): a file in a watched folder of the reader's own, or of their group, that is no page (an upload), which that list doesn't show, reads "a private page" or "a group's page" in a message there, to its reader too.
@@ -821,7 +821,7 @@ Every other commit, every other reader and sharing mode go by the rules below.
 
 **A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body, source (an assistant's "from …") or assistant ("through …"), which may hold a summary, a folder's name or where a page went (`CommitSaid` in `pagelog.go`); tasks' files count as any other.
 A commit whose files git doesn't give (a failed call; a merge is asked against each of its parents) is seen whole by no one, so it is told in Zonewiki's words too.
-Who sees every file of it reads it as written, the names of what they don't see taken out all the same (`HideNames`), of its source too where the wiki keeps a repository per space (`HideSourceNames`, Where the text is from in `docs/spec/mcp.md`).
+Who sees every file of it reads it as written, the names of what they don't see taken out all the same (`HideCommitNames`), of its source too where the wiki keeps a repository per space (`HideSourceNames`, Where the text is from in `docs/spec/mcp.md`).
 Zonewiki's words are worked out from the files the reader sees alone, so they don't depend on what the commit holds where the reader doesn't see, nor on how it was made (a rename, a folder's move, Move to space…, Move to wiki, Make this a space…, a commit made in git) (`partSaid`), a phrase for each kind of change, "; " between them:
 
 | What the commit did, of what the reader sees | What it says |

@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -630,10 +631,10 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		msg := "Rename #" + name + " to x"
-		if got := cn.HideNames(outsider, msg, nil); got == msg || strings.Contains(got, name) {
+		if got := cn.HideCommitNames(outsider, storage.VersionAt{}, msg, nil); got == msg || strings.Contains(got, name) {
 			t.Errorf("list %d: the main space's list is named to an outsider: %q", i, got)
 		}
-		if got := cn.HideNames(owner, msg, nil); got != msg {
+		if got := cn.HideCommitNames(owner, storage.VersionAt{}, msg, nil); got != msg {
 			t.Errorf("list %d: hidden from the main space's owner: %q", i, got)
 		}
 	}

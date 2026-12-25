@@ -98,7 +98,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	accessCoverSays(t, wk, "dev", deleted, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 
-// Without a commit (HideNames) any file of a place whose tasks the reader
+// Without a commit any file of a place whose tasks the reader
 // doesn't see hides a message about a list; a file of a place whose tasks
 // they see hides nothing, and with a commit neither does a list name of
 // that place.
@@ -173,8 +173,9 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
+	made := storage.VersionAt{Store: "dev", ID: storage.Version(storetest.HeadSHA(t, wk.Store, "dev"))}
 	msg, other := "Make list #secretplan", "Make list #nothere"
-	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+	if got := wk.HideCommitNames(bob, made, msg, nil); got != hiddenMsg {
 		t.Fatalf("the spaces listed: %q to bob, want it hidden", got)
 	}
 	kept := wk.SpaceLists.Load()
@@ -182,7 +183,7 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	unreadable(t, spaces)
 	for _, user := range []access.Asker{alice, bob} {
 		for _, m := range []string{msg, other} {
-			if got := wk.HideNames(user, m, nil); got != hiddenMsg {
+			if got := wk.HideCommitNames(user, made, m, nil); got != hiddenMsg {
 				t.Errorf("the spaces unlisted: %q to %s reads %q, want it hidden", m, user.Name, got)
 			}
 		}
@@ -193,14 +194,14 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	if err := os.Chmod(spaces, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+	if got := wk.HideCommitNames(bob, made, msg, nil); got != hiddenMsg {
 		t.Errorf("listed again: %q to bob, want it hidden", got)
 	}
 	for _, c := range []struct {
 		user access.Asker
 		msg  string
 	}{{bob, other}, {alice, msg}} {
-		if got := wk.HideNames(c.user, c.msg, nil); got != c.msg {
+		if got := wk.HideCommitNames(c.user, made, c.msg, nil); got != c.msg {
 			t.Errorf("listed again: %q to %s reads %q", c.msg, c.user.Name, got)
 		}
 	}
@@ -220,13 +221,14 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
+	made := storage.VersionAt{Store: "dev", ID: storage.Version(storetest.HeadSHA(t, wk.Store, "dev"))}
 	msg := "Make list #secretplan"
 	// Unread before it is unreadable: a reading kept from before would
 	// answer for it.
 	kept := wk.SpaceLists.Load()
 	registry := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
 	unreadable(t, registry)
-	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+	if got := wk.HideCommitNames(bob, made, msg, nil); got != hiddenMsg {
 		t.Errorf("registry unreadable: %q to bob, want it hidden", got)
 	}
 	if wk.SpaceLists.Load() != kept {
@@ -235,17 +237,17 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	if err := os.Chmod(registry, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+	if got := wk.HideCommitNames(bob, made, msg, nil); got != hiddenMsg {
 		t.Errorf("readable again: %q to bob, want it hidden", got)
 	}
-	if got := wk.HideNames(alice, msg, nil); got != msg {
+	if got := wk.HideCommitNames(alice, made, msg, nil); got != msg {
 		t.Errorf("readable again: %q to alice reads %q", msg, got)
 	}
 	kept = wk.SpaceLists.Load()
 	if err := os.WriteFile(registry, []byte("{not a registry"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
+	if got := wk.HideCommitNames(bob, made, msg, nil); got != hiddenMsg {
 		t.Errorf("registry corrupt: %q to bob, want it hidden", got)
 	}
 	if wk.SpaceLists.Load() != kept {

@@ -42,7 +42,7 @@ func everMadeShown(t *testing.T, ac *Access, when, list string, want bool, users
 		as = msg
 	}
 	for _, user := range users {
-		if got := ac.HideNames(user, msg, nil); got != as {
+		if got := ac.HideCommitNames(user, hidePrivateNamesCommit, msg, nil); got != as {
 			t.Errorf("%s: %s reads %q, want %q", when, user.Name, got, as)
 		}
 	}
@@ -148,7 +148,8 @@ func TestAPrivateSpacesListNameHidesNoMessageOnSQLiteToo(t *testing.T) {
 				if ac.CanSeeInHistory(user, registry) || ac.CanSeeList(user, tasksyntax.ListInfo{Owner: taskmodel.PrivateSpaceOwner("owner", "shed"), Name: "attic"}) {
 					t.Errorf("%q sees the private list or its past", user.Name)
 				}
-				if got := ac.HideNames(user, "Rename #attic to x", []string{registry}); strings.Contains(got, "attic") {
+				// By its files alone, the commit not known.
+				if got := ac.HideCommitNames(user, storage.VersionAt{}, "Rename #attic to x", []string{registry}); got != MsgListChangedHidden.With().String() {
 					t.Errorf("%q reads of a commit that wrote it: %q", user.Name, got)
 				}
 			}
@@ -502,13 +503,13 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 		if named {
 			msg, source = MsgListChangedHidden.With().String(), "a private page"
 		}
-		if got := ac.HideNames(outsider, text, nil); got != msg {
+		if got := ac.HideCommitNames(outsider, hidePrivateNamesCommit, text, nil); got != msg {
 			t.Errorf("message %q: %q", text, got)
 		}
 		if got := ac.HideSourceNames(outsider, text); got != source {
 			t.Errorf("source %q: %q", text, got)
 		}
-		if got := ac.HideNames(owner, text, nil); got != text {
+		if got := ac.HideCommitNames(owner, hidePrivateNamesCommit, text, nil); got != text {
 			t.Errorf("message %q to its owner: %q", text, got)
 		}
 	}

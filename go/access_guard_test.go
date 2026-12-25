@@ -1549,7 +1549,7 @@ var layersAskWhoIsInWhat = map[string]string{
 // historyWikiOnly: the names of package history only the wiki and history
 // itself use, each with why: those that read or keep the files of a commit
 // its reader doesn't see (GitLogAll's see didn't take them; only the wiki
-// knows who reads: HideNames, an undo), and those that set what the whole
+// knows who reads: HideCommitNames, an undo), and those that set what the whole
 // process takes. A door that read the first would show a reader what is
 // hidden from them.
 var historyWikiOnly = map[string]string{

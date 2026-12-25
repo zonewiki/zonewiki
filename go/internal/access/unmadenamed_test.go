@@ -149,10 +149,10 @@ func TestAClosedStoreHidesNoListNameMore(t *testing.T) {
 			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "ops", "_tasks"), 0o777))
 			mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "ops", "_tasks", "lists.json"), []byte(`{"lists": [{"name": "newplan"}]}`+"\n"), 0o666))
 		}
-		if got := ac.HideNames(AsUser("alice"), "Create list #zork", nil); got != "Create list #zork" {
+		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Create list #zork", nil); got != "Create list #zork" {
 			t.Errorf("%s closed: %q", key, got)
 		}
-		if got := ac.HideNames(AsUser("alice"), "Rename #newplan to x", nil); key == "ops" && strings.Contains(got, "newplan") {
+		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Rename #newplan to x", nil); key == "ops" && strings.Contains(got, "newplan") {
 			t.Errorf("%s closed: its list is named: %q", key, got)
 		}
 		if held, err := ac.TaskFolderHolds("0b8f3c52-1111-4222-8333-444455556666"); held || err != nil {

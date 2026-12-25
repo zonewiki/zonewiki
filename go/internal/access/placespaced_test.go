@@ -317,11 +317,11 @@ func TestPlaceSpacedTaskFiles(t *testing.T) {
 // reader in the main space too.
 func TestPlaceSpacedHideNamesTakesNoShortcut(t *testing.T) {
 	ac := placeSpacedAccess(t)
-	got := ac.HideNames(AsUser("bob"), "Edit ~/alice/home/plan", []string{"~/alice/home/plan.md"})
+	got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, "Edit ~/alice/home/plan", []string{"~/alice/home/plan.md"})
 	if strings.Contains(got, "~/alice/home/plan") {
 		t.Errorf("bob is shown %q", got)
 	}
-	if got := ac.HideNames(AsUser("bob"), "Edit plan", nil); got != "Edit plan" {
+	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, "Edit plan", nil); got != "Edit plan" {
 		t.Errorf("a message naming no path: %q", got)
 	}
 }
