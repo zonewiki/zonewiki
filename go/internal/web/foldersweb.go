@@ -181,7 +181,8 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // is put again from it (CheckFolderMove, as renameAsk does a page's), the
 // dialog open with the space it lies in chosen; an empty one too (no folder
 // given: the operation's refusal). Without to, or with one in no space
-// offered, the folder's own space and path; of a private space's own folder, which can't move into itself, the
+// offered (said, where no refusal of it is), the folder's own space and
+// path; of a private space's own folder, which can't move into itself, the
 // space's name in the personal space, which no one new sees.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
 	own, kept := sv.wk.Access.PlaceIn(folder).Folder()
@@ -211,6 +212,9 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 	m.comeback = comebackOf(err, to, refused)
 	if !offered { // a yes is to what the form holds
 		m.Ask, m.Confirm = "", ""
+		if m.Refused == "" {
+			m.Refused = msgPlaceNotOffered
+		}
 	}
 	return m
 }

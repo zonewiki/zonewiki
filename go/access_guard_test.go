@@ -1280,7 +1280,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/history.go Server.historyOf":                1, // its callers' page, after their refusePast
 		"internal/web/history.go Server.pageThere":                1, // its callers' page, after their gate (refuseNamed, refusePage, CanWrite)
 		"internal/web/history.go Server.restoreArg":               1, // after refuseNamed of the same name
-		"internal/web/pagemenuweb.go Server.appendAsk":            1, // after CanWrite of the same name
+		"internal/web/pagemenuweb.go Server.appendTarget":         1, // after CanWrite of the same name
 		"internal/web/pagemenuweb.go Server.linkFrom":             1, // after CanWrite of the same name
 		"internal/web/privateweb.go Server.groupRoute":            1, // a group's home, after Sees of its place
 		"internal/web/privateweb.go Server.privateRoute":          1, // the asker's own home, after Writes of its place

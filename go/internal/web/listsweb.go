@@ -203,18 +203,20 @@ func (sv *Server) listDeleteBack(rq *shared.Req, q url.Values, v *tasksPageView,
 // the form sends (AskError.Confirm of name, what it is a yes to, and the
 // question). A refusal only the landing knew comes back as its code (code,
 // the request's refused: landingRefusedSaid), said before a question or a
-// refusal of the names, or alone where they refuse nothing now. A change that changes nothing, a list
-// that isn't there or isn't theirs (never sent back to the dialog) say
-// nothing.
+// refusal of the names, or alone where they refuse nothing now or the
+// check fails (else said as comebackOf says a failure). A change that
+// changes nothing, a list that isn't there or isn't theirs (never sent
+// back to the dialog) say nothing.
 func listAsk(err error, name, code string) (said, confirm string) {
-	if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedUnchanged || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly) {
+	pe, refused := refusal.RefusalOf(err)
+	if refused && (pe.Kind == refusal.RefusedUnchanged || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly) {
 		return "", ""
 	}
-	c := comebackOf(err, name, "") // the landing's joined below, before a refusal of the names too
-	if err != nil && c == (comeback{}) {
-		return "", "" // a failure
+	c := comebackOf(err, name, code)
+	if refused { // of the names: the landing's before it
+		c.Refused = landingRefusedSaid(code) + " " + c.Refused
 	}
-	return strings.TrimSpace(landingRefusedSaid(code) + " " + c.Refused + c.Ask), c.Confirm
+	return strings.TrimSpace(c.Refused + " " + c.Ask), c.Confirm
 }
 
 // What a dialog back with a place or a list its select doesn't offer says,

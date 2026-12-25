@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasks"
+	"zonewiki/internal/wiki"
 )
 
 // newPageView: /new (new.html): the groups the user is in, whose folders a
@@ -229,7 +230,9 @@ type comeback struct{ Refused, Ask, Confirm string }
 // of the names it came back with: the question, a yes to it being one to
 // of, or the refusal. A refusal only the landing knew (code, the request's
 // refused: landingRefusedSaid) is said beside a question, or where the
-// check refuses nothing now.
+// check refuses nothing now. A check that failed is logged and said as the
+// operation says it (writeFailed), which names nothing; the landing's
+// refusal alone where there is one, which says what became of the write.
 func comebackOf(err error, of, code string) comeback {
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
 		return comeback{Refused: landingRefusedSaid(code), Ask: a.Text(), Confirm: a.Confirm(of)}
@@ -237,7 +240,14 @@ func comebackOf(err error, of, code string) comeback {
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return comeback{Refused: pe.Text()}
 	}
-	return comeback{Refused: landingRefusedSaid(code)}
+	c := comeback{Refused: landingRefusedSaid(code)}
+	if err != nil {
+		oplog.Logf("what a dialog came back with (%q) couldn't be checked: %v", of, err)
+		if c.Refused == "" {
+			c.Refused = wiki.MsgNothingChanged.With().String()
+		}
+	}
+	return c
 }
 
 // quicknoteArg: the note a Move to wiki or Append route acts on
@@ -344,8 +354,8 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// typed alone: the page view says them again from them (appendAsk), so
 	// no words of a request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
-	target := sv.wk.Pages.PageFromInput(userOf(r), raw)
-	if sv.appendAsk(userOf(r), slug, raw, heading, "").Refused != "" {
+	target, refused := sv.appendTarget(userOf(r), raw)
+	if refused != "" {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
@@ -374,22 +384,33 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // be, or into another space the question asked first. The page typed is in
 // no sentence of its own: it stays in its field.
 func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) comeback {
-	target := sv.wk.Pages.PageFromInput(user, raw)
-	if target != "" && sv.wk.Access.ReadOnly(user, target) {
-		return comeback{Refused: sv.wk.Access.ReadOnlyWhy(user, target).String()}
-	}
-	if raw != "" {
-		if target == "" || !sv.wk.Access.CanWrite(user, target) {
-			return comeback{Refused: "There is no page of that name"}
-		}
-		if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
-			oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
-			return comeback{Refused: "That page couldn't be read just now"}
-		} else if !there {
-			return comeback{Refused: "There is no page of that name"}
-		}
+	target, refused := sv.appendTarget(user, raw)
+	if refused != "" {
+		return comeback{Refused: refused}
 	}
 	return comebackOf(sv.wk.Pages.CheckAppend(user, slug, target, heading, ""), target, code)
+}
+
+// appendTarget: the page typed (raw) in Append to page's dialog, "" for
+// none typed, and why user can't append to it, "" where they can.
+func (sv *Server) appendTarget(user access.Asker, raw string) (target, refused string) {
+	target = sv.wk.Pages.PageFromInput(user, raw)
+	if target != "" && sv.wk.Access.ReadOnly(user, target) {
+		return target, sv.wk.Access.ReadOnlyWhy(user, target).String()
+	}
+	if raw == "" {
+		return target, ""
+	}
+	if target == "" || !sv.wk.Access.CanWrite(user, target) {
+		return target, "There is no page of that name"
+	}
+	if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
+		oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
+		return target, "That page couldn't be read just now"
+	} else if !there {
+		return target, "There is no page of that name"
+	}
+	return target, ""
 }
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
