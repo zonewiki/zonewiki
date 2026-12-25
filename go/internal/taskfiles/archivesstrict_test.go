@@ -33,15 +33,17 @@ func archivesStrictStore(t *testing.T) *fixture {
 // a folder's archives can't be told, never taking it for one with none (a task there would be
 // missed, its id free, its archive written without it).
 func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
-	alice := asker.User("alice")
+	alice, shared := asker.User("alice"), taskmodel.SharedOwner()
 	for name, read := range map[string]func(f *fixture) error{
-		"the basis": func(f *fixture) error { return f.baseOwner(alice, taskmodel.SharedOwner(), true) },
+		"the basis": func(f *fixture) error { return f.baseOwner(f.newRead(alice, []Owner{shared}), shared, true) },
 		"the look among the archives": func(f *fixture) error {
 			_, _, err := f.ReadTaskForWriteLocked(alice, "a1")
 			return err
 		},
 		"the plan of the closed files": func(f *fixture) error {
-			_, err := f.planClosed(Everyone, taskmodel.SharedOwner(), nil)
+			r := f.newRead(alice, []Owner{shared})
+			r.every = true
+			_, err := f.planClosed(r, shared, nil)
 			return err
 		},
 	} {
@@ -64,10 +66,13 @@ func TestAWriteWhereNoArchiveIsGoesAhead(t *testing.T) {
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	f.Lock()
 	defer f.Unlock()
-	if err := f.baseOwner(asker.User("alice"), taskmodel.SharedOwner(), true); err != nil {
+	shared := taskmodel.SharedOwner()
+	r := f.newRead(asker.User("alice"), []Owner{shared})
+	r.every = true
+	if err := f.baseOwner(r, shared, true); err != nil {
 		t.Error(err)
 	}
-	if _, err := f.planClosed(Everyone, taskmodel.SharedOwner(), nil); err != nil {
+	if _, err := f.planClosed(r, shared, nil); err != nil {
 		t.Error(err)
 	}
 }

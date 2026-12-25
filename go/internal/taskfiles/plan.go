@@ -60,7 +60,7 @@ func (s *Store) PlanLocked(user asker.Asker, owners []Owner, change func(*Task) 
 	if !changed {
 		return TaskLanding{}, nil
 	}
-	tl, err := s.writeLocked(user, owners, active, closed, true)
+	tl, err := s.writeLocked(user, active, closed, true)
 	return s.plannedLanding(tl, err)
 }
 
@@ -74,7 +74,7 @@ func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLa
 	if err := s.mayWrite(user); err != nil {
 		return TaskLanding{}, err
 	}
-	tl, err := s.writeLocked(user, s.Owners(user), active, closed, true)
+	tl, err := s.writeLocked(user, active, closed, true)
 	return s.plannedLanding(tl, err)
 }
 

@@ -24,7 +24,8 @@ import (
 
 // byOwner: tasks split by their owner, each of owners present (one
 // whose last task left still gets its file written); a task of someone
-// else's is refused: it can't have been read for user.
+// else's is refused: it can't have been read for user, or not yet
+// (ErrChanged: a space they joined since the read).
 func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Owner][]*Task, error) {
 	out := map[Owner][]*Task{}
 	for _, o := range owners {
@@ -32,6 +33,9 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 	}
 	for _, t := range tasks {
 		if _, ok := out[t.Owner]; !ok {
+			if slices.Contains(s.Owners(user), t.Owner) {
+				return nil, ErrChanged
+			}
 			return nil, errors.New("tasks: a task of " + t.Owner.String() + "'s in a write by " + user.Name)
 		}
 		out[t.Owner] = append(out[t.Owner], t)
@@ -58,31 +62,25 @@ type planned struct {
 	replaced              []string
 }
 
-// plan: the files of owners, of user's, and what each is to hold of
-// active and, withClosed, of closed (planOpen, planClosed); the files of
-// user's other owners are left as they are.
-func (s *Store) plan(user asker.Asker, owners []Owner, active, closed []*Task, withClosed bool) ([]planned, error) {
-	open, err := s.byOwner(user, owners, active)
+// plan: the files of the owners a write of user's read (r), and what each is
+// to hold of active and, withClosed, of closed (planOpen, planClosed); the
+// files of user's other owners are left as they are.
+func (s *Store) plan(user asker.Asker, r *writeRead, active, closed []*Task, withClosed bool) ([]planned, error) {
+	open, err := s.byOwner(user, r.owners, active)
 	if err != nil {
 		return nil, err
 	}
-	var shut map[Owner][]*Task
-	if withClosed {
-		if shut, err = s.byOwner(user, owners, closed); err != nil {
-			return nil, err
-		}
+	shut, err := s.byOwner(user, r.owners, closed)
+	if err != nil {
+		return nil, err
 	}
 	var files []planned
-	for _, o := range owners {
-		mine := s.planOpen(user, o, open[o], len(open[o]) > 0)
-		if withClosed {
-			more, err := s.planClosed(user, o, shut[o])
-			if err != nil {
-				return nil, err
-			}
-			mine = append(mine, more...)
+	for _, o := range r.owners {
+		mine, err := s.planOwner(r, o, open[o], shut[o], withClosed, len(open[o]) > 0)
+		if err != nil {
+			return nil, err
 		}
-		if err := s.unlisted(o, mine); err != nil {
+		if err := s.unlisted(r.folders[o].err(), o, mine); err != nil {
 			return nil, err
 		}
 		files = append(files, mine...)
@@ -90,11 +88,20 @@ func (s *Store) plan(user asker.Asker, owners []Owner, active, closed []*Task, w
 	return files, nil
 }
 
-// unlisted: ErrCorrupt (the folder logged) where owner's lists folder
-// can't be listed and files, owner's, change one in it: a list's file
+// planOwner: plan of the one owner's files; create: planOpen's.
+func (s *Store) planOwner(r *writeRead, owner Owner, open, closed []*Task, withClosed, create bool) ([]planned, error) {
+	files, err := s.planOpen(r, owner, open, create)
+	if err != nil || !withClosed {
+		return files, err
+	}
+	more, err := s.planClosed(r, owner, closed)
+	return append(files, more...), err
+}
+
+// unlisted: ErrCorrupt (err logged) where owner's lists folder
+// couldn't be listed (err) and files, owner's, change one in it: a list's file
 // that wasn't read is never written with only the tasks put into it.
-func (s *Store) unlisted(owner Owner, files []planned) error {
-	_, err := s.listedDirs(owner)
+func (s *Store) unlisted(err error, owner Owner, files []planned) error {
 	if err == nil {
 		return nil
 	}
@@ -109,11 +116,11 @@ func (s *Store) unlisted(owner Owner, files []planned) error {
 }
 
 // planOpen: the files of owner's open tasks, one in each folder a task
-// goes to (dirOf), the new ones first, and in each of theirs that is
-// there, those left without a task last (emptiesLast); create: planned's.
-func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create bool) []planned {
+// goes to (dirOf), the new ones first (notRead), and in each of theirs the
+// write read, those left without a task last (emptiesLast); create: planned's.
+func (s *Store) planOpen(r *writeRead, owner Owner, tasks []*Task, create bool) ([]planned, error) {
 	var order []string
-	have := s.dirs(who, owner)
+	have := r.folders[owner].dirs
 	in := map[string][]*Task{}
 	for _, d := range have {
 		in[d] = []*Task{}
@@ -121,6 +128,9 @@ func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create boo
 	for _, t := range tasks {
 		d := s.dirOf(owner, t.List)
 		if _, ok := in[d]; !ok {
+			if err := s.notRead(openIn(d)); err != nil {
+				return nil, err
+			}
 			order = append(order, d)
 		}
 		in[d] = append(in[d], t)
@@ -131,35 +141,43 @@ func (s *Store) planOpen(who asker.Asker, owner Owner, tasks []*Task, create boo
 		own := d == s.Dir(owner)
 		out[i] = planned{path: openIn(d), owner: owner, tasks: in[d], stays: own, create: own && create && owner.Shared()}
 	}
-	return emptiesLast(out)
+	return emptiesLast(out), nil
+}
+
+// notRead: the write in progress puts tasks into the file at path, which its
+// read didn't show: it rests on its not being there (the zero stamp), so one
+// made since refuses the write (ErrChanged), never replaced.
+func (s *Store) notRead(path string) error {
+	rel, err := s.fileRel(path)
+	if err != nil {
+		return err
+	}
+	return s.based(rel, storage.Stamp{})
 }
 
 // planClosed: the files of owner's closed tasks, each list's in its
 // folder, by month (this month's, and those without a usable date, in
-// closed.json, an earlier one's in closed-YYYY-MM.json): a new one first,
-// then every one there, or for a write that read some of them
-// (ReadTasksForWriteLocked) those alone, whole, and one it didn't read
-// that takes a task (one just closed, one filed under its month) with
-// what it holds, read now, so it is never written without it; those left
-// without a task last (emptiesLast).
-func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]planned, error) {
-	var order []string
-	if s.scope == nil {
-		for _, d := range s.dirs(who, owner) {
-			archives, err := s.archivesStrict(d)
-			if err != nil {
-				return nil, err
-			}
-			order = append(append(order, closedIn(d)), archives...)
+// closed.json, an earlier one's in closed-YYYY-MM.json): a new one first
+// (notRead), then those the write read, every one or, where it read some
+// (ReadTasksForWriteLocked, or none: ReadOpenStrict), those alone, whole, and
+// one it didn't read that takes a task (one just closed, one filed under its
+// month) with what it holds, read now, so it is never written without it;
+// those left without a task last (emptiesLast).
+func (s *Store) planClosed(r *writeRead, owner Owner, closed []*Task) ([]planned, error) {
+	read := r.closed
+	if r.every {
+		var err error
+		if read, err = r.everyClosed(owner); err != nil {
+			return nil, err
 		}
-	} else {
-		for p := range s.scope {
-			if strings.HasPrefix(p, s.Dir(owner)+string(filepath.Separator)) {
-				order = append(order, p)
-			}
-		}
-		slices.Sort(order)
 	}
+	var order []string
+	for _, f := range read {
+		if f.owner == owner {
+			order = append(order, f.path)
+		}
+	}
+	slices.Sort(order)
 	in := map[string][]*Task{}
 	for _, p := range order {
 		in[p] = []*Task{}
@@ -174,21 +192,13 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 		}
 		if _, ok := in[p]; !ok {
 			in[p] = []*Task{}
-			there := false
-			if s.scope != nil {
-				var err error
-				if there, err = s.Exists(p); err != nil {
-					oplog.Logf("task files: %v", err)
-					return nil, ErrCorrupt
-				}
+			there, err := s.closedUnread(p, r.every)
+			if err != nil {
+				return nil, err
 			}
-			if !there {
+			if len(there) == 0 {
 				fresh = append(fresh, p)
 			} else {
-				there, err := s.ReadStrict(p)
-				if err != nil {
-					return nil, err
-				}
 				order, unread[p] = append(order, p), there
 			}
 		}
@@ -201,6 +211,19 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 		out[i] = planned{path: p, owner: owner, tasks: tasks, stays: p == closedIn(s.Dir(owner)), closed: true, replaced: replaced}
 	}
 	return emptiesLast(out), nil
+}
+
+// closedUnread: what the closed file at path holds, which the write in
+// progress didn't read and puts a task into: nothing where it read every
+// one (notRead), else read now, looked at before (basisPeek).
+func (s *Store) closedUnread(path string, every bool) ([]*Task, error) {
+	if every {
+		return nil, s.notRead(path)
+	}
+	if _, err := s.basisPeek(path); err != nil {
+		return nil, err
+	}
+	return s.ReadStrict(path)
 }
 
 // joined: a closed file's tasks there with those a write puts into it, each
@@ -232,22 +255,26 @@ func emptiesLast(files []planned) []planned {
 }
 
 // writeLocked plans the write of the open tasks and, withClosed, of
-// every closed task, each into its owner's files of those of (plan; the
-// other owners' files left as they are), as one landing
-// (taskLanding). It is refused whole, before anything of it is written,
+// every closed task, each into its owner's files (plan), as one landing
+// (taskLanding), by what it read: it empties, removes or replaces nothing
+// else (writeRead). It is refused whole, before anything of it is written,
 // where user doesn't write in a space whose files it changes
 // (mayWritePlanned). The rule of every task write: **all or none, and
 // one that a kill stops part way leaves a task in two files at worst,
 // never in none** (writePlanned's barrier); a task's files go only where
 // its file was written (moved, Carry, landTasks); and only files whose
 // tasks change are written, closed ones only of those the write read
-// (scope), so an ordinary edit reads and writes its own file alone.
-func (s *Store) writeLocked(user asker.Asker, of []Owner, active, closed []*Task, withClosed bool) (*taskLanding, error) {
-	files, err := s.plan(user, of, active, closed, withClosed)
+// (writeRead), so an ordinary edit reads and writes its own file alone.
+func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) (*taskLanding, error) {
+	r, err := s.readToPlan(user)
+	if err != nil {
+		return nil, err
+	}
+	files, err := s.plan(user, r, active, closed, withClosed)
 	var owners []Owner
 	var writes []string
 	if err == nil {
-		files, owners, writes, err = s.mayWritePlanned(user, files, withClosed)
+		files, owners, writes, err = s.mayWritePlanned(user, r, files, withClosed)
 	}
 	if err != nil {
 		return nil, err
@@ -623,7 +650,7 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // change, though the file has that very text;
 // the owners whose files are, those asked; writes: the paths of their
 // files the write changes, which it is to write.
-func (s *Store) mayWritePlanned(user asker.Asker, files []planned, withClosed bool) ([]planned, []Owner, []string, error) {
+func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned, withClosed bool) ([]planned, []Owner, []string, error) {
 	var owners []Owner
 	var written []planned
 	for _, f := range files {
@@ -649,7 +676,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned, withClosed bo
 	}
 	asked := owners[:0]
 	for _, o := range owners {
-		if s.mayWrite(user, o) != nil && s.refiledOnly(user, o, files, withClosed) {
+		if s.mayWrite(user, o) != nil && s.refiledOnly(user, r, o, files, withClosed) {
 			files = slices.DeleteFunc(files, func(f planned) bool { return f.owner == o })
 		} else {
 			asked = append(asked, o)
@@ -661,7 +688,20 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned, withClosed bo
 			writes = append(writes, f.path)
 		}
 	}
-	return files, asked, writes, s.mayWrite(user, asked...)
+	return files, asked, writes, s.mayWriteRead(user, r, asked)
+}
+
+// mayWriteRead: mayWrite of owners, whose files the write changes; ErrChanged
+// where user writes in one of them only since the read (based): a hand edit
+// after it couldn't be told.
+func (s *Store) mayWriteRead(user asker.Asker, r *writeRead, owners []Owner) error {
+	if err := s.mayWrite(user, owners...); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(owners, func(o Owner) bool { return !r.based[o] }) {
+		return ErrChanged
+	}
+	return nil
 }
 
 // refiledOnly: a write that changes no task plans owner's files just as
@@ -671,12 +711,14 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned, withClosed bo
 // where it belongs, the order made, one kept of two of an id, a hidden old
 // copy left out. False where owner's files can't be read or planned now, or
 // the open moves can't be told.
-func (s *Store) refiledOnly(user asker.Asker, owner Owner, files []planned, withClosed bool) bool {
-	open, closed, err := s.readAgain(user, owner, withClosed)
+func (s *Store) refiledOnly(user asker.Asker, r *writeRead, owner Owner, files []planned, withClosed bool) bool {
+	open, closed, err := s.readAgain(r, owner, withClosed)
 	if err != nil {
 		return false
 	}
-	unchanged, err := s.plan(user, []Owner{owner}, open, closed, withClosed)
+	alone := *r
+	alone.owners = []Owner{owner}
+	unchanged, err := s.plan(user, &alone, open, closed, withClosed)
 	if err != nil {
 		return false
 	}
@@ -1059,8 +1101,12 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 // just written; none on an error (parsed again on the next read). The
 // read basis takes the stamps it landed (rebased). Every landing of task
 // files comes by here, landed by the store or by who planned it
-// (TaskLanding.Settle), so here is told which tasks they hold (Filed).
+// (TaskLanding.Settle), so here is told which tasks they hold (Filed), and
+// that what the write read is spent, landed or refused.
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
+	if len(tl.last) > 0 {
+		s.spendRead()
+	}
 	s.settleParsed(tl, d, err)
 	s.forgetLive() // never under parsed: moves.mu is taken outside it
 	s.filed(tl, d, err)
@@ -1126,7 +1172,7 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
-	tl, err := s.writeLocked(user, s.Owners(user), tasks, nil, false)
+	tl, err := s.writeLocked(user, tasks, nil, false)
 	_, err = s.landOrAlso(user, message, nil, tl, err, also)
 	return err
 }
@@ -1146,7 +1192,7 @@ func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, me
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
-	tl, err := s.writeLocked(user, s.Owners(user), active, closed, true)
+	tl, err := s.writeLocked(user, active, closed, true)
 	_, err = s.landOrAlso(user, message, in, tl, err, also)
 	return err
 }

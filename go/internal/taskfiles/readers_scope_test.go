@@ -43,8 +43,8 @@ func TestClosedFilesAreReadAgainInTheWritesOrder(t *testing.T) {
 					gardenHand(h.list, h.name, doubledTask([]string{"k0", "k1"}[i], h.list, h.closedAt), changedAt(h.list, h.closedAt, at[i]))(t, f)
 				}
 			}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
-				if len(f.scope) != 2 {
-					t.Errorf("%s: read %v, not both files", name, f.scope)
+				if len(f.Store.read.closed) != 2 {
+					t.Errorf("%s: read %v, not both files", name, f.Store.read.closed)
 				}
 				retitle(a, cl, "p1")
 				return a, cl
@@ -68,8 +68,8 @@ func TestATaskMovedOntoItsLikeInASpaceOnlyReadIsRefused(t *testing.T) {
 		gardenHand("beds", "closed-2026-02.json", doubledTask("z", "beds", feb))(t, f)
 		gardenHand("beds", "closed-2026-01.json", doubledTask("m", "beds", feb))(t, f)
 	}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
-		if f.scope != nil && (len(f.scope) != 2 || f.scope[archiveIn(f.dirOf(garden, "beds"), "2026-02")]) {
-			t.Errorf("read %v", f.scope)
+		if read := f.Store.read.closed; !f.Store.read.every && (len(read) != 2 || slices.Contains(read, closedFile{archiveIn(f.dirOf(garden, "beds"), "2026-02"), garden})) {
+			t.Errorf("read %v", read)
 		}
 		moveTo(a, cl, "z", garden, "beds")
 		return a, cl
@@ -113,7 +113,7 @@ func TestARemovalIsRefusedWhereItsClosedFileCantBeRead(t *testing.T) {
 		was := f.text(t, rel)
 		f.put(t, rel, "not a task list")
 		without := slices.DeleteFunc(slices.Clone(cl), func(x *Task) bool { return x.ID == "gc" })
-		if _, err := f.writeLocked(alice, f.Owners(alice), a, without, true); err == nil {
+		if _, err := f.writeLocked(alice, a, without, true); err == nil {
 			t.Error("the removal went through")
 		}
 		f.put(t, rel, was)

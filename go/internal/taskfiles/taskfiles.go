@@ -198,11 +198,9 @@ type Store struct {
 	view sync.RWMutex
 	// locked: mu is held (a write is in progress); held: it holds view.
 	locked, held bool
-	// scope: the closed files the write in progress read
-	// (ReadTasksForWriteLocked), which are the only ones it may write whole;
-	// nil: it read every one (ReadForWriteLocked). Lives as long as the lock
-	// is held.
-	scope map[string]bool
+	// read: what the write in progress read, all it may change (writeRead);
+	// nil: it read nothing. Lives as long as the lock is held.
+	read *writeRead
 	// touched: the tasks the write in progress changed (note, Touched).
 	// Lives as long as the lock is held, or until the write's commit.
 	touched touchedTasks
@@ -334,7 +332,7 @@ func (s *Store) Lock() {
 func (s *Store) Unlock() {
 	s.Release()
 	s.dropPending()
-	s.scope, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
+	s.read, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
 	s.forgetMoves(true)
 	s.mu.Unlock()
 }

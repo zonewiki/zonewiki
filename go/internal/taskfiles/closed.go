@@ -111,6 +111,7 @@ func (s *Store) fileOwners(owners []Owner, reformat bool, mend func(*Task), look
 	all := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	var failed error
 	s.basis = nil
+	s.spendRead() // it rested on that
 	for _, o := range owners {
 		tl, err := s.fileOwner(o, reformat, mend, look)
 		if err != nil {
@@ -124,7 +125,8 @@ func (s *Store) fileOwners(owners []Owner, reformat bool, mend func(*Task), look
 
 // fileOwner: owner's files, as fileOwners plans them.
 func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look func(Owner, []*Task)) (*taskLanding, error) {
-	active, closed, err := s.readOwnerStrict(Everyone, owner)
+	folders, _ := s.taskFoldersOf(owner)
+	active, closed, err := s.readFoldersStrict(owner, folders)
 	if err != nil {
 		return nil, err
 	}
@@ -136,11 +138,12 @@ func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look fun
 	if look != nil {
 		look(owner, closed)
 	}
-	more, err := s.planClosed(Everyone, owner, closed)
+	r := &writeRead{owners: []Owner{owner}, folders: map[Owner]taskFolders{owner: folders}, every: true}
+	files, err := s.planOwner(r, owner, active, closed, true, false)
 	if err != nil {
 		return nil, err
 	}
-	files, err := s.keepOldCopies(append(s.planOpen(Everyone, owner, active, false), more...))
+	files, err = s.keepOldCopies(files)
 	if err != nil {
 		return nil, err
 	}

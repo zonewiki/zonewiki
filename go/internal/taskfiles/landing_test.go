@@ -430,8 +430,9 @@ func TestAFileTheBasisCantLookAtRefusesIt(t *testing.T) {
 	TasksFilesUnreadable(t, f.lander, f.root, "main/_tasks/tasks.json")
 	f.Lock()
 	var err error
-	for _, o := range f.Owners(asker.User("alice")) {
-		err = cmp.Or(err, f.baseOwner(asker.User("alice"), o, false))
+	r := f.newRead(asker.User("alice"), f.Owners(asker.User("alice")))
+	for _, o := range r.owners {
+		err = cmp.Or(err, f.baseOwner(r, o, false))
 	}
 	f.Unlock()
 	if !errors.Is(err, ErrCorrupt) {

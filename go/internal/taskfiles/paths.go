@@ -134,13 +134,18 @@ func (s *Store) listedDirs(owner Owner) ([]string, error) {
 // an archive's name apart (linked): what a view's Stamp looks at and a
 // write's Files lists, without a look or a listing more. unlisted: why a
 // folder of them couldn't be listed, a link in its place too; a link in
-// place of a file in one is no folder (FilesApart).
+// place of a file in one is no folder (FilesApart). failed: the walk's own
+// error; link: that of the first link met, wherever it is.
 type taskFolders struct {
 	dirs             []string
 	files            map[string]storage.Entry
 	archived, linked map[string][]string
 	unlisted         error
+	failed, link     error
 }
+
+// err: taskFoldersOf's error of f.
+func (f taskFolders) err() error { return cmp.Or(f.failed, f.link) }
 
 // taskFoldersOf: owner's task folders (taskFolders), by one walk of the
 // store's Entries, which hands out a link as one and names a folder it
@@ -149,23 +154,23 @@ type taskFolders struct {
 // git keeps folders). None for the zero Owner, refused (ErrNoOwner).
 func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 	if err := owner.Check(); err != nil {
-		return taskFolders{unlisted: err}, err
+		return taskFolders{unlisted: err, failed: err}, err
 	}
 	out := taskFolders{dirs: []string{s.Dir(owner)}, files: map[string]storage.Entry{}, archived: map[string][]string{}, linked: map[string][]string{}}
 	lists := filepath.Join(s.Dir(owner), ListsDirName)
 	rel, err := s.relOf(lists)
 	if err != nil {
-		out.unlisted = err
+		out.unlisted, out.failed = err, err
 		return out, err
 	}
-	var link, folder error // the first link met, and the first in a folder's place
+	var folder error // the first link in a folder's place
 	// The lists folder's own entry too (In its owner's folder): a link there
 	// is under no folder Under walks.
 	in := storage.In(path.Dir(rel)).And(storage.Under(rel))
 	err = s.Storage().Entries(context.Background(), in, func(e storage.Entry) bool {
 		inside, ok := strings.CutPrefix(e.Rel, rel+"/")
 		if e.Kind == storage.KindLink && (ok || e.Rel == rel) {
-			link = cmp.Or(link, linkedErr(e.Rel))
+			out.link = cmp.Or(out.link, linkedErr(e.Rel))
 			if !ok || !strings.Contains(inside, "/") {
 				folder = cmp.Or(folder, linkedErr(e.Rel))
 			}
@@ -187,20 +192,20 @@ func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 		return true
 	})
 	slices.Sort(out.dirs[1:])
-	out.unlisted = cmp.Or(err, folder)
-	return out, cmp.Or(err, link)
+	out.unlisted, out.failed = cmp.Or(err, folder), err
+	return out, out.err()
 }
 
 // archives: the archives in the folder dir as the walk found them
-// (archivesListed's answer), sorted; the error of a link in an archive's
-// name.
+// (archivesListed's answer), sorted; the error of a walk that failed, or
+// of a link in an archive's name.
 func (f taskFolders) archives(dir string) ([]string, error) {
 	out := slices.Clone(f.archived[dir])
 	sort.Strings(out)
 	if links := f.linked[dir]; len(links) > 0 {
-		return out, linkedErr(links[0])
+		return out, cmp.Or(f.failed, linkedErr(links[0]))
 	}
-	return out, nil
+	return out, f.failed
 }
 
 // The files of one folder: its open tasks, this month's closed ones (and
@@ -239,18 +244,6 @@ func archiveYear(path string) string { return archiveNameRE.FindStringSubmatch(f
 func (s *Store) archivesIn(dir string) []string {
 	out, _ := s.archivesListed(dir)
 	return out
-}
-
-// archivesStrict: archivesListed for a write, which decides by them: a
-// folder that is there and can't be listed is ErrCorrupt (the error
-// logged), never "no archives"; one not there has none.
-func (s *Store) archivesStrict(dir string) ([]string, error) {
-	out, err := s.archivesListed(dir)
-	if err != nil {
-		oplog.Logf("task files: %v", err)
-		return nil, ErrCorrupt
-	}
-	return out, nil
 }
 
 // archivesListed: archivesIn, and the error of a folder that is there and
@@ -498,10 +491,17 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 }
 
 // openOf, closedOf, archivedOf: owner's open tasks, their closed ones of
-// the current files, and their archived ones, of every folder. strict: for
-// a write, where a file that is there but unreadable is ErrCorrupt.
-func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	tasks, err := s.readEach(who, owner, strict, oneFile(openIn))
+// the current files, and their archived ones, of every folder, as a reader
+// takes them.
+func (s *Store) openOf(who asker.Asker, owner Owner) []*Task {
+	tasks := s.readFiles(who, owner, oneFile(openIn))
+	inOrderMade(tasks)
+	return tasks
+}
+
+// openStrict: owner's open tasks of the folders dirs, read for a write.
+func (s *Store) openStrict(owner Owner, dirs []string) ([]*Task, error) {
+	tasks, err := s.readDirs(owner, dirs, true, oneFile(openIn))
 	inOrderMade(tasks)
 	return tasks, err
 }
@@ -515,14 +515,11 @@ func inOrderMade(tasks []*Task) {
 	slices.SortStableFunc(tasks, func(a, b *Task) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 }
 
-func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	return s.readEach(who, owner, strict, oneFile(closedIn))
+func (s *Store) closedOf(who asker.Asker, owner Owner) []*Task {
+	return s.readFiles(who, owner, oneFile(closedIn))
 }
-func (s *Store) archivedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	return s.readEach(who, owner, strict, s.archivesListed)
-}
-func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
-	return s.readFiles(who, owner, strict, files)
+func (s *Store) archivedOf(who asker.Asker, owner Owner) []*Task {
+	return s.readFiles(who, owner, s.archivesListed)
 }
 
 // oneFile: the file named of each folder, for readFiles.
@@ -531,15 +528,17 @@ func oneFile(name func(dir string) string) func(dir string) ([]string, error) {
 }
 
 // readFiles: the tasks of owner's files that files names in each folder
-// (dirs), each once; strict: a file that is there but unreadable, or a
-// folder files can't list, is ErrCorrupt (the folder logged). Every task in
+// (dirs), each once; what can't be read is no task. Every task in
 // a folder of owner's is seen by who sees owner's place: who sees a task is
 // where it is kept.
-func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
-	return s.readDirs(owner, s.dirs(who, owner), strict, files)
+func (s *Store) readFiles(who asker.Asker, owner Owner, files func(dir string) ([]string, error)) []*Task {
+	tasks, _ := s.readDirs(owner, s.dirs(who, owner), false, files)
+	return tasks
 }
 
-// readDirs: readFiles of the folders dirs, owner's.
+// readDirs: readFiles of the folders dirs, owner's; strict: a file that is
+// there but unreadable, or a folder files can't list, is ErrCorrupt (the
+// folder logged).
 func (s *Store) readDirs(owner Owner, dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	tasks := []*Task{}
 	for _, d := range dirs {

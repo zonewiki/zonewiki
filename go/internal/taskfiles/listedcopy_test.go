@@ -38,7 +38,7 @@ func TestATaskInTwoFilesIsOnTheListThatIsThere(t *testing.T) {
 					t.Errorf("%s: %v, want one task on %s", door, tasks, c.want)
 				}
 			}
-			strict, all, err := f.readOwnerStrict(Everyone, taskmodel.SharedOwner())
+			strict, all, err := f.readOwnerStrict(taskmodel.SharedOwner())
 			if err != nil || len(strict) != 1 || len(all) != 1 || strict[0].List != c.want || all[0].List != c.want {
 				t.Errorf("for a write: %v, %v, %v; want each once on %s", strict, all, err, c.want)
 			}

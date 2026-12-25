@@ -185,7 +185,7 @@ func brokenRun(t *testing.T, c partCase, all bool) error {
 		rel := f.relIn(openIn(f.dirOf(garden, "beds")))
 		was := f.text(t, rel)
 		a, cl = change(f, a, cl)
-		_, err = f.writeLocked(asker.User("alice"), f.Owners(asker.User("alice")), a, cl, true)
+		_, err = f.writeLocked(asker.User("alice"), a, cl, true)
 		f.put(t, rel, was)
 		return a, cl
 	}
