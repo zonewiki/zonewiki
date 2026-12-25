@@ -62,10 +62,12 @@ func (last digestSent) since(t time.Time) time.Time {
 func (nw *News) digestPath() string { return nw.StatePath("digest.json") }
 
 // loadDigests reads the file once for a wiki's folder (digestState locked);
-// none there is a first start's. An error where it is there but can't be
-// read, or holds something else: who was told what isn't known, so nothing
-// is taken (by stays nil) and the next look reads it again; logged once per
-// cause.
+// none there is a first start's, and so, logged, is one that reads but holds
+// something else (a crash of the host leaves it empty or cut:
+// atomicfile.Write doesn't sync) and won't mend by itself: the next mail
+// writes it anew. An error where it is there but can't be read: who was told
+// what isn't known, so nothing is taken (by stays nil) and the next look
+// reads it again; logged once per cause.
 func (nw *News) loadDigests() error {
 	st := &nw.digestState
 	if st.by != nil && st.dir == nw.Cfg.Data {
@@ -73,21 +75,20 @@ func (nw *News) loadDigests() error {
 	}
 	path := nw.digestPath()
 	st.dir, st.by = nw.Cfg.Data, nil
-	by := map[string]digestSent{}
 	raw, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(raw, &by)
-	} else if errors.Is(err, fs.ErrNotExist) {
-		err = nil
-	}
-	if err == nil && by == nil {
-		err = errors.New("it holds null")
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		st.said.Failed(path, "", fmt.Sprintf("the morning's mail: %s can't be read, so nobody gets one until it can be, or is deleted: %v", path, err))
 		return err
 	}
 	st.said.Answered(path, "")
+	var by map[string]digestSent
+	if err == nil && (json.Unmarshal(raw, &by) != nil || by == nil) {
+		oplog.Logf("the morning's mail: %s doesn't hold who was sent one, so it is begun anew: the next mail tells of the last day", path)
+		by = nil // what was taken of it before the error too
+	}
+	if by == nil {
+		by = map[string]digestSent{}
+	}
 	st.by = by
 	return nil
 }
