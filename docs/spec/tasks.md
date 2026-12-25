@@ -2548,8 +2548,9 @@ A page in sharing mode that asks for its switcher again (a list made there) keep
 In sharing mode a list of the main space that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
 The tasks of a list that hides when sharing still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
 **A list of a private or made space** reads "(hidden)" in sharing mode too where nobody asked for its name: on a card, with no link, tooltip or sign of a shared list, and as a heading By list (`listChoice`'s `unnamed`, by the switcher's rule `namesUnasked`; `unaskedLabel` in `public/tasks.js`).
-By list keeps a section for each, so several may read "(hidden)"; they fold and take drops as ever, and their attributes have a number in place of the list's address (`masked`).
-What you open names such a list as always: its own page, a task's dialog, the lists a task can go to, a message about a move.
+By list keeps a section for each, so several may read "(hidden)"; they fold and take drops as ever, by the list's address in their `data-` attributes, which nothing on the screen shows.
+What you open names such a list as always: its own page, a task's dialog, the lists a task can go to, the message about a move to a list picked there, and the question before a task goes to another space, also after a drop.
+The message after a drop on such a heading says "(hidden)", and so does one about a task found in such a list after another change of it (`leftViewMessage`).
 A list made on the open page reads "(hidden)" on cards and headings until the page is loaded again, the main space's too.
 In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave out a list that hides when sharing and one of a private or made space (`listsNamedUnasked`), the `[[task:` completion reads "(hidden)" for one that hides when sharing, and a refusal of the tasks' API says "(hidden)" for any list, but for a new list's, which answers with the name just typed ("There is a list #recipes already").
 

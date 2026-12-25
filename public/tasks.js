@@ -165,7 +165,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listHidden, listUnnamed, listLabel, unaskedLabel, masked, unmasked, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listHidden, listUnnamed, listLabel, unaskedLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
 
   flashTask,
 
@@ -253,7 +253,7 @@ listEl.addEventListener('drop', e => {
 // user a drop there assigns the task to ('' no one), the list it moves it
 // to ('' the Inbox); undefined on the board by day.
 const dropPerson = div => div.dataset.dropPerson;
-const dropList = div => unmasked(div.dataset.dropList);
+const dropList = div => div.dataset.dropList;
 // Why the section doesn't take the task, '' when it does: a private task
 // is its user's (never no one's), and a shared task stays shared.
 function refusesDrop(task, div) {
@@ -280,7 +280,7 @@ async function dropWrite(id, div) {
   }
   if (dropList(div) !== undefined) {
     const ref = dropList(div), toPrivate = isPrivateList(ref);
-    return app.moveTasks([task], ref, toPrivate, false);   // to another space asked first
+    return app.moveTasks([task], ref, toPrivate, false, unaskedLabel(ref));   // to another space asked first
   }
   return app.startOn([id], div.dataset.dropDay);
 }
@@ -405,7 +405,7 @@ listEl.addEventListener('click', e => {
   const listBtn = e.target.closest('[data-header-tasks]');
   if (listBtn) { headerTasksMenu(listBtn); return; }
   const fold = e.target.closest('[data-fold]');
-  if (fold) toggleFold(unmasked(fold.dataset.fold));
+  if (fold) toggleFold(fold.dataset.fold);
 });
 // Selection mode: a tap or click anywhere on a card (its checkbox, a link,
 // a date chip too) adds or drops the card, and does nothing else.
@@ -634,20 +634,9 @@ function listLabel(ref) {
   if (!space || space === 'main') return listName(ref);
   return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
 }
-// The list where the user didn't ask for it: a card, a By list heading.
+// The list where the user didn't ask for it: a card, a By list heading, what
+// a drop there says.
 function unaskedLabel(ref) { return listUnnamed(ref) ? HIDDEN_LIST : listLabel(ref); }
-// A word that has the list ref in it, as an attribute of what shows
-// unaskedLabel: for a list not named there a number, which only this page
-// can read back (unmasked).
-const maskedWords = [];
-function masked(word, ref) {
-  if (!ref || !listUnnamed(ref)) return word;
-  if (!maskedWords.includes(word)) maskedWords.push(word);
-  return `${HIDDEN_LIST} ${maskedWords.indexOf(word)}`;
-}
-function unmasked(word) {
-  return word?.startsWith(HIDDEN_LIST) ? maskedWords[Number(word.slice(HIDDEN_LIST.length))] : word;
-}
 // The order the pickers offer lists in: the main space's first, then the
 // others by space and name, as listLabel reads them.
 function byListLabel(a, b) {

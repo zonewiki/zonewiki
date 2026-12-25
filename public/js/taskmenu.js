@@ -103,7 +103,7 @@ function openTaskMenu(id, anchor, at, alone) {
 // (Today): those tasks as a menu (a bottom sheet on phones); picking one
 // selects its card, wherever it sits on the board, unfolding its section.
 function headerTasksMenu(btn) {
-  const section = app.boardBuckets(app.filterTasks()).find(s => s.key === app.unmasked(btn.dataset.headerTasks));
+  const section = app.boardBuckets(app.filterTasks()).find(s => s.key === btn.dataset.headerTasks);
   const which = btn.dataset.headerList || 'due';
   const list = section?.[which] || [];
   if (!list.length) return;

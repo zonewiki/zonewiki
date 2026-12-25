@@ -463,9 +463,11 @@ TELLING = re.compile(r"diary|plum|orchard|Fruit club|alice|Private /|private/|Li
 
 
 def attributes_and_words(page, sel):
-    """Every word and every attribute's value of what sel finds, and inside."""
+    """Every word and every attribute's value of what sel finds, and inside,
+    but for those by which a heading By list finds its section: the page's
+    source may name a list, the screen (a tooltip, a link's address) not."""
     return "\n".join(page.locator(sel).evaluate_all("""els => els.flatMap(el => [el.textContent,
-      ...[el, ...el.querySelectorAll('*')].flatMap(e => [...e.attributes].map(a => `${a.name}=${a.value}`))])"""))
+      ...[el, ...el.querySelectorAll('*')].flatMap(e => [...e.attributes].filter(a => !/^data-(drop-bucket|drop-list|header-tasks|fold|draw-more)$/.test(a.name)).map(a => `${a.name}=${a.value}`))])"""))
 
 
 @pytest.mark.parametrize("url", ["/page/main/all?view=open&group=none", "/tasks?view=open&group=none", "/tasks?view=open&group=list"],
@@ -473,7 +475,7 @@ def attributes_and_words(page, sel):
 @pytest.mark.parametrize("sharing", [False, True], ids=["off", "on"])
 def test_every_task_shown_names_no_spaces_list_in_sharing_mode(spaces_lists, wiki, sharing, url):
     """Cards and By list headings say "(hidden)" for a list of a private or
-    made space, and no attribute tells of it; what is opened names it."""
+    made space, and no tooltip or link tells of it; what is opened names it."""
     page = spaces_lists
     wiki.write("main/all", "# All\n\n[[tasks:]]\n")
     page.goto("/tasks")
@@ -488,7 +490,7 @@ def test_every_task_shown_names_no_spaces_list_in_sharing_mode(spaces_lists, wik
         assert not TELLING.search(said), TELLING.search(said)
         expect(page.locator(".board-day-label" if by_list else ".task-tag-list", has_text="(hidden)")).to_have_count(2)
     else:
-        for telling in ("private/diary", "orchard/plum", "Private / diary", "Fruit club / plum"):
+        for telling in ("Private / diary", "Fruit club / plum", *(() if by_list else ("list=private/diary", "alice"))):
             assert telling in said
     page.locator(".task-title", has_text="Buy salt").click()
     page.keyboard.press("m")   # Move to a list
@@ -499,7 +501,7 @@ def test_every_task_shown_names_no_spaces_list_in_sharing_mode(spaces_lists, wik
 
 def test_a_section_by_list_without_a_name_works_in_sharing_mode(spaces_lists):
     """Its heading folds it, also after a reload, lists what is overdue and
-    takes a drop: no attribute has the list, and each finds the right one."""
+    takes a drop, each heading for its own list."""
     page = spaces_lists
     page.goto("/tasks")
     sharing_on(page)
@@ -519,6 +521,7 @@ def test_a_section_by_list_without_a_name_works_in_sharing_mode(spaces_lists):
     expect(heads.nth(1).locator(".board-day-fold")).to_have_attribute("aria-expanded", "false")
     letter.drag_to(heads.nth(1))
     say_yes(page)   # diary's readers are bob alone, plum's not
+    expect(page.get_by_text("1 task moved to list “(hidden)”")).to_be_visible()   # as the heading reads
     expect(letter).to_have_count(0)
     lists = {t["title"]: t["list"] for t in page.request.get("/api/tasks").json()}
     assert lists["Write letter"] == "orchard/plum"
@@ -545,6 +548,8 @@ def test_a_box_names_no_spaces_list_in_sharing_mode(spaces_lists, wiki, ref):
     assert not TELLING.search(said), TELLING.search(said)
     page.goto(f"/tasks?list={ref}")
     expect(page.locator("h1")).to_contain_text(ref.split("/")[1])
+    page.locator(".tasks-filter-btn").click()
+    expect(page.locator(".tasks-filter .tag-chip-locked .tag-chip-label")).to_contain_text(ref.split("/")[1])
 
 
 def test_a_list_made_while_sharing_is_not_named_on_its_card(spaces_lists):
@@ -563,3 +568,49 @@ def test_a_list_made_while_sharing_is_not_named_on_its_card(spaces_lists):
     chip = page.locator(".task-item", has_text="Write letter").locator(".task-tag-list")
     expect(chip).to_have_text("(hidden)")
     assert "quince" not in attributes_and_words(page, ".tasks-list")
+
+
+@pytest.mark.parametrize("count, change, said", [
+    (1, "tags", "Saved to list “(hidden)”."), (2, "tags", "2 tasks saved to list “(hidden)”."), (1, "title", "Saved to list “(hidden)”.")])
+def test_a_change_names_no_spaces_list_its_task_left_for_in_sharing_mode(spaces_lists, count, change, said):
+    """It was moved meanwhile, elsewhere; who changes its tags or title asked
+    for no list."""
+    page = spaces_lists
+    make_list(page, "quince", private=True)
+    page.request.post("/api/tasks", data={"title": "Buy bread", "list": "private/diary"})
+    ids = [t["id"] for t in page.request.get("/api/tasks").json() if t["title"] in ("Buy bread", "Write letter")[:count]]
+    assert len(ids) == count
+    page.goto("/tasks")
+    sharing_on(page)
+    page.goto("/tasks?list=private/diary&view=open&group=none")
+    expect(page.locator(".task-item")).to_have_count(2)
+    page.route("**/api/tasks?*", lambda r: r.abort())   # the page doesn't hear of it
+    for task in ids:
+        assert page.request.put(f"/api/tasks/{task}", data={"list": "private/quince"}).ok
+    page.locator(".task-title", has_text="Buy bread").click()
+    if count == 2:
+        page.keyboard.press("Control+a")
+    if change == "title":
+        page.keyboard.press("Enter")
+        page.locator("#task-edit-title").fill("Buy rolls")
+        page.keyboard.press("Enter")
+    else:
+        page.keyboard.press("t")
+        page.locator("dialog[open] input[type=text]").first.fill("late")
+        page.keyboard.press("Enter")
+    expect(page.get_by_text(said)).to_be_visible()
+
+
+@pytest.mark.parametrize("group", ["none", "list"])
+def test_a_spaces_list_made_since_is_not_named_in_sharing_mode(spaces_lists, group):
+    """The page heard of its task and not of the list."""
+    page = spaces_lists
+    page.goto("/tasks")
+    sharing_on(page)
+    page.goto(f"/tasks?view=open&group={group}")
+    expect(page.locator(".task-item")).to_have_count(3)
+    make_list(page, "quince", private=True)
+    assert page.request.post("/api/tasks", data={"title": "Buy jam", "list": "private/quince"}).ok
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".task-item", has_text="Buy jam")).to_be_visible(timeout=15000)
+    assert not re.search("quince|diary|plum", attributes_and_words(page, ".tasks-list"))

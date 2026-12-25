@@ -67,6 +67,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {(t: Task) => News|null} newsOf
  * @property {(t: Task) => string|null} taskList
  * @property {(ref: string) => string} listLabel
+ * @property {(ref: string) => string} unaskedLabel
  * @property {() => string} scopeQuery
  * @property {() => string} filterQuery
  * @property {() => string} closedTabWords
@@ -438,7 +439,7 @@ async function createTask(data) {
   }
   if (task) {
     await renderTexts(textsOf([task]));
-    const msg = leftViewMessage(null, task);
+    const msg = leftViewMessage(null, task, true);
     if (app.inScope(task)) st.tasks.push(app.own(task));
     if (msg && !app.headless) showNotice(msg);
     app.render();
@@ -524,7 +525,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
     const idx = st.tasks.findIndex(t => t.id === id);
     if (idx !== -1) {
       const before = st.tasks[idx];
-      const msg = leftViewMessage(before, updated);
+      const msg = leftViewMessage(before, updated, 'list' in data);
       if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
       else st.tasks.splice(idx, 1);
       // (An undo has no undo of its own, and a status its action's.)
@@ -581,19 +582,21 @@ async function writeFollow(id, follow) {
   return updated;
 }
 
-// A task saved out of a list view, into another list or none; say where it went.
-/** @param {Task} task */
-function listMovedNotice(task) {
+// A task saved out of a list view, into another list or none; say where it
+// went (asked: the save itself chose the list; else someone moved it there).
+/** @param {Task} task @param {boolean} asked */
+function listMovedNotice(task, asked) {
   const ref = app.taskList(task);
-  return ref ? `Saved to list “${app.listLabel(ref)}”.` : 'Saved; it no longer shows here.';
+  return ref ? `Saved to list “${asked ? app.listLabel(ref) : app.unaskedLabel(ref)}”.` : 'Saved; it no longer shows here.';
 }
 
 // Why a saved task left this view, or null if it still shows: it went
 // into another list (or out of this one), or it no longer passes the
 // filter (e.g. #sam removed on Sam's page). `before` null: a new task.
-/** @param {Task|null} before @param {Task} after */
-function leftViewMessage(before, after) {
-  if (!app.inScope(after)) return listMovedNotice(after);
+// asked: listMovedNotice's.
+/** @param {Task|null} before @param {Task} after @param {boolean} [asked] */
+function leftViewMessage(before, after, asked = false) {
+  if (!app.inScope(after)) return listMovedNotice(after, asked);
   const f = parseFilter(app.filterQuery(), people, app.listHome, todayStr());
   if ((!before || matchesFilter(before, f)) && !matchesFilter(after, f)) {
     return 'Saved; it no longer shows here.';
