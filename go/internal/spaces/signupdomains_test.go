@@ -50,7 +50,7 @@ func TestTheSignupDomainsDontBindInvitesAndResets(t *testing.T) {
 		if link == nil {
 			t.Fatalf("%s's link doesn't open", name)
 		}
-		if hash, err := wk.UseLink(link, "new-password"); err != nil || !hasPassword(wk.Settings(), name, hash) {
+		if hash, err := wk.UseLink(link, "new-password"); err != nil || !hasPassword(wk.Settings().Users[name], hash) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
