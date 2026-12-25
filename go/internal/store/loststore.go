@@ -57,7 +57,7 @@ func (r *repo) goneErr() error {
 	if there, err := history.HasGitDir(r.dir()); there || err != nil {
 		return nil // one that can't be looked at: the call's own reads say it
 	}
-	return r.st.lost(r.key, noRepositoryHere(r.key, r.dir()))
+	return r.st.lost(r.key, nil, noRepositoryHere(r.key, r.dir()))
 }
 
 // noRepositoryHere: why the store key can't be opened, whose folder dir has
@@ -88,28 +88,34 @@ func (at scanStart) noRepositoryFound(made map[string]RepoMade, key storage.Stor
 }
 
 // lost: the store key, one of the table's, can't be opened from now on, for
-// why, which is returned; said in the log where it wasn't the why before. A
+// why, which is returned; said in the log where it wasn't the why before.
+// was: why it couldn't be when the caller looked (nil: it could): another
+// why put since, a scan's, stays, and is returned. A
 // table not read from the wiki's folders (a test's) stays as it is: no
 // repository there is on the list repoBack asks.
-func (st *Store) lost(key storage.StoreKey, why error) error {
-	if st.putLost(key, why) {
-		oplog.Logf("%v", why)
+func (st *Store) lost(key storage.StoreKey, was, why error) error {
+	now, put := st.putLost(key, was, why)
+	if put {
+		oplog.Logf("%v", now)
 	}
-	return why
+	return now
 }
 
-// putLost: lost's change of the table; false where it changed nothing.
-func (st *Store) putLost(key storage.StoreKey, why error) bool {
+// putLost: lost's change of the table, and why the store can't be opened
+// now; false where it changed nothing.
+func (st *Store) putLost(key storage.StoreKey, was, why error) (error, bool) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	was := st.repos.unopenable[key]
-	if !st.repos.found || !slices.Contains(st.repos.keys, key) ||
-		was != nil && was.Error() == why.Error() {
-		return false
+	now := st.repos.unopenable[key]
+	switch {
+	case !st.repos.found || !slices.Contains(st.repos.keys, key) || now != nil && now.Error() == why.Error():
+		return why, false
+	case now != nil && now != was:
+		return now, false
 	}
 	st.setUnopenableLocked(key, why)
 	st.repos.gen++ // a scan begun before puts no table read with the key openable back (scanPut)
-	return true
+	return why, true
 }
 
 // backAgain: how long a store whose .git backErr refused answers with that
@@ -134,20 +140,20 @@ func (st *Store) repoBack(key storage.StoreKey, why error) error {
 		if errors.Is(why, router.ErrNotOurs) {
 			return why // never one of ours: the next scan looks again
 		}
-		return st.lost(key, noRepositoryHere(key, r.dir()))
+		return st.lost(key, why, noRepositoryHere(key, r.dir()))
 	}
 	if r.refusedJustNow() {
 		return why
 	}
 	st.scanMu.Lock()
 	defer st.scanMu.Unlock()
-	if now := st.unopenableErr(key); now == nil || r.refusedJustNow() {
-		return now
+	if why = st.unopenableErr(key); why == nil || r.refusedJustNow() { // a scan's since, it may be
+		return why
 	}
 	if err := r.backErr(); err != nil {
 		now := time.Now()
 		r.refused.Store(&now)
-		return st.lost(key, r.stillNotOurs(why, err))
+		return st.lost(key, why, r.stillNotOurs(why, err))
 	}
 	st.checkAtNextStart(key)
 	r.foundSetUp()

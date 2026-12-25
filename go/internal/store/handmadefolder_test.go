@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -179,4 +180,38 @@ func TestAFolderMadeByHandIsAmongTheUnlistedSpaces(t *testing.T) {
 	}
 	_, err = st.UnlistedFiles("plans", unlistedRules)
 	storeWayRefused(t, "lost, its files", err)
+}
+
+// A read that began before a scan told the folder to be somebody else's
+// ends after it: what it finds missing there doesn't take the scan's word
+// back, so the wiki's top is still listed.
+func TestAReadBegunBeforeTheScanLeavesTheTopListed(t *testing.T) {
+	st := makerStore(t)
+	dir := keyDir(st.Cfg.Data, "plans")
+	lostStoreMust(t, os.Mkdir(dir, 0o777), ListRepos(st.Cfg.Data, true, RepoMade{Key: "main", How: repoByStart}, RepoMade{Key: "plans", How: repoByStart}))
+	finishStderr(t, func() {
+		makerTake(st)
+		before := st.unopenableErr("plans")
+		if before == nil || errors.Is(before, router.ErrNotOurs) {
+			t.Fatalf("on the list: %v", before)
+		}
+		lostStoreMust(t, ListRepos(st.Cfg.Data, true, RepoMade{Key: "main", How: repoByStart}))
+		r := st.repoOf("plans")
+		r.setUp.Lock()
+		r.setUp.dir = dir // opened once, its .git gone since
+		r.setUp.Unlock()
+		for what, ends := range map[string]func() error{
+			"found gone":     r.goneErr,
+			"not back yet":   func() error { return st.repoBack("plans", before) },
+			"another's .git": func() error { makeRepoGit(t, dir, "init", "-q"); return st.repoBack("plans", before) },
+		} {
+			lostStoreMust(t, os.RemoveAll(filepath.Join(dir, ".git")))
+			makerTake(st)
+			r.refused.Store(nil)
+			storeWayRefused(t, what, ends())
+			if _, err := handMadeTop(t, st); err != nil {
+				t.Errorf("%s, the top: %v", what, err)
+			}
+		}
+	})
 }

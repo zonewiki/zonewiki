@@ -322,7 +322,7 @@ func TestMendHistoriesDoesntNameWhatItDidntCheck(t *testing.T) {
 	if err := errors.Join(os.Remove(m.path("dev", "zonewiki-saved")), os.Mkdir(m.path("dev", "zonewiki-saved"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	_ = m.lost("plans", errors.New("not its own"))
+	_ = m.lost("plans", nil, errors.New("not its own"))
 	for range 2 {
 		log, asked := m.mend(time.Minute)
 		if asked != "" || m.whole() != "[]" || !strings.Contains(log, "saved note") {

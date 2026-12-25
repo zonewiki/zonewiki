@@ -211,7 +211,7 @@ func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 	marks, why := st.repos.found, st.repos.unopenable[key]
 	st.repos.Unlock()
 	if why == nil {
-		why = st.lost(key, noRepositoryHere(key, dir))
+		why = st.lost(key, nil, noRepositoryHere(key, dir))
 	}
 	if marks {
 		return nil
