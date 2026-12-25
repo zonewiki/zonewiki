@@ -6,6 +6,7 @@ view shows it."""
 
 import subprocess
 import time
+from io import BytesIO
 
 import pytest
 
@@ -124,10 +125,6 @@ def test_a_broken_file_keeps_the_settings_and_fails_health(client, config):
     assert login(client, "alice", "alice-pw").status_code == 302
     write(config, good + "\n")
     assert until(lambda: client.get("/api/health", headers=HOST).status_code == 200)
-
-
-def test_health_needs_no_login(client, config):
-    assert client.get("/api/health", headers=HOST).status_code == 200
 
 
 def test_health_tells_only_who_may_read_the_wiki_what_is_wrong(client, config):
@@ -267,33 +264,34 @@ def test_a_new_wikis_first_commit_has_no_secret_key(client, wiki_dir, monkeypatc
     assert "index.md" in files and ".zone/" not in files
 
 
+def ticket(client):
+    """An upload ticket for alice's own page, asked with her token over MCP."""
+    resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": layout.own("alice", "diary")}}})
+    text = resp.get_json()["result"]["content"][0]["text"]
+    assert say.who_opens_own("alice") in text
+    return text.split("Bearer ")[1].split("'")[0]
+
+
+def send(client, ticket):
+    return client.post("/api/upload", data={"file": (BytesIO(b"hers"), "x.txt")}, content_type="multipart/form-data",
+                       headers={**HOST, "Authorization": f"Bearer {ticket}"})
+
+
 def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki_dir):
     """A ticket from upload_file (docs/spec/mcp.md, Upload tickets) is asked
     again when it is used: its user made a viewer since uploads nothing, and
     one disabled since has no ticket."""
-    from io import BytesIO
-
-    def ticket():
-        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": layout.own("alice", "diary")}}})
-        text = resp.get_json()["result"]["content"][0]["text"]
-        assert say.who_opens_own("alice") in text
-        return text.split("Bearer ")[1].split("'")[0]
-
-    def send(ticket):
-        return client.post("/api/upload", data={"file": (BytesIO(b"hers"), "x.txt")}, content_type="multipart/form-data",
-                           headers={**HOST, "Authorization": f"Bearer {ticket}"})
-
-    first, second, third = ticket(), ticket(), ticket()
+    first, second, third = ticket(client), ticket(client), ticket(client)
     # The link relative from her page, which keeps its file (design 6a).
-    assert send(first).get_json()["url"] == "_assets/plan.txt"
+    assert send(client, first).get_json()["url"] == "_assets/plan.txt"
     write(config, user("alice", "alice-pw", "alice-token") + "role = viewer\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 200)
-    assert send(second).status_code == 403
+    assert send(client, second).status_code == 403
     write(config, user("alice", "alice-pw", "alice-token") + "disabled = true\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 401)
-    assert send(third).status_code == 401
+    assert send(client, third).status_code == 401
     assert sorted(p.name for p in (wiki_dir / layout.uploads(layout.own("alice"))).iterdir()) == ["plan.txt"]
 
 
@@ -301,22 +299,10 @@ def test_an_upload_ticket_is_of_the_token_that_asked(client, config, wiki_dir):
     """A ticket handed out under a token is spent only while that token is
     still the user's: a settings reload that leaves it keeps the ticket, a
     new token in its place ends it."""
-    from io import BytesIO
-
-    def ticket():
-        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": layout.own("alice", "diary")}}})
-        return resp.get_json()["result"]["content"][0]["text"].split("Bearer ")[1].split("'")[0]
-
-    def send(ticket):
-        return client.post("/api/upload", data={"file": (BytesIO(b"hers"), "x.txt")}, content_type="multipart/form-data",
-                           headers={**HOST, "Authorization": f"Bearer {ticket}"})
-
-    first, second = ticket(), ticket()
+    first, second = ticket(client), ticket(client)
     write(config, user("alice", "alice-pw", "alice-token") + user("bob", "bob-pw") + "role = viewer\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 200)
-    assert send(first).status_code == 200
+    assert send(client, first).status_code == 200
     write(config, user("alice", "alice-pw", "alice-token-2") + user("bob", "bob-pw"))
     assert until(lambda: mcp(client, "alice-token").status_code == 401)
-    assert send(second).status_code == 401
+    assert send(client, second).status_code == 401

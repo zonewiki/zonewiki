@@ -51,6 +51,8 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?limit=x", "")), "limit must be a number from 1"},
 		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
 		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
+		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": 7}`)), "add/remove must be lists of strings"},
+		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": [1]}`)), "add must be a list of strings"},
 	} {
 		if rf, ok := refusal.RefusalOf(c.err); !ok || rf.Kind != refusal.RefusedInvalid || rf.Text() != c.msg {
 			t.Errorf("%v, want refused as invalid: %q", c.err, c.msg)

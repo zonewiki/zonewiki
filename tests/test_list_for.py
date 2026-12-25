@@ -126,17 +126,19 @@ def test_the_dialogs_make_the_list_in_the_space_they_name(client, wiki):
     assert heads(wiki) == head
 
 
-@pytest.mark.parametrize("said", ["recipes", "Recipes", "everyone else", "main space", "group"])
+@pytest.mark.parametrize("said", ["recipes", "Recipes", "everyone else", "main space", "group",
+                                  "group:", "group: ", "@", "group:everyone", "@everyone"])
 def test_a_for_that_names_no_space_is_refused_as_a_space_one_isnt_in(client, wiki, said):
     """A For that is none of New list…'s ("recipes" without group:, or any
     other word) makes no list, in the main space or anywhere: it is
     refused in the words a space alice isn't in is, by the API and by the
-    Tasks page's form."""
+    Tasks page's form. So are group: or @ with no space's name, or everyone
+    (the main space's old word): the main space's For is "" or main alone."""
     head = heads(wiki)
     resp = client.post("/api/tasks/lists", json={"name": "fresh", "for": said}, headers=HOST)
     other = client.post("/api/tasks/lists", json={"name": "fresh", "for": "group:nospace"}, headers=HOST)
-    assert resp.status_code == other.status_code == 400
-    assert resp.get_json()["error"] == other.get_json()["error"].replace("nospace", said.lower())
+    assert resp.status_code == other.status_code == 400, resp.get_json()
+    assert resp.get_json()["error"] == other.get_json()["error"].replace("nospace", said.lower().strip())
     resp = client.post("/tasks/new-list", data={"name": "fresh", "for": said}, headers=HOST)
     assert resp.status_code == 302 and "/tasks?newlist_name=" in resp.headers["Location"]
     back = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
@@ -156,16 +158,3 @@ def test_for_and_private_naming_two_spaces_are_refused(client, wiki, said):
     assert heads(wiki) == head
     resp = client.post("/api/tasks/lists", json={"name": "both", "for": "private", "private": True}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json()["ref"] == "private/both"
-
-
-@pytest.mark.parametrize("said", ["group:", "group: ", "@", "group:everyone", "@everyone"])
-def test_a_group_of_no_space_is_refused_never_the_main_space(client, wiki, said):
-    """group: or @ with no space's name, or everyone (the main space's old
-    word), is no For: the main space's is "" or main alone, so it is refused
-    as a space alice isn't in, and no list is made."""
-    head = heads(wiki)
-    resp = client.post("/api/tasks/lists", json={"name": "fresh", "for": said}, headers=HOST)
-    other = client.post("/api/tasks/lists", json={"name": "fresh", "for": "group:nospace"}, headers=HOST)
-    assert resp.status_code == other.status_code == 400, resp.get_json()
-    assert resp.get_json()["error"] == other.get_json()["error"].replace("nospace", said.strip())
-    assert heads(wiki) == head

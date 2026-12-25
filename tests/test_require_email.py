@@ -61,6 +61,8 @@ def save(client, slug, content):
 def test_a_user_without_an_address_is_held_until_they_confirm_one(client, required):
     login(client, "bob")
     assert held(client, "/") and held(client) and held(client, "/tasks")
+    head = client.head("/page/main/index", headers=HOST)   # sent on as a GET is
+    assert head.status_code == 302 and head.headers["Location"] == "/notifications"
     page = client.get("/notifications", headers=HOST)
     assert page.status_code == 200 and REQUIRED in page.get_data(as_text=True)
     resp = save(client, "main/index", "# Mine\n")
@@ -153,12 +155,6 @@ def test_a_reload_without_mail_takes_it_and_holds_no_one(client, mail_wiki, monk
     assert NO_MAIL in client.live.log.read_text()
     assert client.get("/api/health", headers=HOST).status_code == 200
     assert client.get("/page/main/index", headers=HOST).status_code == 200
-
-
-def test_head_of_a_page_is_sent_on_as_a_get_is(client, required):
-    login(client, "bob")
-    resp = client.head("/page/main/index", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/notifications"
 
 
 def test_a_held_user_changes_their_password(client, required):

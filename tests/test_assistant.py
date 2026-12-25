@@ -203,15 +203,16 @@ class TestASharedAccount:
 
     def test_no_token_is_made_even_with_the_password(self, demo, wiki_dir):
         before = section(wiki_dir, "demo")
-        resp, token = make(demo, "demo-pw")
-        assert resp.status_code == 403 and token is None
-        assert "demo is an account several people sign in to: its token is set by whoever runs this wiki" in resp.data.decode()
-        assert section(wiki_dir, "demo") == before
+        for made in (make, make_read):
+            resp, token = made(demo, "demo-pw")
+            assert resp.status_code == 403 and token is None, made
+            assert "demo is an account several people sign in to: its token is set by whoever runs this wiki" in resp.data.decode(), made
+            assert section(wiki_dir, "demo") == before, made
         assert mcp(demo, "demo-token")[0] == 200       # the one from the host goes on
 
     def test_the_token_is_not_revoked(self, demo, wiki_dir):
-        resp = demo.post("/assistant/revoke", headers=HOST)
-        assert resp.status_code == 403
+        for data in ({}, {"kind": "read"}):
+            assert demo.post("/assistant/revoke", data=data, headers=HOST).status_code == 403, data
         assert kept("demo-token") in section(wiki_dir, "demo")
         assert mcp(demo, "demo-token")[0] == 200
 
@@ -297,12 +298,3 @@ class TestATokenThatOnlyReads:
             body = resp.data.decode()       # its form comes back open, the other token's doesn't
             assert re.findall(r'<details class="group-manage[^>]*?( open)?>', body) == ["", " open"]
         assert config(wiki_dir) == before
-
-    def test_a_shared_account_makes_none(self, client, monkeypatch, wiki_dir):
-        monkeypatch.setattr(settings, "USERS", {**USERS, "demo": ("demo-pw", "")})
-        monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "demo": {"shared": "yes"}})
-        client.post("/logout", headers=HOST)
-        assert client.post("/login", data={"username": "demo", "password": "demo-pw"}, headers=HOST).status_code == 302
-        resp, token = make_read(client, "demo-pw")
-        assert resp.status_code == 403 and token is None and "mcp-read-token" not in section(wiki_dir, "demo")
-        assert client.post("/assistant/revoke", data={"kind": "read"}, headers=HOST).status_code == 403

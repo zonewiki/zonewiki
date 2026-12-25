@@ -14,6 +14,8 @@ admin, vera a viewer."""
 
 import re
 
+import pytest
+
 from tests import said as say
 from tests import layout
 from tests.conftest import HOST, write_page
@@ -152,24 +154,26 @@ def test_an_admin_reopens_a_private_space_seeing_its_name_and_owner_alone(client
     assert client.get(f"/page/{layout.private('alice', 'journal', 'secretday')}", headers=HOST).status_code == 200
 
 
-def test_a_folder_in_another_case_at_its_place_takes_the_name(client, wiki):
+@pytest.mark.parametrize("folder", ["journal", "Journal"])
+def test_a_folder_that_lies_at_its_place_takes_the_name(client, wiki, folder):
     """A folder in ~/alice/ no space is of, put there by hand, its name the
-    new space's in another case: Only me is refused as taken, naming the
-    place, nothing written, and what lies there stays on disk as it was, in
-    no space and shown to no one, bob or alice."""
-    day = wiki / layout.private("alice", "Journal", "day.md")
+    new space's, or that in another case: Only me is refused as taken, naming
+    the place, nothing written, and what lies there stays on disk as it was,
+    in no space and shown to no one, bob or alice."""
+    day = wiki / layout.private("alice", folder, "day.md")
     day.parent.mkdir(parents=True)
-    day.write_text("# Day\n\nquillwort\n")
+    text = "# Day\n\nquillwort [[tasks: list=todo]]\n"
+    day.write_text(text)
     sign_in(client, "alice")
     resp = make(client, "journal", TITLE)
     assert resp.status_code == 409 and "something lies at ~/alice/journal that belongs to no space" in body(resp)
     assert not (wiki / layout.member_list("~alice/journal")).exists()
-    assert day.read_text() == "# Day\n\nquillwort\n" and not (wiki / layout.private("alice", "journal", "index.md")).exists()
+    assert day.read_text() == text and not (wiki / layout.private("alice", "journal", "index.md")).exists()
     for who in ("alice", "bob"):
         sign_in(client, who)
         for name in ("Journal", "journal"):
             resp = client.get(f"/page/{layout.private('alice', name, 'day')}", headers=HOST)
-            assert "quillwort" not in body(resp), (who, name)
+            assert resp.status_code == 404 and "quillwort" not in body(resp), (who, name)
         found = client.get("/api/search?q=quillwort", headers=HOST)
         assert found.status_code == 200 and "Journal" not in body(found) and "journal/day" not in body(found), who
 
@@ -188,19 +192,6 @@ def test_a_viewer_and_sharing_mode_make_none(client, wiki):
     assert client.post("/spaces/private/journal/title", data={"title": "x"}, headers=HOST).status_code == 404
     for what in ("end", "restore"):
         assert client.post(f"/spaces/private/alice/journal/{what}", headers=HOST).status_code == 404
-
-
-def test_only_me_never_takes_a_folder_that_lies_at_its_place(client, wiki):
-    """A folder at ~/alice/journal that no space keeps, made by hand: Only
-    me of journal is refused, its page stays as it is and no one's."""
-    day = wiki / layout.private("alice", "journal", "day.md")
-    day.parent.mkdir(parents=True)
-    day.write_text("# Day\n\n[[tasks: list=todo]]\n")
-    sign_in(client, "alice")
-    resp = make(client, "journal", TITLE)
-    assert resp.status_code == 409 and "something lies at ~/alice/journal that belongs to no space" in body(resp)
-    assert day.read_text() == "# Day\n\n[[tasks: list=todo]]\n" and not (wiki / layout.member_list("~alice/journal")).exists()
-    assert client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST).status_code == 404
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
