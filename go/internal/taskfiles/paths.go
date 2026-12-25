@@ -433,6 +433,7 @@ func lastChange(t *Task) string {
 // without the copy of a task that both have, the older (newer): a write
 // that stopped between a task's open file and its closed one. So a reader
 // sees it once, and the write that follows a read leaves it in one file.
+// Those without an id are each a task of its own (unique).
 func oneOfTwo(active, closed []*Task) ([]*Task, []*Task) {
 	if len(active) == 0 || len(closed) == 0 {
 		return active, closed
@@ -444,7 +445,7 @@ func oneOfTwo(active, closed []*Task) ([]*Task, []*Task) {
 	}
 	var older map[*Task]bool
 	for _, t := range active {
-		if c := shut[key(t)]; c != nil {
+		if c := shut[key(t)]; c != nil && t.ID != "" {
 			if older == nil {
 				older = map[*Task]bool{}
 			}
@@ -485,7 +486,7 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 	for _, d := range dirs {
 		kept, _, _ := s.peekFile(openIn(d))
 		for _, t := range kept {
-			if c := shut[t.ID]; c != nil {
+			if c := shut[t.ID]; c != nil && t.ID != "" {
 				if out == nil {
 					out = map[string]bool{}
 				}
