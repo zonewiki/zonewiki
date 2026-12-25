@@ -177,23 +177,34 @@ func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b
 // An error where a folder can't be listed and where no space's file, or
 // not each name they keep, can be told.
 func (ac *Access) listNameOwners(s *people.Settings) (owners []Owner, kept []string, err error) {
-	spaces, err := ac.madeSpaces()
+	spaces, err := ac.SpacesWithFolder()
 	if err != nil {
 		return nil, nil, err
 	}
+	if kept, err = s.Spaces().KeptLists(spaces); err != nil {
+		return nil, nil, err
+	}
+	return tasksyntax.SpaceListOwners(spaces), kept, nil
+}
+
+// SpacesWithFolder: the made spaces that have a folder: those of the wiki's
+// stores (madeSpaces) and those no store lists (UnlistedSpaces). An error
+// where a folder can't be listed, never read as none.
+func (ac *Access) SpacesWithFolder() ([]string, error) {
+	spaces, err := ac.madeSpaces()
+	if err != nil {
+		return nil, err
+	}
 	unlisted, err := ac.UnlistedSpaces()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for _, name := range unlisted {
 		if !slices.Contains(spaces, name) {
 			spaces = append(spaces, name)
 		}
 	}
-	if kept, err = s.Spaces().KeptLists(spaces); err != nil {
-		return nil, nil, err
-	}
-	return tasksyntax.SpaceListOwners(spaces), kept, nil
+	return spaces, nil
 }
 
 // unlistedFiles: the files of owner's space where none of the wiki's

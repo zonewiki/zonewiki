@@ -34,6 +34,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -334,7 +335,7 @@ func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceE
 				return err
 			}
 		}
-		if strings.TrimSpace(f.Text()) != "" {
+		if strings.TrimSpace(f.Text()) != "" || was.Broken != "" { // an emptied one is there too
 			return taken
 		}
 		f.Set("", "members", strings.Join(words, ", "))
@@ -586,8 +587,8 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 // it, so writing it would make one that holds the change alone, or it was
 // closed or deleted for good. An empty file is refused as one that can't be
 // read: it may have said that the space is deleted for good, and the change
-// alone would read as a whole file; only a list written into it mends it
-// (editSpaceMembers). The main space is asked as any: what makes its first file
+// alone would read as a whole file; only a list mends it, where the space
+// wasn't deleted (mendedByList). The main space is asked as any: what makes its first file
 // (WriteMainSpace) doesn't come here.
 func (sps *Spaces) thereAndOpen(was people.Space) error {
 	switch there, err := sps.SpaceFileThere(was.Name); {
@@ -750,11 +751,11 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 // meanwhile isn't lost), by by: change returns the new list, or why not,
 // and then nothing is written. An ended space's list stays as it stood
 // (ended or gone meanwhile: refused as no space to change, thereAndOpen).
-// An emptied file is mended by a list that takes someone in, and by no other.
+// An emptied file is mended by a list that takes someone in, and by no
+// other, unless it may be a deleted space's (mendedByList).
 func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Space) ([]people.SpaceEntry, error)) error {
 	return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
-		listed := was
-		listed.Broken = ""
+		listed := sps.mendedByList(was)
 		if err := sps.thereAndOpen(listed); err != nil {
 			return err
 		}
@@ -776,6 +777,27 @@ func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Spac
 		line.Diff(was, entries)
 		return nil
 	})
+}
+
+// mendedByList: the space was, as its file is read under its lock, for a
+// change of its list: an emptied file no longer Broken, as the list mends
+// it. Left Broken, for thereAndOpen to refuse, where the file may have been a
+// deleted space's (MayBeErased): the space has no folder, by which the names
+// such a file keeps are hidden too (KeptLists), or it can't be told.
+func (sps *Spaces) mendedByList(was people.Space) people.Space {
+	if was.MayBeErased {
+		spaces, err := sps.SpacesWithFolder()
+		if err != nil {
+			oplog.Logf("the list of the space %s isn't changed, as its file is empty and its folder can't be told: %v", was.Name, err)
+			was.Broken = msgSpaceEmptiedFolderUnread.With(place.SpaceFolder(was.Name)).String()
+			return was
+		}
+		if !slices.Contains(spaces, was.Name) {
+			return was
+		}
+	}
+	was.Broken, was.MayBeErased = "", false
+	return was
 }
 
 // LeaveSpaceOp takes user's own entry out of the space name's list, for

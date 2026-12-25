@@ -299,7 +299,7 @@ var storageReadsIn = map[string]string{
 	"internal/access/placefolders.go":                    spacesNoStoreLists,
 	"internal/access/spacefile.go":                       zoneOwnFile,
 	"internal/access/spacefileread.go":                   zoneOwnFile,
-	"internal/access/spacelists.go listNameOwners":       spacesNoStoreLists,
+	"internal/access/spacelists.go SpacesWithFolder":     spacesNoStoreLists,
 	"internal/access/spacelists.go spaceMoving":          zoneSequences,
 	"internal/access/spacelists.go unlistedFiles":        spacesNoStoreLists,
 	"internal/access/unsaved.go LoadUnsaved":             zoneOwnFile,

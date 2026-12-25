@@ -197,7 +197,7 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit
 // WriteSpaceFile: edit made to the file of a space (file: a made space's
 // name, or ~<user>/<name> for a private space's) under its lock, onto the
 // file as it is (a missing or empty one empty, its Space then its name
-// alone, an empty one's Broken), as read reads it; then the file written whole, unless edit left
+// alone, an empty one as read says it, Broken), as read reads it; then the file written whole, unless edit left
 // its text as it was; and then after (nil: nothing), still under the
 // lock, so a made space's log lines follow its writes in order. after has
 // no error to give: the change is made by then, and an answer that it
@@ -230,7 +230,7 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), err)
 		}
 	} else if err == nil {
-		was.Broken = people.MsgSpaceFileEmpty // edit's to say whether it mends it
+		was = read(path) // Broken: edit's to say whether it mends it
 	}
 	before := f.Text()
 	if err := edit(f, was); err != nil || f.Text() == before {

@@ -5,13 +5,16 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // spaceGoneOps: each change of the space name that is there and open, by
@@ -108,8 +111,8 @@ func TestAChangeOfASpaceClosedMeanwhileChangesNothing(t *testing.T) {
 	}
 }
 
-// An emptied file is there: an admin, or the host, gives its space, the
-// main one too, a list again.
+// An emptied file is there: an admin, or the host, gives its space, whose
+// folder is there, the main one too, a list again.
 func TestAnEmptiedSpaceFileIsGivenAListAgain(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"recipes", "main"} {
@@ -117,6 +120,9 @@ func TestAnEmptiedSpaceFileIsGivenAListAgain(t *testing.T) {
 			t.Run(name+", "+what, func(t *testing.T) {
 				t.Parallel()
 				wk, _ := spaceGoneWiki(t, name)
+				if name != "main" {
+					spacesWriteTestPage(t, wk, name+"/plan.md") // SQLite keeps no empty folder
+				}
 				spacesWriteSpace(t, wk, name, "")
 				if err := spaceGoneDo(spaceGoneOps(wk, name)[what]); err != nil {
 					t.Fatal(err)
@@ -144,6 +150,9 @@ func TestANewSpacesRefusalUnderItsLockIsSaidAsItIs(t *testing.T) {
 		}, ""},
 		"a file that can't be read": {func(t *testing.T, wk *spacesTestWiki, _ string) {
 			mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, "attic"), []byte("[section]\nx = y\n"), 0o600))
+		}, msgSpaceNameTaken.With("attic").String()},
+		"an emptied file": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, "attic"), nil, 0o600))
 		}, msgSpaceNameTaken.With("attic").String()},
 	} {
 		wk, path := spacesConfig(t, settings(""))
@@ -193,17 +202,20 @@ func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
 
 // A space's file emptied, by a write cut off, may have said that the space
 // was deleted for good, and kept its lists' names hidden: a title, archive,
-// close or an entry taken out writes no file that holds the change alone,
-// which would read as whole and show them. The answer says the file can't be
-// read; a list set mends it.
+// close, an entry taken out or, as the space has no folder, a list set writes
+// no file that holds the change alone, which would read as whole and show
+// them. The answer says the file can't be read. The main space is never
+// deleted: a list set mends its file, its folder there or not.
 func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 	t.Parallel()
 	const said = "Rename #attic to x"
 	bob, dana := access.AsUser("bob"), access.AsUser("dana")
 	ops := func(wk *spacesTestWiki, name string) map[string]func(yes string) error {
 		all := spaceGoneOps(wk, name)
-		delete(all, "members")
-		delete(all, "members, on host")
+		if name == "main" {
+			delete(all, "members")
+			delete(all, "members, on host")
+		}
 		delete(all, "leave")
 		delete(all, "listed")
 		all["taken out, on host"] = func(string) error { return wk.SpaceMembersOnHost(name, nil, []string{"bob"}) }
@@ -234,11 +246,65 @@ func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 				if name != "main" && wk.HideCommitNames(bob, storage.VersionAt{}, said, nil) == said {
 					t.Error("the name of a deleted space's list is shown")
 				}
+				if name != "main" {
+					return
+				}
 				list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
 				if err := spaceGoneDo(func(yes string) error { return wk.SpaceMembersOp(dana, name, list, yes) }); err != nil {
 					t.Errorf("a list set: %v", err)
 				}
 			})
+		}
+	}
+}
+
+// Who isn't in the space is told of a list set on its emptied file what
+// they are told of a space that never was.
+func TestAnEmptiedSpaceWithoutFolderIsNoneToAStranger(t *testing.T) {
+	t.Parallel()
+	wk, path := spaceGoneWiki(t, "main")
+	attic := wk.StatePath(people.SpaceFilesDir, "attic")
+	mustDo(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	mustDo(t, os.WriteFile(attic, nil, 0o600))
+	wk.TakeSpacesNow()
+	for _, name := range []string{"attic", "neverwas"} {
+		for _, op := range []string{"members", "leave"} {
+			ops := map[string]func() error{
+				"members": func() error {
+					return wk.SpaceMembersOp(access.AsUser("bob"), name, []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}, "")
+				},
+				"leave": func() error { return wk.LeaveSpaceOp(access.AsUser("bob"), name) },
+			}
+			if err := ops[op](); err != refusal.ErrNotFound {
+				t.Errorf("%s, %s: answered %v", name, op, err)
+			}
+		}
+	}
+}
+
+// Where it can't be told whether the space of an emptied file has a folder,
+// it isn't taken to have none, nor to have one: the answer says that the
+// folder can't be read, and nothing is written.
+func TestAnEmptiedSpaceWhoseFolderCantBeToldIsLeft(t *testing.T) {
+	t.Parallel()
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("a folder's mode doesn't hold here")
+	}
+	for _, what := range []string{"members", "members, on host"} {
+		wk, path := spaceGoneWiki(t, "recipes")
+		if storetest.KeptWhole() {
+			t.Skip("a database keeps the folders")
+		}
+		spacesWriteSpace(t, wk, "recipes", "")
+		mustDo(t, os.Chmod(wk.Cfg.Data, 0o300)) // not listed; what is in it opens
+		err := spaceGoneDo(spaceGoneOps(wk, "recipes")[what])
+		mustDo(t, os.Chmod(wk.Cfg.Data, 0o755))
+		want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName("recipes"), msgSpaceEmptiedFolderUnread.With("recipes"))
+		if err == nil || err.Error() != want.Error() {
+			t.Errorf("%s: answered %v", what, err)
+		}
+		if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
+			t.Errorf("%s: the file is %q, %v", what, b, err)
 		}
 	}
 }

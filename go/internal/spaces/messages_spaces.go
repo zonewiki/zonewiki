@@ -44,6 +44,9 @@ const (
 // CheckSpaceEntries, SpaceMembersOp).
 const (
 	msgSpaceNameTaken = access.MsgSpaceNameTaken
+	// Why an emptied file can't be read (MsgSpaceFileBroken), where its
+	// space's folder can't be told either (mendedByList).
+	msgSpaceEmptiedFolderUnread message = "it is empty, and whether the folder %s is there can't be read"
 	// A name place.ReservedSpaceNames keeps from new made spaces.
 	msgSpaceNameReserved message = "\"%s\" can't be a space's name: Zonewiki keeps it for folders of its own."
 	msgSpaceNoOne        message = "%s names no user or group of this wiki."
