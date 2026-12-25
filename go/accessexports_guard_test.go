@@ -185,7 +185,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			varUses += accessVarUsesInTheWiki(t, im.pkgs["zonewiki/internal/access"], named)
 			continue
 		}
-		if dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" {
+		if slices.Contains(storeLayerFolders, dir) && dir != "internal/store" { // access and the wiki are above
 			folder := readTestedFolder(t, dir, "faultpoints") // content's and the wiki's fault points' tests too
 			varUses += accessVarUses(im.s.fset, folder.files, dir, accessObjOf(folder.info), named)
 			if dir != accessMaker {

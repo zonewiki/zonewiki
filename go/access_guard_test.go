@@ -715,7 +715,7 @@ func everyRecordNames() []string {
 // readsEveryRecord: n reaches one of everyRecordReads outside the package
 // that declares it, however (a call through an embedding, a method
 // value or expression, the field), or a method of an interface of one of
-// their names outside content and search, which Wiki may stand behind.
+// their names, which Wiki may stand behind.
 func (s *source) readsEveryRecord() func(ast.Node) bool {
 	objs := map[types.Object]string{}
 	var names []string
@@ -738,8 +738,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 			return dir != home
 		}
 		fn, ok := obj.(*types.Func)
-		return ok && slices.Contains(names, fn.Name()) && types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) &&
-			dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/search"
+		return ok && slices.Contains(names, fn.Name()) && types.IsInterface(fn.Type().(*types.Signature).Recv().Type())
 	}
 }
 
@@ -1386,7 +1385,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		// internal/spaces: the layer of the wiki's own that writes the
 		// member lists (spaces made, ended, shared; groups; the settings'
 		// edits), as it did in package wiki.
-		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		if dir := path.Dir(file); !inWiki(dir, "internal/spaces", "internal/access", "internal/people") {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the settings in effect. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here. A name that doesn't decide it goes on "+
@@ -1447,6 +1446,16 @@ func peopleWikiOnlyInterfacesTagged(t *testing.T, s *source, only map[types.Obje
 	}
 	tagged.files = files
 	peopleWikiOnlyInterfaces(t, tagged, taggedOnly)
+}
+
+// wikiFolders: the wiki, the layers of it that keep the pages and the tasks,
+// and its store: the folders the guards of what only the wiki uses leave
+// out. Its other layers are left out only where a guard names them too.
+var wikiFolders = []string{"internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/store"}
+
+// inWiki: dir is one of wikiFolders, or of the others a guard leaves out.
+func inWiki(dir string, others ...string) bool {
+	return slices.Contains(wikiFolders, dir) || slices.Contains(others, dir)
 }
 
 // layersAskWhoIsInWhat: the names of peopleWikiOnly search and the
@@ -1527,7 +1536,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/history" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); !inWiki(dir, "internal/history") {
 			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
@@ -1570,7 +1579,7 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/store" || dir == "internal/history" {
+		if inWiki(dir, "internal/history") {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -1707,7 +1716,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/store" {
+		if inWiki(dir) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -2473,7 +2482,7 @@ var reachedThroughLayer = []struct {
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki holds it as a field); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
+	{"zonewiki/internal/store", "Store", storeLayerFolders},
 }
 
 // layerMembersToday: today's uses of those members outside, by the folder

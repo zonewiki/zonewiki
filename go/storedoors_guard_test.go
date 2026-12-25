@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // storeForDoors: the names declared at package store's top that the doors
 // (web, mcp, main, wikitest, and every other package not a layer of the
 // wiki) may name as store.X. They are the 36 names the wiki forwarded to
@@ -116,5 +118,4 @@ var storeForSQLiteTests = []string{"UseStore", "Opener", "DBName"}
 
 // storeLayerFolders: the store and the layers above it, which hold the
 // one store and may name all of package store.
-var storeLayerFolders = []string{"internal/store", "internal/access", "internal/shared", "internal/pages", "internal/tasks",
-	"internal/content", "internal/search", "internal/news", "internal/spaces", "internal/wiki"}
+var storeLayerFolders = slices.Concat(wikiFolders, []string{"internal/access", "internal/search", "internal/news", "internal/spaces"})
