@@ -47,6 +47,34 @@ func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 	}
 }
 
+// The first user added by a command, which has no settings in effect, to a
+// wiki that lost its users' file, while an invite there can't be ended: an
+// error, nothing worse.
+func TestNamedAccessFirstUserByACommandRefusedWhileAnInviteStays(t *testing.T) {
+	t.Parallel()
+	wk, _ := spacesConfig(t, linkStampUser("alice", "role = admin\n"))
+	if err := store.WriteFormatIn(wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, ""); err != nil {
+		t.Fatal(err)
+	}
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _, err := h.Text()
+	h.Unlock()
+	lock := wk.linksPath() + ".lock"
+	if err := errors.Join(err, os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	wk.Current.Store(nil)
+	if _, _, err := wk.ReadyForFirstUser(text); err == nil || !strings.Contains(err.Error(), "No user was added") {
+		t.Errorf("%v, want it refused", err)
+	}
+}
+
 // A wiki in format 4 not named yet whose history names a user is refused
 // its first one, as the naming would refuse it; the same history on a
 // named one, which lost its users' file, isn't asked.

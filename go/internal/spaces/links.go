@@ -260,7 +260,8 @@ func ResetMailable(u *people.User) bool {
 // start looks again.
 func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	stale := func(l WelcomeLink) bool {
-		return l.Kind == "invite" && sps.Settings().Users[l.User] != nil ||
+		now := sps.Settings() // nil in a command (ReadyForFirstUser)
+		return l.Kind == "invite" && now != nil && now.Users[l.User] != nil ||
 			!staleReset(s, l) && (!MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l))
 	}
 	// Looked at under the links' lock: one being written (MakeLink, its

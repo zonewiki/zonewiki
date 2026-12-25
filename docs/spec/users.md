@@ -1074,8 +1074,8 @@ Where `.zone/links` can't be read or written just then, it is logged and the nex
 **A reset link is for the password it was made for**: it keeps a stamp of that password's hash (`stamp`, `people.PasswordStamp`, as a session has; never the hash), and opens only while the user has it (`LinkHolds`, asked as the link is opened and again as its form is used).
 So a password changed since ends it, and so does its user being removed: another user added under the same name, by a command or by hand, is not opened by the former one's link.
 A reset link without a stamp, made by a Zonewiki before links kept it, doesn't open: make a new one.
-An invite has none, since its user has no password yet: it opens while no user has the name, also after one had it and was removed by hand, until it expires or is revoked.
-A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays, as does one a user asked for by mail (Forgot your password, below: no maker either, `mailed` in `.zone/links`; the Users tab lists it as "mailed to them").
+An invite has none, since its user has no password yet: it opens while no user has the name, until it expires or is revoked, and ends for good once one has it (above).
+A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays whoever is an admin, as does one a user asked for by mail (Forgot your password, below: no maker either, `mailed` in `.zone/links`; the Users tab lists it as "mailed to them").
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 
 ### The welcome page
