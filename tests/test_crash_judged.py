@@ -417,7 +417,7 @@ def test_a_git_that_cant_read_what_is_left_takes_no_finding_with_it(judged, monk
 def test_a_start_refused_still_has_its_texts_asked(judged):
     verdict, found = judged(lambda: (judged.repo.repo / "p.md").unlink(), up=False)
     assert found == ["O7 refused to start", "O1 page gone"]
-    assert {said[:2] for said in verdict.unasked} == {"O2", "O3", "O4", "O5", "O6", "O7"}
+    assert {said[:2] for said in verdict.unasked} == {"O2", "O3", "O4", "O5", "O6", "O7", "O8"}
 
 
 def test_a_persons_commit_lost_hides_no_other_loss(judged):

@@ -26,21 +26,28 @@ def image(log: Log, cut: Cut, folder: Path) -> Path:
     where the cut says so."""
     nodes = state(log, cut)
     write(nodes, folder)
-    booted = folder / ".zone" / "booted"
-    if booted.is_file():
-        try:
-            mark = json.loads(booted.read_bytes())
-        except ValueError:      # cut short: read as no mark at all
-            mark = None
-        if isinstance(mark, dict):
-            mark["boot"] = OTHER_BOOT
-            booted.write_text(json.dumps(mark, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
-            os.utime(booted, ns=(nodes[".zone/booted"].mtime,) * 2)
+    other_boot(folder)
     made = time.time_ns() - (0 if cut.young_locks else LOCK_AGE * 10**9)
     for path, node in nodes.items():
         if node.kind == FILE and _LOCK.fullmatch(path):
             os.utime(folder / path, ns=(made, made))
     return folder
+
+
+def other_boot(folder: Path) -> None:
+    """The mark of the last boot names another one than this."""
+    booted = folder / ".zone" / "booted"
+    if not booted.is_file():
+        return
+    try:
+        mark = json.loads(booted.read_bytes())
+    except ValueError:      # cut short: read as no mark at all
+        return
+    if isinstance(mark, dict):
+        at = booted.stat().st_mtime_ns
+        mark["boot"] = OTHER_BOOT
+        booted.write_text(json.dumps(mark, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
+        os.utime(booted, ns=(at, at))
 
 
 def locks(folder: Path) -> list[Path]:

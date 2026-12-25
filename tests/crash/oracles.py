@@ -12,6 +12,7 @@ O4  a page or task moved between spaces is in one of them (the same)
 O5  the history is whole again, at its newest whole commit, and takes saves
 O6  what was saved and has no commit is committed
 O7  the start serves
+O8  a later start changes nothing (tests/crash/again.py)
 
 `dep` is docs/spec/deployment.md."""
 
@@ -32,10 +33,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tests import settings
-from tests.crash import limits, spaces as access
+from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
-from tests.crash.image import age_locks, locks
+from tests.crash.image import age_locks, locks, other_boot
 from tests.crash.ledger import DRAFT, HAND, PERSONS, VERSION, Kept, Ledger, look, places, short, space_of
 from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
 from tests.goserver import REPO, GoClient, _flags, _settings, binary
@@ -57,6 +58,7 @@ SPEC = {
           "the entries of about the last half minute",
     "O6": 'dep "A history a power cut broke": what was saved and has no commit is committed, one commit a space',
     "O7": 'dep "A history a power cut broke": the start repairs, then serves',
+    "O8": 'dep "A history a power cut broke": a whole history stays as it is, and a later start does the rest "without a second entry"',
     "live": "an answer says what happened: no error without a cause, no text answered for and not written",
 }
 
@@ -503,6 +505,8 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             finally:
                 if server:
                     _stop(server, v)
+        with v.part("the starts after it"):
+            _starts_again(ask, server, logs)
     v.log = _read(logs)
     with v.part("the log"):
         v.findings += o7_log(folder, v.log, ask.excused)
@@ -537,6 +541,28 @@ def _beside_young(ask: "_Ask", young: list[Path], logs: Path) -> None:
     v.met[limits.YOUNG_LOCK] += 1
     age_locks(folder)
     ask.starts = 2
+
+
+def _starts_again(ask: "_Ask", server: Serving | None, logs: Path) -> None:
+    """O8: a second start in place, and a third in another boot."""
+    folder, v = ask.folder, ask.v
+    if not server or v.dead or server.late:
+        v.skip("O8", "the first start didn't serve to a clean stop")
+        return
+    # Read by its last line for each: a change that waits is tried again by every start, as it should be.
+    if any(not access.why_open(r.id, _read(logs), folder).startswith("left: ") for r in access.records(folder)):
+        v.skip("O8", "a change across spaces waits for a later start")
+        return
+    was = again.left(folder)
+    for which, may_commit in (("the second start", ask.looks_again), ("a start in the next boot", ask.looks_again | (set(spaces(folder)) if ask.killed else set()))):
+        if which != "the second start":
+            other_boot(folder)
+        if not (server := _start(folder, logs, v)):
+            return
+        _stop(server, v)
+        now = again.left(folder)
+        v.findings += again.o8(folder, was, now, which, may_commit, REPAIRED)
+        was = now
 
 
 def _stop(server: Serving, v: Verdict) -> None:
@@ -579,6 +605,7 @@ class _Ask:
     starts: int = 1
     left: set[str] = field(default_factory=set)     # the spaces whose history the start left broken
     on_lost: set[str] = field(default_factory=set)  # those of them the limit ON_LOST was met for
+    looks_again: set[str] = field(default_factory=set)  # the spaces the start left to the next one
     excused: set[str] = field(default_factory=set)  # the records left open that O4 has spoken of
 
     def all(self, server: Serving | None, begun: int = 0) -> None:
@@ -670,8 +697,10 @@ class _Ask:
             v.skip("O6", "saves of the last 40 s, as the history was left broken")
         elif (repo / ".git" / NOTE).exists() and f"the history in {repo} {UNCHECKED}" in said:
             left = self.now - AGE
+            self.looks_again.add(space)
             v.skip("O6", "saves of the last 40 s, as the start didn't check the history")
         if _held(said, repo) and (repo / ".git" / NOTE).exists() and any(space in r.spaces for r in access.records(self.folder)):
+            self.looks_again.add(space)
             v.skip("O6", "all saves of a space, as a change across spaces that reaches into it is still open")
             return
         try:
