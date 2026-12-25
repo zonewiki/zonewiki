@@ -1405,6 +1405,19 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 		"the commit lost":      func(h *mendHist) { h.empty("HEAD") },
 		"the branch torn":      func(h *mendHist) { h.tear(h.now) },
 		"the branch cut short": func(h *mendHist) { mendIndexWrite(t, h.ref(), []byte("abc123")) },
+		"the index empty too": func(h *mendHist) {
+			h.tear(h.now)
+			mendIndexWrite(t, h.path("index"), nil)
+		},
+		"the index zeros too": func(h *mendHist) {
+			h.tear(h.now)
+			mendIndexWrite(t, h.path("index"), make([]byte, 4096))
+		},
+		"the index cut short too": func(h *mendHist) {
+			h.tear(h.now)
+			b := mendIndexRead(t, h.path("index"))
+			mendIndexWrite(t, h.path("index"), b[:len(b)/2])
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := whole.copied(t)
@@ -1422,8 +1435,16 @@ func TestMendHistorySaysWhatHelps(t *testing.T) {
 					t.Errorf("%s %s: %v: %s", part[1], end, err, out)
 				}
 			}
+			if index := strings.HasPrefix(name, "the index"); index {
+				sh("first (mv .+?) ELSEWHERE", t.TempDir())
+				if out, err := exec.Command("git", "-C", dir, "fsck").CombinedOutput(); strings.Contains(string(out), "fatal: ") {
+					t.Errorf("then git fsck still stops: %v: %s", err, out)
+				}
+			} else if strings.Contains(said, "/index'") {
+				t.Errorf("a whole index is to be moved: %q", said)
+			}
 			if name != "the commit lost" {
-				sh("(mv .+) ELSEWHERE", t.TempDir())
+				sh("then (mv .+) ELSEWHERE", t.TempDir())
 			} else if strings.Contains(said, "mv ") {
 				t.Errorf("a whole branch file is to be moved: %q", said)
 			}

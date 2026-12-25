@@ -137,17 +137,21 @@ func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings [
 
 // cantTell: the log's words for err, and what helps.
 func (m *historyMend) cantTell(err error) string {
-	risk, move := "", ""
+	risk, index, move := "", "", ""
 	if m.loss {
 		risk = ": saves there may not be committed"
+	}
+	if b, err := os.ReadFile(m.path("index")); err == nil && (!bytes.HasPrefix(b, []byte("DIRC")) ||
+		ownSum(b) == 0 && !bytes.HasSuffix(b, make([]byte, sha1.Size))) { // zeros: index.skipHash
+		index = fmt.Sprintf("git fsck stops at the broken index, so stop Zonewiki and any git there and first mv %s ELSEWHERE (out of .git); ", quoted(m.path("index")))
 	}
 	_, id := HeadID(m.path())
 	if _, err := os.ReadFile(m.path(m.ref)); err == nil && id == "" { // git can't write over a torn one
 		move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
 	}
-	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; "+
+	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; %s"+
 		"where git fsck shows that the newest commits are lost, this goes back to a whole one: stop Zonewiki and any git there, then %sgit -C %s update-ref %s COMMIT",
-		m.Dir, err, risk, m.path(tornFolder), move, quoted(m.Dir), quoted(cmp.Or(m.ref, "HEAD")))
+		m.Dir, err, risk, m.path(tornFolder), index, move, quoted(m.Dir), quoted(cmp.Or(m.ref, "HEAD")))
 }
 
 // quoted: s as one word for a shell.
