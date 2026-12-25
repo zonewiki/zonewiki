@@ -86,6 +86,9 @@ func verdictRows() map[string]struct {
 	garden, guide, task := SpacePlace("garden"), place.Place{Kind: place.OfGuide}, place.PlaceOfTask(verdictGardenTask)
 	alice, bob, frank, gus, dana, vera, visitor := AsUser("alice"), AsUser("bob"), AsUser("frank"), AsUser("gus"), AsUser("dana"), AsUser("vera"), AsUser(store.Visitor)
 	reads := func(u Asker) Asker { u.ReadOnly = true; return u }
+	only := func(u Asker, space string) Asker { return u.WithSpaces([]string{space}) }
+	noPrivate := bob
+	noPrivate.NoPrivate = true
 	const title, retitled = "The garden", "Secret plan"
 	archived, closed := "archived = yes\n", "ended = yes\n"
 	return map[string]struct {
@@ -99,6 +102,8 @@ func verdictRows() map[string]struct {
 			{vera, garden, MsgReadOnly.With()}, {reads(vera), garden, MsgReadOnly.With()}, {vera, guide, MsgReadOnly.With()},
 			{reads(alice), garden, MsgReadOnlyConnection.With()}, {reads(bob), guide, MsgReadOnlyConnection.With()}, {reads(bob), place.Place{}, MsgReadOnlyConnection.With()},
 			{bob, guide, MsgGuide.With()}, {bob, place.Place{}, MsgReadOnly.With()},
+			{only(bob, "main"), garden, MsgReadOnly.With()}, {only(bob, "main"), task, MsgReadOnly.With()}, {noPrivate, place.Place{Kind: place.OfUser, Name: "bob"}, MsgReadOnly.With()}, // not told of what the connection wasn't given
+			{only(frank, "garden"), garden, MsgSpaceReadsOnly.With(title)}, {only(frank, "main"), garden, MsgReadOnly.With()},
 			{AsUser("carl"), garden, msgAccountGone.With()}, {reads(AsUser("ghost")), garden, msgAccountGone.With()},
 			{visitor, garden, MsgVisitor.With()}, {visitor, place.Everyone(), MsgVisitor.With()}, {visitor, place.Place{}, MsgVisitor.With()},
 		}},
@@ -107,11 +112,13 @@ func verdictRows() map[string]struct {
 		}},
 		"closed": {verdictWorld{state: closed}, verdictWorld{state: closed}, []verdictRow{
 			{alice, garden, MsgSpaceEndedClosed.With(title)}, {dana, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, MsgReadOnly.With()}, {reads(alice), garden, MsgReadOnlyConnection.With()},
+			{only(alice, "main"), garden, MsgReadOnly.With()}, {only(dana, "main"), garden, MsgReadOnly.With()},
 		}},
 		"closed for good": {verdictWorld{state: "ended = private\n"}, verdictWorld{state: "ended = private\n"}, []verdictRow{
 			{alice, garden, MsgSpaceEndedPrivate.With(title)}, {dana, garden, MsgSpaceEndedPrivate.With(title)}, {frank, garden, MsgReadOnly.With()},
 		}},
 		"retitled, bob off it, gus added": {now: verdictWorld{title: retitled, in: map[string]string{"bob": "", "gus": "writes"}}, rows: []verdictRow{
+			{only(bob, "main"), garden, MsgReadOnly.With()}, {only(gus, "main"), garden, MsgReadOnly.With()},
 			{bob, garden, MsgSpaceReadsOnly.With(title)}, {gus, garden, MsgSpaceReadsOnly.With(retitled)}, {dana, garden, MsgReadOnly.With()},
 		}},
 		"archived and retitled": {now: verdictWorld{title: retitled, state: archived}, rows: []verdictRow{
@@ -147,8 +154,8 @@ func TestARefusedWriteIsToldWhy(t *testing.T) {
 				if got := ac.WriteRefused(r.user, r.at); got.String() != r.want.String() {
 					t.Errorf("%s (only reads: %v) at %+v is told %q, want %q", r.user.Name, r.user.ReadOnly, r.at, got, r.want)
 				}
-				// Of the rows, bob alone writes, where nothing changed, but for the guide.
-				may, nowhere := name == "open" && r.user.Name == "bob" && !r.user.ReadOnly && r.at != place.Place{Kind: place.OfGuide}, r.at == place.Place{}
+				// Of the rows, bob alone writes, where nothing changed, but for the guide, and through no connection given less.
+				may, nowhere := name == "open" && r.user.Name == "bob" && !r.user.ReadOnly && !r.user.Narrowed() && r.at != place.Place{Kind: place.OfGuide}, r.at == place.Place{}
 				if _, ok := ac.writeAsked(r.user, r.at); ok != may {
 					t.Errorf("%s (only reads: %v) at %+v is asked whether they write: %v, want %v", r.user.Name, r.user.ReadOnly, r.at, ok, may)
 				}
