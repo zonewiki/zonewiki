@@ -230,7 +230,7 @@ Files left in its folder stay on disk.
 ### What an admin does
 
 An admin manages every space and reads only those they are in.
-Through a connection (an assistant's) they manage only the spaces it reaches, and no closed one, whose name is in no limit; any other is to them as to anyone outside it, a space that isn't there (`AdminAt` in `go/internal/people/membership.go`, `TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach`, `TestANarrowedAdminConnectionIsToldNoEndedSpace`).
+Through a connection (an assistant's) they manage only the spaces it reaches, and no closed one, whose name is in no limit; any other is to them as to anyone outside it, a space that isn't there (`AdminAt` in `go/internal/access/membership.go`, `TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach`, `TestANarrowedAdminConnectionIsToldNoEndedSpace`).
 On **Spaces** an admin sees every space there is, with its member list, when it was last changed and how many pages it holds (no count, never 0, while its pages can't be listed), and may change its members and title, archive it and close it.
 The list is searched by name and title and filtered: no owner, nothing changed for a time, empty.
 No link leads to the pages of a space an admin isn't in, and its pages, lists, search results and history are as closed to them as to anyone outside it.
@@ -323,7 +323,7 @@ New page, New page here and a link to a missing page on one of its pages make th
 Its uploads are kept in its folder (`~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
 **Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages are given the wiki's guide and the space's own, not the personal space's, whose folder lies beside it (`guideFolders` in `go/internal/mcp/mcpguides.go`), and yours is given to no one else and to no connection that doesn't see the guide's page.
-A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`SamePlace` in `go/internal/access/access.go`).
+A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/access/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Close…**; there is no member list to manage, no Archive and no Listed.
 **It is private for good, as a made space has a member list for good: neither turns into the other.**
 What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its ⋯ menu.
@@ -523,7 +523,7 @@ The first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go
 - **Refused, nothing written**, is a deletion whose intent doesn't say its newest version, says none where there are some or one not made yet, and one where a later version changed something at the space's place.
   With `ZONE_SYNC=off` a power cut can lose versions the intent already counts; the deletion is then refused until as many are made again. The log names the way out: remove the intent's folder and delete the space again, which past the first stage may leave the bytes of its rows in `wiki.db`.
 - **The page lock is held** while the database is written anew, so no page is saved meanwhile: about 25 ms for 6 MB, growing with the file, and up to about 15 s more while a reader holds the log.
-- **What the rows held** is cleared out of the database's files at the stage `clean` (`EraseSpaceBytes`, `ClearErased` in `go/internal/sqlitestore/erasebytes.go`): the rows are deleted once more first, as a power cut may have lost that since the stage was noted; then the database is written anew from its rows (SQLite's `VACUUM`), and the log (`wiki.db-wal`) written into it and cut to nothing, both synced whatever `ZONE_SYNC` says.
+- **What the rows held** is cleared out of the database's files at the stage `clean` (`EraseSpaceBytes` in `go/internal/store/spaceerase.go`, `ClearErased` in `go/internal/sqlitestore/erasebytes.go`): the rows are deleted once more first, as a power cut may have lost that since the stage was noted; then the database is written anew from its rows (SQLite's `VACUUM`), and the log (`wiki.db-wal`) written into it and cut to nothing, both synced whatever `ZONE_SYNC` says.
   SQLite's `secure_delete` wouldn't do: it leaves copies of rows on pages they were moved away from.
   A reader or another process that holds the log is waited for; where that doesn't end, or the disk is full, it is an error, the database is as it was and the intent stays, never said to be done.
   It takes room for the whole database twice more: in the log beside it, and in a file without a name, readable to Zonewiki's user alone, in SQLite's folder for temporary files (`SQLITE_TMPDIR`, `TMPDIR`, else `/var/tmp`), gone when it ends or is killed.
@@ -645,7 +645,7 @@ Your private spaces count as one for it: a page moved between two of them copies
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
 **A moved page's relative links to uploads name the same file after the move** (`_assets/a.png` at a space's top, `../_assets/a.png` one folder down; Relative links to uploads in `docs/spec/rendering.md`).
-Each is read with the page's old path and written for its new one, in every form the page view resolves: a link, an image, a reference's definition, and raw HTML's `src`, `href`, `poster` and `srcset` (`TakenText`, `movedUploadHref` in `go/internal/pages/movedhrefs.go`).
+Each is read with the page's old path and written for its new one, in every form the page view resolves: a link, an image, a reference's definition, and raw HTML's `src`, `href`, `poster` and `srcset` (`TakenText` in `go/internal/pages/moveuploads.go`, `movedUploadHref` in `go/internal/pages/movedhrefs.go`).
 
 | The move | A relative link to a file of the space it leaves becomes |
 |----------|--------------------------------------------------------|

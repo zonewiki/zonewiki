@@ -490,7 +490,7 @@ What lists, searches or reads the history asks `Finds`: who sees the place, and 
 A made space's list is a lookup: the settings in effect carry each space's entries by a user's name and by a group (`spaceBook`, made when a file changes), so who is in it costs a lookup for the asker's name and one for each of their groups, and the spaces an asker is in (`SpacePlaces`) are found by the lookups of which spaces name them, their groups, everyone or admins: no request walks the users, the groups or the spaces to say who sees a page.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function, to the place before its list is read, and decides in no other.
 On it are built the made spaces an asker is in (`SpacePlaces`; `SpacesFor` for their names, where a name is shown), whether their own private place is there for them (`HasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `HasPrivate`, `TaskSpaces` and `TaskPrivateSpaces`, the last two under the settings the request runs under), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
-A place's people, a group's people and the users who can sign in are worked out once for each set of settings and kept on them (`settingsPeople`, in `go/internal/access/membership.go`), each place's the first time it is asked: the settings are never changed once made, and a reload, a change of a space's file, a user disabled or a group's people changed are new settings, with nothing worked out yet, so what is kept can't answer for data it wasn't made of.
+A place's people, a group's people and the users who can sign in are worked out once for each set of settings and kept on them (`settingsPeople` in `go/internal/people/membership.go`), each place's the first time it is asked: the settings are never changed once made, and a reload, a change of a space's file, a user disabled or a group's people changed are new settings, with nothing worked out yet, so what is kept can't answer for data it wasn't made of.
 Nothing of it is on disk, and a member list that can't be read takes in no one there too.
 Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/internal/people/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
@@ -505,7 +505,7 @@ In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`,
 Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`Place.Shared`, `Place.Personal`, `Place.ForMembers`), who sees it (`Sees`, `Own`, `Theirs`, `Within`),
 where it keeps its pages, its home page, its uploads and its search index (`Place.Folder`, `Home`, `Uploads`; `Place.IndexName`),
 who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`Place.Author`, `Place.ListsOwner`, `EveryReaderAsk`).
-It says a place in words or marks with a function of `go/internal/access/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `PlaceSign`, `SignedText`, `PlaceMark`, `GroupTitle`, `LinkMark`, `FolderLabel`, `PlaceCrumb`, `HomeText`, `NewFrom` for a link to a new page),
+It says a place in words or marks with a function of `go/internal/access/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `PlaceSign`, `SignedText`, `PlaceMark`, `SpaceTitle`, `LinkMark`, `FolderLabel`, `PlaceCrumb`, `HomeText`, `NewFrom` for a link to a new page),
 and hands it to the templates and the browser's code, which draw the marks themselves, as `MarkedAs` tells it.
 What says whose a place is under a name of its own (`Place.Author`, `Place.ListsOwner`, `Place.IndexName`, `MarkedAs`, `PlaceName`, `NewFrom`) is listed wherever it is used outside the access code, so a use that reads the kind back from one is looked at.
 A place comes from `PlaceOf(path)`, `PlaceAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `OwnerPlace(owner)`, `PlaceOfTask(id)` or `Everyone()`; outside the access code no `Place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
@@ -1206,7 +1206,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 ### Git's lists of files are read as they are
 
-Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/store/gitstore.go`), so a name comes as the file's own, whatever it holds.
+Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/history/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"~/alice/home/_assets/K\303\274ndigung.pdf"`).

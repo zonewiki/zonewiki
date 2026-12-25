@@ -829,7 +829,7 @@ iOS Safari ignores the setting.
 
 ## Version
 
-Zonewiki's version is a semver constant, `version` in `go/internal/store/config.go`, bumped by hand.
+Zonewiki's version is a semver constant, `Version` in `go/internal/store/config.go`, bumped by hand.
 Zonewiki is an alpha, so its version starts with 0:
 a release with a new feature, or one that changes something people rely on (how tasks are stored, the settings file's keys, the MCP tools, URLs), raises the minor number,
 a release of fixes only the patch number, so `0.5.x` is `0.5.0` and its fixes.
@@ -1660,7 +1660,7 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 
 `exportMain` in `go/transfer.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so each repository is copied whole whatever the server does meanwhile, and the export takes none of its locks.
-The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit`, `go/transferr6_test.go`).
+The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit` in `go/transfer.go`).
 **All the repositories are copied as they stood at one moment** (`wholeCut` in `go/transfercut.go`), so that a page moved from one space to another meanwhile, a commit in each repository, is in the archive once, at its old place or its new one (`TestExportHoldsAPageMovedMeanwhileOnce`).
 Once all are cloned, a round first looks for a change across spaces still open in `.zone/sequences/` (What is in `.zone/`, above), then holds the last commit of each repository against its copy's.
 None open and all as copied: so they stood when the comparing began, as a move begun after the look shows as a new commit, and one begun before it as open.
@@ -1883,7 +1883,7 @@ Each start mends it, space by space, after the stale lock and before its first g
 
 ### The commit-graph
 
-git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`writeGraph` in `go/internal/store/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
+git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`WriteGraph` in `go/internal/history/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
 `git commit-graph write --reachable --changed-paths --split`, in the background beside whatever commits.
 It holds, for each commit, a filter of the paths it changed (a Bloom filter, version 2 where git knows it),
 so a log of one path (a page's history, its last change on the page view, whether a page was deleted, whether a name was ever used) reads only the commits that may have touched it, not the whole history.

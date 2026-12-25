@@ -679,7 +679,7 @@ A move to another space changes no comments in the same call.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
 So tasks made one after the other came out the wrong way round there, the last one first; `position: "bottom"` on each keeps them in the order they were made, and the description says so.
-The place is the `position` field of the write (`positionField`, `moveTo` in `go/internal/tasks/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
+The place is the `position` field of the write (`PositionField`, `MoveTo` in `go/internal/tasklogic/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
 
 - `top` puts the task above the first task, `bottom` below the last, `after`/`before` right next to that task, between it and its neighbour (`movesTo`): a number between theirs (`sort_order`), so no other task is written.
 - Each space has its own manual order, so `top` and `bottom` are of the task's space, and `after`/`before` a task of another space is refused; a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
@@ -857,7 +857,7 @@ What tells the history the model's changes from the user's is the trailer after 
 The task tools' writes carry it as the page tools' do, and so does an upload with the token over HTTP.
 `callMCPTool` hands the connection's name to the tool with its arguments (`ViaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
 
-**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/internal/content/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
+**The trailer alone says that an assistant wrote a commit** (`CommitMarkOf` in `go/internal/history/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
 A line after the first is one no name in a commit message reaches (A name holds no line break in `docs/spec/security.md`), where a first line ending in `(MCP)` was one a person's page could have ("notes (MCP)"), so a person's save read as an assistant's (until 2026-11-20).
 A commit made by hand with the trailer says what its author wrote, as its author does; one from before 2026-11-20 written with an MCP token has no trailer, and shows as a person's.
 The history shows it beside who the commit is by, as the client's claim it is: "alice through Claude" on Changes and a page's History, `(by alice through Claude)` in the tool `history`, "by alice through Claude" under a search result whose page it changed last (Who changed a page last in `search.md`) (`CommitMark.Via`); for a token or a client without a name **assistant** on Changes, "alice through an assistant" in a page's History and the tool, "by alice's assistant" under a search result.

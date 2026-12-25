@@ -196,7 +196,7 @@ A group's section, `[group NAME]` (the name: lowercase letters, digits and hyphe
 
 ### Sizes
 
-`upload-max` and `storage-max` take a size (`ParseSize` in `go/internal/store/storage.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
+`upload-max` and `storage-max` take a size (`ParseSize` in `go/internal/people/rules.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
 They count by 1024, as Zonewiki's caps always have (100 MB is 100 × 1024 × 1024 bytes).
 Empty is unset; 0, or a unit Zonewiki doesn't know, is an error.
 
@@ -574,7 +574,7 @@ That takes the account out for all who use it, until an owner of the group or th
 #### How a shared account is kept from changing its login
 
 `Settings.SharedAccount` (`go/internal/people/users.go`) is the one place that says an account is shared.
-The password page and the token's two routes ask it before they look at a password (`passwordRoute`, `refusedShared` in `go/internal/web/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
+The password page and the token's two routes ask it before they look at a password (`passwordRoute` in `go/internal/web/password.go`, `refusedShared` in `go/internal/web/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
 each also looks at the file it is about to change (`ChangeSettings`), for an account made shared meanwhile.
 The menu's entry follows `pageShell.ChangePassword`.
 Tests: `TestASharedAccount` in `tests/test_password.py` and `tests/test_assistant.py`, the Users tab in `tests/test_admin.py`, the command and the file in `go/configfile_test.go` and `go/internal/wiki/configfile_test.go`.
@@ -835,7 +835,7 @@ Done, the page says who is in the group now, and who no longer is (`?done=includ
 The new name must be free, as a new group's (A name that is taken, above), and no name no group has.
 There is no command for it.
 
-The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig`, `go/internal/spaces/spaceentries.go`): its people are where they were.
+The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig` in `go/internal/spaces/settingsedit.go`): its people are where they were.
 Each list it changes is a line of `.zone/spaces.log` by whoever renamed it.
 Nothing moves and nothing is committed: a group has no folder, so its spaces' folders, pages, uploads, lists and watches stay as they are.
 A connection's limit names spaces, not groups, so it stays as it is too (A connection's limit names spaces, in `docs/spec/mcp.md`).
@@ -1799,7 +1799,7 @@ Where the log's last line was cut off, the next one starts on a line of its own,
 
 #### Entries that name no one
 
-A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig`, `go/internal/spaces/spaceentries.go`), each list changed a line of `.zone/spaces.log`:
+A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig` in `go/internal/spaces/settingsedit.go`), each list changed a line of `.zone/spaces.log`:
 
 | The settings change | Its entries in every list |
 |---------------------|---------------------------|
@@ -2040,7 +2040,7 @@ A group's page is a page at a path, so there is nothing new to call (`docs/spec/
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
-A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/pages/pagemoves.go`);
+A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`othersFirst` in `go/internal/pages/pagemoves.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
 

@@ -158,7 +158,7 @@ Tests: `TestTheEditorsSavesNameTheirPagesUser`, `TestASaveFromAnotherUsersEditor
 The editor's calls that post no form (Make task's tasks and their delete, a file put into the editor, the switch between the editors, and `POST /api/page-hash/<slug>`, `leaving=1` too: `js/editorcalls.js`) name the page's user in the header `Zone-Page-User`, as every write of a page does, and are refused under another user's session before anything is read, written or noted (Whom a page was opened for in `docs/spec/security.md`).
 The banners of a new page (Did you mean, Make it a page of @dev: `POST /relink`, `/link-new`) are forms, refused as every form the browser posts itself is, on a plain page that says how to send it again (Whom a page was opened for in `docs/spec/security.md`).
 A refused Make task or Undo says so in the toast and leaves the text as it is, the dialog back with what was typed (several lines: where the first was refused); a refused file is said in an alert and leaves no link; a refused question takes nothing and says nothing (Live changes): what is typed next is told by its save's refusal, once, also after a save that got no answer (`askLost` lets the save go on a 403).
-Tests: `TestAnotherUsersEditorMakesAndDeletesNoTask`, `TestAnotherUsersEditorAsksNothingOfThePage`, `TestAnotherUsersEditorUploadsNothing` and `TestAVisitorsEditorAsksAsBefore` in `go/internal/web/othereditor_test.go`; `TestEditorChoiceOfAnotherUsersEditorIsRefused`; `TestLinksDoorsAnotherUsersBannersPointNoLink`; `test_the_calls_that_post_no_form_name_the_user_too`, `test_a_save_after_a_lost_one_is_refused_as_another_users_not_retried` and `test_a_refused_question_takes_nothing_and_leaves_the_text` in `tests/test_editsync.py`; `test_make_tasks_dialog_names_the_editors_user` in `tests/test_task_edit.py`; `test_make_task_in_an_editor_left_open_makes_no_task_of_the_next_users`, `test_make_tasks_of_several_lines_refused_brings_the_dialog_back`, `test_an_undo_of_make_task_refused_keeps_the_reference` and `test_a_file_put_into_an_editor_left_open_is_refused_with_why` in `tests/e2e/test_merge.py`.
+Tests: `TestAnotherUsersEditorMakesAndDeletesNoTask`, `TestAnotherUsersEditorAsksNothingOfThePage`, `TestAnotherUsersEditorUploadsNothing` and `TestAVisitorsEditorAsksAsBefore` in `go/internal/web/othereditor_test.go`; `TestEditorChoiceOfAnotherUsersEditorIsRefused`; `TestLinksDoorsAnotherUsersBannersPointNoLink`; `test_the_calls_that_post_no_form_name_the_user_too`, `test_a_save_after_a_lost_one_is_refused_as_another_users_not_retried` and `test_a_refused_question_takes_nothing_and_leaves_the_text` in `tests/test_editsync.py`; `test_make_task_in_an_editor_left_open_makes_no_task_of_the_next_users`, `test_make_tasks_of_several_lines_refused_brings_the_dialog_back`, `test_an_undo_of_make_task_refused_keeps_the_reference` and `test_a_file_put_into_an_editor_left_open_is_refused_with_why` in `tests/e2e/test_merge.py`.
 
 Every request has a time limit, set through the editor's timers: a save, Done's post and a link's 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped; the limit covers reading the answer's body too (a 409's clash, a refusal's words), so a body that never comes is a failed save, told and tried again.
 The question waits in the save queue (Saves run one at a time) behind a save, but a save never waits for a question: one out when a save is queued is aborted, and its answer dropped whenever it comes, so no answer is taken after a save it didn't see; while one waits in the queue another isn't added, so questions don't pile up.
@@ -301,7 +301,7 @@ A page of the same space is inserted by its name there (`[[idea]]`), one of anot
   The offer is left out for a name that exists in your folder, one with `|` or `#`, or one starting `/`.
   It only inserts text; the page exists once you open the link.
 - **After the space's offer** (a private page or a group's) comes **New shared page: <what you typed>**, which inserts `[[/main/<slug>|<what you typed>]]`: the leading `/` is the wiki's top, so the link names the shared page outright; left out where that shared page exists (it is listed then).
-- **The current space's pages come first** among the pages that match, then the rest, at most eight (`matching` in `public/js/completion.js`).
+- **The current space's pages come first** among the pages that match, then the rest, at most eight (`pageMatches` in `public/js/completion.js`).
 - **On a shared page** (and in a shared task's title or notes) your private pages are not listed at all, and no new-private offer is made:
   other users couldn't follow a link to one (see Private pages in `docs/spec/users.md`).
   To start a private page from a shared page, write `[[/~/<you>/home/name]]` yourself.
@@ -498,7 +498,7 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/pages/pages.go`, `linksInto` in `go/internal/pages/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/pages/movelanding.go`, `linksInto` in `go/internal/pages/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
 for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
 for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
 and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.
@@ -568,7 +568,7 @@ In a task's dialog that shows another task by the time the upload answers, nothi
 
 The upload route uses the original filename when available (falling back to MIME-type guessing).
 A pasted image (a screenshot) gets a random name (`unique=1`), so it never clashes.
-If a file with that name already exists in the place's `_assets/`, the route answers 409 `{ conflict, filename }` and the editor asks (`askConflict` in `js/mdedit.js`):
+If a file with that name already exists in the place's `_assets/`, the route answers 409 `{ conflict, filename }` and the editor asks (`askConflict` in `js/uploads.js`):
 keep the name to overwrite the file (`overwrite=1`), type another (`filename`), or cancel.
 Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`freeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
 
@@ -583,7 +583,7 @@ The file keeps its name; the URL the route answers with has it percent-encoded (
 `/_assets/My%20Deck%20%28v2%29.pdf` for "My Deck (v2).pdf", because a space in a markdown link's target ends the link and a bracket may.
 Links written before that, with the name as it is (`[Deck](/_assets/My Deck (v2).pdf)`, which markdown reads as text), are links all the same:
 the renderer encodes the target of a link to `/_assets/…` or `/spaces/~<user>/_assets/…` that has a space in it, up to the file's extension before the closing bracket
-(`EncodeUploadLinks` in `go/internal/shared/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
+(`EncodeUploadLinks` in `go/internal/pagefiles/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
 
 ## Importing pages
 
@@ -1043,7 +1043,7 @@ A known limit: a question already on its way when its editor left can arrive aft
 |---|---|
 | Noted only for a signed-in user who may write the page (`CanWrite`), never a visitor or in sharing mode | `SeenEditing` |
 | Told only to a signed-in user who sees the page (`CanSee`), never a visitor or in sharing mode, the asker never among them | `editingNow`, `IsEditingNow`, `EditingAt` |
-| Lines told only to who may be noted (`CanWrite`), through the poll alone, never by the page view (`TestAnEditorsPlaceIsToldToEditorsAtItsHash`, `tests/test_editing_places.py`) | `EditingAt` |
+| Lines told only to who may be noted (`CanWrite`), through the poll alone, never by the page view (`TestAnEditorsPlaceIsToldToEditorsAtItsHash` in `go/internal/pages/editing_test.go`) | `EditingAt` |
 | A request without a user, or none, notes and is told nothing | all |
 
 The notes live in memory only, a field of `Pages` with its own lock (never the pages lock), by page and user with the section, the line and the page's hash it was noted at, and when last seen (`go/internal/pages/editing.go`);
@@ -1121,7 +1121,7 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/pages/merge.go`): `.zone/drafts/<user>/<slug>.json`, by the page's name on any store (also SQLite, where pages have no file; on git the same file as by the page's path; not a page, not in git, shown to no one else, none for a visitor),
+So it is kept for its user (`keepLeftDraft` in `go/internal/web/editweb.go`, `LeaveDraft` in `go/internal/pages/merge.go`): `.zone/drafts/<user>/<slug>.json`, by the page's name on any store (also SQLite, where pages have no file; on git the same file as by the page's path; not a page, not in git, shown to no one else, none for a visitor),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 It is kept before the save is answered: one that can't be kept (the folder not writable, a section that can't be placed) answers 500, never the conflict or 204 as if it waited (`TestARefusedSaveWhoseDraftCantBeKeptIsAnError`); a public wiki's visitor has none kept (all visitors are one), and their refused save answers as before.
 A refused save on leaving whose text was kept says so: its 409 adds `"left": true` (not a visitor's, not a conflict found only at the write, `changedMeanwhile`, which keeps nothing; `TestARefusedLeavingSaveSaysItsDraftIsKept`), so the browser's copy of the text can go.
@@ -1317,7 +1317,7 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
   Emphasis, hard breaks, reference links and code fences keep how they were written in attributes.
 - While a box is the selected node (a click on it, the arrow into it, a page opened with it first), text typed, composed by an input method (from its first key, `Process`) or pasted goes on a line of its own before it (an empty paragraph there, else a new one), never over it; the frontmatter's goes after it (The frontmatter, above). Backspace or Delete takes the box out (`boxKeepsText` in `js/visual/surface.js`).
 - `setText` and `applyText` throw `CantRead` when the blocks don't add up to the text or a block makes no valid node; the page then stays in markdown with a note (Choosing the editor, above).
-- The text writer escapes only what would read as markdown at its place (`escapesOf` in `js/visual/nodes.js`); every `<` that could start a tag, a comment or an autolink is written `&lt;`, so text typed or pasted never becomes raw HTML on the page.
+- The text writer escapes only what would read as markdown at its place (`escapesOf` in `js/textescape.js`); every `<` that could start a tag, a comment or an autolink is written `&lt;`, so text typed or pasted never becomes raw HTML on the page.
 - The frontmatter box stays the page's first block: an edit that would put anything before it, or put it inside another block, is refused; text put in while it is selected goes after it (The frontmatter, above).
 
 **`getText` fails closed.** It never throws: when the document can't be written it answers null (and logs why), and `js/editor.js` posts nothing, never the textarea's stale text (Fail-closed, above).

@@ -155,7 +155,7 @@ A task has two independent dates; changing one never moves the other.
 A past start date is not overdue, it means "available since" (cards show "since Sep 21").
 
 **A date is kept as `YYYY-MM-DD`**, its month and day zero-padded (`due_date`, `start_date`, `last_done`): every comparison of dates, in the server and in the browser, compares the text, so `2026-1-5` would sort after `2026-10-01` and be on no day's tab.
-The API reads a month or a day of one digit and keeps it padded (`cleanDay` in `go/internal/tasks/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`sanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
+The API reads a month or a day of one digit and keeps it padded (`CleanDay` in `go/internal/tasklogic/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`sanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
 Dates stored unpadded by the API before 2026-11-20 aren't rewritten at start: only a client sending such a date by hand could have made one (the browser and the MCP tools always sent two digits), and setting the date again mends it.
 
 The edit modal's "Days before due" is just another way to enter the start date (`start = due − N`) and is not stored; the dialog shows it once asked for ("+ Days before due", with a due date).
@@ -444,12 +444,11 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 
 It is not a button beside the tabs: the header's one main button is **New task**.
 The filter field's words are saved by **Save as tab** (Saving and editing tabs), not from this menu.
-It is offered wherever a tab can be saved and the app has a ⋯ menu: not in sharing mode, not on Updates, and not in a page's preview or an old version.
+It is offered wherever a tab can be saved (`data-tabs-whose`) and the app has a ⋯ menu: not to a viewer, not in sharing mode, not on Updates, and not in a page's preview or an old version.
 
 A preset is added at once (but for Just me over a name of everyone's: the dialog first, Who a new tab is for), last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
 On All tasks with no set of everyone's saved yet, the page draws the default (Open alone) as everyone's set (`data-tabs-shared`), so Everyone adds the first tab after Open.
 A preset whose name the set has already (in any case) is refused as any save of a name taken, in a notice.
-The + is where the page offers a save (`data-tabs-whose`), and nowhere else: not to a viewer, not in sharing mode, not on Updates.
 So Today, deleted, is two clicks away again.
 
 A tab's menu is a click on the tab shown (its **▾**), or a right-click, the menu key or Shift+F10 on any tab (`Tab: <name>`):
@@ -624,7 +623,7 @@ While the filter has any word (`TasksCore.filterActive`: text, a tag, a name, `l
 The view's own list, the locked `list:` chip of a list's view, of a page's embed of it or of the Inbox, is no such word: the count is of that list already (`scopeQuery`), so the link has its number (`scopeWord` in `js/tasktabs.js`).
 The filter carries over into Closed, so a click shows the closed tasks it matches.
 
-**Closed shows a page, which the server answers** (`GET /api/tasks/closed?limit=`, `Store.ClosedPage`, `loadClosed` in `js/taskdata.js`): of the year's closed tasks of the list's scope that the filter field's words take, the latest closed first, the first 50, and how many there are (`{tasks, total}`).
+**Closed shows a page, which the server answers** (`GET /api/tasks/closed?limit=`, `Store.ClosedPage` in `go/internal/taskfiles/closed.go`, `loadClosed` in `js/taskdata.js`): of the year's closed tasks of the list's scope that the filter field's words take, the latest closed first, the first 50, and how many there are (`{tasks, total}`).
 **Show more (N remaining)** asks for 50 more, a change of the filter asks again (a moment after the last key: `closedStale`), and a link to a closed task (`?task=`) gets that task among them however far down.
 The server reads the filter as the browser does (`ParseTaskFilter`, `taskFilter.matches` in `go/internal/tasks/tasksyntax.go`: every word of Filtering), and looks through the year's tasks without copying them, so it copies and sends the page alone (at most 2,000 at once, `closedPageMax`): a team's year of closed tasks is too much for one answer.
 Without `?limit=` the route still answers every closed task of the year the user sees.
@@ -635,10 +634,10 @@ Closed's heading has a **year switcher** (`.closed-years`, years from `/api/task
 
 ### The manual order
 
-**Every open task has one place in its space's manual order** (`sort_order`), which Open's list, Today and every Plan section show (`ORDERED` in `js/taskorder.js`, `TasksCore.byOpenOrder`): **a new task goes on top** (`createTask` in `go/internal/tasks/tasks.go` gives it the place above every task of its space, `position: top`), so what was just captured is where you look, and it stays where you put it.
+**Every open task has one place in its space's manual order** (`sort_order`), which Open's list, Today and every Plan section show (`ORDERED` in `js/taskorder.js`, `TasksCore.byOpenOrder`): **a new task goes on top** (`CreateTask` in `go/internal/tasks/tasks.go` gives it the place above every task of its space, `position: top`), so what was just captured is where you look, and it stays where you put it.
 There is no state of "not ranked yet" and no label in the list: a list reads top to bottom, and a task is moved where it belongs.
 
-**Each space has its own order, of its tasks** (the main space's, a made space's, your own; a task's owner, `manualOrder` in `go/internal/tasks/tasks.go`).
+**Each space has its own order, of its tasks** (the main space's, a made space's, your own; a task's owner, `manualOrder` in `go/internal/tasklogic/tasks.go`).
 A move places a task among its space's tasks alone, so it writes that space's files and no other's, and a space's numbers are its own: none is worked out from, or tells anything of, the tasks of a space you aren't in.
 Two tasks of one space stand the same way round in every view that shows both, for everyone who sees both.
 A view over several spaces (All tasks, a tag's view, a person's, `search_tasks` with `order="manual"`) shows them **space by space, each in its order**: the main space first, then your own, then the made spaces by title (by name between two of one title; `TasksCore.openOrder` in the browser, `OpenOrder` in the server, both run through `go/testdata/order_cases.json`; the page names your made spaces in that order, the body's `data-space-order` from `SpaceOrder`).
@@ -651,12 +650,12 @@ Over several spaces a task moves among its space's tasks: dropped on a task of a
 Only the moved tasks change place in the full order: each goes right after the visible task now above it (or right before the one below, when first), and every task the view or filter hides keeps its place (`placeShown`, `TasksCore.placeInOrder`).
 So on Today, sorting in one item never shuffles the catalogue around it.
 
-A task without a place (`sort_order` null: a file edited by hand, an import, an older Zonewiki) shows on top, newest first, and the next move places it there for good (`placeUnplaced` in `go/internal/tasks/tasks.go`), before the move itself, so nothing jumps.
+A task without a place (`sort_order` null: a file edited by hand, an import, an older Zonewiki) shows on top, newest first, and the next move places it there for good (`placeUnplaced` in `go/internal/tasklogic/tasks.go`), before the move itself, so nothing jumps.
 `search_tasks` with `order="manual"` reads the order the same way (`OpenOrder`).
 
 #### A move is saved as a move
 
-A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`PlaceTasks`, `placeBetween` in `go/internal/tasks/tasks.go`; `sort_order` is a number, not a count), writing no other task.
+A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves` in `tasks-core.js`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`PlaceTasks`, `placeBetween` in `go/internal/tasklogic/tasks.go`; `sort_order` is a number, not a count), writing no other task.
 So a list that is stale in someone's browser doesn't put its old order back over what a colleague ranked meanwhile; neighbours that are no longer in that order leave `after` to say where, and a neighbour of another space counts as none.
 The new order shows at once; a move not saved says why, and the list goes back to the order before the first move still on its way, then, once the last of them is answered, to the server's, since another of them may have been saved (`moveAnswered`).
 My tasks' order, which is one user's own, is changed by moves too, so that a phone doesn't put its old order back over what was ranked at the desk (My tasks' own order).
@@ -671,7 +670,7 @@ A move places the tasks without a place of its own task's space only, so it writ
 #### Making room
 
 A task put between two gets the number halfway between theirs, so after some twenty tasks put into one spot the numbers there are used up.
-Room is then made around that spot only (`makeRoom` in `go/internal/tasks/tasks.go`): the tasks crowded there, as few as give every two of them some distance again (twice as many at each try), get new numbers in the order they are in, and every task farther away keeps its own.
+Room is then made around that spot only (`makeRoom` in `go/internal/tasklogic/tasks.go`): the tasks crowded there, as few as give every two of them some distance again (twice as many at each try), get new numbers in the order they are in, and every task farther away keeps its own.
 So a team that ranks in one place writes the tasks there, not every task of its space, and never a task of another space: room is made among the space's own tasks, in the ranker's commit.
 
 #### A position in the order
@@ -706,7 +705,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 |-------|---------|-------|---|
 | Opens on | `view` | the page's embed; the source's on `/tasks` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks and the Inbox; a `list=mine` or `list=inbox` embed, which draws each reader's own, offers Open alone), by their names: Open as `open`, a filter tab as its name (`view=Next_2_days`); Closed is offered only where the page says `view=closed`; empty (**The leftmost tab**; on a page **Default**, the source's Opens on): the leftmost tab; on a page a `view=` naming none of these (a `list=mine` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
 | The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
-| Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
+| Tags of a new task (on request) | `new` | the list's; All tasks' | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
 | Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode, and where its tasks show there, nothing says its name: it reads "(hidden)" |
 | Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one |
@@ -758,7 +757,7 @@ Of those, a viewer's list on `/tasks` or on a page view keeps its ⋯ menu, with
 
 ### Where settings are kept
 
-The app says where its settings go in `data-settings-*` on `.tasks-app`, from `buildTasksEmbed`: `-page`, `-index`, `-raw` and `-embed` for an embed's `[[tasks: …]]` on a page, as written there; `-list` and `-list-set` for the list shown: its ref and its own settings as JSON; `-all` for All tasks, `-mine` for My tasks, `-inbox` for the Inbox, `-home` where Leave out of My tasks is offered, `-mail` where Zonewiki could mail you.
+The app says where its settings go in `data-settings-*` on `.tasks-app`, from `buildTasksEmbed`: `-page`, `-index`, `-raw` and `-embed` for an embed's `[[tasks: …]]` on a page, as written there; `-list` and `-list-set` for the list shown: its ref and its own settings as JSON; `-all` for All tasks, `-mine` for My tasks, `-inbox` for the Inbox, `-home` where Leave out of My tasks is offered.
 Each place is saved to by its own marker alone (`js/tasksettings.js`): a view with none of them has no List settings…, so nothing goes to All tasks, everyone's, for want of another marker.
 My tasks' and the Inbox's dialog is drawn only where their save passes (`OwnRegistryRefused`: a private folder, and one's own registry writable), so not to an asker with none.
 Where its tabs go it says on the tabs' control (`data-tabs-*`: The tabs and the Open tab's control).
@@ -799,7 +798,7 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 A body names one place: one naming several (`{inbox: true, all: true, …}`, `{list, mine: true, …}`) is refused (400) before anything is read (`namesOnePlace`), as a set of tabs naming several is (`namesOneTabSet`).
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
-The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
+The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
 
 A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, Open alone, until one is saved).
 A body without `was_tabs`, or with something other than such a list in either, is refused (400).
@@ -1886,7 +1885,7 @@ No embed shows it (`[[tasks: updates=1]]` is All tasks).
 
 #### How Updates works
 
-It is a scope of its own, as My tasks is (`UpdatesScope` in `go/internal/tasks/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`ViewTasks`, `RecentUpdates`), each only where you see the task.
+It is a scope of its own, as My tasks is (`UpdatesScope` in `go/internal/tasksyntax/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`ViewTasks`, `RecentUpdates`), each only where you see the task.
 The task app shows them as one view (`data-init-updates`; `st.activeView` is `updates`, which no tab names, `initUpdates` in `tasks.js`; the tabs, the grouping, the order, New task and the Closed link aren't shown: `tasks.css`), sorted by the time of the news (`inViewOrder`).
 What a task had when it came is kept while the page is open (`st.news`, `app.newsOf`): a task read since has no news by the rule, and is still in the view (`inScope`), drawn with the news it had (`.task-read`, `.task-news-read`); a reload of the list (another tab's write, the minute's check) keeps those cards as they are held (`fetchTasks`).
 **Mark read** is `markSeen`, **Mark all read** `markAllSeen`, each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`); **Mark unread** and **Undo** are `markUnseen`, a `seen` that is false, which takes the user's last look back (What you have seen).
@@ -2125,7 +2124,7 @@ Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the 
 
 ### A group's lists
 
-A shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones; a group's folder being a space whose member list names the group), so who sees it and its tasks is whom that list takes in, by the one rule for places (`OwnerPlace`, `Sees` in `go/internal/access/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
+A shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones; a group's folder being a space whose member list names the group), so who sees it and its tasks is whom that list takes in, by the one rule for places (`OwnerPlace` in `go/internal/access/place.go`, `Sees` in `go/internal/access/membership.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
@@ -2151,9 +2150,9 @@ Tasks given to someone who doesn't see the list there keep their names and count
 
 #### Assigning in a group's list
 
-Its tasks are given only to the members who write in its space, not to one who reads it alone (`ApplyAssignee`, `WritesIn`: "bob isn't in the space hiring: a task of its list #hiring is given to one of its members", "bob only reads the space hiring: a task of its list #hiring is given to one who writes there"): Assign…, the Assignee field and the title's `@name` offer them (`members` in the lists a page carries, `listMembers`, `assignableIn` in `tasks.js`; and `writers` with the people, `WritersSaid`, `WritesIn` in `tasks-core.js`: for each space where some only read, who writes there, said by the smaller of the two sets, so a page carries it once per space). A mention of anyone who doesn't see the list is text: no news, no mail; one who reads it alone is mentioned and told.
+Its tasks are given only to the members who write in its space, not to one who reads it alone (`ApplyAssignee`, `WritesIn`: "bob isn't in the space hiring: a task of its list #hiring is given to one of its members", "bob only reads the space hiring: a task of its list #hiring is given to one who writes there"): Assign…, the Assignee field and the title's `@name` offer them (`members` in the lists a page carries, `listMembers`, `assignableIn` in `tasks.js`; and `writers` with the people, `WritersSaid` in `go/internal/access/membership.go`, `writesIn` in `tasks-core.js`: for each space where some only read, who writes there, said by the smaller of the two sets, so a page carries it once per space). A mention of anyone who doesn't see the list is text: no news, no mail; one who reads it alone is mentioned and told.
 
-Who no longer writes in the list's space no longer has its tasks (`assigneeGone` in `go/internal/tasks/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members` and `people.writers`): someone who left the group, a list moved to a group they aren't in, a member who reads the space alone now. A closed or archived space's tasks stay whose they were; a closed space's are seen by no one until it is reopened.
+Who no longer writes in the list's space no longer has its tasks (`AssigneeGone` in `go/internal/tasks/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members` and `people.writers`): someone who left the group, a list moved to a group they aren't in, a member who reads the space alone now. A closed or archived space's tasks stay whose they were; a closed space's are seen by no one until it is reopened.
 The task keeps the name and **counts as no one's**, in nobody's My tasks (nor its due count, nor the morning mail's due items: `MineFilter`, `TasksCore.inMine`), as the task of someone who can no longer be given tasks does: the name struck through on the card ("Assigned to bob, who doesn't see this list anymore: it counts as no one's", or "who doesn't write in this list anymore" where he is still among the list's members but doesn't write in its space: the browser can't tell one who only reads it from one not in it) and in the dialog, under Unassigned By person, in the list's "N unassigned", found by `@none` and still by `@bob`, said so to an assistant; so it comes up where the team looks for what nobody has, and is handed on.
 Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (in `go/internal/tasks/tasks.go` `toldRoles`, which `NewsFor` asks of its reader alone, and `TaskAsTold`, what the comment's mail reads, by the same rule); a mention still reaches them.
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
@@ -2286,7 +2285,7 @@ The Updates page has **Mark all read** beside its heading (Updates).
 #### Renaming a list
 
 **Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `RenameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
-What of that lies in another space (users' pins in their own registries, pages and tasks of other spaces, your personal space's too, or of the list's that you don't write) is committed right after as Zonewiki's, `Re-point links and pins to a renamed list`, one commit per space (`listFilesApart`, `LandApart` in `go/internal/shared/placelanding.go`), shown only to who sees that space; each commit's `Task:` trailers name only the tasks of its own space it changed.
+What of that lies in another space (users' pins in their own registries, pages and tasks of other spaces, your personal space's too, or of the list's that you don't write) is committed right after as Zonewiki's, `Re-point links and pins to a renamed list`, one commit per space (`listFilesApart` in `go/internal/tasks/tasklists.go`, `LandApart` in `go/internal/shared/placelanding.go`), shown only to who sees that space; each commit's `Task:` trailers name only the tasks of its own space it changed.
 Nothing is written before the landings (`ApplyListRename`): the list's own space lands in one landing by you, all or none (its pages, its tasks filed into the folder of the new name, its registry), then each other space in one landing of Zonewiki's, each file expecting the read it was planned from, so a hand edit since refuses that landing, never overwritten.
 The list's own landing refused (a hand edit since, a tasks file of its space that can't be read), nothing lands anywhere, and no other space names an address no list has (`TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace`); placed, committed or not, who follows the list follows it by its new name, and the other spaces land after it, also where its commit failed (`TestAListRenameNotCommittedStillLandsOtherPlaces`).
 Another space whose landing is refused keeps the old name there, its pins too, and only who sees that space is told it was not saved there (`MadeInPart`: logged in those words; an assistant reads "saved in part", the web says so in a 500: `saidSaved`); a tasks file there that can't be read at its landing is left as it lies, the rest of that space landing (`TestARenameWithAnotherPlaceRefusedFollowsTheNewName`, `TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen`).
@@ -2335,7 +2334,7 @@ There is no way back.
 
 ### The Inbox
 
-**The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/tasks/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
+**The Inbox** (`InboxRef`, `IsInbox` in `go/internal/tasksyntax/tasklists.go`, `InboxOwner` in `go/internal/tasks/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
 **A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **New task**, an assistant's `create_task`, `POST /api/tasks` without `list`; one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
 It is yours alone, with one user too (the task is kept in your files, `~/<user>/home/_tasks/`): what you capture is seen by nobody until you file it.
 There is no shared Inbox: one with no private folder of their own (Zonewiki, a visitor) has none, and a write that would put a task there is refused ("Only a signed-in user has an Inbox: name a list", `inboxRefused` in `go/internal/tasks/tasklists.go`).
@@ -2377,7 +2376,7 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 ### My tasks
 
-**My tasks** (`/tasks?list=mine`; `mineFilter`, `inMine` in `go/internal/tasks/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
+**My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/tasklists.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
 Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`).
 
@@ -2416,14 +2415,14 @@ It counts for a list that is yours (a private one); a shared list's tasks are in
 
 #### Given to others
 
-"Given to others: 3", in the line under the heading (`.tasks-given`; `GivenToOthers`, `GivenHref` in `go/internal/tasks/tasklogic.go`), links to the open shared tasks you made that someone else has: All tasks filtered `from:me -@me -@none`, By person (`/tasks?view=open&group=person&from=me&assignee=-me,-none`; `?group=` names what the board's sections stand for, for a link).
+"Given to others: 3", in the line under the heading (`.tasks-given`; `GivenToOthers`, `GivenHref` in `go/internal/tasklogic/tasklogic.go`), links to the open shared tasks you made that someone else has: All tasks filtered `from:me -@me -@none`, By person (`/tasks?view=open&group=person&from=me&assignee=-me,-none`; `?group=` names what the board's sections stand for, for a link).
 They are not yours to do, so they are not in My tasks nor in its counts; this is where you see what you are waiting for, who has it, and whether it arrived (its card says "new" until its assignee opened it).
 Not shown when there is none.
 
 #### My tasks' own order
 
 My tasks' manual order is its own, and yours: the shared order (a task's `sort_order`, its space's) is for everyone who looks at a list, a team's ranking of its backlog; what you rank in My tasks, across lists and spaces, is your sequence and moves nothing in any list.
-Until you rank something there it is the order a view over several spaces shows (The manual order: space by space; `mineOrderOf` in `go/internal/tasks/tasklists.go`).
+Until you rank something there it is the order a view over several spaces shows (The manual order: space by space; `MineOrderOf` in `go/internal/tasksyntax/tasklists.go`).
 The screen says which order you are in: in My tasks the Order menu's first entry is **My order** (its tooltip: "My order is yours alone: ranking here moves nothing in a list"), everywhere else **Manual**.
 
 A task new to My tasks (one just given to you, a capture) is at the top, newest first, until you place it, whatever its place in its list; your next move places it there for good.
@@ -2439,7 +2438,7 @@ Who moves learns nothing of them: the order they get, and what they are refused,
 An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `PositionMine`).
 Without `mine` an assistant's position is in the shared order, not in this one.
 
-How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `mineOrderOf`, `ReorderMine` in `go/internal/tasks/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
+How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `ReorderMine` in `go/internal/tasks/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
 A move writes the whole order (`MineOrderToSave` in `go/internal/tasksyntax/tasklists.go`): an id leaves it only when who moves sees that its task is closed, never because it wasn't read; that of a deleted task stays, and shows nothing (that no space has it, a closed private one too, only a read of every space's files would tell).
 A registry of yours that can't be read refuses the move, and nothing is written.
@@ -2627,7 +2626,7 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-A file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`<name>/_tasks/files/…` for a made space's task, `~/<user>/home/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/access/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `SeesTaskFiles` in `go/internal/access/membership.go`; `serveUpload`, also as `/uploads/_tasks/<id>/<file>`), 404 for anyone else as for a file that isn't there.
+A file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`<name>/_tasks/files/…` for a made space's task, `~/<user>/home/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/place/folders.go`), and **seen by who sees the task** (`PlaceOfTask` in `go/internal/place/place.go`, `SeesTaskFiles` in `go/internal/access/membership.go`; `serveUpload`, also as `/uploads/_tasks/<id>/<file>`), 404 for anyone else as for a file that isn't there.
 Its address is `/_tasks/files/<id>/_assets/<file>` whatever space keeps it: the route finds the file by its task (`KeptFolder`), so a task's text links its files without naming a space, and the link stays good when the task moves. An id that is no folder's name (`place.TaskFolderRE`: `../lists`) keeps no files (`KeptFolder` refuses it), so no path of an upload leads out of the task's folder.
 
 **An upload waits for its task's move**: it lands under the task files' lock (`holdTaskUploads` in `go/internal/pages/uploadstore.go`), which a move and a delete hold from their read to their commit, its bytes received before.
@@ -2963,7 +2962,7 @@ A set with Open alone is a set, kept as it is (`tabsFrom`).
 
 **Older wikis**: a wiki of format 2 kept a view's tabs in `labels`, `limit` and `view`; this release doesn't open such a wiki (The data format in `docs/spec/deployment.md`).
 
-A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its mail with a wrong tab); the next save of those settings writes them without it.
+A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its `group` with a wrong `view`); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).
 
 ### Storage
@@ -3120,7 +3119,7 @@ Nor is it in a registry, an export or the search index's saved records (`.zone/i
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit.
 Ids are random UUIDs, unique across all files; importing a deleted task again never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 
-Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/internal/tasks/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
+Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/internal/access/accessstruct.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
 Zonewiki itself (`""`) reads only the shared ones.
 A write splits the tasks by owner (`byOwner`) and writes the files that changed, all in one commit; a task can only be written by its own user, since another user's is never read for them.
 One lock (`TaskFiles.Lock`) for all files' writes, and a second one that readers share and a write holds while it replaces its files (`Open` for `GET /api/tasks`, `All`; Reading and writing, above): a task that is shared moves between two files, and a read between their writes would miss it.

@@ -806,7 +806,7 @@ A page's history goes on across renames, as `git log --follow` would have it, an
 before, a version from before a rename was a 404.
 `GitLog` doesn't ask `--follow`, which reads every commit of the history (2 s for a page at 200,000 commits):
 it reads the log of the page's own path, which the commit-graph's filters answer (The commit-graph in `docs/spec/deployment.md`),
-read from the history's `Log` of that one name with every file of each version and its moves (`pageVersions` in `content/pagelog.go`: the same log gives each version's files and moves for what it says to whom, no second git), so a commit that made the file by a rename names the file it came from, its lines counted as git counts a rename (`git diff-tree -M` on that one commit and the two names).
+read from the history's `Log` of that one name with every file of each version and its moves (`pageVersions` in `go/internal/pages/pagelog.go`: the same log gives each version's files and moves for what it says to whom, no second git), so a commit that made the file by a rename names the file it came from, its lines counted as git counts a rename (`git diff-tree -M` on that one commit and the two names).
 A move from another space, and one away from this name, count their lines as the log of this name alone does (all added, all deleted: `relLines`), as before.
 A row's day is the author's own (git's `%as`), its time the wiki's zone's, its words git's subject (`history.Subject`); a merge made nothing and counted no lines in the file, as git's log without `-m` showed it.
 The newest such commit ends what is the page's under this name, and its history goes on under the old name from the commit before;
@@ -817,7 +817,7 @@ The versions before it are the old space's, read at the old name there (`/histor
 The move's entry is marked (`movedFrom`); to who doesn't see where the page came from it says "Moved in from another space", Zonewiki's words that name no place, not even its kind (What a commit says to whom, below); who sees both reads the move as committed (Renamed from “…”).
 **Every door that takes a version takes only one of the page's log**: the revision, the diff (with `?since=` too), Restore (`RestorePageOp`, `VersionText`), the tools `history` and `restore_page`, and a watched page's news (`changesSince`, reading `GitLog`); a version from before the move, or any commit not in the log, answers exactly as a version the page never had (404; the same refusal).
 A deletion's revision shows the text it deleted, and its Restore takes the version before it.
-Only the history's "not in that version" makes a version a deletion (`VersionText` in `content/versions.go`, on `storage.History`'s `TextAt`): a version whose text can't be read (git failing, a damaged object, the `.git` gone) is an error, the revision a 500 and Restore refused, never the version before shown as what it deleted.
+Only the history's "not in that version" makes a version a deletion (`VersionText` in `go/internal/pages/versions.go`, on `storage.History`'s `TextAt`): a version whose text can't be read (git failing, a damaged object, the `.git` gone) is an error, the revision a 500 and Restore refused, never the version before shown as what it deleted.
 The diff of a rename passes both names (`VersionDiff`: the history's `Diff` of the version against its name before, `-M`), so a pure rename shows no change instead of the whole page as new.
 
 Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read as any main-space path, so a page moved from there into `spaces/` starts its history with the move (History from before spaces/ in `docs/spec/users.md`).
@@ -899,7 +899,7 @@ The same words at every door that shows a commit's message: Changes and its filt
 
 #### The tasks a commit changed
 
-A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`taskTrailers` in `go/internal/content/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
+A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`TaskTrailers` in `go/internal/history/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
 At most 20 are named (`taskTrailersMost`), the rest counted, `More-Tasks: 3`; an id that is no plain word (a file edited by hand) is counted, never written into a line.
 So listing Changes reads no task file: the trailers come with the log (`taskMarkOf`), and the tasks they name are looked up once for the whole list among the search's records (`TasksOfChanges`, `TasksOfIDs`), which are kept current file by file.
 
