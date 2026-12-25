@@ -1226,6 +1226,8 @@ Removing a user keeps their private pages, tasks and lists, and their comments a
 The private spaces and the home go only when an admin deletes them for good, under **Closed** on **Spaces** (A space deleted for good in `docs/spec/spaces.md`), as `zonewiki user remove` says too.
 Then the account is made in the settings file, as theirs in the log: their password's hash, `role` (`signup-role`; nothing for an editor, the default), `email` and, with `signup-approval`, `pending = yes`.
 Without approval they are signed in and go to the home page; with it, the page says their account waits for an admin.
+Where the host saved the settings file over the new account at that moment, the page says that the password wasn't set and to try again, or, where the file has an error then, that it may have been (`linkTookEffect`, `linkRefused`, as for a reset);
+the link still opens, with the same name too, and makes no second account where the first is there after all, as its address is taken then.
 
 The address is kept as the user's `email` in the settings file (out of git, as all account data), shown to admins on the Users tab and by `user list`, and used to tell a second sign-up with it apart.
 

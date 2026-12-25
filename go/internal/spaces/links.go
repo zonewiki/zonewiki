@@ -402,10 +402,8 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		_, _ = sps.RevokeGrantsOf(link.User)
 		_ = sps.EndResetConnections() // logged
 	}
-	// The host may have saved the file over the change before it was read.
-	if !hasPassword(sps.Settings(), link.User, hash) {
-		oplog.Logf("%s's %s link: another change of %s was in effect instead of its own", link.User, link.Kind, people.ConfigName())
-		return "", errors.New("the password wasn't set: the settings were changed at the same time. Try again, or ask for a new link.")
+	if err := sps.linkTookEffect(link, link.User, hash); err != nil {
+		return "", err
 	}
 	if !reset {
 		if _, err := sps.RevokeLink(link.User); err != nil {
@@ -413,6 +411,18 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 		}
 	}
 	return hash, nil
+}
+
+// linkTookEffect: an error, for whoever holds link, where its change, which
+// ChangeSettings just made, isn't in effect: name hasn't the password of
+// that hash. The host may have saved the file over the change before it was
+// read. The link is left as it is, to be tried again.
+func (sps *Spaces) linkTookEffect(link *WelcomeLink, name, hash string) error {
+	if hasPassword(sps.Settings(), name, hash) {
+		return nil
+	}
+	oplog.Logf("%s's %s link: another change of %s was in effect instead of its own", name, link.Kind, people.ConfigName())
+	return errors.New("the password wasn't set: the settings were changed at the same time. Try again, or ask for a new link.")
 }
 
 // hasPassword: s has the user name, with the password of that hash.

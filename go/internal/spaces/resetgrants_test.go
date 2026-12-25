@@ -146,7 +146,8 @@ func resetGrantsInWindow(t *testing.T, wk *spacesTestWiki, link *WelcomeLink, do
 }
 
 // resetGrantsWhile: link used with new-password while the caller holds a
-// lock its use waits for: do run once reached, then the lock let go.
+// lock its use waits for: do run once reached, then the lock let go. A
+// sign-up link makes carol.
 func resetGrantsWhile(t *testing.T, wk *spacesTestWiki, link *WelcomeLink, letGo func(), reached func() bool, do func()) (string, error) {
 	t.Helper()
 	type answer struct {
@@ -154,7 +155,15 @@ func resetGrantsWhile(t *testing.T, wk *spacesTestWiki, link *WelcomeLink, letGo
 		err  error
 	}
 	done := make(chan answer, 1)
-	go func() { hash, err := wk.UseLink(link, "new-password"); done <- answer{hash, err} }()
+	go func() {
+		var a answer
+		if link.Kind == "signup" {
+			a.hash, _, a.err = wk.UseSignup(link, "carol", "new-password")
+		} else {
+			a.hash, a.err = wk.UseLink(link, "new-password")
+		}
+		done <- a
+	}()
 	func() {
 		defer letGo()
 		for end := time.Now().Add(time.Minute); !reached(); time.Sleep(time.Millisecond) {

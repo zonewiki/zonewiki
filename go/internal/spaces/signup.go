@@ -326,7 +326,8 @@ func (sps *Spaces) wasRemoved(name string) bool {
 // the password's hash, for the session, and whether the account waits for
 // an admin. A name that is taken, or isn't one, is refused with a
 // message for the form, and the link stays; so is anything else, in words
-// for whoever holds the link (linkRefused).
+// for whoever holds the link (linkRefused), an account the host's save
+// undid too (linkTookEffect).
 func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
 	s := sps.Settings()
 	links, lerr := sps.ReadLinks()
@@ -364,6 +365,9 @@ func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash str
 	})
 	if err != nil {
 		return "", false, linkRefused(link.Email, err)
+	}
+	if err := sps.linkTookEffect(link, name, hash); err != nil {
+		return "", false, err
 	}
 	if err := sps.dropLink(link.Hash); err != nil {
 		oplog.Logf("removing the sign-up link for %s: %v", link.Email, err)
