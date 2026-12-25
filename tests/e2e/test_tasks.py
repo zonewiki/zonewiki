@@ -6228,6 +6228,39 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     assert [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"]
 
 
+@pytest.mark.task_dialog
+def test_a_comment_changed_while_it_is_edited_is_not_written_over(page, wiki):
+    """Edited in the dialog, and by its author elsewhere meanwhile: refused,
+    what was typed stays in the field. An edit whose answer was lost is no
+    one else's: the next one goes on from it."""
+    task = page.request.post("/api/tasks", data={"title": "Call Bob"}).json()
+    url = f"/api/tasks/{task['id']}/comments"
+    cid = page.request.post(url, data={"text": "Called"}).json()["comments"][0]["id"]
+    page.goto("/tasks?view=open&group=none")
+    modal = open_edit(page, "Call Bob")
+    texts = lambda: [c["text"] for c in task_by_title(page, "Call Bob")["comments"]]  # noqa: E731
+    edit, field = modal.get_by_role("button", name="Edit comment"), task_comment(modal)
+    modal.locator(".task-comment-list li").hover()
+    edit.click()
+    page.route(f"**{url}/*", lambda route: (route.fetch(), route.abort()))
+    field.set_text("Called, mine")
+    field.press("Control+Enter")
+    expect(page.get_by_text("Comment not saved: no answer from Zonewiki")).to_be_visible()
+    page.unroute(f"**{url}/*")
+    field.set_text("Called, mine too")
+    field.press("Control+Enter")
+    expect(modal.locator(".task-comment-text")).to_have_text("Called, mine too")
+    assert texts() == ["Called, mine too"]
+    modal.locator(".task-comment-list li").hover()
+    edit.click()
+    field.set_text("Mine again")
+    page.request.put(f"{url}/{cid}", data={"text": "From the phone"})
+    field.press("Control+Enter")
+    expect(page.get_by_text("Someone changed this comment while you were editing it.")).to_be_visible()
+    field.expect_text("Mine again")
+    assert texts() == ["From the phone"]
+
+
 @pytest.mark.parametrize("answer", ["none", "a page"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
 @pytest.mark.task_dialog

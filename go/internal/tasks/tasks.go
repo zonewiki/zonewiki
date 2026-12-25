@@ -1004,8 +1004,9 @@ func (tk *Tasks) addComment(user access.Asker, t *access.Task, text string) Task
 }
 
 // EditComment gives the comment cid of the task id, open or closed, the
-// text (CommentText's); one without an id is told by was, and gets the id
-// cid (tasklogic.TaskComment). Only its author may (MayChangeComment).
+// text (CommentText's), where it still says what the edit started from (was;
+// tasklogic.CommentUnchanged); one without an id is told by was, and gets the
+// id cid (tasklogic.TaskComment). Only its author may (MayChangeComment).
 func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *Comment, text string) (*access.Task, error) {
 	text, err := tasklogic.CommentText(text)
 	if err != nil {
@@ -1036,6 +1037,11 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 	}
 	if !tk.MayChangeComment(user, t, t.Comments[i], text == nil) {
 		return nil, errNotYourComment
+	}
+	if text != nil {
+		if err := tasklogic.CommentUnchanged(t.Comments[i], was, *text); err != nil {
+			return nil, err
+		}
 	}
 	tk.rememberBy(t) // an import may bring the comment, or its old text, back
 	msg := commitwords.TaskCommentDeleted.Say()

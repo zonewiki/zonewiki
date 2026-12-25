@@ -13,7 +13,8 @@ import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 // What a comment goes by here: its id; one written into the task's file by
 // hand may have none, and goes by its time and text as read (behind a line
 // break, which no id has). A change of it sends those as `was`, with the id
-// it is to have (TaskComment in go/internal/tasklogic/tasks.go).
+// it is to have (TaskComment in go/internal/tasklogic/tasks.go). An edit of
+// any other sends its time and the text it began from (editStart).
 const commentKey = c => c.id || `\n${JSON.stringify([c.at, c.text])}`;
 function commentAsRead(key) {
   if (!key?.startsWith('\n')) return null;
@@ -113,6 +114,12 @@ let drawnComments = '';   // what renderComments drew last
 const givenIds = new Map();
 const commentId = key => givenIds.get(key) ?? key;
 const findComment = (task, key) => key ? task?.comments?.find(c => commentKey(c) === key) ?? task?.comments?.find(c => c.id === commentId(key)) : undefined;
+// What an edit of task's comment at key says it was: text, or, while it has no
+// id, what tells it.
+function editStart(task, key, text) {
+  const comment = findComment(task, key);
+  return commentAsRead(key) && !comment?.id ? commentAsRead(key) : { at: comment?.at ?? '', text };
+}
 // The comment at key once a write has given each an id: told by its time and
 // text as that write keeps them (CleanCommentList); undefined for two alike.
 function commentSince(task, key) {
@@ -219,18 +226,19 @@ commentSurface.onInput(syncCommentAdd);
 // A comment of the task written (a new one without cid, its key): the route answers
 // with the task, which is taken in and drawn. Null
 // when it refused or gave no answer (the network gone), with a notice
-// ("not deleted" for a DELETE).
-async function commentWrite(taskId, method, text, cid) {
+// ("not deleted" for a DELETE). was: what an edit began from (editStart).
+// quiet: undefined, without a notice, where it is refused as changed since.
+async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid), quiet = false) {
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
   // An edit that got no answer may be written all the same.
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
-  const was = commentAsRead(cid);
   let res;
   try {
     res = await sendJson(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(commentId(cid))}` : ''}`,
       text || was ? { ...(text && { text }), ...(was && { was }) } : undefined, { method });
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (res.status >= 500) lost();
+  if (quiet && res.status === 409) return undefined;
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
@@ -336,9 +344,9 @@ async function writeClosed(taskId, { linked, bare }, { cid, known }) {
   const unlinked = TasksCore.commentTooLong(linked), text = (unlinked ? bare : linked).trim();
   const sayUnlinked = () => { if (unlinked) showNotice(`Comment saved without its file’s link: ${unlinked} with it`); };
   if (!text) return false;
-  let now;
+  let now, task;
   if (cid) {
-    let task, why;
+    let why;
     do {
       if (app.lastOpening().commenting) await commentWait?.done;
       ({ task, why } = await app.loadFor(taskId));
@@ -355,7 +363,7 @@ async function writeClosed(taskId, { linked, bare }, { cid, known }) {
       return false;
     }
   }
-  if (await (now === undefined && !commentAsRead(cid) ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid))) sayUnlinked();
+  if (await (now === undefined && !commentAsRead(cid) ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid, editStart(task, cid, now)))) sayUnlinked();
   return false;
 }
 async function writeComment(taskId, opening) {
@@ -385,17 +393,24 @@ async function writeComment(taskId, opening) {
   if (hadFocus) commentOpenBtn.focus();
   return true;
 }
-// The comment's request: the task then, null where it wasn't taken. The server
-// takes an edit whatever the comment is by now, so in the panel, where a field
-// stands open for long, the task is loaded first: undefined, and nothing is
-// sent, where another text was saved elsewhere meanwhile. Nor is it where no
-// copy could be loaded to compare with: the opening's own says nothing. One
-// deleted elsewhere is added as a new comment; one without an id that isn't
-// there as it was read may only have changed: the server refuses its edit.
-async function sendComment(taskId, opening, text) {
-  const cid = opening.editingCid;
-  if (cid && opening.host.keeps) {
-    const { task, why } = await app.loadFor(taskId);
+// The comment's request: the task then, null where it wasn't taken. An edit
+// says the text it began from, and the server refuses it where the comment is
+// another by now. In the panel, where a field stands open for long, the task is
+// loaded first: undefined, and nothing is sent, where another text was saved
+// elsewhere meanwhile, which the panel then asks about; one changed between the
+// two is loaded once more (again). The dialog loads it where an edit got no
+// answer: that one's text, if it arrived, is no one else's. Nor is it sent
+// where no copy could be loaded to compare with: the opening's own says
+// nothing. One deleted elsewhere is added as a new comment; one without an id
+// that isn't there as it was read may only have changed: the server refuses
+// its edit.
+async function sendComment(taskId, opening, text, again = false) {
+  const cid = opening.editingCid, { keeps } = opening.host;
+  if (!cid) return commentWrite(taskId, 'POST', text);
+  let task = taskOf(taskId), was = opening.commentWas;
+  if (keeps || opening.commentSent !== null) {
+    const loaded = await app.loadFor(taskId), { why } = loaded;
+    task = loaded.task;
     if (app.opening() !== opening) return null;
     if (!task) {
       if (why !== 'signed out') showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
@@ -403,11 +418,12 @@ async function sendComment(taskId, opening, text) {
     }
     if (!st.tasks.some(t => t.id === taskId)) keepComments(task);
     const now = findComment(task, cid)?.text.trim();
-    if (now === undefined) return commentAsRead(cid) ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text);
-    if (now !== opening.commentWas && now !== text && now !== opening.commentSent) return undefined;
-    return commentWrite(taskId, 'PUT', text, cid);
+    if (now === opening.commentSent || now === text) was = now;
+    else if (keeps && now !== undefined && now !== was) return undefined;
   }
-  return editedComment(taskId, cid) || commentAsRead(cid) ? commentWrite(taskId, 'PUT', text, cid) : commentWrite(taskId, 'POST', text);
+  if (!findComment(task, cid) && !commentAsRead(cid)) return commentWrite(taskId, 'POST', text);
+  const updated = await commentWrite(taskId, 'PUT', text, cid, editStart(task, cid, was), !!keeps && !again);
+  return updated === undefined ? sendComment(taskId, opening, text, true) : updated;
 }
 // After the surface's own keys (registered when it was made): the
 // completion's Esc comes first.

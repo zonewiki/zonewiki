@@ -54,13 +54,14 @@ const (
 	msgTaskRecurrenceNoType    said.Message = "recurrence must be null or have a type"
 )
 
-// A text changed by someone else meanwhile (TextUnchanged). Where the task is
+// A text changed by someone else meanwhile (TextUnchanged, CommentUnchanged). Where the task is
 // edited beside the list, public/js/taskdata.js (updateTask) says discard
 // instead of "close the dialog and open the task again."
 const (
 	msgTaskWasNotObject                   said.Message = "was must be an object"
 	msgTaskTitleChangedWhileEditing       said.Message = "Someone changed this task's title while you were editing it. Copy what you wrote, close the dialog and open the task again."
 	msgTaskDescriptionChangedWhileEditing said.Message = "Someone changed this task's description while you were editing it. Copy what you wrote, close the dialog and open the task again."
+	msgTaskCommentChangedWhileEditing     said.Message = "Someone changed this comment while you were editing it. Copy what you wrote, close the dialog and open the task again."
 )
 
 // The undo of a closing whose task was closed anew since (UndoneClosing);

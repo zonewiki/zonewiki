@@ -457,6 +457,16 @@ func TextUnchanged(t *taskmodel.Task, data jsonobj.Obj) error {
 	return nil
 }
 
+// CommentUnchanged: TextUnchanged for an edit of the comment c to text, which
+// says what it started from (was; nil: it doesn't, and is written). One that c
+// says already is no conflict: the edit sent again, its answer lost.
+func CommentUnchanged(c taskmodel.Comment, was *taskmodel.Comment, text string) error {
+	if was == nil || fieldText(c.Text) == fieldText(was.Text) || fieldText(c.Text) == text {
+		return nil
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChangedWhileEditing)
+}
+
 // TaskComment: the index of a task's comment by id (its comments cleaned
 // first). With was, a comment that had no id as it was read (written into
 // the file by hand), and none with the id cid there: the one comment

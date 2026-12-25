@@ -577,8 +577,8 @@ func (sv *Server) yearArg(r *http.Request) (string, error) {
 	return year, nil
 }
 
-// commentWas: the comment without an id a change means, as it was read
-// ({"was": {at, text}}; tasklogic.TaskComment); nil where data has none.
+// commentWas: the comment a change means, as it was read ({"was": {at,
+// text}}; tasklogic.TaskComment, CommentUnchanged); nil where data has none.
 func commentWas(data jsonobj.Obj) (*taskmodel.Comment, error) {
 	if data.Null("was") {
 		return nil, nil
@@ -593,8 +593,8 @@ func commentWas(data jsonobj.Obj) (*taskmodel.Comment, error) {
 }
 
 // apiEditComment answers PUT /api/tasks/{id}/comments/{cid}: the comment's
-// text {text}; one without an id told by {was}, which gets the id cid
-// (EditComment).
+// text {text}, where it is still the one {was} says; one without an id is told
+// by that too, and gets the id cid (EditComment).
 func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {

@@ -1155,7 +1155,7 @@ Save sends nothing while a line is open, and says so.
 The server refuses a title or description changed since the list was last loaded (Two people on one task): the list is loaded, and the foot asks; where nothing is left to ask, the save goes out once more.
 Any other field changed by someone in that time is overwritten, as with the dialog.
 
-A comment being edited is asked about the same way ("The comment was changed outside this panel."): the server takes any edit of its author's, so the panel loads the task before it sends one, and sends none it couldn't compare ("Comment not saved: this task is no longer in this list. Copy what you typed.").
+A comment being edited is asked about the same way ("The comment was changed outside this panel."): the panel loads the task before it sends the edit, once more where the server refuses it as changed since (Who may change a comment), and sends none it couldn't compare ("Comment not saved: this task is no longer in this list. Copy what you typed.").
 Deleted elsewhere meanwhile, a changed one is added as a new comment.
 A closed task (one just ticked keeps its row) isn't in the list's answer: it is asked for by its id among the closed ones (`loadFor` in `js/taskdata.js`).
 Take it on a text a file is still uploading into ends the upload ("“one.txt” wasn’t attached: you took the other text.").
@@ -1783,6 +1783,9 @@ A longer comment that is there already (written into the file by hand) stays who
 A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before the wiki was named, or written by hand) is anyone's to edit or delete: on a wiki used before it was named that is every older comment, and none is rewritten to give it an author.
 A `by` written by hand that is no text (`null`, a list) is someone's all the same, never no one's (`commentBy` in `go/internal/taskmodel/task.go`): it shows as it is there, and only the space's owners delete the comment.
 The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise.
+
+An edit says the text it started from (`was: {at, text}`), and where the comment is another by now, edited in another tab or, by no one, by someone else, the server refuses it (409, "Someone changed this comment while you were editing it. …"), compared under the files' lock as a description is (`CommentUnchanged` in `go/internal/tasklogic/tasks.go`; Two people on one task): nothing is written, and what was typed stays in its field.
+An edit to the text the comment has already is no conflict (sent again as its answer was lost), and one without `was` (an older page's) is written, as a description without it is.
 
 A comment written into the task's file by hand may have no id, until the next write of the task's comments gives it one.
 A change of it says which one is meant by its time and text as it was read (`was`), with the id it is to have (`commentKey` in `js/taskcomments.js`, `TaskComment` in `go/internal/tasklogic/tasks.go`): the server looks for it among the comments without an id, under the lock, and who may change it is asked as of any other.

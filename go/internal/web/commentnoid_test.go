@@ -44,18 +44,19 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 		code                        int
 		want                        string // each comment left, "id by: text"; "" where refused
 	}{
-		"an edit":               {"alice", "PUT", noOnes + "," + other, `{"text": "Changed", ` + was + `}`, 200, "c1 : Changed|? : Other"},
-		"a delete":              {"alice", "DELETE", noOnes + "," + other, `{` + was + `}`, 200, "? : Other"},
-		"its author's edit":     {"bob", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 200, "c1 bob: Changed"},
-		"another's edit":        {"alice", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 403, ""},
-		"another's delete":      {"carol", "DELETE", bobs, `{` + was + `}`, 403, ""},
-		"changed since":         {"alice", "PUT", other, `{"text": "Changed", ` + was + `}`, 409, ""},
-		"a delete, changed":     {"alice", "DELETE", other, `{` + was + `}`, 409, ""},
-		"twice":                 {"alice", "PUT", noOnes + "," + noOnes, `{"text": "Changed", ` + was + `}`, 409, ""},
-		"twice, one is another": {"alice", "DELETE", noOnes + "," + bobs, `{` + was + `}`, 409, ""},
-		"not said which":        {"alice", "DELETE", noOnes, "", 404, ""},
-		"no text to tell it by": {"alice", "PUT", noOnes, `{"text": "Changed", "was": {"at": ""}}`, 400, ""},
-		"was is no comment":     {"alice", "DELETE", noOnes, `{"was": "By hand"}`, 400, ""},
+		"an edit":                 {"alice", "PUT", noOnes + "," + other, `{"text": "Changed", ` + was + `}`, 200, "c1 : Changed|? : Other"},
+		"a delete":                {"alice", "DELETE", noOnes + "," + other, `{` + was + `}`, 200, "? : Other"},
+		"its author's edit":       {"bob", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 200, "c1 bob: Changed"},
+		"another's edit":          {"alice", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 403, ""},
+		"another's delete":        {"carol", "DELETE", bobs, `{` + was + `}`, 403, ""},
+		"changed since":           {"alice", "PUT", other, `{"text": "Changed", ` + was + `}`, 409, ""},
+		"one with an id, changed": {"alice", "PUT", `{"id": "c1", "at": "2026-01-02T10:00", "text": "Other"}`, `{"text": "Changed", ` + was + `}`, 409, ""},
+		"a delete, changed":       {"alice", "DELETE", other, `{` + was + `}`, 409, ""},
+		"twice":                   {"alice", "PUT", noOnes + "," + noOnes, `{"text": "Changed", ` + was + `}`, 409, ""},
+		"twice, one is another":   {"alice", "DELETE", noOnes + "," + bobs, `{` + was + `}`, 409, ""},
+		"not said which":          {"alice", "DELETE", noOnes, "", 404, ""},
+		"no text to tell it by":   {"alice", "PUT", noOnes, `{"text": "Changed", "was": {"at": ""}}`, 400, ""},
+		"was is no comment":       {"alice", "DELETE", noOnes, `{"was": "By hand"}`, 400, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			nw := newTaskNewsWiki(t)
