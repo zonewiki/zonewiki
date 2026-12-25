@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // spaceGoneOps: each change of the space name that is there and open, by
@@ -175,17 +176,69 @@ func TestAReopenOfASpaceWhoseFileSaysNothingIsRefused(t *testing.T) {
 	}
 }
 
-// An admin who owned the space until its file was emptied is told what any
-// admin outside it is: only its owners list it.
+// An admin who owned the space until its file was emptied doesn't list it:
+// the answer says why the file can't be read.
 func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
 	t.Parallel()
 	wk, path := spaceGoneWiki(t, "recipes")
 	spacesWriteSpace(t, wk, "recipes", "members = dana:owns\n")
 	mustDo(t, os.WriteFile(path, nil, 0o600))
-	if err := wk.SpaceListedOp(access.AsUser("dana"), "recipes", true); err == nil || err.Error() != msgSpaceListedOwners.With("recipes").String() {
+	if err := wk.SpaceListedOp(access.AsUser("dana"), "recipes", true); err == nil || err.Error() != refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName("recipes"), people.MsgSpaceFileEmpty).Error() {
 		t.Errorf("answered %v", err)
 	}
 	if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
 		t.Errorf("the file is %q, %v", b, err)
+	}
+}
+
+// A space's file emptied, by a write cut off, may have said that the space
+// was deleted for good, and kept its lists' names hidden: a title, archive,
+// close or an entry taken out writes no file that holds the change alone,
+// which would read as whole and show them. The answer says the file can't be
+// read; a list set mends it.
+func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
+	t.Parallel()
+	const said = "Rename #attic to x"
+	bob, dana := access.AsUser("bob"), access.AsUser("dana")
+	ops := func(wk *spacesTestWiki, name string) map[string]func(yes string) error {
+		all := spaceGoneOps(wk, name)
+		delete(all, "members")
+		delete(all, "members, on host")
+		delete(all, "leave")
+		delete(all, "listed")
+		all["taken out, on host"] = func(string) error { return wk.SpaceMembersOnHost(name, nil, []string{"bob"}) }
+		return all
+	}
+	for _, name := range []string{"recipes", "main"} {
+		for what := range ops(nil, name) {
+			t.Run(name+", "+what, func(t *testing.T) {
+				t.Parallel()
+				wk, _ := spaceGoneWiki(t, "main")
+				path := wk.StatePath(people.SpaceFilesDir, name)
+				if name != "main" {
+					mustDo(t, os.WriteFile(path, []byte("ended = erased\nlists = attic\n"), 0o600))
+					wk.TakeSpacesNow()
+				}
+				mustDo(t, os.WriteFile(path, nil, 0o600))
+				wk.TakeSpacesNow()
+				if name != "main" && wk.HideCommitNames(bob, storage.VersionAt{}, said, nil) == said {
+					t.Fatal("the name is shown before")
+				}
+				want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(name), people.MsgSpaceFileEmpty)
+				if err := spaceGoneDo(ops(wk, name)[what]); err == nil || err.Error() != want.Error() {
+					t.Errorf("answered %v", err)
+				}
+				if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
+					t.Errorf("the file is %q, %v", b, err)
+				}
+				if name != "main" && wk.HideCommitNames(bob, storage.VersionAt{}, said, nil) == said {
+					t.Error("the name of a deleted space's list is shown")
+				}
+				list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
+				if err := spaceGoneDo(func(yes string) error { return wk.SpaceMembersOp(dana, name, list, yes) }); err != nil {
+					t.Errorf("a list set: %v", err)
+				}
+			})
+		}
 	}
 }

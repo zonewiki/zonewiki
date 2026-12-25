@@ -584,8 +584,10 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 // and open as its file has it (was), read under its lock; else there is no
 // such space to change: its file is gone since the settings in effect read
 // it, so writing it would make one that holds the change alone, or it was
-// closed or deleted for good. An empty file is there: a list written into
-// it mends it. The main space is asked as any: what makes its first file
+// closed or deleted for good. An empty file is refused as one that can't be
+// read: it may have said that the space is deleted for good, and the change
+// alone would read as a whole file; only a list written into it mends it
+// (editSpaceMembers). The main space is asked as any: what makes its first file
 // (WriteMainSpace) doesn't come here.
 func (sps *Spaces) thereAndOpen(was people.Space) error {
 	switch there, err := sps.SpaceFileThere(was.Name); {
@@ -593,6 +595,8 @@ func (sps *Spaces) thereAndOpen(was people.Space) error {
 		return err
 	case !there, was.Ended:
 		return refusal.ErrNotFound
+	case was.Broken != "":
+		return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(was.Name), was.Broken)
 	}
 	return nil
 }
@@ -680,7 +684,7 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 		return err
 	}
 	return sps.ChangeSpaceFile(user.Name, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
-		if err := cmp.Or(sps.thereAndOpen(was), sps.spaceToEdit(user, was), sps.listedRefused(user, name)); err != nil {
+		if err := cmp.Or(sps.spaceToEdit(user, was), sps.listedRefused(user, name)); err != nil {
 			return err
 		}
 		if !sps.inAsRead(user, was).Owns() { // an admin
@@ -746,12 +750,18 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 // meanwhile isn't lost), by by: change returns the new list, or why not,
 // and then nothing is written. An ended space's list stays as it stood
 // (ended or gone meanwhile: refused as no space to change, thereAndOpen).
+// An emptied file is mended by a list that takes someone in, and by no other.
 func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Space) ([]people.SpaceEntry, error)) error {
 	return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
-		if err := sps.thereAndOpen(was); err != nil {
+		listed := was
+		listed.Broken = ""
+		if err := sps.thereAndOpen(listed); err != nil {
 			return err
 		}
-		entries, err := change(was)
+		entries, err := change(listed)
+		if err == nil && len(entries) == 0 {
+			err = sps.thereAndOpen(was)
+		}
 		if err != nil {
 			return err
 		}
