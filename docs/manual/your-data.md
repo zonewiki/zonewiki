@@ -11,71 +11,46 @@ In it:
 | What | Where | Format |
 |------|-------|--------|
 | A space's pages | `<name>/`, the main space's in `main/`: `main/garden/roses.md` is the page `main/garden/roses` | Markdown |
-| Private pages | `~/<you>/home/` (a private space of yours is `~/<you>/<name>/`) | Markdown |
-| Notes | At the top of `~/<you>/home/`, such as `2026-03-24_18-50-08_call-anna.md` | Markdown |
-| Folders | A page's folder is the part of its name before the last `/` | Ordinary folders |
-| Uploads | `_assets/` in the space's folder, such as `main/_assets/` or `~/<you>/home/_assets/` | The files as uploaded |
-| Tasks | `_tasks/` in the space's folder, such as `main/_tasks/` or `~/<you>/home/_tasks/` | JSON |
+| Your private pages | `~/<you>/home/`, and `~/<you>/<name>/` for a private space you made | Markdown |
+| Your notes | At the top of `~/<you>/home/`, such as `2026-03-24_18-50-08_call-anna.md` | Markdown |
+| Uploads | `_assets/` in the space's folder; a file added to a task is in `_tasks/files/` | The files as uploaded |
+| Tasks | `_tasks/` in the space's folder, each list in `_tasks/lists/<name>/` | JSON |
 | History | `.git/` in each space's folder | One git repository per space |
-| The data format | `.zone/format`, and `.zone-format` at the top | A number, kept out of git |
-| Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
+| Zonewiki's own state | `.zone/`, and the file `.zone-format` | Settings, users and indexes, not in git |
 
-### Pages and uploads
+A page's title is its first `# Heading`, and links between pages are `[[wikilinks]]` in the text.
+Tasks are JSON because Markdown can't safely hold their dates, lists and comments.
+Open tasks are in `tasks.json`, closed ones in `closed.json` and a file for each earlier month.
 
-A page is a `.md` file and nothing more.
-Its first `# Heading` is its title, and links between pages are `[[wikilinks]]` in the text.
-An image or file you upload goes into an `_assets/` folder and the page links to it by name.
-
-The folder a page is in decides who sees it; the main space's pages are at first everyone's (see [Teams](teams.md)).
-Who is in each space is kept in `.zone/spaces/`, outside the history.
-Each space's folder is a git repository of its own, which Zonewiki makes together with the space (`main/` when it first starts on a new wiki folder).
-The wiki folder itself is not a repository, and a folder inside `main/` named `private` is not private.
-
-### Tasks
-
-Tasks are the one thing that isn't Markdown, because they have fields (dates, a list, an assignee, comments) that Markdown can't hold safely.
-They are JSON files in `_tasks/`, plain text and in git like the pages: open tasks in `tasks.json`, closed ones in `closed.json` and one file per earlier month (`closed-2026-10.json`).
-Each list has its own folder, `_tasks/lists/<name>/`, and `_tasks/lists.json` holds the lists and their settings.
+The space a page is in decides who sees it ([Teams](teams.md)).
+A folder inside `main/` named `private` is not private.
 
 ### The .zone folder
 
-`.zone/` is Zonewiki's own state, and it is never committed to git:
+`.zone/` holds what isn't a page, a file or a task:
 
-- `config`, the settings file: the wiki's settings, its users, their roles and groups, and the hashes of passwords and tokens.
-- `secret_key`, the key that keeps people signed in.
-- `grants` and `links`: assistants connected by signing in, and open invite and reset links.
-- `spaces/`: who is in each space and its title, a file a space (`main` for the main space).
-- `watch/` and `seen/`: what each user watches, has read and wants mailed.
+- `config`: the settings, the users with their roles and groups, and the hashes of passwords and tokens;
+- `spaces/`: who is in each space;
+- `secret_key`: the key that keeps people signed in;
+- `grants` and `links`: the assistants connected by signing in, and open invite and reset links;
+- `watch/` and `seen/`: what each user watches, has read and wants mailed;
 - `index/`: the search indexes, which Zonewiki can always build again.
-- `usage/`: how much the wiki is used, as counts a day for 8 weeks ([Usage](teams.md#usage)).
-- `aside/`: the old files while a change is saved, normally empty.
-  If files stay there after an error, the log says what to put back.
 
-Zonewiki never shows this folder in the browser, in history or to an assistant.
-It holds password hashes and keys, so treat it as confidential.
-The full list: [What is in .zone/](../spec/deployment.md#what-is-in-zone).
+Treat this folder as confidential.
+Zonewiki never shows it in the browser, in the history or to an assistant.
 
-### The format file
-
-`.zone/format` holds a number: the format the wiki's files are in.
-Zonewiki reads it when it starts, to know that it can read them.
-`.zone-format`, at the top of the wiki folder, makes an older Zonewiki refuse the folder rather than misread it.
-Never remove either file, and restore `.zone/` as a whole, never the format file alone.
-
+Never remove `.zone/format` or `.zone-format`: they tell Zonewiki whether it can read the wiki's files.
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
 If it won't start because the wiki is an older one, see [Wikis of an earlier Zonewiki](self-hosting.md#wikis-of-an-earlier-zonewiki).
-The full rules: [The data format](../spec/deployment.md#the-data-format).
+The full list: [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 
 ## Every change is a commit
 
-Every change made through Zonewiki becomes a commit in its space's repository: clicking **Done** in the editor, a new page, a rename or move, a delete, an upload, a change to a task.
-Each commit is in the name of whoever made the change.
-An assistant's commits are marked: **assistant** or **through Claude** in Zonewiki, and in git a message ending in `(MCP)` with a line `Assistant: Claude` (or `Assistant: MCP token`) below it.
+Every change you make in Zonewiki becomes a git commit in its space's folder, in your name.
+Text you type and checkboxes you tick are saved at once and committed a little later ([Uncommitted changes](history.md#uncommitted-changes)).
+From these commits come every page's versions, **Changes** and the way back for deleted pages: see [History and undo](history.md).
 
-Text you type and checkboxes you tick on a page are saved first and committed later: with **Done** (or `Ctrl+S`), or once the page has been left alone for some minutes ([Uncommitted changes](history.md#uncommitted-changes)).
-That's why the history has one version per editing session, not one per pause.
-
-This history is what [History and undo](history.md) is built on: every version of every page, Changes for the whole wiki, and deleted pages brought back.
+A page that a `.gitignore` file in the space's folder names is the exception: it has no history, and what you delete there is gone.
 
 ## Editing the files with another editor
 
@@ -86,8 +61,8 @@ It reads them from disk each time, so:
 - a new `.md` file is a new page, and shows in the page list and search;
 - a deleted file is gone from the wiki.
 
-Zonewiki doesn't commit changes made outside it: they show as [uncommitted changes](history.md#uncommitted-changes), which you commit from the badge at the top of every page.
-You can also commit yourself with `git` in the space's folder; Zonewiki takes your commits as they are.
+Changes made outside Zonewiki show as [uncommitted changes](history.md#uncommitted-changes), which you commit from the badge at the top of every page.
+You can also commit them yourself with `git` in the space's folder.
 
 > [!TIP]
 > If the page is open in Zonewiki's editor while you change the file, the editor merges your two edits when they touch different lines.
@@ -102,15 +77,14 @@ Back up the whole wiki folder, including each space's `.git/` and `.zone/`: noth
 
 | How | What you get |
 |-----|--------------|
-| Copy the folder while Zonewiki is stopped (`./run.sh down`) | Everything, consistent |
-| A snapshot of the disk (a NAS's snapshots, ZFS, btrfs) | Everything, consistent, without stopping Zonewiki |
-| `git push` of each space to a remote | Its pages, uploads and tasks with all their history, but not `.zone/` |
+| Copy the folder while Zonewiki is stopped (`./run.sh down`) | Everything |
+| A snapshot of the disk (a NAS's snapshots, ZFS, btrfs), also while Zonewiki runs | Everything; the newest history entries may need the repair [after a power cut](#after-a-power-cut) |
+| `git push` of each space to a remote | Its pages, uploads and tasks with their history, but not `.zone/` |
 
-A copy taken file by file while Zonewiki runs can catch a commit or a task change halfway.
-A snapshot taken while Zonewiki runs is like a [power cut](#after-a-power-cut): its newest history entries may be missing or damaged.
-Zonewiki repairs that when it first starts on the copy in another place, or after the machine was restarted.
+Don't copy the folder file by file while Zonewiki runs: the copy can catch a change halfway.
+You may leave out `.zone/index/`; building the search indexes again takes a while on a big wiki.
 
-A backup may leave out `.zone/index/`: Zonewiki builds the search indexes again, which takes a while on a big wiki.
+Treat every backup as you treat the wiki: it holds every user's private pages, and a copy of the folder holds the password hashes too.
 
 ### Pushing to a git remote
 
@@ -125,52 +99,48 @@ git push origin HEAD
 
 The push copies only what is committed.
 Zonewiki doesn't push by itself: push now and then, or from a scheduled job.
-If a push is refused after a power cut, which can take history entries you had pushed already, fetch and merge, then push again.
+If a push is refused after a power cut, fetch and merge, then push again.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
-> A clone won't start without `.zone/config`, and without `.zone/spaces/` no one sees any space, so keep a copy of `.zone/` beside the remote.
-> Git and backup tools that follow `.gitignore` skip `.zone/` without saying so: copy it with a tool that doesn't.
-> Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
+> A clone won't start without `.zone/config`, and without `.zone/spaces/` no one sees the main space or any space people share.
+> So keep a copy of `.zone/` beside the remote, and make it with a tool that doesn't follow `.gitignore`: one that does skips `.zone/` without saying so.
 
 ### Restoring
 
-Put the folder back where `ZONE_DATA` points and start Zonewiki.
-The files must belong to the user Zonewiki runs as, and `.zone/config` and `.zone/secret_key` should be readable by that user alone.
+Put the whole folder back where `ZONE_DATA` points and start Zonewiki.
+The files must belong to the user Zonewiki runs as, and only that user should be able to read `.zone/config` and `.zone/secret_key`.
+Without `secret_key` everyone signs in again; without `grants` the assistants connected by signing in connect again.
 
-If you roll the wiki folder back to a snapshot in its own place, without restarting the machine, Zonewiki doesn't check the history by itself:
+If you roll the folder back to a snapshot in place, without restarting the machine, have Zonewiki check the history:
 
 1. Stop Zonewiki.
 2. Roll the folder back.
 3. Delete `.zone/booted` in it.
 4. Start Zonewiki.
 
-Treat every backup as you treat the wiki: it holds every user's private pages, and a copy of the folder holds the password hashes too.
 The full rules: [Backups](../spec/deployment.md#backups).
 
 ### After a power cut
 
 What you save is on disk before Zonewiki says it is saved, so a crash or a power cut never takes the text a page had last.
-Only with the setting `ZONE_SYNC=off` can a power cut take the last saves themselves.
+Only with the setting `ZONE_SYNC=off` can it take the last saves themselves.
 
-A power cut can take the history entries of the last minute or so.
-With them goes a text you had saved and then changed again or deleted in that time.
+A power cut can take the history entries of the last minute or so, and with them a text you saved and then changed again or deleted in that time.
+The next start repairs the history by itself in nearly all cases: what lost its entry gets a new one, "Repaired after a power cut", which doesn't say who saved it.
 
-The next start repairs the history by itself in nearly all cases.
-What lost its entry gets one by Zonewiki, "Repaired after a power cut", which doesn't say who saved it.
-A commit you made yourself with `git` just before the power cut may be lost too.
-Its message and author are gone, but its changes are still in the files: commit them again.
-The log names the lost commit, or says that it isn't known what was lost.
-Where the start can't repair the history, it changes nothing, and the log says what helps.
-If saves in a space stay uncommitted after a power cut, restart Zonewiki.
+- If the start can't repair the history, it changes nothing, and the log says what helps.
+- If saves in a space stay uncommitted afterwards, restart Zonewiki.
+- If you had just committed with `git` yourself, that commit may be lost, but its changes are still in the files: commit them again.
+
 The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-power-cut-broke).
 
 ## Deleting for good
 
-Deleted pages stay in the history, so a page deleted is never quite gone.
+A deleted page stays in the history, so it can be brought back.
 To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
-Backups, exports and clones made before still hold it, so delete those too if it must be gone everywhere.
-If the wiki has a folder `.zone/archive/before-format-4`, the old copy of the wiki in it may still hold it too; whoever runs the server can delete that folder once all is well.
+If it was moved there from another space, that space's history still holds its older versions.
+Backups, exports and clones made before still hold it too: delete those as well if it must be gone everywhere.
 
 ## Moving to another Zonewiki
 
@@ -200,59 +170,47 @@ Afterwards:
 
 - Everyone signs in again; what each person watches, has read and wants mailed moves with the wiki.
 - An assistant connected by signing in connects again, at the new address; one with a token needs only the new address.
-- Set the server's settings again: `hosts`, `storage-max` ([Where settings live](self-hosting.md#where-settings-live)).
+- Set the server's own settings again, such as `hosts`, `base-url` and `storage-max` ([Where settings live](self-hosting.md#where-settings-live)); the import names those it left out.
+- Open invite and reset links no longer work: make new ones.
 - The **Usage** page counts from nothing.
-- Open invite and reset links are void: make new ones.
-
-Only text in the history moves: if pages hold changes not committed yet, the export says so; open them, choose **Done**, and export again.
-If the export stops, it says what to do.
-The import lists what it left out, and says if the file has no record of earlier changes to who is in each space; who is in them now moves all the same.
 
 > [!WARNING]
-> The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
+> Only what is in the history moves.
+> If the export says that files hold changes not committed yet, [commit them](history.md#uncommitted-changes) and export again.
+> It doesn't name pages that a `.gitignore` file leaves out of the history: copy those by hand.
 
+The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.
 With the binary the commands are `zonewiki export` and `zonewiki import FILE`.
 The full rules: [Moving a wiki](../spec/deployment.md#moving-a-wiki).
 
-## Exporting tasks
-
-To hand a task list to someone or move it to another wiki, open the list in Tasks, then the **⋯** menu in its toolbar, and choose **Export tasks**.
-You get a JSON file with the tasks the list shows, open and closed, with their descriptions, dates, comments and history.
-
-**Import tasks…** in the same menu adds such a file's tasks to the list you're in; on My tasks or All tasks each goes into the list it names, or, if you have no such list here, into your Inbox, tagged `#imported`.
-A task keeps its id, so importing the same file twice adds nothing.
-The full rules: [Export and import](../spec/tasks.md#export-and-import).
+To move only a task list, see [Export and import](tasks.md#export-and-import) of tasks.
 
 ## Size limits
 
 | Limit | Default | Set by |
 |-------|---------|--------|
-| One upload | 100 MB | `upload-max` in `.zone/config`, such as `25MB` |
+| One upload, or a zip of notes to import | 100 MB | `upload-max` in `.zone/config`, such as `25MB` |
 | The whole wiki | No limit | `storage-max` in `.zone/config`, such as `5GB` |
 | A page, a task or an assistant's request | 16 MB | Fixed |
 
 `storage-max` counts every file in the folder except the history and `.zone/`.
-When the wiki is full, Zonewiki refuses new pages, notes and uploads with "The wiki is full".
-It never refuses an edit, a delete, a rename, a task, an undo or a restore, so nothing you typed is lost.
+When the wiki is full, Zonewiki refuses new pages, notes and uploads with "The wiki is full", and an undo that would bring an upload back.
+It never refuses an edit, a delete, a rename or a task, so nothing you typed is lost.
 Delete pages or files to make room.
 The full rules: [Storage limit](../spec/users.md#storage-limit).
 
 ## How big a wiki can be
 
-A personal or team wiki is far below any limit you'd notice.
-Zonewiki stays quick up to several thousand pages and open tasks; past about ten thousand of either, page views get noticeably slower, sooner on a NAS.
-Closed tasks cost nothing until you look at them.
+Zonewiki stays quick up to several thousand pages and open tasks.
+Past about ten thousand of either, pages open noticeably slower, sooner on a NAS; closed tasks cost nothing until you look at them.
 Page saves are committed one at a time, so a wiki isn't made for many people saving at the same moment.
-The measured numbers: [How big a wiki can be](../spec/deployment.md#how-big-a-wiki-can-be).
 
 ## Leaving Zonewiki
 
-There is nothing to export.
-Stop Zonewiki, and the folder is still there: your pages as Markdown, your uploads, your tasks as JSON, and the full history in git.
+There is nothing to export: stop Zonewiki, and the folder is still there.
 
-- Open the folder in any Markdown editor or note app that reads a folder of files.
+- Open it in any Markdown editor or note app that reads a folder of files; many understand `[[wikilinks]]`, others show them as plain text.
 - Read the history with `git log` or any git tool.
-- `[[wikilinks]]` are understood by many Markdown tools; elsewhere they read as plain text.
 - The tasks are JSON, which a script turns into whatever the next tool imports.
 
 From the hosted Zonewiki, **Download** under **Export** on your account page gives you that folder as a file to unpack.

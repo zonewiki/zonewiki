@@ -422,6 +422,7 @@ Its start refuses such a wiki too, changes nothing in it, and says so:
 3. Start this Zonewiki.
 
 The old repository stays in the folder, under `.zone/archive/before-format-4/`.
+It may still hold what you later [delete for good](your-data.md#deleting-for-good), so delete that folder once all is well.
 To go back, restore the snapshot.
 What the folder holds and where: [Your data](your-data.md).
 More on such a wiki: [the deployment spec](../spec/deployment.md#a-wiki-from-before-format-4).
