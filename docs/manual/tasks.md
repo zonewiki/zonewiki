@@ -470,6 +470,7 @@ The other way round, a `[[wikilink]]` in a task's title or description lists the
 
 Open the tag's view, such as `/tasks?tag=garden`, and choose **Rename tag…** in the ⋯ menu.
 Zonewiki renames it on every task and in the pages' `tag=` boxes and links of the spaces you write in, in one change you can undo; a space you aren't in keeps the old tag.
+So does what you can read but not change, and Zonewiki says so; a tag used only there can't be renamed by you.
 Renaming to a tag that already exists merges the two, after asking.
 
 ## Export and import

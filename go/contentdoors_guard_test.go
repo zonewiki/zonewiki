@@ -54,7 +54,7 @@ var contentDoors = map[string]string{
 	"MsgPageNoHistory": acrossTheSplit, "MsgRenamePagesUnlisted": acrossTheSplit,
 	"MsgRenamePageUnreadable": acrossTheSplit, "MsgTagRenameBadName": acrossTheSplit,
 	"MsgTagRenameMerges": acrossTheSplit, "MsgTagRenameNewEmpty": acrossTheSplit,
-	"MsgTagRenameNoTag": acrossTheSplit, "MsgTagRenameUnchanged": acrossTheSplit,
+	"MsgTagRenameNoTag": acrossTheSplit, "MsgTagRenameReadOnly": acrossTheSplit, "MsgTagRenameUnchanged": acrossTheSplit,
 	"MsgTagRenameWhich": acrossTheSplit, "MsgTasksChangedMeanwhile": acrossTheSplit,
 	"MsgUndoAlreadyPages": acrossTheSplit, "MsgUndoAlreadyPagesAndTasks": acrossTheSplit,
 	"MsgUndoChangedSince": acrossTheSplit, "MsgUndoFileUnreadable": acrossTheSplit,

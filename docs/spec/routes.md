@@ -343,7 +343,7 @@ The heading reads "All tasks", "My tasks" or "List: <name>".
 Each form goes back to its dialog when it refuses or asks, with what names its subject in the address (the name, the list, the place), never a message: the page says the refusal or the question again from those (`listMenuOf`), so no words of a link are shown beside a dialog's button.
 A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmValue`), put again before the change: a yes to another name, or to a question changed since, asks again.
 
-- `/tasks/rename` redirects to the new tag's view; a refusal back to the dialog (`?tag=…&rename_name=…`); a name in use offers the merge, `merge=<name>#<digest>` (`tagRenameAsk`).
+- `/tasks/rename` redirects to the new tag's view (`kept=1`: tasks or pages the user only reads keep the old tag, said there); a refusal back to the dialog (`?tag=…&rename_name=…`); a name in use offers the merge, `merge=<name>#<digest>` (`tagRenameAsk`).
 - `/tasks/new-list` comes from the New list… dialog of `/tasks`, and from Create under an embed of a list that isn't there (Lists in `docs/spec/tasks.md`).
   It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>`; a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_for=…`).
 - `/tasks/rename-list` redirects to the list by its new name, a refusal back to the dialog (`?list=…&rename_name=…`).

@@ -72,7 +72,7 @@ var pagesNotForDoors = []string{
 	// The refusals' and questions' words, which content's and spaces'
 	// operations say and their tests compare.
 	"MsgPageChangedMeanwhile", "MsgPageNoHistory",
-	"MsgTagRenameBadName", "MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged",
+	"MsgTagRenameBadName", "MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameReadOnly", "MsgTagRenameUnchanged",
 	"MsgTagRenameWhich", "MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 	"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage",
 }
@@ -86,7 +86,7 @@ var pagesNotForDoors = []string{
 var pagesForLayers = map[string][]string{
 	"internal/content": {"New", "Pages", "AskedOnce", "AsWritten", "LinksLeft", "PageWrite", "PagesWrite", "Renames", "SplitSeen", "Uncommitted",
 		"UndoAsk", "UndoBatch", "UndoPlan", "UploadPlan", "MsgPageChangedMeanwhile", "MsgPageNoHistory", "MsgTagRenameBadName",
-		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
+		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameReadOnly", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
 	"internal/spaces": {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan"},

@@ -58,7 +58,7 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 	if tags := taskmodel.CleanTags([]string{q.Get("tag")}); place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		v.Tag = tags[0]
 		v.RenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), v.Tag)
-		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"))
+		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"), q.Has("kept"))
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
 			if v.RenameError == "" || v.RenameMerge != "" {
@@ -387,16 +387,20 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		}
 		return
 	}
-	http.Redirect(w, r, tagRenamedTo(name, done.InPart), http.StatusFound)
+	http.Redirect(w, r, tagRenamedTo(name, done.InPart, done.Kept), http.StatusFound)
 }
 
 // tagRenamedTo: where a tag's rename to name goes when made: the tag's
-// view, with renamed=<inPart> where it was made in some spaces only
-// (tagMenuOf says so there).
-func tagRenamedTo(name, inPart string) string {
+// view, with renamed=<inPart> where it was made in some spaces only, and
+// kept=1 where the user can't change all they see of it (tagMenuOf says so
+// there).
+func tagRenamedTo(name, inPart string, kept bool) string {
 	to := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(name, "#"))
 	if inPart != "" {
 		to += "&renamed=" + url.QueryEscape(inPart)
+	}
+	if kept {
+		to += "&kept=1"
 	}
 	return to
 }

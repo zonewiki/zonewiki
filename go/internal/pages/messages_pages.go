@@ -139,6 +139,11 @@ const (
 	MsgTagRenameNoTag     message = "There is no such tag: no task or page you see has it"
 	MsgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
 	MsgTagRenameUnchanged message = "The tag is already called #%s"
+	// All a rename would change, of what the user sees, is only theirs to read;
+	// and a rename that left some such (content's tagRename.Kept, said by
+	// TagRenamedInPartSaid). Neither counts or names any.
+	MsgTagRenameReadOnly message = "The tag can't be renamed: all it would change is in tasks and pages you can read but not change"
+	msgTagRenamedKept    message = "Tasks or pages you can read but not change keep the old tag"
 	// A rename across stores made in some of them only (content's
 	// tagRename.InPart, said by TagRenamedInPartSaid).
 	msgTagRenamedInPartLater message = "It is renamed in some spaces so far: the others follow at Zonewiki's next start"

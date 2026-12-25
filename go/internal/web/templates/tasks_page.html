@@ -99,7 +99,7 @@
 {{- if .Menu}}<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More: settings, new list{{if .List}}, rename, pin, delete{{end}}{{if .Tag}}, rename the tag{{end}}, export, import" aria-label="More actions">{{template "sign_dots"}}</button>{{end}}</div>{{end}}</header>
 {{- /* A list the user only reads: why, as a page of its place says it (ReadsAlone), but to a viewer, whose account changes nothing anywhere. */}}
 {{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
-{{- /* A tag's rename made in some spaces only (renameTagRoute's renamed=, RenamedInPart). */}}
+{{- /* A tag's rename that left some with the old tag (renameTagRoute's renamed= and kept=, RenamedInPart). */}}
 {{- with .RenamedInPart}}<p class="page-reads" id="tag-renamed-in-part">{{.}}</p>{{end}}
 {{- /* A list's delete made in part, the list itself gone (deleteListRoute's refused=listgone). */}}
 {{- with .GoneInPart}}<p class="page-reads" id="list-gone-in-part">{{.}}</p>{{end}}
