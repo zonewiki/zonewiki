@@ -221,8 +221,13 @@ func staleReset(s *people.Settings, l WelcomeLink) bool {
 // whose password was set since, and one without a stamp (made before links
 // kept it) opens none; and a mailed reset's user may still have one
 // (ResetMailable) at the address it went to, so a link in a mailbox its
-// user gave up, or mailed before they were disabled, sets no password.
+// user gave up, or mailed before they were disabled, sets no password. A
+// sign-up's address is at one of the signup-domains still (DomainAllowed):
+// they may have been narrowed since it was mailed.
 func LinkHolds(s *people.Settings, l WelcomeLink) bool {
+	if l.Kind == "signup" {
+		return DomainAllowed(s, l.Email)
+	}
 	u := s.Users[l.User]
 	if l.Kind == "reset" && (u == nil || !access.SameHash(l.Stamp, resetStamp(l, u))) {
 		return false
@@ -333,8 +338,8 @@ func (sps *Spaces) endEveryLink() (ended int, err error) {
 }
 
 // FindLink: the open link token opens, nil if none does (wrong, used,
-// expired, made by who is no admin any more, for a password changed since
-// or a mailed one that no longer holds, LinkHolds: the same).
+// expired, made by who is no admin any more, for a password changed since,
+// or a mailed or sign-up one that no longer holds, LinkHolds: the same).
 func (sps *Spaces) FindLink(token string) *WelcomeLink {
 	if token == "" {
 		return nil

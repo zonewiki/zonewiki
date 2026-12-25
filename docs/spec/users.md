@@ -1215,7 +1215,8 @@ An address that has an account gets a mail with its user name instead of a link 
 A welcome link of kind `signup` (Invite and reset links, above): its hash in `.zone/links`, with the address, valid **24 hours**, **once**.
 Asking again with the same address replaces it; at most 200 sign-up links are open at once ("Too many sign-ups are waiting").
 Sign-up links aren't listed with the admin's open links: nobody made them, and they expire within a day.
-A sign-up link stops working when sign-up is turned off.
+A sign-up link stops working when sign-up is turned off, and when its address is at none of `signup-domains` any more, asked as it is opened and as it is used (`LinkHolds`).
+Only sign-up links are: an admin's invite and a reset work whatever `signup-domains` says.
 
 Its page (`/welcome/<token>`) says the address is confirmed and asks for a user name (as everywhere: lowercase letters, digits and inner hyphens) and a password twice (at least 8 characters).
 A name that is taken, by a user or an open invite, is refused there ("The user name alice is taken: choose another.") and the link stays good, as for any other mistake on the form.
