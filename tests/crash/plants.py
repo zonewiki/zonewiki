@@ -35,7 +35,7 @@ PLANTS = {
                 "if err == nil && synced {\n\t\terr = SyncFile(tmp)", "if err == nil && synced && false {\n\t\terr = SyncFile(tmp)",
                 (("O1", "page empty"), ("O1", "page cut"), ("O1", "upload other"))),
     "P2": Plant("the write's folders and the note aren't synced", "go/internal/gitstore/commit.go",
-                "if err := note.syncWith(root, files, paths); err != nil {", "if err := error(nil); err != nil {",
+                "if err := note.syncWith(root, files, pathsOf(root, rels)); err != nil {", "_ = files\n\tif err := error(nil); err != nil {",
                 (("O1", "page old"), ("O1", "page gone"), ("O1", "page back"), ("O1", "upload gone"), ("O1", "task other"))),
     "P3": Plant("a kept text's commit isn't synced before the write over it", "go/internal/gitstore/land.go",
                 "err = s.opts.keptSynced(l)", "err = nil",
