@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
 )
 
@@ -166,6 +167,42 @@ func TestCommitSavedCommitsWhatTheNoteNames(t *testing.T) {
 				t.Errorf("the next start: dev from %s to %s, log %s", at, m.head("dev"), log)
 			}
 		})
+	}
+}
+
+// A lock of a log, as a cut during git reflog expire leaves it beside a log
+// that ends in a cut line, goes once old, and the start commits what was
+// saved; a young one stays, nothing is committed beside it, and both are said.
+func TestCommitSavedBesideALogsLock(t *testing.T) {
+	for _, log := range []string{"logs/HEAD", "logs/refs/heads/"} {
+		for _, age := range []time.Duration{2 * time.Minute, 0} {
+			m := newMendStart(t)
+			if log != "logs/HEAD" {
+				ref, _ := gitrepo.HeadID(m.path("dev", ""))
+				log = "logs/" + ref
+			}
+			lock, at := m.path("dev", log+".lock"), time.Now().Add(-age)
+			b, err := os.ReadFile(m.path("dev", log))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.write(m.path("dev", log), string(b[:len(b)-9]))
+			m.write(lock, "")
+			if err := os.Chtimes(lock, at, at); err != nil {
+				t.Fatal(err)
+			}
+			m.commitSavedLose("dev", m.made["dev"][0])
+			said := m.commitSavedStart()
+			entries, status := m.commitSavedEntries("dev", m.made["dev"][0])
+			_, err = os.Lstat(lock)
+			if age > 0 {
+				if entries != commitSavedSays+" M p.md" || status != "" || err == nil || !strings.Contains(said, "removed "+lock) {
+					t.Errorf("%s.lock, old: %q, uncommitted %q, the lock %v, log %s", log, entries, status, err, said)
+				}
+			} else if entries != "" || status != "M p.md" || err != nil || !strings.Contains(said, "left "+lock) || !strings.Contains(said, "isn't committed by this start") {
+				t.Errorf("%s.lock, young: %q, uncommitted %q, the lock %v, log %s", log, entries, status, err, said)
+			}
+		}
 	}
 }
 

@@ -123,7 +123,7 @@ func TestMendHistoryLogsNotMended(t *testing.T) {
 		}
 		return nil
 	})
-	if _, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); done || !strings.Contains(said, "may name lost commits still") {
+	if _, done, said := h.r.MendHistory(t.Context(), time.Minute, h.landings); done || !strings.Contains(said, "may name lost commits still") || !strings.Contains(said, "isn't committed by this start") {
 		t.Errorf("done %v: %s", done, said)
 	}
 	h.remove(was + ".lock")

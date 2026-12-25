@@ -43,6 +43,9 @@ func logLines(log string) (lines []logLine) {
 	return lines
 }
 
+// notCommitted: what logs left unmended mean for a reader of Zonewiki's log.
+const notCommitted = "; what was saved there before the power cut and has no commit isn't committed by this start: the next one looks again"
+
 // logTail: how much of a log's end is read for its last line.
 const logTail = 64 << 10
 
@@ -50,14 +53,15 @@ const logTail = 64 << 10
 // whose commits aren't whole and what a cut left of a last one, and names
 // these for Zonewiki's log, "" where it took none out. Only once the branch is on disk: the way back reads the
 // log. They are on disk when it returns, before anything of the start commits.
-// What it couldn't do leaves the repair undone.
+// What it couldn't do leaves the repair undone, and so what was saved there
+// without its commit at this start, which its words say (notCommitted).
 func (m *historyMend) mendLogs() string {
 	if m.mendable() != nil || !m.logsAhead() {
 		return ""
 	}
 	left := func(why any) string {
 		m.undone = true
-		return fmt.Sprintf("the logs of HEAD and %s in %s may name lost commits still, so packing there may fail (%v)", m.ref, m.Dir, why)
+		return fmt.Sprintf("the logs of HEAD and %s in %s may name lost commits still, so packing there may fail (%v)%s", m.ref, m.Dir, why, notCommitted)
 	}
 	if err := atomicfile.SyncFiles(m.path(), m.path(m.ref)); err != nil {
 		return left(err)
@@ -97,7 +101,7 @@ func (m *historyMend) mendLogs() string {
 	}
 	if unsynced != nil {
 		m.undone = true
-		said = strings.TrimPrefix(fmt.Sprintf("%s; the logs of HEAD and %s in %s, written anew, are not known to be on disk (%v)", said, m.ref, m.Dir, unsynced), "; ")
+		said = strings.TrimPrefix(fmt.Sprintf("%s; the logs of HEAD and %s in %s, written anew, are not known to be on disk (%v)%s", said, m.ref, m.Dir, unsynced, notCommitted), "; ")
 	}
 	return said
 }

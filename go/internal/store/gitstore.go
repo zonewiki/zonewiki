@@ -290,16 +290,16 @@ func (r *repo) noRepositoryOf(data string) func() (bool, error) {
 func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
 
 // removeStaleLocks removes the locks a git stopped while it wrote the
-// index, HEAD, the branch or packed-refs left (Zonewiki, its container or
-// machine ended), which fail the commits after it ("index.lock: File
-// exists"), where older than a minute; a younger one may be a person's
-// git, and is left. GitSetup asks it of each repository before the start's
+// index, HEAD, the branch, packed-refs or, in git reflog expire, a log of
+// the two left (Zonewiki, its container or machine ended), which fail the
+// commits after it ("index.lock: File exists") or the mending of the logs,
+// where older than a minute; a younger one may be a person's git, and is left. GitSetup asks it of each repository before the start's
 // first git write there, and the check of its history before that.
 func (r *repo) removeStaleLocks() {
 	dir := r.gitDir()
-	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock"}
+	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock", "logs/HEAD.lock"}
 	if ref, _ := gitrepo.HeadID(dir); ref != "" && filepath.IsLocal(ref) {
-		locks = append(locks, ref+".lock")
+		locks = append(locks, ref+".lock", "logs/"+ref+".lock")
 	}
 	for _, name := range locks {
 		removeStaleLock(filepath.Join(dir, name))
@@ -314,9 +314,9 @@ func removeStaleLock(lock string) {
 	}
 	age := time.Since(info.ModTime()).Round(time.Second)
 	if age <= time.Minute {
-		oplog.Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or commits fail", lock, age)
+		oplog.Logf("left %s, %v old: a git may be running in the wiki's folder; if none is, remove it, or git fails beside it", lock, age)
 	} else if err := os.Remove(lock); err != nil {
-		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
+		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): git fails beside it until it is removed", lock, age, err)
 	} else {
 		oplog.Logf("removed %s, %v old, which a stopped git left", lock, age)
 	}
