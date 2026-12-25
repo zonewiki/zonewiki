@@ -895,26 +895,101 @@ func TestMendHistoryGoesBackByAPersonsLineSHA256(t *testing.T) {
 	}
 }
 
-// A landing that made no commit in the second in which the save before it
-// made one: the branch's file, torn, is that save's.
+// A landing that made no commit in the second in which the save before it, or
+// a person, made one: the branch's file, torn, is that one's. Not where it was
+// written later, or its commit made earlier: then someone else wrote it.
 func TestMendHistoryTornInTheSecondOfTwoLandings(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
-	none := func(after int64) *mendHist {
-		h := whole.copied(t)
-		h.landings = append(h.landings, SavedLanding{At: h.now + after, Head: h.last().Made, Closed: true})
-		h.tear(h.now + after)
-		return h
+	made := func(at int) string { return whole.landings[at-1].Made }
+	none := func(h *mendHist, after int64) { // a landing on the branch as it is, and the file torn
+		h.now += after
+		_, head := HeadID(h.path(""))
+		h.landings = append(h.landings, SavedLanding{At: h.now, Head: head, Closed: true})
+		h.tear(h.now)
 	}
-	h := none(0)
-	h.back(whole.landings[5].Made)
-	none(1).cantTell("made no commit")
-	h = none(0)
-	h.wrote(h.now + 1)
-	h.cantTell("made no commit")
-	h = none(0)
-	h.landings[5].Made = h.landings[4].Made // another landing's of that second
-	h.cantTell("made no commit")
-	if _, err := os.Stat(h.path("zonewiki-torn")); err == nil {
-		t.Error("something was set aside")
+	person := func(h *mendHist, logLost int) (id string) { // a commit by hand and its object lost, and lines of the log
+		_, id = h.handLost("a")
+		h.logCut(logLost)
+		return id
+	}
+	const refuses = "" // left to the admin
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist) (back, says string)
+	}{
+		{"a save's", func(h *mendHist) (string, string) { none(h, 0); return made(6), "" }},
+		{"a save's, a second before", func(h *mendHist) (string, string) { none(h, 1); return refuses, "made no commit" }},
+		{"a save's, the file later", func(h *mendHist) (string, string) {
+			none(h, 0)
+			h.wrote(h.now + 1)
+			return refuses, "made no commit"
+		}},
+		{"a person's", func(h *mendHist) (string, string) { id := h.typed("a"); none(h, 0); return id, "" }},
+		{"a person's, a second before", func(h *mendHist) (string, string) {
+			h.typed("a")
+			h.logCut(1)
+			none(h, 1)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost", func(h *mendHist) (string, string) {
+			id := person(h, 1)
+			none(h, 0)
+			return made(6), "not noted as Zonewiki's: " + id
+		}},
+		{"a person's lost, on a save's lost", func(h *mendHist) (string, string) {
+			id := person(h, 2)
+			h.empty(made(6))
+			none(h, 0)
+			return made(5), "not noted as Zonewiki's: " + id
+		}},
+		{"a person's lost, the file later", func(h *mendHist) (string, string) {
+			person(h, 1)
+			none(h, 0)
+			h.wrote(h.now + 1)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost, its line a second before", func(h *mendHist) (string, string) {
+			person(h, 0)
+			none(h, 1)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost, found there a second before", func(h *mendHist) (string, string) {
+			id := person(h, 1)
+			none(h, 0)
+			h.now++
+			h.landings = append(h.landings, SavedLanding{At: h.now, Head: id, Closed: true})
+			h.tear(h.now)
+			return refuses, "made no commit"
+		}},
+		{"a person's lost, a whole one on it", func(h *mendHist) (string, string) {
+			id := h.typed("a")
+			on := h.aside(0, id, id)
+			h.empty(id)
+			h.logCut(1)
+			none(h, 0)
+			return refuses, on
+		}},
+		{"a person's lost, a whole one beside", func(h *mendHist) (string, string) {
+			id := h.aside(-3, made(3), made(3))
+			person(h, 1)
+			none(h, 0)
+			return refuses, id
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			back, says := c.do(h)
+			if back == refuses {
+				h.cantTell(says)
+				if _, err := os.Stat(h.path("zonewiki-torn")); err == nil && !strings.Contains(c.name, "lost") {
+					t.Error("something was set aside")
+				}
+				return
+			}
+			state, said := h.mend()
+			if _, id := HeadID(h.path("")); state != HistoryBack || id != back || !strings.Contains(said, says) {
+				t.Errorf("state %d, at %s, want back at %s, saying %q: %s", state, id, back, says, said)
+			}
+		})
 	}
 }

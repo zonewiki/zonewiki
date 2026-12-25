@@ -724,12 +724,29 @@ func (m *historyMend) lastLanding() (to string, err error) {
 	return to, m.othersInLog(last)
 }
 
-// madeInLast: whether the branch's file, written at written, is of a landing
-// that made the last one's Head in the last one's own second.
+// madeInLast: whether the branch's file, written at written, is of the commit
+// the last landing found, and not of someone after it: both of the landing's own
+// second. When that commit was made, the landing that made it says, else its
+// line in the branch's log, else itself. Where nothing does, it must be lost,
+// and no landing have found it there before.
 func (m *historyMend) madeInLast(written int64) bool {
 	last := m.last()
-	return written == last.At && last.Head != "" &&
-		slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == last.Head && l.At == last.At })
+	if written != last.At || last.Head == "" {
+		return false
+	}
+	for _, l := range m.landings {
+		if l.Made == last.Head || l.Head == last.Head && l.At != last.At {
+			return l.At == last.At
+		}
+	}
+	if line, there := m.lineTo(last.Head); there {
+		return line.at == last.At
+	}
+	if c, there := m.commits[last.Head]; there {
+		return c.at == last.At
+	}
+	lost, err := m.lost(Result{}, last.Head)
+	return err == nil && len(lost) > 0
 }
 
 // ownCommit finds the commit of the note's last line where that isn't
