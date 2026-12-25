@@ -241,6 +241,20 @@ class TestExport:
             assert "wiki/main/draft.md" not in t.getnames()
             assert b"Prune in March" in t.extractfile("wiki/main/garden/roses.md").read()
 
+    def test_a_page_git_ignores_is_named_and_stays_out(self, source, out):
+        """Committing can't bring it along, so it is told apart from what
+        isn't committed yet; an editor's backup beside it isn't told."""
+        with (source / "main/.gitignore").open("a") as f:
+            f.write("/unkept/\n")
+        write_page(source, "main/unkept/diary", "# Diary\n")
+        (source / "main/unkept/diary.md~").write_text("# Old\n")
+        r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
+        assert r.returncode == 0, r.stderr
+        assert "1 file that git ignores (.gitignore) isn't in the export" in r.stderr
+        assert "main/unkept/diary.md." in r.stderr and "diary.md~" not in r.stderr
+        with tarfile.open(out / "wiki.tar.gz") as t:
+            assert not [n for n in t.getnames() if "unkept" in n]
+
     def test_a_wiki_without_history_has_nothing_to_export(self, wiki_dir, out):
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=wiki_dir)
         assert r.returncode == 1 and "holds files (main/) but isn't" in r.stderr

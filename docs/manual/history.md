@@ -27,6 +27,7 @@ A page that was in git before the `.gitignore` named it isn't ignored: it goes o
 **Text you overwrite or delete there is gone**, and can't be brought back.
 The page says so beside **Changed …**, and so does its **History**: "Git ignores this page (.gitignore), so Zonewiki keeps no new versions of it".
 **Delete…** says it too, before you confirm.
+It isn't in an [export of the wiki](your-data.md#moving-to-another-zonewiki) or in a `git push` either; the export names such pages.
 To keep versions of it, take its line out of the `.gitignore` file, or move the page to a folder that isn't ignored.
 
 Because it's plain git, you can also read the history with any git tool, or back each space up with `git push` (see [Your data](your-data.md)).

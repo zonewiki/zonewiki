@@ -132,7 +132,7 @@ func TestAdoptDryRunPasses(t *testing.T) {
 	}
 	code, out, errs = adoptFrameRun(getenv, "SRC", "dev", "+alice:owns", "--dry-run")
 	if code != 0 || !strings.Contains(out, "without --dry-run adopts it") ||
-		!strings.Contains(out, "Not taken: files not committed there or changed by a filter, ident or a sparse checkout alone, other branches, tags.") {
+		!strings.Contains(out, "Not taken: files not committed there (those git ignores too) or changed by a filter, ident or a sparse checkout alone, other branches, tags.") {
 		t.Errorf("adopt --dry-run dev, said: %d %q %q", code, out, errs)
 	}
 }

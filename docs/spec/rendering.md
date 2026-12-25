@@ -616,6 +616,7 @@ Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitI
 | An assistant's write | a note that no version is kept (Every write is a version, in `docs/spec/mcp.md`) |
 | An undo that would write over it | refused with that, as committing it first is no way out |
 | `POST /api/commit-file` | 400, that git ignores the file, to who could commit it; to another reader "File is not uncommitted", as of any file |
+| `zonewiki export` | that the file isn't in the export and committing won't change that (Text that is not committed, in `docs/spec/deployment.md`) |
 
 The browser's Delete page asks with that in place of "It can be restored from history", and so does Restore this version of what the page holds now; where git can't say, they say that.
 Of the wiki's guide, an admin outside the main space, who doesn't see its history, is told by the Delete page and by `delete_page` that only who is in the main space can restore it.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -99,7 +100,7 @@ func TestTransferR6ExportEachStoresRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
+	if got, _, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
 }
@@ -118,7 +119,7 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := notInGit(wk)
+	got, _, err := notInGit(wk)
 	slices.Sort(got)
 	if want := []string{"dev/ lead.md", "dev/Kündigung.md", `dev/a/"q.md`, "dev/trail .md "}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("notInGit: %q, %v, want %q", got, err, want)
@@ -133,8 +134,60 @@ func TestTransferR6NotInGitSaysAStatusThatFails(t *testing.T) {
 	if err := os.WriteFile(head, []byte("not a ref\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := notInGit(wk); err == nil {
-		t.Errorf("notInGit on a repository git can't read: %q, no error", got)
+	if pending, ignored, err := notInGit(wk); err == nil {
+		t.Errorf("notInGit on a repository git can't read: %q %q, no error", pending, ignored)
+	}
+}
+
+// A folder git can't open is only a warning of git's, its exit code 0: it
+// is said, beside the files found elsewhere.
+func TestTransferR6NotInGitSaysAFolderGitCantOpen(t *testing.T) {
+	wk := transferR6Wiki(t)
+	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
+	if err := os.Mkdir(filepath.Join(dev, "shut"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dev, "c.md"), []byte("# C\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	modetest.Unreadable(t, filepath.Join(dev, "shut"))
+	pending, _, err := notInGit(wk)
+	if err == nil || !strings.Contains(err.Error(), "shut") || !slices.Equal(pending, []string{"dev/c.md"}) {
+		t.Errorf("notInGit with a folder git can't open: %q, %v", pending, err)
+	}
+}
+
+// What git ignores is told apart from what isn't committed, where the wiki
+// shows it: pages, uploads and task files, each by its name in an ignored
+// folder too, and a repository inside the space; no editor's backup or temp
+// file, and no file git tracks though a rule names it.
+func TestTransferR6NotInGitTellsWhatGitIgnores(t *testing.T) {
+	wk := transferR6Wiki(t)
+	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
+	for rel, text := range map[string]string{
+		".gitignore": "/b.md\n/secret/\n/vendored/\n*~\n.*.swp\n*.png\n/_tasks/\n", // b.md: tracked
+		"b.md":       "# B, changed\n", "new.md": "# New\n",
+		"secret/diary.md": "# D\n", "secret/deep/ä.md": "# E\n", "secret/x.o": "x",
+		"b.md~": "old", ".b.md.swp": "swp", "_assets/shot.png": "png", "_assets/.tmp.png": "png",
+		"_tasks/tasks.json": "[]", "vendored/.git/HEAD": "ref: refs/heads/main\n", "vendored/.git/config": "",
+		"vendored/.git/objects/x": "", "vendored/.git/refs/x": "", "vendored/p.md": "# P\n",
+	} {
+		p := filepath.Join(dev, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending, ignored, err := notInGit(wk)
+	slices.Sort(pending)
+	slices.Sort(ignored)
+	if want := []string{"dev/.gitignore", "dev/b.md", "dev/new.md"}; err != nil || !slices.Equal(pending, want) {
+		t.Errorf("not committed: %q, %v, want %q", pending, err, want)
+	}
+	if want := []string{"dev/_assets/shot.png", "dev/_tasks/tasks.json", "dev/secret/deep/ä.md", "dev/secret/diary.md", "dev/vendored/"}; !slices.Equal(ignored, want) {
+		t.Errorf("ignored: %q, want %q", ignored, want)
 	}
 }
 

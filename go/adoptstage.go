@@ -61,7 +61,7 @@ func (r *adoptRun) stageMain(wk *wiki.Wiki) int {
 // takenLine: the report's line of what of the source is taken: Zonewiki
 // didn't look for the rest, as telling it takes a git on the source.
 func (r *adoptRun) takenLine() string {
-	return fmt.Sprintf("taken: the branch %s at %s. Not taken: files not committed there or changed by a filter, ident or a sparse checkout alone, other branches, tags. Zonewiki didn't look whether there are any",
+	return fmt.Sprintf("taken: the branch %s at %s. Not taken: files not committed there (those git ignores too) or changed by a filter, ident or a sparse checkout alone, other branches, tags. Zonewiki didn't look whether there are any",
 		r.found.Branch, r.found.Head)
 }
 

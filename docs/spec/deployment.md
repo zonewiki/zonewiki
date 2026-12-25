@@ -1213,7 +1213,7 @@ What the command is given:
 - It is the git store's. The wiki is in format 4 and named: a user is there and Zonewiki was started since. Zonewiki may run meanwhile, and takes the space up without a restart.
 
 **What is taken** is the last commit of the branch the source's `HEAD` names, with every commit before it; on top Zonewiki puts one commit of its own.
-Everything else stays behind in the source: files not committed, other branches, tags, the repository's config and hooks, and what a filter, `ident` or a sparse checkout changed in the working tree.
+Everything else stays behind in the source: files not committed (those its `.gitignore` names too, which a plain `git add` passes over), other branches, tags, the repository's config and hooks, and what a filter, `ident` or a sparse checkout changed in the working tree.
 Zonewiki doesn't look whether there is any of it, and the report says so: commit first what should come along.
 There is no copy of the source in the wiki's folder: keep the source as long as you may want it.
 
@@ -1489,7 +1489,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
 or, in the minutes after a start, the prune's packs half replaced (Pruning what nothing reaches).
 
 - **What git holds**: the pages, the uploads (`_assets/`) and the tasks and their lists (`_tasks/`) of each space, each with its history, in that space's repository (`main/`, `dev/`, `~/<user>/home/`).
-  In format 4 each space's repository holds its own (`git -C "$ZONE_DATA/main" push …`, a remote the host adds to it: Zonewiki sets none and doesn't push by itself); a change made on disk and not committed yet is in no commit. `.zone/repos` is part of `.zone/`, below.
+  In format 4 each space's repository holds its own (`git -C "$ZONE_DATA/main" push …`, a remote the host adds to it: Zonewiki sets none and doesn't push by itself); a change made on disk and not committed yet is in no commit, and a file git ignores (`.gitignore`) never is: a push or a clone lacks it without a word, a copy of the folder has it. `.zone/repos` is part of `.zone/`, below.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
   `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a named wiki, or one whose history has users, won't start, `Store.StartKind`),
   `secret_key` (without it everyone signs in again),
@@ -1635,6 +1635,7 @@ What `zonewiki export` and `import` say on the terminal names what was read from
 | `.zone/imports/` | a zip of notes waiting to be imported is uploaded again |
 | `.zone/drafts/`, `removed-users`, `queries.jsonl` | a text left in a conflict is gone; a removed user's name is still not a stranger's to sign up with where a private folder, a commit or a task names it (Sign-up in `docs/spec/users.md`) |
 | What isn't committed | lost: see Text that is not committed, below |
+| What git ignores (`.gitignore`) | lost, unless copied by hand: the same section |
 | The host's settings: `hosts`, `base-url`, `git-remote`, `trusted-proxies`, `storage-max`, `imprint`, `privacy`, `oauth-log`, `require-email` | set them again where they are needed (`zonewiki config set`); the import names the ones it left out |
 
 ### Text that is not committed
@@ -1643,6 +1644,12 @@ An export holds what is in git.
 Zonewiki commits a page's text at Done or at the page's next change, so an auto-save not followed by either, and a file edited on disk, are in no commit yet.
 The export counts such files and names the first ones on stderr (`2 files hold changes that aren't committed yet, and those changes aren't in the export: …`), and writes the archive all the same.
 Open and save what should come along, then export again.
+
+**A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
+The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore`, commit the file and export again, or copy it by hand.
+A git repository inside a space's folder that git ignores is named by its folder.
+Ignored files the wiki shows nowhere, such as an editor's backup, aren't told.
+Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
 
 ### Where an import puts the wiki
 
@@ -1663,7 +1670,7 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 
 `exportMain` in `go/transfer.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so each repository is copied whole whatever the server does meanwhile, and the export takes none of its locks.
-The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted is told in each, named from the wiki's folder (`notInGit` in `go/transfer.go`).
+The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted, and the files git ignores, are told in each, named from the wiki's folder (`notInGit` in `go/transfer.go`).
 **All the repositories are copied as they stood at one moment** (`wholeCut` in `go/transfercut.go`), so that a page moved from one space to another meanwhile, a commit in each repository, is in the archive once, at its old place or its new one (`TestExportHoldsAPageMovedMeanwhileOnce`).
 Once all are cloned, a round first looks for a change across spaces still open in `.zone/sequences/` (What is in `.zone/`, above), then holds the last commit of each repository against its copy's.
 None open and all as copied: so they stood when the comparing began, as a move begun after the look shows as a new commit, and one begun before it as open.

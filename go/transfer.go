@@ -580,13 +580,7 @@ func (r *exportRun) writeArchive() error {
 // report: what the command says when the archive is written: what changes
 // it is without, on stderr, and what it holds.
 func (r *exportRun) report(wk *wiki.Wiki) {
-	if pending, err := notInGit(wk); err != nil {
-		fmt.Fprintf(r.stderr, "zonewiki export: which files hold changes not committed yet, and so aren't in the export, can't be told: %v\n", err)
-	} else if len(pending) > 0 {
-		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
-			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
-			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
-	}
+	r.reportNotInGit(wk)
 	if len(r.spacesOut) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
 			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
@@ -617,6 +611,30 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 		where = fmt.Sprintf("to %s (%s)", r.output, store.FormatSize(r.size))
 	}
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
+}
+
+// reportNotInGit: which files of the wiki the archive is without, as git
+// doesn't hold them (notInGit): those to commit, and those git ignores,
+// which no commit brings along.
+func (r *exportRun) reportNotInGit(wk *wiki.Wiki) {
+	pending, ignored, err := notInGit(wk)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki export: which files git doesn't hold (changes not committed yet, files git ignores), and so aren't in the export, can't all be told: %v\n", err)
+	}
+	if len(pending) > 0 {
+		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
+			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
+			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
+	}
+	if len(ignored) > 0 {
+		all := ""
+		if len(ignored) > 3 {
+			all = " (git status --ignored in a space's folder lists them)"
+		}
+		fmt.Fprintf(r.stderr, "zonewiki export: %s in the export, and committing (Done) won't change that: %s%s. "+
+			"To take such a file along, take the line that names it out of .gitignore, commit the file and export again, or copy it by hand.\n",
+			history.Counted(len(ignored), "file that git ignores (.gitignore) isn't", "files that git ignores (.gitignore) aren't"), shownNames(ignored), all)
+	}
 }
 
 // writeArchiveFile writes the archive of dir as the new file at path, for
@@ -653,40 +671,63 @@ func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool
 	return st.Size(), nil
 }
 
-// notInGit: the wiki's files with changes git doesn't hold yet, in each
-// of its repositories, named from the wiki's folder (an
-// auto-save not committed, an edit on disk, a new file): a clone, and so
-// an export, is without them. Read without taking git's locks (no git
-// call does: gitrepo), which a running Zonewiki's commits need. An
-// error where the repositories can't be told.
-func notInGit(wk *wiki.Wiki) ([]string, error) {
+// notInGit: the wiki's files git doesn't hold as they are, in each of its
+// repositories, named from the wiki's folder: a clone, and so an export,
+// is without them. pending: with changes not committed yet (an auto-save,
+// an edit on disk, a new file); ignored: those git ignores and doesn't
+// track, which no commit takes, of what the wiki shows (ignoredShown).
+// Read without taking git's locks (no git call does: gitrepo), which a
+// running Zonewiki's commits need. An error where the repositories can't be
+// told, or git couldn't look everywhere, beside the files it found: never
+// "none".
+func notInGit(wk *wiki.Wiki) (pending, ignored []string, err error) {
 	repos, err := exportRepos(wk)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var names []string
+	var failed []error
 	for _, repo := range repos {
 		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md");
-		// no renames, so each entry is one name.
-		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
-		if r.Code != 0 {
-			why := strings.TrimSpace(r.Stderr)
-			if why == "" {
-				why = fmt.Sprintf("exit code %d", r.Code)
-			}
-			return nil, fmt.Errorf("git status in %s: %s", repo.dir, why)
+		// no renames, so each entry is one name; each ignored file, not its folder.
+		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
+		why := strings.TrimSpace(r.Stderr)
+		if r.Code != 0 && why == "" {
+			why = fmt.Sprintf("exit code %d", r.Code)
+		}
+		if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
+			failed = append(failed, fmt.Errorf("git status in %s: %s", repo.dir, why))
+		}
+		rules := wk.Access.SpaceStoreRules(string(repo.key))
+		folder := ""
+		if repo.folder != "" {
+			folder = repo.folder + "/"
 		}
 		for _, entry := range strings.Split(r.Stdout, "\x00") {
-			if len(entry) > 3 {
-				name := entry[3:]
-				if repo.folder != "" {
-					name = repo.folder + "/" + name
-				}
-				names = append(names, name)
+			if len(entry) <= 3 {
+				continue
+			}
+			name := entry[3:]
+			if entry[0] != '!' {
+				pending = append(pending, folder+name)
+			} else if ignoredShown(rules, name) {
+				ignored = append(ignored, folder+name)
 			}
 		}
 	}
-	return names, nil
+	return pending, ignored, errors.Join(failed...)
+}
+
+// ignoredShown: the ignored file name of a store held to rules is one the
+// wiki shows: a page, an upload or a task file, as the store tells them; no
+// editor's backup, temp file or other file put there by hand. A name that
+// ends in "/" is a repository inside the store, which git doesn't look
+// into: told where pages may lie in it.
+func ignoredShown(rules storage.NameRules, name string) bool {
+	if folder, ok := strings.CutSuffix(name, "/"); ok {
+		return rules.FolderOK(folder)
+	}
+	kind := storage.KindOf(rules, name)
+	return kind == storage.KindPage || kind != storage.KindOther && rules.FileOK(name)
 }
 
 // printableWriter: what the host's commands say (export, import),
