@@ -1543,7 +1543,7 @@ The file is a gzipped tar with one folder, `wiki/`:
 - of each repository listed, a clone at `wiki/<folder>`, its git data in `wiki/<folder>/.git`, with its files checked out: every commit, the branch that is checked out, the tags; no remote;
 - `wiki/.zone/config`, the settings file, when the wiki has one: the settings, the users, their roles and groups, and the hashes of passwords and MCP tokens;
 - `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), each user's private spaces' titles (`~<user>/<name>`), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below);
-- `wiki/NOT-IN-THIS-EXPORT.txt`, only when the export left something out: what isn't in the file (The list of what was left out, below).
+- `wiki/NOT-IN-THIS-EXPORT.txt`, only when the export left something out or an import will: what that is (The list of what was left out, below).
 
 So it holds every user's private pages and the password hashes, and is as confidential as the wiki: the command says so, and writes the file for its owner alone (0600).
 An export doesn't write over a file that is there.
@@ -1663,7 +1663,9 @@ Where nothing was left out there is no such file, and where it can't be written 
 
 - It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
 - A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
-- Paths are given from the wiki's folder: where that is on its computer the archive doesn't say.
+- Paths are given from the wiki's folder: where that is on its computer the archive doesn't say, and of a path elsewhere that git names (a git store kept apart) the list has the last name alone.
+- The archive is of the moment the copy was made: in a wiki that is running, a text saved or committed after that isn't in it, and may not be on the list.
+- What never moves (What stays behind, above), a text left in a conflict (`.zone/drafts/`) too, isn't on it, nor is what lies in the wiki's folder in no space's place, which Zonewiki shows nowhere.
 - The names in it are of the whole wiki, private spaces too, as the archive's pages are; there is no export of a part of a wiki.
 
 An import passes the file by, says so in a line, and never writes it into the wiki; Zonewiki 0.9 passes it by without a word.

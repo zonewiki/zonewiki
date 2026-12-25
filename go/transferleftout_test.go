@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
@@ -212,5 +213,84 @@ func TestExportFailsWhereItsListCantBeWritten(t *testing.T) {
 	}
 	if err := r.addLeftOut(wk); err == nil {
 		t.Error("no error")
+	}
+}
+
+// A git store kept elsewhere: git's errors name its files there, and the
+// list says of such a file its own name alone.
+func TestExportsListDoesntSayWhereAGitStoreIs(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	away := filepath.Join(t.TempDir(), "away.git")
+	if err := os.Rename(filepath.Join(data, "dev", ".git"), away); err != nil {
+		t.Fatal(err)
+	}
+	transferSpacesWrite(t, data, map[string]string{"dev/.git": "gitdir: " + away + "\n"})
+	transferSpacesWrite(t, away, map[string]string{"info/exclude": "x\n"})
+	modetest.Unreadable(t, filepath.Join(away, "info", "exclude"))
+	_, stderr, list, _ := leftOutExport(t, data)
+	if !strings.Contains(stderr, away) {
+		t.Fatalf("stderr: %q", stderr)
+	}
+	if !strings.Contains(list, "\n  git status in dev: ") || !strings.Contains(list, "'exclude'") || strings.Contains(list, filepath.Dir(away)) {
+		t.Errorf("the list: %q", list)
+	}
+}
+
+// The wiki's folder may have any name a folder can: the export neither
+// stops at it nor says it in the list.
+func TestExportsListOfAWikiInAnOddlyNamedFolder(t *testing.T) {
+	from := transferSpacesWiki(t, nil)
+	for _, odd := range []string{"a\nb", "a\xffb"} {
+		data := filepath.Join(t.TempDir(), odd)
+		if err := os.CopyFS(data, os.DirFS(from)); err != nil {
+			t.Skip("no folder of such a name here: ", err)
+		}
+		shut := filepath.Join(data, "dev", "shut")
+		if err := os.Mkdir(shut, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		modetest.Unreadable(t, shut)
+		_, _, list, _ := leftOutExport(t, data)
+		if !strings.Contains(list, "\n  git status in dev: ") || strings.Contains(list, filepath.Dir(data)) {
+			t.Errorf("in %q the list: %q", odd, list)
+		}
+	}
+}
+
+// Unicode's own line breaks begin no line either.
+func TestExportsNamesStayOnOneLine(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{"dev/c\u2028zonewiki export: well.md": "# C\n", "dev/d\u2029e.md": "# D\n"})
+	_, stderr, list, _ := leftOutExport(t, data)
+	for _, said := range []string{stderr, list} {
+		if strings.ContainsAny(said, "\u2028\u2029") || !strings.Contains(said, `dev/c\u2028zonewiki export: well.md`) || !strings.Contains(said, `dev/d\u2029e.md`) {
+			t.Errorf("said: %q", said)
+		}
+	}
+}
+
+// Where only an import leaves something out, the archive holds it: the
+// list says so, and calls the archive that, not "this file", which in the
+// list would be the list.
+func TestExportsListOfWhatAnImportLeavesOut(t *testing.T) {
+	r := &exportRun{clone: t.TempDir(), behind: []string{"the file of the space dev"}, tooBig: []string{"1", "2", "3", ".zone/spaces/main", "5"}}
+	if err := r.addLeftOut(transferR6Wiki(t)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(r.clone, wikiarchive.LeftOutName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := string(b)
+	if !strings.HasPrefix(list, "What this export of the wiki left out, or an import of this archive will leave out") ||
+		!strings.Contains(list, "an import of this archive leaves out the file of the space dev.") ||
+		!strings.Contains(list, "where this archive is imported, the main space is no one's") || strings.Contains(list, "this file") {
+		t.Errorf("the list: %q", list)
+	}
+	// As of every kind, stderr names three.
+	if !slices.ContainsFunc(r.leftOut, func(k leftOutKind) bool {
+		return strings.HasPrefix(k.short, "1, 2, 3 and 2 more are too big to take along")
+	}) {
+		t.Errorf("stderr: %q", r.leftOut)
 	}
 }

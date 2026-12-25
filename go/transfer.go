@@ -615,7 +615,7 @@ func (r *exportRun) report() {
 
 // leftOutHead: how the archive's list of what it is without begins
 // (addLeftOut).
-const leftOutHead = "What this export of the wiki left out: the texts and files named below are not in this archive, or only as it says there.\n\n"
+const leftOutHead = "What this export of the wiki left out, or an import of this archive will leave out: the texts and files named below, each as it says there.\n\n"
 
 // leftOutKind: one kind of thing the archive is without: a line for stderr
 // (short), which names the first three and counts the rest, and for the
@@ -635,14 +635,14 @@ func leftOutNames(says string, names []string, more, todo string) leftOutKind {
 // addLeftOut: what the archive is without (leftOutKinds), for stderr once
 // it is written (report) and, every name of it, as a file in it, for
 // whoever gets the archive alone: a hosted wiki's owner, who may delete the
-// wiki next. No file where nothing was left out. The file names what is in
-// the wiki's folder from there: where that was the archive doesn't say
-// (cloneWiki). It isn't cut: git's answer, held whole already, is as long.
+// wiki next. No file where nothing was left out. The file says no path of
+// this computer (withoutHostPaths), as the archive doesn't (cloneWiki). It
+// isn't cut: git's answer, held whole already, is as long.
 func (r *exportRun) addLeftOut(wk *wiki.Wiki) error {
 	r.leftOut = r.leftOutKinds(wk)
 	var list strings.Builder
 	for _, left := range r.usersOut { // stderr has it already, as the log
-		fmt.Fprintf(&list, "Zonewiki: %s\n", left)
+		fmt.Fprintf(&list, "Zonewiki: %s\n", oneLine(withoutHostPaths(wk.Store.Cfg.Data, left)))
 	}
 	for _, kind := range r.leftOut {
 		fmt.Fprintf(&list, "zonewiki export: %s\n", kind.whole)
@@ -653,12 +653,22 @@ func (r *exportRun) addLeftOut(wk *wiki.Wiki) error {
 	if list.Len() == 0 {
 		return nil
 	}
-	inFolder := regexp.MustCompile(`(^|[\s'"(])` + regexp.QuoteMeta(wk.Store.Cfg.Data) + "/")
-	text := oplog.Printable(inFolder.ReplaceAllString(list.String(), "$1"))
-	if err := atomicfile.WriteOwnerOnly(filepath.Join(r.clone, wikiarchive.LeftOutName), leftOutHead+text); err != nil {
+	if err := atomicfile.WriteOwnerOnly(filepath.Join(r.clone, wikiarchive.LeftOutName), leftOutHead+oplog.Printable(list.String())); err != nil {
 		return fmt.Errorf("the archive's list of what isn't in it couldn't be written: %w", err)
 	}
 	return nil
+}
+
+// quotedPathRE: a path from the root as git quotes one in what it says,
+// and in it the last name.
+var quotedPathRE = regexp.MustCompile(`'/(?:[^']*/)?([^'/]+)/?'`)
+
+// withoutHostPaths: said, an error of git's or of a read, with what is in
+// the wiki's folder data named from there, and of any other path git
+// quotes (a git store kept elsewhere) the last name alone.
+func withoutHostPaths(data, said string) string {
+	said = strings.NewReplacer("'"+data+"/", "'", " "+data+"/", " ").Replace(said)
+	return quotedPathRE.ReplaceAllString(said, "'$1'")
 }
 
 // leftOutKinds: what the archive is without, or an import of it will be:
@@ -668,16 +678,18 @@ func (r *exportRun) leftOutKinds(wk *wiki.Wiki) []leftOutKind {
 	if n := len(r.tooBig); n > 0 {
 		kinds = append(kinds, leftOutKind{
 			short: fmt.Sprintf("%s %s too big to take along, and isn't in the export: copy it by hand.",
-				strings.Join(r.tooBig, ", "), map[bool]string{true: "is", false: "are"}[n == 1]),
+				shownNames(r.tooBig), map[bool]string{true: "is", false: "are"}[n == 1]),
 			whole: history.Counted(n, "file is", "files are") + " too big to take along, and not in the export. Copy such a file by hand.",
 			names: r.tooBig})
 	}
-	plain := func(says string) { kinds = append(kinds, leftOutKind{short: says, whole: says}) }
+	plain := func(before, after string) { // around the archive's word: in the list "this file" would be the list
+		kinds = append(kinds, leftOutKind{short: before + " this file " + after, whole: before + " this archive " + after})
+	}
 	if slices.Contains(r.tooBig, people.SpaceFileName(place.MainSpaceFile)) {
-		plain("where this file is imported, the main space is no one's until an admin says who is in it.")
+		plain("where", "is imported, the main space is no one's until an admin says who is in it.")
 	}
 	for _, left := range r.behind {
-		plain(fmt.Sprintf("an import of this file leaves out %s.", left))
+		plain("an import of", "leaves out "+left+".")
 	}
 	return kinds
 }
@@ -756,7 +768,7 @@ func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool
 // doesn't track, of what the wiki shows (ignoredShown); repos, the git
 // repositories inside a space's folder, none of whose files a commit takes
 // (at most a gitlink, the name of a commit of theirs); untold, a line for
-// each reason why these aren't all.
+// each reason why these aren't all, without this computer's paths.
 type notHeld struct{ pending, ignored, repos, untold []string }
 
 // notInGit: what of the wiki git doesn't hold as it is, in each of its
@@ -795,10 +807,9 @@ func notInGit(wk *wiki.Wiki) (notHeld, error) {
 				why = fmt.Sprintf("exit code %d", r.Code)
 			}
 			if why != "" { // with exit code 0 too: a folder it couldn't open is only a warning
-				in, lines := fmt.Sprintf("git %s in %s: ", ask.args[0], repo.dir), strings.Split(why, "\n")
-				failed = append(failed, errors.New(in+shownNames(lines)))
-				for _, line := range lines {
-					held.untold = append(held.untold, in+line)
+				failed = append(failed, fmt.Errorf("git %s in %s: %s", ask.args[0], repo.dir, shownNames(strings.Split(why, "\n"))))
+				for _, line := range strings.Split(withoutHostPaths(wk.Store.Cfg.Data, why), "\n") {
+					held.untold = append(held.untold, fmt.Sprintf("git %s in %s: %s", ask.args[0], cmp.Or(repo.folder, "the wiki's folder"), line))
 				}
 			}
 			for _, entry := range strings.Split(r.Stdout, "\x00") {
@@ -872,8 +883,11 @@ func shownNames(names []string) string {
 	return oneLine(shown)
 }
 
-// oneLine: s with each line break in it written as \n.
-func oneLine(s string) string { return strings.ReplaceAll(s, "\n", `\n`) }
+// oneLine: s with each line break in it, Unicode's own two too, written as
+// Go escapes it.
+func oneLine(s string) string {
+	return strings.NewReplacer("\n", `\n`, "\u2028", `\u2028`, "\u2029", `\u2029`).Replace(s)
+}
 
 // importRun: one run of zonewiki import: what its flags asked, where it
 // says things, and what each of its steps hands on to the next. It is made
