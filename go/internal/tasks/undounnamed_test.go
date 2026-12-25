@@ -149,6 +149,69 @@ func TestAnUndoIsRefusedWhereUnnamedTasksDiffer(t *testing.T) {
 	})
 }
 
+// A task whose id a file of its owner's has twice, each copy another (a hand's
+// doing, or a move that stopped), as a change that did something to them found
+// or left them: not undone either, as the first copy read was put in the place
+// of the one that is there. Alike before and after they stand in no one's way.
+func TestAnUndoIsRefusedWhereADoubledTaskChanged(t *testing.T) {
+	list := undoUnnamedList
+	const id = "0a1b2c3d-0000-4000-8000-0000000000a2"
+	named := func(text, title string) string {
+		return strings.Replace(strings.Replace(text, "{", `{"id":"`+id+`",`, 1), `"title":"`, `"title":"`+title, 1)
+	}
+	old, late := named(undoUnnamedA, "Old "), named(undoUnnamedB, "Late ")
+	moved := strings.Replace(late, `"list":"board"`, `"list":"later"`, 1)
+	rows := map[string]struct {
+		before, after map[string]string
+		refused       bool
+	}{
+		"one dropped, the other edited": {
+			map[string]string{undoUnnamedOpen: list(old, late, undoUnnamedN)},
+			map[string]string{undoUnnamedOpen: list(named(undoUnnamedD, ""), undoUnnamedN2)}, true},
+		"the first dropped": {
+			map[string]string{undoUnnamedOpen: list(old, late, undoUnnamedN)},
+			map[string]string{undoUnnamedOpen: list(late, undoUnnamedN2)}, true},
+		"in two lists, the older dropped": {
+			map[string]string{undoUnnamedOpen: list(old, undoUnnamedN), undoUnnamedLater: list(moved)},
+			map[string]string{undoUnnamedOpen: list(undoUnnamedN2), undoUnnamedLater: list(moved) + "\n"}, true},
+		"one added": {
+			map[string]string{undoUnnamedOpen: list(late, undoUnnamedN)},
+			map[string]string{undoUnnamedOpen: list(late, old, undoUnnamedN2)}, true},
+		"two alike, one dropped": {
+			map[string]string{undoUnnamedOpen: list(late, late, undoUnnamedN)},
+			map[string]string{undoUnnamedOpen: list(late, undoUnnamedN2)}, false},
+	}
+	onEachStore(t, func(t *testing.T) {
+		for name, row := range rows {
+			t.Run(name, func(t *testing.T) {
+				tk, v, files := undoUnnamedWiki(t, row.before, row.after)
+				texts := undoUnnamedTexts(tk)
+				err := undoUnnamedUndo(tk, v, files)
+				if !row.refused {
+					if now := undoUnnamedTexts(tk)[undoUnnamedOpen]; err != nil || !strings.Contains(now, "Late B") || strings.Contains(now, "N changed") {
+						t.Errorf("the undo: %v; the file %s", err, now)
+					}
+					return
+				}
+				want := "Change " + v.Short() + " changed a task that was there twice, each copy another, so Zonewiki can't tell which is which: undoing it could put back the wrong one."
+				if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != want {
+					t.Errorf("the undo: %v; want it refused: %s", err, want)
+				}
+				if now := undoUnnamedTexts(tk); !maps.Equal(now, texts) {
+					t.Errorf("written though refused:\n%q\nbefore it:\n%q", now, texts)
+				}
+			})
+		}
+		// Left as they were, in another order: no change of theirs to judge.
+		tk, v, files := undoUnnamedWiki(t, map[string]string{undoUnnamedOpen: list(old, late, undoUnnamedN)},
+			map[string]string{undoUnnamedOpen: list(late, old, undoUnnamedN2)})
+		changed, err := tk.TasksOfCommit(v, files)
+		if err != nil || len(changed) != 1 || changed[id] != nil {
+			t.Errorf("the two in another order: %v, %v; want N's change alone", changed, err)
+		}
+	})
+}
+
 // Tasks without an id that a change left as they were don't stand in the
 // way of its undo, wherever they are now: it puts back the task with an
 // id and leaves them alone, each there as often as before. A text that
