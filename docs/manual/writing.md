@@ -11,9 +11,7 @@ This page covers the editor first, then the Markdown Zonewiki understands.
 - Click a red link to start a new page.
 
 The editor opens where you were reading, and **Done** takes you back to the part you were editing.
-While you edit, the page has a green frame; on a phone, a green line runs along the top of the screen.
-
-On a big screen the column on the right lists the text's headings; click one to go there.
+To go to a heading, click it in the column on the right.
 Where there is no such column, the list icon before **Done** opens the list (on a phone: ⋯ → **On this page**).
 
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
@@ -75,7 +73,7 @@ Each button works on the selected text or the line the cursor is on, and one `Ct
 | Make a task | turns the line or selection into tasks | |
 | Attach | uploads a file or image from your device | |
 
-On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, shows that there are more buttons.
+On a narrow window or a phone the bar scrolls sideways to more buttons.
 
 ## Helpers as you type
 
@@ -147,7 +145,6 @@ Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewik
 
 On a phone the editor fills the screen.
 At the end of the first line a check mark is **Done**, with **⋯** beside it; in markdown an eye before them shows or hides the preview under the text.
-The formatting bar scrolls sideways, and tapping a button keeps the keyboard open.
 
 ## Two people editing at once
 
@@ -156,7 +153,7 @@ Zonewiki merges your changes and theirs line by line.
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
 
 Others' changes come into your editor when it saves, and within a few seconds while you use it.
-The lines they changed are tinted for a few seconds, and your cursor stays where you were typing.
+Your cursor stays where you were typing.
 
 `Ctrl+Z` takes back only what you typed, never their change.
 You can't undo:
@@ -216,9 +213,8 @@ Until you switch, they open in the wiki's default, which an admin sets under **A
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
-The toolbar stays at the top of the window while you scroll, with **Done** and **⋯** at its end.
-The page's title is below it, and you edit it right there.
 Where there is no room for all the buttons, the rest are behind another **⋯** (More formatting); on a phone the toolbar scrolls sideways instead.
+You edit the page's title right in the text.
 
 ### Links and completion in the visual editor
 
@@ -231,7 +227,6 @@ Where there is no room for all the buttons, the rest are behind another **⋯** 
 ### Files and pasting in the visual editor
 
 Paste, drop or **Attach** a file as in the markdown editor.
-A placeholder stands in its place until the file is uploaded.
 **Done** and switching to Markdown wait until every file is in.
 
 Pasted text keeps its formatting where Markdown can hold it:
@@ -247,18 +242,17 @@ Pasted text keeps its formatting where Markdown can hold it:
 ### Checklists and tasks in the visual editor
 
 Ticking a checklist item adds the same [date chip](#lists-and-checkboxes) as elsewhere.
-**Make a task** works on the selected text, or on each line the selection touches; the task references become chips.
+**Make a task** works on the selected text, or on each line the selection touches.
 
 ### The frontmatter form
 
 A page's [frontmatter](pages.md#frontmatter) shows as a thin line above the title, saying what it holds, such as **▸ Properties: 2 tags, TL;DR**.
-Click it to open a small form, and again to close it.
+Click it to open a small form.
 With the keyboard, select the line with the arrow up from the title and press `Enter` or `Space`.
 A page without frontmatter has no form: add tags in Markdown.
 
 - **Tags**: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
 - **TL;DR**: your change is written when you press `Enter` or leave the field.
-  It is one line: a line break you paste becomes a space.
 
 When the frontmatter has more than tags and a TL;DR, its full text shows below the form; change the rest with **Edit as markdown**.
 
@@ -326,7 +320,6 @@ You don't type task ids: the editor's task completion and **Make a task** write 
 
 Write `@` and a user's name, such as `@anna`, to tell that person about the page.
 Type `@` and the editor lists who can be named on this page; pick one with `Enter` or a click.
-On the page the name shows as a small chip; your own name is highlighted.
 
 When you choose **Done**, Anna sees your line under **Updates** (the bell in the sidebar), with a mail if they asked for one ([Notifications](teams.md#notifications)).
 The link leads to the place where the name is.
@@ -394,7 +387,6 @@ If a diagram has a mistake, Zonewiki shows its text with Mermaid's error under i
 ### Sortable tables
 
 On a page, click a table's column header to sort its rows: ascending, then descending, then back to the order in the file.
-Columns of numbers sort as numbers.
 Sorting is only for viewing and doesn't change the file.
 
 ### Links that make themselves
