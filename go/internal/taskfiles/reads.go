@@ -414,19 +414,20 @@ func (s *Store) spendRead() {
 }
 
 // readToPlan: what the write in progress read, for its plan; ErrChanged
-// where that is spent. One that never read (no door's, tests alone) is
-// planned by the files there now, all taken for read.
-func (s *Store) readToPlan(user asker.Asker) (*writeRead, error) {
-	if s.read == nil {
-		r := s.newRead(user, s.Owners(user))
-		r.every = true
-		return r, nil
-	}
-	if s.read.spent {
+// where that is spent. One that never read is the caller's fault (errUnread):
+// planned by the files there now, it would remove tasks nobody read.
+func (s *Store) readToPlan() (*writeRead, error) {
+	switch {
+	case s.read == nil:
+		return nil, errUnread
+	case s.read.spent:
 		return nil, ErrChanged
 	}
 	return s.read, nil
 }
+
+// errUnread: a task write whose tasks weren't read for it under its Lock.
+var errUnread = errors.New("tasks: a write without a read for it (ReadForWriteLocked)")
 
 // readOwnerStrict: owner's open tasks and every closed one, read for a
 // write (ErrCorrupt when a file or a lists folder is unreadable), marked

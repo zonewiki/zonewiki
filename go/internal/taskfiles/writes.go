@@ -247,7 +247,7 @@ func emptiesLast(files []planned) []planned {
 // tasks change are written, closed ones only of those the write read
 // (writeRead), so an ordinary edit reads and writes its own file alone.
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) (*taskLanding, error) {
-	r, err := s.readToPlan(user)
+	r, err := s.readToPlan()
 	if err != nil {
 		return nil, err
 	}

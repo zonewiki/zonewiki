@@ -56,7 +56,7 @@ func durableMovesSyncs(t *testing.T, f *fixture, fail error) func() []string {
 
 // durableMovesWrite: WriteBothLocked of open and closed tasks by alice.
 func durableMovesWrite(f *fixture, open, closed []*Task) error {
-	f.Lock()
+	f.lockRead("alice")
 	defer f.Unlock()
 	return f.WriteBothLocked(asker.User("alice"), open, closed, "Write")
 }

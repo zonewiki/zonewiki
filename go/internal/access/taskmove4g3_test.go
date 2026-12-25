@@ -252,7 +252,7 @@ func TestTaskMoveBack4b6PlannedAsAnUndo(t *testing.T) {
 				taskMove4g3Start(t, ac)
 			}
 			func() {
-				ac.TaskFiles.Lock()
+				lockRead(ac.TaskFiles, "alice")
 				defer ac.TaskFiles.Unlock()
 				tl, err := ac.TaskFiles.PlanBothLocked(AsUser("alice"), []*Task{{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Back", Owner: taskmodel.SharedOwner()}}, nil)
 				mustDo(t, err)

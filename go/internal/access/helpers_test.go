@@ -222,3 +222,11 @@ func clock(t *testing.T, ac *Access, at time.Time) *time.Time {
 	plaintest.Set(t, &ac.Clock, func() time.Time { return cur })
 	return &cur
 }
+
+// lockRead: tf's lock taken and every task user sees read for the write that
+// follows, as each write does first. A read that fails is not told here: it
+// refuses that write.
+func lockRead(tf *taskfiles.Store, user string) {
+	tf.Lock()
+	_, _, _ = tf.ReadForWriteLocked(AsUser(user))
+}

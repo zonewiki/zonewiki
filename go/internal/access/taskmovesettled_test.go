@@ -30,7 +30,7 @@ func taskMoveSettledOps(t *testing.T) *Access {
 	storetest.GitOn(t, ac.Store)
 	dev, ops := taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
 	write := func(m1 Owner) error {
-		ac.TaskFiles.Lock()
+		lockRead(ac.TaskFiles, "alice")
 		defer ac.TaskFiles.Unlock()
 		return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 			{ID: "s1", Title: "Stays", Owner: dev}, {ID: "x1", Title: "Other", Owner: ops}, {ID: "m1", Title: "Moves", Owner: m1},
@@ -191,7 +191,7 @@ func TestTaskMoveSettledTwoOfOneFile(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	shared, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	write := func(m1, m2 Owner) error {
-		ac.TaskFiles.Lock()
+		lockRead(ac.TaskFiles, "alice")
 		defer ac.TaskFiles.Unlock()
 		return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 			{ID: "s1", Title: "Stays", Owner: shared}, {ID: "m1", Title: "One", Owner: m1}, {ID: "m2", Title: "Two", Owner: m2},

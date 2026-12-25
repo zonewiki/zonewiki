@@ -327,7 +327,7 @@ func TestCrossReadAnUndoWhileItLandsAndAfterItEndedInPart(t *testing.T) {
 				}
 			}
 			want := crossReadWant(taskmodel.SharedOwner())
-			f.Lock()
+			f.lockRead("alice")
 			tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), ""), task("x", taskmodel.SharedOwner(), "")}, nil)
 			if err != nil {
 				f.Unlock()

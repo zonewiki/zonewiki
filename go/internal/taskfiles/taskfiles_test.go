@@ -262,10 +262,18 @@ func (f *fixture) names(t *testing.T) []string {
 	return out
 }
 
+// lockRead: the lock taken and every task user sees read for the write that
+// follows, as each write does first. A read that fails is not told here: it
+// refuses that write.
+func (f *fixture) lockRead(user string) {
+	f.Lock()
+	_, _, _ = f.ReadForWriteLocked(asker.User(user))
+}
+
 // write writes the open and the closed tasks user sees, as a write does.
 func (f *fixture) write(t *testing.T, user string, active, closed []*Task, message string) {
 	t.Helper()
-	f.Lock()
+	f.lockRead(user)
 	defer f.Unlock()
 	if err := f.WriteBothLocked(asker.User(user), active, closed, message); err != nil {
 		t.Fatal(err)
@@ -294,7 +302,7 @@ func (f *fixture) rewrite(t *testing.T, user, message string, change func(active
 // marked as whose they are.
 func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	f.Lock()
+	f.lockRead("alice")
 	active := []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}
 	closed := []*Task{task("s2", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("s3", taskmodel.SharedOwner(), "2024-05-01T10:00:00"), task("a2", taskmodel.UserOwner("alice"), "2025-01-02T10:00:00"),
 		task("s4", taskmodel.SharedOwner(), "2026-06-01T09:00:00")}
@@ -736,7 +744,7 @@ func TestAReadDoesntWaitForACommit(t *testing.T) {
 		return d, err
 	}
 	go func() {
-		f.Lock()
+		f.lockRead("")
 		defer f.Unlock()
 		if err := f.WriteBothLocked(asker.User(""), []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), "2026-06-01T09:00:00")}, "Write"); err != nil {
 			t.Error(err)

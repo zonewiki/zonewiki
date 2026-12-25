@@ -1905,3 +1905,11 @@ func storeLandByHandAs(t testing.TB, cn *Tasks, user, email, message string, wri
 // tasksAllChecked: every store's task files are as a start left them, so
 // that a start reads none again (tasksUnchecked).
 func tasksAllChecked(tk *Tasks) bool { return len(tk.tasksUnchecked()) == 0 }
+
+// lockRead: tf's lock taken and every task user sees read for the write that
+// follows, as each write does first. A read that fails is not told here: it
+// refuses that write.
+func lockRead(tf *taskfiles.Store, user string) {
+	tf.Lock()
+	_, _, _ = tf.ReadForWriteLocked(access.AsUser(user))
+}

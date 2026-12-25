@@ -175,7 +175,7 @@ func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	before := f.text(t, "main/_tasks/tasks.json")
-	f.Lock()
+	f.lockRead("alice")
 	defer f.Unlock()
 	same, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil)
 	if err != nil || len(same.Writes) != 0 {

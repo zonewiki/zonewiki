@@ -185,7 +185,7 @@ func TestOpenMovesAShownTaskIsGivenBackWhereMoved(t *testing.T) {
 		}
 		var back []string
 		f.GiveBack = func(id string, _ []string, _ bool) error { back = append(back, id); return nil }
-		f.Lock()
+		f.lockRead("alice")
 		err := f.WriteBothLocked(asker.User("alice"), []*Task{{ID: "a", Title: "A", Owner: taskmodel.SharedOwner()}, {ID: "x", Title: "X now", Owner: taskmodel.SharedOwner()}}, nil, "Edit task")
 		f.Unlock()
 		if err != nil || !slices.Equal(back, c.want) {
@@ -282,7 +282,7 @@ func (e openMovesNotMade) Unwrap() error { return e.error }
 // The task put back is no longer given back, and its move stays open.
 func TestOpenMovesAPlannedMoveBackNotMadeForAnothersCommitIsTakenBack(t *testing.T) {
 	f, calls, closed := openMovesBackStore(t, false, "")
-	f.Lock()
+	f.lockRead("alice")
 	defer f.Unlock()
 	tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), ""), task("x", taskmodel.SharedOwner(), "")}, nil)
 	if err != nil {

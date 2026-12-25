@@ -40,7 +40,7 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 		t.Errorf("FileOwner: %q %v", got, ok)
 	}
 	alice := AsUser("alice")
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	err := ac.TaskFiles.WriteOpenLocked(alice, []*Task{{ID: "j1", Title: "day", Owner: journalOwner}}, "Add day")
 	ac.TaskFiles.Unlock()
 	if err != nil {

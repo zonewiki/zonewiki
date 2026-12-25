@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -25,6 +26,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -501,4 +503,12 @@ func storeLandByHandAs(t testing.TB, cn *Shared, user, email, message string, wr
 		t.Fatal(err)
 	}
 	return string(l.Version)
+}
+
+// lockRead: tf's lock taken and every task user sees read for the write that
+// follows, as each write does first. A read that fails is not told here: it
+// refuses that write.
+func lockRead(tf *taskfiles.Store, user string) {
+	tf.Lock()
+	_, _, _ = tf.ReadForWriteLocked(access.AsUser(user))
 }

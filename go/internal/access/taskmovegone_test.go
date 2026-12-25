@@ -108,7 +108,7 @@ func TestTaskMoveGoneShowsOnlyWhatIsLost(t *testing.T) {
 			storetest.GitOn(t, ac.Store)
 			shared, dev, ops := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("ops")
 			write := func(m1, m2 Owner) error {
-				ac.TaskFiles.Lock()
+				lockRead(ac.TaskFiles, "alice")
 				defer ac.TaskFiles.Unlock()
 				return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 					{ID: "s1", Title: "Stays", Owner: shared}, {ID: "m1", Title: "One", Owner: m1}, {ID: "m2", Title: "Two", Owner: m2},

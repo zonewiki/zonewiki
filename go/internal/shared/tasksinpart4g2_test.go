@@ -30,7 +30,7 @@ func tasksInPart4g2Shared(t *testing.T) *Shared {
 	storetest.GitOn(t, sh.Store)
 	sh.HistoryKeys()
 	sh.TaskFiles.CatchUp = nil
-	sh.TaskFiles.Lock()
+	lockRead(sh.TaskFiles, "alice")
 	defer sh.TaskFiles.Unlock()
 	if err := sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "m1", Title: "M", Owner: taskmodel.SharedOwner()}}, "Add task"); err != nil {
 		t.Fatal(err)

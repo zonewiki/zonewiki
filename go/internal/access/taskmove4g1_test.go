@@ -40,7 +40,7 @@ func taskMove4g1Access(t *testing.T) *Access {
 // taskMove4g1Write: s1 (shared) and m1 (owner's, titled title) written
 // by alice.
 func taskMove4g1Write(ac *Access, owner Owner, title string) error {
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	defer ac.TaskFiles.Unlock()
 	return ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: title, Owner: owner},
@@ -186,7 +186,7 @@ func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
 // same write (review 1 L1).
 func TestTaskMoveAcrossStoresTrailersPerPart(t *testing.T) {
 	ac := taskMove4g1Access(t)
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 		{ID: "s1", Title: "Stays, retitled", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moved", Owner: taskmodel.SpaceOwner("dev")},
 	}, "Move task to another space")
@@ -218,7 +218,7 @@ func TestTaskMoveAcrossStoresTrailersPerPart(t *testing.T) {
 func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	x1 := &Task{ID: "x1", Title: "Dev's", Owner: taskmodel.SpaceOwner("dev")}
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	mustDo(t, ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SharedOwner()}, x1,
 	}, "Add a task"))
@@ -232,7 +232,7 @@ func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
 		}
 		return nil
 	}
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	var paths []string
 	for _, o := range []Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
 		p, err := ac.TaskFiles.WriteListsOf(o, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}})
@@ -290,7 +290,7 @@ func TestTaskMovePendingPartLandsItsRegistryAtTheStart(t *testing.T) {
 		}
 		return land(user, message, in, tasks, l)
 	}
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	var paths []string
 	for _, o := range []Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
 		p, err := ac.TaskFiles.WriteListsOf(o, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}})

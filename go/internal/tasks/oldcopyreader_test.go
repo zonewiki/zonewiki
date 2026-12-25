@@ -22,7 +22,7 @@ func oldCopyReader(t *testing.T) (tk *Tasks, path string) {
 	writeSpace(t, tk, "dev", "members = alice:writes, bob:reads\n")
 	withGroups(t, tk, nil, "alice", "bob")
 	write := func(m1 access.Owner) error {
-		tk.TaskFiles.Lock()
+		lockRead(tk.TaskFiles, "alice")
 		defer tk.TaskFiles.Unlock()
 		return tk.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{
 			{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "d1", Title: "Dev's", Owner: taskmodel.SpaceOwner("dev")}, {ID: "m1", Title: "Moves", Owner: m1},

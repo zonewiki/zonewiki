@@ -55,7 +55,7 @@ func TestOldCopiesPutBackAsksTheRight(t *testing.T) {
 			}
 			return nil
 		}
-		f.Lock()
+		f.lockRead("alice")
 		err = f.WriteOpenLocked(asker.User("alice"), []*Task{{ID: "a", Title: "A", Owner: shared}, {ID: "x", Title: "X", Owner: shared}}, "Move back")
 		f.Unlock()
 		if !errors.Is(err, reads) {
@@ -81,7 +81,7 @@ func TestOldCopiesDropped(t *testing.T) {
 				}
 				return nil
 			}
-			f.Lock()
+			f.lockRead("alice")
 			defer f.Unlock()
 			f.Hold()
 			err := f.WriteOpenLocked(asker.User("alice"), []*Task{{ID: "a", Title: "Changed", Owner: taskmodel.SharedOwner()}}, "Edit")

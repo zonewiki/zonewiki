@@ -173,7 +173,7 @@ func TestNoMayWriteRefuses(t *testing.T) {
 	} {
 		f := newStore(t, "alice")
 		f.MayWrite = may
-		f.Lock()
+		f.lockRead("alice")
 		if err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), "")}, "x"); err == nil {
 			t.Errorf("%s: a write went through", name)
 		}

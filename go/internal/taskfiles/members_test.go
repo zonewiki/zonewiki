@@ -101,7 +101,7 @@ func TestOnlyAGroupsMembersReadItsTasks(t *testing.T) {
 		t.Errorf("bob reads %v", got)
 	}
 	// A task of the group in a write of bob's is refused, nothing written.
-	f.Lock()
+	f.lockRead("bob")
 	defer f.Unlock()
 	err := f.WriteOpenLocked(asker.User("bob"), []*Task{{ID: "x", Title: "X", Owner: taskmodel.SpaceOwner("ops"), List: "hiring"}}, "Sneak")
 	if err == nil {

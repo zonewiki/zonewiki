@@ -162,7 +162,7 @@ func TestACorruptFileRefusesTheWrite(t *testing.T) {
 func TestWhoMayWrite(t *testing.T) {
 	f := newStore(t, "alice", "bob", "carol")
 	f.viewer = "carol"
-	f.Lock()
+	f.lockRead("bob")
 	defer f.Unlock()
 	for name, err := range map[string]error{
 		"open": f.WriteOpenLocked(asker.User("carol"), []*Task{task("c", taskmodel.SharedOwner(), "")}, "x"),
@@ -506,7 +506,7 @@ func TestACommitNamesATaskMovedToAnotherOwnerAlone(t *testing.T) {
 // view already doesn't ask it.
 func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	f := newStore(t, "alice")
-	f.Lock()
+	f.lockRead("alice")
 	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, "Write")
 	f.Unlock()
 	if err != nil {
@@ -527,7 +527,7 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	})
 	changed := []*Task{task("s1", taskmodel.SharedOwner(), ""), {ID: "a1", Title: "Changed", Owner: taskmodel.UserOwner("alice")}}
 	write := func(hold bool) error {
-		f.Lock()
+		f.lockRead("alice")
 		defer f.Unlock()
 		if hold {
 			f.Hold()
@@ -549,7 +549,7 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 // tell).
 func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 	f := newStore(t, "alice")
-	f.Lock()
+	f.lockRead("alice")
 	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, "Write")
 	f.Unlock()
 	if err != nil {
@@ -564,7 +564,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 		return nil
 	}
 	f.ForgetParsed()
-	f.Lock()
+	f.lockRead("alice")
 	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), {ID: "a1", Title: "Changed", Owner: taskmodel.UserOwner("alice")}}, "Change")
 	f.Unlock()
 	if err != nil || !reflect.DeepEqual(asked, []string{"~/alice/home/_tasks/tasks.json"}) {
@@ -577,7 +577,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 // leaves as it is.
 func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 	f := newStore(t, "alice")
-	f.Lock()
+	f.lockRead("alice")
 	err := f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil, "Write")
 	f.Unlock()
 	if err != nil {
@@ -593,7 +593,7 @@ func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 	}
 	f.ForgetParsed()
 	closed := task("a1", taskmodel.UserOwner("alice"), time.Now().UTC().Format(time.RFC3339))
-	f.Lock()
+	f.lockRead("alice")
 	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), "")}, []*Task{closed}, "Close")
 	f.Unlock()
 	slices.Sort(asked)

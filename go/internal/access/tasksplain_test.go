@@ -21,7 +21,7 @@ const tasksPlainSaid = "Move task to another space: from main/ to dev/ (MCP)\n\n
 // mark and its own task, no summary, no source, no other store's folder.
 func TestTaskMoveAcrossStoresPartsSayNoSummary(t *testing.T) {
 	ac := taskMove4g1Access(t)
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
 		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moved", Owner: taskmodel.SpaceOwner("dev")},
 	}, tasksPlainSaid)
@@ -48,7 +48,7 @@ func TestTaskMoveAcrossStoresPartsSayNoSummary(t *testing.T) {
 func TestTaskWriteInOneStoreKeepsItsSummary(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	const said = "Update task: retitle (MCP)\n\nAssistant: Claude\nSource: a mail from Bob"
-	ac.TaskFiles.Lock()
+	lockRead(ac.TaskFiles, "alice")
 	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}}, said)
 	ac.TaskFiles.Unlock()
 	mustDo(t, err)

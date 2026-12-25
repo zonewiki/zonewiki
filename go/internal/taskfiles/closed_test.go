@@ -17,7 +17,7 @@ import (
 // closed.json.
 func TestClosedByYear(t *testing.T) {
 	f := newStore(t, "alice")
-	f.Lock()
+	f.lockRead("alice")
 	_ = f.WriteBothLocked(asker.User("alice"), nil, []*Task{task("now", taskmodel.SharedOwner(), "2026-06-01T10:00:00"), task("spring", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("undated", taskmodel.SharedOwner(), "x"),
 		task("old", taskmodel.SharedOwner(), "2024-05-01T10:00:00"), task("older", taskmodel.SharedOwner(), "2024-01-01T10:00:00"), task("hers", taskmodel.UserOwner("alice"), "2023-01-02T10:00:00")}, "Write")
 	f.Unlock()

@@ -37,7 +37,7 @@ func taskSwap4g1Shared(t *testing.T) *Shared {
 
 // taskSwap4g1Write: m1 written as m's, d1 as d's, by alice.
 func taskSwap4g1Write(sh *Shared, m, d taskmodel.Owner, more ...*access.Task) error {
-	sh.TaskFiles.Lock()
+	lockRead(sh.TaskFiles, "alice")
 	defer sh.TaskFiles.Unlock()
 	return sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), append([]*access.Task{{ID: "m1", Title: "M", Owner: m}, {ID: "d1", Title: "D", Owner: d}}, more...), "Move tasks to another space")
 }
@@ -251,7 +251,7 @@ func TestTaskCarryingUploadsRemovalLandsAfterAnEdit(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the move answers %v, want it saved", err)
 		}
-		sh.TaskFiles.Lock()
+		lockRead(sh.TaskFiles, "alice")
 		err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "m1", Title: "M edited", Owner: taskmodel.SpaceOwner("dev")}, {ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Edit a task")
 		sh.TaskFiles.Unlock()
 		if err != nil {
@@ -306,7 +306,7 @@ func TestTaskMoveBack4g3UploadStillThere(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the move answers %v, want it saved", err)
 		}
-		sh.TaskFiles.Lock()
+		lockRead(sh.TaskFiles, "alice")
 		err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "s1", Title: "S", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "M", Owner: taskmodel.SpaceOwner("dev")}, {ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Add a task")
 		sh.TaskFiles.Unlock()
 		if err != nil {

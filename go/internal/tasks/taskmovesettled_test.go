@@ -19,7 +19,7 @@ func TestTaskMoveSettledRecordsSayWhatTheListsDo(t *testing.T) {
 	tk := listMove4g2Tasks(t)
 	withGroups(t, tk, nil, "alice:dev", "bob")
 	write := func(m1 access.Owner) error {
-		tk.TaskFiles.Lock()
+		lockRead(tk.TaskFiles, "alice")
 		defer tk.TaskFiles.Unlock()
 		return tk.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{
 			{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: m1},
