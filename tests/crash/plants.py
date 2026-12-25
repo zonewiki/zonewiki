@@ -41,7 +41,7 @@ PLANTS = {
                 "err = s.opts.keptSynced(l)", "err = nil",
                 (("O2", "draft text committed alone"), ("O2", "safe text committed alone"), ("O2", "place text committed alone"))),
     "P4": Plant("broken histories aren't mended", "go/internal/store/mendhistories.go",
-                "_, done, said := r.gitRepo().MendHistory(ctx, limit, landings)", "_, done, said := landings, true, \"\"",
+                "_, done, said := r.gitRepo().MendHistory(ctx, limit, savedLandings(lines))", "_, done, said := savedLandings(lines), true, \"\"",
                 (("O5", "history broken: the log doesn't say"),)),
     "P5": Plant("saved texts aren't committed at the start", "go/internal/wiki/startup.go",
                 "\twk.Store.CommitSaved()\n", "",
