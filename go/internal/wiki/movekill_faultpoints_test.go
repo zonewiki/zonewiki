@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
@@ -922,8 +923,11 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 // rename or delete, a tag written, its rename or that one's undo (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
 // space ops reopened and dev's list deleted (settle), dev's lists said, or
 // with them the record and who sees what (look), or nothing more (start).
+// Its clock stands still: the states compared are of several runs, and a
+// task's history says the minute each thing was done in.
 func moveKillRun(t *testing.T, do string) {
 	wk := NewWiki()
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return time.Date(2026, 1, 5, 9, 30, 0, 0, time.UTC) })
 	wk.MakeReady(wk.StartFromSettings(wk.OpenFolder(false)))
 	defer wk.Settle()
 	alice := access.AsUser("alice")
