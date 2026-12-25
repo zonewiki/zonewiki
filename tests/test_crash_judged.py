@@ -482,9 +482,9 @@ SAVED = [{"at": 1, "head": "", "files": {}}, {"made": FROM, "parent": ""}]
 
 
 def test_design_persons_whole_commit_on_the_last_save(monkeypatch):
-    def met(reason=ON_SAVED, head="", torn=(), line=((SHA, 1), (FROM, 0)), note=SAVED, logged=FULL, o1=True, later=2.0, made=False, answered=3, space="main", **mark):
+    def met(reason=ON_SAVED, head="", torn=(), line=((SHA, 1), (FROM, 0)), note=SAVED, logged=FULL, o1=True, later=2.0, made=False, answered=3, space="main", more=(), **mark):
         monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: made)
-        ledger = judged_ledger((PERSONS, 1, answered, [], {"sha": SHA, "synced": False, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+        ledger = judged_ledger((PERSONS, 1, answered, [], {"sha": SHA, "synced": False, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
         return limits.persons_on_save(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged), o1)     # lists: a kept finding's are read from JSON
 
     later_one = ((OTHER, 9), (SHA, 1), (FROM, 0))
@@ -496,6 +496,8 @@ def test_design_persons_whole_commit_on_the_last_save(monkeypatch):
     assert not met(head=FROM)                                           # the branch's file isn't torn
     assert not met(note=[*SAVED, {"at": 2, "head": FROM}]) and not met(note=[]) and not met(note=[{"made": OTHER, "parent": FROM}])      # another save is the last
     assert not met(logged=FULL[:-5]) and not met(logged=FULL.splitlines(True)[0]) and not met(logged=b"")
+    assert not met(logged=FULL.replace(f"{FROM} {SHA} ".encode(), f"{OTHER} {SHA} ".encode()))      # its line isn't from that save
+    assert not met(more=((PERSONS, 0, 1, [], {"sha": FROM, "synced": True}),))                      # it stands on a person's
     assert not met(reason=ON_SAVED.replace(SHA, OTHER)) and not met(reason=f"someone else's commit {SHA} is newer than the last save") and not met(reason=LOST)
 
 
@@ -514,10 +516,11 @@ def test_a_persons_whole_commit_on_the_last_save_is_counted_where_the_cut_tore_t
 BETWEEN = f"{'0' * 40} {FROM} Zonewiki <z> 1 +0000\tcommit: a\n{FROM} {OTHER} hand <h> 2 +0000\tcommit: by hand\n".encode()
 
 
-def test_design_save_on_a_persons_commit_in_between():
+def test_design_save_on_a_persons_commit_in_between(monkeypatch):
     """FROM is the note's, OTHER a person's on it, SHA the save's on that."""
-    def met(reason=LOST, head=SHA, torn=((SHA, 1),), line=((SHA, 1), (OTHER, 1), (FROM, 0)), note=({"at": 1, "head": FROM},), logged=BETWEEN, o1=True, later=2.0, space="main", **mark):
-        ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), times=[0.0] * 2 + [later] * (STEPS - 2))
+    def met(reason=LOST, head=SHA, torn=((SHA, 1),), line=((SHA, 1), (OTHER, 1), (FROM, 0)), note=({"at": 1, "head": FROM},), logged=BETWEEN, o1=True, later=2.0, space="main", made=(), more=(), **mark):
+        monkeypatch.setattr(limits, "_made", lambda ledger, k, space, sha: sha in made)
+        ledger = judged_ledger((PERSONS, 1, 2, [], {"sha": OTHER, "synced": True, **mark}), *more, times=[0.0] * 2 + [later] * (STEPS - 2))
         return limits.save_on_persons(reason, space, ledger, 5, head, list(torn), [list(its) for its in line], limits.Told(list(note), LOG, logged), o1)
 
     third = ("12" * 20, 9)
@@ -526,6 +529,11 @@ def test_design_save_on_a_persons_commit_in_between():
     assert not met(torn=((SHA, 1), (OTHER, 1))) and not met(torn=()) and not met(o1=False)     # the person's is lost too; none is
     assert not met(sha=SHA) and not met(sha=FROM) and not met(space="dev")                     # the lost one is a person's; what is under it isn't
     assert not met(later=AGE + 2.1) and not met(later=1.5)                                     # too old; not made yet
+    assert met(later=1.5, made=(SHA,))                                                         # made in the cut's second
+    assert not met(torn=(third, (SHA, 1)), line=(third, (SHA, 1), (OTHER, 1), (FROM, 0)), made=third[:1])      # so was one lost with it
+    for sha in (SHA, FROM):                                                                    # the lost one is a person's too; so is what theirs stands on
+        assert not met(more=((PERSONS, 2, 3, [], {"sha": sha, "synced": True}),))
+    assert not met(logged=BETWEEN.replace(f"{FROM} {OTHER} ".encode(), f"{SHA} {OTHER} ".encode()))      # theirs isn't on the note's Head
     assert not met(head="") and not met(head=OTHER)
     assert not met(note=()) and not met(note=({"at": 1, "head": OTHER},)) and not met(note=({"at": 1, "head": FROM}, {"made": SHA, "parent": OTHER}))      # the note tells whose it is
     assert not met(logged=BETWEEN[:-5]) and not met(logged=b"") and not met(logged=BETWEEN + f"{OTHER} {SHA} Zonewiki <z> 2 +0000\tcommit: b\n".encode())
