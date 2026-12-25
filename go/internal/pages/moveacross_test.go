@@ -312,7 +312,11 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 			for _, way := range [][2]storage.StoreKey{{"main", "dev"}, {"dev", "main"}} {
 				for _, again := range []storage.StoreKey{"nowhere", way[0], way[1]} { // nowhere: no second move
 					from, to := string(way[0]), string(way[1])
-					t.Run(fmt.Sprintf("%s from %s to %s, %s, then to %s", k.name, from, to, hit.name, again), func(t *testing.T) {
+					then := "then to " + string(again)
+					if again == "nowhere" {
+						then = "no second move"
+					}
+					t.Run(fmt.Sprintf("%s from %s to %s, %s, %s", k.name, from, to, hit.name, then), func(t *testing.T) {
 						old, now, second := from+"/"+k.slug, to+"/"+k.slug, string(again)+"/again"
 						otherOld, otherNow := from+"/other", to+"/other"
 						pg := movedAcrossWiki(t, map[string]string{old + k.page: moved, otherOld + k.page: other})
@@ -344,7 +348,7 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						}
 						note, err := Partly(k.move(pg, old, now))
 						if (err != nil) != hit.fails {
-							t.Fatalf("the move answers %v, want an error: %t", err, hit.fails)
+							t.Fatalf("the move answers %v, want it stopped: %t", err, hit.fails)
 						}
 						if want := strings.ReplaceAll(hit.note, "%s", old); !strings.Contains(note, want) {
 							t.Errorf("the move's note is %q, want it to say %q", note, want)
@@ -368,6 +372,8 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						}
 						if hit.left {
 							moveOther("before the start", 1)
+						} else if err := k.move(pg, otherOld, otherNow); !errors.Is(err, ErrMoveWaitsForStart) {
+							t.Errorf("another move out of %s while a loss is pending: %v, want it refused until the start", from, err)
 						}
 
 						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
