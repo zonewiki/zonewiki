@@ -920,8 +920,8 @@ func dotSegments(p string) bool {
 // files may be fetched without the session cookie, and the healthcheck
 // asks without one. So do an MCP client's OAuth calls (oauthOpen), but not
 // /oauth/authorize, where its user allows it. /git/ takes a token alone
-// (gitAsker), never a session; a clone is judged under the
-// settings it read at its start.
+// (gitAsker), never a session; a clone is judged as its request begins,
+// a pack's again once its body is read (Access.Clone).
 func authExempt(r *http.Request) bool {
 	switch p := r.URL.Path; {
 	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":

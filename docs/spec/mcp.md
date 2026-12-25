@@ -808,11 +808,11 @@ Tickets are kept in memory by their hash, as authorization codes are, so a resta
 
 #### Over HTTP with the token
 
-For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, a private space's `/spaces/~<user>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
+For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, a private space's `/spaces/~<user>/<name>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>`, or the same file at its `/uploads/…` address (Uploads in `docs/spec/routes.md`), take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
 The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`mcpThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).
-The token opens these routes only: a page, the task API or any other route with a bearer token and no session goes to the login as ever.
+Besides `/mcp` and these routes the token opens only `/git/`, where the wiki sets `clone = yes` (A space's clone in `docs/spec/security.md`): a page, the task API or any other route that wants a session goes to the login as ever, whatever bearer token comes with it.
 `read_file` names the `curl` command that fetches a file it can't show (`fileRoutesHint`); `upload_file` points a file too big for it to a ticket (`ticketHint`).
 
 ## What every write does

@@ -93,10 +93,10 @@ func (s *gitSlots) take(user string) (free func(), ok bool) {
 // its token asked again once the body is read (Clone's again): one gone
 // meanwhile gets the not-there twin.
 // Whatever isn't a clone of a space the asker clones is the not-there
-// twin (gitNotThere), byte for byte the same; a space they are in that is
-// closed is told why in git's words (gitRefused). No answer is kept;
-// each pack and each failed run writes a log line (gitLogged), a
-// refusal none.
+// twin (gitNotThere), byte for byte the same, a closed space's to who was
+// in it too; one they do clone whose repository can't be served now is
+// told so in git's words (gitEnded, gitRefused). No answer is kept; each
+// pack and each failed run writes a log line (gitLogged), a refusal none.
 func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r, ok := sv.gitAsker(w, r)
