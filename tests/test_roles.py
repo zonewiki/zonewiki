@@ -872,7 +872,7 @@ def test_who_saves_which_tabs(client, member, who, body, status):
 def test_own_tabs_of_a_list_never_replace_a_hand_edited_list_tabs(client, wiki):
     """alice's own tabs of the list team go into her registry's list_tabs,
     under its address; once a hand edit made list_tabs no object, a save is
-    refused (500) and leaves the file and the history as they are."""
+    refused (503) and leaves the file and the history as they are."""
     login(client, "alice")
     body = {"list": "team", "own": True, "was_tabs": [], "tabs": TABS[1:]}
     resp = client.post("/api/tasks/settings", json=body, headers=HOST)
@@ -884,5 +884,5 @@ def test_own_tabs_of_a_list_never_replace_a_hand_edited_list_tabs(client, wiki):
     path.write_text(json.dumps(registry))
     before, head = path.read_text(), git(wiki / layout.own("alice"), "rev-parse", "HEAD")
     resp = client.post("/api/tasks/settings", json={**body, "was_tabs": TABS[1:], "tabs": []}, headers=HOST)
-    assert resp.status_code == 500, resp.get_json()
+    assert resp.status_code == 503, resp.get_json()
     assert path.read_text() == before and git(wiki / layout.own("alice"), "rev-parse", "HEAD") == head

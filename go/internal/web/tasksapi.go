@@ -36,7 +36,8 @@ import (
 
 // tasksRoute answers a task list API request: a refusal as {"error": …} (400,
 // 403 for a viewer's change to a shared task, 409 for a text someone else
-// changed meanwhile), a move to another space that asks first as 409
+// changed meanwhile, with tabs_changed where a set of tabs isn't the one the
+// page showed), a move to another space that asks first as 409
 // {"error": the question, "confirm": the yes to send back with the same
 // write} (shared.AskError.Yes),
 // 404, or 503 when a task list file is unreadable (the client retries), in
@@ -65,11 +66,15 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 				oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 			}
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": taskfiles.ErrCorrupt.Error()})
-		case refused && (rf.Kind == refusal.RefusedInvalid || rf.Kind == refusal.RefusedReadOnly || rf.Kind == refusal.RefusedConflict):
-			// tasks.js shows the error (a viewer's: MsgReadOnly).
-			writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": text})
-		case refused:
+		case refused && slices.Contains([]refusal.Refusal{refusal.RefusedNotFound, refusal.RefusedFull, refusal.RefusedTooLarge}, rf.Kind):
 			http.Error(w, text, refusalStatus(rf.Kind))
+		case refused:
+			// tasks.js shows the error (a viewer's: MsgReadOnly).
+			answer := M{"error": text}
+			if errors.Is(err, tasksyntax.ErrTabsChanged) {
+				answer["tabs_changed"] = true // the page loads again; another refusal keeps what was typed
+			}
+			writeJSON(w, refusalStatus(rf.Kind), answer)
 		default:
 			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 			if said, ok := landingSaid(err); ok {
@@ -130,35 +135,28 @@ func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 // the New list… dialog of /tasks does (CreateListOp) and answers the list
 // as the task app knows its lists (listChoice: its address, name and
 // space), and that it is pinned. It is pinned as every new list is, last
-// (a pin is a pill of the switcher and nothing else). A refusal is
-// {"error": …}.
-func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+// (a pin is a pill of the switcher and nothing else).
+func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	user := userOf(r)
 	name, place, err := newListFields(r)
-	var ref string
+	if err != nil {
+		return err
+	}
 	const pin = true
 	private, group, _ := newListPlace(place)
-	if err == nil {
-		ref, err = sv.wk.Tasks.CreateListOp(ph, user, name, private, pin, group, "")
+	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, pin, group, "")
+	if err != nil {
+		return err
 	}
-	rf, refused := refusal.RefusalOf(err)
-	switch {
-	case err == nil:
-		made := listChoice{Ref: ref, Private: private}
-		if l, ok := sv.wk.Tasks.TaskLists(user)[ref]; ok {
-			made = sv.listChoiceOf(sv.newReq(r), l, "")
-		}
-		writeJSON(w, http.StatusCreated, struct {
-			listChoice
-			Pinned bool `json:"pinned"`
-		}{made, pin})
-	case refused:
-		writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
-	default:
-		// Written, but not committed (NotCommitted), or a registry unreadable.
-		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The list couldn't be made (Zonewiki's log says why)"})
+	made := listChoice{Ref: ref, Private: private}
+	if l, ok := sv.wk.Tasks.TaskLists(user)[ref]; ok {
+		made = sv.listChoiceOf(sv.newReq(r), l, "")
 	}
+	writeJSON(w, http.StatusCreated, struct {
+		listChoice
+		Pinned bool `json:"pinned"`
+	}{made, pin})
+	return nil
 }
 
 // newListFields: the name and the space (for, as New list…'s For names it)
@@ -212,8 +210,8 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	// (js/actions.js openDefaultTask: c t, the New task button).
 	mux.HandleFunc("GET /api/tasks/headless", sv.apiHeadless)
 	mux.HandleFunc("GET /api/tasks/assignable", tasksRoute(sv.apiAssignable))
-	mux.HandleFunc("POST /api/tasks/settings", sv.writesPages(sv.tasksSettingsRoute))
-	mux.HandleFunc("POST /api/tasks/lists", sv.writesPages(sv.apiNewList))
+	mux.HandleFunc("POST /api/tasks/settings", sv.writesPages(tasksRouteHeld(sv.tasksSettingsRoute)))
+	mux.HandleFunc("POST /api/tasks/lists", sv.writesPages(tasksRouteHeld(sv.apiNewList)))
 	mux.HandleFunc("GET /api/tasks/closed", tasksRoute(sv.apiClosed))
 	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(sv.apiClosedYears))
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(sv.apiClosedCount))

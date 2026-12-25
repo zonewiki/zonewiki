@@ -123,7 +123,7 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()
 	sv := web(wk)
-	underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
+	underPagesLock(sv, tasksRouteHeld(sv.tasksSettingsRoute))(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
 	if w.Code != http.StatusBadRequest || suiteStoreText(t, wk, shared) != before {
 		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), suiteStoreText(t, wk, shared))
 	}
@@ -133,7 +133,7 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 // status.
 func tabsStoreInboxPost(sv *Server, user, body string) int {
 	w := httptest.NewRecorder()
-	underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), user))
+	underPagesLock(sv, tasksRouteHeld(sv.tasksSettingsRoute))(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), user))
 	return w.Code
 }
 
@@ -222,7 +222,7 @@ func TestTabsChangedIsSaid(t *testing.T) {
 	sv := web(wk)
 	post := func(body string) (int, string) {
 		w := httptest.NewRecorder()
-		underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), "alice"))
+		underPagesLock(sv, tasksRouteHeld(sv.tasksSettingsRoute))(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), "alice"))
 		return w.Code, w.Body.String()
 	}
 	if code, said := post(`{"mine": true, "was_tabs": [{"name": "Other", "filter": "#x"}], "tabs": [{"name": "Open", "open": "1"}]}`); code != http.StatusConflict || !strings.Contains(said, `"tabs_changed": true`) && !strings.Contains(said, `"tabs_changed":true`) {

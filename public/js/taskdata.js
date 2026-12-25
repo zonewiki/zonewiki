@@ -406,9 +406,9 @@ function setClosedYear(year) {
 // A write that got no answer (the network gone, the server down): said so,
 // and taken as refused. A new task's create may have been made all the
 // same: sent again, with the same id (withId in js/tasknotes.js), it is
-// refused as one there is already (any refusal of such an id: the server
-// says so in plain text). Then the task of that id is looked for, and
-// found it is taken as made, as an answer would have.
+// refused as one there is already (any refusal of such an id counts). Then
+// the task of that id is looked for, and found it is taken as made, as an
+// answer would have.
 const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])

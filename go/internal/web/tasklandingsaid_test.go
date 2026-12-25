@@ -74,6 +74,46 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 	}
 }
 
+// The settings dialog's and New list…'s writes, placed by the store and not
+// finished, say so as every task write does, not that nothing was saved: a
+// second try would then meet the list already there, or changed settings.
+func TestATaskSettingOrNewListPlacedSaysWhatItSaved(t *testing.T) {
+	for route, body := range map[string]string{
+		"/api/tasks/settings": `{"mine": true, "was": "", "set": {"view": "open"}}`,
+		"/api/tasks/lists":    `{"name": "seeds"}`,
+	} {
+		for fail, want := range map[error]string{storage.ErrTakeBack: savedInPart, storage.ErrNotCommitted: savedNotCommitted} {
+			wk, _ := landingSaidWiki(t, fail)
+			mux := http.NewServeMux()
+			web(wk).tasksRoutes(mux)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", route, strings.NewReader(body)), "alice"))
+			var got map[string]string
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusInternalServerError || got["error"] != want {
+				t.Errorf("%s: %d %s, want %q", route, w.Code, w.Body, want)
+			}
+		}
+	}
+}
+
+// A new list whose name is taken is refused in {"error": …}, as every 400
+// of the task API is.
+func TestANewListOfATakenNameIsRefusedInJSON(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	mux := http.NewServeMux()
+	web(wk).tasksRoutes(mux)
+	var w *httptest.ResponseRecorder
+	for range 2 {
+		w = httptest.NewRecorder()
+		mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", "/api/tasks/lists", strings.NewReader(`{"name": "seeds"}`)), "alice"))
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusBadRequest || got["error"] != "There is a list #seeds already" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 // listsNotSavedSaid: what an assistant's tool says of a list op whose
 // landing the store refused before anything was placed.
 const listsNotSavedSaid = "the change of the lists is not saved (Zonewiki's log says why)."

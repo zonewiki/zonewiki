@@ -86,3 +86,20 @@ func TestARefusalNamesNoListInSharingMode(t *testing.T) {
 		}
 	}
 }
+
+// The settings route's refusal names no list in sharing mode either.
+func TestTheSettingsRouteNamesNoListInSharingMode(t *testing.T) {
+	sv, _ := hiddenListTask(t)
+	mux := http.NewServeMux()
+	sv.tasksRoutes(mux)
+	for _, sharing := range []bool{true, false} {
+		r, w := httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "nosuch", "set": {"keep": "1"}}`)), httptest.NewRecorder()
+		if sharing {
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+		}
+		mux.ServeHTTP(w, withUser(r, "alice"))
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "nosuch") == sharing {
+			t.Errorf("sharing %v: %d %s", sharing, w.Code, w.Body)
+		}
+	}
+}

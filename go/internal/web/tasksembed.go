@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"html/template"
 	"io"
 	"maps"
@@ -777,14 +776,12 @@ func (body tasksSettingsBody) namesOnePlace() bool {
 // was, set} for the user's My tasks, {inbox: true, was, set} for their
 // Inbox, {list, set} for a list's own settings
 // (list: its ref); set: the params to change, "" taking one out. A set of
-// tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok} or
-// {error}, with tabs_changed where the tabs aren't was_tabs any more.
-func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+// tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok}.
+func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	var body tasksSettingsBody
 	raw, err := io.ReadAll(r.Body)
 	if err != nil || json.Unmarshal(raw, &body) != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Request body must be a JSON object"})
-		return
+		return refusal.Refuse(wiki.MsgTaskBodyNotObject)
 	}
 	user := userOf(r)
 	if body.Tabs != nil || body.Own || body.WasTabs != nil {
@@ -802,21 +799,11 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	} else {
 		err = sv.setEmbedParamsOp(ph, user, body.Page, body.Index, body.Was, body.Set)
 	}
-	rf, refused := refusal.RefusalOf(err)
-	switch {
-	case err == nil:
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	case refused:
-		answer := M{"error": rf.Text()}
-		if errors.Is(err, tasksyntax.ErrTabsChanged) {
-			answer["tabs_changed"] = true // the page loads again; another refusal keeps what was typed
-		}
-		writeJSON(w, refusalStatus(rf.Kind), answer)
-	default:
-		// Written, but not committed (NotCommitted): the page has the change.
-		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The settings couldn't be saved (Zonewiki's log says why)"})
+	if err != nil {
+		return err
 	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	return nil
 }
 
 type tasksEmbed struct{ placeholder, html string }
