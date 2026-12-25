@@ -25,7 +25,7 @@ Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-c
 
 ### The header and the page menu
 
-At the top right of every page, in line with its path (on a phone beside its title), are an **Edit** button (or press `e`) and a **⋯** button that opens the page menu:
+At the top right of every page are an **Edit** button (or press `e`) and a **⋯** button that opens the page menu:
 
 | Entry | What it does |
 |---|---|
@@ -40,41 +40,34 @@ At the top right of every page, in line with its path (on a phone beside its tit
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
 Under the title, a row shows the page's tags, a **tldr** switch for its summary and when the page last changed (**Changed 3 days ago**; point at it for the day and time).
-Above the title, at the page's top edge, a small line says who sees the page where that isn't everyone: a lock and **Only you see this page.** on a private page, and on a space's page two people, the space's name and its people.
+Above the title, a small line says who sees the page where that isn't everyone ([Teams](teams.md#where-a-page-lives-decides-who-sees-it)).
 
 ### Looking at a link before you open it
 
-Rest the pointer on a link to a page or a task in the text, and a small card shows what it leads to: its title, its summary or first words, when it last changed.
-Reaching the link with `Tab` shows the card too, and `Escape` closes it; there are no cards on a phone or in sharing mode.
+Rest the pointer on a link to a page or a task in the text, or reach it with `Tab`, and a small card shows its title, its summary or first words, and when it last changed.
+There are no cards on a phone.
 
 ### Copying a link
 
-Hover over the title or a heading and a small link icon appears after it.
-Click it to copy the address of the page, or of that section with its `#anchor`.
-"Link copied" confirms it.
-The anchor is the heading's text in lower case, with `-` between words (`#meeting-notes`).
+Hover over the title or a heading and click the small link icon after it to copy the address of the page, or of that section.
 
 ### Contents and connections
 
 On a wide screen a column on the right has both:
 
 - **On this page** lists the page's `##` and `###` headings once it has at least three.
-  The section you're reading is marked, and **↑ Back to top** appears once you scroll down.
 - Below it are the page's connections:
   **Backlinks** (pages that link here), **Linked tasks**, **Related**, **Links to** (the pages this one links to) and **Files** (the files it links to or shows).
 
-On narrower screens there is no column.
-Click **On this page** at the top to see the headings; on a phone it is the first entry of the page's ⋯ menu.
-The connections are at the end of the page,
-and a `← 3` chip in the top row says how many pages link here; hover or tap it to see them.
+On narrower screens, click **On this page** at the top to see the headings; on a phone it is in the page's ⋯ menu.
+The connections are then at the end of the page, and a `← 3` chip in the top row says how many pages link here.
 
 ### Backlinks and linked tasks
 
 - **Backlinks** lists every page with a link to this one, wikilink or ordinary Markdown link.
-  Where a part of the wiki you see can't be read, the page still opens and says in their place that the pages linked with it couldn't all be read just now.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
-  A task that links to one section also puts a chip, a ticked box and their number, on that section's heading, listing its tasks.
-  A task with comments shows a speech bubble and how many; click a task to open it right on the page.
+  A task that links to one section also shows as a chip on that section's heading.
+  Click a task to open it right on the page.
 
 ### Discussing a page
 
@@ -100,22 +93,19 @@ The full rules: [Discussing a page](../spec/tasks.md#discussing-a-page).
 
 ### Files
 
-**Files** lists the files the page links to or shows, images included, each with its size and an icon for its kind.
+**Files** lists the files the page links to or shows, images included.
 Click one to open or download it.
-A file is listed while the page links to it.
 The full rules: [Files](../spec/routes.md#files).
 
 ### Folding sections
 
 Every `##` and `###` heading with text under it has a small chevron.
-Click it to fold the section away; the heading then shows a wavy line with **folded** in it, which you click to open it again.
+Click it to fold the section away, and click **folded** on the heading to open it again.
 
-- `Alt`+click folds or unfolds every section at once.
-- Press `z` to fold all sections, and again to unfold them.
+- `Alt`+click folds or unfolds every section at once, and so does `z`.
 - `]` and `[` jump to the next and previous section.
 
 Folding is only for viewing: the file doesn't change, and every page opens unfolded.
-Find in page, following a link to a section, and printing all open folded sections.
 
 ## Making a page
 
@@ -157,8 +147,7 @@ A link to a page that doesn't exist yet is shown in red.
 Clicking it opens the editor so you can write the page right away.
 Red links are a to-do list for your wiki: pages someone thought should exist.
 A link names a page by its whole path from the top of its space, so `[[Garden shed]]` doesn't find `projects/garden-shed`.
-When a page of that name is somewhere else, the editor asks **Did you mean `projects/garden-shed`?**:
-**Link to projects/garden-shed** points the link there, and **Write a new page** writes the new one.
+When a page of that name is somewhere else, the editor asks **Did you mean `projects/garden-shed`?** and offers to point the link there.
 The full rules: [Missing pages](../spec/rendering.md#missing-pages).
 
 ### Links between private and shared pages
@@ -167,9 +156,8 @@ With several users, a link only works for people who can see the page it leads t
 A link from a shared page to your private page shows a lock for you; everyone else sees plain text.
 
 A link names a page of the space its page is in, so a red link on a private page or a space's page makes the new page in that same place.
-On a page of the space dev, `[[Idea]]` leads to the space's own page `idea`; the link stays as you wrote it.
-Its editor says **This new page will be a page of @dev** (or **in your private space**); **Make it shared instead** makes a shared page and points the link there.
-To link a shared page from there, name the main space: `[[/main/Idea]]`, marked with a globe while the page is new.
+The editor says so, and **Make it shared instead** makes a shared page and points the link there.
+To link a shared page from there, name the main space: `[[/main/Idea]]`.
 The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-link).
 
 ## Renaming a page
@@ -180,13 +168,13 @@ You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name, and
 Every link to the page in its space follows, keeping its label and anchor.
 A link without a label shows the new name: `[[Garden shed]]` becomes `[[garden-shed-2027]]`.
 Give a link a label (`[[Garden shed|the shed]]`) to keep its words.
+
 The page's history follows it to its new name.
 Moved to another space, its history there starts with the move; the earlier versions stay in the old space.
-Rarely, the old copy can't be taken away at once: a line above the moved page then says where it still is, and whether to remove it there yourself or Zonewiki takes it away at its next start.
-Task lists on the page keep showing the same lists, as long as its new readers can see them ([Who may move a page to another space](../spec/users.md#who-may-move-a-page-to-another-space)).
+Rarely, the old copy stays behind for a while: a line above the moved page then says where it is and what to do.
+Task lists on the page keep showing the same lists, as long as its new readers can see them.
 
 Zonewiki refuses a name another page already has; nothing is overwritten.
-The home page can't be renamed.
 
 ## Moving a page into a folder
 
@@ -200,14 +188,11 @@ Keep the space and change the name to rename the folder; a move to another space
 All pages of a private space move the same way: click the space in the breadcrumb of one of its pages, then **Move folder…**.
 Leave the folder empty to put them at the top of the space you choose (the main space needs a folder).
 The private space itself stays, with its task lists, its history and any file no page shows, still seen by you alone.
-Its home page stays too if you never changed it.
-If you watch the whole private space, that watch stays with it: watch the new folder to be told of changes there.
-A line above the moved pages says so, to you alone; when you no longer need the space, close it with **Close…** under **Manage…** on **Settings › Spaces**.
+When you no longer need it, close it with **Close…** under **Manage…** on **Settings › Spaces**.
 
 ## Sharing a page with more people
 
-Where a page is kept says who sees it, so sharing a page means moving it.
-Choose **Move to space…** (or **Make shared…**) in the ⋯ menu, pick a place you write in, and Zonewiki says who will see the page and who no longer will.
+Where a page is kept says who sees it, so sharing a page means moving it, with **Move to space…** (or **Make shared…**) in the ⋯ menu.
 How it works, and what happens to links and files: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers).
 
 ## Deleting a page
@@ -216,7 +201,6 @@ Choose **Delete…** in the ⋯ menu (or press `Ctrl+Delete`, or **Delete** in t
 Links to the page turn into red links.
 
 Deleting isn't final: **Deleted Pages** brings it back with one click (see [History and undo](history.md#deleted-pages)).
-The home page can't be deleted.
 
 ## The home page
 
@@ -227,7 +211,6 @@ While it has nothing on it but its title, it shows a **Getting started** box ([A
 It can't be renamed or deleted.
 
 With several users, your private home (`~/<you>/home/index`) and each space's home (`<name>/index`) work the same way.
-Zonewiki makes each the first time you open it.
 
 ## Frontmatter
 
@@ -249,29 +232,26 @@ sources: [[Garden budget]], https://example.com/shed-guide
 | `sources:` | where the page's facts come from: URLs, `[label](url)` or `[[page]]` | a **Sources** list at the end of the page |
 
 You edit frontmatter as text in the editor.
-Other keys are kept but ignored; dates aren't needed, since the history knows when the page changed.
+Other keys are kept but ignored.
 
 ## Uploads and images
 
 To add a file or image to a page, paste it or drag it into the editor (several at once if you like), or click **Attach** in the formatting bar.
 Zonewiki uploads it and writes the link for you:
-an image as `![name](url)`, which shows the image (an [HTML file](#html-files) too), any other file as `[name](url)`, a link to download it.
+`![name](url)` shows an image or an [HTML file](#html-files), `[name](url)` is a link to download any other file.
 
 - Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
-- A link written from the page's own file (`_assets/a.png`, or `../_assets/a.png` one folder down) shows the file of the page's own space.
-  Copied into a page of another space, it shows that space's file of the same name, if there is one, not the file it showed before.
+- A link such as `_assets/a.png` means the file of the page's own space: copied into a page of another space, it doesn't bring its file along, and shows that space's file of the same name if there is one.
 - A pasted screenshot gets a unique name.
   A file whose name is taken opens a dialog for a new name, or **Overwrite** to replace the file already there.
 - Your admin may set a size limit for uploads.
 
-Click an image on a page to see it large, filling the window.
-Zoom with **+** and **−**, the mouse wheel or a pinch, and drag to move it; **Fit** shows all of it again.
-`Esc`, **×** or a click beside it closes it.
-An image that is a link stays a link.
+Click an image on a page to see it large.
+Zoom with **+** and **−**, the mouse wheel or a pinch, drag to move it, and press `Esc` to close it.
 Set an image's width with `|` and a number of pixels in its description: `![Shed plan|300](…)` (never wider than the screen).
 
 An image from another website isn't loaded, so a page can't leak what you read to other sites.
-It shows as a link with a small picture sign before it instead, unless the person running your Zonewiki allowed that site.
+It shows as a link instead, unless the person running your Zonewiki allowed that site.
 
 ### HTML files
 
@@ -280,12 +260,12 @@ Upload it as any file; its line `![Sales by month](_assets/report.html)` must st
 
 - For a report made for a big screen, add its width: `![Sales by month|1920](_assets/report.html)` lays it out 1920 pixels wide and shrinks it to fit the page.
 - Drag the frame's lower right corner to make it taller while you look at it.
-- **Open** shows it by itself in the window, with its scripts running, at an address you can bookmark, for a second screen or a wall.
-  **Download** gives you the file.
-- On the page its scripts don't run, so a chart that a script draws is missing there until you press **Open**.
+- On the page its scripts don't run, so a chart that a script draws is missing there.
+  **Open** shows the file by itself with its scripts running, at an address you can bookmark.
+  If you open Zonewiki over plain `http://` on a network, the scripts don't run there either.
+- **Download** gives you the file.
 - Everything must be in the one file: it can't load scripts, styles, pictures or data from anywhere.
 - What the file says isn't searched, so say in the page's text what it shows.
-- If you open Zonewiki over plain `http://` on a network, its scripts don't run with **Open** either.
 
 > [!WARNING]
 > Open only HTML files whose maker you trust.
