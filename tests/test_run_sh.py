@@ -333,30 +333,68 @@ def test_ask_in_a_worktree_mounts_the_main_checkout(worktree):
     assert exe == f"exec -i -w {here} zonewiki-ask {wrap}{here}/scripts/gocache.sh go vet ./..."
 
 
+def _build_cache(tmp_path):
+    """A build cache of eight entries of 64 KB, by the hours they went unused,
+    with Go's other files, all older, and the kilobytes it takes on disk."""
+    cache, outside = tmp_path / "cache", tmp_path / "outside"
+    (cache / "fuzz").mkdir(parents=True)
+    outside.mkdir()
+    entries, others = {}, []
+
+    def write(path, hours):
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(os.urandom(65536 if path.parent != cache else 10))
+        os.utime(path, (time.time() - hours * 3600,) * 2)
+        return path
+
+    for hours, name in {3: "00/0a-a", 8: "00/0b-d", 1: "00/0c-d", 6: "7f/7a-a", 4: "7f/7b-d", 5: "fe/fa-a"}.items():
+        entries[hours] = write(cache / name, hours)
+    for hours, name in {7: "fe/fb-d", 2: "fe/fc-d"}.items():  # an executable: a folder, marked used itself
+        write(cache / name / "tool", 90)
+        os.utime(cache / name, (time.time() - hours * 3600,) * 2)
+        entries[hours] = cache / name
+    for name in ("README", "trim.txt", "testexpire.txt", "zone.lock", "fuzz/0a-d", "00/other"):
+        others.append(write(cache / name, 99))
+    others.append(write(outside / "0a-d", 99))
+    (cache / "ff").symlink_to(outside)
+    size = int(subprocess.run(["du", "-sk", str(cache)], capture_output=True, text=True, check=True).stdout.split()[0])
+    return cache, entries, others, size
+
+
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
-@pytest.mark.parametrize("cap_kb, held, cleared", [(10**9, False, False), (1, False, True), (1, True, False)])
-def test_gocache_clears_the_build_cache_only_over_its_cap_and_unused(tmp_path, cap_kb, held, cleared):
-    cache, bin_ = tmp_path / "cache", tmp_path / "bin"
-    cache.mkdir()
-    bin_.mkdir()
-    (cache / "entry").write_bytes(b"x" * 8192)
-    (bin_ / "go").write_text('#!/bin/sh\necho "$*" >> "$FAKE_LOG"\n')
-    (bin_ / "go").chmod(0o755)
-    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", GOCACHE=str(cache),
-               ZONE_GOCACHE_CAP_KB=str(cap_kb), FAKE_LOG=str(tmp_path / "go.log"))
+@pytest.mark.parametrize("over, held, gone", [(False, False, set()), (True, False, {6, 7, 8}), (True, True, set())])
+def test_gocache_trims_what_went_unused_longest_only_over_its_cap_and_unused(tmp_path, over, held, gone):
+    cache, entries, others, size = _build_cache(tmp_path)
+    env = dict(os.environ, GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1 if over else size + 64))
     script = str(REPO / "scripts" / "gocache.sh")
     with open(cache / "zone.lock", "a") as lock:
         if held:  # another command is building
             fcntl.flock(lock, fcntl.LOCK_SH)
         r = subprocess.run(["sh", script, "sh", "-c", "exit 7"], env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 7, r.stderr
-    log = tmp_path / "go.log"
-    assert (log.read_text() if log.exists() else "") == ("clean -cache\n" if cleared else "")
-    assert ("clearing it" in r.stderr) == cleared
+    assert {hours for hours, path in entries.items() if not path.exists()} == gone
+    assert [path for path in others if not path.exists()] == []
+    assert ("over its cap: deleting" in r.stderr) == bool(gone)
+    assert "still over" not in r.stderr
     if not held:  # measured: not again for an hour
-        log.unlink(missing_ok=True)
         subprocess.run(["sh", script, "true"], env=dict(env, ZONE_GOCACHE_CAP_KB="1"), check=True, timeout=30)
-        assert not log.exists()
+        assert {hours for hours, path in entries.items() if not path.exists()} == gone
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+@pytest.mark.parametrize("broken", ["sort", "rm"])
+def test_gocache_runs_the_command_when_the_trim_fails(tmp_path, broken):
+    cache, entries, _, size = _build_cache(tmp_path)
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / broken).write_text("#!/bin/sh\nexit 1\n")
+    (bin_ / broken).chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB=str(size - 1))
+    r = subprocess.run(["sh", str(REPO / "scripts" / "gocache.sh"), "sh", "-c", "echo ran; exit 7"], env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout) == (7, "ran\n"), r.stderr
+    assert "still over its cap" in r.stderr
+    assert all(path.exists() for path in entries.values())
 
 
 @pytest.mark.skipif(not shutil.which("flock"), reason="no flock")

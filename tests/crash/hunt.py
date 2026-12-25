@@ -387,7 +387,7 @@ class Hunt:
 def let_go_of_cache(fd: int = 8) -> None:
     """Closes the shared lock of Go's build cache that scripts/gocache.sh hands
     on, once nothing more is built: held for a hunt's hours, it would keep the
-    cache from being cleared. Any other file there stays open."""
+    cache from being trimmed. Any other file there stays open."""
     try:
         if Path(os.readlink(f"/proc/self/fd/{fd}")).name == "zone.lock":
             os.close(fd)

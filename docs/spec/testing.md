@@ -829,7 +829,7 @@ With a local pytest on a machine without it the test is skipped and says so; wit
 
 `./run.sh crash [--seed N] [--for 8h] [--jobs 3]` (10 minutes without `--for`) goes on until its time is up and is in no suite.
 It needs 12 GB of available memory and 20 GB of disk to begin, and one runs at a time for a keep folder.
-It builds the server once, then lets go of the lock of Go's build cache (`scripts/gocache.sh`), so the cache can be cleared while it runs; `plants` builds for each plant and holds it to its end.
+It builds the server once, then lets go of the lock of Go's build cache (`scripts/gocache.sh`), so the cache can be trimmed while it runs; `plants` builds for each plant and holds it to its end.
 An epoch is a run or several of the server with drawn operations (`WEIGHTS` in `ops.py`) by up to three users and a person at the files, then its kill and 20 cuts judged; an epoch may begin on what a cut of the one before left.
 It prints a line a minute and ends with a summary, also after SIGTERM. The exit code is 0 for nothing found, 1 for findings, 2 where the harness failed (over 1 % errors, no cut judged, or half the time spent waiting).
 What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names another folder), three folders for each kind of finding.
@@ -898,7 +898,7 @@ It is for questions, not checks: `test`, `e2e` and the rest keep their own one-o
 - The main checkout (`git rev-parse --git-common-dir`) is mounted at its own path, so git works in its worktrees (their `.git` files name it by its host path) and gopls prints host paths; the command runs in the caller's folder.
 - The container's own process only waits (`sleep infinity`); `ask` runs the command as given.
   A question costs no container start, and gopls reads its cache on disk from the calls before.
-- Volumes: `zt-gocache` (Go's build cache, `/root/.cache/go-build`) and `zt-gopls` (gopls's cache, `/root/.cache/gopls`); the modules are the image's. `quick` and `ask` run through `scripts/gocache.sh`, which clears `zt-gocache` (`go clean -cache`) once it is over 100 GB: measured at most once an hour, and only while no other command holds the cache's lock.
+- Volumes: `zt-gocache` (Go's build cache, `/root/.cache/go-build`) and `zt-gopls` (gopls's cache, `/root/.cache/gopls`); the modules are the image's. `quick` and `ask` run through `scripts/gocache.sh`, which trims `zt-gocache` once it is over 100 GB, deleting the entries that went unused longest until it is under 75 GB: measured at most once an hour, and only while no other command holds the cache's lock.
   A new tools image is taken at the next start, after `ask-stop`.
 - In `go/`, a `gopls references` call through `ask` took about 0.5 s for `RefuseAs` (91 uses) and 0.9 s for `Wiki` (1,304), of which about 0.25 s is `run.sh` and `podman exec` alone.
 
