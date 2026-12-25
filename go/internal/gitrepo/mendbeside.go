@@ -152,9 +152,10 @@ func (m *historyMend) beside(to string, given []string) error {
 	return nil
 }
 
-// nameLeft: those of gone (goneBackFrom), and the commit passed over, that
-// nothing names yet: they hold up nothing, but one may hold the only copy of
-// what a commit given up said.
+// nameLeft: those of gone (goneBackFrom), the commit passed over, and those that
+// would be on no ref (onNoRef), that nothing names yet: they hold up nothing,
+// but one may hold the only copy of what a commit given up said, or have been
+// the branch's.
 func (b *besideWay) nameLeft(gone []string) {
 	m := b.m
 	for _, id := range gone {
@@ -165,6 +166,38 @@ func (b *besideWay) nameLeft(gone []string) {
 	if m.passed != "" && !b.kept[m.passed] {
 		m.stale = append(m.stale, m.passed)
 	}
+	if m.logShort() {
+		m.onNone = b.onNoRef()
+	}
+}
+
+// onNoRef: the commits that would be left on no branch, tag or other ref, the
+// newest first, but for a landing's and those named already. Where the branch's
+// log may have lost its end, a reset, an amend or a merge of one, its line lost,
+// may have made such a one the branch's, whatever its time.
+func (b *besideWay) onNoRef() (ids []string) {
+	m, on := b.m, b.m.onRefs()
+	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
+		if !b.kept[id] && !on[id] && !m.made(id) && id != m.passed && !slices.Contains(m.leftBy, id) {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortStableFunc(ids, func(x, y string) int { return cmp.Compare(m.commits[y].at, m.commits[x].at) })
+	return ids
+}
+
+// onRefs: what the refs but the branch itself, and names for others, are at,
+// and what that stands on as far as whole commits lead. A ref that git doesn't
+// list, or no answer, says nothing: the commits then count as on none.
+func (m *historyMend) onRefs() map[string]bool {
+	var ids []string
+	listed := m.ask("for-each-ref", "--format=%(if)%(symref)%(then)%(else)%(refname) %(objectname) %(*objectname)%(end)")
+	for line := range strings.Lines(listed.Stdout) {
+		if f := strings.Fields(line); len(f) > 1 && f[0] != m.ref {
+			ids = append(ids, f[1:]...)
+		}
+	}
+	return m.under(ids...)
 }
 
 // goneBackFrom: the commits not kept from which the branch went on, as its

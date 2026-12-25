@@ -82,6 +82,9 @@ func TestMendHistoryGoesForwardToAPersonsCommit(t *testing.T) {
 			if _, id := HeadID(h.path("")); state != HistoryForward || !done || id != own || !strings.Contains(said, "went forward from "+was+" to "+own) {
 				t.Errorf("state %d, done %v, at %s, want forward from %s to %s: %s", state, done, id, was, own, said)
 			}
+			if log := string(mendIndexRead(t, h.log())); strings.Contains(log, wentBack) || !strings.HasSuffix(log, "\n") {
+				t.Errorf("the branch's log got a line of its own: %s", log)
+			}
 			if staged := h.git("diff", "--cached", "--name-only", "HEAD"); staged != "" {
 				t.Errorf("the index differs from the commit in %s", staged)
 			}

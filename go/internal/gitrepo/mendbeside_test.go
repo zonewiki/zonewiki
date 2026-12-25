@@ -1,6 +1,7 @@
 package gitrepo
 
 import (
+	"cmp"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -762,5 +763,80 @@ func TestMendHistoryFindsAPersonsCommitInSHA256(t *testing.T) {
 		}
 		h.headAt(mendHistStart)
 		h.cantTell("beside")
+	}
+}
+
+// A person's whole commit that the branch may have had by a line the cut took,
+// but that is too old to say so, holds up nothing and is named: where it is on
+// another ref, or the log is whole, it isn't.
+func TestMendHistoryNamesAWholeCommitOnNoBranch(t *testing.T) {
+	whole := mendHistRepo(t, 0, 1)
+	merged := func(h *mendHist) string {
+		side := h.aside(-99, "HEAD", h.aside(-100, "HEAD", "HEAD~3"))
+		h.merge(side)
+		h.empty("HEAD")
+		h.logCut(1)
+		h.tear(h.now)
+		return side
+	}
+	for _, c := range []struct {
+		name string
+		do   func(h *mendHist) (left string)
+		to   int
+		want string // says this of it; "": nothing
+	}{
+		{"an old side merged, the merge lost", merged, 6, "may have had them before the cut: "},
+		{"what the side stands on", func(h *mendHist) string { return h.git("rev-parse", merged(h)+"^") }, 6, "may have had them before the cut: "},
+		{"the side on a branch still", func(h *mendHist) string {
+			side := merged(h)
+			mendIndexWrite(h.t, h.path("refs/heads/side"), []byte(side+"\n"))
+			return side
+		}, 6, ""},
+		{"the side under a tag", func(h *mendHist) string {
+			side := merged(h)
+			h.git("tag", "-a", "-m", "t", "t", side)
+			return side
+		}, 6, ""},
+		{"git doesn't list the refs", func(h *mendHist) string {
+			side := merged(h)
+			mendIndexWrite(h.t, h.path("refs/heads/side"), []byte(side+"\n"))
+			mendIndexGitScript(h.t, `case " $* " in *" for-each-ref "*) exit 1;; esac`)
+			return side
+		}, 6, "may have had them before the cut: "},
+		{"a reset to an old one", func(h *mendHist) string {
+			old := h.aside(-99, "HEAD", "HEAD~2")
+			h.now += 5
+			h.person("reset", "-q", "--soft", old)
+			h.logCut(1)
+			h.tear(h.now)
+			return old
+		}, 6, "may have had them before the cut: "},
+		{"amended, the clock set back, the last save without a commit", func(h *mendHist) string {
+			h.now += 100
+			h.opened()
+			h.now -= 30
+			own := h.typed("a", "--amend")
+			h.logCut(1)
+			h.tear(h.now)
+			return own
+		}, 6, "may have had them before the cut: "},
+		{"the log whole", func(h *mendHist) string {
+			old := h.aside(-99, "HEAD", "HEAD~2")
+			h.save(7)
+			h.empty("HEAD")
+			return old
+		}, 6, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := whole.copied(t)
+			left := c.do(h)
+			state, said := h.mend()
+			_, id := HeadID(h.path(""))
+			_, after, there := strings.Cut(said, cmp.Or(c.want, "no such words"))
+			named, _, _ := strings.Cut(after, ";")
+			if state != HistoryBack || id != whole.landings[c.to-1].Made || there != (c.want != "") || strings.Contains(said, left) != there || there && !strings.Contains(named, left) {
+				t.Errorf("state %d, at %s, want %s named %q: %s", state, id, left, c.want, said)
+			}
+		})
 	}
 }

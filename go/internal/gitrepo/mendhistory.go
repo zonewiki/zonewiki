@@ -91,6 +91,7 @@ type historyMend struct {
 	begun    []string                // those without a parent that beside left out
 	broken   []string                // those broken by themselves that beside left out
 	leftBy   []string                // those the branch had gone back from, as its log says, that beside left out
+	onNone   []string                // those left on no ref where the branch's log may have lost its end (onNoRef)
 	sunk     []string                // a person's lost ones under the commits given up, by their lines in the log (broughtIn)
 	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which beside leaves out
 	passed   string                  // the last landing's own by the note alone (passOver), which beside leaves out; "": none
@@ -922,6 +923,9 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	}
 	if len(m.broken) > 0 {
 		more += "; not Zonewiki's, broken themselves, and left out: " + strings.Join(m.broken, " ")
+	}
+	if len(m.onNone) > 0 {
+		more += "; on no branch, as they lie, though this one may have had them before the cut: " + strings.Join(m.onNone, " ")
 	}
 	return m.moveBranch(to, went, more, "of the commits given up")
 }
