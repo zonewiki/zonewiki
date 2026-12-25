@@ -63,17 +63,15 @@ func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit fun
 		return err
 	}
 	holds := func(now *people.Settings) bool { return groupsHold(was, made, now) }
-	for _, name := range renamed {
-		// Nobody comes or leaves by it: it is made where there is a group of
-		// the new name, which there wasn't, whoever left that right after.
-		holds = func(now *people.Settings) bool { return slices.Contains(access.KnownGroups(now), name) }
+	for old, name := range renamed {
+		holds = func(now *people.Settings) bool { return renamingHolds(was, now, old, name) }
 	}
 	if err = sps.SettingsTook(user, "change of a group", holds); err == nil {
 		return nil
 	}
 	for old, name := range renamed {
-		return fmt.Errorf("not changed: the settings were changed at the same time. Before you try again, have @%s put back on the spaces' member lists: "+
-			"they may name @%s now, which is no group, and renaming again takes that off them.", old, name)
+		return fmt.Errorf("not changed: the settings were changed at the same time. Before you try again, have @%s put back on the spaces' member lists in the place of @%s, "+
+			"which they may name now: renaming again takes that off them.", old, name)
 	}
 	left := access.KnownGroups(made)
 	if ended := slices.DeleteFunc(access.KnownGroups(was), func(g string) bool { return slices.Contains(left, g) }); len(ended) > 0 {
@@ -100,6 +98,34 @@ func groupsHold(was, made, now *people.Settings) bool {
 		}
 	}
 	return true
+}
+
+// renamingHolds: the group old is called name in the settings now, was being
+// those before: there is a group of the new name, which there wasn't, and
+// nothing that named the old one does still without the new. That would be
+// a text from before the renaming, with another group of the new name in it.
+// Nobody comes or leaves by a renaming, so whoever left right after is
+// nothing to look for.
+func renamingHolds(was, now *people.Settings, old, name string) bool {
+	still := func(was, now []string) bool {
+		return slices.Contains(was, old) && slices.Contains(now, old) && !slices.Contains(now, name)
+	}
+	for n, u := range now.Users {
+		if before := was.Users[n]; before != nil && still(before.Groups, u.Groups) {
+			return false
+		}
+	}
+	for g, in := range now.Includes {
+		if still(was.Includes[g], in) {
+			return false
+		}
+	}
+	for _, o := range was.Owners[old] {
+		if slices.Contains(now.Owners[old], o) && !slices.Contains(now.Owners[name], o) {
+			return false
+		}
+	}
+	return slices.Contains(access.KnownGroups(now), name)
 }
 
 // changeHolds: each name made has and was hasn't is in now, and none that

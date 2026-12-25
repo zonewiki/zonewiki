@@ -127,7 +127,10 @@ func TestAGroupsChangeSavedOverSaysWhatTheListsName(t *testing.T) {
 		"renamed, saved over":              {rename, older, "Before you try again, have @dev put back on the spaces' member lists", "@build:writes"},
 		"renamed, one left since":          {rename, since(func(f *settingsfile.File) { f.Unset("ben", "groups") }), "", "@build:writes"},
 		"renamed, the old name made since": {rename, since(func(f *settingsfile.File) { f.Set("root", "groups", "dev") }), "", "@build:writes"},
-		"ended, saved over":                {end, older, "@dev may be off the spaces' member lists already.", "ann:owns"},
+		"renamed, saved over by another group of the new name": {rename, func(old, _ string) string {
+			return since(func(f *settingsfile.File) { f.Set("root", "groups", "build") })("", old)
+		}, "in the place of @build", "@build:writes"},
+		"ended, saved over": {end, older, "@dev may be off the spaces' member lists already.", "ann:owns"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk, _ := spacesConfig(t, spacesEntriesUser("root", "role = admin\n")+spacesEntriesUser("ann", "groups = dev\n")+
@@ -141,6 +144,49 @@ func TestAGroupsChangeSavedOverSaysWhatTheListsName(t *testing.T) {
 				t.Errorf("the list: %s, want %s", list, c.list)
 			}
 		})
+	}
+}
+
+// A renaming is so where the group goes by the new name, whoever left it or
+// made one of the old name since; not in the settings from before it, though
+// they have another group of the new name.
+func TestARenamingHoldsWhereTheGroupGoesByTheNewName(t *testing.T) {
+	t.Parallel()
+	was := userSection("root", "role = admin\n") + userSection("ann", "groups = dev\n") + userSection("ben", "")
+	const owned, included = "[group dev]\nowners = ben\n", "[group all]\nincludes = dev\n"
+	rename := func(f *settingsfile.File) { RenameGroupInFile(f, SettingsOf(f.Text()), "dev", "build") }
+	other := func(f *settingsfile.File) { f.Set("root", "groups", "build") }
+	for name, c := range map[string]struct {
+		was  string
+		now  []func(f *settingsfile.File) // on was
+		want bool
+	}{
+		"renamed": {was + owned + included, []func(f *settingsfile.File){rename}, true},
+		"renamed, one left since": {was + owned, []func(f *settingsfile.File){rename,
+			func(f *settingsfile.File) { f.Unset("ann", "groups") }}, true},
+		"renamed, the old name made since": {was + owned, []func(f *settingsfile.File){rename,
+			func(f *settingsfile.File) { f.Set("root", "groups", "dev") }}, true},
+		"renamed, one of its people in a new one of the old name too": {was + owned, []func(f *settingsfile.File){rename,
+			func(f *settingsfile.File) { f.Set("ann", "groups", "build, dev") }}, true},
+		"neither name":                       {was, []func(f *settingsfile.File){func(f *settingsfile.File) { f.Unset("ann", "groups") }}, false},
+		"as before":                          {was + owned + included, nil, false},
+		"as before, another of the new name": {was, []func(f *settingsfile.File){other}, false},
+		"its owner's still, another of the new name": {owned + userSection("root", "role = admin\n") + userSection("ben", ""),
+			[]func(f *settingsfile.File){other}, false},
+		"included still, another of the new name": {included + userSection("root", "role = admin\n"),
+			[]func(f *settingsfile.File){other}, false},
+	} {
+		f := spacesMustParse(t, c.was)
+		for _, edit := range c.now {
+			edit(f)
+		}
+		before, now := SettingsOf(c.was), SettingsOf(f.Text())
+		if len(before.Users) == 0 || len(now.Users) != len(before.Users) {
+			t.Fatalf("%s: the settings have an error: nothing is compared", name)
+		}
+		if got := renamingHolds(before, now, "dev", "build"); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
 	}
 }
 
