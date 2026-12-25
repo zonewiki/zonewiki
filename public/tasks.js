@@ -761,12 +761,14 @@ const loadBackTab = () => readTab(backStorageKey);
 const loadShownTab = () => readTab(shownStorageKey);
 function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, keptTab(f)); } catch (_) {} }
 const loadActiveTab = () => readTab(tabStorageKey);
-// The settings or a set of tabs saved: the tab, its grouping and the sorts
-// this browser tab remembered give way to the new defaults.
+// The settings or a set of tabs saved: the tab and every tab's grouping and
+// sort this browser tab remembered give way to the new defaults (a tab's
+// Edit… may be of one not shown).
 function forgetSession() {
   try {
     sessionStorage.removeItem(tabStorageKey); sessionStorage.removeItem(shownStorageKey); sessionStorage.removeItem(backStorageKey);
-    sessionStorage.removeItem(groupKey()); sessionStorage.removeItem(sortKey());
+    sessionStorage.removeItem(sortKey());
+    for (const tab of [null, ...app.tabs]) sessionStorage.removeItem(groupKey(tab));   // null: Open's
   } catch (_) {}
 }
 

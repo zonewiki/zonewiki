@@ -8157,6 +8157,28 @@ def test_a_saved_order_shows_over_the_sort_chosen_before(page, wiki):
     expect(sel).to_have_value("due")
 
 
+def test_a_saved_grouping_shows_over_the_one_chosen_on_a_tab_not_shown(page, wiki):
+    """Edit… on a tab other than the one shown: it opens grouped as just
+    saved, not as chosen on it before in this browser tab, and Open's
+    choice is forgotten with it."""
+    tabs_edit_mine(page)
+    pressed = page.locator(".tasks-cut [aria-pressed=true]")
+    page.goto("/tasks?list=mine&view=open")
+    page.locator(".tasks-cut [data-group=none]").click()
+    expect(pressed).to_have_attribute("data-group", "none")
+    page.goto("/tasks?list=mine&view=Work")
+    page.locator(".tasks-cut [data-group=day]").click()
+    expect(pressed).to_have_attribute("data-group", "day")
+    page.goto("/tasks?list=mine&view=Today")
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
+    with page.expect_navigation():
+        tabs_edit_save(page, group="list")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
+    expect(pressed).to_have_attribute("data-group", "list")
+    page.goto("/tasks?list=mine&view=open")
+    expect(pressed).to_have_attribute("data-group", "day")
+
+
 def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):
     """A list= box with no view= of its own: its dialog's Opens on is
     Default, not the tab the list opens on, and choosing that tab writes it

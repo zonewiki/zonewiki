@@ -387,7 +387,7 @@ An embed's `view=` and `group=` are the page's, over the source's (Which tab and
 The tab the user chose is kept apart (`zone-tasks-tab:<source key>`): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
-Any save of the settings or of a set of tabs forgets both, the shown tab's grouping and every tab's sort (`forgetSession`), so the page opens as just set.
+Any save of the settings or of a set of tabs forgets both and every tab's grouping and sort, Open's too (`forgetSession`), so the page opens as just set.
 A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name; its grouping and its sort are kept by that mark alone.
 So a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
 
