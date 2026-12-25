@@ -239,3 +239,20 @@ func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 		t.Errorf("it says %q", said)
 	}
 }
+
+// A save on another branch, which has it still, isn't named as given up.
+func TestMendHistoryNamesNoSaveOfAnotherBranch(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	back := h.typed("a")
+	h.git("checkout", "-q", "-b", "x")
+	h.save(7)
+	h.git("checkout", "-q", "m")
+	h.now += 5
+	lost := h.typed("b")
+	h.empty("HEAD:b")
+	state, said := h.mend()
+	if _, id := HeadID(h.path("")); state != HistoryBack || id != back {
+		t.Errorf("state %d, at %s, want back at %s: %s", state, id, back, said)
+	}
+	h.handSays(said, "; commits given up: 1: "+lost+";", true)
+}

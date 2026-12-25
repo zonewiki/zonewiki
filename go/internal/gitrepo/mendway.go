@@ -39,7 +39,7 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 		if m.torn && len(given) > 0 {
 			times = append(times, m.last().At)
 		}
-		to, given, err = m.walk(to, given, times)
+		to, given, err = m.walk(to, given, append(times, m.savedOn(m.id)...))
 	}
 	if err == nil {
 		return to, given, nil
@@ -51,6 +51,21 @@ func (m *historyMend) wayBack() (to string, given []string, err error) {
 	}
 	m.loss = loss
 	return "", nil, err
+}
+
+// savedOn: when the landings since the first that found the branch at the
+// commit id made theirs: an older file of the branch may name what they stand on.
+func (m *historyMend) savedOn(id string) (times []int64) {
+	first := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return id != "" && l.Head == id })
+	if first < 0 {
+		return nil
+	}
+	for _, l := range m.landings[first:] {
+		if l.Made != "" {
+			times = append(times, l.At)
+		}
+	}
+	return times
 }
 
 // startAnew: no step of a way is taken yet.

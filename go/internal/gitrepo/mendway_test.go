@@ -526,6 +526,25 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			h.logCut(1)
 			h.oldFile(own)
 		},
+		"an older file, at the person's, the saves on it far apart": func(h *mendHist) {
+			own := h.typed("a")
+			h.save(7)
+			h.now += lostSpan
+			h.save(8)
+			h.empty(own)
+			h.logCut(3)
+			h.oldFile(own)
+		},
+		"an older file, at a lost save, the next ones far apart": func(h *mendHist) {
+			h.save(7)
+			first := h.last().Made
+			h.save(8)
+			h.now += lostSpan
+			h.save(9)
+			h.empty(first)
+			h.oldFile(first)
+			h.logCut(2)
+		},
 
 		// The torn file's time.
 		"torn from before, a reset's line lost": torn(-1, func(h *mendHist) {

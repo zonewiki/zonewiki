@@ -541,9 +541,7 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			continue
 		}
 		brought[id] = true
-		if m.made(id) {
-			m.sunk = append(m.sunk, id)
-		}
+		m.sinkSave(id)
 		if c, there := m.commits[id]; there {
 			from, err := m.cameFrom(id, given)
 			if err != nil {
@@ -560,6 +558,15 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 		}
 	}
 	return brought, nil
+}
+
+// sinkSave: a landing's commit id is given up with the ones on it (sunk). Not
+// where the way didn't start at the note's and another ref has it still: it may
+// be that branch's.
+func (m *historyMend) sinkSave(id string) {
+	if m.made(id) && (m.landed || !m.onRefs()[id]) {
+		m.sunk = append(m.sunk, id)
+	}
 }
 
 // madeOn: what the lost commit id was made on by hand, by the last line of the
