@@ -1143,8 +1143,6 @@ Content, access, the web, the MCP tools and news read a page's text and list the
 | `PageThere`, `PageText`, `storage.Exists` | Whether the page is there, and its text; an error where the store couldn't tell |
 
 Where `PagePathKey` gives a write no path, `pathUnjudged` says why, a file in the way included.
-A page of a space whose repository isn't made yet, or that is closed, has no name: the store's error, not "no page" (`NameUnjudged`).
-A name the store's rules refuse (a first folder `lost+found`, a `.git` part, a name longer than a file's may be) opens nothing: such a page, made by hand on the disk, is not read, written or shown, and sharing mode hides it.
 
 **Files** (`fileOK`, the store's `NameRules.File`): the store takes what `SafeSlug` takes (a file put in a page's folder by hand) and an upload: a file directly in one of the uploads' folders (`place.UploadFolderGlobs`, each `*` a name a page's folder may have and no `~`), under a name an upload may have (`pagefiles.UploadNamed`: no leading `.`, so no temp file or staged copy); nothing else in a `_` or `.` folder.
 It says what the store may name, not who may write there: `~/<user>/<folder>/_assets` is an upload's folder whether `<folder>` is a private space or a page's folder, and the checks above the store decide.

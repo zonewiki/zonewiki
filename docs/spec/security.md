@@ -404,7 +404,7 @@ How: Pages and files by name in a store in `docs/spec/deployment.md`.
 **A symlink is no page.**
 A link made on the host, to a file or a folder, inside the wiki or out of it, is in no list and no search, opens nothing, and nothing writes through it (400).
 So a shared name linking to another user's private page, or to a file outside the wiki, shows nothing of it.
-A space's folder that is a link fails every read and write there.
+A space's folder that is a link, or lies past one, fails every read and write there.
 A path whose links can't be followed opens nothing either, never the path as asked, and sharing mode hides its page.
 The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
 
@@ -416,7 +416,7 @@ A name through a file (`/page/<file>/x`) is no page: not there.
 **What can't be read is told only to who sees its place.**
 Visibility is asked first: anyone else gets "No page", and nothing tells them that a space is broken, nor does a link or name no store can look up (too long, a loop, another case).
 A part that failed is unknown, never empty; a space that can't be listed takes no other's pages out of a list, and what is completed for one asker goes in no cache others share.
-In a listed space whose repository isn't made yet, or that is closed (A repository per space in `docs/spec/deployment.md`), no page has a name: an error, not "no page", told the same way.
+In a listed space whose repository isn't made yet, or that is closed (A repository per space in `docs/spec/deployment.md`), no page has a name: an error, not "no page", told the same way (`NameUnjudged`).
 A space on no list keeps no name; a registry that can't judge is a refusal, never a listing.
 
 **A listing of the pages** skips an entry it can't read (a page's name on something that is no file, a folder below the top that can't be listed) and gives the rest, which the views and the search show; the log names each once a run.
@@ -430,11 +430,11 @@ What decides on the whole of a folder takes a skipped entry as an error.
 | A create, a restore, a rename onto the name, a commit of uncommitted text | Stops before anything is written, with the error to who may write there |
 | Any write of a page whose folder is a file | "a file is where a folder on its way would be" to who may write there; to anyone else the answer of any place they can't write |
 | The whole listing failed: the search, `/api/pages-list`, a page's view, a list's Backlinks, `list_pages` | An error, never a wiki without pages |
-| A space that can't be listed: `list_pages`, the search modal's list, backlinks, the editor's page names, Deleted Pages | An error to who sees it |
-| The tools that check links | No link into that space is called dead, but that a part couldn't be read |
-| The folders with guides, the pages counted on Spaces, the import link | Who sees the part is told that one couldn't be read; what writes or judges names never asks these |
-| `grep_wiki`, a tag's rename (they read only the spaces the asker sees) | Refused over a folder that can't be listed, at any depth; a page's unreadable text is said beside the grep's other hits; an entry that is no page is logged and passed over |
-| A rename that rewrites the pages naming a list | Refused over a folder skipped in a space the name follows into |
+| A space that can't be listed: the search, `list_pages`, the search modal's list, backlinks, the editor's page names, Deleted Pages | An error to who sees it |
+| The tools that check links | No link into a space that can't be listed is called dead; who sees the space is told that a part couldn't be read |
+| The folders with guides, the pages counted on Spaces, a new space's import link | Of that part no guides, and who sees it is told that one couldn't be read; no count, never 0; no link. What writes or judges names never asks these |
+| `grep_wiki`, a tag's rename (they read only the spaces the asker sees) | Refused over a folder that can't be listed, at any depth; an entry that is no page is logged and passed over. Over a page whose text can't be read the rename is refused; the grep says so beside its other hits |
+| A rename that rewrites the pages naming a list | Refused where a space the name follows into, a folder in it or a page's text there can't be read |
 | A folder's move; a name given out | Moves nothing; the folder is never taken for empty |
 | An upload (an unreadable folder, a link on the way) | 404 and a line in the log, from `read_file` the error; a move is refused, nothing is written there |
 
@@ -442,12 +442,14 @@ What decides on the whole of a folder takes a skipped entry as an error.
 
 - a `\` (a folder's end on Windows),
 - a folder or page name ending in `.` or a space (which Windows drops),
-- a `:` in one (on Windows a stream inside another file, which git can't check out there),
-- one of Windows' device names: `con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`, `conin$`, `conout$`, in any case, alone or before a dot (`nul.old`), as a write to one would be lost,
+- a `:` in a folder's or page's name (on Windows a stream inside another file, which git can't check out there),
+- one of Windows' device names as a folder's or page's name: `con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`, `conin$`, `conout$`, in any case, alone or before a dot (`nul.old`), as a write to one would be lost,
 - a short 8.3 name, or a case by which the file system would find another folder.
 
 Zonewiki refuses these on every system: a wiki is plain files, copied, synced and cloned, and a page that one system can't store is no page.
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
+
+A name the store's rules refuse (a first folder `lost+found`, a `.git` part, a name longer than a file's may be) opens nothing either: such a page, made by hand on the disk, is not read, written or shown, and sharing mode hides it.
 
 **A space's folder is read only as spelled**: lower-case letters, digits and `-`, so `DEV/x`, `~/Alice/home/x` and `ſhed/x` are no one's (`place.StoreOf`).
 A name that differs in case alone from a taken one is taken all the same, as a case-insensitive volume would keep the two in one folder (`SpaceNameTaken`, `FolderLies`).
