@@ -205,14 +205,15 @@ def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: se
 
 def given_up_beside(reason: str, ledger: Ledger, k: int, heads: dict[str, str], line: list[tuple[str, int]], o1_holds: bool) -> bool:
     """The commit the reason names, in the words for one that only lies there, is
-    no person's. A start before the cut, before op k, named it as given up
-    (heads: as Ledger.given_up has them); or the recording has the note's line of the save that made it, and the
-    history with nothing lost (line) hasn't it. No mark of a person's alone
-    doesn't say whose it is: the marks are of this run."""
+    no person's, and the history with nothing lost (line) hasn't it: one that
+    is on the branch, or came back to it, isn't given up. A start before the
+    cut, before op k, named it as given up (heads: as Ledger.given_up has them);
+    or the recording has the note's line of the save that made it. No mark of a
+    person's alone doesn't say whose it is: the marks are of this run."""
     named = _BESIDE.fullmatch(reason)
-    if not o1_holds or not named or named[2] != _STOOD or not _zonewikis(ledger, sha := named[1]):
+    if not o1_holds or not named or named[2] != _STOOD or not _zonewikis(ledger, sha := named[1]) or sha in {its for its, _ in line}:
         return False
-    return sha in ledger.given_up(k, heads) or _closed(ledger, sha) and sha not in {its for its, _ in line}
+    return sha in ledger.given_up(k, heads) or _closed(ledger, sha)
 
 
 def log_behind(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
@@ -225,7 +226,9 @@ def log_behind(reason: str, space: str, ledger: Ledger, k: int, head: str, torn:
     branch's file gives no commit (head), or a lost one.
 
     So nothing in the image says that the branch was at that commit: no line
-    of the run's is left in its log, and neither log nor the note names it.
+    of the run's is left in its log, and neither log nor the note names it. Nor
+    did a note that lay there right before the cut: it is synced, so one lost
+    is a fault of its own.
     reaches: what a commit reaches there, and why it isn't whole
     (oracles.reachable)."""
     named, shas = _BESIDE.fullmatch(reason), [sha for sha, _ in line]
@@ -237,15 +240,19 @@ def log_behind(reason: str, space: str, ledger: Ledger, k: int, head: str, torn:
         return False
     if head and head not in shas[:n] or sha.encode() in told.logged + told.heads or any(sha in its.values() for its in told.note):
         return False
+    was = state(ledger.log, whole(ledger.log, k))
+    if any(sha.encode() in node.data for name in NOTES if (node := was.get(f"{space}/.git/{name}"))):
+        return False
     ids, broken = reaches(sha)
-    return not broken and _began_behind(state(ledger.log, whole(ledger.log, 0)), f"{space}/.git", sha, ids, shas[:n], under, told.logged)
+    return not broken and _began_behind(state(ledger.log, whole(ledger.log, 0)), f"{space}/.git", sha, ids, shas[:n], under, told)
 
 
-def _began_behind(base: dict[str, Node], git: str, sha: str, ids: set[str], newer: list[str], under: list[str], logged: bytes) -> bool:
+def _began_behind(base: dict[str, Node], git: str, sha: str, ids: set[str], newer: list[str], under: list[str], told: Told) -> bool:
     """Whether in base, before any operation, git's branch was at sha with all
     it reaches (ids) whole, and with none of newer; and its log ended with the
-    whole line to one of under. logged, the image's, has no whole line more. A
-    pack isn't read: what lies in one counts as not whole."""
+    whole line to one of under. The image's (told) has no whole line more, and
+    HEAD's log there has all that the base's had. A pack isn't read: what lies
+    in one counts as not whole."""
     def lies(its: str) -> bool:
         node = base.get(f"{git}/objects/{its[:2]}/{its[2:]}")
         try:
@@ -254,8 +261,10 @@ def _began_behind(base: dict[str, Node], git: str, sha: str, ids: set[str], newe
             return False
 
     ref = base[f"{git}/HEAD"].data.decode().removeprefix("ref: ").strip() if f"{git}/HEAD" in base else ""
-    branch, log = base.get(f"{git}/{ref}"), base.get(f"{git}/logs/{ref}")
-    if not branch or branch.data.decode(errors="replace").strip() != sha or not log or not logged.startswith(log.data) or b"\n" in logged[len(log.data):]:
+    branch, log, heads = (base.get(f"{git}/{name}") for name in (ref, f"logs/{ref}", "logs/HEAD"))
+    if not branch or branch.data.decode(errors="replace").strip() != sha or not log or not told.logged.startswith(log.data) or b"\n" in told.logged[len(log.data):]:
+        return False
+    if heads and not told.heads.startswith(heads.data):
         return False
     ends = _last_line(log.data).split(b" ")[1:2]
     return ends in [[its.encode()] for its in under] and all(map(lies, ids)) and not any(f"{git}/objects/{its[:2]}/{its[2:]}" in base for its in newer)

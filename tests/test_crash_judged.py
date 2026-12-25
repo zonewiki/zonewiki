@@ -1331,7 +1331,8 @@ def test_design_a_commit_given_up_before_lies_beside():
     assert not met(**{**there, "said": 4})                              # it said so only later
     for heads in ({"main": THIRD}, {"main": ""}, {"dev": FROM}, {}):    # the cut took the branch it wrote
         assert not met(**{**there, "heads": heads})
-    assert not met(closes=SHA, line=[(SHA, 2), (OTHER, 1)])             # a save's that the branch has
+    for its in ({"closes": SHA}, {"brought": [SHA]}, {"gave_up": [SHA]}):
+        assert not met(**its, line=[(SHA, 2), (OTHER, 1)])              # the branch has it, or has it again
     for its in ({"brought": [SHA]}, {"gave_up": [SHA]}, {"closes": SHA}):
         assert not met(**its, how=PERSONS) and not met(**its, o1=False)
         assert not met(**its, reason=BESIDE) and not met(**its, reason=ON_SAVED) and not met(**its, reason=f"{STOOD}, and more") and not met(**its, reason=LOST)
@@ -1415,6 +1416,11 @@ class BehindLog:
     def note(self, *lines):
         (self.git / "zonewiki-saved").write_text("".join(json.dumps(line) + "\n" for line in lines))
 
+    def recorded(self, name, line):
+        """A saved note that lay there with nothing lost."""
+        git = state(self.log, whole(self.log, 0))["main/.git"].inode
+        self.log.there(git, name, Inode(FILE, 0o644, json.dumps(line).encode() + b"\n"))
+
     def met(self, words=STOOD, o1=True, later=5, space="main", why="", **mark):
         """why: what git says as it is asked what N reaches."""
         for i in range(STEPS):
@@ -1463,9 +1469,15 @@ def test_design_log_behind(tmp_path):
     there_and_back.logs[0].write_bytes(there_and_back.beside(there_and_back.logs[0].read_bytes()))
     assert not there_and_back.met()                                     # the base's log says that the branch had left N
     assert not after(lambda one: one.logs[0].write_bytes(one.logs[0].read_bytes() + one.whole[0].splitlines(True)[-1]))     # a line of the run's is there
+    assert not after(lambda one: one.logs[1].unlink())                  # HEAD's log, which the base had, is gone
     shorter = its(logged=2)
     shorter.logs[0].write_bytes(shorter.whole[0].splitlines(True)[0])
     assert not shorter.met()                                            # the log lost more than the run's
+    for its_note in ("zonewiki-saved", "zonewiki-saved.old"):           # the note that lay there at the cut named it, and is lost
+        (one := its()).recorded(its_note, {"at": 1, "head": one.n, "files": {}})
+        assert not one.met()
+    (one := its()).recorded("zonewiki-saved", {"at": 1, "head": one.x, "files": {}})
+    assert one.met()
     # Other words, or of another commit.
     for words in (ON_SAVED, LOST, TORN, f"{STOOD}, and more", STOOD.replace(SHA, OTHER), f"someone else's commit {SHA} is newer than the last save"):
         assert not its().met(words=words), words
