@@ -720,11 +720,15 @@ func (p *landPlan) placeWrite(i int, d *storage.Landed, failed map[int]bool) err
 
 // takenBack: what place answers for err, a failure that takes back all
 // placed before it (takeBack): ErrTakeBack where that left rels
-// changed, else err, nothing written.
+// changed, else err, nothing written. An ErrTakeBack says an ErrChanged as
+// text only, as that one promises that nothing was written.
 func (p *landPlan) takenBack(err error) (storage.Landed, error) {
 	switch left, berr := p.takeBack(); {
 	case len(left) > 0:
-		return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w%s", storage.ErrTakeBack, err, berr, p.aside.keptFolder()))
+		if errors.Is(err, storage.ErrChanged) {
+			err = errors.New(err.Error())
+		}
+		return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w%s", storage.ErrTakeBack, err, berr, p.aside.keptFolder(p.backSynced())))
 	case berr != nil: // each rel holds what it held: nothing written
 		return storage.Landed{}, fmt.Errorf("%w; taking back, though nothing is left changed: %v", err, berr)
 	}
@@ -750,7 +754,7 @@ func (p *landPlan) placeOne(i int) error {
 		if err := atomicfile.Rename(from, to); err != nil {
 			return err
 		}
-		p.noteBack(i, func() error { return atomicfile.Rename(to, from) }, to, from)
+		p.noteBack(i, func() error { return p.moveBack(to, from) }, to, from)
 		moved, ok := p.put[from]
 		if !ok {
 			moved = p.was[from]
@@ -760,7 +764,7 @@ func (p *landPlan) placeOne(i int) error {
 			return nil
 		}
 	}
-	aside, err := "", error(nil)
+	aside, err, before := "", error(nil), p.put[to]
 	switch {
 	case w.Removes(): // the removal is its file's move aside
 		if aside, err = p.setAside(i, true); err != nil {
@@ -780,22 +784,34 @@ func (p *landPlan) placeOne(i int) error {
 		}
 		p.put[to] = st.Info
 	}
-	p.noteBack(i, func() error { return p.aside.putBack(to, aside, p.backSynced()) }, to)
+	p.noteBack(i, func() error { return p.undoPut(to, aside, before) }, to)
 	return nil
 }
 
+// asPut: what is at path now (nil: nothing), and whether that is as the
+// landing left it (p.put): nothing where it took the file away, else the
+// same file, its mtime and size (its ctime aside, which a link changes). An
+// error where it can't be looked at, never "as it was" nor "gone".
+func (p *landPlan) asPut(path string) (now fs.FileInfo, same bool, err error) {
+	put := p.put[path]
+	now, err = os.Lstat(path)
+	switch {
+	case err != nil && notThere(err):
+		return nil, put == nil, nil
+	case err != nil:
+		return nil, false, err
+	}
+	return now, put != nil && os.SameFile(put, now) && put.ModTime().Equal(now.ModTime()) && put.Size() == now.Size(), nil
+}
+
 // disturbed: a path the writes placed or took away isn't as they left it
-// (p.put, and its stamp at, taken once all were placed), or can't be looked
-// at: someone else's hand was there since. p.put tells an edit made before
+// (asPut, and its stamp at, taken once all were placed), or can't be looked
+// at: someone else's hand was there since. asPut tells an edit made before
 // the stamp was taken, the stamp one that kept the file's times.
 func (p *landPlan) disturbed(at map[string]storage.Stamp) bool {
-	for path, put := range p.put {
-		now, err := os.Lstat(path)
-		switch {
-		case put == nil && err != nil && notThere(err):
-		case put == nil || err != nil:
-			return true
-		case !os.SameFile(put, now) || !put.ModTime().Equal(now.ModTime()) || storage.FileStamp(now) != at[p.rel(path)]:
+	for path := range p.put {
+		now, same, err := p.asPut(path)
+		if err != nil || !same || now != nil && storage.FileStamp(now) != at[p.rel(path)] {
 			return true
 		}
 	}

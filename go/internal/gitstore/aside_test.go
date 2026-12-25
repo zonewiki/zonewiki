@@ -463,13 +463,13 @@ func TestGitstoreAsideCopiesAndCompares(t *testing.T) {
 	if asideSame(at("a"), at("unread")) || asideSame(at("unread"), at("a")) {
 		t.Error("a file it can't read: the same")
 	}
-	if err := asideCopyBack(at("l.copy"), at("l.back"), false); err != nil || !asideSame(at("l"), at("l.back")) {
+	if _, err := asideCopyBack(at("l.copy"), at("l.back"), false); err != nil || !asideSame(at("l"), at("l.back")) {
 		t.Errorf("a link copied back: %v", err)
 	}
-	if err := asideCopyBack(at("a.copy"), at("other"), false); err != nil || !asideSame(at("a"), at("other")) {
+	if _, err := asideCopyBack(at("a.copy"), at("other"), false); err != nil || !asideSame(at("a"), at("other")) {
 		t.Errorf("a file copied back over another: %v", err)
 	}
-	if err := asideCopyBack(at("gone"), at("x"), false); err == nil {
+	if _, err := asideCopyBack(at("gone"), at("x"), false); err == nil {
 		t.Error("nothing copied back without an error")
 	}
 }

@@ -46,7 +46,8 @@ var (
 	ErrNotCommitted = errors.New("no version made")
 	// ErrTakeBack: a write failed and so did the taking back of those
 	// placed before it (a store that places files one by one: the git
-	// store): what is left stays, as with ErrNotCommitted, which every
+	// store), or one of them was edited by hand since and is left so:
+	// what is left stays, as with ErrNotCommitted, which every
 	// ErrTakeBack also is; Landed.Written names only the rels left
 	// changed (never none: a take-back that fails but leaves each
 	// rel as it was is the write's own error), so the Landing is in

@@ -14,6 +14,7 @@ package gitstore
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"zonewiki/internal/atomicfile"
 )
@@ -131,6 +132,51 @@ func (p *landPlan) backSynced() bool {
 // (the test's failure, failAt "back", asked first).
 func (p *landPlan) noteBack(i int, undo func() error, paths ...string) {
 	p.back = append(p.back, backStep{seg: p.seg[i], paths: paths, undo: func() error { return p.s.backFault(paths[0], undo) }})
+}
+
+// undoPut: the take-back of a text put at path or of its removal: what it
+// held before put back (its aside; from "": it held nothing), p.put before,
+// what the landing had put there earlier. Refused, the file left, where it
+// isn't as the landing left it (asPut: a person's edit) or can't be looked
+// at; one deleted by hand is put back, as no text is lost by it.
+func (p *landPlan) undoPut(path, aside string, before fs.FileInfo) error {
+	now, same, err := p.asPut(path)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%q can't be looked at, so it is left as it is: %w", p.rel(path), err)
+	case !same && now != nil:
+		return fmt.Errorf("%q was changed by someone else since it was placed: left as it is", p.rel(path))
+	case !same && aside == "": // gone already
+	default:
+		copied, err := p.aside.putBack(path, aside, p.backSynced())
+		if err != nil {
+			return err
+		}
+		if copied != nil && before != nil {
+			before = copied
+		}
+	}
+	p.put[path] = before
+	return nil
+}
+
+// moveBack: the take-back of a move: the file at to under its old name from
+// again, with an edit made since. Refused where something is at the old name
+// or that can't be looked at. p.put keeps what the landing had moved, not
+// what is there: an edit made at to is still seen by the undo of an earlier
+// write of from.
+func (p *landPlan) moveBack(to, from string) error {
+	switch _, err := os.Lstat(from); {
+	case err == nil:
+		return fmt.Errorf("%q can't be moved back: something is at its old name %q again", p.rel(to), p.rel(from))
+	case !notThere(err):
+		return fmt.Errorf("%q can't be moved back, its old name can't be looked at: %w", p.rel(to), err)
+	}
+	if err := atomicfile.Rename(to, from); err != nil {
+		return err
+	}
+	p.put[from], p.put[to] = p.put[to], nil
+	return nil
 }
 
 // putBacks: the take-back of each write placed, the last first; the

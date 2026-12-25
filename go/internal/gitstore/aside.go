@@ -85,16 +85,17 @@ func (a *asides) keep(path string, n int, move bool) (string, error) {
 // putBack: path as it was before its write: its aside from renamed back
 // (copied back where it lies on another file system), or path taken
 // away where nothing was set aside for it (from "": it wasn't there).
-// The aside stays named in a.at, for differs.
-func (a *asides) putBack(path, from string, synced bool) error {
+// The aside stays named in a.at, for differs. copied: the new file at path
+// where it was copied, nil where the old one itself is back.
+func (a *asides) putBack(path, from string, synced bool) (copied fs.FileInfo, err error) {
 	if from == "" {
-		return atomicfile.Remove(path)
+		return nil, atomicfile.Remove(path)
 	}
-	err := atomicfile.Rename(from, path)
+	err = atomicfile.Rename(from, path)
 	if errors.Is(err, syscall.EXDEV) {
-		err = asideCopyBack(from, path, synced)
+		return asideCopyBack(from, path, synced)
 	}
-	return err
+	return nil, err
 }
 
 // asideCopy: the file or link at from copied to the new name to, a file
@@ -129,14 +130,17 @@ func asideCopy(from, to string) error {
 // asideCopyBack: the aside from copied back to path, in place of what is
 // there: a link made anew (path is a removal's: nothing is there), a file
 // staged beside path and renamed over it (its mode the staging's, as a
-// text taken back always had).
-func asideCopyBack(from, path string, synced bool) error {
+// text taken back always had). What is at path then.
+func asideCopyBack(from, path string, synced bool) (fs.FileInfo, error) {
 	info, err := os.Lstat(from)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
-		return asideCopy(from, path)
+		if err := asideCopy(from, path); err != nil {
+			return nil, err
+		}
+		return os.Lstat(path)
 	}
 	st, err := atomicfile.StageWritten(path, func(w io.Writer) error {
 		src, err := os.Open(from)
@@ -148,9 +152,9 @@ func asideCopyBack(from, path string, synced bool) error {
 		return err
 	}, synced)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return st.Place()
+	return st.Info, st.Place()
 }
 
 // asideSame: the files (or links) at a and b hold the same bytes (the
@@ -202,8 +206,9 @@ func asideSameStream(a, b io.Reader) bool {
 // old file's only copy), the aside folder renamed kept-<n> (the name is
 // the mark: content's sweepAsides leaves it, said in the log at every
 // start), and a clause for ErrTakeBack naming it; "" where nothing was
-// set aside. A rename that fails leaves it as it is, named so.
-func (a *asides) keptFolder() string {
+// set aside. A rename that fails leaves it as it is, named so. synced: on
+// disk under that name before it is said, or the clause says it may not be.
+func (a *asides) keptFolder(synced bool) string {
 	if a.dir == "" {
 		return ""
 	}
@@ -212,7 +217,25 @@ func (a *asides) keptFolder() string {
 		return fmt.Sprintf("; the old files set aside are in %s, which the next start takes away (it can't be named kept: %v)", a.dir, err)
 	}
 	a.dir = kept
-	return fmt.Sprintf("; the old files set aside are kept in %s, to be put back or removed by hand", kept)
+	said := fmt.Sprintf("; the old files set aside are kept in %s, to be put back or removed by hand", kept)
+	if synced {
+		if err := a.syncKept(); err != nil {
+			said += fmt.Sprintf(" (a power cut may take it: it can't be synced: %v)", err)
+		}
+	}
+	return said
+}
+
+// syncKept: the kept folder on disk, its files (one copied aside was never
+// synced), itself, the folder that holds it and those that hold the ones
+// made for it.
+func (a *asides) syncKept() error {
+	errs := []error{atomicfile.SyncTree(a.dir)}
+	for _, d := range append([]string{a.dir}, a.made...) {
+		in := filepath.Dir(d)
+		errs = append(errs, atomicfile.SyncDirs(in, in))
+	}
+	return errors.Join(errs...)
 }
 
 // drop: the aside folder taken away, and the folders made for it where

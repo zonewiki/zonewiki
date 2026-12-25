@@ -987,7 +987,7 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `digest.json` — the last morning each user's mail was looked into, and up to when they were told what is new (The morning's mail in `docs/spec/tasks.md`)
 - `wake` — the next moment Zonewiki wants to be started for the morning's mail, one line in UTC; no file when nobody wants it (When to be started, above)
 - `aside/<n>/` — the old files a landing overwrites or removes, set aside for its take-back while it runs (a private space's among them), taken away when it is done; what a stop left is cleared by the next start (How a page write is made in `docs/spec/rendering.md`)
-- `aside/kept-<n>/` — the old files a landing whose take-back failed couldn't put back (`ErrTakeBack` names the folder), which may be their only copy: never taken away by Zonewiki, said in the log at every start, to be put back or removed by hand
+- `aside/kept-<n>/` — the old files a landing whose take-back failed couldn't put back, or didn't as someone had edited the new one since (`ErrTakeBack` names the folder), which may be their only copy: never taken away by Zonewiki, said in the log at every start, to be put back or removed by hand
 - `task-files-mixed.json` — what Zonewiki 0.8 kept of the main space's `_tasks/files/` past; this release no longer reads it, and it may be deleted
 - `unsaved-files.json` — who pasted the first file for a task not made yet (a new task's dialog before its first Save), whose those files are until then (A task's files in `docs/spec/tasks.md`)
 - `drafts/<user>/` — an editor's text left in a conflict when its tab closed, for its user's next edit, 30 days at most (`docs/spec/editor.md`)

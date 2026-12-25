@@ -2397,7 +2397,8 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/gitstore/aside.go asideCopyBack":       1, // the git store's Land: an old file set aside on another file system, staged back
 		"internal/gitstore/aside.go asides.keep":         2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
 		"internal/gitstore/aside.go asides.putBack":      2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
-		"internal/gitstore/land.go landPlan.placeOne":    2, // the git store's Land, LandFiles' writes: a write moved, moved back
+		"internal/gitstore/barrier.go landPlan.moveBack": 1, // the git store's Land, LandFiles' writes: a move taken back
+		"internal/gitstore/land.go landPlan.placeOne":    1, // the git store's Land, LandFiles' writes: a write moved
 		"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its bodies staged before its lock
 		"internal/gitstore/land.go landPlan.stageTexts":  1, // the git store's Land: its texts staged before its lock
 		"internal/search/retrieval.go LogQuery":          1, // the query log, kept in Zonewiki's own folder: no page
