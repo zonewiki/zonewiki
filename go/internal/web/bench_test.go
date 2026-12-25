@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
@@ -32,7 +32,8 @@ var benchPaths = map[string]string{
 }
 
 // benchWiki: a wiki of n pages in folders of 100, each linking two others,
-// with open and closed tasks, a tenth of the open ones linking a page.
+// with open and closed tasks (not as many of each: the count is in their
+// ids), a tenth of the open ones linking a page.
 func benchWiki(t testing.TB, pages, open, closed int) (*wiki.Wiki, http.Handler) {
 	t.Helper()
 	texts := map[string]string{"main/index": "# Home\n\n[[main/f000/p0]]\n"}
@@ -62,16 +63,17 @@ func benchWiki(t testing.TB, pages, open, closed int) (*wiki.Wiki, http.Handler)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = os.MkdirAll(filepath.Dir(path), 0o777)
-		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+		rel, err := filepath.Rel(wk.Store.Cfg.Data, path)
+		if err != nil {
 			t.Fatal(err)
 		}
+		wikitest.ByHand(t, wk, filepath.ToSlash(rel), &text)
 	}
 	return wk, gateSignedIn(t, wk) // past the first-run gate, signed in
 }
 
-// benchAsk: one request for the address of the benchmark name.
-func benchAsk(t testing.TB, h http.Handler, name string) {
+// benchAsk: the answer to one request for the address of the benchmark name.
+func benchAsk(t testing.TB, h http.Handler, name string) string {
 	t.Helper()
 	path := benchPaths[name]
 	if path == "" {
@@ -84,6 +86,7 @@ func benchAsk(t testing.TB, h http.Handler, name string) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET %s: %d %s", path, w.Code, w.Body.String())
 	}
+	return w.Body.String()
 }
 
 func benchGet(b *testing.B, h http.Handler, name string) {
@@ -95,11 +98,24 @@ func benchGet(b *testing.B, h http.Handler, name string) {
 	}
 }
 
-// Each benchmark's address answers 200 in the wiki benchWiki builds.
+// Each benchmark's address answers 200 in the wiki benchWiki builds, and
+// with what that wiki holds: a list may answer 200 with nothing in it.
 func TestBenchmarkAddresses(t *testing.T) {
-	_, h := benchWiki(t, 20, 20, 20)
+	_, h := benchWiki(t, 20, 20, 40)
+	holds := map[string]string{
+		"PageView":      "text about page 7",
+		"PageViewTasks": "text about page 7",
+		"TasksAPI":      "Task 19",
+		"PageList":      "main/f000/p19",
+		"NewPageEditor": "main/f007/sub/new-page",
+	}
 	for name := range benchPaths {
-		t.Run(name, func(t *testing.T) { benchAsk(t, h, name) })
+		t.Run(name, func(t *testing.T) {
+			want := holds[name]
+			if got := benchAsk(t, h, name); want == "" || !strings.Contains(got, want) {
+				t.Errorf("GET %s: no %q in the answer", benchPaths[name], want)
+			}
+		})
 	}
 }
 
