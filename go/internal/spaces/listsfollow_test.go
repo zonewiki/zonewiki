@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -506,13 +507,53 @@ func TestAnOldMembersFormDuringARenamingIsRefused(t *testing.T) {
 			if look {
 				followLook(wk)
 			}
-			err := wk.SpaceMembersOp(access.AsUser("root"), "barn", old, "")
+			err := wk.formSaved(access.AsUser("root"), "barn", old, "")
 			if err == nil || !strings.Contains(err.Error(), "@dev") {
 				t.Errorf("the old form: %v, want a refusal naming @dev", err)
 			}
 			followEnd(t, wk, st, renameMade)
 			twinsLists(t, wk, "ended", "root:owns, @build:writes", "@build:owns")
 			followIn(t, wk, "ended", "ann ben", "ann ben")
+		})
+	}
+}
+
+// A members form opened before a renaming and saved after another group got
+// the old name is refused, asked nothing and written nothing: its @dev was
+// the renamed group. So too where the new dev is on that list by then, which
+// the form would give the old one's role, taking build's people off. The
+// form opened again is taken.
+func TestAMembersFormFromBeforeAnotherGroupGotTheNameIsRefused(t *testing.T) {
+	t.Parallel()
+	const opened = "root:owns, @dev:writes"
+	for name, c := range map[string]struct {
+		twin []people.SpaceEntry // what barn's owner gives the new dev before
+		list string
+	}{
+		"not listed": {nil, "root:owns, @build:writes"},
+		"listed": {[]people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@build", Role: people.SpaceWrites}, {Who: "@dev", Role: people.SpaceReads}},
+			"root:owns, @build:writes, @dev:reads"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk := twinsWiki(t)
+			root := access.AsUser("root")
+			old := entries(t, wk, "root:owns, @dev:owns")
+			mustDo(t, twinsRename(wk))
+			_, err := wk.MakeGroupOp(access.AsUser("rob"), "dev", "")
+			mustDo(t, err)
+			if c.twin != nil {
+				mustDo(t, wk.SetSpaceMembers("root", "barn", c.twin))
+			}
+			err = wk.SpaceMembersOp(root, "barn", opened, old, spacesSpaceMembersYes(wk, "barn", old))
+			if !spacesRefusedWith(err, refusal.RefusedConflict) || err.Error() != msgSpaceListChanged.With("barn").String() {
+				t.Errorf("the old form: %v", err)
+			}
+			twinsLists(t, wk, "refused", c.list, "@build:owns")
+			now := entries(t, wk, c.list+", ann:reads")
+			if err := wk.formSaved(root, "barn", now, spacesSpaceMembersYes(wk, "barn", now)); err != nil {
+				t.Errorf("the form opened again: %v", err)
+			}
 		})
 	}
 }

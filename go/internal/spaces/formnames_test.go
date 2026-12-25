@@ -31,8 +31,8 @@ func formNamesDoors(t *testing.T, wk *spacesTestWiki) map[string]func() error {
 	t.Helper()
 	list := entries(t, wk, "ann:owns, @dev:writes, bob:owns")
 	return map[string]func() error{
-		"an owner's form":    func() error { return wk.SpaceMembersOp(access.AsUser("ann"), "board", list, "") },
-		"an admin's form":    func() error { return wk.SpaceMembersOp(access.AsUser("root"), "board", list, "") },
+		"an owner's form":    func() error { return wk.formSaved(access.AsUser("ann"), "board", list, "") },
+		"an admin's form":    func() error { return wk.formSaved(access.AsUser("root"), "board", list, "") },
 		"the host's command": func() error { return wk.SpaceMembersOnHost("board", list[1:], nil) },
 		"a new space": func() error {
 			_, err := wk.MakeSpaceOp(access.AsUser("ann"), "fresh", "", list[1:])
@@ -222,7 +222,7 @@ func TestAFormNamingNoOneStillAsksTheSettingsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for user, why := range map[string]string{"ann": msgNamesNotNow.With().String(), "root": "The settings file has an error ("} {
-		if err := wk.SpaceMembersOp(access.AsUser(user), "board", list, ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), why) {
+		if err := wk.formSaved(access.AsUser(user), "board", list, ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), why) {
 			t.Errorf("%s: %v", user, err)
 		}
 	}

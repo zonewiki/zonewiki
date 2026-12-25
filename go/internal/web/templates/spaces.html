@@ -88,7 +88,7 @@
     <details class="group-manage space-manage"{{if $s.Retitled}} open{{end}}>
       <summary class="btn">Manage…</summary>
       {{- template "space_facts" .}}
-      <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
+      <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form"><input type="hidden" name="was" value="{{$s.MembersText}}">
         <span class="group-label"><label for="members-{{$s.Name}}">Members</label>{{template "help_tip" (dict "ID" (print "help-members-" $s.Name) "About" "Members" "Text" "Users, @groups, everyone or admins. Each reads, writes or owns; reading changes nothing. At least one entry owns, and everyone can't.")}}</span>
         <input type="text" id="members-{{$s.Name}}" name="members" value="{{$s.MembersText}}" data-roles autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns">
         <button type="submit" class="btn">Save</button>

@@ -78,12 +78,18 @@ def confirmed_of(text):
     return re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
 
 
+def send_members(client, space, members, **more):
+    """The space's members form, opened now, sent with members."""
+    was = re.search(rf'action="/spaces/{space}/members"[^>]*><input type="hidden" name="was" value="([^"]*)"', page(client)).group(1)
+    return client.post(f"/spaces/{space}/members", data={"members": members, "was": was, **more}, headers=HOST)
+
+
 def set_members(client, space, members):
     """The space's member list set to members, saying yes to its question."""
-    resp = client.post(f"/spaces/{space}/members", data={"members": members}, headers=HOST)
+    resp = send_members(client, space, members)
     if resp.status_code != 200:
         return resp
-    return client.post(f"/spaces/{space}/members", data={"members": members, "confirmed": confirmed_of(body(resp))}, headers=HOST)
+    return send_members(client, space, members, confirmed=confirmed_of(body(resp)))
 
 
 def space_file(wiki, name):
@@ -216,7 +222,7 @@ def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
         assert "garden" not in body(resp).lower() or who == "bob"
     sign_in(client, "vera")
     assert client.post("/spaces/porch/title", data={"title": "Vera's"}, headers=HOST).status_code == 403
-    assert client.post("/spaces/porch/members", data={"members": "vera:owns"}, headers=HOST).status_code == 403
+    assert client.post("/spaces/porch/members", data={"members": "vera:owns", "was": ""}, headers=HOST).status_code == 403
     assert "title" not in space_file(wiki, "porch") and "alice" in space_file(wiki, "porch")
     sign_in(client, "dana")
     text = page(client)
@@ -236,24 +242,40 @@ def test_taking_someone_out_is_asked_first(client, wiki):
     made only with that list confirmed; letting everyone in says whom it
     shows the space to. A list keeps an owner."""
     garden(client, wiki)
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
+    resp = send_members(client, "garden", "alice:owns")
     text = body(resp)
     assert resp.status_code == 200 and say.no_longer_sees_space("bob", "The garden") in text
     assert 'name="members" value="alice:owns"' in text and "bob:writes" in space_file(wiki, "garden")
     yes = confirmed_of(text)
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, everyone"}, headers=HOST)
+    resp = send_members(client, "garden", "alice:owns, everyone")
     assert say.will_see_space("carol, dana, vera", "The garden") in body(resp) and "bob will no longer" not in body(resp)   # everyone takes bob in
     for wrong in ("alice:owns", confirmed_of(body(resp))):                       # the list, or the yes to another change
-        resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": wrong}, headers=HOST)
+        resp = send_members(client, "garden", "alice:owns", confirmed=wrong)
         assert resp.status_code == 200 and say.no_longer_sees_space("bob", "The garden") in body(resp), wrong
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": yes}, headers=HOST)
+    resp = send_members(client, "garden", "alice:owns", confirmed=yes)
     assert resp.status_code == 303 and "members = alice:owns\n" in space_file(wiki, "garden")
     for members, said in (("alice", "keeps an owner"), ("alice:owns, ghost", "names no user or group"),
                           ("everyone:owns, alice:owns", "isn't an entry")):
-        resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members}, headers=HOST)
+        resp = send_members(client, "garden", members, confirmed=members)
         assert resp.status_code == 400 and said in body(resp), members
     sign_in(client, "bob")
     assert client.get(f"/page/{layout.space("garden", "index")}", headers=HOST).status_code == 404
+
+
+def test_a_members_form_opened_before_another_change_is_refused(client, wiki):
+    """Another owner's change since the form was opened: nothing is asked or
+    written, and the page shows the list as it is now, to change again; so
+    too for the yes to a question asked before that change."""
+    garden(client, wiki)
+    asked = body(send_members(client, "garden", "alice:owns"))
+    assert set_members(client, "garden", "bob:writes, alice:owns, carol:reads").status_code == 303
+    before = space_file(wiki, "garden")
+    for more in ({}, {"confirmed": confirmed_of(asked)}):
+        resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "was": "bob:writes, alice:owns", **more}, headers=HOST)
+        text = body(resp)
+        assert resp.status_code == 409 and "the member list of The garden was changed since you opened the form" in text
+        assert 'name="was" value="bob:writes, alice:owns, carol:reads"' in text and 'name="confirmed"' not in text
+        assert space_file(wiki, "garden") == before
 
 
 def test_a_yes_to_a_member_change_is_to_its_own_space(client, wiki):
@@ -265,13 +287,13 @@ def test_a_yes_to_a_member_change_is_to_its_own_space(client, wiki):
     sign_in(client, "alice")
     asked = {}
     for name in ("shed", "barn"):
-        resp = client.post(f"/spaces/{name}/members", data={"members": "alice:owns, bob"}, headers=HOST)
+        resp = send_members(client, name, "alice:owns, bob")
         assert resp.status_code == 200 and say.will_see_space("bob", "Store") in body(resp), name
         asked[name] = confirmed_of(body(resp))
-    resp = client.post("/spaces/barn/members", data={"members": "alice:owns, bob", "confirmed": asked["shed"]}, headers=HOST)
+    resp = send_members(client, "barn", "alice:owns, bob", confirmed=asked["shed"])
     assert resp.status_code == 200 and say.will_see_space("bob", "Store") in body(resp)
     assert "bob" not in space_file(wiki, "barn")
-    resp = client.post("/spaces/shed/members", data={"members": "alice:owns, bob", "confirmed": asked["shed"]}, headers=HOST)
+    resp = send_members(client, "shed", "alice:owns, bob", confirmed=asked["shed"])
     assert resp.status_code == 303 and "bob" in space_file(wiki, "shed")
 
 
@@ -293,7 +315,7 @@ def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
     lowering bob to read is asked first, though he still sees the garden;
     he then reads its home and changes nothing of it, and may leave it."""
     garden(client, wiki)
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:reads"}, headers=HOST)
+    resp = send_members(client, "garden", "alice:owns, bob:reads")
     assert resp.status_code == 200 and say.no_longer_writes_space("bob", "The garden") in body(resp)
     assert "will no longer see" not in body(resp) and "bob:writes" in space_file(wiki, "garden")
     assert set_members(client, "garden", "alice:owns, bob:reads").status_code == 303
@@ -311,7 +333,7 @@ def test_an_owner_makes_a_member_one_who_reads_and_they_may_leave(client, wiki):
 
 def asks(client, members):
     """What setting the garden's list to members asks, unanswered: the question alone."""
-    resp = client.post("/spaces/garden/members", data={"members": members}, headers=HOST)
+    resp = send_members(client, "garden", members)
     assert resp.status_code == 200, (members, resp.status_code)
     return re.search(r'class="users-error space-ask"[^>]*>\s*<p>(.*?)</p>', body(resp), re.S).group(1)
 
@@ -385,7 +407,7 @@ def test_no_outsider_learns_a_spaces_name(client, wiki):
         assert "garden" not in page(client, f"/spaces?done={done}&space=garden").lower()
     for path in ("/spaces/garden/title", "/spaces/garden/members", "/spaces/garden/leave", "/spaces/garden/end",
                  "/spaces/nothere/title", "/spaces/nothere/members"):
-        resp = client.post(path, data={"title": "x", "members": "carol:owns"}, headers=HOST)
+        resp = client.post(path, data={"title": "x", "members": "carol:owns", "was": ""}, headers=HOST)
         assert resp.status_code == 404 and "garden" not in body(resp).lower(), path
     assert client.get("/groups/garden", headers=HOST).status_code == 404
     resp = client.get("/groups/garden?made", headers=HOST)                       # what Make the space leads to

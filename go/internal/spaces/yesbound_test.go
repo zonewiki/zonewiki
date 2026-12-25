@@ -81,10 +81,10 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	alice, want := access.AsUser("alice"), entries(t, wk, "alice:owns, frank")
 	yes := spacesSpaceMembersYes(wk, "shed", want)
 	var ask *shared.AskError
-	if err := wk.SpaceMembersOp(alice, "barn", want, yes); !errors.As(err, &ask) || spacesMembersOf(t, wk, "barn") != "alice:owns" {
+	if err := wk.formSaved(alice, "barn", want, yes); !errors.As(err, &ask) || spacesMembersOf(t, wk, "barn") != "alice:owns" {
 		t.Errorf("the shed's yes for the barn: %v (%s)", err, spacesMembersOf(t, wk, "barn"))
 	}
-	if err := wk.SpaceMembersOp(alice, "shed", want, yes); err != nil || spacesMembersOf(t, wk, "shed") != "alice:owns, frank:writes" {
+	if err := wk.formSaved(alice, "shed", want, yes); err != nil || spacesMembersOf(t, wk, "shed") != "alice:owns, frank:writes" {
 		t.Errorf("the shed's own yes: %v (%s)", err, spacesMembersOf(t, wk, "shed"))
 	}
 }
@@ -144,6 +144,12 @@ func spacesRestoreSpaceYes(wk *spacesTestWiki, user access.Asker, name string) s
 		return ""
 	}
 	return ask.Digest()
+}
+
+// formSaved: SpaceMembersOp by a form opened just now: from the list the
+// space's file has.
+func (wk *spacesTestWiki) formSaved(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
+	return wk.SpaceMembersOp(user, name, SpaceEntriesText(wk.ReadSpace(name).Entries), entries, confirmed)
 }
 
 // spacesSpaceMembersYes: the yes to setting the space name's member list

@@ -164,6 +164,12 @@ class User:
     def upload_to_task(self, name: str, data: bytes, task: str):
         return self.post("/api/upload", data={"file": (io.BytesIO(data), name), "task": task}, content_type="multipart/form-data")
 
+    def list_shown(self, space: str) -> str:
+        """The space's member list as its form on Spaces was opened with it."""
+        shown = self.client.get("/spaces", headers=HOST).get_data(as_text=True)
+        said = re.search(rf'action="/spaces/{re.escape(space)}/members"[^>]*><input type="hidden" name="was" value="([^"]*)"', shown)
+        return html.unescape(said[1]) if said else ""
+
     def asked(self, path: str, data: dict):
         """The answer to a request that asks first: its question's page."""
         r = self.post(path, data=data)
@@ -730,7 +736,7 @@ class Epoch:
         now = self.rng.choice([r for r in ("", "", "reads", "writes") if r != was])
         entries = sorted([e for e in entries if not e.startswith(f"{user}:")] + ([f"{user}:{now}"] if now else []))
         name = "take out a member" if not now else "change a role" if was else "let in a member"
-        return name, f"/spaces/{space}/members", {"members": ", ".join(entries)}, [entries, title, ended]
+        return name, f"/spaces/{space}/members", {"members": ", ".join(entries), "was": self.user.list_shown(space)}, [entries, title, ended]
 
     def make_space(self, kill) -> bool:
         space = "s" + self._name(self.user.token())[1:]

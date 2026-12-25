@@ -23,7 +23,7 @@ func TestAMadeSpacesRoutesReachNoPrivateSpace(t *testing.T) {
 		mux := http.NewServeMux()
 		web(wk).spacesRoutes(mux)
 		post := func(who, space, step string, sharing bool) *httptest.ResponseRecorder {
-			form := url.Values{"members": {"alice:owns"}, "title": {"Sneaked"}, "listed": {"yes"}}
+			form := url.Values{"members": {"alice:owns"}, "was": {""}, "title": {"Sneaked"}, "listed": {"yes"}}
 			r := httptest.NewRequest("POST", "http://wiki.local/spaces/"+space+"/"+step, strings.NewReader(form.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			if sharing {

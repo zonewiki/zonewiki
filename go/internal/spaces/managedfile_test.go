@@ -29,7 +29,12 @@ func TestWhoManagesASpaceIsAskedOfItsFile(t *testing.T) {
 	}
 	ops := map[string]op{
 		"members": {"", true, func(wk *spacesTestWiki, user access.Asker, yes string) error {
-			return wk.SpaceMembersOp(user, "recipes", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carl", Role: people.SpaceReads}}, yes)
+			list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carl", Role: people.SpaceReads}}
+			err := wk.formSaved(user, "recipes", list, yes)
+			if err != nil && err.Error() == msgSpaceListChanged.With("recipes").String() { // opened before the change: opened again
+				err = wk.formSaved(user, "recipes", list, yes)
+			}
+			return err
 		}, "carl:reads"},
 		"title": {"", true, func(wk *spacesTestWiki, user access.Asker, _ string) error {
 			return wk.SpaceTitleOp(user, "recipes", "Mine")

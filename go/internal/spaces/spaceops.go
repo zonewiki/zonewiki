@@ -576,12 +576,14 @@ func (ss sentences) String() string {
 }
 
 // SpaceMembersOp sets the member list of the space name to entries, for
-// user, who manages it. A space keeps an owner: a list without an entry
+// user, who manages it, by a form opened when the list was was
+// (SpaceEntriesText). Where the space's file has another list by now it is
+// refused and nothing is asked: a group renamed since has its new name
+// there, and the form's old one may be another group's. A space keeps an owner: a list without an entry
 // that owns is refused. A change that takes the space from anyone, or
 // shows it to anyone new, is asked first (AskError) unless confirmed is the
 // Digest of the question it returns (membersAsked), asked from the list it
-// has now: a yes to
-// one list is none to another, nor to the same list once another owner
+// has now: a yes to one list is none to another, nor to the same list once another owner
 // has changed it meanwhile, nor once the people it named have changed.
 // The question is asked, and its yes checked, on the list in the space's
 // file under its lock, the lock the write is made under: another owner's
@@ -591,7 +593,7 @@ func (ss sentences) String() string {
 // that list too (spaceToEdit): they may have been lowered while this
 // waited for it. The names are checked there once more, against the
 // settings file (namedInFile), before anything is asked.
-func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
+func (sps *Spaces) SpaceMembersOp(user access.Asker, name, was string, entries []people.SpaceEntry, confirmed string) error {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return err
 	}
@@ -601,14 +603,17 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 	if !keepsOwner(entries) {
 		return refusal.Refuse(msgSpaceKeepsOwner)
 	}
-	return sps.editSpaceMembers(user.Name, name, func(was people.Space) ([]people.SpaceEntry, error) {
-		if err := sps.spaceToEdit(user, was); err != nil {
+	return sps.editSpaceMembers(user.Name, name, func(now people.Space) ([]people.SpaceEntry, error) {
+		if err := sps.spaceToEdit(user, now); err != nil {
 			return nil, err
+		}
+		if SpaceEntriesText(now.Entries) != was {
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceListChanged, now.Title)
 		}
 		if err := sps.namedInFile(user.Name, entries); err != nil {
 			return nil, err
 		}
-		if asked := sps.membersAsked(was, entries); asked != nil && confirmed != asked.Digest() {
+		if asked := sps.membersAsked(now, entries); asked != nil && confirmed != asked.Digest() {
 			return nil, asked
 		}
 		return entries, nil

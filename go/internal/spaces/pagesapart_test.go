@@ -73,7 +73,7 @@ func TestNarrowingAMainSpaceThatCantBeListedSaysNoCount(t *testing.T) {
 		wk := pagesApartWiki(t)
 		pagesApartShut(t, wk, shut)
 		var ask *shared.AskError
-		err := wk.SpaceMembersOp(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
+		err := wk.formSaved(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
 		if !errors.As(err, &ask) || !strings.Contains(ask.Text(), want) {
 			t.Errorf("%s shut: %v; want %q", shut, err, want)
 		}

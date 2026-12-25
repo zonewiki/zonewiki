@@ -177,7 +177,7 @@ def test_no_one_changes_its_member_list_or_title(client, wiki):
     before = space_file(wiki, "garden")
     for who in ("alice", "dana", "bob", "carol"):
         sign_in(client, who)
-        for path, data in (("/spaces/garden/members", {"members": "alice:owns"}), ("/spaces/garden/title", {"title": "Yard"}),
+        for path, data in (("/spaces/garden/members", {"members": "alice:owns", "was": ""}), ("/spaces/garden/title", {"title": "Yard"}),
                            ("/spaces/garden/end", {})):
             resp = client.post(path, data=data, headers=HOST)
             told = who in ("alice", "dana")
@@ -276,7 +276,7 @@ def twins(client, git_wiki, sha):
                 ("GET", f"/history/{beds}", None), ("GET", f"/revision/{beds}/{sha}", None), ("GET", f"/diff/{beds}/{sha}", None),
                 ("GET", f"/page/{beds}", None), ("GET", "/page/_deleted", None), ("GET", f"/spaces/{name}/_assets/photo.png", None),
                 ("POST", f"/restore-deleted/{beds}/{sha}", {}), ("POST", f"/spaces/{name}/restore", {}),
-                ("POST", f"/spaces/{name}/restore", {"confirmed": "x"}), ("POST", f"/spaces/{name}/members", {"members": "bob:owns"}),
+                ("POST", f"/spaces/{name}/restore", {"confirmed": "x"}), ("POST", f"/spaces/{name}/members", {"members": "bob:owns", "was": ""}),
                 ("POST", f"/spaces/{name}/title", {"title": "Mine"}), ("POST", f"/spaces/{name}/leave", {}),
                 ("POST", f"/spaces/{name}/end", {}), ("POST", f"/spaces/{name}/end", {"confirmed": "x"})):
             resp = client.open(path, method=method, data=data, headers=HOST)
@@ -635,13 +635,13 @@ def test_a_space_closed_for_good_is_never_reopened(client, wiki):
         assert 'name="confirmed"' not in body(resp), who
         finds_nothing("bob")
     sign_in(client, "dana")
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes", "was": ""}, headers=HOST)
     assert resp.status_code in (403, 404, 409), body(resp)[:300]
     finds_nothing("bob")
     sign_in(client, "alice")
     resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
     assert resp.status_code == 404, body(resp)[:300]  # nobody reads it, its owner neither: as in any closed space
     assert client.get(f"/page/{BEDS}", headers=HOST).status_code == 404
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes", "was": ""}, headers=HOST)
     assert say.space_made_private(title) in body(resp) and "Reopen it first" not in body(resp), body(resp)[:300]
     assert space_file(wiki, "garden") == before

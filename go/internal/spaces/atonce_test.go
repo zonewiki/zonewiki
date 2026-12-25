@@ -22,9 +22,9 @@ func TestAChangeIsInEffectAsItsOperationReturns(t *testing.T) {
 	}
 	members := func(t *testing.T, wk *spacesTestWiki, text string) error {
 		var ask *shared.AskError
-		err := wk.SpaceMembersOp(alice, "recipes", entries(t, wk, text), "")
+		err := wk.formSaved(alice, "recipes", entries(t, wk, text), "")
 		if errors.As(err, &ask) {
-			err = wk.SpaceMembersOp(alice, "recipes", entries(t, wk, text), ask.Digest())
+			err = wk.formSaved(alice, "recipes", entries(t, wk, text), ask.Digest())
 		}
 		return err
 	}

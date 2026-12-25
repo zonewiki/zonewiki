@@ -171,7 +171,7 @@ func TestAChangeIsInEffectWhileARequestIsHeld(t *testing.T) {
 			}, http.StatusNotFound},
 		"taken off": {
 			func(d *atOnceWiki) *httptest.ResponseRecorder {
-				return d.change("alice", "/spaces/dev/members", url.Values{"members": {"alice:owns"}})
+				return d.change("alice", "/spaces/dev/members", url.Values{"members": {"alice:owns"}, "was": {"alice:owns, bob:writes"}})
 			},
 			func(d *atOnceWiki, _ *httptest.ResponseRecorder) {
 				if w := d.do("bob", "/page/dev/p", nil); w.Code != http.StatusNotFound {

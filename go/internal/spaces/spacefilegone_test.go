@@ -24,7 +24,7 @@ func spaceGoneOps(wk *spacesTestWiki, name string) map[string]func(yes string) e
 	list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceOwns}}
 	ops := map[string]func(yes string) error{
 		"title":            func(string) error { return wk.SpaceTitleOp(dana, name, "Mine") },
-		"members":          func(yes string) error { return wk.SpaceMembersOp(dana, name, list, yes) },
+		"members":          func(yes string) error { return wk.formSaved(dana, name, list, yes) },
 		"leave":            func(string) error { return wk.LeaveSpaceOp(alice, name) },
 		"title, the host":  func(string) error { return wk.SpaceTitleOnHost(name, "Mine") },
 		"members, on host": func(string) error { return wk.SpaceMembersOnHost(name, list, nil) },
@@ -250,7 +250,7 @@ func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 					return
 				}
 				list := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
-				if err := spaceGoneDo(func(yes string) error { return wk.SpaceMembersOp(dana, name, list, yes) }); err != nil {
+				if err := spaceGoneDo(func(yes string) error { return wk.formSaved(dana, name, list, yes) }); err != nil {
 					t.Errorf("a list set: %v", err)
 				}
 			})
@@ -310,7 +310,7 @@ func TestAnEmptiedSpaceWithoutFolderIsNoneToAStranger(t *testing.T) {
 		for _, op := range []string{"members", "leave"} {
 			ops := map[string]func() error{
 				"members": func() error {
-					return wk.SpaceMembersOp(access.AsUser("bob"), name, []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}, "")
+					return wk.formSaved(access.AsUser("bob"), name, []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}, "")
 				},
 				"leave": func() error { return wk.LeaveSpaceOp(access.AsUser("bob"), name) },
 			}

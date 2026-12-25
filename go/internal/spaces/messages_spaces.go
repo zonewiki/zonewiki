@@ -54,6 +54,7 @@ const (
 	// Why no member list is written while the settings file doesn't say who
 	// is there, to an owner; the host and admins: msgSettingsUnknown.
 	msgNamesNotNow       message = "This can't be done now: the wiki's settings file has to be mended by an admin first. Try again later."
+	msgSpaceListChanged  message = "Nothing was written: the member list of %s was changed since you opened the form. Look at it as it is now and make your change again."
 	msgSpaceNoEntries    message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :reads, :writes or :owns (everyone never owns)."
 	msgSpaceListedOwners message = "Only the owners of %s mark it listed."
 	msgSpaceListedMain   message = "The main space isn't listed: who is in it is what its member list says."

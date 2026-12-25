@@ -155,7 +155,7 @@ func TestASpacesChangeAsksAgainUnderItsLock(t *testing.T) {
 			return err
 		}},
 		"members": {"shed", func(wk *spacesTestWiki, zed access.Asker) error {
-			return wk.SpaceMembersOp(zed, "shed", with, yes)
+			return wk.formSaved(zed, "shed", with, yes)
 		}},
 		"title":   {"shed", func(wk *spacesTestWiki, zed access.Asker) error { return wk.SpaceTitleOp(zed, "shed", "Mine") }},
 		"listed":  {"shed", func(wk *spacesTestWiki, zed access.Asker) error { return wk.SpaceListedOp(zed, "shed", true) }},
@@ -167,7 +167,7 @@ func TestASpacesChangeAsksAgainUnderItsLock(t *testing.T) {
 	if err := asked.SetSpaceMembers("", "shed", owners); err != nil {
 		t.Fatal(err)
 	}
-	if err := asked.SpaceMembersOp(access.AsUser("zed"), "shed", with, ""); !errors.As(err, &ask) {
+	if err := asked.formSaved(access.AsUser("zed"), "shed", with, ""); !errors.As(err, &ask) {
 		t.Fatalf("answered %v, want the question", err)
 	}
 	yes = ask.Digest()

@@ -17,7 +17,7 @@ func TestAChangeOfASpaceIsMadeThoughItsLogCantBeWritten(t *testing.T) { // no t.
 	members := func(list string) func(*testing.T, *spacesTestWiki) error {
 		return func(t *testing.T, wk *spacesTestWiki) error {
 			now := entries(t, wk, list)
-			return wk.SpaceMembersOp(alice, "garden", now, spacesSpaceMembersYes(wk, "garden", now))
+			return wk.formSaved(alice, "garden", now, spacesSpaceMembersYes(wk, "garden", now))
 		}
 	}
 	sees := func(wk *spacesTestWiki, name string, user access.Asker) bool {

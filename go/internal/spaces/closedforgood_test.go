@@ -49,7 +49,7 @@ func TestASpaceClosedForGoodIsNeverReopenedNorChanged(t *testing.T) {
 			}
 		}
 		changes := map[string]error{
-			"members": wk.SpaceMembersOp(u, "shed", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}, ""),
+			"members": wk.formSaved(u, "shed", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}, ""),
 			"title":   wk.SpaceTitleOp(u, "shed", "Yard"),
 			"listed":  wk.SpaceListedOp(u, "shed", true),
 			"archive": wk.SpaceArchiveOp(u, "shed", true),

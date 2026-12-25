@@ -248,7 +248,7 @@ WRITES = [
     ("POST /groups/{group}/remove", "POST", "/groups/dev/remove", {"data": {"pages": "delete"}}),
     # A space: a viewer makes none; one she owns is test_spaces_own.py's (a viewer who owns changes nothing).
     ("POST /spaces", "POST", "/spaces", {"data": {"name": "carols", "members": "alice"}}),
-    ("POST /spaces/{space}/members", "POST", "/spaces/carols/members", {"data": {"members": "carol:owns"}}),
+    ("POST /spaces/{space}/members", "POST", "/spaces/carols/members", {"data": {"members": "carol:owns", "was": "carol:owns"}}),
     ("POST /spaces/{space}/title", "POST", "/spaces/carols/title", {"data": {"title": "Carol's"}}),
     ("POST /spaces/{space}/listed", "POST", "/spaces/carols/listed", {"data": {"listed": "yes"}}),
     ("POST /spaces/{space}/archive", "POST", "/spaces/carols/archive", {"data": {"archived": "yes"}}),

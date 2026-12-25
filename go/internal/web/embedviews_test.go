@@ -77,7 +77,7 @@ func TestAPageShowsNoTaskOfASpaceItsReaderLost(t *testing.T) {
 			t.Fatalf("%s, in dev: the title in the article %v, in the side column %v", user, article, column)
 		}
 	}
-	d.change("alice", "/spaces/dev/members", url.Values{"members": {"alice:owns"}})
+	d.change("alice", "/spaces/dev/members", url.Values{"members": {"alice:owns"}, "was": {"alice:owns, bob:writes"}})
 	for user, in := range map[string]bool{"alice": true, "bob": false} {
 		if article, column := shows(user); article != in || column != in {
 			t.Errorf("%s, once bob is taken off dev: the title in the article %v, in the side column %v, not %v", user, article, column, in)

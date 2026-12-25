@@ -90,7 +90,7 @@ type spacesView struct {
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	spaces.SpaceShown
-	MembersText string               // its list as written, for the field
+	MembersText string               // its list as written, for the field and for the save to compare (was)
 	TitleText   string               // its title, for the field: the one typed where that was refused (keepTitle)
 	Retitled    bool                 // a new title was refused: Manage… is open
 	Counted     bool                 // more people than namedMost: said by their number
@@ -430,24 +430,25 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 // (SpaceMembersOp), asked first where it takes the space from anyone or
 // shows it to anyone new; confirmed is the yes to the change the question
 // was about, from the list it had then: the Digest of the question the
-// op returned, so the yes is to the words shown.
+// op returned, so the yes is to the words shown; was is the list the form
+// was opened with, refused where the space has another by now.
 func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) || !formRead(w, r, "members") {
+	if sv.noGroupsHere(w, r) || !formRead(w, r, "members", "was") {
 		return
 	}
-	name, text := r.PathValue("space"), r.PostFormValue("members")
+	name, text, was := r.PathValue("space"), r.PostFormValue("members"), r.PostFormValue("was")
 	if !sv.wk.Spaces.ManagesSpace(userOf(r), name) {
-		sv.spaceAnswer(w, r, sv.wk.Spaces.SpaceMembersOp(userOf(r), name, nil, ""), nil)
+		sv.spaceAnswer(w, r, sv.wk.Spaces.SpaceMembersOp(userOf(r), name, was, nil, ""), nil)
 		return
 	}
 	entries, err := spaces.ParseSpaceEntries(sv.wk.Store.Settings(), text)
 	if err == nil {
-		err = sv.wk.Spaces.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.SpaceMembersOp(userOf(r), name, was, entries, r.PostFormValue("confirmed"))
 	}
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/members",
-				Fields: map[string]string{"members": text, "confirmed": ask.Digest()}}
+				Fields: map[string]string{"members": text, "was": was, "confirmed": ask.Digest()}}
 		})
 		return
 	}

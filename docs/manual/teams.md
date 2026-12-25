@@ -200,6 +200,7 @@ If you own a space, **Manage…** beside it changes its **Members** and its **Ti
   - `@dev` is whoever is in the group, now or later ([Groups](#groups)).
 - Someone named twice gets the larger role: read by name and write through a group means they write.
 - Changing who is in, or who only reads, asks first, naming whom it affects; click **Yes, do it**.
+- If the list was changed since you opened the page, nothing is saved: Zonewiki shows the list as it is now, and you make your change again.
 - A space always keeps an owner: name another before you take out the last one.
 - To have a space to yourself again, take the others out.
   Moving its pages into a private space [leaves old versions and files](#moving-a-page-to-more-or-fewer-readers) with the others.

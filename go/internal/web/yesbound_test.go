@@ -63,8 +63,8 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		route       func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)
 		op          func(ph shared.PagesHeld) error
 	}{
-		{"garden", "members", url.Values{"members": {"alice:owns"}}, plain(sv.spaceMembersRoute), func(shared.PagesHeld) error {
-			return wk.Spaces.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
+		{"garden", "members", url.Values{"members": {"alice:owns"}, "was": {"alice:owns, bob:writes"}}, plain(sv.spaceMembersRoute), func(shared.PagesHeld) error {
+			return wk.Spaces.SpaceMembersOp(alice, "garden", "alice:owns, bob:writes", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func(ph shared.PagesHeld) error {
 			return wk.Spaces.EndSpaceOp(ph, alice, "yard", "")

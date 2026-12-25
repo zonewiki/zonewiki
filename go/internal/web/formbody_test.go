@@ -312,7 +312,8 @@ func TestAFormWithoutItsFieldEmptiesNothing(t *testing.T) {
 		{"/groups/includes", "includes", "group=dev"},
 		{"/groups/dev/people", "people", "owners=alice"},
 		{"/groups/dev/people", "owners", "people=alice,+bob"},
-		{"/spaces/team/members", "members", "x=1"},
+		{"/spaces/team/members", "members", "was=alice:owns"},
+		{"/spaces/team/members", "was", "members=alice:owns,+bob"},
 		{"/spaces/team/title", "title", "x=1"},
 		{"/spaces/private/diary/title", "title", "x=1"},
 	} {

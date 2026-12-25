@@ -1270,7 +1270,7 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
     resp = client.post(f"/api/save/{G.DIARY}", data={"content": "# Rita\n"}, headers=HOST)
     assert resp.status_code == 403 and "you read it alone" in resp.data.decode()
     file = (wiki / ".zone/spaces/dev").read_text()
-    for path, data in (("/spaces/dev/members", {"members": "rita:owns", "confirmed": "rita:owns"}), ("/spaces/dev/title", {"title": "Rita's"}),
+    for path, data in (("/spaces/dev/members", {"members": "rita:owns", "was": "", "confirmed": "rita:owns"}), ("/spaces/dev/title", {"title": "Rita's"}),
                        ("/spaces/dev/end", {"confirmed": "x"})):
         assert client.post(path, data=data, headers=HOST).status_code in (403, 404), path
     assert (wiki / ".zone/spaces/dev").read_text() == file
@@ -1683,7 +1683,7 @@ def test_no_ones_folder_refuses_a_change_as_its_twin_to_an_assistant(place, who,
 # refused as for its twin's name, to an admin too, and makes or changes
 # nothing there, nor a space's file of that name.
 NO_ONES_NAMED = [
-    ("POST", "/spaces/{name}/members", {"data": {"members": "alice:owns, bob, dana"}}),
+    ("POST", "/spaces/{name}/members", {"data": {"members": "alice:owns, bob, dana", "was": ""}}),
     ("POST", "/spaces/{name}/title", {"data": {"title": "Stolen"}}),
     ("POST", "/spaces/{name}/leave", {}),
     ("POST", "/spaces/{name}/archive", {}),
