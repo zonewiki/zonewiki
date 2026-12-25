@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"sync"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -252,7 +253,7 @@ func (s *Store) RegistryPending(owner Owner) bool {
 // or not: the registries pending among them (WriteListsOf) as writes,
 // each expecting the file as it was, every other file as it is. A view
 // the write holds is given back first. Its errors as Land's.
-func (s *Store) CommitFilesLocked(user asker.Asker, message string, quiet bool, paths ...string) error {
+func (s *Store) CommitFilesLocked(user asker.Asker, message commitwords.Subject, quiet bool, paths ...string) error {
 	s.Release()
 	writes, expect, also, regs, err := s.alsoLanding(paths)
 	if err != nil || len(writes)+len(also) == 0 {

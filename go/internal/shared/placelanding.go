@@ -272,7 +272,7 @@ type TheirPlace struct {
 // written: the files placed, also where the error says
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
-func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.Stamp, message commitwords.Subject, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
 	if err := sh.CheckHeld(ph, "LandPlace"); err != nil {
 		return nil, nil, err
 	}
@@ -331,7 +331,7 @@ func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 // returned only where user sees its place: nil for none, MadeInPart where
 // one was not saved (the actor's change is made, never said as "not
 // committed"), else NotCommitted.
-func (sh *Shared) LandApart(ph PagesHeld, user access.Asker, message string, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
+func (sh *Shared) LandApart(ph PagesHeld, user access.Asker, message commitwords.Subject, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
 	if err := sh.CheckHeld(ph, "LandApart"); err != nil {
 		return err
 	}
@@ -550,7 +550,7 @@ func (sh *Shared) PartOf(path string) (string, bool) {
 // private folder's owner, Zonewiki for a group's place the writer
 // doesn't see). keep: a write over these files, or their removal, follows:
 // the commit is on disk when it returns nil (Landing's Keep).
-func (sh *Shared) CommitThere(ph PagesHeld, user, message string, keep bool, paths ...string) error {
+func (sh *Shared) CommitThere(ph PagesHeld, user string, message commitwords.Subject, keep bool, paths ...string) error {
 	if err := sh.CheckHeld(ph, "CommitThere"); err != nil {
 		return err
 	}

@@ -91,7 +91,7 @@ type listRenamePlan struct {
 // check (a door's own, optional) is asked before anything is written, with
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
-func (tk *Tasks) RenameListOp(ph shared.PagesHeld, user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+func (tk *Tasks) RenameListOp(ph shared.PagesHeld, user access.Asker, ref, newName string, suffix commitwords.Subject, check ...func(pages []string) error) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "RenameListOp"); err != nil {
 		return nil, err
 	}
@@ -371,7 +371,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 // places' landings do. Taken back in part, the list still standing under
 // its old name (listStands), who follows it and every other place keep
 // that name.
-func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, suffix commitwords.Subject) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "ApplyListRename"); err != nil {
 		return nil, err
 	}
@@ -559,7 +559,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // registry says it (registryBetween).
 // Made in part there, it answers shared.ErrTasksMadeInPart: not saved;
 // its tasks settled with the store's own answer.
-func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, theirs []shared.PlaceLanding, message, suffix string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, theirs []shared.PlaceLanding, message, suffix commitwords.Subject, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.Tasks)
 	if err == nil {
 		tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...)
@@ -686,7 +686,7 @@ func (tk *Tasks) registryRel(owner access.Owner) string {
 // neither either; none with the landing's suffix (its summary
 // and source: LandSequence keeps only who wrote it). In one store LandSequence lands
 // it as one, with the landing's own message.
-func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message string) *store.Sequence {
+func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message commitwords.Subject) *store.Sequence {
 	from, to := tk.registryRel(plan.l.Owner), tk.registryRel(plan.to)
 	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: listMoveSays(tk.StoreOf, from, to, plan.l.Name, message)}
 }
@@ -698,10 +698,10 @@ func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message string) *store.S
 // which names neither place. Fail closed: where the old store can't be
 // told, TasksChanged in every part but the new store's (the old store's
 // readers may not see the new place).
-func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name, message string) func(store.SequencePart) string {
+func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name string, message commitwords.Subject) func(store.SequencePart) commitwords.Subject {
 	away, _, awayOK := storeOf(from)
 	there, _, thereOK := storeOf(to)
-	return func(p store.SequencePart) string {
+	return func(p store.SequencePart) commitwords.Subject {
 		switch {
 		case awayOK && p.Key == away:
 			return commitwords.ListMovedAway.Say(name)

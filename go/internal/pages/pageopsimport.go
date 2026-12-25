@@ -207,7 +207,7 @@ func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bo
 // is no file, and a wiki without room for the files and the pages together
 // (CheckRoom). The files land with the pages, in one landing
 // (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
-func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
+func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from string, suffix commitwords.Subject) (kept int, err error) {
 	if err := pg.CheckHeld(ph, "ImportOp"); err != nil {
 		return 0, err
 	}

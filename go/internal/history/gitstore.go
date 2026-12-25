@@ -602,7 +602,7 @@ type UncommittedFile struct {
 }
 
 // CommitMessage: the message for committing a file from the uncommitted list.
-func CommitMessage(fp string) string {
+func CommitMessage(fp string) commitwords.Subject {
 	if strings.HasSuffix(fp, ".md") {
 		return commitwords.PageSaved.Say(strings.TrimSuffix(fp, ".md"))
 	}

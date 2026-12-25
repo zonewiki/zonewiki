@@ -407,7 +407,7 @@ type tagRename struct {
 // answered as made in part, tagRename's InPart); text
 // not yet in git is committed first. Not the tags in pages' frontmatter:
 // those sort pages.
-func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
+func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix commitwords.Subject) (*tagRename, error) {
 	if err := cn.CheckHeld(ph, "RenameTagOp"); err != nil {
 		return nil, err
 	}
@@ -499,7 +499,7 @@ func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner
 // forward at the start; in one store (always with SQLite) as one
 // landing, as before. done: its Commits noted, and its InPart where a
 // sequence was made in part, that error logged, not returned.
-func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix string, done *tagRename) error {
+func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix commitwords.Subject, done *tagRename) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
@@ -513,7 +513,7 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 	if plan.merges {
 		words = commitwords.TagMerged.Say(plan.Old, plan.name)
 	}
-	seq := &store.Sequence{Kind: store.SequenceTag, Say: func(store.SequencePart) string { return words }, Tasks: tasksOf}
+	seq := &store.Sequence{Kind: store.SequenceTag, Say: func(store.SequencePart) commitwords.Subject { return words }, Tasks: tasksOf}
 	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: words + suffix})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"slices"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -56,7 +57,7 @@ import (
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
-func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []storage.VersionAt, suffix string, check func(slugs []string) error) (*history.Undone, error) {
+func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []storage.VersionAt, suffix commitwords.Subject, check func(slugs []string) error) (*history.Undone, error) {
 	if err := cn.CheckHeld(ph, "UndoChangesOp"); err != nil {
 		return nil, err
 	}
@@ -183,7 +184,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 // applyUndo does what plan says, in one commit: the tasks (and settings) checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
-func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, suffix string) (*history.Undone, error) {
+func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, suffix commitwords.Subject) (*history.Undone, error) {
 	if err := cn.CheckHeld(ph, "ApplyUndo"); err != nil {
 		return nil, err
 	}
@@ -241,7 +242,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // undo is made: no error, and what becomes of the rest (Undone's Rest;
 // what the parts left would have undone in Undone's Left, out of its
 // lists), the error logged.
-func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix string) (storage.StoreKey, string, history.UndoRest, error) {
+func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix commitwords.Subject) (storage.StoreKey, string, history.UndoRest, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
@@ -257,7 +258,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		}
 	}
 	partTasks := cn.undoPartTasks(tasks, plan.Tasks)
-	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) string { return plan.MessageIn(p.Key) }, Tasks: partTasks}
+	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) commitwords.Subject { return plan.MessageIn(p.Key) }, Tasks: partTasks}
 	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)

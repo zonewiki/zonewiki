@@ -39,7 +39,7 @@ import (
 // kept told as a move's (oldCopiesKept). Returns the section's anchor,
 // and whether it kept any of the note's (kept) and of the page's
 // (keptPage).
-func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading, suffix, yes string) (anchor string, kept, keptPage bool, err error) {
+func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading string, suffix commitwords.Subject, yes string) (anchor string, kept, keptPage bool, err error) {
 	if err := pg.CheckHeld(ph, "AppendQuicknote"); err != nil {
 		return "", false, false, err
 	}

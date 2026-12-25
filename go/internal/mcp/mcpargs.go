@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
@@ -909,13 +910,13 @@ const ViaArg = "\x00via"
 // the trailers naming its connection (or the token) and, when the call
 // says, where its text is from (source); an error where that is no string,
 // which the commit would lack without a word.
-func mcpMark(args jsonobj.Obj) (string, error) {
+func mcpMark(args jsonobj.Obj) (commitwords.Subject, error) {
 	via, _ := jsonobj.As[string](args[ViaArg])
 	source, err := strArg(args, "source", false)
 	return " " + history.AssistantMark + history.CommitTrailers(via, source), err
 }
 
-func msgSuffix(args jsonobj.Obj) (string, error) {
+func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
 	s, err := strArg(args, "summary", false)
 	if err != nil {
 		return "", err
@@ -930,7 +931,7 @@ func msgSuffix(args jsonobj.Obj) (string, error) {
 	return mark, nil
 }
 
-func commitMsg(action string, args jsonobj.Obj) (string, error) {
+func commitMsg(action commitwords.Subject, args jsonobj.Obj) (commitwords.Subject, error) {
 	s, err := msgSuffix(args)
 	return action + s, err
 }

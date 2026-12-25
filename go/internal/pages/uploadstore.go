@@ -35,7 +35,7 @@ import (
 // store can't look at at its name refuses it too (MsgUploadUnwritable),
 // never read as nothing there. An upload to a task waits for a move or a
 // delete of the task and is asked again after it (holdTaskUploads).
-func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
+func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via commitwords.Subject, seen shared.UploadSeen) error {
 	if err := pg.CheckHeld(ph, "StoreUpload"); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (pg *Pages) holdTaskUploads(user access.Asker, owner place.Place) (release 
 }
 
 // landUpload: StoreUpload, its place held (holdTaskUploads).
-func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
+func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via commitwords.Subject, seen shared.UploadSeen) error {
 	if err := pg.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func uploadRefusal(rel, filename string, err error) error {
 // (FreeUploadName), never over a file: one put at that name meanwhile
 // gets the next free name once, then refuses. A task's is looked for and
 // landed under one hold (holdTaskUploads). The name it was stored as.
-func (pg *Pages) StoreFreeUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
+func (pg *Pages) StoreFreeUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via commitwords.Subject) (string, error) {
 	if err := pg.CheckHeld(ph, "StoreFreeUpload"); err != nil {
 		return "", err
 	}

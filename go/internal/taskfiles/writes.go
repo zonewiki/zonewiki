@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -791,7 +792,7 @@ func sameTasks(raw []byte, text string) bool {
 // part (madeInPart) answers saved where every gain is in place, else
 // ErrChanged, ErrListStays, ErrListPartly or ErrListGone (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
-func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
+func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
 	s.Release()
 	if err := s.stopped(tl); err != nil {
@@ -862,7 +863,7 @@ func (s *Store) withRegistries(regs, writes []storage.Write) []storage.Write {
 // landed, where that can't be noted; and noted no longer where the
 // landing was refused whole (the tasks where they were, the old copies
 // hidden again), logged where that fails.
-func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches, l storage.Landing) (storage.Landed, error) {
+func (s *Store) landBack(tl *taskLanding, user string, message commitwords.Subject, touched Touches, l storage.Landing) (storage.Landed, error) {
 	if err := s.giveBack(tl.back, true); err != nil {
 		return storage.Landed{}, err
 	}
@@ -879,7 +880,7 @@ func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches,
 // no longer given back: they are where they were, the old copies hidden
 // again; logged where that fails. Of one taken back in part
 // (storage.ErrTakeBack) those whose files aren't left changed (d's Written).
-func (s *Store) backRefused(tl *taskLanding, message string, d storage.Landed, err error) {
+func (s *Store) backRefused(tl *taskLanding, message commitwords.Subject, d storage.Landed, err error) {
 	back := tl.back
 	switch {
 	case errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0:
@@ -933,7 +934,7 @@ func (tl *taskLanding) backNotIn(rels []string) map[string][]string {
 // gone already and the rest isn't whole, it is ErrListGone. err is never a
 // storage.ErrTakeBack: of a sequence only its first part's is, which ends it
 // and isn't answered here (landTasks); a later part's is an ErrChanged.
-func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
+func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := s.takingLists(regs)
 	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
 	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
@@ -1181,7 +1182,7 @@ func (s *Store) settleParsed(tl *taskLanding, d storage.Landed, err error) {
 // WriteOpenLocked writes the open tasks (each into its owner's file),
 // committed by user; also: files written with them (a list's registry)
 // that belong in that commit.
-func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string, also ...string) error {
+func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message commitwords.Subject, also ...string) error {
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
@@ -1193,7 +1194,7 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 // WriteBothLocked writes the open tasks and every closed task (filed by
 // owner and month) in one commit, by user; also: files written with them
 // (the lists' registries) that belong in that commit.
-func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, message string, also ...string) error {
+func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, message commitwords.Subject, also ...string) error {
 	return s.WriteBothSaidLocked(user, active, closed, message, nil, also...)
 }
 
@@ -1201,7 +1202,7 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 // stores each store's part said in in's words for its store (Land's
 // in), also the registries committed alone where the tasks' write is
 // refused; nil: message in every part.
-func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, message string, in PartWords, also ...string) error {
+func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, message commitwords.Subject, in PartWords, also ...string) error {
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
@@ -1214,7 +1215,7 @@ func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, me
 // alone, committed as they are (written before the plan was refused;
 // a registry still pending isn't: written), and err; each store's part said in in's words (Land's
 // in; nil: message).
-func (s *Store) landOrAlso(user asker.Asker, message string, in PartWords, tl *taskLanding, err error, also []string) (string, error) {
+func (s *Store) landOrAlso(user asker.Asker, message commitwords.Subject, in PartWords, tl *taskLanding, err error, also []string) (string, error) {
 	if err == nil {
 		tl.in = in
 		return s.landTasks(user, message, tl, also)
@@ -1227,7 +1228,7 @@ func (s *Store) landOrAlso(user asker.Asker, message string, in PartWords, tl *t
 // landAlso: also, files written above the store before a task write
 // that was refused, committed alone as they are (none: nothing), what
 // fails logged; each store's part said in in's words (nil: message).
-func (s *Store) landAlso(user asker.Asker, message string, in PartWords, also []string) {
+func (s *Store) landAlso(user asker.Asker, message commitwords.Subject, in PartWords, also []string) {
 	if _, err := s.landTasks(user, message, &taskLanding{in: in}, also); err != nil {
 		oplog.Logf("%s: the files written before it not committed: %v", message, err)
 	}

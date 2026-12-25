@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 )
@@ -141,7 +142,7 @@ func (s StagedRepo) CheckOut() error {
 // date at (seconds, UTC) for committer and author, so that a second
 // stage of the same head makes the same sha; no hook (--no-verify, F8),
 // empty where nothing is added. Its sha.
-func (s StagedRepo) CommitAdopted(message string, at int64, add ...string) (string, error) {
+func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...string) (string, error) {
 	if len(add) > 0 {
 		if _, err := s.run(nil, append([]string{"add", "--"}, add...)...); err != nil {
 			return "", err

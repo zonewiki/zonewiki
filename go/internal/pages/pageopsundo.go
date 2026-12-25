@@ -608,14 +608,14 @@ func (p *UndoPlan) parentIn(pg *Pages, key storage.StoreKey, sha string) (storag
 // Message: the undo's commit message, without what the door adds to it:
 // each change by its hash alone, which its store, the undo's, needs no
 // more of.
-func (p *UndoPlan) Message() string { return undoMessage(p.Commits) }
+func (p *UndoPlan) Message() commitwords.Subject { return undoMessage(p.Commits) }
 
 // MessageIn: the message of the undo's part in the store key (a
 // sequence's, store.SequenceUndo): the changes made there; where none is
 // (a part of task files alone), OthersUndone, naming none of them nor
 // how many (another space's hashes, subjects and count are none of this
 // one's history).
-func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
+func (p *UndoPlan) MessageIn(key storage.StoreKey) commitwords.Subject {
 	var in []undoCommit // a loop, not a func: the commitwords guard reads every return in a sayer as its message
 	for _, c := range p.Commits {
 		if c.Sha.Store == key {
@@ -629,7 +629,7 @@ func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
 }
 
 // undoMessage: the message of an undo of commits.
-func undoMessage(commits []undoCommit) string {
+func undoMessage(commits []undoCommit) commitwords.Subject {
 	if len(commits) == 1 {
 		return commitwords.ChangeUndone.Say(commits[0].Sha.ID.Short(), commits[0].subject)
 	}

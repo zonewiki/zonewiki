@@ -32,7 +32,7 @@ import (
 
 // CreateTask: a new open task from the fields in data (as the API takes
 // them); the MCP tools share it.
-func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string) (*access.Task, error) {
+func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message commitwords.Subject) (*access.Task, error) {
 	title := ""
 	if data.Has("title") {
 		var err error
@@ -131,7 +131,7 @@ func (tk *Tasks) dialogIDLocked(user access.Asker, id, made string) (string, err
 // general of t's place where t starts it and it isn't there yet
 // (writtenList). A registry that can't be read refuses the task, before
 // anything is written. The caller holds the task files' lock.
-func (tk *Tasks) writeNewTaskLocked(user access.Asker, t *access.Task, active []*access.Task, message string) error {
+func (tk *Tasks) writeNewTaskLocked(user access.Asker, t *access.Task, active []*access.Task, message commitwords.Subject) error {
 	var made []string
 	if !t.Owner.Personal() && tasksyntax.IsGeneral(t.List) {
 		path, err := tk.EnsureGeneralLocked(t.Owner)
@@ -647,7 +647,7 @@ func (tk *Tasks) findForWriteLocked(user access.Asker, id string) (active, close
 // UpdateTask: ChangeTask of fields alone: a task's fields and status (complete, won't do, skip,
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
-func (tk *Tasks) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
+func (tk *Tasks) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix commitwords.Subject) (*access.Task, error) {
 	return tk.ChangeTask(user, id, tasklogic.TaskChange{Data: data, Suffix: suffix})
 }
 
@@ -1004,7 +1004,7 @@ func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int, key *str
 }
 
 // AddComment adds a comment (a status line) to a task, open or done.
-func (tk *Tasks) AddComment(user access.Asker, id string, text string, message string) (*access.Task, error) {
+func (tk *Tasks) AddComment(user access.Asker, id string, text string, message commitwords.Subject) (*access.Task, error) {
 	s, err := tasklogic.CommentText(text)
 	if err != nil {
 		return nil, err
@@ -1131,7 +1131,7 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 // message, or does nothing where they see none; it takes TaskFiles' lock.
 // Of two owners' tasks of one id it is the first, as for every write by an
 // id (findForWriteLocked), and the rights are asked for that one.
-func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
+func (tk *Tasks) DeleteTask(user access.Asker, id string, message commitwords.Subject) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(user, id)
@@ -1156,7 +1156,7 @@ func (tk *Tasks) mayChangeTask(user access.Asker, t *access.Task) bool {
 // one id only the first that user may delete goes. If one of them is one
 // user may not delete (MayDeleteTask: a task someone else made is closed
 // instead), nothing is deleted.
-func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message string) error {
+func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message commitwords.Subject) error {
 	set := tasklogic.IDSet(ids)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1202,7 +1202,7 @@ func (tk *Tasks) TagsRefused(user access.Asker, t *access.Task, add, remove []st
 // batch-tag route and the MCP tools share it. Returns the tasks, without
 // those no longer there, and on how many of them the tags changed; undos (nil:
 // nobody asks) is told what changed of each.
-func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string, undos tasklogic.Undos) (updated []*access.Task, changed int, err error) {
+func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message commitwords.Subject, undos tasklogic.Undos) (updated []*access.Task, changed int, err error) {
 	set := tasklogic.IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
@@ -1375,7 +1375,7 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 // order (tasklogic.MoveTo: what a move in a list's view does, POST
 // /api/tasks/reorder's moves), in one commit by user; the MCP tools'
 // update_task. Returns those tasks, as written, in that order.
-func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) ([]*access.Task, error) {
+func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.OrderPos, message commitwords.Subject) ([]*access.Task, error) {
 	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}

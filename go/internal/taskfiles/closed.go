@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -29,7 +30,7 @@ import (
 // joined, so that a start doesn't take the files for filed. The commit
 // says archived when closed tasks went into an archive, rewritten when
 // files were only written again (the caller's words).
-func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) error {
+func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived commitwords.Subject) error {
 	byStore := map[storage.StoreKey][]Owner{}
 	var failed error
 	for _, o := range owners {
@@ -59,7 +60,7 @@ func (s *Store) OwnerStore(owner Owner) (storage.StoreKey, error) {
 // landing (fileOwners), under a write lock of its own: Unlock is what
 // forgets the write's touched tasks and moves, which the landing takes
 // whole. A landing placed and not committed is logged.
-func (s *Store) archiveStore(owners []Owner, rewritten, archived string) error {
+func (s *Store) archiveStore(owners []Owner, rewritten, archived commitwords.Subject) error {
 	s.Lock()
 	defer s.Unlock()
 	moved := false
@@ -95,7 +96,7 @@ func (s *Store) archiveStore(owners []Owner, rewritten, archived string) error {
 // write in progress holds is given back before the landing and taken
 // again while it places (landTasks). An owner whose files can't be read
 // refuses it, also committed alone (landOrAlso).
-func (s *Store) FileMendedLocked(user asker.Asker, message string, owners []Owner, mend func(t *Task), also ...string) error {
+func (s *Store) FileMendedLocked(user asker.Asker, message commitwords.Subject, owners []Owner, mend func(t *Task), also ...string) error {
 	tl, err := s.fileOwners(owners, false, mend, nil)
 	_, err = s.landOrAlso(user, message, nil, tl, err, also)
 	return err

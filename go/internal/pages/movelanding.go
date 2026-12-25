@@ -64,7 +64,7 @@ import (
 // (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
-func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
+func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message commitwords.Subject, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
 	}
@@ -190,7 +190,7 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 	if across == nil {
 		return nil
 	}
-	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(p store.SequencePart) string {
+	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(p store.SequencePart) commitwords.Subject {
 		if !across.says(p) {
 			return ""
 		}
@@ -219,7 +219,7 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // (CommitSaid, partSaid, HideCommitNames).
 type movedAcross struct {
 	old                      string // the old name (a page's slug, a folder's)
-	lossMessage, gainMessage string
+	lossMessage, gainMessage commitwords.Subject
 	oldKey, newKey           storage.StoreKey
 	oldOK, newOK             bool
 }
@@ -241,7 +241,7 @@ func (pg *Pages) movedAcross(folder bool, old, new string) *movedAcross {
 // folder's) to new whose parts say away and here, its stores asked of
 // the store (StoreOf: on SQLite both the one store "", a move between
 // spaces one commit there: movedAcross).
-func (pg *Pages) movedAcrossSaid(old, new, away, here string) *movedAcross {
+func (pg *Pages) movedAcrossSaid(old, new string, away, here commitwords.Subject) *movedAcross {
 	oldKey, _, oldOK := pg.StoreOf(old + "/.")
 	newKey, _, newOK := pg.StoreOf(new + "/.")
 	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey, oldOK: oldOK, newOK: newOK}
@@ -260,7 +260,7 @@ func (a *movedAcross) says(p store.SequencePart) bool {
 
 // movedPartSaid: the message of the part p, one a says (says): the
 // loss's or the gain's.
-func (a *movedAcross) movedPartSaid(p store.SequencePart) string {
+func (a *movedAcross) movedPartSaid(p store.SequencePart) commitwords.Subject {
 	if p.Removes {
 		return a.lossMessage
 	}
@@ -425,7 +425,7 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // failed: the MayFail texts that failed and the task files that
 // couldn't be planned (their links left); old: the old copies it left
 // (oldCopiesKept, naming oldAt, the move's old name), the move made.
-func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error, seq *store.Sequence, oldAt string) (mine []string, failed, old, err error) {
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message commitwords.Subject, first func() error, seq *store.Sequence, oldAt string) (mine []string, failed, old, err error) {
 	files, expect, there := pg.moveLands(m, plan, seq != nil)
 	l := store.Landing{User: user.Name, Message: message, Expect: expect, Also: there}
 	pg.TaskFiles.Lock()
@@ -724,7 +724,7 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 // where bytes are kept: never the store's StoreOf, whose one SQLite
 // store holds every space. (The move's own commit there is one for both
 // spaces: movedAcross.)
-func repointedSaid(rel, to string) string {
+func repointedSaid(rel, to string) commitwords.Subject {
 	key, _, ok := place.StoreOf(rel)
 	toKey, _, toOK := place.StoreOf(strings.TrimSuffix(to, "/") + "/.")
 	if ok && toOK && key == toKey {

@@ -21,6 +21,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -169,7 +170,7 @@ func (st *Store) UsageActive(user string) {
 // trailer (CommitTrailers), anyone else's as a change to tasks when all it
 // changed is task files, else to pages. Zonewiki's own commits at start come
 // before StartUsage.
-func (st *Store) usageCommit(message string, changed []string) {
+func (st *Store) usageCommit(message commitwords.Subject, changed []string) {
 	st.CountUsage(func(d *UsageDay) {
 		switch {
 		case history.AssistantWrote(message):

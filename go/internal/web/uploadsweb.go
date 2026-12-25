@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/mdtext"
@@ -280,7 +281,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
 		filename = hex.EncodeToString(raw) + ext
-		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via string) error {
+		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via commitwords.Subject) error {
 			return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
@@ -324,9 +325,9 @@ func uploadReadOnlySaid(r *http.Request, said string) string {
 // outside the page lock) asks "replace?" again (saveUpload). The overwrite=1
 // request after the dialog looks again; it carries nothing the dialog saw. ok false:
 // answered (the question, or why it can't be asked).
-func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via string) error, ok bool) {
+func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via commitwords.Subject) error, ok bool) {
 	if byToken(r) {
-		return func(ph shared.PagesHeld, via string) (err error) {
+		return func(ph shared.PagesHeld, via commitwords.Subject) (err error) {
 			*filename, err = sv.wk.Pages.StoreFreeUpload(ph, userOf(r), owner, *filename, f, via)
 			return err
 		}, true
@@ -349,7 +350,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": *filename})
 		return nil, false
 	}
-	return func(ph shared.PagesHeld, via string) error {
+	return func(ph shared.PagesHeld, via commitwords.Subject) error {
 		return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, *filename, f, via, seen)
 	}, true
 }
@@ -364,8 +365,8 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 // into a space being ended lands before the end, or is refused after it
 // (StoreUpload asks Writes). Of the store's refusals that one alone names
 // a space (uploadReadOnlySaid).
-func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via string) error) bool {
-	via := ""
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via commitwords.Subject) error) bool {
+	var via commitwords.Subject
 	if byToken(r) {
 		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}

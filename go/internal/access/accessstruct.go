@@ -199,7 +199,7 @@ func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
 // where the files are in place, a sequence's made in part
 // (pagefiles.WrittenAnyway: the task in its new file, its old copy left
 // or taken away at the next start), any other where nothing is.
-func (ac *Access) commitTasks(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+func (ac *Access) commitTasks(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
@@ -208,7 +208,7 @@ func (ac *Access) commitTasks(user, message string, in taskfiles.PartWords, task
 		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Keep: l.Keep, Placing: l.Placing, AsksNoRoom: true}
 	s, err := ac.LandSequence(context.Background(), landing, store.Sequence{
 		Kind: store.SequenceTasks,
-		Say: func(p store.SequencePart) string {
+		Say: func(p store.SequencePart) commitwords.Subject {
 			if in != nil {
 				return in(p.Key)
 			}

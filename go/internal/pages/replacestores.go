@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -44,7 +45,7 @@ type PagesReplaced struct {
 // landed and says so (replacedInPart): every page is whole either way.
 // what names the pages in the note about text kept first
 // (KeepPendingPages).
-func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []PageNewText, message, what string) (r PagesReplaced, err error) {
+func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []PageNewText, message commitwords.Subject, what string) (r PagesReplaced, err error) {
 	if err := pg.CheckHeld(ph, "ReplacePagesOp"); err != nil {
 		return r, err
 	}

@@ -103,7 +103,7 @@ func (pg *Pages) historyAcrossRefused(old, new string) error {
 // the rename's commit only moves it and a refused one commits nothing. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
-func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newSlug string, suffix commitwords.Subject, yes string) (changed []string, kept bool, err error) {
 	if err := pg.CheckHeld(ph, "RenamePageOp"); err != nil {
 		return nil, false, err
 	}
@@ -268,7 +268,7 @@ func (pg *Pages) folderUnread(folder string, err error) error {
 // the move may be made.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
-func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, newFolder string, suffix commitwords.Subject, yes string) (moves [][2]string, changed []string, kept int, err error) {
 	if err := pg.CheckHeld(ph, "MoveFolderOp"); err != nil {
 		return nil, nil, 0, err
 	}

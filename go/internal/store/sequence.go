@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -43,7 +44,7 @@ type Sequence struct {
 	// (the landing's message says the whole change: LandSequence keeps
 	// only its assistant mark). Not called for a landing in one store,
 	// which keeps the landing's message.
-	Say func(p SequencePart) string
+	Say func(p SequencePart) commitwords.Subject
 	// Tasks: the ids of the tasks a part changes, of its writes' rels,
 	// named in its trailers (history.TaskTrailers); nil: none.
 	Tasks func(rels []string) []string
@@ -204,7 +205,7 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 // and the trailers key: id and its tasks' (seq.Tasks). Refused,
 // nothing written: words that are empty or more than a line, or a
 // message git wouldn't read back as marked id.
-func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
+func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts []seqPart) error {
 	mark := history.PartMark(message)
 	for i := range parts {
 		say := seq.Say(parts[i].SequencePart)
@@ -612,7 +613,7 @@ func (st *Store) writeKeys(ws []storage.Write) ([]storage.StoreKey, error) {
 
 // pathPart: the part of path's store (partOf, naming no rel), path one
 // of a Landing with message.
-func (st *Store) pathPart(parts []seqPart, message, path string) (*seqPart, error) {
+func (st *Store) pathPart(parts []seqPart, message commitwords.Subject, path string) (*seqPart, error) {
 	rels, err := st.pathRels(message, []string{path})
 	if err != nil {
 		return nil, err

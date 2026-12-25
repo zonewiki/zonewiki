@@ -77,7 +77,7 @@ func CommitTrailers(via, source string) string {
 // that the part is still told as the assistant's; "" for any other.
 // Never the summary or the Source: they say what the whole change did,
 // which a reader of one store's part may not see.
-func PartMark(message string) string {
+func PartMark(message commitwords.Subject) commitwords.Subject {
 	m := CommitMarkOfMessage(message)
 	if !m.ByAssistant() {
 		return ""
@@ -90,7 +90,7 @@ func PartMark(message string) string {
 // trailers: CommitTrailers), or in a paragraph of their own after it,
 // where git reads no trailers in its last paragraph (TrailersOf: a first
 // line alone, or free text last).
-func WithTrailers(message string, lines []string) string {
+func WithTrailers(message commitwords.Subject, lines []string) commitwords.Subject {
 	if len(lines) == 0 {
 		return message
 	}

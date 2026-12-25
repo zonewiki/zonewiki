@@ -139,7 +139,7 @@ func (tk *Tasks) importSays(added []*access.Task) taskfiles.PartWords {
 			in[key]++
 		}
 	}
-	return func(key storage.StoreKey) string {
+	return func(key storage.StoreKey) commitwords.Subject {
 		if in[key] == 0 {
 			return commitwords.TasksChanged.Say()
 		}

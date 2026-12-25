@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
@@ -271,7 +272,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 // appendNote: file_note's page, the note slug appended to it as a
 // section (quicknote.append); into another space, asked first as Move
 // to wiki is.
-func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page, suffix, base string, user asker.Asker) (string, error) {
+func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page string, suffix commitwords.Subject, base string, user asker.Asker) (string, error) {
 	target, err := tl.namedPage(page, user)
 	if err != nil {
 		return "", err

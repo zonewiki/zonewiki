@@ -30,7 +30,7 @@ import (
 // (keepPending: Deleted Pages brings back its last text). kept: it did.
 // The removal rests on the page as WritablePage found it: one changed by
 // hand since is not taken away (landPage).
-func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug, suffix string) (kept bool, err error) {
+func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug string, suffix commitwords.Subject) (kept bool, err error) {
 	if err := pg.CheckHeld(ph, "DeletePageOp"); err != nil {
 		return false, err
 	}
@@ -61,7 +61,7 @@ func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug, suff
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on. restores: it brings back a
 // version (store.Landing's AsksNoRoom: no room asked, as no restore is).
-func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
+func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message commitwords.Subject, door writeDoor, restores bool) (placed storage.Stamp, err error) {
 	return pg.landPageAs(ph, user, slug, page, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores}, door)
 }
 
@@ -77,7 +77,7 @@ func (pg *Pages) landPageAs(ph shared.PagesHeld, user access.Asker, slug string,
 // doorOf: who asked for a write whose commit message ends in suffix: an
 // assistant where it carries the assistant's trailer (mcp's msgSuffix,
 // history.AssistantWrote), else a person in the browser.
-func doorOf(suffix string) writeDoor {
+func doorOf(suffix commitwords.Subject) writeDoor {
 	if history.AssistantWrote(suffix) {
 		return doorAssistant
 	}
@@ -89,7 +89,7 @@ func doorOf(suffix string) writeDoor {
 // space answers as one it never had; a deleted page comes back from the
 // version before its deletion), what it held uncommitted committed
 // first. old: its text before, nil when it was deleted.
-func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
+func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha string, suffix commitwords.Subject) (old *string, kept bool, err error) {
 	if err := pg.CheckHeld(ph, "RestorePageOp"); err != nil {
 		return nil, false, err
 	}
@@ -125,7 +125,7 @@ func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha
 // RestorePageOp refuses, for who may not write there, for a commit that
 // took no page of that name away, and while a page is at the name (its
 // History restores a version of it).
-func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, sha, suffix string) (kept bool, err error) {
+func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, sha string, suffix commitwords.Subject) (kept bool, err error) {
 	if err := pg.CheckHeld(ph, "RestoreDeletedOp"); err != nil {
 		return false, err
 	}
@@ -277,7 +277,7 @@ func (pg *Pages) pageTaken(slug string) error {
 // what the page holds; a deleted page's (gone: RestoreDeletedOp) on no page
 // being there, as pageTaken found it (a page made or changed by hand since
 // is not overwritten: landPage).
-func (pg *Pages) restoreText(ph shared.PagesHeld, user access.Asker, file, slug, content, short, suffix string, gone bool) (old *string, kept bool, err error) {
+func (pg *Pages) restoreText(ph shared.PagesHeld, user access.Asker, file, slug, content, short string, suffix commitwords.Subject, gone bool) (old *string, kept bool, err error) {
 	old, at, err := pg.CurrentPageAt(context.Background(), slug)
 	if err != nil {
 		return nil, false, err
@@ -299,7 +299,7 @@ func (pg *Pages) restoreText(ph shared.PagesHeld, user access.Asker, file, slug,
 // CreatePageOp makes the page slug with content; refused when it
 // exists, or can't be made there by user (another user's folder answers
 // as missing): WritePagesOp with one new page.
-func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, content, suffix string) error {
+func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, content string, suffix commitwords.Subject) error {
 	if err := pg.CheckHeld(ph, "CreatePageOp"); err != nil {
 		return err
 	}
@@ -323,12 +323,12 @@ type PageWrite struct {
 // PagesWrite: what WritePagesOp writes, in one commit.
 type PagesWrite struct {
 	Pages   []PageWrite
-	Message string            // the commit's message, its suffix included
-	What    string            // names the pages in "Save <what>", the commit of text kept first
-	files   []shared.FileLand // other files written in the same landing, each new (an import's uploads)
-	quiet   bool              // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
-	door    writeDoor         // who is told of a page changed meanwhile (changedRefusal's words)
-	asked   bool              // GuidePullsRefused was asked by the caller, of every state its writes leave (FileWrites.Asked)
+	Message commitwords.Subject // the commit's message, its suffix included
+	What    string              // names the pages in "Save <what>", the commit of text kept first
+	files   []shared.FileLand   // other files written in the same landing, each new (an import's uploads)
+	quiet   bool                // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
+	door    writeDoor           // who is told of a page changed meanwhile (changedRefusal's words)
+	asked   bool                // GuidePullsRefused was asked by the caller, of every state its writes leave (FileWrites.Asked)
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:
@@ -790,7 +790,7 @@ func (pg *Pages) pointedText(text, on, slug, target string, mask func(text strin
 // nothing. A question of spaces, not of where bytes are kept: never the
 // store's StoreOf, whose one SQLite store holds every space (there a
 // move's own commit is one for both: movedAcross).
-func linkToSaid(on, target string) string {
+func linkToSaid(on, target string) commitwords.Subject {
 	key, _, ok := place.StoreOf(on)
 	toKey, _, toOK := place.StoreOf(target)
 	if ok && toOK && key == toKey {
@@ -941,7 +941,7 @@ func (pg *Pages) doneAuthor(ph shared.PagesHeld, path, user string) (string, err
 // again, it is refused (landPage), nothing written. What change makes
 // is written as it is, so an editor open on the page meets no change it
 // didn't make. Returns the text before and after.
-func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action string, suffix commitwords.Subject, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	if err := pg.CheckHeld(ph, "ChangePageOp"); err != nil {
 		return "", "", false, err
 	}

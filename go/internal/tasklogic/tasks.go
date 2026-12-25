@@ -392,7 +392,7 @@ func StatusAsked(data jsonobj.Obj) (Status, error) {
 // several) to another space: the move first, whatever else it changed
 // (msg, its words without the move), and no space named, as the commit is
 // read in both.
-func MovedMessage(msg string, tasks bool) string {
+func MovedMessage(msg commitwords.Subject, tasks bool) commitwords.Subject {
 	moved, and := commitwords.TaskMoved, commitwords.TaskMovedAnd
 	if tasks {
 		moved, and = commitwords.TasksMoved, commitwords.TasksMovedAnd
@@ -405,7 +405,7 @@ func MovedMessage(msg string, tasks bool) string {
 
 // StatusMessage: the commit message of a task's update, by the status st
 // that data asked for (didSkip: it was skipped).
-func StatusMessage(data jsonobj.Obj, st Status, didSkip bool) string {
+func StatusMessage(data jsonobj.Obj, st Status, didSkip bool) commitwords.Subject {
 	switch {
 	case didSkip:
 		return commitwords.TaskSkipped.Say()
@@ -774,8 +774,8 @@ type TaskChange struct {
 	// the task at next (PositionMine, a commit of its own): refused here,
 	// with nothing written, where the task as changed can't have it.
 	Mine   *OrderPos
-	Suffix string // follows the commit message (the MCP tools' summary)
-	Undos  Undos  // told what the write changed; nil: nobody asks
+	Suffix commitwords.Subject // follows the commit message (the MCP tools' summary)
+	Undos  Undos               // told what the write changed; nil: nobody asks
 }
 
 // IDs: ids, moved to pos, with the task pos names: those a write of the

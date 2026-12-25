@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -33,7 +34,7 @@ import (
 // name and its new lie in different stores (MoveWithLinks; nil: refused
 // across stores). yes: the digest of the question the door put
 // (checkReaders), which MoveWithLinks puts again of what it writes.
-func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error, across *movedAcross, yes string) ([]string, error) {
+func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPath, slug, newSlug string, message commitwords.Subject, first func() error, across *movedAcross, yes string) ([]string, error) {
 	if err := pg.CheckHeld(ph, "MovePage"); err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func(
 // folders the move left empty go (the store's landing). Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, across and yes, as for MovePage.
-func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder, message, yes string, first func() error, across *movedAcross) ([][2]string, []string, error) {
+func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder string, message commitwords.Subject, yes string, first func() error, across *movedAcross) ([][2]string, []string, error) {
 	if err := pg.CheckHeld(ph, "moveFolder"); err != nil {
 		return nil, nil, err
 	}

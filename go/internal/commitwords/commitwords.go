@@ -87,9 +87,16 @@ func (w Word) labelled(label func(m []string, path string, timeOf func(sha strin
 	return w
 }
 
+// Subject: a commit's message, or a part of one put on its end (who wrote
+// it through what: a suffix), said with this table's words. What reads a
+// commit back holds a string: git hands over any text. An alias of string
+// for now: the compiler takes a string for one, and
+// TestCommitSubjectsAreSaidWithTheTable refuses it.
+type Subject = string
+
 // Say: the subject of w with these slots, in order: one for each of its
 // slots, or it fails as a wrong entry does (commitWords).
-func (w Word) Say(slots ...string) string {
+func (w Word) Say(slots ...string) Subject {
 	if len(slots) != len(w.slots) {
 		panic("commit wording " + w.words + ": said with " + strconv.Itoa(len(slots)) + " slots")
 	}
@@ -101,7 +108,7 @@ func (w Word) Say(slots ...string) string {
 			b.WriteString(slots[i])
 		}
 	}
-	return b.String()
+	return Subject(b.String())
 }
 
 // read: the slots of subject, a commit's first line, when it is in w's
@@ -460,4 +467,4 @@ func HistoryLabel(subject, path string, timeOf func(sha string) (string, bool)) 
 }
 
 // PageCreatedMessage: the subject of a commit that made the page slug.
-func PageCreatedMessage(slug string) string { return PageCreated.Say(slug) }
+func PageCreatedMessage(slug string) Subject { return PageCreated.Say(slug) }

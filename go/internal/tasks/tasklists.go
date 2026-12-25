@@ -447,7 +447,7 @@ var errRegistryUnchanged = errors.New("registry unchanged")
 // can't be read refuses), changed by change (its error refuses;
 // errRegistryUnchanged writes nothing), written and committed by user with
 // words.
-func (tk *Tasks) changeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
+func (tk *Tasks) changeRegistry(user access.Asker, owner access.Owner, words commitwords.Subject, change func(*taskfiles.Registry) error) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	return tk.changeRegistryLocked(user, owner, words, change)
@@ -455,7 +455,7 @@ func (tk *Tasks) changeRegistry(user access.Asker, owner access.Owner, words str
 
 // changeRegistryLocked: ChangeRegistry, under the task files' lock its
 // caller holds.
-func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
+func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, words commitwords.Subject, change func(*taskfiles.Registry) error) error {
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
@@ -565,7 +565,7 @@ func (tk *Tasks) MineOrder(user access.Asker) []string {
 // only what user sees; they are made in the whole order
 // (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
 // or that can't be read now, keeps its place in it.
-func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
+func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
 	if err := tk.mineOrderRefused(user); err != nil {
 		return err
 	}
@@ -620,7 +620,7 @@ func (tk *Tasks) minePlaceRefused(user access.Asker, open []*access.Task, id str
 // first at the top, at the bottom, or right after or before pos's task,
 // each next one after the one before it. Refused with nothing changed for
 // a task that isn't in My tasks.
-func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) error {
+func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.OrderPos, message commitwords.Subject) error {
 	return tk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) { return movesToPlace(order, ids, pos) })
 }
 
@@ -730,7 +730,7 @@ func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []s
 // files' lock the caller holds: its registries, pending until then
 // (WriteListsOf), in one version (CommitFilesLocked); its error as
 // listsLanded tells it.
-func (tk *Tasks) commitLists(user access.Asker, message string, paths []string) error {
+func (tk *Tasks) commitLists(user access.Asker, message commitwords.Subject, paths []string) error {
 	paths = tasksyntax.NonEmpty(paths)
 	if len(paths) == 0 {
 		return nil
@@ -938,7 +938,7 @@ func (tk *Tasks) NewListPrivateSpaces(user access.Asker) []access.Choice {
 // under More): in the same commit where the pin is in the list's own
 // registry, else in Zonewiki's commit right after (listFilesApart). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
-func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group, suffix string) (string, error) {
+func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group string, suffix commitwords.Subject) (string, error) {
 	if err := tk.CheckHeld(ph, "CreateListOp"); err != nil {
 		return "", err
 	}
@@ -1106,7 +1106,7 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 // its tasks go as a task moves there: it asks first (AskError,
 // ListTasksQuestion), until yes is the digest of that question
 // (AskError.Digest): a yes to a question changed since asks again.
-func (tk *Tasks) DeleteListOp(ph shared.PagesHeld, user access.Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
+func (tk *Tasks) DeleteListOp(ph shared.PagesHeld, user access.Asker, ref, to string, wontDo bool, yes string, suffix commitwords.Subject) (int, error) {
 	if err := tk.CheckHeld(ph, "DeleteListOp"); err != nil {
 		return 0, err
 	}
@@ -1294,7 +1294,7 @@ func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, targ
 // answered as it is. Taken back in part, the list still standing
 // (listStands), its pins and who follows it stay. Its landing's errors as
 // listsLanded says them. Returns how many tasks moved.
-func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
+func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix commitwords.Subject) (int, error) {
 	if err := tk.CheckHeld(ph, "ApplyListDelete"); err != nil {
 		return 0, err
 	}
@@ -1344,9 +1344,9 @@ func (tk *Tasks) ListGoneInPart(user access.Asker, ref string) bool {
 // (a private list's tasks moved into the main space), Zonewiki's words
 // alone, as listMoveSequence words its parts per store. A place whose store
 // can't be told names the list in no part.
-func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) taskfiles.PartWords {
+func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg commitwords.Subject) taskfiles.PartWords {
 	own, _, ok := tk.StoreOf(tk.registryRel(owner))
-	return func(key storage.StoreKey) string {
+	return func(key storage.StoreKey) commitwords.Subject {
 		if ok && key == own {
 			return msg
 		}
@@ -1434,7 +1434,7 @@ func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 // (cleanGroup: one user is in; "": everyone), once asked and said yes to
 // (yes: the digest of its question, listMoveAsked). Never the other way.
 // What names it follows where every reader sees it there (MoveListTo).
-func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (string, error) {
 	if err := tk.CheckHeld(ph, "ShareListOp"); err != nil {
 		return "", err
 	}
@@ -1475,7 +1475,7 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // list is in both places until the start takes it from the old one, or
 // an admin where that part was left. check (a door's own) is asked as a
 // rename asks it (RenameListOp).
-func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix string, made func(*taskfiles.List), check []func(pages []string) error) error {
+func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix commitwords.Subject, made func(*taskfiles.List), check []func(pages []string) error) error {
 	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
 		return err
 	}
@@ -1684,7 +1684,7 @@ func pinsReordered(pins, refs []string, lists map[string]tasksyntax.ListInfo) (o
 // (AssigneeGone). What names it follows where every reader sees it there
 // (MoveListTo). Returns the
 // list's address there (ListRef).
-func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (string, error) {
 	if err := tk.CheckHeld(ph, "SetListPlaceOp"); err != nil {
 		return "", err
 	}

@@ -971,7 +971,7 @@ type taskUpdate struct {
 	data    jsonobj.Obj // the tasks API's fields, the status's among them
 	pos     *wiki.OrderPos
 	mine    bool // pos is in the user's own order of My tasks
-	suffix  string
+	suffix  commitwords.Subject
 }
 
 // taskUpdateAsked: update_task's arguments for one task, checked in the
@@ -1414,7 +1414,7 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 // question the first try was refused with (moveHint), of the list's
 // address there. Moved and renamed in one call it isn't, nor into a
 // personal space.
-func (tl *Tools) moveTaskList(ph shared.PagesHeld, args jsonobj.Obj, ref string, to wiki.ListAddress, base, suffix string, user asker.Asker) (string, error) {
+func (tl *Tools) moveTaskList(ph shared.PagesHeld, args jsonobj.Obj, ref string, to wiki.ListAddress, base string, suffix commitwords.Subject, user asker.Asker) (string, error) {
 	if err := tl.listReached(to.String(), user); err != nil {
 		return "", err
 	}

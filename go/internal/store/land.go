@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -30,10 +31,10 @@ import (
 // B6.2b) committed with the writes, never taken back (gitstore's
 // Options.Also); never with Draft.
 type Landing struct {
-	User    string   // whom the commit names ("": Zonewiki itself)
-	Message string   // the commit's message, said with commitwords' words
-	Paths   []string // every path the write touched: written, both ends of a move, removed
-	Quiet   bool     // tells nobody of the names its pages hold (an import brings text written elsewhere)
+	User    string              // whom the commit names ("": Zonewiki itself)
+	Message commitwords.Subject // the commit's message, said with commitwords' words
+	Paths   []string            // every path the write touched: written, both ends of a move, removed
+	Quiet   bool                // tells nobody of the names its pages hold (an import brings text written elsewhere)
 	// Writes, Expect, Draft, Placing: as storage.Landing's, placed by the
 	// git store (gitstore.Land); Placing only by a Landing it places
 	// (Writes, Expect, Draft or Also), never by one of Paths alone.
@@ -241,7 +242,7 @@ func (st *Store) coWriterLines(l Landing) ([]string, error) {
 // coWritersAdded: names and their trailer lines with each of writers
 // added (versionAuthor's name) that is not author, not named yet, and a
 // name coWriterNamed takes; one it doesn't take is logged, never named.
-func coWritersAdded(message, rel, author string, writers, names, lines []string) ([]string, []string) {
+func coWritersAdded(message commitwords.Subject, rel, author string, writers, names, lines []string) ([]string, []string) {
 	for _, w := range writers {
 		name, _ := versionAuthor(w)
 		switch {
@@ -413,7 +414,7 @@ func landedRels(a storage.Landing) []string {
 // place.KeptWholeOf: SQLite), message
 // as it is: there is no other store, and the doors hide per reader what
 // it names (pages.CommitSaid).
-func (st *Store) otherStoresNamed(message string, key router.Key, files []string) (string, error) {
+func (st *Store) otherStoresNamed(message commitwords.Subject, key router.Key, files []string) (commitwords.Subject, error) {
 	if err := st.otherStoresRefused(message, key); err != nil {
 		return "", err
 	}
@@ -438,7 +439,7 @@ func (st *Store) otherStoresNamed(message string, key router.Key, files []string
 // in the store key, for naming a rel of another store
 // (place.OtherStoresWords): a wiki a test split
 // (namesRefused) into more than one store; nil anywhere else.
-func (st *Store) otherStoresRefused(message string, key router.Key) error {
+func (st *Store) otherStoresRefused(message commitwords.Subject, key router.Key) error {
 	st.repos.Lock()
 	several, refused := len(st.repos.keys) > 1, st.repos.namesRefused
 	st.repos.Unlock()
@@ -490,7 +491,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 
 // pathRels: paths, of a Landing with message, as rels of the wiki; an
 // error for one outside it.
-func (st *Store) pathRels(message string, paths []string) ([]string, error) {
+func (st *Store) pathRels(message commitwords.Subject, paths []string) ([]string, error) {
 	rels := make([]string, 0, len(paths))
 	for _, p := range paths {
 		rel, ok := st.WikiRel(p)
