@@ -62,6 +62,24 @@ func (h *mendHist) placeTwo() (back, lost string) {
 	return back, lost
 }
 
+// placeOlder: a save, the commits of a person's that do makes and two saves on
+// them, all lost, and the branch's file still at the first of these: the commit
+// under them, and those the way names: the last, the first, and a person's.
+func (h *mendHist) placeOlder(do func()) (back, lost string) {
+	h.t.Helper()
+	back = h.git("rev-parse", "HEAD")
+	h.save(7)
+	first := h.last().Made
+	do()
+	own := strings.Fields(h.git("rev-list", first+"..HEAD"))
+	h.save(8)
+	h.save(9)
+	lost = strings.Join(append([]string{h.last().Made, first}, own...), " ")
+	h.empty(append([]string{"HEAD", "HEAD~1", first}, own...)...)
+	h.oldFile(first)
+	return back, lost
+}
+
 // placeThen: a cut, and then do.
 func placeThen(name string, cut func(h *mendHist) (string, string), do func(h *mendHist)) handCut {
 	return handCut{name, func(h *mendHist) (string, string) {
@@ -180,6 +198,8 @@ var placeCuts = func() []handCut {
 			h.tear(h.now)
 			return back, lost
 		}},
+		{"an older file", func(h *mendHist) (string, string) { return h.placeOlder(func() { h.typed("a") }) }},
+		{"an older file, two", func(h *mendHist) (string, string) { return h.placeOlder(func() { h.typed("a"); h.typed("b") }) }},
 		placeThen("13, but for the line's end", lose, func(h *mendHist) { h.lineCut(-1) }),
 		placeThen("13, torn, no note", lose, func(h *mendHist) { h.lineCut(-1); h.noNote(); h.tear(h.now) }),
 		placeThen("13, in its words", lose, func(h *mendHist) { h.lineCut(-6) }),

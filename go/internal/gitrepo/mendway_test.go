@@ -446,6 +446,32 @@ func TestMendHistoryDoubtsAPersonsLine(t *testing.T) {
 			mendIndexWrite(h.t, h.log(), []byte(before+strings.Repeat("\x00", 30)+line[30:]+"\n"))
 		},
 
+		// The branch's file an older one, a person's lost commit under later saves.
+		"an older file, a pull": func(h *mendHist) {
+			h.placeOlder(func() { h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.aside(1, "HEAD", "HEAD")) })
+		},
+		"an older file, amended": func(h *mendHist) { h.placeOlder(func() { h.typed("a", "--amend") }) },
+		"an older file, no line": func(h *mendHist) {
+			_, lost := h.placeOlder(func() { h.typed("a") })
+			h.withoutLineTo(strings.Fields(lost)[2])
+		},
+		"an older file, zeros before its line": func(h *mendHist) {
+			_, lost := h.placeOlder(func() { h.typed("a") })
+			log(h, func(log string) string {
+				at := strings.Index(log, " "+strings.Fields(lost)[2]+" ") - 40
+				return log[:at] + strings.Repeat("\x00", 99) + log[at:]
+			})
+		},
+		"an older file, a whole one on it": func(h *mendHist) {
+			h.placeOlder(func() { h.aside(-99, "HEAD", h.typed("a")) })
+		},
+		"an older file, a whole one under it": func(h *mendHist) {
+			var own string
+			var text []byte
+			h.placeOlder(func() { h.typed("a"); own = h.object("HEAD"); text = mendIndexRead(h.t, own); h.typed("b") })
+			mendIndexWrite(h.t, own, text)
+		},
+
 		// The torn file's time.
 		"torn from before, a reset's line lost": torn(-1, func(h *mendHist) {
 			h.typed("b")

@@ -478,8 +478,9 @@ func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
 // broughtIn: the commits not kept that the ones given up stand on, by any of
 // their parents, those the branch came from (cameFrom), and those it was last
 // known to be at (lastLeft, lastLogged), with what they stand on and came
-// from in turn: a rebase may have left one that is broken too. An error
-// where one of them is lost, so that what it stood on isn't known.
+// from in turn: a rebase may have left one that is broken too. A person's lost
+// one among them is given up as well, and so named (sunk), where a line of the
+// log says on what it was made (madeOn); an error where that of a lost one isn't known.
 func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[string]bool, error) {
 	last, err := m.lastLeft()
 	if err != nil {
@@ -508,11 +509,25 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			next = slices.Concat(next, c.parents, from)
 		} else if i := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.Made == id && l.Head != "" }); i >= 0 {
 			next = append(next, m.landings[i].Head)
+		} else if on := m.madeOn(id); on != "" {
+			m.sunk = append(m.sunk, id)
+			next = append(next, on)
 		} else {
 			return nil, fmt.Errorf("the commit %s, on which one that would be given up stands, is lost, so what it stood on can't be told", id)
 		}
 	}
 	return brought, nil
+}
+
+// madeOn: what the lost commit id was made on by hand, by the last line of the
+// branch's log to it, where that is whole; "": it doesn't say, or id isn't
+// known to be lost.
+func (m *historyMend) madeOn(id string) string {
+	line, there := m.lineTo(id)
+	if lost, err := m.lost(Result{}, id); !there || !line.says([]string{"commit:"}) || err != nil || len(lost) == 0 {
+		return ""
+	}
+	return m.wholeFrom(line)
 }
 
 // asSaved: an error where a commit that was only taken for the last landing's,

@@ -90,6 +90,7 @@ type historyMend struct {
 	begun    []string                // those without a parent that beside left out
 	broken   []string                // those broken by themselves that beside left out
 	leftBy   []string                // those the branch had gone back from, as its log says, that beside left out
+	sunk     []string                // a person's lost ones under the commits given up, by their lines in the log (broughtIn)
 	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which beside leaves out
 	passed   string                  // the last landing's own by the note alone (passOver), which beside leaves out; "": none
 	guess    string                  // the last landing's Made as the log or the branch's file shows it (ownCommit), not the note; "": none
@@ -197,7 +198,7 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	for _, id := range m.stale {
+	for _, id := range slices.Concat(m.sunk, m.stale) {
 		if !slices.Contains(given, id) { // the branch may name it
 			given = append(given, id)
 		}
