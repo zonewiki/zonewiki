@@ -204,26 +204,37 @@ func TestARenameWaitsForAnEndedGroupOfItsNewName(t *testing.T) {
 	twinsLists(t, wk, "renamed after the look", "root:owns, @build:writes", "@build:owns")
 }
 
+// twinsHostsEdit: rob's key set to value in the settings, by hand, while a
+// renaming of dev goes on (twinsOnce); stays checks that it is still there.
+func twinsHostsEdit(t *testing.T, wk *spacesTestWiki, key, value string) (stays func()) {
+	t.Helper()
+	var host string
+	twinsOnce(t, wk, func() {
+		f, err := people.ReadConfigFile(wk.ConfigPath())
+		mustDo(t, err)
+		f.Set("rob", key, value)
+		host = f.Text()
+		mustDo(t, settingsfile.Write(wk.ConfigPath(), host))
+	})
+	return func() {
+		t.Helper()
+		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) != host {
+			t.Errorf("the host's edit was overwritten: %s", now)
+		}
+	}
+}
+
 // A host's edit saved while the lists get the new name isn't overwritten:
 // the renaming is refused, and the new name goes from the lists again, as
 // the edit may have made a group of it.
 func TestARenameLeavesAHostsEditMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	wk := twinsWiki(t)
-	var host string
-	twinsOnce(t, wk, func() {
-		f, err := people.ReadConfigFile(wk.ConfigPath())
-		mustDo(t, err)
-		f.Set("rob", "groups", "build")
-		host = f.Text()
-		mustDo(t, settingsfile.Write(wk.ConfigPath(), host))
-	})
+	hostsEditStays := twinsHostsEdit(t, wk, "groups", "build")
 	if err := twinsRename(wk); !errors.Is(err, errSettingsMoved) {
 		t.Errorf("said %v, want that the settings changed", err)
 	}
-	if now, _ := os.ReadFile(wk.ConfigPath()); string(now) != host {
-		t.Errorf("the host's edit was overwritten: %s", now)
-	}
+	hostsEditStays()
 	twinsLists(t, wk, "refused", "root:owns, @dev:writes", "@dev:owns")
 	twinsPeople(t, wk, "refused")
 }
@@ -234,20 +245,11 @@ func TestAChangeLeavesAHostsEditMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	wk := twinsWiki(t)
 	spacesWriteSpace(t, wk, "barn", "members = root:owns, @dev:writes, @build:writes\n")
-	var host string
-	twinsOnce(t, wk, func() {
-		f, err := people.ReadConfigFile(wk.ConfigPath())
-		mustDo(t, err)
-		f.Set("rob", "email", "rob@example.org")
-		host = f.Text()
-		mustDo(t, settingsfile.Write(wk.ConfigPath(), host))
-	})
+	hostsEditStays := twinsHostsEdit(t, wk, "email", "rob@example.org")
 	if _, err := wk.MakeGroupOp(access.AsUser("rob"), "build", ""); !errors.Is(err, errSettingsMoved) {
 		t.Errorf("said %v, want that the settings changed", err)
 	}
-	if now, _ := os.ReadFile(wk.ConfigPath()); string(now) != host {
-		t.Errorf("the host's edit was overwritten: %s", now)
-	}
+	hostsEditStays()
 	twinsPeople(t, wk, "refused")
 }
 

@@ -97,6 +97,38 @@ func sparseFile(t *testing.T, cn *Pages, rel string, size int64) {
 	}
 }
 
+// movesNoneOutsideGit: git finds nothing changed or untracked in the
+// repositories of the main space and of dev.
+func movesNoneOutsideGit(t *testing.T, cn *Pages) {
+	t.Helper()
+	if st := movesGitBoth(t, cn, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(st) != "" {
+		t.Errorf("left outside git: %s", st)
+	}
+}
+
+// movesPageLimited: what alice's move of the page main/x to the name to
+// says while no file may grow past writeLimit.
+func movesPageLimited(t *testing.T, cn *Pages, to string) (err error) {
+	t.Helper()
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	yes := yesTo(cn, alice, "main/x", to)
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "main/x", to, "", yes) })
+	return err
+}
+
+// movesFolderLimited: alice's move of the folder main/proj to dev fails, as
+// no file may grow past writeLimit.
+func movesFolderLimited(t *testing.T, cn *Pages) {
+	t.Helper()
+	ph, alice, to := sharedtest.HoldPages(t, cn), access.AsUser("alice"), layouttest.Space("dev", "proj")
+	yes := folderYes(cn, alice, "main/proj", to)
+	var err error
+	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "main/proj", to, "", yes) })
+	if err == nil {
+		t.Fatal("moved")
+	}
+}
+
 // A copy that fails as it is written stops the move: the page stays where
 // it was, no copy and no folder is left in the space it would enter,
 // nothing is committed, and the mover is told which copy failed, as that
@@ -108,16 +140,12 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	sparseFile(t, cn, layouttest.Uploads(layouttest.Main, "b.bin"), writeLimit+1<<20)
 	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
 	movesCommitAll(t, cn, "alice", "Files")
 	before := movesGitBoth(t, cn, "rev-parse", "HEAD")
-	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "main/x", layouttest.Space("dev", "moved"))
-	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "main/x", layouttest.Space("dev", "moved"), "", yes) })
+	err := movesPageLimited(t, cn, layouttest.Space("dev", "moved"))
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“dev/moved” can't be written where it goes") ||
 		strings.Contains(err.Error(), cn.Cfg.Data) {
@@ -145,7 +173,6 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a")) // there already, the same bytes
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
@@ -157,18 +184,8 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	}
 	movesCommitAll(t, cn, "alice", "Files")
 	head := movesGitBoth(t, cn, "rev-parse", "HEAD")
-	alice := access.AsUser("alice")
-	yes := folderYes(cn, alice, "main/proj", layouttest.Space("dev", "proj"))
-	var err error
-	limitWrites(t, func() {
-		_, _, _, err = cn.MoveFolderOp(ph, alice, "main/proj", layouttest.Space("dev", "proj"), "", yes)
-	})
-	if err == nil {
-		t.Fatal("moved")
-	}
-	if st := movesGitBoth(t, cn, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(st) != "" {
-		t.Errorf("left outside git: %s", st)
-	}
+	movesFolderLimited(t, cn)
+	movesNoneOutsideGit(t, cn)
 	if movesGitBoth(t, cn, "rev-parse", "HEAD") != head {
 		t.Error("committed")
 	}
@@ -192,16 +209,12 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
 	movesPutFile(t, cn, "main/x.md", []byte(text))
 	movesCommitAll(t, cn, "alice", "Files")
 	head := movesGitBoth(t, cn, "rev-parse", "HEAD")
-	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "main/x", layouttest.Space("dev", "moved"))
-	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "main/x", layouttest.Space("dev", "moved"), "", yes) })
+	err := movesPageLimited(t, cn, layouttest.Space("dev", "moved"))
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“dev/moved” can't be written where it goes") {
 		t.Errorf("the mover is told %v", err)
@@ -212,9 +225,10 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the page, a copy or its folder left in dev")
 	}
-	if movesGitBoth(t, cn, "rev-parse", "HEAD") != head || strings.TrimSpace(movesGitBoth(t, cn, "status", "--porcelain", "--untracked-files=all")) != "" {
-		t.Error("committed, or left outside git")
+	if movesGitBoth(t, cn, "rev-parse", "HEAD") != head {
+		t.Error("committed")
 	}
+	movesNoneOutsideGit(t, cn)
 }
 
 // A folder's move taken back after its first page was written gives that
@@ -227,7 +241,6 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
 	texts := map[string]string{"main/proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
@@ -236,21 +249,11 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		movesPutFile(t, cn, rel, []byte(s))
 	}
 	movesCommitAll(t, cn, "alice", "Files")
-	alice := access.AsUser("alice")
-	yes := folderYes(cn, alice, "main/proj", layouttest.Space("dev", "proj"))
-	var err error
-	limitWrites(t, func() {
-		_, _, _, err = cn.MoveFolderOp(ph, alice, "main/proj", layouttest.Space("dev", "proj"), "", yes)
-	})
-	if err == nil {
-		t.Fatal("moved")
-	}
+	movesFolderLimited(t, cn)
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "main/proj/a.md")); string(got) != texts["main/proj/a.md"] {
 		t.Errorf("main/proj/a.md now %q", got)
 	}
-	if st := movesGitBoth(t, cn, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(st) != "" {
-		t.Errorf("left outside git: %s", st)
-	}
+	movesNoneOutsideGit(t, cn)
 }
 
 // A move into a folder that isn't there, taken back, leaves none of the
@@ -262,16 +265,10 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	movesCommitAll(t, cn, "alice", "Files")
-	alice := access.AsUser("alice")
-	yes := yesTo(cn, alice, "main/x", layouttest.Space("dev", "new/deep/moved"))
-	var err error
-	limitWrites(t, func() {
-		_, _, err = cn.RenamePageOp(ph, alice, "main/x", layouttest.Space("dev", "new/deep/moved"), "", yes)
-	})
+	err := movesPageLimited(t, cn, layouttest.Space("dev", "new/deep/moved"))
 	if err == nil {
 		t.Fatal("moved")
 	}

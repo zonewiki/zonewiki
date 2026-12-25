@@ -3,7 +3,6 @@ package content
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -30,18 +29,12 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
-	lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
-	if err := os.Chmod(lists, 0o000); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+	relist := listsContentUnlisted(t, cn, taskmodel.SharedOwner(), 0o000)
 	cn.SetUpTasks()
 	if pagefiles.Exists(cn.TasksCheckedPath()) {
 		t.Error("the start left its mark")
 	}
-	if err := os.Chmod(lists, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	relist()
 	cn.SetUpTasks()
 	if !pagefiles.Exists(cn.TasksCheckedPath()) {
 		t.Error("no mark once the folder can be listed")
@@ -67,11 +60,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		mustList(t, ph, cn, "alice", "work", false)
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 		own := newTestTask(t, ph, cn, "alice", "Own", true)
-		lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
-		if err := os.Chmod(lists, mode); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+		relist := listsContentUnlisted(t, cn, taskmodel.SharedOwner(), mode)
 		if err := cn.CheckListDelete(access.AsUser("alice"), "work", "", false); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a list's deletion: %v", mode, err)
 		}
@@ -89,9 +78,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 			t.Errorf("%o: a task moved into the list: %v", mode, err)
 		}
 		newTestTask(t, ph, cn, "alice", "Mine", true)
-		if err := os.Chmod(lists, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		relist()
 		if got := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}

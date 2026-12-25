@@ -141,17 +141,13 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	}
 }
 
-// Where the history can't say what isn't committed (each store's index
-// damaged),
-// no reader takes it as "nothing uncommitted": a write is refused, the
-// undo of a file too, the History page's list is an error, and the exit's
-// commit of a draft says why it left it.
-// Not parallel: CommitDrafts' words are read from stderr.
-func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
-	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
+// unversionedReads: every reader of what isn't committed, by name. slug:
+// the page KeepPendingPages is asked for; left: what the exit's commit of
+// the drafts says of those it leaves.
+func unversionedReads(t *testing.T, slug, left string) map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error) {
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
-	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
+	return map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
 		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			return "", cn.CommitOthersDraft(ph, alice, "main/q", at(cn, "main/q.md"))
 		},
@@ -165,7 +161,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages(ph, []string{at(cn, "main/p.md")}, "main/p")
+			_, err := cn.KeepPendingPages(ph, []string{at(cn, "main/p.md")}, slug)
 			return "", err
 		},
 		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
@@ -179,12 +175,23 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
 			said := plaintest.StderrOf(t, func() { err = cn.CommitDrafts(ph) })
-			if !strings.Contains(said, "alice's draft of main/p.md") {
-				return said, nil
+			if !strings.Contains(said, left) {
+				return said, nil // the exit didn't say why it left the drafts
 			}
 			return said, err
 		},
-	} {
+	}
+}
+
+// Where the history can't say what isn't committed (each store's index
+// damaged),
+// no reader takes it as "nothing uncommitted": a write is refused, the
+// undo of a file too, the History page's list is an error, and the exit's
+// commit of a draft says why it left it.
+// Not parallel: CommitDrafts' words are read from stderr.
+func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
+	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
+	for name, read := range unversionedReads(t, "main/p", "alice's draft of main/p.md") {
 		t.Run(name, func(t *testing.T) {
 			cn := unversionedWiki(t)
 			for _, key := range []string{"main", layouttest.Own("bob")} { // each store's: CommitOthersDrafts reads all but main's

@@ -114,11 +114,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		if !sees() {
 			t.Fatalf("%o: not seen to start with", mode)
 		}
-		lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("bob")), taskfiles.ListsDirName)
-		if err := os.Chmod(lists, mode); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+		relist := listsContentUnlisted(t, cn, taskmodel.UserOwner("bob"), mode)
 		cn.TaskFiles.Lock()
 		err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner()}, taskmodel.UserOwner("alice"), "Move", "", nil, nil)
 		cn.TaskFiles.Unlock()
@@ -128,9 +124,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		if sees() {
 			t.Errorf("%o: bob finds the moved list's task while his lists folder can't be listed", mode)
 		}
-		if err := os.Chmod(lists, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		relist()
 		if sees() {
 			t.Errorf("%o: bob finds it once the folder can be listed", mode)
 		}

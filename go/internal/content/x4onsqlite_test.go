@@ -16,10 +16,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/pages"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -93,42 +90,7 @@ func x4UnversionedWiki(t *testing.T) *Content {
 // fails.
 func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUnversionedFailedIsNeverAllCommitted")
-	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
-	alice := access.AsUser("alice")
-	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
-		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			return "", cn.CommitOthersDraft(ph, alice, "main/q", at(cn, "main/q.md"))
-		},
-		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			cn.ForgetDrafts("main/q.md")
-			_, err := cn.CommitOthersDrafts(ph, alice, []string{at(cn, layouttest.Own("bob", "new.md"))}, nil)
-			return "", err
-		},
-		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPending(ph, at(cn, "main/p.md"), "main/p")
-			return "", err
-		},
-		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages(ph, []string{at(cn, "main/p.md")}, "p")
-			return "", err
-		},
-		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.UncommittedEntries(access.AsUser("alice"))
-			return "", err
-		},
-		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := pages.Uncommitted(nil).Has(cn.Pages, "main/p.md", at(cn, "main/p.md"))
-			return "", err
-		},
-		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			var err error
-			said := plaintest.StderrOf(t, func() { err = cn.CommitDrafts(ph) })
-			if !strings.Contains(said, "aren't committed") {
-				return said, nil // the exit didn't say why it left the drafts
-			}
-			return said, err
-		},
-	} {
+	for name, read := range unversionedReads(t, "p", "aren't committed") {
 		t.Run(name, func(t *testing.T) {
 			*fault = nil
 			cn := x4UnversionedWiki(t)

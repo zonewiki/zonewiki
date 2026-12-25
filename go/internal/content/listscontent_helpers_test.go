@@ -12,27 +12,16 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
-
-// listsContentChangesSay: the messages of user's Changes, one per line.
-func listsContentChangesSay(cn *Content, user string) string {
-	var out []string
-	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
-		out = append(out, e.Msg)
-	}
-	return strings.Join(out, "\n")
-}
 
 // listsContentQuestion: the listsContentQuestion err asks, "" for none.
 func listsContentQuestion(err error) string {
@@ -89,17 +78,24 @@ func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content,
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[main/notes/a]]")
 		newTestTask(t, ph, cn, "alice", "Own", true, "tags", "urgent")
 	})
-	lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
+	return cn, listsContentUnlisted(t, cn, taskmodel.SharedOwner(), mode)
+}
+
+// listsContentUnlisted: the lists folder of owner's tasks set to mode;
+// listable again after relist, and when the test ends.
+func listsContentUnlisted(t *testing.T, cn *Content, owner access.Owner, mode os.FileMode) (relist func()) {
+	t.Helper()
+	lists := filepath.Join(cn.TaskFiles.Dir(owner), taskfiles.ListsDirName)
 	if err := os.Chmod(lists, mode); err != nil {
 		t.Fatal(err)
 	}
-	relist = func() {
+	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+	return func() {
+		t.Helper()
 		if err := os.Chmod(lists, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
-	return cn, relist
 }
 
 // listsContentWriteWikiFiles writes each path's text (path, text, path, text …) into

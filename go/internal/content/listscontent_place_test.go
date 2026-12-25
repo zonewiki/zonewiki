@@ -121,7 +121,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("alice", "mine.md"), link)
 	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("bob", "mine.md"), link)
-	before := listsContentChangesSay(cn, "bob")
+	before := pastContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
 	var err error
@@ -171,7 +171,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if w := cn.WatchesOf("bob"); len(w.Lists) != 0 {
 		t.Errorf("bob follows %v", w.Lists)
 	}
-	if said := listsContentChangesSay(cn, "bob"); strings.Contains(said, "Re-point") || strings.Contains(said, "dev") {
+	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "Re-point") || strings.Contains(said, "dev") {
 		t.Errorf("bob's Changes, before:\n%s\nnow:\n%s", before, said)
 	}
 }

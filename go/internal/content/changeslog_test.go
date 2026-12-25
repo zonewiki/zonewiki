@@ -511,6 +511,9 @@ func x3ChangesLogWiki(t *testing.T) *Content {
 // A commit's co-writers are told with the rest of its words (CommitSaid):
 // to who sees all its files, and in sharing mode as out of it; to one
 // who doesn't see one of them none, as its assistant and source aren't.
+// Changes by=carol takes the version to the first; to the second it isn't
+// taken, as its row names no carol (else the filter would tell them she
+// co-wrote it).
 func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	storeOnDiskOnly(t, "a commit by hand of two files")
 	t.Parallel()
@@ -522,39 +525,19 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and a file\n\n"+storage.CoWriterTrailer("carol"))
 	sha := headSHA(t, cn)
 	for _, c := range []struct {
-		user string
-		of   history.ChangesOf
-		want []string
+		user   string
+		of     history.ChangesOf
+		listed bool
+		want   []string
 	}{
-		{"bob", history.ChangesOf{}, []string{"carol"}},
-		{"bob", history.ChangesOf{Sharing: true}, []string{"carol"}},
-		{store.Visitor, history.ChangesOf{}, nil},
+		{"bob", history.ChangesOf{}, true, []string{"carol"}},
+		{"bob", history.ChangesOf{Sharing: true}, true, []string{"carol"}},
+		{store.Visitor, history.ChangesOf{}, true, nil},
+		{"bob", history.ChangesOf{By: "carol"}, true, []string{"carol"}},
+		{store.Visitor, history.ChangesOf{By: "carol"}, false, nil},
 	} {
-		if e, ok := changesLogEntry(t, cn, c.user, c.of, sha); !ok || !reflect.DeepEqual(e.With, c.want) {
-			t.Errorf("to %s (%+v): listed %v with %q, want %q", c.user, c.of, ok, e.With, c.want)
-		}
-	}
-}
-
-// Changes by=carol takes a version carol co-wrote, to who sees all its
-// files; to one who doesn't see one of them it isn't taken, as its row
-// names no carol (else the filter would tell them she co-wrote it).
-func TestChangesByTakesACoWrittenVersionOnlySeenWhole(t *testing.T) {
-	storeOnDiskOnly(t, "a commit by hand of two files")
-	t.Parallel()
-	cn := importOpContent(t)
-	cn.Cfg.Public = store.PublicView // a visitor sees main's page, no task's file
-	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, "main/_tasks/files/t1/_assets/a.txt", "a")
-	changesLogGit(t, cn, "add", "pub.md", "_tasks/files/t1/_assets/a.txt")
-	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and a file\n\n"+storage.CoWriterTrailer("carol"))
-	sha := headSHA(t, cn)
-	for _, c := range []struct {
-		user string
-		want bool
-	}{{"bob", true}, {store.Visitor, false}} {
-		if _, ok := changesLogEntry(t, cn, c.user, history.ChangesOf{By: "carol"}, sha); ok != c.want {
-			t.Errorf("by=carol to %s: listed %v, want %v", c.user, ok, c.want)
+		if e, ok := changesLogEntry(t, cn, c.user, c.of, sha); ok != c.listed || !reflect.DeepEqual(e.With, c.want) {
+			t.Errorf("to %s (%+v): listed %v with %q, want %v with %q", c.user, c.of, ok, e.With, c.listed, c.want)
 		}
 	}
 }
