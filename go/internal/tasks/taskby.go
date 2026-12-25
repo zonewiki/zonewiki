@@ -90,8 +90,8 @@ func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.Delet
 	tk.rememberLocked(deletedKey(user, id, c))
 }
 
-// forgetDeleted: other tasks than Zonewiki had come under the ids (an
-// import's): no comment deleted from the ones before is put back on them
+// forgetDeleted: other tasks than Zonewiki had come under the ids that
+// are true (an import's): no comment deleted from the ones before is put back on them
 // (takenBack), under its author's name on what they never saw.
 func (tk *Tasks) forgetDeleted(ids map[string]bool) {
 	if len(ids) == 0 {

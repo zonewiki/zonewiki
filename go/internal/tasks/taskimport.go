@@ -234,7 +234,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		return nil, err
 	}
 	plan := &taskImport{got: Imported{IDs: []string{}}}
-	others := map[string]bool{} // the ids of those that aren't as Zonewiki had them
+	others := map[string]bool{} // by id: the task isn't as Zonewiki had it
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t, err := tk.importedTask(user, snap)
@@ -261,9 +261,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true
-		if !known {
-			others[t.ID] = true
-		}
+		others[t.ID] = !known
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.

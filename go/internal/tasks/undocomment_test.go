@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -262,5 +263,35 @@ func TestTheUndoOfACommentsDeleteKnowsATaskOfATakenID(t *testing.T) {
 func TestATasksNotesPassForNoTitle(t *testing.T) {
 	if a, b := taskKey(&access.Task{ID: "t", Title: "Sell", Description: "no\x00not now"}), taskKey(&access.Task{ID: "t", Title: "Sell\x00no", Description: "not now"}); a == b {
 		t.Error("one key for two tasks")
+	}
+}
+
+// Of two comments alike in all but the id, each deleted, neither delete
+// forgets the other's, also with what Zonewiki remembers full: both come back.
+func TestTheUndosOfTwoCommentsAlike(t *testing.T) {
+	bob := access.AsUser("bob")
+	cn := undoCommentWiki(t)
+	cn.seenBy.Lock()
+	for i := range seenByMax {
+		cn.rememberLocked(strconv.Itoa(i))
+	}
+	cn.seenBy.Unlock()
+	var ids []string
+	for range 2 {
+		task, err := cn.AddComment(bob, sameIDWritten, "Same", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, task.Comments[len(task.Comments)-1].ID)
+	}
+	before := commentsHeld(t, cn, sameIDWritten)
+	first, second := deletedComment(t, cn, bob, sameIDWritten, ids[0]), deletedComment(t, cn, bob, sameIDWritten, ids[1])
+	for _, undo := range []jsonobj.Obj{second, first} {
+		if _, err := cn.UpdateTask(bob, sameIDWritten, undo, ""); err != nil {
+			t.Error(err)
+		}
+	}
+	if now := commentsHeld(t, cn, sameIDWritten); now != before {
+		t.Errorf("%s\nwant %s", now, before)
 	}
 }
