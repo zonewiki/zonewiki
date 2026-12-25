@@ -127,6 +127,13 @@ func TestTheListSwitcherFoldsTheSpacesListsWhileSharing(t *testing.T) {
 	if got := switcher("bob, sharing", "/tasks"); strings.Count(got, line) != 2 {
 		t.Errorf("without a list, sharing: no line in\n%s", got)
 	}
+	// Its pill My tasks opens My tasks there too, not All tasks, which would
+	// say that there is no list.
+	for who, want := range map[string]int{"bob": 302, "bob, sharing": 200} {
+		if got := do(who, "GET", "/tasks?list=mine", nil).Code; got != want {
+			t.Errorf("%q, My tasks without a list: %d, not %d", who, got, want)
+		}
+	}
 	makeLists(false, "", "herbs", "salt")
 	before := map[string]string{}
 	for _, target := range []string{"/tasks", "/tasks?list=mine", "/tasks?list=herbs", "/tasks?list=salt"} {

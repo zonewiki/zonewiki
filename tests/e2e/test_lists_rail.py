@@ -432,3 +432,19 @@ def test_a_finger_has_the_sidebars_line_height(new_page, wiki):
     assert want == 40
     for sel in (".lists-rail-all", ".lists-rail-more", ".lists-rail-filter", ".lists-rail-rest [aria-current]"):
         assert box_of(page.locator(sel))["height"] == want, sel
+
+
+def test_a_first_visit_in_sharing_mode_marks_no_list_new_after_it(new_page, wiki, base_url):
+    # It names the main space's lists alone, so it can't know them all.
+    page = new_page(viewport=BIG)
+    make_list(page, "garden")
+    make_list(page, "diary", private=True)
+    sharing = {"name": "zone-sharing", "url": base_url}
+    page.context.add_cookies([{**sharing, "value": "1"}])
+    page.goto("/tasks")
+    expect(page.locator(".lists-rail .lists-folded")).to_have_text("All your lists")
+    expect(page.locator('.lists-rail [data-place="list:garden"]')).to_have_count(1)
+    page.context.add_cookies([{**sharing, "value": "0"}])
+    page.goto("/tasks")
+    expect(page.locator('.lists-rail [data-list$="diary"]')).to_have_count(1)
+    expect(page.locator(".lists-more-new")).to_have_count(0)

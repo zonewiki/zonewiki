@@ -2452,7 +2452,7 @@ Assigned to you is the task's `assignee`; an assignee who is no user anymore (or
 One rule says who has My tasks: an admin or an editor (`access.HasMyTasks`, asked as `Tasks.HasMine`); a viewer, a visitor and a name the settings don't know have none.
 Without it My tasks is drawn as All tasks, its tabs, heading and settings (`SourceScope` reads `list=mine` as every task): the Tasks links go to All tasks and count it, the list switcher has no My tasks, a list says nothing of being left out of it, `/tasks?list=mine` goes to `/tasks` with the rest of its query, a `list=mine` embed shows All tasks with its tabs, and an export or `GET /api/tasks` of `list=mine` answers All tasks.
 My tasks' settings and tabs stay refused to a viewer (403), as every write of theirs.
-With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then.
+With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then; in sharing mode, whose list switcher is there without a list too, it stays My tasks.
 On a page, `[[tasks: list=mine]]` shows it to whoever looks.
 `/tasks?mine=1`, the address of before (bookmarks, mails already sent), redirects to `/tasks?list=mine` with the rest of its query.
 
@@ -2575,7 +2575,7 @@ With 8 lists or more under More (`moreFilterFrom`) a field at the panel's top fi
 #### A list new to you
 
 A list under More that this browser hasn't shown before, so one someone else made, or an assistant (a list you make in the browser is pinned), has "new" beside its name (`.lists-more-new`; `zone_lists_seen` in the browser's `localStorage`), and More a dot (`.has-new`) until it is opened.
-The first visit knows every list; a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view.
+The first visit knows every list (one in sharing mode, which doesn't name them all, isn't counted as one); a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view.
 It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills

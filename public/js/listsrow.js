@@ -218,13 +218,15 @@ if (railFilter) {
 // pinned, and so a pill): "new" beside its name, in More and in the
 // sidebar, and a dot on More and More lists. Opening More or the list, or its
 // line in the sidebar on the screen, makes it seen (the marks stay while the
-// page does). The first visit knows them all.
+// page does). The first visit knows them all; in sharing mode, which doesn't
+// name them all (.lists-folded), it remembers none.
 let noteSeen = () => {};
 if (more) {
   const buttons = [more, railMore].map(el => el?.querySelector('summary')).filter(Boolean);
   const pills = [...nav.querySelectorAll('a.tasks-place[data-place^="list:"]')].map(a => a.dataset.place);
   const under = items.map(a => a.dataset.place);
   let seen = readSeen();
+  const keeps = !!seen || !more.querySelector('.lists-folded');
   if (!seen) seen = new Set(under);
   for (const key of pills) seen.add(key);
   for (const a of items) if (a.hasAttribute('aria-current')) seen.add(a.dataset.place);
@@ -236,7 +238,7 @@ if (more) {
     mark.textContent = 'new';
     a.append(mark);
   }
-  writeSeen(seen);
+  if (keeps) writeSeen(seen);
   let unseen = fresh.size > 0;
   for (const b of buttons) b.classList.toggle('has-new', unseen);
   noteSeen = () => {
