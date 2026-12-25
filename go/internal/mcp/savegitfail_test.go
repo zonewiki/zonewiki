@@ -21,7 +21,7 @@ func TestAWriteGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	storetest.GitOn(t, wk.Store)
 	wikitest.WritePage(t, wk, "main/p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "main", "p.md"))
+	storetest.Commit(t, wk.Store, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "main", "p.md"))
 	write := func(user, text string) error {
 		content, _ := json.Marshal(text)
 		_, err := writeHeld(toolsFor(wk), (*Tools).writePage, jsonobj.Obj{"slug": json.RawMessage(`"main/p"`), "content": content, "overwrite": json.RawMessage(`true`)}, "", access.AsUser(user))

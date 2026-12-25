@@ -30,16 +30,12 @@ func versionDoorsWiki(t *testing.T) (wk *wiki.Wiki, first, head string) {
 	storetest.GitOn(t, wk.Store)
 	p := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
 	wikitest.WritePage(t, wk, "main/p.md")
-	if err := wikitest.LandFiles(wk, "alice", "Add p", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "alice", "Add p", p)
 	first = wikitest.HeadSHA(t, wk, "main")
 	if err := os.WriteFile(p, []byte("# P\n\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wikitest.LandFiles(wk, "alice", "Edit p", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "alice", "Edit p", p)
 	return wk, first, wikitest.HeadSHA(t, wk, "main")
 }
 

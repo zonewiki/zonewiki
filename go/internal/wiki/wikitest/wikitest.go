@@ -384,14 +384,6 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 	return wk
 }
 
-// LandFiles: a test's setup commit of paths by user, through the store's
-// Land as every commit of content is (store.Landing), for the tests of the
-// packages that don't import the store.
-func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
-	_, err := wk.Store.Land(store.Landing{User: user, Message: message, Paths: paths})
-	return err
-}
-
 // AtCommitOf: do, each time a Land of user's that writes nothing itself
 // (text left uncommitted, committed as it is: a draft committed before
 // another's write) reaches its commit step: a hand edit between a write's

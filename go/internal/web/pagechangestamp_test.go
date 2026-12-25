@@ -21,7 +21,7 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 	storetest.GitOn(t, wk.Store)
 	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
 	wikitest.WritePage(t, wk, "main/p.md")
-	wikitest.LandFiles(wk, "", "Add p", path)
+	storetest.Commit(t, wk.Store, "", "Add p", path)
 	return wk, web(wk), path
 }
 

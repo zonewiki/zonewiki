@@ -50,7 +50,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	if _, commit, asked := view(); commit == nil || asked != 0 {
 		t.Errorf("seen again: %v, asked %d", commit, asked)
 	}
-	wikitest.LandFiles(wk, "", "Add p", path)
+	storetest.Commit(t, wk.Store, "", "Add p", path)
 	changed, commit, asked := view()
 	if changed == nil || commit != nil || asked != 1 || !strings.HasPrefix(changed.At, wk.Store.Now().Format("2006-01-02 ")) || changed.Rel != "just now" {
 		t.Fatalf("after Zonewiki's commit: %+v %v, asked %d", changed, commit, asked)
@@ -97,9 +97,7 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	storetest.GitOn(t, wk.Store)
 	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
 	wikitest.WritePage(t, wk, "main/p.md")
-	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "", "Add p", path)
 	old := time.Now().Add(-time.Hour)
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
@@ -130,9 +128,7 @@ func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	storetest.GitOn(t, wk.Store)
 	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
 	wikitest.WritePage(t, wk, "main/p.md")
-	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "", "Add p", path)
 	if err := os.WriteFile(path, []byte("# P\n\nChanged.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

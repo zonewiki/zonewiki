@@ -34,9 +34,7 @@ func draftNoteWiki(t *testing.T, pages map[string]string) (*wiki.Wiki, *Server) 
 		wikitest.WritePageNow(t, wk, slug, text)
 		paths = append(paths, filepath.Join(wk.Store.Cfg.Data, slug+".md"))
 	}
-	if err := wikitest.LandFiles(wk, "", "Add the pages", paths...); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "", "Add the pages", paths...)
 	return wk, web(wk)
 }
 

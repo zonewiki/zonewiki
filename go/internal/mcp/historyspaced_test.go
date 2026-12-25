@@ -29,9 +29,7 @@ func historySpacedWiki(t *testing.T) (*wiki.Wiki, *Tools, string) {
 	if err := os.WriteFile(p, []byte("# B\n\nalice in dev\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wikitest.LandFiles(wk, "alice", "Edit b", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "alice", "Edit b", p)
 	return wk, toolsFor(wk), storetest.HeadSHA(t, wk.Store, "dev")
 }
 

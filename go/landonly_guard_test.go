@@ -173,5 +173,5 @@ var commitsWhatIsThere = map[string]int{
 // landOnPathsToday: the writes still made above the store, each handing
 // its files in as Paths (the landonly guard's second list): none since
 // B6.1d2b, held so; store.Landing's Paths stays for internal/store,
-// wikitest and the tests until B6.3b.
+// storetest and the tests until B6.3b.
 var landOnPathsToday = map[string]int{}

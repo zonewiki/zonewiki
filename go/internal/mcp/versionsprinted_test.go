@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -20,16 +21,12 @@ func TestVersionsPrintedByTheToolsNameTheirStore(t *testing.T) {
 	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wikitest.LandFiles(wk, "", "Add p", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "", "Add p", p)
 	first := wikitest.HeadSHA(t, wk, "main")
 	if err := os.WriteFile(p, []byte("# P\n\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wikitest.LandFiles(wk, "", "Edit p", p); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Commit(t, wk.Store, "", "Edit p", p)
 	head := wikitest.HeadSHA(t, wk, "main")
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	page, err := tl.history(storeReadsArgs("slug", "main/p"), "", alice)
