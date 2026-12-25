@@ -26,7 +26,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/taskmodel"
 )
 
 // UploadPlace: where a file that user uploads for page is kept: with the
@@ -93,10 +92,11 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 	files := sh.FileStore()
 	for _, m := range moved {
 		from := m.From
-		if by, _ := sh.UnsavedBy(m.ID); m.New && by != "" { // can't be told: they stay
-			from = taskmodel.UserOwner(by) // its dialog's files, in their uploader's own space
-		} else if m.New {
-			continue
+		if m.New {
+			var waits bool
+			if from, waits = sh.UnsavedOwner(m.ID); !waits {
+				continue
+			}
 		}
 		src, named := place.TaskFilesFolder(from, m.ID)
 		dest, _ := place.TaskFilesFolder(m.To, m.ID)

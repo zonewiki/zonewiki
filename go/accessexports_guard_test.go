@@ -53,7 +53,7 @@ var accessExports = []string{
 	"Access.ListedStatsAround", // the doors take Shared.StatsAround, which logs a page that can't be looked at once
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnderOneSet",
 	"Access.ListMembers", "Access.SpaceLabel", // doors ask what user is told of them: ListMembersTo, SpaceLabelTo
-	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.WalkMainPages",
+	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.UnsavedOwner", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile", "Access.WriteTombstone",

@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // LoadUnsaved: the records, read once for a wiki's folder (unsavedFiles
@@ -68,6 +69,17 @@ func (ac *Access) UnsavedBy(id string) (string, error) {
 	}
 	u, _ := ac.unsavedRecord(id)
 	return u.By, nil
+}
+
+// UnsavedOwner: whose folder the files of the new task id wait in, its
+// dialog's uploader's own space's (UnsavedBy); ok false for none, or where
+// that can't be told: then none go with the task.
+func (ac *Access) UnsavedOwner(id string) (owner Owner, ok bool) {
+	by, err := ac.UnsavedBy(id)
+	if err != nil || by == "" {
+		return Owner{}, false
+	}
+	return taskmodel.UserOwner(by), true
 }
 
 // WriteUnsaved writes the records, those too old left out (unsavedFiles

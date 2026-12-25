@@ -18,9 +18,9 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// mayCarryTaskFiles: why the files of the task t can't go with it to the
-// list name of owner to ("": the Inbox; carryTaskFiles), nil when they can
-// or there are none to move: in the folder they go to, something that is no folder
+// mayCarryTaskFiles: why the files of the task id can't go with it from
+// the folder of owner from to the list name of owner to ("": the Inbox;
+// carryTaskFiles), nil when they can or there are none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes. Both folders as
 // the store lists them (Entries), and an empty folder at a file's place as
 // the store's Taken finds it: files it can't list all of, there or here,
@@ -29,14 +29,14 @@ import (
 // was. A task whose id is no folder's name (TaskFilesFolder: stored by
 // hand, or a snapshot's) keeps no files: nothing is looked at, and it may
 // go (logged).
-func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
-	from, named := place.TaskFilesFolder(t.Owner, t.ID)
-	dest, _ := place.TaskFilesFolder(to, t.ID)
+func (tk *Tasks) mayCarryTaskFiles(id string, from, to access.Owner, name string) error {
+	src, named := place.TaskFilesFolder(from, id)
+	dest, _ := place.TaskFilesFolder(to, id)
 	if !named {
-		oplog.Logf("the task %q has an id no folder is named: it keeps no files to go with it", t.ID)
+		oplog.Logf("the task %q has an id no folder is named: it keeps no files to go with it", id)
 		return nil // nothing is looked at or moved: carryTaskFiles skips it too
 	}
-	if from == dest {
+	if src == dest {
 		return nil
 	}
 	if name == "" {
@@ -44,8 +44,8 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 	}
 	ctx, files := context.Background(), tk.FileStore()
 	var carried []string
-	err := files.Entries(ctx, storage.Under(from), func(e storage.Entry) bool {
-		carried = append(carried, strings.TrimPrefix(e.Rel, from+"/"))
+	err := files.Entries(ctx, storage.Under(src), func(e storage.Entry) bool {
+		carried = append(carried, strings.TrimPrefix(e.Rel, src+"/"))
 		return true
 	})
 	there := map[string]storage.Kind{}
@@ -56,7 +56,7 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 		})
 	}
 	if err != nil {
-		oplog.Logf("the files of the task %s can't all be looked at: %v", t.ID, err)
+		oplog.Logf("the files of the task %s can't all be looked at: %v", id, err)
 		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesUnread, name)
 	}
 	for _, rest := range carried {
@@ -79,6 +79,21 @@ func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 	return nil
 }
 
+// mayFileTaskFiles: mayCarryTaskFiles of the task t as a write files it in
+// a list: from its owner's folder, or, a new one (fresh), from where its
+// dialog's files wait, if there are any (UnsavedOwner, as the landing asks
+// it).
+func (tk *Tasks) mayFileTaskFiles(t *access.Task, fresh bool, to access.Owner, name string) error {
+	from := t.Owner
+	if fresh {
+		var waits bool
+		if from, waits = tk.UnsavedOwner(t.ID); !waits {
+			return nil
+		}
+	}
+	return tk.mayCarryTaskFiles(t.ID, from, to, name)
+}
+
 // mayCarryListFiles: why the files of the list l's tasks (of tasks) can't
 // go with them to the list name of owner to: the first such task's
 // (mayCarryTaskFiles). Asked before the list's question, unlike one task's:
@@ -92,7 +107,7 @@ func (tk *Tasks) mayCarryListFiles(l tasksyntax.ListInfo, tasks []*access.Task, 
 		if t.List != l.Name || t.Owner != l.Owner {
 			continue
 		}
-		if err := tk.mayCarryTaskFiles(t, to, name); err != nil {
+		if err := tk.mayCarryTaskFiles(t.ID, t.Owner, to, name); err != nil {
 			return err
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -22,11 +23,11 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
-		if err := cn.mayCarryTaskFiles(task, garden, "beds"); err != nil {
+		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); err != nil {
 			t.Fatalf("nothing in the way: %v", err)
 		}
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)), plaintest.TextPtr("in the way"))
-		if err := cn.mayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
+		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
 		}
 	})
@@ -40,7 +41,7 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 		garden := taskmodel.SpaceOwner("garden")
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(task.Owner), task.ID), "scan.png"), plaintest.TextPtr("scan"))
 		storeByHand(t, cn, layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(garden), task.ID), "scan.png", "inner"), plaintest.TextPtr("in the way"))
-		if err := cn.mayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
+		if err := cn.mayCarryTaskFiles(task.ID, task.Owner, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
 		}
 	})
@@ -80,6 +81,47 @@ func TestASharedTaskWhoseFilesCantGoStaysPrivateOnEveryStore(t *testing.T) {
 		}
 		if after := stored(); after != before {
 			t.Errorf("the task refused is now\n%s\nwas\n%s", after, before)
+		}
+	})
+}
+
+// The files a new task's dialog was given wait in their uploader's own
+// space: the task isn't made where they can't go to its list's, refused in
+// the words of a task that is there, before anything is written; with
+// nothing in the way they go with it.
+func TestANewTaskWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
+		alice, garden := access.AsUser("alice"), taskmodel.SpaceOwner("garden")
+		beds, err := cn.CreateListOp(sharedtest.HoldPages(t, cn), alice, "beds", false, false, "garden", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cn.ClaimUnsaved(alice, foldersTaskID) {
+			t.Fatal("the dialog's id isn't alice's to put files under")
+		}
+		waiting := layouttest.TaskUpload(layouttest.Own("alice"), foldersTaskID, "scan.png")
+		storeByHand(t, cn, waiting, plaintest.TextPtr("scan"))
+		inTheWay := layouttest.TaskUpload(place.OwnerFolder(garden), foldersTaskID)
+		storeByHand(t, cn, inTheWay, plaintest.TextPtr("in the way"))
+		storetest.GitOn(t, cn.Store, "garden", "~/alice/home")
+		create := func() error {
+			data := jsonobj.Obj{}
+			data.Set("title", "Dig")
+			data.Set("list", beds)
+			data.Set("id", foldersTaskID)
+			_, err := cn.CreateTask(alice, data, "Create")
+			return err
+		}
+		want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", inTheWay)
+		if err := create(); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
+			t.Errorf("made with a file in the way: %v, want %v", err, want)
+		}
+		if open, err := cn.TaskFiles.ReadOpenStrict(alice); err != nil || len(open) != 0 || !cn.OwnUnsaved(alice, foldersTaskID) {
+			t.Errorf("after the refusal: tasks %v, %v; want none and the files still the dialog's", open, err)
+		}
+		storeByHand(t, cn, inTheWay, nil)
+		if err := create(); err != nil {
+			t.Errorf("nothing in the way: %v", err)
 		}
 	})
 }

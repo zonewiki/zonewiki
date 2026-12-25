@@ -30,7 +30,7 @@ func TestR7kMayCarryTaskFilesLooksAtNoFolderForABadID(t *testing.T) {
 		storeByHand(t, cn, "garden/x", plaintest.TextPtr("in the way"))
 		for _, id := range r7kBadIDs {
 			task := &access.Task{ID: id, Owner: taskmodel.SharedOwner()}
-			if err := cn.mayCarryTaskFiles(task, taskmodel.SpaceOwner("garden"), "beds"); err != nil {
+			if err := cn.mayCarryTaskFiles(task.ID, task.Owner, taskmodel.SpaceOwner("garden"), "beds"); err != nil {
 				t.Errorf("mayCarryTaskFiles(%q): %v, want nil: it keeps no files", id, err)
 			}
 		}

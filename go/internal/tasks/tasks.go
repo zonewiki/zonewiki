@@ -353,7 +353,7 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 	}
 	// Before t's owner is set, which says where its files are; after the
 	// question, so only who writes there is told what is in the way.
-	if err := tk.mayCarryTaskFiles(t, owner, name); err != nil {
+	if err := tk.mayFileTaskFiles(t, fresh, owner, name); err != nil {
 		return err
 	}
 	if !fresh && !toPrivate && fromPrivate {
@@ -1490,7 +1490,7 @@ func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 	case tk.undoCrossesSpaces(cur.Owner, to.Owner):
 		return refusal.Refuse(msgUndoTaskOtherSpace, u.Title())
 	}
-	return tk.mayCarryTaskFiles(cur, to.Owner, to.List)
+	return tk.mayCarryTaskFiles(cur.ID, cur.Owner, to.Owner, to.List)
 }
 
 // undoListGone: what putting the task u back into its list, which user sees
