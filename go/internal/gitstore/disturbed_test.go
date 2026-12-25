@@ -161,6 +161,12 @@ func TestGitstoreAHandsEditIsSyncedBeforeTheRefusal(t *testing.T) {
 		"a link out of the wiki":     {land: land, hand: links},
 		"replaced, the disk refuses": {land: land, hand: replaces, file: true, broken: true},
 		"in place already, replaced": {land: lay, hand: replaces, file: true},
+		"deleted, made again by hand": {land: func(st *Store) (storage.Landed, error) {
+			return st.Land(context.Background(), storage.Landing{User: "alice", Message: "Delete", Writes: []storage.Write{{Rel: "main/a.md"}}})
+		}, hand: func(h disturbedHand, path string) {
+			h.must(os.MkdirAll(filepath.Dir(path), 0o755))
+			h.must(os.WriteFile(path, []byte("# Hand!\n"), 0o644))
+		}, file: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var st *Store
