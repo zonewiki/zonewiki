@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -514,5 +516,83 @@ func TestAMoveToWhereOneMayNotPutListsTellsNothingOfThem(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// What can't be read asks nothing and is refused at both doors and by
+// their dialogs' checks, as the write would refuse it: the registry of the
+// place a list goes to (whose names it can't tell) and the tasks of a list
+// that goes; nothing written.
+func TestAMoveThatCantBeReadIsRefusedBeforeItsQuestion(t *testing.T) {
+	t.Parallel()
+	for _, broken := range []string{"the registry it goes to", "its tasks"} {
+		cn := taskMoveWiki(t)
+		ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+		newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
+		if broken == "its tasks" {
+			storeByHandAt(t, cn, filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json"), "{")
+		} else {
+			writeRegistry(t, cn, taskmodel.SpaceOwner("yard"), "[[[")
+		}
+		before := listsContentTaskFilesText(t, cn)
+		_, shared := cn.ShareListOp(ph, alice, "private/own", "yard", "", "")
+		_, moved := cn.SetListPlaceOp(ph, alice, "garden/beds", "yard", "", "")
+		for door, err := range map[string]error{
+			"Make shared…": shared, "Make shared…'s check": cn.CheckShareList(alice, "private/own", "yard"),
+			"Who sees…": moved, "Who sees…'s check": cn.CheckListPlace(alice, "garden/beds", "yard"),
+		} {
+			if !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("%s, %s unreadable: %v", door, broken, err)
+			}
+		}
+		if after := listsContentTaskFilesText(t, cn); after != before {
+			t.Errorf("%s unreadable: a refused move wrote:\n%s", broken, after)
+		}
+	}
+}
+
+// A question that can't be put, of a place the mover doesn't see (any more:
+// taken off it since the door asked), is a refusal, never leave to go on.
+func TestAListsMoveWhoseQuestionCantBePutIsRefused(t *testing.T) {
+	t.Parallel()
+	cn := taskMoveWiki(t)
+	bob := access.AsUser("bob")
+	beds, ok := tasksyntax.ResolveList("garden/beds", cn.TaskLists(bob))
+	if !ok {
+		t.Fatal("bob doesn't see garden/beds")
+	}
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	if err := cn.listMoveAsked(bob, beds, taskmodel.SpaceOwner("dev"), ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
+		t.Errorf("a move to a space bob isn't in: %v", err)
+	}
+}
+
+// Who sees… refuses a private list, which Make shared… alone takes out (and
+// makes its mover's to manage), and the place a list is in already; and
+// the question is of the list's closed tasks too: a yes stays one when a
+// task of it is closed, as the same tasks go along.
+func TestWhoSeesTakesNoPrivateListAndAsksOfClosedTasksToo(t *testing.T) {
+	t.Parallel()
+	cn := taskMoveWiki(t)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	if err := cn.CheckListPlace(alice, "private/own", "yard"); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("a private list: %v", err)
+	}
+	if err := cn.CheckListPlace(alice, "garden/beds", "garden"); !listsContentRefusedWith(err, refusal.RefusedUnchanged) {
+		t.Errorf("where it is already: %v", err)
+	}
+	sow := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
+	asked := askDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard"))
+	done := jsonobj.Obj{}
+	done.Set("completed", true)
+	if _, err := cn.UpdateTask(alice, sow.ID, done, ""); err != nil {
+		t.Fatal(err)
+	}
+	if openByID(cn, "alice")[sow.ID] != nil {
+		t.Fatal("the task is still open")
+	}
+	if again := askDigest(t, cn.CheckListPlace(alice, "garden/beds", "yard")); again != asked {
+		t.Error("a task closed since is left out of the question")
 	}
 }

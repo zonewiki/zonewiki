@@ -1390,12 +1390,17 @@ func (tk *Tasks) listPlaceFor(user access.Asker, group string) (access.Owner, er
 // listMoveAsked: why the list l, which user may move, can't go to the place
 // to, where they may put one (listPlaceFor), or what is asked first, for
 // both doors of a move (ShareListOp, SetListPlaceOp), under the task
-// files' lock, which the caller holds: refused where a list there has its
-// name, its name can't be brought there (broughtNameRefused) or its tasks'
-// files can't (mayCarryListFiles), and asked first (AskError,
-// ListMoveQuestion) where yes isn't the digest of its question.
+// files' lock, which the caller holds: refused where the lists there can't
+// be read (as the write would be), a list there has its name, its name
+// can't be brought there (broughtNameRefused) or its tasks' files can't
+// (mayCarryListFiles), and asked first (AskError, ListMoveQuestion) where
+// yes isn't the digest of its question.
 func (tk *Tasks) listMoveAsked(user access.Asker, l tasksyntax.ListInfo, to access.Owner, yes string) error {
-	if tasksyntax.RegTaken(tk.TaskFiles.ReadLists(to), l.Name) {
+	there, err := tk.TaskFiles.ReadListsStrict(to)
+	if err != nil {
+		return err
+	}
+	if tasksyntax.RegTaken(there, l.Name) {
 		if l.Private() {
 			return refusal.RefuseAs(refusal.RefusedExists, msgListSharedExists, l.Name, tasksyntax.PlaceWords(to))
 		}
