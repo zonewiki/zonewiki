@@ -126,6 +126,7 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 **Test narrowly while building, fully before landing.**
 While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, every package's guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
 The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once, and passes, before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed.
+A change of documentation alone (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/`) lands after `./run.sh quick` without names instead: it runs the guards and the tests that read the docs.
 A break of export, format or adopt from a lower package shows there, not in `quick`.
 Don't run it all before starting (main passed it) or after every edit.
 

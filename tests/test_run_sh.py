@@ -975,6 +975,23 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
 
 
 @pytest.mark.parametrize("changed,packages", [
+    ("docs/manual/a.md", ""), ("docs/spec/a.md", ""), ("README.md", ""), ("docs/spec/users.md", "./internal/web")])
+def test_quick_runs_the_tests_that_read_the_docs(sandbox, changed, packages):
+    # A change of documentation alone lands after quick (Tests in AGENTS.md).
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "main")
+    (repo / changed).parent.mkdir(parents=True, exist_ok=True)
+    (repo / changed).write_text("changed\n")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert f"-e QUICK_PKGS={packages} -e " in run and "-e QUICK_GUARDS=1 -e " in run
+    assert run.rstrip().endswith("-- tests/test_help.py tests/test_mcp.py::TestZoneHelp")
+
+
+@pytest.mark.parametrize("changed,packages", [
     ("go/main.go", "."), ("go/testdata/a.txt", "."), ("zonefiles.go", "."),
     ("go/internal/wiki/wiki.go", "./internal/wiki"),
     # A guard alone brings the guards; one of a package below, its package.

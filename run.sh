@@ -702,8 +702,12 @@ case "${1:-up}" in
           tests/e2e/*|tests/test_tasks_core.py) ;;
           tests/test_*.py) [[ ! -e $f ]] || pyargs+=("$f") ;;
           public/*.js) pyargs+=(tests/test_js_guards.py) ;;
-          docs/manual/*) pyargs+=(tests/test_help.py) ;;
+          # The tests that read the docs: a change of these alone lands after
+          # quick (Tests in AGENTS.md), so a new such test goes here too.
+          README.md|docs/*) pyargs+=(tests/test_help.py tests/test_mcp.py::TestZoneHelp) ;;
         esac
+        # TestTheSpecListsWhatAViewerMaySend reads this one.
+        [[ $f != docs/spec/users.md ]] || pkgs+=(./internal/web)
       done < <(printf '%s\n' "$changed" "$untracked" | sort -u)
     fi
     # Each package and test file once, in a stable order (no mapfile: bash 3.2).
