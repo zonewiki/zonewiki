@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -53,5 +54,33 @@ func TestAnUndoOverAHandEditOfUnnamedTasksIsRefused(t *testing.T) {
 	}
 	if now := suiteStoreText(t, wk, path); now != text || tagUndoChangedTop(t, wk) != sha {
 		t.Errorf("written though refused:\n%s\nbefore it:\n%s", now, text)
+	}
+}
+
+// A batch that names a task by no id is refused: nothing tells which of the
+// tasks without one it means. (Before, a delete took the first of them, a tag
+// went to each.)
+func TestABatchNamesNoTaskWithoutAnID(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	storetest.GitOn(t, wk.Store, "~/alice/home")
+	path := wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
+	suiteByHand(t, wk, path, `[{"title":"A"},{"title":"B"}]`+"\n")
+	text, sv := suiteStoreText(t, wk, path), web(wk)
+	for name, c := range map[string]struct {
+		ask  func(http.ResponseWriter, *http.Request) error
+		body string
+	}{
+		"delete":   {sv.apiBatchDelete, `{"ids": [""]}`},
+		"complete": {sv.apiBatchComplete, `{"ids": [""]}`},
+		"tag":      {sv.apiBatchTag, `{"ids": [""], "add": ["x"], "remove": []}`},
+		"update":   {sv.apiBatchUpdate, `{"tasks": [{"id": "", "title": "C"}]}`},
+	} {
+		w := httptest.NewRecorder()
+		tasksRoute(c.ask)(w, withUser(httptest.NewRequest("POST", "/api/tasks/batch-"+name, strings.NewReader(c.body)), "alice"))
+		if now := suiteStoreText(t, wk, path); w.Code != http.StatusBadRequest || now != text {
+			t.Errorf("%s: %d %s; the file\n%s", name, w.Code, w.Body, now)
+		}
 	}
 }

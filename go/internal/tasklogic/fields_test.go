@@ -78,7 +78,7 @@ func TestTheFieldsOfAWrite(t *testing.T) {
 	if ids, err := IDList(tlObj(t, `{}`)); err != nil || len(ids) != 0 {
 		t.Errorf("no ids: %q %v", ids, err)
 	}
-	for _, body := range []string{`{"ids": [{"id": "x"}]}`, `{"ids": "x"}`, `{"ids": [1]}`} {
+	for _, body := range []string{`{"ids": [{"id": "x"}]}`, `{"ids": "x"}`, `{"ids": [1]}`, `{"ids": ["a", ""]}`} {
 		if _, err := IDList(tlObj(t, body)); !tlSays(err, refusal.RefusedInvalid, "ids must be a list of task ids") {
 			t.Errorf("%s: %v, want refused", body, err)
 		}

@@ -92,13 +92,14 @@ func ListField(data jsonobj.Obj, k string) ([]json.RawMessage, bool) {
 	return jsonobj.As[[]json.RawMessage](data[k])
 }
 
-// IDList: the body's ids, a list of task-id strings.
+// IDList: the body's ids, a list of task-id strings, none of them empty:
+// which of the tasks without an id that would be can't be told.
 func IDList(data jsonobj.Obj) ([]string, error) {
 	if !data.Has("ids") {
 		return []string{}, nil
 	}
 	ids, ok := jsonobj.As[[]string](data["ids"])
-	if !ok {
+	if !ok || slices.Contains(ids, "") {
 		return nil, refusal.Refuse(msgTaskIdsNotList)
 	}
 	return ids, nil

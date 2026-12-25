@@ -876,8 +876,8 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	valid := ok && len(raw) > 0
 	changes := make([]jsonobj.Obj, len(raw))
 	for i, c := range raw {
-		o, isObj := jsonobj.As[jsonobj.Obj](c)
-		if _, isStr := jsonobj.As[string](o["id"]); !isObj || !isStr {
+		o, _ := jsonobj.As[jsonobj.Obj](c)
+		if id, _ := jsonobj.As[string](o["id"]); id == "" { // an empty one too: IDList
 			valid = false
 			break
 		}
