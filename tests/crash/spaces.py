@@ -166,7 +166,7 @@ class Rights:
                 back = {(kind, name) for j, m in begun if i < j <= then for kind, name, _ in m["did"]}
             for kind, name, value in mark["did"]:
                 took = mark["name"] == "start" and value is None      # that alone doesn't say it was ever served
-                yield kind, name, value, answered and not took or killed and (kind, name) not in back
+                yield kind, name, value, not took and (answered or killed and (kind, name) not in back)
             for o in mark.get("outcomes", ()):
                 for kind, name, value in o["did"]:
                     yield kind, name, value, False

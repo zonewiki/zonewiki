@@ -262,15 +262,24 @@ def test_what_a_start_took_back_of_a_killed_move_never_lay_there(settled, past, 
 
 @pytest.mark.parametrize("started", [False, True])
 def test_what_a_killed_move_left_was_served_only_once_a_start_had_answered(started):
-    """A person wrote after the kill, and the cut is before or in the next start, or after it."""
+    """A person wrote after the kill, and the cut is in the next start, or after it. A start before the kill served
+    none of it, and that the space it came from has the text in its history says nothing of the one it was to go to."""
     there = wiki(WITHOUT_BOB)
     move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {CAME: "1 a"}}
-    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"], ["page", "main/w.md", "zqt-1-7."]], move=move, sent=1),
-                           ("edit by hand", PLACE, 2, 3, [["page", "main/p.md", "zqt-1-6."]]), ("start", "", 4, 6, []), base=there)
-    k = 7 if started else 5
+    ledger = spaces_ledger(("start", "", 1, 2, []), moved(None, [["upload", CAME, "1 a"], ["page", "main/w.md", "zqt-1-7."]], move=move, sent=3),
+                           ("edit by hand", PLACE, 4, 5, [["page", "main/p.md", "zqt-1-6."]]), ("start", "", 6, 8, []), base=there)
+    k, of_dev = 9 if started else 7, lambda its: lambda space: its if space == "dev" else set()
     for shown, what in (("added x.bin", "an upload's name"), ("zqt-1-7.", "a text")):
-        o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), Rights(ledger, k, ledger.allowed(k), there), {}, v := oracles.Verdict())
+        o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), Rights(ledger, k, ledger.allowed(k), there, of_dev({"zqt-1-7."}), files=of_dev({"dev/_assets/x.bin", CAME})), {}, v := oracles.Verdict())
         assert [f.lost for f in v.findings] == [f"one who was never a member reads again: {what} is shown"] * (not started)
+
+
+def test_what_a_killed_start_took_back_never_lay_there():
+    there = wiki(WITHOUT_BOB)
+    move = {**MOVE, "from": "dev", "to": "main", "pages": {}, "texts": {}, "uploads": {CAME: "1 a"}}
+    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"]], move=move, sent=1), ("start", "", 2, None, [["upload", CAME, None]]),
+                           ("start", "", 4, 5, []), base=there)
+    assert reads_wrong(ledger, 6, "bob", there, shown={"/changes": "added x.bin"}) == ["one who was never a member reads again: an upload's name is shown"]
 
 
 def test_the_name_of_an_upload_known_only_as_a_moves_target_is_secret():
