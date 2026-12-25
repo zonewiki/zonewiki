@@ -875,7 +875,7 @@ Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
 Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
 Both name the page as the user writes it (`main/wiki-guide` with a repository per space).
-Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`WritesGuide`).
+Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`writesGuide`).
 It never counts as an orphan (list_pages).
 
 ### Folder guides

@@ -161,7 +161,9 @@ def test_the_lists_are_the_servers():
 def test_the_spec_lists_the_visitors_routes():
     """The table of What a visitor reaches (docs/spec/security.md) names the
     path of every route in VISITOR and EDITS, and no other: a route's
-    /page/{slug...} is /page/… there, and / is GET /{$}."""
+    /page/{slug...} is /page/… there, and / is GET /{$}. The table names no
+    methods, so a visitor who only views has GET routes alone."""
+    assert not [route for route in VISITOR if not route.startswith("GET ")]
     spec = (REPO / "docs/spec/security.md").read_text()
     section = spec.split("### What a visitor reaches\n")[1].split("\n### ")[0]
     for mode, routes_of in (("`view` and `edit`", VISITOR), ("`edit` only", EDITS)):

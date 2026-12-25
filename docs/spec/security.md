@@ -375,7 +375,7 @@ Uploads are served only from an `_assets/` folder, by name, and the client code 
 | `/uploads/<space>/<filename>` | `/spaces/<space>/_assets/<filename>` | The space's members |
 | `/uploads/_tasks/<task id>/<filename>` | `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
 
-Both addresses are read by one parser and asked one question, who sees the place (`serveUpload`); anyone else gets the 404 of a file that isn't there.
+Both addresses are read by one parser and asked one question, who sees the place (`serveUpload`); anyone else signed in, or with a right token, gets the 404 of a file that isn't there. Without either the login gate answers first: the login page, or a 401 to a wrong token.
 
 An upload is sent with `Cache-Control: private, no-cache` (`serveUploadFile`): a browser keeps it but asks again each time it shows it, so the server says who sees it each time (a 304 only to them).
 Without that, its time (`Last-Modified`) would let the browser show it from its cache to whoever signs in next on it, or to its user after they left the space.
