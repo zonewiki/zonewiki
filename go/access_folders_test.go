@@ -133,7 +133,7 @@ func TestUserRemoveBeforeTheFirstStart(t *testing.T) {
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 	var out, errs bytes.Buffer
 	code := userMain(wiki.NewWiki(), []string{"remove", "bob"}, getenv, strings.NewReader(""), &out, &errs)
-	if code != 0 || errs.Len() != 0 || out.String() != "Removed bob from .zone/config.\n" {
+	if code != 0 || errs.Len() != 0 || out.String() != "Removed bob from .zone/config.\nNo open task in the main space is assigned to bob. Tasks in other spaces aren't counted.\n" {
 		t.Errorf("remove bob: %d, %q, %q", code, out.String(), errs.String())
 	}
 }

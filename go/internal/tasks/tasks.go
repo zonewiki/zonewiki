@@ -577,31 +577,41 @@ func (tk *Tasks) toldRoles(t *access.Task, name string) (has, made bool) {
 	return has, made
 }
 
-// AssignedOpen: how many open shared tasks each name is assigned, read
-// from the file (the user commands have no running Zonewiki).
-func (tk *Tasks) AssignedOpen() map[string]int {
+// AssignedOpen: how many open tasks of the main space each name is
+// assigned, read from the file (the user commands have no running
+// Zonewiki); an error where a task file there can't be read. Other spaces'
+// aren't counted: the admin told of the count may not see them.
+func (tk *Tasks) AssignedOpen() (map[string]int, error) {
+	open, err := tk.TaskFiles.OpenOf(taskmodel.SharedOwner())
+	if err != nil {
+		return nil, err
+	}
 	n := map[string]int{}
-	for _, t := range tk.TaskFiles.OpenOf(taskmodel.SharedOwner()) {
+	for _, t := range open {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}
 	}
-	return n
+	return n, nil
 }
 
 // HandOnNote: what disabling or removing name says of the open tasks
-// they are assigned; "" when they have none.
+// they are assigned (AssignedOpen): how many in the main space, none
+// there too, or that they couldn't be counted.
 func (tk *Tasks) HandOnNote(name string) string {
-	n := tk.AssignedOpen()[name]
-	if n == 0 {
-		return ""
+	assigned, err := tk.AssignedOpen()
+	if err != nil {
+		return fmt.Sprintf("The open tasks in the main space couldn't be counted, as a task file can't be read: some may be assigned to %s", name)
 	}
-	tasks := "tasks are"
-	if n == 1 {
-		tasks = "task is"
+	const elsewhere = "Tasks in other spaces aren't counted"
+	switch n := assigned[name]; n {
+	case 0:
+		return fmt.Sprintf("No open task in the main space is assigned to %s. %s", name, elsewhere)
+	case 1:
+		return fmt.Sprintf("1 open task in the main space is assigned to %s and now counts as no one's (the filter @none): hand it on at /tasks?assignee=%s. %s", name, name, elsewhere)
+	default:
+		return fmt.Sprintf("%d open tasks in the main space are assigned to %s and now count as no one's (the filter @none): hand them on at /tasks?assignee=%s. %s", n, name, name, elsewhere)
 	}
-	return fmt.Sprintf("%d open %s assigned to %s and now %s as no one's (the filter @none): hand them on at /tasks?assignee=%s",
-		n, tasks, name, map[bool]string{true: "counts", false: "count"}[n == 1], name)
 }
 
 // FindForWriteLocked: the task with id (404 when user sees none such), and

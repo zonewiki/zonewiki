@@ -74,6 +74,9 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if got, err := f.IDsLocked(); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("IDsLocked: %v, %v", got, err)
 			}
+			if got, err := f.OpenOf(taskmodel.SharedOwner()); c.name == "archive" && err != nil || c.name != "archive" && (got != nil || !errors.Is(err, ErrCorrupt)) {
+				t.Errorf("OpenOf the main space: %v, %v", ids(got), err)
+			}
 			if got := f.Find("t2"); got == nil {
 				t.Error("Find, lenient, lost the task it can read")
 			}

@@ -40,7 +40,6 @@ func TestTheStoreRefusesTheZeroOwner(t *testing.T) {
 	if got := f.ReadLists(zero); len(got.Lists) != 0 {
 		t.Errorf("ReadLists of the zero owner: %v", got.Lists)
 	}
-	if got := f.OpenOf(zero); len(got) != 0 {
-		t.Errorf("OpenOf of the zero owner: the tasks %v", got)
-	}
+	_, err = f.OpenOf(zero)
+	refused("OpenOf", err)
 }

@@ -701,9 +701,7 @@ func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 	if disable {
 		fmt.Fprintf(c.stdout, "Disabled %s: they can't sign in, and their MCP token no longer works. "+
 			"Their files stay. Undo it with: zonewiki user enable %s\n", c.name, c.name)
-		if note := wk.Tasks.HandOnNote(c.name); note != "" {
-			fmt.Fprintln(c.stdout, note+".")
-		}
+		fmt.Fprintln(c.stdout, wk.Tasks.HandOnNote(c.name)+".")
 	} else {
 		fmt.Fprintf(c.stdout, "Enabled %s: they can sign in again.\n", c.name)
 	}
@@ -743,9 +741,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return c.fail("%v%s", err, ended)
 	}
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
-	if note := wk.Tasks.HandOnNote(c.name); note != "" {
-		fmt.Fprintln(c.stdout, note+".")
-	}
+	fmt.Fprintln(c.stdout, wk.Tasks.HandOnNote(c.name)+".")
 	var dirs []string
 	if home := place.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
 		dirs = append(dirs, home)

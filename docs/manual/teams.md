@@ -512,7 +512,8 @@ Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someon
 An admin can [delete them for good](#deleting-a-space-for-good).
 Their open invite or reset link goes too; if Zonewiki can't end it, the user isn't removed, and the page says why.
 
-Tasks still assigned to a disabled user or a viewer show in their row as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
+Tasks in the main space still assigned to a disabled user or a viewer show in their row as "2 open tasks in the main space to hand on", linked to the list where you select them and **Assign…** them to someone else.
+Tasks in other spaces aren't counted, as an admin may not see them, so a user without this line may still have some there.
 
 ### A shared account
 

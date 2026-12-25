@@ -156,8 +156,8 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 		if err := accessStat(ac, "~/alice/journal/_tasks/tasks.json"); err != nil {
 			t.Errorf("%s: the journal's file isn't left as it was: %v", name, err)
 		}
-		if got := ac.TaskFiles.OpenOf(journalOwner); len(got) != kept {
-			t.Errorf("%s: the journal's file holds %d tasks, want %d", name, len(got), kept)
+		if got, err := ac.TaskFiles.OpenOf(journalOwner); len(got) != kept || kept > 0 && err != nil {
+			t.Errorf("%s: the journal's file holds %d tasks (%v), want %d", name, len(got), err, kept)
 		}
 	}
 }

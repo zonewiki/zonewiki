@@ -373,7 +373,7 @@ func TestUserRoles(t *testing.T) {
 		t.Error("role viewer")
 	}
 	// disable and enable.
-	if code, out, _ := run("", "disable", "bob"); code != 0 || !users()["bob"].Disabled || !strings.Contains(out, "enable bob") {
+	if code, out, _ := run("", "disable", "bob"); code != 0 || !users()["bob"].Disabled || !strings.Contains(out, "enable bob") || !strings.Contains(out, "No open task in the main space is assigned to bob") {
 		t.Errorf("disable: %d %q", code, out)
 	}
 	if code, out, _ := run("", "list"); code != 0 || out != "  alice (admin)\n  bob (disabled)\n  carol (viewer)\n" {

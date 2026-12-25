@@ -21,7 +21,8 @@
       {{- if and .Mail $u.EmailPending}} <span class="user-also">address not confirmed yet</span>
       {{- else if and .Mail $u.NoAddress}} <span class="user-also">no address</span>{{end}}
       {{- /* Tasks still assigned to someone who can't be given any: to hand on. */}}
-      {{- if $u.Tasks}} <a class="user-tasks" href="/tasks?view=open&amp;assignee={{$u.Name}}" title="Select them there and Assign… to hand them on">{{$u.Tasks}} open task{{if ne $u.Tasks 1}}s{{end}} to hand on</a>{{end}}
+      {{- if $u.Tasks}} <a class="user-tasks" href="/tasks?view=open&amp;assignee={{$u.Name}}" title="Select them there and Assign… to hand them on. Tasks in other spaces aren't counted.">{{$u.Tasks}} open task{{if ne $u.Tasks 1}}s{{end}} in the main space to hand on</a>
+      {{- else if $u.TasksUnread}} <span class="user-also">open tasks in the main space couldn't be counted</span>{{end}}
 {{- end}}
 {{define "user_facts"}}{{$u := .U}}
       {{- if and $u.Email (not .Mail)}}

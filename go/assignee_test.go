@@ -50,7 +50,8 @@ func TestReservedUserNames(t *testing.T) {
 	}
 }
 
-// Disabling or removing a user says how many open tasks they still have.
+// Disabling or removing a user says how many open tasks they still have in
+// the main space.
 func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 	wk := wiki.NewWiki()
 	dir := t.TempDir()
@@ -62,7 +63,7 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String() + errs.String()
 	}
-	for _, name := range []string{"alice", "bob", "carol"} {
+	for _, name := range []string{"alice", "bob", "carol", "dave"} {
 		if code, out := run("password\npassword\n", "add", name); code != 0 {
 			t.Fatalf("add %s: %d %q", name, code, out)
 		}
@@ -76,14 +77,22 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main", "_tasks", "tasks.json"), []byte(tasks), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := run("", "disable", "bob"); code != 0 || !strings.Contains(out, "2 open tasks are assigned to bob") ||
+	if code, out := run("", "disable", "bob"); code != 0 || !strings.Contains(out, "2 open tasks in the main space are assigned to bob") ||
 		!strings.Contains(out, "/tasks?assignee=bob") {
 		t.Errorf("disable bob: %d %q", code, out)
 	}
-	if code, out := run("", "remove", "carol"); code != 0 || !strings.Contains(out, "1 open task is assigned to carol and now counts as no one's") {
+	if code, out := run("", "remove", "carol"); code != 0 || !strings.Contains(out, "1 open task in the main space is assigned to carol and now counts as no one's") {
 		t.Errorf("remove carol: %d %q", code, out)
 	}
-	if code, out := run("", "disable", "alice"); code == 0 && strings.Contains(out, "assigned to") {
-		t.Errorf("disable alice, who has no tasks: %q", out)
+	// dave has none in the main space, and isn't said to have none at all;
+	// tasks that can't be read are said, and he is removed all the same.
+	if code, out := run("", "disable", "dave"); code != 0 || !strings.Contains(out, "No open task in the main space is assigned to dave. Tasks in other spaces aren't counted") {
+		t.Errorf("disable dave: %d %q", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main", "_tasks", "tasks.json"), []byte("{not tasks"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := run("", "remove", "dave"); code != 0 || !strings.Contains(out, "Removed dave") || !strings.Contains(out, "couldn't be counted") {
+		t.Errorf("remove dave, the tasks unreadable: %d %q", code, out)
 	}
 }

@@ -876,10 +876,10 @@ class TestHandingOn:
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "bob": {"disabled": "yes"}})
         body = alice.get("/admin/users", headers=HOST).get_data(as_text=True)
         assert '<a class="user-tasks" href="/tasks?view=open&amp;assignee=bob"' in body
-        assert ">2 open tasks to hand on</a>" in body
+        assert ">2 open tasks in the main space to hand on</a>" in body
         # Made a viewer instead: the same.
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "bob": {"role": "viewer"}})
-        assert ">2 open tasks to hand on</a>" in alice.get("/admin/users", headers=HOST).get_data(as_text=True)
+        assert ">2 open tasks in the main space to hand on</a>" in alice.get("/admin/users", headers=HOST).get_data(as_text=True)
 
 
 class TestTheWordOfWhatAPageHolds:

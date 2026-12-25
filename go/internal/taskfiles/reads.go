@@ -95,8 +95,18 @@ func ofWho(who asker.Asker, read func(who asker.Asker, owner Owner) []*Task) fun
 }
 
 // OpenOf: owner's open tasks, read without the lock (the user commands,
-// which have no running Zonewiki).
-func (s *Store) OpenOf(owner Owner) []*Task { return s.openOf(Everyone, owner) }
+// which have no running Zonewiki); ErrCorrupt where a task file or a lists
+// folder can't be read, never "no tasks".
+func (s *Store) OpenOf(owner Owner) ([]*Task, error) {
+	if err := owner.Check(); err != nil {
+		return nil, err
+	}
+	folders, err := s.taskFoldersOf(owner)
+	if s.saidUnlisted(owner, err); err != nil {
+		return nil, ErrCorrupt
+	}
+	return s.openStrict(owner, folders.dirs)
+}
 
 // Open: the open tasks user sees, under the lock: a task made private or
 // shared moves between two files, and a read between their writes would

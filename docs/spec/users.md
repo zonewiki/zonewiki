@@ -880,7 +880,7 @@ Where sign-up is on, a line says who can sign up, and as what.
 Then the list, a row a user (`.users-list`, the rows of Spaces): their name and "(you)", their role, their groups.
 A row says besides only what is out of the ordinary: **Disabled**, **Waiting for approval** or **shared** as a badge ("Active" isn't said, as most users are),
 "address not confirmed yet" or "no address" (Mail addresses, below),
-and "2 open tasks to hand on" for a disabled user or a viewer who has any (Handing on someone's tasks, below).
+and "2 open tasks in the main space to hand on" for a disabled user or a viewer who has any there (Handing on someone's tasks, below).
 **Approve** (a pending sign-up) and **Enable** (a disabled user) stand in the row too, as they are what it waits for.
 Then the folders in `~/` of a user who is gone, "Seen by no one" (`StrayPrivate`), by their paths alone (the made spaces' folders no one sees are on Groups), and the open links (Invite and reset links, below).
 
@@ -2279,8 +2279,10 @@ Cancel there changes nothing, the shared tasks neither.
 
 ### Handing on someone's tasks
 
-The tasks of someone who can no longer be given any: the admin page's Users tab says under a disabled user's (or a viewer's) name how many open tasks they still have, "2 open tasks to hand on", linked to `/tasks?view=open&assignee=<name>`; select them there and Assign….
-`zonewiki user disable` and `user remove` say the count too (`HandOnNote`).
+The tasks of someone who can no longer be given any: the admin page's Users tab says under a disabled user's (or a viewer's) name how many open tasks they still have in the main space, "2 open tasks in the main space to hand on", linked to `/tasks?view=open&assignee=<name>`; select them there and Assign….
+`zonewiki user disable` and `user remove` say the count too, a count of none as well (`HandOnNote`).
+Tasks in other spaces aren't counted, as the admin may not see them: a row without a count doesn't mean that the user has no tasks.
+Where a task file of the main space can't be read, the row and the commands say that the tasks couldn't be counted, never that there are none; the user is disabled or removed all the same.
 Until then they show under `@none`.
 A removed user's open link (an invite not taken, a reset) goes with them, by the command as by the admin page's Remove, and where it can't be ended they aren't removed (`BeginRemoval`): whoever is added by that name later doesn't get in by it.
 

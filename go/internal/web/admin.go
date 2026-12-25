@@ -153,9 +153,10 @@ type userRow struct {
 	PrivateUnread   bool // whether they have one couldn't be read
 	// PrivateFolder: where their private pages lie (privateStoresNamed).
 	PrivateFolder string
-	// Tasks: the open tasks still assigned to a user who can't be given
-	// any (disabled, a viewer): to hand on.
-	Tasks int
+	// Tasks: the main space's open tasks still assigned to a user who can't
+	// be given any (disabled, a viewer): to hand on.
+	Tasks       int
+	TasksUnread bool // they couldn't be counted (a task file can't be read)
 	// Refused: the form of the row a POST was refused in (role, groups,
 	// email), "" none; Typed: what its field said.
 	Refused, Typed string
@@ -269,7 +270,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned := sv.wk.Tasks.AssignedOpen()
+	assigned, uncounted := sv.wk.Tasks.AssignedOpen()
 	held, unread := sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
@@ -278,7 +279,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
 			Me: name == me.Name, Private: held(name), PrivateUnread: unread(name), PrivateFolder: privateStoresNamed(name)}
 		if !s.Assignable(name) {
-			row.Tasks = assigned[name]
+			row.Tasks, row.TasksUnread = assigned[name], uncounted != nil
 		}
 		v.Users = append(v.Users, row)
 	}
