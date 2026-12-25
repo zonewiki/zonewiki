@@ -434,7 +434,7 @@ func leafErrors(errs []error) []error {
 // that links re-pointed in a place its reader sees aren't committed yet
 // (uncommitted: landTheirs),
 // that an old copy was kept, as it changed
-// meanwhile or a write beside the new failed (oldLeft: the page twice
+// meanwhile, or taking it away or a write beside the new failed (oldLeft: the page twice
 // until the mover removes the old copy; oldNotWhole for the latter, the
 // old copy then maybe the only one of a file), that an old copy is taken away
 // at the next start (oldPending), that whether it is taken away can't
@@ -456,7 +456,7 @@ func (e *LinksLeft) Error() string {
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
-		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there", e.oldAt)},
+		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there", e.oldAt)},
 		{e.oldPending, fmt.Sprintf("its old copy at “%s” is taken away at Zonewiki's next start", e.oldAt)},
 		{e.oldUnknown, fmt.Sprintf("whether its old copy at “%s” is taken away can't be told: check it after Zonewiki's next start", e.oldAt)},
 	} {

@@ -109,6 +109,10 @@ func takenBackLaterPart(t *testing.T, loss bool) {
 		if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), want) {
 			t.Errorf("loss %v, %s: states %q, want %q", loss, when, sequenceIntentStates(f), want)
 		}
+		if _, f := sequenceIntentOf(t, st); f.Parts[1].Why != whyTakenBack {
+			t.Errorf("loss %v, %s: why %q, want %q", loss, when, f.Parts[1].Why, whyTakenBack)
+		}
+		takenBackRefusal(t, st, when, storage.LeftCopyError{Rel: "main/two.md", NotWhole: !loss, TakenBack: loss})
 		if !loss {
 			takenBackOld(t, when, main)
 		} else if got := sequenceFile(main, "main/two.md") + sequenceFile(dev, "dev/two.md"); got != "two\ntwo\n" {
@@ -116,6 +120,36 @@ func takenBackLaterPart(t *testing.T, loss bool) {
 		}
 		finishStart(t, st)
 	}
+}
+
+// takenBackRefusal: a rename of the old copy main/two.md is refused, want
+// saying why it was left.
+func takenBackRefusal(t *testing.T, st *Store, when string, want storage.LeftCopyError) {
+	t.Helper()
+	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Rename", Writes: []storage.Write{{Rel: "main/three.md", From: "main/two.md"}}})
+	if left := (*storage.LeftCopyError)(nil); !errors.As(err, &left) || *left != want {
+		t.Errorf("%s: the old copy's rename answers %v, want %+v", when, err, want)
+	}
+}
+
+// A loss whose files a person's git put back in part is left as changed
+// meanwhile, which is what happened: no other reason noted.
+func TestSequenceLossPutBackInPartIsLeftAsChanged(t *testing.T) {
+	st, main, _, l := takenBackMove(t, "", false)
+	st.Steps = func(step Step, l Landing) error {
+		if step != StepSync || !slices.ContainsFunc(l.Writes, storage.Write.Removes) {
+			return nil
+		}
+		finishFirstPut(t, main, "main/two.md", "two\n")
+		return fmt.Errorf("%w: %w", storage.ErrTakeBack, storage.ErrPutBack)
+	}
+	if s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil || len(s.Left) != 1 {
+		t.Fatalf("%+v, %v; want the loss left", s, err)
+	}
+	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLeft || f.Parts[1].Why != "" {
+		t.Errorf("the loss is %+v, want it left as changed", f.Parts[1])
+	}
+	takenBackRefusal(t, st, "put back", storage.LeftCopyError{Rel: "main/two.md"})
 }
 
 // A later gain landed at the start and taken back in part there, over a

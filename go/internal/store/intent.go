@@ -89,7 +89,8 @@ type intentFile struct {
 // when the intent was made, its state and the version it landed as;
 // where the start left it for a reason other than its files, that
 // reason (leftWhy's); on a loss left behind a gain that failed,
-// whyGainFailed; and on a part landed though a MayFail write of it
+// whyGainFailed; on one that was taken back in part, whyTakenBack; and
+// on a part landed though a MayFail write of it
 // failed, whyWriteFailed, or whose moved tasks are gone since
 // (whyCopyGone, whyCopyClosed): logged at each later start (logLeft),
 // shown on the admin page (OpenSequences).
@@ -104,11 +105,13 @@ type intentPart struct {
 // The reasons noted in an intentPart's Why: on a gain whose MayFail
 // write failed (landParts), and on the losses left after a gain that
 // didn't land whole (that one, or one left), as what they would take
-// away may be the only copy; on a part the start leaves as an upload it
+// away may be the only copy; on a later part taken back in part
+// (landParts), whose cause is no change of its files; on a part the start leaves as an upload it
 // puts isn't there (judgePart).
 const (
 	whyWriteFailed = "a write of it failed: some of its files aren't there"
 	whyGainFailed  = "a part before it didn't land whole: its files may be the only copy, keep them"
+	whyTakenBack   = "a write of it failed and couldn't be taken back whole"
 	whyUploadLost  = "an upload it puts isn't there, and its bytes can't be landed again"
 )
 
@@ -553,7 +556,7 @@ func (e sequenceEntry) at() string {
 
 // openLoss: a part of an open sequence (its intent, kept: FinishSequences)
 // that takes files away and isn't in place: pending, for the next start,
-// or left (refused as changed, or after a failed MayFail write), for an
+// or left (refused as changed, taken back in part, or after a failed MayFail write), for an
 // admin, until its old copies are removed by hand (clearLeft) or an
 // admin removes the intent. Until it is gone, the old copies it names
 // (rels) are still in its store, and nothing may take them elsewhere:
@@ -568,12 +571,13 @@ type openLoss struct {
 
 // refusal: the refusal, nothing written, of a change that would take
 // files of o's elsewhere: a storage.LeftCopyError naming rel, the old
-// copy it would take, where o is left, NotWhole but where that copy was
-// changed (no why noted): it may be the only one;
-// storage.ErrSequencePending where the next start lands it.
+// copy it would take, where o is left, TakenBack where its removal was
+// taken back in part, else NotWhole but where that copy was changed (no why
+// noted): it may be the only one; storage.ErrSequencePending where the next
+// start lands it.
 func (o openLoss) refusal(rel string) error {
 	if o.left {
-		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, &storage.LeftCopyError{Rel: rel, NotWhole: o.why != ""})
+		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, &storage.LeftCopyError{Rel: rel, NotWhole: o.why != "" && o.why != whyTakenBack, TakenBack: o.why == whyTakenBack})
 	}
 	return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequencePending)
 }

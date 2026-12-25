@@ -182,7 +182,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // fixed list, said in fixed words, so a link puts no words of its own in a
 // dialog. "erasing", "unread" and "away" are the store's own, said as it says them
 // (landingRefusedSaid), which names no space.
-var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole,
+var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "takenback": pages.ErrMoveCopiesTakenBack, "notwhole": pages.ErrMoveCopiesNotWhole,
 	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread, "away": storage.ErrStoreAway,
 	"listschanged": tasks.ErrListsChanged, "listmoveinpart": tasks.ErrListMoveInPart, "liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
 

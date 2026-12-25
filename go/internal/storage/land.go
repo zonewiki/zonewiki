@@ -81,8 +81,8 @@ var (
 	// can't be written to now: its space has none yet, or it is closed.
 	ErrStoreAway = errors.New("a store it writes in isn't there to write to now")
 	// ErrSequenceLeft: the same refusal where it takes away or moves an
-	// old copy an earlier change left (refused as changed, or a write
-	// beside it failed): the page would be in two places. Always as a
+	// old copy an earlier change left (refused as changed, taken back in
+	// part, or a write beside it failed): the page would be in two places. Always as a
 	// LeftCopyError, which names the copy and why it was left.
 	ErrSequenceLeft = errors.New("it takes away or moves an old copy an earlier change left")
 )
@@ -90,18 +90,20 @@ var (
 // LeftCopyError: ErrSequenceLeft for the old copy at Rel (a wiki rel);
 // NotWhole where it was left as a part before it didn't land whole, its new
 // copy is gone or the new space closed (the copy may be the only one: its
-// user checks the new copy has everything before removing it), else as it
-// changed meanwhile (its user may
-// remove it). The next start clears the earlier change once its old
+// user checks the new copy has everything before removing it); TakenBack
+// where taking it away failed and could be taken back only in part
+// (ErrTakeBack), else as it changed meanwhile (its user may remove it
+// either way). The next start clears the earlier change once its old
 // copies are gone.
 type LeftCopyError struct {
-	Rel      string
-	NotWhole bool
+	Rel       string
+	NotWhole  bool
+	TakenBack bool
 }
 
 // Error: the refusal, with the copy's rel.
 func (e *LeftCopyError) Error() string {
-	return fmt.Sprintf("%s (%s, not whole %t)", ErrSequenceLeft, e.Rel, e.NotWhole)
+	return fmt.Sprintf("%s (%s, not whole %t, taken back in part %t)", ErrSequenceLeft, e.Rel, e.NotWhole, e.TakenBack)
 }
 
 // Unwrap: ErrSequenceLeft.

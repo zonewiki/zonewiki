@@ -129,19 +129,22 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 // alone, which a door tells apart with errors.Is.
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 
-// ErrMoveWaitsForStart, ErrMoveCopiesLeft,
+// ErrMoveWaitsForStart, ErrMoveCopiesLeft, ErrMoveCopiesTakenBack,
 // ErrMoveCopiesNotWhole: a move refused, nothing moved, as it takes
 // pages from a store, or moves an old copy, an earlier move's loss still
-// names: to land at the next start, or left (as changed, or
+// names: to land at the next start, or left (as changed, as taking it
+// away failed, or
 // behind a new copy not landed whole; moveWaits): refusals a door tells
 // apart with errors.Is, said here without the copy's name.
 var (
-	ErrMoveWaitsForStart  = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
-	ErrMoveCopiesLeft     = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
-	ErrMoveCopiesNotWhole = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
+	ErrMoveWaitsForStart   = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
+	ErrMoveCopiesLeft      = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
+	ErrMoveCopiesTakenBack = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesTakenBack, "")
+	ErrMoveCopiesNotWhole  = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
 )
 
-// copyLeftRefusal: ErrMoveCopiesLeft or ErrMoveCopiesNotWhole (kind),
+// copyLeftRefusal: ErrMoveCopiesLeft, ErrMoveCopiesTakenBack or
+// ErrMoveCopiesNotWhole (kind),
 // said with the old copy's name (said): errors.Is finds kind, RefusalOf
 // the words.
 type copyLeftRefusal struct{ said, kind error }
@@ -167,8 +170,11 @@ func moveWaits(err error) error {
 		return ErrMoveWaitsForStart
 	case errors.As(err, &c):
 		at := msgMoveCopyAt.With(strings.TrimSuffix(c.Rel, ".md")).String()
-		if c.NotWhole {
+		switch {
+		case c.NotWhole:
 			return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, at), kind: ErrMoveCopiesNotWhole}
+		case c.TakenBack:
+			return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesTakenBack, at), kind: ErrMoveCopiesTakenBack}
 		}
 		return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, at), kind: ErrMoveCopiesLeft}
 	}
@@ -508,8 +514,8 @@ func (pg *Pages) storeOfFile(path string) storage.StoreKey {
 
 // oldCopiesKept: what the move landed as s left at its old names, its
 // new ones in place: a LinksLeft saying an old copy was kept at at, the
-// move's old name (one that changed meanwhile, refused as such, or one
-// not taken away as a write beside the new ones failed: Stopped; either
+// move's old name (one that changed meanwhile, refused as such, one whose
+// removal was taken back in part, or one not taken away as a write beside the new ones failed: Stopped; either
 // for good, its intent kept for an admin, left to the mover to remove)
 // or is taken away at the next start (Pending), or can't be told
 // (Unknown: unnoted); nil where every old

@@ -465,6 +465,15 @@ func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
 	}
 }
 
+// A move refused as it would move an old copy whose removal was taken back
+// only in part says that taking it away failed, not that it changed.
+func TestMoveAcrossWaitsNamesACopyTakenBack(t *testing.T) {
+	err := moveWaits(fmt.Errorf("refused: %w", &storage.LeftCopyError{Rel: "dev/a.md", TakenBack: true}))
+	if !errors.Is(err, ErrMoveCopiesTakenBack) || errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesTakenBack.With(msgMoveCopyAt.With("dev/a").String()).String() {
+		t.Errorf("moveWaits answers %v, want the copy dev/a named, taken back", err)
+	}
+}
+
 // A copy of an upload that lies in the new space already, the same bytes
 // in no version yet (a move cut off before left it), goes into the move's
 // commit; a file there with other bytes stays uncommitted.

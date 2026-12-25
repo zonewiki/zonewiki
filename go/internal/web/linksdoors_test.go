@@ -439,7 +439,7 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 		}
 	}
 	folder := "/folder/" + d.rel("dev", "notes") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("ops", "notes"))
-	want := "Moved, but its old copy is still at “" + d.rel("ops", "notes") + "”, as it changed meanwhile or a write beside it failed: check it, and remove it there."
+	want := "Moved, but its old copy is still at “" + d.rel("ops", "notes") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
 	if body := html.UnescapeString(d.do("alice", "GET", folder, nil).Body.String()); !strings.Contains(body, want) {
 		t.Errorf("the folder view doesn't say the old copy kept: %.300s", body)
 	}

@@ -40,9 +40,9 @@ func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
 	switch q.Get("old_copy") {
 	case "left":
 		if at != "" {
-			return fmt.Sprintf("Moved, but its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there.", at)
+			return fmt.Sprintf("Moved, but its old copy is still at “%s”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there.", at)
 		}
-		return "Moved, but its old copy is still at its old place, as it changed meanwhile or a write beside it failed: check it, and remove it there."
+		return "Moved, but its old copy is still at its old place, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
 	case "pending":
 		if at != "" {
 			return fmt.Sprintf("Moved: its old copy at “%s” is taken away at Zonewiki's next start.", at)

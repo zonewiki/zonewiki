@@ -87,7 +87,7 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
 	storetest.GitOn(t, d.wk.Store)
-	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole} {
+	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "takenback": pages.ErrMoveCopiesTakenBack, "notwhole": pages.ErrMoveCopiesNotWhole} {
 		if got := landingRefusedArg(refused); got != "&refused="+code {
 			t.Errorf("%v sends %q, want the code %s", refused, got, code)
 		}

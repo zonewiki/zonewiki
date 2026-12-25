@@ -237,7 +237,8 @@ func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
 // refused as changed, else Pending, and the parts after it go on: the
 // error says the change is made (pagefiles.MadeInPart). A part taken back
 // in part (storage.ErrTakeBack) didn't land: part 1 ends it as any failure
-// of it, a later one is as one refused as changed (takenBackLater); so is one
+// of it, a later one is as one refused as changed (takenBackLater), but
+// why noted (whyTakenBack); so is one
 // whose files another git put back (storage.ErrPutBack), but part 1's intent
 // stays where some may lie there (ended). A part that
 // writes a file one before it put rests on that text (landRested). In place
@@ -269,6 +270,9 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		if err == nil {
 			d, err = st.landRested(ctx, p)
 		}
+		if i > 0 && errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack) { // put back: its files did change
+			in.f.Parts[i].Why = whyTakenBack
+		}
 		err = takenBackLater(i, err)
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
@@ -295,7 +299,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 	}
 	switch {
 	case len(s.Left) > 0:
-		return pagefiles.MadeInPart("a change across stores made, an old copy that changed meanwhile left", errors.Join(held...))
+		return pagefiles.MadeInPart("a change across stores made, an old copy that changed meanwhile or couldn't be taken away left", errors.Join(held...))
 	case len(s.Pending) > 0:
 		return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", errors.Join(held...))
 	}

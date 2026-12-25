@@ -74,13 +74,13 @@ func (st *Store) copiesLost(ctx context.Context, pages Pages, in *sequenceIntent
 
 // stillLeft: part i of in (files[i]), left before now: of moved tasks asked
 // again whether their new copies are lost (copiesLost), noted where that is
-// new, and not cleared then, nor where it can't be told (an error), as the
+// new (over whyTakenBack too, which says the new copy is there), and not cleared then, nor where it can't be told (an error), as the
 // old copy may be the only one; else a loss judged by clearLeft.
 func (st *Store) stillLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) error {
 	p, why := &in.f.Parts[i], ""
 	if in.f.Kind == SequenceTasks {
 		lost, err := st.copiesLost(ctx, pages, in, files, i)
-		if why = lost; p.Why == "" && lost != "" {
+		if why = lost; (p.Why == "" || p.Why == whyTakenBack) && lost != "" {
 			p.Why = lost
 			err = errors.Join(err, in.note(i, partLeft, "", nil, ""))
 		}
