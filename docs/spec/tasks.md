@@ -2670,7 +2670,7 @@ else a file sent to a deleted task would take its id, and an import that brings 
 The dialog of a task deleted meanwhile says it in an alert, takes the placeholder out and keeps the text; an assistant's `upload_file` never claims one.
 An upload refused for its name, or for what it holds, claims nothing.
 A claim ends as any landing places a task of its id, whoever wrote it: made, imported, moved or brought back by an undo (`taskfiles.Store.Filed`, told by every landing of task files, and `DropUnsaved`).
-A landing refused leaves it, and one whose failed write couldn't be taken back ends only those of the task files left changed.
+A landing refused leaves it, and one in place only in part (a failed write that couldn't be taken back, files another git put back, a move across stores whose later part didn't land) ends only those of the tasks its files hold now: a task that wasn't saved keeps its uploader's files.
 Where the record can't be written then, the claim has ended all the same while Zonewiki runs, and the log says that the file still has it.
 A start ends each claim whose id a task has (`KeepUnsaved`, for a stop between the two), and while a space can't be read it keeps the others as their uploader's files alone: they don't prove an id free, so a new task sent with one gets another id, without those files.
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").

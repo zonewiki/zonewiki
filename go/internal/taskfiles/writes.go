@@ -1120,25 +1120,28 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	}
 }
 
-// filed: Filed told the tasks of tl's files, where the landing that
-// answered d and err placed any of them. Of one that couldn't be taken
-// back (storage.ErrTakeBack) only the files left changed (Landed.Written;
-// all where it names none): a new task in another isn't there, and its
-// claim stays. The git store's says it is written (madeInPart) as one made
-// in part does, but no later part's is an ErrTakeBack (store.LandSequence).
-// Of one made in part all: the rest lands at the start.
+// filed: Filed told the tasks of tl's files that the landing that
+// answered d and err saved: all where it is whole in place, committed or
+// not (storage.ErrNotCommitted); of one taken back or put back in part
+// (storage.ErrTakeBack) or made in part, those the files in place
+// (Landed.Written) hold now. A new task in another isn't there, nor may it
+// ever be (a gain left for good), so its claim stays, and with it its
+// uploader's files; one landed at the start ends it there (KeepUnsaved).
 func (s *Store) filed(tl *taskLanding, d storage.Landed, err error) {
 	if s.Filed == nil || !placedSome(err) {
 		return
 	}
-	leftOnly := errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0
+	whole := err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack)
 	ids := map[string]bool{}
 	for rel, tasks := range tl.last {
-		if leftOnly && !slices.Contains(d.Written, rel) {
-			continue
+		var there map[string]bool
+		if !whole && slices.Contains(d.Written, rel) {
+			there = s.idsIn([]string{rel})
 		}
 		for _, t := range tasks {
-			ids[strings.ToLower(t.ID)] = true
+			if whole || there[t.ID] {
+				ids[strings.ToLower(t.ID)] = true
+			}
 		}
 	}
 	if len(ids) > 0 {

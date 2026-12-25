@@ -9,11 +9,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// Filed is told the tasks of the files a landing placed: of all where it
-// was made, or made in part (the rest lands at the start), of none where
-// it was refused; where a failed write couldn't be taken back, of the files
-// left changed alone, so a new task that isn't there keeps its claim, and
-// with it its uploader's files.
+// Filed is told the tasks a landing saved: all where it was made, committed
+// or not, none where it was refused; where it is in place in part (a failed
+// write not taken back, files put back by a person's git, a later part of a
+// sequence not landed), those the files left in place hold, so a new task
+// that isn't there keeps its claim, and with it its uploader's files.
 func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 	const a, b = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
 	takeBack := fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack)
@@ -28,13 +28,19 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 	}{
 		{"made", nil, []string{a}, []string{"x", "y"}},
 		{"not committed", storage.ErrNotCommitted, []string{a}, []string{"x", "y"}},
-		{"made in part", madeInPartErr{storage.ErrChanged}, []string{a}, []string{"x", "y"}},
+		{"made in part", madeInPartErr{storage.ErrChanged}, []string{a}, []string{"x"}},
+		{"made in part, all its files in place", madeInPartErr{storage.ErrChanged}, []string{a, b}, []string{"x"}}, // b's by hand since
 		{"not taken back", takeBack, []string{a}, []string{"x"}},
-		{"not taken back, which files not said", takeBack, nil, []string{"x", "y"}},
+		{"not taken back, a file by hand since", takeBack, []string{b}, nil},
+		{"not taken back, which files not said", takeBack, nil, nil},
+		{"put back in part", fmt.Errorf("%w: %w", takeBack, storage.ErrPutBack), []string{a}, []string{"x"}},
+		{"put back", fmt.Errorf("%w: %w", storage.ErrChanged, storage.ErrPutBack), nil, nil},
 		{"refused", storage.ErrChanged, []string{a}, nil},
 		{"failed", errors.New("disk full"), []string{a}, nil},
 	} {
 		f := newStore(t, "alice")
+		f.put(t, a, `[{"id":"X","title":"X"}]`)
+		f.put(t, b, `[{"id":"z","title":"By hand"}]`)
 		var got []string
 		f.Filed = func(ids map[string]bool) { got = slices.Sorted(maps.Keys(ids)) }
 		tl := &taskLanding{last: map[string][]*Task{a: {{ID: "X"}}, b: {{ID: "y"}}}}
