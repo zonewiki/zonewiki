@@ -322,7 +322,7 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path |
         if how == "other" and thing[0] == "page":
             earlier = {v for m in ledger.marks for kind, name, v in m["did"] if (kind, name) == thing} | set(ledger.base.get(thing, []))
             how = "old" if got[0] in earlier else "cut"
-            if folder and not killed and len(got) == 1 and limits.refused_under_edit(thing[1], got[0], ledger, k, partial(_kept_whole, folder / space_of(thing[1]))):
+            if folder and not killed and len(got) == 1 and limits.refused_under_edit(thing[1], got[0], ledger, k, partial(_kept_whole, folder / space_of(thing[1])), a.values):
                 met[limits.REFUSED_TEXT] += 1
                 continue
         out.append(Finding("O1", op, f"{thing[0]} {how}", f"{thing[1]} must hold {' or '.join(short(v) for v in a.values)}\n"
@@ -894,7 +894,7 @@ class _Ask:
             gone = [(sha, self.now - at - 1) for sha, at in torn if sha != lost and at + 1 <= self.now]
             if lost:
                 self.accepted[space] = limits.PERSONS_COMMIT
-            elif limits.persons_on_lost(reason, self.standing.get(space, set()), texts_hold):
+            elif limits.persons_on_lost(reason, self.standing.get(space, set()), texts_hold, {m.get("sha", "") for m in ledger.marks if m["how"] == PERSONS}):
                 self.accepted[space] = limits.ON_LOST
             elif limits.persons_on_save(reason, space, ledger, k, before.head, lacked, line, tells, texts_hold):
                 self.accepted[space] = limits.ON_SAVE

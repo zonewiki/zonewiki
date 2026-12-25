@@ -120,6 +120,13 @@ def test_a_refusal_needs_another_with_a_part_in_it():
     assert "was answered 500" in wrongs(acts, {**BASE, P: ["a"]}, (200, 500))
 
 
+def test_a_refused_ones_mark_says_what_it_meant_to_write():
+    """limits.refused_under_edit asks whose text a cut left. One who may not write there meant nothing that may lie there."""
+    for page, meant in ((P[1], [[*P, "b"]]), ("~/bob/home/a.md", [])):
+        marks = marks_of([text("tester", "a"), text("tester", "b", page)], {**BASE, P: ["a"]}, (200, 409))
+        assert [mark["did"] for mark in marks] == [[[*P, "a"]], []] and "meant" not in marks[0] and marks[1]["meant"] == meant
+
+
 def in_space(user, value, name, **more):
     """A save as _page draws it: it rests on its space too."""
     return Act("save", VERSION, user, None, together._set(name, value, user), {("page", name), ("space", "main")}, **more)

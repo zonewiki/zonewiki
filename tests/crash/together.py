@@ -191,6 +191,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
             mark["status"] = box["got"].status_code
         if n in refused:
             mark["refused"] = True
+            mark["meant"] = [[*thing, value] for thing, value in (act.step(before) or ({}, {}))[0].items()]
         elif act.how == PERSONS:
             mark["sha"], mark["committed"] = box.get("got"), sorted({act.more["file"]} & settled - wrote)
         elif act.how == COMMIT:

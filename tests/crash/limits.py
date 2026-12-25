@@ -172,12 +172,16 @@ def _made(ledger: Ledger, k: int, space: str, sha: str) -> bool:
     return f"{space}/.git/objects/{sha[:2]}/{sha[2:]}" in state(ledger.log, whole(ledger.log, k))
 
 
-def persons_on_lost(reason: str, standing: set[str], o1_holds: bool) -> bool:
+def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: set[str]) -> bool:
     """A history left as it is. reason: why, in the log's words, which name one
     commit; standing: a person's whole commits that stand on one the cut lost,
     and the lost ones, as the image's objects say (oracles.on_lost). A reason
-    in other words, or that names any other, is something else's."""
-    named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason) or _ENDS.fullmatch(reason)
+    in other words, or that names any other, is something else's; so is one
+    that takes a save's commit (one not in persons) at the log's end for
+    another's."""
+    named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason)
+    if ends := _ENDS.fullmatch(reason):
+        return o1_holds and ends[1] in standing & persons
     return o1_holds and named is not None and named[1] in standing
 
 
@@ -305,14 +309,15 @@ def edit_in_save(name: str, lies: list[int], text_in: Callable[[str, str], str],
                for mark in ledger.marks)
 
 
-def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool]) -> bool:
+def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history: Callable[[bytes], bool], expected: set[str | None]) -> bool:
     """The page name holds text after a cut before op k, and the recording shows
     that it held it right before a person's edit renamed into place, the last
     change of it: an edit at most AGE old at the cut, its folder not synced since. One
-    of the writers beside the edit put it there: a save refused while it
-    changed the page, and answered after the edit was in place. The text before
-    that save is in a commit that is there (in_history), so nothing is lost but
-    the edit."""
+    of the writers beside the edit put it there: a save that meant this very
+    text for this page, was refused while it changed it, and answered after the
+    edit was in place. The text before that save is one the page must hold
+    (expected, the ledger's), else an answered save's was gone already; and it is
+    in a commit that is there (in_history), so nothing is lost but the edit."""
     i, edit = next(((i, m) for i, m in reversed(ledger.begun_by(k)) if any(d[:2] == ["page", name] for d in m["did"])), (0, None))
     if edit is None or edit["how"] != SAFE or not (group := ledger.group(i)) or ledger.is_answered(i, k) and ledger.time(ledger.answered[i]) < ledger.time(k) - AGE:
         return False
@@ -320,14 +325,15 @@ def refused_under_edit(name: str, text: str, ledger: Ledger, k: int, in_history:
     if len(puts) < 2:
         return False
     (saved_at, before), (edit_at, under) = puts
-    if not before or not under or under.data != text.encode() or not in_history(before.data):
+    if not before or not under or under.data != text.encode() or before.data.decode(errors="replace") not in expected or not in_history(before.data):
         return False
     now = state(ledger.log, whole(ledger.log, k)).get(name)
     if now is None or ["page", name, now.data.decode(errors="replace")] not in edit["did"] or not _ran(ledger, i, edit_at):
         return False
     if _synced(ledger.log, name.rpartition("/")[0], edit_at, k):
         return False
-    return any(ledger.marks[n].get("refused") and ledger.marks[n]["how"] == VERSION and _ran(ledger, n, saved_at) and _ran(ledger, n, edit_at) for n in group)
+    return any(ledger.marks[n].get("refused") and ledger.marks[n]["how"] == VERSION and ["page", name, text] in (ledger.marks[n].get("meant") or [])
+               and _ran(ledger, n, saved_at) and _ran(ledger, n, edit_at) for n in group)
 
 
 def _puts(log: Log, name: str, k: int) -> list[tuple[int, Node | None]]:

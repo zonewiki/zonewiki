@@ -748,7 +748,7 @@ def refused_under(puts=("the save", "the edit"), save=(0, 7), edit=(3, 6), how=S
 
     did = [["page", P, "the edit"]]
     marks = [mark("edit by hand", how, edit, 0, did, outcomes=[{"of": [], "did": []}, {"of": [0], "did": did}]),
-             mark("save", VERSION, save, 1, [], **{"refused": True, **its})]
+             mark("save", VERSION, save, 1, [], **{"refused": True, "meant": [["page", P, "the save"]], **its})]
     return Ledger({("page", P): ["old"]}, marks if group else marks[::-1], log)
 
 
@@ -757,9 +757,11 @@ def test_design_refused_text_under_edit(repo):
     takes the edit alone."""
     repo.save("old")
 
-    def asked(there="the save", k=9, killed=False, **more):
-        met = Counter()
-        return [f.lost for f in oracles.o1(refused_under(**more), k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_TEXT]
+    def asked(there="the save", k=9, killed=False, first=None, **more):
+        met, ledger = Counter(), refused_under(**more)
+        if first:
+            ledger = Ledger(ledger.base, [first, *ledger.marks], ledger.log)
+        return [f.lost for f in oracles.o1(ledger, k, page(there), killed, repo.wiki, met)], met[limits.REFUSED_TEXT]
 
     found = ["page cut"], 0
     assert asked() == asked(k=6) == asked(edit=(3, None)) == asked(save=(0, None)) == ([], 1)
@@ -773,9 +775,19 @@ def test_design_refused_text_under_edit(repo):
     assert asked(refused=False) == asked(how=DRAFT) == asked(group=0) == found
     assert asked(times=[0.0] * 7 + [AGE + 1.0] * 5) == found                        # the system has the edit by then
     assert asked(synced=7) == found and asked(synced=9) == ([], 1)                  # synced before the cut, or after it
+    # Another page's save, one of another text, one its user may not make, and a recording that doesn't say.
+    for meant in ([["page", "main/q.md", "the save"]], [["page", P, "else"]], [], None):
+        assert asked(meant=meant) == found
+    # A save answered before it, whose text is gone again as the refused one comes: what that one replaced isn't what the page must hold.
+    answered = {"name": "save", "how": VERSION, "run": 1, "begun": before(0), "ended": before(3), "did": [["page", P, "answered"]], "open": []}
+    lost = {"puts": ("answered", "old", "the save", "the edit"), "save": (6, None), "edit": (9, None), "k": 12}
+    assert asked(first=answered, **lost) == found
+    repo.save("answered")
+    assert asked(first=answered, **lost) == found
+    assert asked(first=answered, **{**lost, "puts": ("else", "answered", "the save", "the edit")}) == ([], 1)
     repo.save("newer")
     assert asked() == ([], 1)                                                       # an older version
-    repo.torn("HEAD~1:p.md")
+    repo.torn("HEAD~2:p.md")
     assert asked() == found                                                         # the text before both is in no version
 
 
@@ -1230,10 +1242,11 @@ def test_only_a_reason_in_known_words_is_met_on_a_lost_commit():
              f"{commit} is newer than the last save", f"{commit} stood on the branch, or beside it, and isn't on the way back",
              f"the branch's log ends at {SHA}, which isn't Zonewiki's")
     for reason in known:
-        assert limits.persons_on_lost(reason, {SHA}, True) and not limits.persons_on_lost(reason, {SHA}, False) and not limits.persons_on_lost(reason, {OTHER}, True)
-        assert not limits.persons_on_lost(f"{reason}, and more", {SHA}, True)
+        assert limits.persons_on_lost(reason, {SHA}, True, {SHA}) and not limits.persons_on_lost(reason, {SHA}, False, {SHA}) and not limits.persons_on_lost(reason, {OTHER}, True, {SHA})
+        assert not limits.persons_on_lost(f"{reason}, and more", {SHA}, True, {SHA})
     for reason in ("", f"{commit} is something new", f"whether {commit}, beside the way back, is whole itself can't be told", f"the branch came to {SHA} from {OTHER}, which is lost, so what that stood on can't be told"):
-        assert not limits.persons_on_lost(reason, {SHA, OTHER}, True)
+        assert not limits.persons_on_lost(reason, {SHA, OTHER}, True, {SHA})
+    assert not limits.persons_on_lost(known[-1], {SHA}, True, {OTHER})      # a save's, which the note should name
 
 
 def test_the_limits_words_are_the_repairs():
@@ -1309,6 +1322,13 @@ def test_a_commit_stands_on_a_lost_one_also_over_whole_saves(repo):
     assert asked(marks[1]) == set()                     # which page it committed isn't known
     repo.torn(f"{sha}:h.md")
     assert asked(*marks) == set()
+
+
+def test_what_a_lost_save_stands_on_over_a_whole_one_is_no_reason(repo):
+    deeper, _, lost, sha = repo.save("one"), repo.save("two", "a.md"), repo.save("three", "b.md"), repo.save("hand", "h.md")
+    repo.torn(deeper), repo.torn(f"{lost}^{{tree}}")
+    marks = (SAFE, 1, 2, [], {"open": ["main/h.md"]}), (PERSONS, 3, 4, [], {"sha": sha})
+    assert oracles.on_lost(repo.repo, judged_ledger(*marks), 9, "main") == {lost, sha}
 
 
 @pytest.mark.parametrize("what", ["", ":a.md"])
