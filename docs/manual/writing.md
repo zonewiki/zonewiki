@@ -18,7 +18,6 @@ Where there is no column, or the preview is in its place, the list icon before *
 
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
 `F2` hides or shows the preview.
-The [visual editor](#the-visual-editor) shows the page as it reads instead, with no preview.
 
 ![The editor: the Markdown text with frontmatter, a table and a tip on the left, its preview on the right](../screenshots/editor.png)
 
@@ -29,18 +28,29 @@ You don't need to save by hand.
 - **Auto-save**: two seconds after you stop typing, Zonewiki writes your text to the page's file.
   A dot ● beside **Done** shows while there are changes not yet written.
 - **Done** (or `Ctrl+S`) saves, records the page as a new version in its history and takes you back to the page.
-  If it can't, a banner says **Not saved** and why; your text stays in the editor, and **Done** tries again.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
-  If what you typed isn't saved yet, closing the tab or leaving asks first whether you want to leave.
-- If an auto-save fails, because the network is gone or Zonewiki doesn't answer, the dot stays and a banner says **Not saved** and why.
-  Zonewiki tries again every few seconds until it can, and the banner goes once your text is saved.
-  If you were signed out meanwhile, the banner says so: log in again in another tab, and your text here is saved.
-- If you close the tab before your text could be saved, your browser keeps a copy of it, and the next time you open that page's editor in the same browser it is saved then (or, where someone changed the same lines meanwhile, offered with the banner below). **Sign out** saves such copies first, then removes them from the browser.
+  If it isn't saved yet, closing the tab or leaving asks first whether you want to leave.
 
-Auto-save keeps your text safe; **Done** makes a version in the page's history.
-An edit left open is saved as a version in your name after 10 minutes without typing (2 minutes when you only ticked checkboxes); you can go on typing, and a **Done** later makes another version.
-Text that's auto-saved but not yet Done counts as an [uncommitted change](history.md#uncommitted-changes).
-Until then the page says **Your edits, not saved yet** under its title, with **Continue editing** to go back to it and **Save as a version** to make the version without opening the editor; others who see the page read your name there, as in **alice's edits, not saved yet**. When someone else typed into the same page meanwhile, it names you both (**Your and bob's edits, not saved yet**), and the version names you both too.
+If a save fails, your text stays in the editor, and a banner says **Not saved** and why.
+
+- When the network is gone or Zonewiki doesn't answer, it tries again every few seconds, and the banner goes once your text is saved.
+- When you were signed out meanwhile, the banner says so: log in again in another tab, and your text here is saved.
+- **Done** tries again too.
+- If you close the tab before your text could be saved, your browser keeps a copy.
+  It is saved the next time you open that page's editor in the same browser; where someone changed the same lines meanwhile, you are [asked which to keep](#when-changes-clash).
+  **Sign out** saves such copies first, then removes them from the browser.
+
+An edit left open becomes a version in your name after 10 minutes without typing (2 minutes when you only ticked checkboxes).
+You can go on typing, and a **Done** later makes another version.
+
+Text that is saved but not yet a version is an [uncommitted change](history.md#uncommitted-changes).
+The page then says **Your edits, not saved yet** under its title, with:
+
+- **Continue editing** goes back to the editor;
+- **Save as a version** makes the version without opening it.
+
+Others who see the page read your name there, as in **alice's edits, not saved yet**.
+When someone else typed into the same page meanwhile, the line names you both (**Your and bob's edits, not saved yet**), and so does the version.
 
 There's no Cancel button.
 To take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
@@ -71,7 +81,7 @@ Each button works on the selected text or the line the cursor is on, and one `Ct
 | Make a task | turns the line or selection into tasks | |
 | Attach | uploads a file or image from your device | |
 
-On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, shows there are more buttons that way, and tapping it scrolls the bar.
+On a narrow window the bar scrolls sideways: an arrow at its edge, ‹ or ›, shows that there are more buttons, and tapping it scrolls the bar.
 
 ## Helpers as you type
 
@@ -153,25 +163,29 @@ Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewik
 ## The editor on a phone
 
 On a phone the editor fills the screen.
-In markdown an eye at the top, before the check mark that is **Done**, switches between the text and its preview.
-The formatting bar scrolls sideways, with buttons sized for fingers, and keeps the keyboard open; the arrow at its edge shows where more buttons are.
+At the end of the first line a check mark is **Done**, with **⋯** beside it; in markdown an eye before them switches between the text and its preview.
+The formatting bar below has buttons sized for fingers, and tapping one keeps the keyboard open.
 
 ## Two people editing at once
 
 Two people can have the same page open, and an AI assistant may write to it while you're editing.
-When a save meets a change made since you opened the page, Zonewiki merges the two line by line.
+Zonewiki merges your changes and theirs line by line.
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
-In the visual editor, the paragraphs that came in are tinted for a few seconds, so you see where they landed; your cursor stays where you were typing, and `Ctrl+Z` takes back only what you typed, never their change (where their change went into something you just typed, that step can no longer be undone).
-When everything you typed is saved, others' changes come into your editor by themselves, with the same note, within a few seconds of your moving the pointer, typing or scrolling, or of your coming back to the tab; so you go on writing in the page as it is now.
-In the markdown editor the lines they changed light up for a few seconds, so you see where their change landed.
-In the markdown editor, Undo (Ctrl+Z) takes back only what you typed: their change stays, however often you undo.
-What you typed in a line they changed too stays as well: Undo skips it.
-After **Merge by hand** or **Keep mine**, there is nothing to undo.
+
+Others' changes come into your editor when it saves, and by themselves within a few seconds of your typing, scrolling, moving the pointer or coming back to the tab.
+The lines they changed (in the visual editor, the paragraphs) are tinted for a few seconds, and your cursor stays where you were typing.
+
+`Ctrl+Z` takes back only what you typed, never their change, however often you press it.
+Where their change went into something you typed, that step can no longer be undone.
+In the markdown editor, nothing you typed before **Merge by hand** can be undone, nor before **Keep mine** for changes you [left in a clash](#when-changes-clash).
 
 Above the text, beside who sees the page, a tinted note says who else has the page open in their editor: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute after Ben leaves the editor or stops using it.
-A small pill with Ben's name sits to the right of the line Ben's cursor is in (in the visual editor, of the paragraph, heading, list item, table row or code line it is in), and follows it within a few seconds; on a phone it is a thin coloured bar at the line's left edge.
-That line or block is also lightly tinted, so you see at a glance where Ben is.
+
+A small pill with Ben's name, to the right of the line Ben's cursor is in, shows where Ben is; the line is lightly tinted too.
+The pill follows the cursor within a few seconds.
+In the visual editor it marks a paragraph, heading, list item, table row or code line; on a phone it is a thin coloured bar at the left edge.
+
 On the page itself, while Ben's edits aren't saved as a version yet and Ben is still in the editor, the line under the title says **Ben is editing now**.
 
 ### When changes clash
@@ -197,8 +211,8 @@ The next time you edit the page, the banner comes back with the same choices.
 The visual editor shows the page as it reads, with bold text, headings, lists and tables as you'll see them, instead of the Markdown behind them.
 It writes Markdown all the same: what you don't touch stays exactly as it was written.
 
-It has no preview, and no buttons for inline code, math, diagrams, wikilinks or task references (type `[[` or `[[task:`); **Style** offers headings 1 to 3 only.
-For those, switch to **Markdown**.
+It has no preview, and no buttons for inline code, math, diagrams or headings below the third level: for those, switch to Markdown.
+For a wikilink or a task reference, type `[[` or `[[task:`.
 
 ### Switching editors
 
@@ -226,10 +240,10 @@ Your own choice wins over the default.
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
-The toolbar is the bar at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll; the title is just below it, and you edit it right there.
+The toolbar is at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll.
+The title is just below it, and you edit it right there.
 Where the page is too narrow for all the buttons, or the caret is in a table, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More formatting) at the toolbar's end.
-On a phone the toolbar is at the top of the screen too and scrolls sideways, with an arrow at the edge where more buttons are; above it, at the end of the first line, a check mark is **Done**, with **⋯** beside it (and in markdown an eye for the preview).
-Tapping a button keeps the keyboard open.
+On a phone the toolbar scrolls sideways instead, as the formatting bar does ([The editor on a phone](#the-editor-on-a-phone)).
 
 ### Links and completion in the visual editor
 
@@ -258,14 +272,14 @@ Pasted text keeps its formatting where Markdown can hold it:
 
 ### Checklists and tasks in the visual editor
 
-Tick a checklist item's box and Zonewiki notes when and who, as a small date chip beside it, as it does everywhere.
+Ticking a checklist item adds the same [date chip](#lists-and-checkboxes) as elsewhere.
 **Make a task** works on the selected text, or on each line the selection touches; the task references become chips.
 
 ### The frontmatter form
 
 A page's [frontmatter](pages.md#frontmatter) shows as a thin line above the title, saying what it holds, such as **▸ Properties: 2 tags, TL;DR**.
-Click it (or press `Enter` on it) to open a small form; click **▾ Properties** to close it again.
-With the line selected (the arrow up from the title), `Enter` or `Space` opens it too, and text you type goes below it, never over it.
+Click it to open a small form; click **▾ Properties** to close it again.
+With the keyboard, select the line with the arrow up from the title and press `Enter` or `Space`; text you type there goes below it, never over it.
 It stays open or closed while you edit the page, and opens closed the next time.
 A page without frontmatter has no form: add tags in Markdown.
 
