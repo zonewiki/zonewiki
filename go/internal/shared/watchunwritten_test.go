@@ -35,7 +35,7 @@ func watchUnwrittenLog(t *testing.T, f func()) string {
 // A change of watches that can't be written, one that leaves none too,
 // doesn't count: what is in memory, and who follows a list, is as the file
 // had it. Asked again it is tried again, logged once, and kept once the file
-// can be written.
+// can be written, who follows a list with it.
 func TestAChangeOfWatchesNotWrittenDoesNotCount(t *testing.T) {
 	for name, want := range map[string]Watched{
 		"changed": {Watch: map[string]int64{"main/b": 2}, Lists: map[string]string{"#team": "2026-01-01T10:00"}},
@@ -87,6 +87,13 @@ func TestAChangeOfWatchesNotWrittenDoesNotCount(t *testing.T) {
 			}
 			if !change() {
 				t.Error("not kept once it can be")
+			}
+			now := map[string]map[string]string{}
+			for key, since := range want.Lists {
+				now[key] = map[string]string{"alice": since}
+			}
+			if got := follows(); !reflect.DeepEqual(got, now) {
+				t.Errorf("followed %v once it is kept, want %v", got, now)
 			}
 			got, err := ReadWatched(path)
 			if name == "emptied" {
