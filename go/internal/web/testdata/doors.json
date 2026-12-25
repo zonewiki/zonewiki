@@ -198,7 +198,7 @@
     {"door": "GET /tasks", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
     {"door": "GET /tasks", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere"},
     {"door": "GET /tasks", "asker": "sharing", "places": ["main"], "answer": "200 answered"},
-    {"door": "GET /tasks", "asker": "sharing", "places": ["dev", "home", "journal"], "answer": "200 answered, telling a task or an upload", "why": "a task, not a page: noshare names pages, a task list has its own setting, which hides its name alone (Settings in docs/spec/tasks.md); that the list switcher here names lists of private and made spaces waits for a decision (2026-12-25)"},
+    {"door": "GET /tasks", "asker": "sharing", "places": ["dev", "home", "journal"], "answer": "200 answered, telling a task or an upload", "why": "a task, not a page: noshare names pages, a task list has its own setting, which hides its name alone (Settings in docs/spec/tasks.md); the list switcher names no list of a private or made space (The list switcher there), their tasks show"},
     {"door": "GET /uncommitted", "asker": "bob", "places": ["dev", "home", "journal"], "answer": "200 answered"},
     {"door": "GET /uncommitted", "asker": "visitor", "places": ["home", "journal", "dev", "main"], "answer": "302 sent elsewhere"},
     {"door": "GET /uncommitted", "asker": "conn", "places": ["main", "home"], "answer": "302 sent elsewhere"},

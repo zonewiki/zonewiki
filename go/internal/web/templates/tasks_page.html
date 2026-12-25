@@ -54,8 +54,12 @@
 {{- range .Lists}}{{template "lists_rail_item" .}}{{end}}
 {{- if and .Lists .Others}}<p class="lists-rail-head">Other lists</p>{{end}}
 {{- range .Others}}{{template "lists_rail_item" .}}{{end}}</details>{{end}}
+{{- if .Folded}}<div class="lists-rail-group"><span class="lists-rail-item lists-folded" title="{{template "lists_folded_tip"}}"><span class="lists-rail-name">All your lists</span></span></div>{{end}}
 </nav>{{end}}
 {{- end}}
+{{- /* All your lists: in sharing mode the one line, no link, for every list
+    of a private or made space (TasksMore.Folded), here and under More. */}}
+{{define "lists_folded_tip"}}While you share your screen, private lists and those of your spaces aren’t named here{{end}}
 {{- /* A list's line: a pin's has data-place's counts (lists-rail-place); any other has data-list, for the find field. */}}
 {{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
 {{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
@@ -91,7 +95,8 @@
 {{- range .Lists}}{{template "lists_more_item" .}}{{end}}
 {{- if and .Lists .Others}}<p class="lists-more-head">Other lists</p>{{end}}
 {{- range .Others}}{{template "lists_more_item" .}}{{end}}
-{{- if or .Lists .Others}}<hr class="lists-more-rule">{{end}}
+{{- if .Folded}}<span class="lists-more-item lists-folded" title="{{template "lists_folded_tip"}}"><span class="lists-more-name">All your lists</span></span>{{end}}
+{{- if or .Lists .Others .Folded}}<hr class="lists-more-rule">{{end}}
 <a href="/tasks" class="lists-more-item lists-more-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-more-name">All tasks</span></a>
 </div></details>{{end}}</div></nav>{{end}}
 <header class="page-header"><h1>{{.Heading}}{{with .List}}{{if .Private}} <span class="lock" title="A private list: only you see it and its tasks">{{template "sign_private" "Private"}}</span>{{end}}{{with .Group}} <span class="lock list-for" title="The group {{.}}'s list: only its members see it and its tasks ({{range $i, $m := $.Members}}{{if $i}}, {{end}}{{$m}}{{end}})">{{template "sign_people" "Shared"}}</span>{{end}}{{end}}{{if .InboxPrivate}} <span class="lock" title="Your Inbox: only you see its tasks">{{template "sign_private" "Private"}}</span>{{end}}</h1>

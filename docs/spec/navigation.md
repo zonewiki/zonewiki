@@ -267,7 +267,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLine` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
 In sharing mode a made space's list or a private one has no line there, only the main space's, as the Tasks link doesn't go back to it either.
-On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`).
+On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode the main space's by name and one line, **All your lists**, for the others.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
 ### The user menu
@@ -786,9 +786,11 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
+The list switcher on `/tasks`, in the sidebar and above the heading, names no list of a private or made space: one line says All your lists, as All your spaces does for the spaces (The list switcher in `docs/spec/tasks.md`).
+
 No space is named around the page either (`shellSpaces`, `shareOffer` in `go/internal/web/views.go`, `sidebarOf` in `sidebar.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the row above its title, its breadcrumb.
-What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
+What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks` (not its list switcher, but a list's own page, the tasks' cards, the lists a task can go to and the lists left out of My tasks), the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 A task list set to Hide when sharing isn't named there either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).
 Nor is a page not for sharing named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
 

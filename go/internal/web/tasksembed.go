@@ -1082,13 +1082,20 @@ type TaskPlace struct {
 	Counts                   wiki.TaskCounts
 }
 
+// switcherNames: the list switcher has the list l by its name: in sharing
+// mode only a list of the main space, unless that one is not for sharing. One
+// line stands for the lists of private and made spaces (TasksMore.Folded).
+func switcherNames(rq *shared.Req, l wiki.ListInfo) bool {
+	return !rq.Sharing || l.Owner.Shared() && !rq.ListHidden(l)
+}
+
 // taskPlaces: the pills of the list switcher: My tasks for who has it
 // (HasMine; /tasks?list=mine, with the counts the Tasks links have, but
 // the news: that is the bell's, Updates being a page of its own, not a
 // place of Tasks), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
-// /tasks?list=, each with its counts; in sharing mode not a list that is
-// not for sharing, nor a user's Inbox. What isn't pinned is under More
+// /tasks?list=, each with its counts; in sharing mode only those it names
+// (switcherNames), and no user's Inbox. What isn't pinned is under More
 // (taskMore).
 func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	user := rq.Who()
@@ -1108,7 +1115,7 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		out = append(out, p)
 	}
 	for _, l := range pinned {
-		if rq.ListHidden(l) {
+		if !switcherNames(rq, l) {
 			continue
 		}
 		p := sv.listPlace(user, l)
@@ -1175,6 +1182,10 @@ type TasksMore struct {
 	// Among forty lists of a company the few that are one's own come first.
 	Others []TaskPlace
 	Filter bool
+	// Folded: sharing mode is on, and the line All your lists stands for the
+	// lists switcherNames leaves out: always, as a missing line would say
+	// that there is none.
+	Folded bool
 }
 
 // moreFilterFrom: how many lists More holds before it has a filter field.
@@ -1182,19 +1193,19 @@ const moreFilterFrom = 8
 
 // taskMore: More for a page whose view is place (a TaskPlace's key, "all",
 // or "" for none); nil when the wiki has no list to switch between, and so
-// no switcher.
+// no switcher; in sharing mode there is always one (TasksMore.Folded).
 func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	isPinned := map[string]bool{}
 	for _, l := range sv.wk.Tasks.PinnedListsFor(rq) {
 		isPinned[l.Ref] = true
 	}
-	more, user := &TasksMore{Label: "More"}, rq.Who()
+	more, user := &TasksMore{Label: "More", Folded: rq.Sharing}, rq.Who()
 	places := map[string]TaskPlace{} // by the list's ref, each worked out once
-	any := false
+	any := more.Folded
 	rest := make([]wiki.ListInfo, 0, len(lists))
 	for _, l := range lists {
-		if rq.ListHidden(l) {
+		if !switcherNames(rq, l) {
 			continue
 		}
 		any = true

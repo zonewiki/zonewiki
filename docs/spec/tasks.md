@@ -2533,9 +2533,17 @@ Every list's pill or link goes to `/tasks?list=<ref>`: the list with its setting
 and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end and as the breadcrumb's `← N` chip, as on a page view on a small screen).
 
 **Only `/tasks` has it**: a page that embeds a list shows the list, as any embed does, and no switcher, so the Tasks module and the wiki's pages stay apart; the pages are a list's Backlinks.
-With no list there is no switcher.
-Another user's private list is not in it; in sharing mode a list that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
-Its tasks still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
+With no list there is no switcher (but in sharing mode, below).
+Another user's private list is not in it.
+
+**In sharing mode it names the main space's lists alone**, and one line, **All your lists**, stands for every list of a private or made space (`switcherNames`, `TasksMore.Folded`): the last of the lists under More, and the last line in the sidebar.
+It is always there then, also with no such list and in a wiki without lists, which has a switcher in sharing mode alone, so neither the line nor the switcher tells that you have some.
+It is words, no link (tooltip "While you share your screen, private lists and those of your spaces aren’t named here"), as no page of lists leaves their names out: to switch to one, turn sharing mode off.
+Such a list's own address works as ever and its heading names it; no pill is the current one then, and More reads "More".
+The pills' counts (`?places=1`, below) leave those lists out too.
+
+In sharing mode a list of the main space that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
+The tasks of a list that hides when sharing still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `public/tasks.js`), and so does a list made or renamed since the page was loaded.
 In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave such a list out (`NamedListsFor`), the `[[task:` completion reads "(hidden)", and a refusal of the tasks' API says "(hidden)" for any list, but for a new list's, which answers with the name just typed ("There is a list #recipes already").
 
 **The row is one line**: with more pills than fit, it scrolls sideways, the current pill brought into view (`js/listsrow.js`),
@@ -2592,6 +2600,7 @@ From the top:
 **the pinned lists** in their order;
 **More lists**, a fold (`details.lists-rail-rest`) with every other list A–Z (under **Your lists** and **Other lists** where there are both, as in More).
 It is open when the page shows one of its lists, and when nothing is pinned and it has fewer than 8; from 8 on (`moreFilterFrom`) it has a find field (Esc empties it; the next Esc closes a sidebar open over the page).
+In sharing mode the line **All your lists** follows, outside the fold (The list switcher).
 The current view's line is shaded, and it alone.
 Lines are the sidebar's own;
 the names start in one line with the other lines', with no pin (their place says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
