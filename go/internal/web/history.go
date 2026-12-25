@@ -35,7 +35,7 @@ func (sv *Server) historyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /diff-uncommitted/{slug...}", sv.diffUncommitted)
 	mux.HandleFunc("GET /api/uncommitted", sv.apiUncommitted)
 	mux.HandleFunc("POST /api/commit-all", sv.writesPages(sv.apiCommitAll))
-	mux.HandleFunc("POST /api/commit-file", sv.writesPages(sv.apiCommitFile))
+	mux.HandleFunc("POST /api/commit-file", sv.writesPagesJSON(sv.apiCommitFile))
 }
 
 // slugAndSha splits "<slug>/<sha>": a slug may hold "/", the sha is the last part.

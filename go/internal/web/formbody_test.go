@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki/wikitest"
@@ -139,5 +140,123 @@ func TestAFormNotReadEmptiesNothing(t *testing.T) {
 				was = now
 			}
 		}
+	}
+}
+
+// A garbled field beside good ones isn't one left out either: what it would
+// have narrowed (only me, a section, no longer watched, what an assistant
+// may do) never comes out wider. A script's JSON sent as a form is still read.
+func TestAGarbledFieldIsNotLeftOut(t *testing.T) {
+	t.Parallel()
+	const old = "# Notes\n\n## A\n\none\n\n## B\n\ntwo\n"
+	hash := people.HashPassword("pw")
+	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+hash+"\ngroups = dev\nmcp-token = "+people.HashToken("alices-token")+"\n[group dev]\nowners = alice\n")
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true) // for the mail routes
+	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "alice")
+	if w := formBodyPost(h, cookie, "/edit/main/notes", strings.NewReader(url.Values{"content": {old}}.Encode()), true); w.Code != http.StatusFound {
+		t.Fatalf("the page isn't made: %d %.200s", w.Code, w.Body)
+	}
+	settings, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for target, form := range map[string]string{
+		"/new":              "slug=secret&private=%zz",
+		"/edit/main/notes":  "content=x&file_hash=" + mdtext.ContentHash(old) + "&end_char=20&start_char=%zz",
+		"/tasks/new-list":   "name=secret&private=%zz",
+		"/groups":           "name=ops&people=%zz",
+		"/spaces":           "name=diary&title=Mine&for=%zz",
+		"/watch":            "page=main/notes&on=%zz",
+		"/assistant/token":  "password=pw&kind=%zz",
+		"/password":         "current=pw&password=%zz",
+		"/email":            "password=pw&email=a@example.org&remove=%zz",
+		"/oauth/authorize":  "answer=allow&may=%zz",
+		"/updates/read":     "mention=%zz",
+		"/updates/unread":   "mention=%zz",
+		"/notifications":    "mail=%zz",
+		"/api/commit-all":   "x=%zz",
+		"/tasks/share-list": "list=mine&for=%zz",
+	} {
+		w := formBodyPost(h, cookie, target, strings.NewReader(form), true)
+		if w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" {
+			t.Errorf("%s: %d %.100s", target, w.Code, w.Body)
+		}
+	}
+	if now, err := os.ReadFile(path); err != nil || string(now) != string(settings) {
+		t.Errorf("the settings changed (%v):\n%s", err, now)
+	}
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != old {
+		t.Errorf("the page is %q (%v)", got, err)
+	}
+	if _, err := wk.Pages.PageText(nil, "main/secret"); err == nil {
+		t.Error("a page asked for as private was made for everyone")
+	}
+	for _, target := range []string{"/api/tasks/lists", "/api/tasks/settings", "/api/tasks/import", "/api/commit-file"} {
+		if w := formBodyPost(h, cookie, target, strings.NewReader(`{"name": "50%zz"}`), true); w.Body.String() == "Bad Request\n" {
+			t.Errorf("%s: JSON sent as a form isn't read: %d", target, w.Code)
+		}
+	}
+}
+
+// A script's multipart form is read where none named means all or none: a
+// connection's change and the mail choices take what it says.
+func TestAScriptsFormIsReadWhole(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\nemail = alice@example.org\n")
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+	_, id, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "alice")
+	post := func(target string, pairs ...string) {
+		body, kind := pageUserForm(t, true, pairs...)
+		r := httptest.NewRequest("POST", target, strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", kind)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != http.StatusSeeOther {
+			t.Errorf("%s: %d %.200s", target, w.Code, w.Body)
+		}
+	}
+	post("/assistant/connections/"+id+"/change", "may", "read")
+	if g, ok := wk.Access.UserGrant("alice", id); !ok || !g.Less.ReadOnly {
+		t.Errorf("the connection still writes: %+v %v", g, ok)
+	}
+	post("/notifications", "mail", "assigned")
+	if !wk.News.Mails(wk.Store.Settings(), "alice", "assigned") {
+		t.Error("the mail chosen is off")
+	}
+}
+
+// OAuth's own doors answer a form they can't read whole as JSON, and use
+// nothing up: the code sent along still works, the connection stands.
+func TestOAuthAnswersAFormNotReadInItsOwnWords(t *testing.T) {
+	t.Parallel()
+	_, sv, h, _, clientID := oauthFlowSetup(t)
+	code := oauthFlowCode(sv, clientID)
+	whole := oauthFlowExchange(clientID, code)
+	cut := oauthFlowExchange(clientID, code)
+	cut.Del("code_verifier")
+	for _, c := range []struct {
+		target, body string
+		status       int
+	}{
+		{"/oauth/token", cut.Encode() + "&code_verifier=%zz", http.StatusBadRequest},
+		{"/oauth/token", cut.Encode() + "&x=" + strings.Repeat("x", bodyMax), http.StatusRequestEntityTooLarge},
+		{"/oauth/revoke", "token=t&client_id=%zz", http.StatusBadRequest},
+	} {
+		r := httptest.NewRequest("POST", c.target, io.NopCloser(strings.NewReader(c.body)))
+		r.Host = oauthFlowHost
+		r.Header.Set("Content-Type", formBodyKind)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := oauthFlowJSON(t, w); w.Code != c.status || got["error"] != "invalid_request" {
+			t.Errorf("%s: %d %v, want %d", c.target, w.Code, got, c.status)
+		}
+	}
+	if w := oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.1", nil, whole); w.Code != http.StatusOK {
+		t.Errorf("the code after them: %d %s", w.Code, w.Body)
 	}
 }

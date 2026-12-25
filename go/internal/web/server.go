@@ -929,9 +929,9 @@ func bodyAgain(read []byte, rest io.ReadCloser) io.ReadCloser {
 
 // formRead: r's form read, urlencoded or multipart, or answered why not: over
 // the body's limit 413, any other that can't be read whole 400. For a route
-// under no writesPages where a field left out means something (none, off, the
-// default): PostFormValue alone drops the error, and each field reads as left
-// out.
+// where a field left out means something (none, off, the default, everyone):
+// PostFormValue alone drops the error, and a field not read reads as left out,
+// even beside others that were. writesPages asks it for its routes.
 func formRead(w http.ResponseWriter, r *http.Request) bool {
 	err := r.ParseForm()
 	if err == nil {

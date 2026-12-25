@@ -149,6 +149,9 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
+	if !formRead(w, r) {
+		return
+	}
 	right, wait := sv.loginThrottle.Try(sv.wk.Store, sv.clientKey(r), name, func() bool {
 		return people.CheckPassword(r.PostFormValue("current"), old)
 	})

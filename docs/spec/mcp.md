@@ -1096,7 +1096,7 @@ The metadata names it (`revocation_endpoint`).
 
 - Either token ends the whole connection, as End does (`EndGrantOf`): both tokens are refused from then on, and it is gone from Connect an assistant.
   So does an access token past its hour, and any refresh token used before (a client that lost the answer to a refresh has no newer).
-- The answer is an empty **200** whether or not the token was one, as the RFC has it, so the route tells a guesser nothing and counts nothing against the client; only a call without `token` is a **400** (`invalid_request`).
+- The answer is an empty **200** whether or not the token was one, as the RFC has it, so the route tells a guesser nothing and counts nothing against the client; only a call without `token`, or whose form can't be read whole, is a **400** (`invalid_request`; over 16 MB a 413).
 - A `client_id` sent along must be the token's client: another client's, or one Zonewiki didn't sign, ends nothing (200 all the same).
   Without one the token is enough: whoever holds a current one could do more with it than end it, and a used one ends the connection at `/oauth/token` too.
 - `token_type_hint` is not needed: the token is looked for as both.

@@ -295,7 +295,7 @@ func (sv *Server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
 // newGroupRoute: POST /groups: a new group, name and people (MakeGroupOp),
 // and then /groups again, saying it was made: a group has no home.
 func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	name, err := sv.wk.Spaces.MakeGroupOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("people"))

@@ -21,6 +21,9 @@ func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !formRead(w, r) {
+		return
+	}
 	on, keyOf := r.PostFormValue("on") != "0", sv.wk.News.WatchKey
 	if !on {
 		keyOf = sv.wk.News.UnwatchKey

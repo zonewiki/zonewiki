@@ -1517,7 +1517,8 @@ A zip to import over it is let through unread instead (its body empty, the reque
 Go answers it without reading the rest, and closes the connection, so a browser still sending may show a reset instead; the form checks the zip's size as it is chosen (`js/importform.js`), so a browser sends one that big only without JavaScript.
 One sent without a length (chunked) is cut at the limit (`http.MaxBytesReader`, `tooLarge`), and the routes that read whole bodies (the page writes, `/mcp`, the preview, the tasks API) answer that with 413 too.
 Go itself reads a form sent urlencoded only up to 10 MB, unless its body is an `http.MaxBytesReader`: a route's body put back after it was read stays one (`bodyAgain`), so a form too is read up to the 16 MB.
-A form that can't be read whole (over the limit: 413; broken off or garbled: 400) is never taken for one whose fields are empty where that means something, as no groups, not listed or the default (`formRead`: every admin's form, a group's people, a space's settings, a token's end, the pins).
+A form that can't be read whole (over the limit: 413; broken off or garbled: 400) is never taken for one whose fields are empty where that means something, as no groups, not listed or the default (`formRead`: every page write's form (`writesPages`), every admin's, a new group or space and its settings, a password's or address's change, a token's making and end, what an assistant is allowed, a watch, the pins).
+OAuth's `/oauth/token` and `/oauth/revoke` answer such a form as JSON (`invalid_request`, `oauthFormUnread`), before a code is taken or a try counted.
 What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users.md`).
 
 ### Search queries

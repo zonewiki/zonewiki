@@ -21,8 +21,21 @@ import (
 
 // writesPages runs a route that writes pages under the page lock
 // (WithPagesLocked) and hands it the lock's value (PagesHeld), which the operations it calls ask for. Its body
-// is read first, so a slow client doesn't hold every other write up.
+// is read first, so a slow client doesn't hold every other write up, and a
+// form that can't be read whole is refused (formRead): a garbled field read as
+// left out made a private page one of the main space's, and a section's text
+// the whole page.
 func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+	return sv.writesPagesJSON(func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+		if formRead(w, r) {
+			h(ph, w, r)
+		}
+	})
+}
+
+// writesPagesJSON: writesPages for a route that takes JSON (jsonObject),
+// whatever its Content-Type says: a script may well send it as a form.
+func (sv *Server) writesPagesJSON(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(r.Body)

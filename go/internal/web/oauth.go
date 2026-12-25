@@ -128,6 +128,16 @@ func oauthError(w http.ResponseWriter, status int, code, description string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
 }
 
+// oauthFormUnread: formRead's refusal of a client's form, whose reading failed
+// with err, before a code is taken or a try counted.
+func oauthFormUnread(w http.ResponseWriter, err error) {
+	if tooLarge(err) {
+		oauthError(w, http.StatusRequestEntityTooLarge, "invalid_request", "Too large: at most "+store.FormatSize(bodyMax)+".")
+		return
+	}
+	oauthError(w, http.StatusBadRequest, "invalid_request", "The form can't be read whole.")
+}
+
 // ── Clients ──────────────────────────────────────────────────────────────────
 
 // oauthClient: what a client registered: its name and where its answers
@@ -407,9 +417,9 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(s, w, r) {
 		return
 	}
-	get := r.URL.Query().Get
-	if r.Method == http.MethodPost {
-		get = r.PostFormValue
+	get, read := authorizeField(w, r)
+	if !read {
+		return
 	}
 	q := &authRequest{ClientID: get("client_id"), RedirectURI: get("redirect_uri"), State: get("state"),
 		Challenge: get("code_challenge"), Resource: get("resource")}
@@ -500,6 +510,16 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.Access.ReachSaid(user, given)
 	w.Header().Set("Refresh", "0; url="+v.Back)
 	show(http.StatusOK)
+}
+
+// authorizeField: how /oauth/authorize's fields are read: from the query, or a
+// POST's form; ok false: the form can't be read whole, and is refused
+// (formRead): a choice read as left out would allow everything.
+func authorizeField(w http.ResponseWriter, r *http.Request) (get func(name string) string, ok bool) {
+	if r.Method == http.MethodPost {
+		return r.PostFormValue, formRead(w, r)
+	}
+	return r.URL.Query().Get, true
 }
 
 // postedForm: the form a POST came with, nil for any other request.
@@ -629,6 +649,10 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(s, w, r) {
 		return
 	}
+	if err := r.ParseForm(); err != nil {
+		oauthFormUnread(w, err)
+		return
+	}
 	var tokens access.GrantTokens
 	var err error
 	_, wait := sv.mcpThrottle.Try(sv.wk.Store, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
@@ -730,6 +754,10 @@ func (sv *Server) tokensForCode(s *wiki.Settings, r *http.Request, clientID stri
 // token's client: another client's ends nothing.
 func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(sv.wk.Store.Settings(), w, r) {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		oauthFormUnread(w, err)
 		return
 	}
 	token := r.PostFormValue("token")

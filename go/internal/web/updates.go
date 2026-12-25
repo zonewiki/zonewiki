@@ -80,8 +80,11 @@ func (sv *Server) updatesCount(rq *shared.Req) int {
 // 500 where it couldn't be kept (updatesMarked).
 func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Tasks.HasUpdatesFor(rq) || r.ParseForm() != nil {
+	if !sv.wk.Tasks.HasUpdatesFor(rq) {
 		http.NotFound(w, r)
+		return
+	}
+	if !formRead(w, r) {
 		return
 	}
 	mentions, watched, asks := r.PostForm["mention"], r.PostForm["watched"], r.PostForm["ask"]
@@ -118,8 +121,11 @@ func updatesMarked(w http.ResponseWriter, r *http.Request, kept []error) {
 // 500 as /updates/read's.
 func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Tasks.HasUpdatesFor(rq) || r.ParseForm() != nil {
+	if !sv.wk.Tasks.HasUpdatesFor(rq) {
 		http.NotFound(w, r)
+		return
+	}
+	if !formRead(w, r) {
 		return
 	}
 	kept := []error{sv.wk.News.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)}

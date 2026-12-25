@@ -174,8 +174,7 @@ func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+	if !formRead(w, r) {
 		return
 	}
 	if !sv.wk.News.SetMails(s, u.Name, r.PostForm["mail"]) {
@@ -250,6 +249,9 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 	if u.Shared {
 		// Before the password is looked at, as its password (password.go).
 		sv.showEmail(w, r, http.StatusForbidden, u, "", sharedEmailMsg(u.Name))
+		return
+	}
+	if !formRead(w, r) {
 		return
 	}
 	right, wait := sv.passwordAgain(r, s, u.Name)

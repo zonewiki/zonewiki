@@ -297,7 +297,7 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if sv.refusedShared(w, r, s, name) {
+	if sv.refusedShared(w, r, s, name) || !formRead(w, r) {
 		return
 	}
 	right, wait := sv.passwordAgain(r, s, name)
@@ -382,8 +382,7 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.ParseForm() != nil {
-		http.Error(w, "The form can't be read.", http.StatusBadRequest)
+	if !formRead(w, r) {
 		return
 	}
 	chosen, to, yours := sv.chooseReach(s, userOf(r), g.Less, r.PostForm)

@@ -355,7 +355,7 @@ func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error,
 // tells that a space of the name is or was. Only a space made clears the
 // count; any other refusal leaves it as it was, so it buys no more tries.
 func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || !formRead(w, r) {
 		return
 	}
 	user := userOf(r)

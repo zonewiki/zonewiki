@@ -86,7 +86,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 }
 
 // tasksRouteHeld: tasksRoute for a handler that writes under the page lock
-// (writesPages), which hands it the lock's value.
+// (writesPagesJSON), which hands it the lock's value.
 func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error) func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	return func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 		tasksRoute(func(w http.ResponseWriter, r *http.Request) error { return h(ph, w, r) })(w, r)
@@ -218,8 +218,8 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	// (js/actions.js openDefaultTask: c t, the New task button).
 	mux.HandleFunc("GET /api/tasks/headless", sv.apiHeadless)
 	mux.HandleFunc("GET /api/tasks/assignable", tasksRoute(sv.apiAssignable))
-	mux.HandleFunc("POST /api/tasks/settings", sv.writesPages(tasksRouteHeld(sv.tasksSettingsRoute)))
-	mux.HandleFunc("POST /api/tasks/lists", sv.writesPages(tasksRouteHeld(sv.apiNewList)))
+	mux.HandleFunc("POST /api/tasks/settings", sv.writesPagesJSON(tasksRouteHeld(sv.tasksSettingsRoute)))
+	mux.HandleFunc("POST /api/tasks/lists", sv.writesPagesJSON(tasksRouteHeld(sv.apiNewList)))
 	mux.HandleFunc("GET /api/tasks/closed", tasksRoute(sv.apiClosed))
 	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(sv.apiClosedYears))
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(sv.apiClosedCount))
@@ -236,7 +236,7 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	// An import can put tasks into a space: under the page lock, as an
 	// upload is, so none lands in a space as it ends (spaceEndRoute).
 	mux.HandleFunc("GET /api/tasks/export", tasksRoute(sv.apiExport))
-	mux.HandleFunc("POST /api/tasks/import", sv.writesPages(tasksRouteHeld(sv.apiImport)))
+	mux.HandleFunc("POST /api/tasks/import", sv.writesPagesJSON(tasksRouteHeld(sv.apiImport)))
 	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(sv.apiBatchComplete))
 	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(sv.apiReorder))
 	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(sv.apiBatchTag))
