@@ -959,6 +959,22 @@ func formRead(w http.ResponseWriter, r *http.Request, always ...string) bool {
 	return false
 }
 
+// intArg: a query or form value as an int; ok false when missing or not an int.
+func intArg(v string, present bool) (int, bool) {
+	if !present {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	return n, err == nil
+}
+
+// formInt: a posted field as an int (intArg), urlencoded or multipart.
+func formInt(r *http.Request, name string) (int, bool) {
+	_ = r.ParseMultipartForm(32 << 20)
+	_, present := r.PostForm[name]
+	return intArg(r.PostForm.Get(name), present)
+}
+
 // dotSegments: a path with a "." or ".." segment.
 func dotSegments(p string) bool {
 	for _, part := range strings.Split(p, "/") {

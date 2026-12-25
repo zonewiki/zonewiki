@@ -354,7 +354,7 @@ func accessMadeIn(fset *token.FileSet, info *types.Info, newAccess types.Object,
 // access.ErrX) reads a variable anywhere.
 var accessVarReads = map[string][]string{
 	// A regexp's read-only matches: the web's ?from= of a new page's link
-	// (routes.go), the tools' guide import lines (mcpguides.go).
+	// (viewpage.go), the tools' guide import lines (mcpguides.go).
 	"NewFromRE.MatchString":       nil,
 	"ImportRE.FindStringSubmatch": nil,
 	// An entry read (not written) of the guides' names: pages' guide

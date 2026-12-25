@@ -1,13 +1,19 @@
 // A page refused in the browser: the answer to a request to open or to
 // change a page its user may not (404, 403, or the hidden page of sharing
-// mode), on the checks pages.go and access.go make.
+// mode), on the checks pages.go and access.go make; and a page's name as
+// typed into a form (typedSlug), with the answer to one no page can have
+// (nameUnusablePage, badPageName).
 
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 )
 
@@ -126,4 +132,80 @@ func (sv *Server) refuseWrite(w http.ResponseWriter, r *http.Request, slug strin
 		return true
 	}
 	return false
+}
+
+// typedSlug: the slug a page's typed name says (place.Slug); "" too
+// for a space's key followed by nothing a slug keeps ("dev/!!!"), which
+// Slug gives as the key alone: a space's folder, no page's name.
+func (sv *Server) typedSlug(typed string) string {
+	typed = strings.TrimRight(strings.TrimSpace(typed), "/")
+	slug := place.Slug(typed)
+	if key, _, ok := place.StoreOf(typed + "/."); ok && slug == key && typed != key {
+		return ""
+	}
+	return slug
+}
+
+// typedNewSlug: the slug the name typed into the rename dialog of the page
+// slug says: a name alone, without a slash, is one in the page's own
+// folder, so it leads to no other space, and a note keeps its stamp before
+// it (noteStamp), so it stays a note; any other is a full address as typed
+// (typedSlug, "" too for what it can't name).
+func (sv *Server) typedNewSlug(slug, typed string) string {
+	name := sv.typedSlug(typed)
+	if name == "" || strings.Contains(typed, "/") {
+		return name
+	}
+	folder := slug[:strings.LastIndex(slug, "/")+1]
+	return folder + sv.noteStamp(slug, folder+name) + name
+}
+
+// noteStamp: what a name typed alone lacks of the note slug's own: its
+// stamp and "_"; "" where slug is no note, or typed (the name, in the
+// note's folder) begins with a stamp itself.
+func (sv *Server) noteStamp(slug, typed string) string {
+	if !sv.wk.Access.IsQuicknote(slug) || place.QuicknoteRE().MatchString(typed+"_x") {
+		return ""
+	}
+	return place.QuicknoteRE().FindStringSubmatch(slug)[1] + "_"
+}
+
+// refusedName: the name a refused rename to newSlug goes back to its
+// dialog with: as typed where the slug lost the slash ("/x", "main/") that
+// told it from a name alone, so the dialog refuses the same name again.
+func refusedName(newSlug, typed string) string {
+	if strings.Contains(newSlug, "/") {
+		return newSlug
+	}
+	return typed
+}
+
+// nameUnusablePage: 400 for a typed name the layout slugs to nothing (a
+// climb, "!!!"), saying so quoting it (pages.NameUnusable), never slugged
+// into another name; a bare Bad Request where nothing was typed.
+func (sv *Server) nameUnusablePage(w http.ResponseWriter, typed string) {
+	if strings.TrimSpace(typed) == "" {
+		badRequestPage(w)
+		return
+	}
+	http.Error(w, pages.NameUnusable(typed).Error(), http.StatusBadRequest)
+}
+
+// badPageName: 400 for a slug SafePath refuses, with the reason where it
+// is a name a person may have typed (NameRefusedIn).
+func (sv *Server) badPageName(w http.ResponseWriter, slug string) {
+	why, _ := pagefiles.NameRefusedIn(slug)
+	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
+}
+
+// refuseUnsafeName: badPageName for a name NameRefused refuses, answered before
+// whose the page is is asked (the doors that read a page's past ask that
+// first): it depends on the name alone, so every door says it alike.
+// False: go ahead.
+func (sv *Server) refuseUnsafeName(w http.ResponseWriter, slug string) bool {
+	_, refused := pagefiles.NameRefusedIn(slug)
+	if refused {
+		sv.badPageName(w, slug)
+	}
+	return refused
 }

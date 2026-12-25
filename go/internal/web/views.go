@@ -124,6 +124,11 @@ func macro(name string, data any) template.HTML {
 	return template.HTML(b.String())
 }
 
+func htmlOf(s string) template.HTML { return template.HTML(s) }
+
+// quote percent-encodes s for a URL: letters, digits, _.-~ and / stay.
+func quote(s string) string { return mdtext.PathURL(s)[1:] }
+
 // iconSign is the interface's sign name (sign_… in partials/icons.html) as
 // HTML, for markup put together in Go: read by a screen reader as label,
 // hidden with "", where the words beside it say it.

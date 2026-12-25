@@ -962,7 +962,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks
 		"internal/web/editweb.go Server.newPageOfferOf":       1, // MarkedAs: the group whose page the new one will be
 		"internal/web/editweb.go Server.sharedNewHref":        1, // NewFrom: the place the shared page is made instead of, in its editor's address
-		"internal/web/routes.go Server.frameOf":               1, // MarkedAs: the page frame's marks
+		"internal/web/viewpage.go Server.frameOf":             1, // MarkedAs: the page frame's marks
 		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
@@ -1257,7 +1257,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/history.go Server.diffUncommitted":          1, // after refuseFound (CanSee) of the same name
 		"internal/web/history.go Server.historyView":              1, // after refusePast (CanSee) of the same name
 		"internal/web/history.go Server.versionArg":               3, // after refusePast (CanSee) of the same name
-		"internal/web/routes.go Server.viewPage":                  1, // after refuseNamed (NameFor) of the same name
+		"internal/web/viewpage.go Server.viewPage":                1, // after refuseNamed (NameFor) of the same name
 		"internal/web/linkcards.go Server.pageCard":               1, // the page apiPagePreview read, after its NameFor and HiddenPage of the same name
 		"internal/web/views.go Server.outlinks":                   2, // the view's Links to: targets of a page the user reads, each shown only where they see it
 		"internal/mcp/mcpfiles.go Tools.uploadTaskRef":            1, // part C: the MCP doors

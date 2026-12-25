@@ -502,7 +502,7 @@ A draft has writers, the last writer last (Another user's draft in `docs/spec/ed
 
 Who of the other writers has the page's editor open now (`Pages.IsEditingNow`, asked per writer; Who else is editing in `docs/spec/editor.md`) is said after the words: **alice's and bob's edits, not saved yet · bob is editing now**, **Your and bob's edits, not saved yet · bob is editing now**; where that is every writer and the reader is none of them, in their place: **bob is editing now** · **see changes**, **alice and bob are editing now** · **see changes**. A visitor is never told editing.
 
-The writers are the store's noted ones (`Pages.DraftWriters`, from `Store.Draft`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp (the words `draftBy` in `go/internal/web/routes.go`).
+The writers are the store's noted ones (`Pages.DraftWriters`, from `Store.Draft`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp (the words `draftBy` in `go/internal/web/viewpage.go`).
 The row says "— uncommitted" as before where:
 
 - no writer is noted: a hand edit on disk, Zonewiki's own write, on git a draft from before a restart;

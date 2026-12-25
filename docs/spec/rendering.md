@@ -1015,7 +1015,7 @@ It asks first, saying how many, by which assistant and from when to when; the re
 
 ### The render pipeline
 
-`viewPage` (`go/internal/web/routes.go`) reads `<slug>.md`, `renderMd()` (`go/internal/web/render.go`) converts it to HTML with goldmark (`go/internal/render/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
+`viewPage` (`go/internal/web/viewpage.go`) reads `<slug>.md`, `renderMd()` (`go/internal/web/render.go`) converts it to HTML with goldmark (`go/internal/render/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
 A path with a slug in it is built with `mdtext.PathURL()`, which percent-encodes it, so a file named with a quote, `#` or space still gets a working link that is safe in an attribute.
 
 One goldmark set up with Zonewiki's rules is built per kind (block, inline) and reused from a pool (`mdRenderer` in `go/internal/render/markdown.go`), bound to one render's `Env` at a time;

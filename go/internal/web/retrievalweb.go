@@ -1,11 +1,13 @@
-// Search as the browser shows it (docs/spec/search.md): a search's
-// results as the search modal and the /search page list them (doSearch),
-// and a page's Related section (relatedSection). What a search calls is in
-// retrieval.go.
+// Search as the browser shows it (docs/spec/search.md): the search modal's
+// route and the /search page (apiSearch, searchPage), a search's results as
+// they list them (doSearch), and a page's Related section (relatedSection).
+// What a search calls is in retrieval.go.
 
 package web
 
 import (
+	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -135,4 +137,86 @@ func (sv *Server) relatedSection(rq *shared.Req, slug string, backlinks []wiki.P
 		return nil
 	}
 	return &linkSection{ID: "related", Heading: "Related", Links: pageLinks(related)}
+}
+
+// searchRefused answers a search that can't be made (Search.PagesListed).
+func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
+	if !errors.Is(err, search.ErrPartUnread) {
+		serverError(w, r, err)
+		return
+	}
+	http.Error(w, wiki.MsgPartUnread.With().String(), http.StatusInternalServerError) // the log has why, once per cause
+}
+
+// searched: doSearch, or why it can't be answered (Search.PagesListed),
+// never "no results": asked before it, and after it for a part that failed
+// since.
+func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, quicknote bool) ([]M, error) {
+	if err := sv.wk.Search.PagesListed(rq); err != nil {
+		return nil, err
+	}
+	results := sv.doSearch(rq, q, unlinked, limit, quicknote)
+	return results, sv.wk.Search.PagesListed(rq)
+}
+
+// apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:
+// notes only, for the Notes page's filter).
+func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
+	args := r.URL.Query()
+	q := strings.TrimSpace(args.Get("q"))
+	if q == "" {
+		writeJSON(w, http.StatusOK, []M{})
+		return
+	}
+	quicknote := args.Get("notes") == "1"
+	limit, ok := intArg(args.Get("limit"), args.Has("limit"))
+	if !ok {
+		limit = search.SearchLimit
+	}
+	most := search.SearchMaxLimit
+	if quicknote {
+		most = search.NotesFilterLimit
+	}
+	rq := sv.newReq(r)
+	results, err := sv.searched(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
+	if err != nil {
+		searchRefused(w, r, err)
+		return
+	}
+	// The search dialog's indicator (js/search.js) follows it: indexing → on.
+	w.Header().Set("X-Zone-Semantic", sv.wk.Search.SemanticStatus())
+	writeJSON(w, http.StatusOK, results)
+}
+
+// searchPage: /search, up to SearchPageLimit results (the modal's "All
+// results").
+func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
+	rq := sv.newReq(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	unlinked := r.URL.Query().Get("unlinked") == "1"
+	var results []M
+	if q != "" {
+		var err error
+		if results, err = sv.searched(rq, q, unlinked, search.SearchPageLimit, false); err != nil {
+			searchRefused(w, r, err)
+			return
+		}
+	}
+	sv.page(w, rq, http.StatusOK, "search.html", "Search: "+q, shell{}, &searchView{Q: q, Results: results,
+		Unlinked: unlinked, Limit: search.SearchPageLimit})
+}
+
+// searchView: /search (search.html); Results as /api/search answers them.
+type searchView struct {
+	view
+	Q        string
+	Results  []M
+	Unlinked bool
+	Limit    int
 }
