@@ -302,7 +302,10 @@ func (cn *Content) planUndoTasks(user access.Asker, w *undoTasks) (tasks taskfil
 	if tasks, err = cn.withTagSettings(user, w.settings, tasks); err != nil {
 		return tasks, err
 	}
-	return tasks, cn.CatchUpTaskFiles(tasks)
+	if err = cn.CatchUpTaskFiles(tasks); err != nil {
+		tasks.Settle(storage.Landed{}, err) // what the plan noted of tasks put back, no longer
+	}
+	return tasks, err
 }
 
 // undoSettingsLeft: the settings an undo would have put back in the parts

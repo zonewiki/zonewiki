@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -101,5 +102,17 @@ func TestTagSettingsUndoOfARegistryNotThere(t *testing.T) {
 	defer cn.TaskFiles.Unlock()
 	if got, err := cn.TagSettingsUndoLocked(bob, undo); err == nil {
 		t.Errorf("two tabs of the name: %+v", got)
+	}
+}
+
+// Of several changes one the store's undo window doesn't hold refuses the
+// undo: where it stands among them isn't known, so neither is which came first.
+func TestTagSettingsUndoOfAChangeOutsideTheWindow(t *testing.T) {
+	const rel = "main/_tasks/lists/board/tasks.json"
+	tk, v, _ := undoUnnamedWiki(t, map[string]string{rel: undoUnnamedList(undoUnnamedA)}, map[string]string{rel: undoUnnamedList(undoUnnamedB)})
+	old := storage.VersionAt{Store: v.Store, ID: storage.Version(strings.Repeat("0", 40))}
+	plan, err := tk.TagSettingsUndoPlan([]storage.VersionAt{v, old}, nil)
+	if rf, ok := refusal.RefusalOf(err); !ok || rf.Text() != msgUndoTaskTooFarBack.With(old.Short()).String() {
+		t.Errorf("%v, %v", plan, err)
 	}
 }
