@@ -29,7 +29,7 @@ func editDraftLeftByB(t *testing.T) (*wiki.Wiki, *Server) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": editDraftText})
 	sv := web(wk)
 	hash := wk.Pages.KeepGivenBase(editDraftText)
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {hash}, "keep_left": {"1"}})
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {hash}, "keep_left": {"1"}})
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("tab B's draft left: %d %.300s", w.Code, w.Body.String())
 	}
@@ -84,7 +84,7 @@ func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 // it was offered (left_base) drops it (before: any save dropped it).
 func TestAnAutoSaveKeepsASecondTabsDraft(t *testing.T) {
 	wk, sv := editDraftLeftByB(t)
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
 	if w.Code != http.StatusOK {
 		t.Fatalf("tab A's auto-save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -96,7 +96,7 @@ func TestAnAutoSaveKeepsASecondTabsDraft(t *testing.T) {
 	}
 	// Taken in by hand, then saved with other words: done.
 	mine := "# Notes\n\nTab A's and B's words.\n"
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(editDraftA)}, "left_base": {base}})
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(editDraftA)}, "left_base": {base}})
 	if w.Code != http.StatusOK {
 		t.Fatalf("the offered draft's save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -107,12 +107,12 @@ func TestAnAutoSaveKeepsASecondTabsDraft(t *testing.T) {
 // text the page now holds.
 func TestDoneKeepsASecondTabsDraft(t *testing.T) {
 	wk, sv := editDraftLeftByB(t)
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
+	w := postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
 	if w.Code != http.StatusFound {
 		t.Fatalf("tab A's Done: %d %.300s", w.Code, w.Body.String())
 	}
 	editDraftKept(t, wk, editDraftB)
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {mdtext.ContentHash(editDraftA)}})
+	w = postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {mdtext.ContentHash(editDraftA)}})
 	if w.Code != http.StatusFound {
 		t.Fatalf("Done with tab B's words: %d %.300s", w.Code, w.Body.String())
 	}
@@ -124,13 +124,13 @@ func TestDoneKeepsASecondTabsDraft(t *testing.T) {
 func TestASetAsideKeepsASecondTabsDraft(t *testing.T) {
 	wk, sv := editDraftLeftByB(t)
 	setAside := url.Values{"content": {editDraftA}, "set_aside": {"1"}}
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", setAside)
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", setAside)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"set_aside":true`) {
 		t.Fatalf("tab A's set aside: %d %.300s", w.Code, w.Body.String())
 	}
 	editDraftKept(t, wk, editDraftB)
 	setAside.Set("left_base", mdtext.ContentHash(editDraftText))
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", setAside)
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", setAside)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"set_aside":true`) {
 		t.Fatalf("the offered draft set aside: %d %.300s", w.Code, w.Body.String())
 	}
@@ -146,18 +146,18 @@ func TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": editDraftText})
 	sv := web(wk)
 	tab1 := "# Notes\n\nTab 1.\n"
-	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {tab1}, "file_hash": {"forgotten1"}, "keep_left": {"1"}})
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {tab1}, "file_hash": {"forgotten1"}, "keep_left": {"1"}})
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("tab 1's draft left: %d %.300s", w.Code, w.Body.String())
 	}
 	if body := pageReadsGet(sv, sv.editPage, "/edit/main/notes", "main/notes").Body.String(); !strings.Contains(body, "Tab 1.") || strings.Contains(body, `name="left_base"`) {
 		t.Fatalf("a draft of no base offered with a left_base, or not offered: %.2000s", body)
 	}
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {"forgotten2"}, "keep_left": {"1"}})
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {"forgotten2"}, "keep_left": {"1"}})
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("tab 2's draft left: %d %.300s", w.Code, w.Body.String())
 	}
-	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}, "left_base": {mdtext.ContentHash("")}})
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}, "left_base": {mdtext.ContentHash("")}})
 	if w.Code != http.StatusOK {
 		t.Fatalf("tab A's save: %d %.300s", w.Code, w.Body.String())
 	}

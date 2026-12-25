@@ -195,14 +195,7 @@ func droppedReadsGivesError(fn *types.Func) bool {
 // droppedReadsCallee: the full name of the function or method call calls,
 // "" for a function's value or a conversion.
 func droppedReadsCallee(s *source, call *ast.CallExpr) string {
-	var id *ast.Ident
-	switch fun := ast.Unparen(call.Fun).(type) {
-	case *ast.Ident:
-		id = fun
-	case *ast.SelectorExpr:
-		id = fun.Sel
-	}
-	if fn, ok := s.info.Uses[id].(*types.Func); ok {
+	if fn, ok := s.info.Uses[calleeName(call)].(*types.Func); ok {
 		return fn.Origin().FullName()
 	}
 	return ""

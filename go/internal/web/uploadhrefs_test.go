@@ -105,14 +105,7 @@ func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
 		}
 	})
 	refused := func(who, page, cookie string) string {
-		var body strings.Builder
-		mw := multipart.NewWriter(&body)
-		fw, _ := mw.CreateFormFile("file", "a.png")
-		_, _ = fw.Write([]byte("bytes"))
-		_ = mw.WriteField("page", page)
-		_ = mw.Close()
-		r := withUser(httptest.NewRequest("POST", "/api/upload", strings.NewReader(body.String())), who)
-		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r := uploadHrefsRequest(who, "a.png", "page", page)
 		r.Header.Set("Cookie", cookie)
 		w := httptest.NewRecorder()
 		web(wk).apiUpload(w, r)
@@ -146,14 +139,7 @@ func TestAPIUploadToAReadSpaceInSharingModeSaysNoTitle(t *testing.T) {
 	gitDoorSpaceFile(t, wk, "dev", "title = Secret plans\nmembers = bob:owns, alice:reads\n")
 	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
 	for cookie, named := range map[string]bool{"zone-sharing=1": false, "zone-sharing=0": true} {
-		var body strings.Builder
-		mw := multipart.NewWriter(&body)
-		fw, _ := mw.CreateFormFile("file", "a.png")
-		_, _ = fw.Write([]byte("bytes"))
-		_ = mw.WriteField("page", "dev/x")
-		_ = mw.Close()
-		r := withUser(httptest.NewRequest("POST", "/api/upload", strings.NewReader(body.String())), "alice")
-		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r := uploadHrefsRequest("alice", "a.png", "page", "dev/x")
 		r.Header.Set("Cookie", cookie)
 		w := httptest.NewRecorder()
 		web(wk).apiUpload(w, r)

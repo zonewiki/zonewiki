@@ -14,17 +14,6 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// saveNoContentPost: alice's form posted to the save route at target for
-// the page main/plain.
-func saveNoContentPost(sv *Server, h func(http.ResponseWriter, *http.Request), target string, form url.Values) *httptest.ResponseRecorder {
-	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "main/plain")
-	w := httptest.NewRecorder()
-	h(w, r)
-	return w
-}
-
 // The browser's FormData post (multipart) without content is refused as
 // the urlencoded one; so is a body without a length read past the limit
 // (an earlier read of the form took its error: 400, not 413, nothing
@@ -75,14 +64,14 @@ func TestASaveWithoutContentIsRefusedAndAnEmptyOneEmpties(t *testing.T) {
 		wk := wikitest.New(t, map[string]string{"main/plain": text})
 		wikitest.WithUsers(t, wk, "alice")
 		sv := web(wk)
-		w := saveNoContentPost(sv, route.save(sv), route.target, url.Values{"merge": {"1"}})
+		w := postForm(route.save(sv), "alice", route.target, "main/plain", url.Values{"merge": {"1"}})
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was saved") {
 			t.Errorf("%s without content: %d %q", route.target, w.Code, w.Body.String())
 		}
 		if got, err := wk.Pages.PageText(nil, "main/plain"); err != nil || got != text {
 			t.Errorf("%s without content: the page is %q (%v)", route.target, got, err)
 		}
-		w = saveNoContentPost(sv, route.save(sv), route.target, url.Values{"content": {""}})
+		w = postForm(route.save(sv), "alice", route.target, "main/plain", url.Values{"content": {""}})
 		if w.Code >= 400 {
 			t.Errorf("%s with empty content: %d %q", route.target, w.Code, w.Body.String())
 		}

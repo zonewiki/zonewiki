@@ -115,13 +115,13 @@ func (z *zoneFileWalk) of(n ast.Node) (file, owner string, ok bool) {
 		fn := zoneCallee(s, x)
 		switch {
 		case fn == z.statePath:
-			z.called[zoneCalleeIdent(x)] = true
+			z.called[calleeName(x)] = true
 			file = zoneFileName(s, x.Args)
 			return file, zoneFileOwner(file), true
 		case fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "path/filepath" && fn.Name() == "Base":
 			for _, arg := range x.Args {
 				if c, isCall := arg.(*ast.CallExpr); isCall && zoneIsStateDirIn(zoneCallee(s, c)) {
-					z.called[zoneCalleeIdent(c)] = true
+					z.called[calleeName(c)] = true
 				}
 			}
 		case fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "path/filepath" && fn.Name() == "Join" && !z.ownStateDir:
@@ -161,20 +161,8 @@ func (z *zoneFileWalk) of(n ast.Node) (file, owner string, ok bool) {
 // zoneCallee: the object the call names (a function, a method), nil for
 // any other call.
 func zoneCallee(s *source, c *ast.CallExpr) types.Object {
-	if id := zoneCalleeIdent(c); id != nil {
+	if id := calleeName(c); id != nil {
 		return s.info.Uses[id]
-	}
-	return nil
-}
-
-// zoneCalleeIdent: the name the call is made by (f, x.f), nil for another
-// form.
-func zoneCalleeIdent(c *ast.CallExpr) *ast.Ident {
-	switch f := c.Fun.(type) {
-	case *ast.Ident:
-		return f
-	case *ast.SelectorExpr:
-		return f.Sel
 	}
 	return nil
 }

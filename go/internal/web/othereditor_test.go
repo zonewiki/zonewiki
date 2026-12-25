@@ -195,7 +195,7 @@ func TestAReplayNamingNoUserIsRefused(t *testing.T) {
 	sv := web(wk)
 	form := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}, "merge": {"1"}, "replay": {"1"}}
 	post := func() int {
-		return editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/notes", "main/notes", form).Code
+		return postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/notes", "main/notes", form).Code
 	}
 	if got := post(); got != http.StatusForbidden {
 		t.Errorf("a replay naming no user: %d", got)

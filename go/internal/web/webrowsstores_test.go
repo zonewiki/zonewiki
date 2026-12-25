@@ -45,17 +45,6 @@ func webRowsOnBoth(t *testing.T, pages map[string]string, check func(t *testing.
 	t.Run("sqlite", func(t *testing.T) { check(t, pageReadsOnSQLite(t, pages)) })
 }
 
-// webRowsPost: what alice is answered for a form posted to target,
-// handled by h with the route's slug.
-func webRowsPost(sv *Server, h func(http.ResponseWriter, *http.Request), target, slug string, form url.Values) *httptest.ResponseRecorder {
-	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", slug)
-	w := httptest.NewRecorder()
-	h(w, r)
-	return w
-}
-
 // A page's history, a version of it and its changes show the page as
 // there, with its title and its current version marked, not as a page
 // deleted (under Deleted Pages, restored as one gone).
@@ -86,10 +75,10 @@ func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
 func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
 			t.Errorf("tick of no box: %d %.300s", w.Code, w.Body.String())
 		}
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/gone", "main/gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/gone", "main/gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
 			t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
 		}
 	})
@@ -101,7 +90,7 @@ func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 func TestOnBothStoresATickIsWritten(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
 			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
 		}
 		if text, err := wk.Pages.PageText(nil, "main/notes"); err != nil || !strings.Contains(text, "- [x] a box") {
@@ -114,7 +103,7 @@ func TestOnBothStoresATickIsWritten(t *testing.T) {
 func TestOnBothStoresAPageIsToldOf(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		w := webRowsPost(sv, sv.tellRoute, "/tell/main/notes", "main/notes", url.Values{"user": {"bob"}})
+		w := postForm(sv.tellRoute, "alice", "/tell/main/notes", "main/notes", url.Values{"user": {"bob"}})
 		if w.Code != http.StatusSeeOther {
 			t.Errorf("tell: %d %.300s", w.Code, w.Body.String())
 		}
@@ -148,7 +137,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 		if v := sv.gettingStarted(rq, "main/index", "# Home\n"); v == nil || v.Examples {
 			t.Errorf("getting started: %+v", v)
 		}
-		w := webRowsPost(sv, underPagesLock(sv, sv.examplePagesRoute), "/examples", "", url.Values{})
+		w := postForm(underPagesLock(sv, sv.examplePagesRoute), "alice", "/examples", "", url.Values{})
 		if got, err := wk.Pages.PageText(nil, wk.ExamplesIndex()); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
 			t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
 		}

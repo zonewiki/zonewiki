@@ -84,7 +84,7 @@ func fewRoundsIn(p string, f *ast.File, found map[string]bool) (refused []string
 		}
 	}
 	for _, d := range f.Decls {
-		for _, in := range fewRoundsDeclared(d) {
+		for _, in := range declared(d) {
 			ast.Inspect(in.node, func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.CallExpr:
@@ -110,27 +110,6 @@ func fewRoundsIn(p string, f *ast.File, found map[string]bool) (refused []string
 		}
 	}
 	return refused
-}
-
-type fewRoundsDecl struct {
-	name string
-	node ast.Node
-}
-
-// fewRoundsDeclared: d's declarations: a function, or each spec of a
-// var or const group by its first name.
-func fewRoundsDeclared(d ast.Decl) (in []fewRoundsDecl) {
-	switch d := d.(type) {
-	case *ast.FuncDecl:
-		in = append(in, fewRoundsDecl{d.Name.Name, d})
-	case *ast.GenDecl:
-		for _, s := range d.Specs {
-			if v, ok := s.(*ast.ValueSpec); ok {
-				in = append(in, fewRoundsDecl{v.Names[0].Name, v})
-			}
-		}
-	}
-	return in
 }
 
 // TestTheFewRoundsGuardSeesEachWay: what TestOnlyATestHashesWithFewRounds

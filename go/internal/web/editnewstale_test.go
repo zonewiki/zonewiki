@@ -32,16 +32,6 @@ func editNewStaleForm(body, name string) string {
 	return v
 }
 
-// editNewStalePost: alice's form posted to h for the page fresh.
-func editNewStalePost(form url.Values, h func(http.ResponseWriter, *http.Request), target string) *httptest.ResponseRecorder {
-	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "main/fresh")
-	w := httptest.NewRecorder()
-	h(w, r)
-	return w
-}
-
 // editNewStaleWiki: a wiki with git and alice and bob, alice's editor
 // opened on the page fresh while it isn't there (its form's fields), and
 // bob's fresh made and committed since, with his text.
@@ -75,7 +65,7 @@ func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, underPagesLock(sv, sv.apiSave), "/api/save/main/fresh")
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/fresh", "main/fresh", form)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "file_changed") {
 		t.Errorf("the save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -89,7 +79,7 @@ func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/main/fresh")
+	w := postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", form)
 	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
 		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
 	}
@@ -105,7 +95,7 @@ func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, _ := editNewStaleWiki(t)
-	editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/main/fresh")
+	postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", form)
 	if d, ok := wk.Pages.DraftLeft("alice", "main/fresh"); !ok || d.Content != form.Get("content") {
 		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
 	}

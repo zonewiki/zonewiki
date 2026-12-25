@@ -41,7 +41,7 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 	}
 	mine := "# P\n\none, bob's\n\n## Setup\n\ntwo\n"
 	leave := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(p)}, "leaving": {"1"}}
-	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/p", "main/p", leave); w.Code != 200 {
+	if w := postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/p", "main/p", leave); w.Code != 200 {
 		t.Fatalf("bob's save on leaving: %d %s", w.Code, w.Body)
 	}
 	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
@@ -49,7 +49,7 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 	}
 	pageHashAsk(t, wk, "bob", "main/p", nil)
 	done := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(mine)}}
-	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "bob", "/edit/main/p", "main/p", done); w.Code >= 400 {
+	if w := postForm(underPagesLock(sv, sv.savePage), "bob", "/edit/main/p", "main/p", done); w.Code >= 400 {
 		t.Fatalf("bob's Done: %d %s", w.Code, w.Body)
 	}
 	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {

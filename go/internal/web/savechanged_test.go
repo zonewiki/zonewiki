@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -38,14 +37,9 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	return wk, path
 }
 
-// saveChangedPost: user's form posted to the handler h.
-func saveChangedPost(wk *wiki.Wiki, user, target string, form url.Values, h func(w http.ResponseWriter, r *http.Request)) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", target, strings.NewReader(form.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.SetPathValue("slug", "main/p")
-	w := httptest.NewRecorder()
-	h(w, withAsker(r, access.AsUser(user), ""))
-	return w
+// saveChangedPost: user's form for the page main/p posted to the handler h.
+func saveChangedPost(_ *wiki.Wiki, user, target string, form url.Values, h func(w http.ResponseWriter, r *http.Request)) *httptest.ResponseRecorder {
+	return postForm(h, user, target, "main/p", form)
 }
 
 // A save whose page is edited by hand between its read and its write

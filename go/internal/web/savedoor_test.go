@@ -33,7 +33,7 @@ func saveDoorAnswer(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 // page posts it, named in the header.
 func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRecorder {
 	save := underPagesLock(sv, sv.apiSave)
-	return editSavesSQLitePost(sv, func(w http.ResponseWriter, r *http.Request) {
+	return postForm(func(w http.ResponseWriter, r *http.Request) {
 		if form.Get("replay") == "1" && !form.Has("editor_user") {
 			r.Header.Set(pageUserHeader, user)
 		}
@@ -343,7 +343,7 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 	mine := "# Notes\n\nAlice's words.\n"
 	h := mdtext.ContentHash(text)
 	done := func(user string, form url.Values) *httptest.ResponseRecorder {
-		return editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), user, "/edit/main/notes", "main/notes", form)
+		return postForm(underPagesLock(sv, sv.savePage), user, "/edit/main/notes", "main/notes", form)
 	}
 	saves := map[string]func(who string) url.Values{
 		"auto-save": func(who string) url.Values {
