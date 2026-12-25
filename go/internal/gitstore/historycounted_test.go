@@ -142,7 +142,8 @@ func TestGitstoreCountsWithTheEmptyTreeOfItsHash(t *testing.T) {
 // log of its ids that skips one, gives another, or gives none.
 func TestGitstorePageHistoryCutShortFails(t *testing.T) {
 	for name, c := range map[string]struct{ arg, words string }{
-		"the walk dies":    {"--numstat", `GIT "$@" --max-count=2; exit 128`},
+		"the walk dies":    {"--numstat", `GIT "$@" | head -c 42; exit 128`}, // its first id whole, no more
+		"it is killed":     {"--numstat", `GIT "$@" | head -c 42; kill -9 $$`},
 		"skips one":        {"--no-walk=unsorted", `sed 1d | GIT "$@"`},
 		"skips the last":   {"--no-walk=unsorted", `sed '$d' | GIT "$@"`},
 		"gives another":    {"--no-walk=unsorted", `{ sed 1d; echo OTHER; } | GIT "$@"`},
