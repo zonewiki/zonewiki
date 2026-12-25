@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -239,20 +240,40 @@ func (sv *Server) withoutDataPath(err error) string {
 	said, data := err.Error(), sv.wk.Store.Cfg.Data
 	if data != "" {
 		data = filepath.Clean(data)
-		var path *fs.PathError
-		var link *os.LinkError
-		if errors.As(err, &path) {
-			short := fs.PathError{Op: path.Op, Path: fileSaid(data, path.Path), Err: path.Err}
-			said = strings.ReplaceAll(said, path.Error(), short.Error())
-		}
-		if errors.As(err, &link) {
-			short := os.LinkError{Op: link.Op, Old: fileSaid(data, link.Old), New: fileSaid(data, link.New), Err: link.Err}
-			said = strings.ReplaceAll(said, link.Error(), short.Error())
-		}
+		said = filesSaid(data, said, err)
+		// In other words (git's, an error told with %v): the folder itself,
+		// where its path ends there, then what lies in it.
+		itself := regexp.MustCompile(regexp.QuoteMeta(data) + `/*(\.*(?:[\s'"` + "`" + `:,;)\]>]|$))`)
+		said = itself.ReplaceAllString(said, wikiFolderSaid+"$1")
 		said = strings.ReplaceAll(said, data+string(filepath.Separator), "")
 	}
 	if said != err.Error() {
 		oplog.Logf("refused, said without the server's path: %v", err)
+	}
+	return said
+}
+
+// wikiFolderSaid: the wiki's folder itself, as withoutDataPath names it.
+const wikiFolderSaid = "the wiki's folder"
+
+// filesSaid: said, a text that holds err's, with the paths of each file's
+// and link's error in err (joined ones too) as fileSaid names them.
+func filesSaid(data, said string, err error) string {
+	switch e := err.(type) {
+	case *fs.PathError:
+		short := fs.PathError{Op: e.Op, Path: fileSaid(data, e.Path), Err: e.Err}
+		said = strings.ReplaceAll(said, e.Error(), short.Error())
+	case *os.LinkError:
+		short := os.LinkError{Op: e.Op, Old: fileSaid(data, e.Old), New: fileSaid(data, e.New), Err: e.Err}
+		said = strings.ReplaceAll(said, e.Error(), short.Error())
+	case interface{ Unwrap() []error }:
+		for _, one := range e.Unwrap() {
+			said = filesSaid(data, said, one)
+		}
+		return said
+	}
+	if in := errors.Unwrap(err); in != nil {
+		return filesSaid(data, said, in)
 	}
 	return said
 }
@@ -264,7 +285,7 @@ func fileSaid(data, path string) string {
 	case !filepath.IsAbs(path):
 		return path
 	case err == nil && rel == ".":
-		return "the wiki's folder"
+		return wikiFolderSaid
 	case err == nil && filepath.IsLocal(rel):
 		return filepath.ToSlash(rel)
 	}
