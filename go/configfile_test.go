@@ -732,7 +732,8 @@ func TestUserRemoveEndsLinkBeforeTheSave(t *testing.T) {
 	}
 	var errs bytes.Buffer
 	c := &userCommand{cmd: "remove", name: "bob", f: f, stdout: io.Discard, stderr: &errs}
-	if code := c.remove(wk); code == 0 || !strings.Contains(errs.String(), "changed while this command ran") {
+	if code := c.remove(wk); code == 0 || !strings.Contains(errs.String(), "changed while this command ran") ||
+		!strings.Contains(errs.String(), "(already ended: their open link and their assistants' connections)") {
 		t.Fatalf("remove bob: %d %q", code, errs.String())
 	}
 	if links, grants := userRemoveOpen(t, wk); !slices.Equal(links, []string{"alice"}) || !slices.Equal(grants, []string{"alice"}) {

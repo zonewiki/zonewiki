@@ -272,7 +272,7 @@ func TestAWriteIsAskedUnderBothSettings(t *testing.T) {
 // with adminOnly. A GET that writes isn't seen here: a GET writes nothing.
 func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	today := map[string]int{
-		"internal/web/admin.go Server.userRemoveRoute":              2, // BeginRemoval in adminChange's edit; RevokeLink follows a removal made
+		"internal/web/admin.go Server.userRemoveRoute":              1, // BeginRemoval in adminChange's edit
 		"internal/web/assistant.go Server.assistantDisconnectRoute": 1, // a user's own connection
 		"internal/web/oauth.go Server.endCopied":                    1, // Zonewiki's own: a connection whose code was used twice
 		"internal/web/assistant.go Server.setToken":                 1, // a user's own MCP token

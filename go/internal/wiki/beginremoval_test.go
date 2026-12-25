@@ -21,13 +21,13 @@ func TestARemovalIsRefusedWhileConnectionsCantBeEnded(t *testing.T) {
 	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.BeginRemoval("bob"); err == nil || !strings.Contains(err.Error(), ".zone/grants") || strings.Contains(err.Error(), wk.Store.Cfg.Data) {
+	if _, err := wk.BeginRemoval("bob"); err == nil || !strings.Contains(err.Error(), ".zone/grants") || strings.Contains(err.Error(), wk.Store.Cfg.Data) {
 		t.Errorf("%v; want it refused, naming .zone/grants alone", err)
 	}
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.BeginRemoval("bob"); err != nil {
+	if _, err := wk.BeginRemoval("bob"); err != nil {
 		t.Error(err)
 	}
 	if left, err := wk.Access.ReadGrants(); err != nil || len(left) != 0 {

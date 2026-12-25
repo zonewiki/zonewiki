@@ -139,6 +139,67 @@ func TestAdminRemovalRefusedWhileTheGrantsCantBeRead(t *testing.T) {
 	}
 }
 
+// A user isn't removed while their open invite can't be ended (.zone/links
+// unreadable, or not to be written): it would make a new user of the name.
+func TestAdminRemovalRefusedWhileTheInviteCantBeEnded(t *testing.T) {
+	for what, blocked := range map[string]string{"unwritable": "links.lock", "unreadable": "links"} {
+		t.Run(what, func(t *testing.T) {
+			sv := removalWiki(t)
+			inviteCarol(t, sv)
+			path := sv.wk.Store.StatePath(blocked)
+			if err := errors.Join(os.Rename(path, path+".kept"), os.Mkdir(path, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+			w := removeCarol(sv)
+			if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, ".zone/links") || strings.Contains(b, sv.wk.Store.Cfg.Data) {
+				t.Errorf("%d, want 409 naming .zone/links alone: %.300s", w.Code, b)
+			}
+			if sv.wk.Store.Settings().Users["carol"] == nil {
+				t.Error("carol is removed")
+			}
+		})
+	}
+}
+
+// A removal that fails after the user's open link has ended says that it
+// has: here the settings file can't be locked for the save.
+func TestAdminRemovalFailedSaysWhatHasEnded(t *testing.T) {
+	sv := removalWiki(t)
+	inviteCarol(t, sv)
+	lock := sv.wk.Store.StatePath("config.lock")
+	if err := os.Remove(lock); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := removeCarol(sv)
+	if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, "already ended: their open link") {
+		t.Errorf("%d, want 409 saying that the link has ended: %.300s", w.Code, b)
+	}
+	if sv.wk.Store.Settings().Users["carol"] == nil {
+		t.Error("carol is removed")
+	}
+}
+
+// inviteCarol: an open invite for carol, from before she was a user.
+func inviteCarol(t *testing.T, sv *Server) {
+	t.Helper()
+	nobody := &people.Settings{Users: map[string]*people.User{}}
+	if _, err := sv.wk.Spaces.MakeLink(nobody, "invite", "carol", people.RoleEditor, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// removeCarol: dana's Remove of carol, and its answer.
+func removeCarol(sv *Server) *httptest.ResponseRecorder {
+	r := withUser(httptest.NewRequest("POST", "/admin/users/carol/remove", nil), "dana")
+	r.SetPathValue("name", "carol")
+	w := httptest.NewRecorder()
+	sv.writesPages(sv.userRemoveRoute)(w, r)
+	return w
+}
+
 // Where the listing fails, each Remove dialog says that what stays
 // couldn't be read, and none that it stays.
 func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {

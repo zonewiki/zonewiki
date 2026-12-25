@@ -14,6 +14,7 @@ package web
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -416,10 +417,15 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 	} else if held(u.Name) {
 		done = removedKept
 	}
-	if !sv.adminChange(w, r, sv.refuseChange, func(f *settingsfile.File) error {
+	ended := "" // of the user's, by a removal that then fails
+	refuse := func(w http.ResponseWriter, r *http.Request, err error) {
+		sv.refuseChange(w, r, fmt.Errorf("%w%s", err, ended))
+	}
+	if !sv.adminChange(w, r, refuse, func(f *settingsfile.File) (err error) {
 		// Noted first, so no stranger signs up as them; a name that can't be
-		// noted isn't removed, nor one whose connections can't be ended.
-		if err := sv.wk.BeginRemoval(u.Name); err != nil {
+		// noted isn't removed, nor one whose connections or open link can't
+		// be ended.
+		if ended, err = sv.wk.BeginRemoval(u.Name); err != nil {
 			return err
 		}
 		spaces.DropOwner(f, u.Name)
@@ -427,9 +433,6 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		return nil
 	}) {
 		return
-	}
-	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
-		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
 	sv.afterChange(w, r, done, u.Name)
 }

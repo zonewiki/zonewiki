@@ -18,4 +18,9 @@ const (
 	MsgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
 	msgRemovalNotNoted     message = "%s couldn't be noted as removed in %s/removed-users, so isn't removed: %s"
 	msgRemovalGrantsLeft   message = "%s isn't removed, as their assistants' connections (%s/grants) can't be read or ended: %s"
+	msgRemovalLinkLeft     message = "%s isn't removed, as their open invite or reset link (%s/links) can't be read or ended: %s"
+	// What has ended where the removal then fails, after why it did.
+	msgRemovalEndedGrants message = " (already ended: their assistants' connections)"
+	msgRemovalEndedLink   message = " (already ended: their open link)"
+	msgRemovalEndedBoth   message = " (already ended: their open link and their assistants' connections)"
 )

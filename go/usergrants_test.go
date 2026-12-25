@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
 
@@ -50,5 +53,41 @@ func TestUserRemoveRefusesWhileTheGrantsCantBeRead(t *testing.T) {
 	}
 	if left, err := wk.Access.ReadGrants(); err != nil || len(left) != 0 {
 		t.Errorf("connections left: %v, %v", left, err)
+	}
+}
+
+// zonewiki user remove refuses while the user's open invite can't be ended
+// (.zone/links unreadable, or not to be written): removed all the same, the
+// invite made a new user of the name, who got the old one's private files.
+func TestUserRemoveRefusesWhileTheInviteCantBeEnded(t *testing.T) {
+	for what, blocked := range map[string]string{"unwritable": "links.lock", "unreadable": "links"} {
+		t.Run(what, func(t *testing.T) {
+			wk, run := userRemoveWiki(t)
+			if code, errs := run("", "invite", "carol"); code != 0 {
+				t.Fatal(errs)
+			}
+			config, path := wk.Store.ConfigPath(), wk.Store.StatePath(blocked)
+			// Added by hand, which doesn't look at the links.
+			before := readFile(t, config) + "\n[user carol]\npassword = " + people.HashPassword("pw") + "\n"
+			if err := errors.Join(settingsfile.Write(config, before), os.Rename(path, path+".kept"), os.Mkdir(path, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+			code, errs := run("", "remove", "carol")
+			if code == 0 || !strings.Contains(errs, "carol isn't removed") || !strings.Contains(errs, ".zone/links") {
+				t.Errorf("exit %d, %q; want it refused, naming .zone/links", code, errs)
+			}
+			if after := readFile(t, config); after != before {
+				t.Errorf("the settings are changed: %s", after)
+			}
+			if err := errors.Join(os.Remove(path), os.Rename(path+".kept", path)); err != nil {
+				t.Fatal(err)
+			}
+			if code, errs := run("", "remove", "carol"); code != 0 {
+				t.Errorf("with the file back: %s", errs)
+			}
+			if links, _ := userRemoveOpen(t, wk); slices.Contains(links, "carol") {
+				t.Errorf("links left: %v", links)
+			}
+		})
 	}
 }

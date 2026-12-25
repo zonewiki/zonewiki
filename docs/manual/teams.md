@@ -509,7 +509,7 @@ Where the wiki sends mail, users with a confirmed address can get a link themsel
 **Remove…** asks first, then removes the account.
 Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back, with the drafts they left and the pages they watched.
 An admin can [delete them for good](#deleting-a-space-for-good).
-Their open invite or reset link goes too.
+Their open invite or reset link goes too; if Zonewiki can't end it, the user isn't removed, and the page says why.
 
 Tasks still assigned to a disabled user or a viewer show in their row as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
 

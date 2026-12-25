@@ -47,11 +47,14 @@ type WelcomeLink struct {
 
 func (sps *Spaces) linksPath() string { return sps.StatePath("links") }
 
-// ReadLinks: the links that still work, oldest first.
+// ReadLinks: the links that still work, oldest first; none without the
+// file, but a link that leads nowhere is one that can't be read.
 func (sps *Spaces) ReadLinks() ([]WelcomeLink, error) {
 	b, err := os.ReadFile(sps.linksPath())
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		if _, lerr := os.Lstat(sps.linksPath()); errors.Is(lerr, os.ErrNotExist) {
+			return nil, nil
+		}
 	}
 	if err != nil {
 		return nil, err

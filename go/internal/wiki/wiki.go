@@ -270,25 +270,46 @@ func (wk *Wiki) Settle() {
 }
 
 // BeginRemoval: what comes before a user is taken out of the settings, on
-// the Users tab and by zonewiki user remove: their name noted (NoteRemoved)
-// and their assistants' connections ended. An error, for who removes them,
-// where either can't be done, and they aren't removed: a connection left
-// would be there again for whoever gets the name later. One that can't be
-// read is found first, before anything is changed.
-func (wk *Wiki) BeginRemoval(name string) error {
-	_, err := wk.Access.ReadGrants()
-	if err == nil {
-		if err := wk.Spaces.NoteRemoved(name); err != nil {
-			oplog.Logf("noting %s removed: %v", name, err)
-			return errors.New(msgRemovalNotNoted.With(name, people.StateDirName, reasonAlone(err)).String())
-		}
-		_, err = wk.Access.RevokeGrantsOf(name)
+// the Users tab and by zonewiki user remove: their name noted (NoteRemoved),
+// and their assistants' connections and their open link (an invite not
+// taken, a reset) ended. An error, for who removes them, where any of it
+// can't be done, and they aren't removed: a connection or an invite left
+// would let someone in as whoever gets the name later. What can't be read
+// is found first, before anything is changed; the link goes last, as a
+// reset's may be the record of connections still to end (staleReset).
+// ended says what has ended, "" for nothing: for the answer where the
+// removal fails, here or after.
+func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
+	why := func(err error) error { // in the log whole
+		oplog.Logf("%s isn't removed: %v", name, err)
+		return reasonAlone(err)
+	}
+	if _, err := wk.Access.ReadGrants(); err != nil {
+		return "", errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
+	}
+	if _, err := wk.Spaces.ReadLinks(); err != nil {
+		return "", errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
+	}
+	if err := wk.Spaces.NoteRemoved(name); err != nil {
+		return "", errors.New(msgRemovalNotNoted.With(name, people.StateDirName, why(err)).String())
+	}
+	connections, err := wk.Access.RevokeGrantsOf(name)
+	if err != nil {
+		return "", errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
+	}
+	link, err := wk.Spaces.RevokeLink(name)
+	switch {
+	case connections > 0 && link:
+		ended = msgRemovalEndedBoth.With().String()
+	case connections > 0:
+		ended = msgRemovalEndedGrants.With().String()
+	case link:
+		ended = msgRemovalEndedLink.With().String()
 	}
 	if err != nil {
-		oplog.Logf("ending the connections of %s, to be removed: %v", name, err)
-		return errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, reasonAlone(err)).String())
+		return ended, errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
 	}
-	return nil
+	return ended, nil
 }
 
 // reasonAlone: err without the server's path to the file, which a file's or
