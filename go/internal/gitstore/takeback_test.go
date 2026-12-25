@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -30,6 +31,25 @@ func (h disturbedHand) appends(path string) {
 
 // deletes: the file at path taken away.
 func (h disturbedHand) deletes(path string) { h.must(os.Remove(path)) }
+
+// tells: the file at path edited so that only its inode, its size or its
+// mtime (by) is another.
+func (h disturbedHand) tells(by, path string) {
+	st, err := os.Lstat(path)
+	h.must(err)
+	time.Sleep(20 * time.Millisecond) // past a coarse clock's tick
+	switch by {
+	case "inode":
+		h.must(os.WriteFile(path+".hand", []byte("mew\n"), 0o644))
+		h.must(os.Rename(path+".hand", path))
+	case "size":
+		h.appends(path)
+	case "mtime":
+		h.must(os.WriteFile(path, []byte("mew\n"), 0o644))
+		return
+	}
+	h.must(os.Chtimes(path, st.ModTime(), st.ModTime()))
+}
 
 // takeBackLand: writes landed in st, then main/fails.md, whose placing
 // fails with why once hand has edited rel.
@@ -91,21 +111,27 @@ func TestGitstoreATakeBackLeavesWhatWasEditedSince(t *testing.T) {
 		written []string
 		kept    []string
 	}{
-		"replaced":                          {[]storage.Write{a, b, r}, disturbedHand.replaces, "main/a.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
-		"written into":                      {[]storage.Write{a, b, r}, disturbedHand.appends, "main/a.md", map[string]string{"main/a.md": "new\nby hand\n"}, []string{"main/a.md"}, []string{"# A\n"}},
-		"a new file edited":                 {[]storage.Write{{Rel: "main/n/n.md", Text: text}, b}, disturbedHand.replaces, "main/n/n.md", map[string]string{"main/n/n.md": hand}, []string{"main/n/n.md"}, nil},
-		"a removed file made again":         {[]storage.Write{b, r}, disturbedHand.replaces, "main/sub/r.md", map[string]string{"main/sub/r.md": hand}, []string{"main/sub/r.md"}, []string{"# R\n"}},
-		"a file at a move's old name":       {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}, b}, disturbedHand.replaces, "main/a.md", map[string]string{"main/a.md": hand, "main/m.md": "# A\n"}, []string{"main/m.md", "main/a.md"}, nil},
-		"a moved file edited":               {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}, b}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, nil, nil},
-		"a moved file's new text edited":    {[]storage.Write{{Rel: "main/m.md", From: "main/a.md", Text: text}, b}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
-		"written, then moved and edited":    {[]storage.Write{durable, {Rel: "main/m.md", From: "main/a.md"}}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
-		"one that can't be looked at":       {[]storage.Write{r, b}, disturbedHand.loops, "main/sub/r.md", map[string]string{"main/sub/r.md": "-"}, []string{"main/sub/r.md"}, []string{"# R\n"}},
-		"deleted by hand":                   {[]storage.Write{a, b}, disturbedHand.deletes, "main/a.md", nil, nil, nil},
-		"a new file deleted by hand":        {[]storage.Write{{Rel: "main/n/n.md", Text: text}, b}, disturbedHand.deletes, "main/n/n.md", nil, nil, nil},
-		"written twice, nobody's edit":      {[]storage.Write{durable, {Rel: "main/a.md", Text: storagetest.Text("newer\n")}}, nil, "", nil, nil, nil},
-		"written, then removed, nobody's":   {[]storage.Write{durable, {Rel: "main/a.md"}}, nil, "", nil, nil, nil},
-		"written, then moved, nobody's":     {[]storage.Write{durable, {Rel: "main/m.md", From: "main/a.md", Text: text}}, nil, "", nil, nil, nil},
-		"a removal with the same text back": {[]storage.Write{r, b}, func(h disturbedHand, p string) { h.must(os.WriteFile(p, []byte("# R\n"), 0o644)) }, "main/sub/r.md", nil, nil, nil},
+		"replaced":                           {[]storage.Write{a, b, r}, disturbedHand.replaces, "main/a.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
+		"written into":                       {[]storage.Write{a, b, r}, disturbedHand.appends, "main/a.md", map[string]string{"main/a.md": "new\nby hand\n"}, []string{"main/a.md"}, []string{"# A\n"}},
+		"a new file edited":                  {[]storage.Write{{Rel: "main/n/n.md", Text: text}, b}, disturbedHand.replaces, "main/n/n.md", map[string]string{"main/n/n.md": hand}, []string{"main/n/n.md"}, nil},
+		"a removed file made again":          {[]storage.Write{b, r}, disturbedHand.replaces, "main/sub/r.md", map[string]string{"main/sub/r.md": hand}, []string{"main/sub/r.md"}, []string{"# R\n"}},
+		"a file at a move's old name":        {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}, b}, disturbedHand.replaces, "main/a.md", map[string]string{"main/a.md": hand, "main/m.md": "# A\n"}, []string{"main/m.md", "main/a.md"}, nil},
+		"a moved file edited":                {[]storage.Write{{Rel: "main/m.md", From: "main/a.md"}, b}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, nil, nil},
+		"a moved file's new text edited":     {[]storage.Write{{Rel: "main/m.md", From: "main/a.md", Text: text}, b}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
+		"written, then moved and edited":     {[]storage.Write{durable, {Rel: "main/m.md", From: "main/a.md"}}, disturbedHand.replaces, "main/m.md", map[string]string{"main/a.md": hand}, []string{"main/a.md"}, []string{"# A\n"}},
+		"one that can't be looked at":        {[]storage.Write{r, b}, disturbedHand.loops, "main/sub/r.md", map[string]string{"main/sub/r.md": "-"}, []string{"main/sub/r.md"}, []string{"# R\n"}},
+		"edited, told by its inode alone":    {[]storage.Write{a, b}, func(h disturbedHand, p string) { h.tells("inode", p) }, "main/a.md", map[string]string{"main/a.md": "mew\n"}, []string{"main/a.md"}, []string{"# A\n"}},
+		"edited, told by its size alone":     {[]storage.Write{a, b}, func(h disturbedHand, p string) { h.tells("size", p) }, "main/a.md", map[string]string{"main/a.md": "new\nby hand\n"}, []string{"main/a.md"}, []string{"# A\n"}},
+		"edited, told by its mtime alone":    {[]storage.Write{a, b}, func(h disturbedHand, p string) { h.tells("mtime", p) }, "main/a.md", map[string]string{"main/a.md": "mew\n"}, []string{"main/a.md"}, []string{"# A\n"}},
+		"a removed file's folder taken away": {[]storage.Write{r, b}, func(h disturbedHand, p string) { h.deletes(filepath.Dir(p)) }, "main/sub/r.md", map[string]string{"main/sub/r.md": "-"}, []string{"main/sub/r.md"}, []string{"# R\n"}},
+		"a folder where a file was removed":  {[]storage.Write{r, b}, func(h disturbedHand, p string) { h.must(os.Mkdir(p, 0o755)) }, "main/sub/r.md", map[string]string{"main/sub/r.md": "-"}, []string{"main/sub/r.md"}, []string{"# R\n"}},
+		"a new one that can't be looked at":  {[]storage.Write{{Rel: "main/n/n.md", Text: text}, b}, disturbedHand.loops, "main/n/n.md", nil, []string{"main/n/n.md"}, nil},
+		"deleted by hand":                    {[]storage.Write{a, b}, disturbedHand.deletes, "main/a.md", nil, nil, nil},
+		"a new file deleted by hand":         {[]storage.Write{{Rel: "main/n/n.md", Text: text}, b}, disturbedHand.deletes, "main/n/n.md", nil, nil, nil},
+		"written twice, nobody's edit":       {[]storage.Write{durable, {Rel: "main/a.md", Text: storagetest.Text("newer\n")}}, nil, "", nil, nil, nil},
+		"written, then removed, nobody's":    {[]storage.Write{durable, {Rel: "main/a.md"}}, nil, "", nil, nil, nil},
+		"written, then moved, nobody's":      {[]storage.Write{durable, {Rel: "main/m.md", From: "main/a.md", Text: text}}, nil, "", nil, nil, nil},
+		"a removal with the same text back":  {[]storage.Write{r, b}, func(h disturbedHand, p string) { h.must(os.WriteFile(p, []byte("# R\n"), 0o644)) }, "main/sub/r.md", nil, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
