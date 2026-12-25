@@ -85,7 +85,7 @@ The fields below the title show what Zonewiki understood as you type.
 Click **Save**: the task goes to your **Inbox**, and you stay on the page you were on.
 
 Without a date of your own, the task starts today, so it shows up under **Today** in Tasks.
-The number on the **Tasks** pill counts what's due.
+The number under **Tasks** in the sidebar (on a phone, on the **Tasks** tab) counts what's due.
 
 ## Plan your day
 

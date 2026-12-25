@@ -109,12 +109,13 @@ The bar hides while you type, since the keyboard needs the room.
 
 ## The Tasks counts
 
-The number on the **Tasks** pill (and the phone's Tasks tab) is how many of your tasks are due today or overdue.
-Point at the pill for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
+The number beside **My tasks** in the sidebar (on the collapsed sidebar's **Tasks** icon, and on the phone's Tasks tab) is how many of your tasks are due today or overdue.
+Point at the heading **Tasks**, or at the icon, for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
-The pill goes to **My tasks**: your own tasks and the shared ones assigned to you.
-Until there is a task list, and for a viewer, there is no My tasks: the pill goes to **All tasks**.
-Once you open another list, it brings you back to that list instead, until you close the browser.
+**My tasks** has your own tasks and the shared ones assigned to you.
+Until there is a task list, and for a viewer, **All tasks** stands in its place.
+Once you open another list, it has a line of its own under **My tasks**.
+The icon, the phone's tab and `g` then `t` then go to that list, until you close the browser.
 The counts are always of My tasks (a viewer's of **All tasks**), and update every minute.
 See [Tasks](tasks.md).
 
