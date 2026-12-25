@@ -126,7 +126,7 @@ func TestPasswordRouteChangeRestampsTheSession(t *testing.T) {
 	sessionOf := func(c *http.Cookie) (session, bool) {
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(c)
-		user, ok, _ := sv.signedIn(wk.Store.Settings(), req)
+		user, ok, _, _ := sv.signedIn(wk.Store.Settings(), req)
 		s, _ := sv.readSession(req)
 		return s, ok && user == "alice"
 	}

@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 )
@@ -20,12 +22,14 @@ import (
 func (sv *Server) signedOutPath() string { return sv.wk.Store.StatePath("signed-out") }
 
 // readSignedOut reads the file: none is an empty list, an unreadable one
-// an error.
+// an error, and so is a link that leads nowhere (a disk not mounted).
 func readSignedOut(path string) (map[string]time.Time, error) {
 	until := map[string]time.Time{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return until, nil
+		if _, lerr := os.Lstat(path); errors.Is(lerr, os.ErrNotExist) {
+			return until, nil
+		}
 	}
 	if err == nil {
 		err = json.Unmarshal(b, &until)
@@ -39,61 +43,102 @@ func readSignedOut(path string) (map[string]time.Time, error) {
 	return until, nil
 }
 
-// loadSignedOut reads the file once per data folder; the caller holds the lock.
-func (sv *Server) loadSignedOut() {
-	path := sv.signedOutPath()
-	if sv.signedOut.until != nil && sv.signedOut.path == path {
-		return
+// loadSignedOut reads the file once per data folder; the caller holds the
+// lock. A failed read is never kept: the next ask reads again, and the
+// sign-outs held meanwhile join what it finds. The log says why it fails
+// once, and again when the reason is another.
+func (sv *Server) loadSignedOut() error {
+	so := &sv.signedOut
+	if path := sv.signedOutPath(); so.path != path {
+		so.path, so.until, so.held, so.said = path, nil, nil, ""
 	}
-	until, err := readSignedOut(path)
+	if so.until != nil {
+		return nil
+	}
+	until, err := readSignedOut(so.path)
 	if err != nil {
-		// Unreadable: those sessions work again, which is said, not
-		// a reason to refuse everyone.
-		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(store.StateDirIn(sv.wk.Store.Cfg.Data))+"/signed-out", err)
-		until = map[string]time.Time{}
+		if so.said != err.Error() {
+			so.said = err.Error()
+			oplog.Logf("%s can't be read, so no session is let in until it can be: %v",
+				filepath.Base(store.StateDirIn(sv.wk.Store.Cfg.Data))+"/signed-out", err)
+		}
+		return err
 	}
-	sv.signedOut.path, sv.signedOut.until = path, until
+	joinSignedOut(until, so.held)
+	so.until, so.held, so.said = until, nil, ""
+	return nil
 }
 
-// isSignedOut: the session with this id was signed out.
-func (sv *Server) isSignedOut(id string) bool {
+// joinSignedOut puts more's sessions into until, of one in both the later
+// end.
+func joinSignedOut(until, more map[string]time.Time) {
+	for id, t := range more {
+		if t.After(until[id]) {
+			until[id] = t
+		}
+	}
+}
+
+// isSignedOut: the session with this id was signed out; an error while the
+// file can't be read and so no one can say, unless it was signed out here
+// meanwhile.
+func (sv *Server) isSignedOut(id string) (bool, error) {
 	sv.signedOut.Lock()
 	defer sv.signedOut.Unlock()
-	sv.loadSignedOut()
-	until, found := sv.signedOut.until[id]
-	return found && sv.wk.Store.Now().Before(until)
+	err := sv.loadSignedOut()
+	list := sv.signedOut.until
+	if err != nil {
+		list = sv.signedOut.held
+	}
+	if until, found := list[id]; found && sv.wk.Store.Now().Before(until) {
+		return true, nil
+	}
+	return false, err
+}
+
+// sessionUntold refuses a request whose session may have been signed out
+// (signedIn's error): 503, the reason in the log alone (loadSignedOut).
+func sessionUntold(w http.ResponseWriter) {
+	http.Error(w, "Zonewiki can't tell just now which sessions were signed out, so it lets none in: see Zonewiki's log.",
+		http.StatusServiceUnavailable)
 }
 
 // signOut ends the session with this id, wherever a cookie of it is: kept
 // for a session's lifetime, after which every cookie of it issued until
 // now has expired (and none was issued since: a signed-out one isn't
 // renewed). Those past their time are dropped from the file. The file is
-// read again first and merged in, so that a list emptied by a failed load
-// is never written over it; while it can't be read, the sign-out holds in
-// this process only and is reported as not written.
+// read again first and merged in; while it can't be read, it is never
+// written over: the sign-out holds in this process only (held, where the
+// file was never read) and is reported as not written.
 func (sv *Server) signOut(id string) error {
 	sv.signedOut.Lock()
 	defer sv.signedOut.Unlock()
-	sv.loadSignedOut()
-	until := sv.signedOut.until
-	until[id] = sv.wk.Store.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
-	disk, err := readSignedOut(sv.signedOut.path)
+	so := &sv.signedOut
+	now := sv.wk.Store.Now()
+	end := now.Add(sessionLifetime).UTC().Truncate(time.Second)
+	err := sv.loadSignedOut()
 	if err != nil {
-		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(sv.signedOut.path), err)
+		if so.held == nil {
+			so.held = map[string]time.Time{}
+		}
+		so.held[id] = end
+	} else {
+		so.until[id] = end
+		var disk map[string]time.Time
+		disk, err = readSignedOut(so.path)
+		joinSignedOut(so.until, disk)
 	}
-	for k, t := range disk {
-		if t.After(until[k]) {
-			until[k] = t
+	if err != nil {
+		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(so.path), err)
+	}
+	for old, t := range so.until {
+		if !now.Before(t) {
+			delete(so.until, old)
 		}
 	}
-	for old, t := range until {
-		if !sv.wk.Store.Now().Before(t) {
-			delete(until, old)
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(sv.signedOut.path), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(so.path), 0o777); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(until, "", "  ")
-	return settingsfile.Write(sv.signedOut.path, string(b)+"\n")
+	b, _ := json.MarshalIndent(so.until, "", "  ")
+	return settingsfile.Write(so.path, string(b)+"\n")
 }

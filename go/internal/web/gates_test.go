@@ -629,7 +629,7 @@ func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
 	}
 	req = httptest.NewRequest("GET", "/setup", nil)
 	req.AddCookie(cookie)
-	if _, ok, _ := sv.signedIn(sv.wk.Store.Settings(), req); ok {
+	if _, ok, _, _ := sv.signedIn(sv.wk.Store.Settings(), req); ok {
 		t.Error("the session of \"\" lives on after /logout")
 	}
 }
@@ -1030,7 +1030,7 @@ func TestSetupEndsTheWikisPasswordSessions(t *testing.T) {
 	}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(old)
-	if user, ok, _ := sv.signedIn(wk.Store.Settings(), req); ok {
+	if user, ok, _, _ := sv.signedIn(wk.Store.Settings(), req); ok {
 		t.Errorf("the session from before the naming is %q's", user)
 	}
 }

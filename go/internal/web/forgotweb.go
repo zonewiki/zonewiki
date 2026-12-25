@@ -39,7 +39,10 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ok, _ := sv.signedIn(s, r); ok {
+	if _, ok, _, err := sv.signedIn(s, r); err != nil {
+		sessionUntold(w)
+		return
+	} else if ok {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

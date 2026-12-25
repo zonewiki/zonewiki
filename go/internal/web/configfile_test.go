@@ -76,7 +76,7 @@ func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 			}
 			next := httptest.NewRequest("GET", "/x", nil)
 			next.AddCookie(cookies[0])
-			if user, ok, _ := web(wk).signedIn(wk.Store.Settings(), next); ok {
+			if user, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), next); ok {
 				t.Errorf("a session for %q made under the old set passes under the new", user)
 			}
 		})

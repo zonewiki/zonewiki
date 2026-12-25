@@ -84,11 +84,14 @@ type Server struct {
 	confirmsMu sync.Mutex
 	// signedOut: the sessions signed out, by id, each with the time until
 	// which it is kept; in memory as the file at path has them (only the
-	// server writes it), read at the first ask (loadSignedOut).
+	// server writes it), read at the first ask (loadSignedOut); nil until
+	// it could be read. held: those signed out before that; said: why it
+	// couldn't, as the log last said.
 	signedOut struct {
 		sync.Mutex
-		path  string
-		until map[string]time.Time
+		path        string
+		until, held map[string]time.Time
+		said        string
 	}
 	// loginThrottle slows down a guesser of passwords, mcpThrottle one of
 	// MCP tokens (wiki.Throttle); each its own lock.
@@ -730,7 +733,7 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.Store.SettingsError(); msg != "" {
 		s := sv.wk.Store.Settings()
-		if _, ok, _ := sv.signedIn(s, r); s.Users == nil || !ok {
+		if _, ok, _, _ := sv.signedIn(s, r); s.Users == nil || !ok { // can't say: not signed in
 			msg = settingsErrorSaid()
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg})
@@ -838,7 +841,9 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 
 // sessionRequest: r with who asks in its session, or a public wiki's
 // visitor; false where it is answered already: a write from a page opened for
-// another user (otherUsersPage), or no one is signed in (toLogin).
+// another user (otherUsersPage), no one is signed in (toLogin), or no one
+// can say whether its session was signed out (sessionUntold), on a public
+// wiki too: the visitor's view would read as signed out.
 func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	// Before who asks is: a form's first field may take its time to come, and
 	// the session may end meanwhile. No lock is held.
@@ -850,7 +855,11 @@ func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (*http.
 	// The checks' look at the settings file was before the wait too.
 	sv.wk.Spaces.ReloadSettings()
 	s := sv.wk.Store.Settings() // the one set the request is let in under (letIn)
-	user, ok, renew := sv.signedIn(s, r)
+	user, ok, renew, err := sv.signedIn(s, r)
+	if err != nil {
+		sessionUntold(w)
+		return r, false
+	}
 	if !ok {
 		// A session ended without this browser signing out (elsewhere,
 		// run out, its user removed), or its cookie ran out in the

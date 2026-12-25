@@ -125,6 +125,7 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, reportMax)
 	var err error
+	var untold error // whether they still are can't be said
 	signedIn := true
 	arrived := time.Now()
 	_, wait := sv.reportThrottle.TryTold(sv.wk.Store, user, "", func() store.TryOutcome {
@@ -138,7 +139,7 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 			return store.TryNeither
 		}
 		sv.wk.Spaces.ReloadSettings()
-		if _, signedIn, _ = sv.signedIn(sv.wk.Store.Settings(), r); !signedIn {
+		if _, signedIn, _, untold = sv.signedIn(sv.wk.Store.Settings(), r); !signedIn {
 			return store.TryNeither
 		}
 		err = sv.mailReport(r.Host, user, rep)
@@ -148,6 +149,8 @@ func (sv *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case wait > 0:
 		http.Error(w, reportWait(wait), http.StatusTooManyRequests)
+	case untold != nil:
+		sessionUntold(w)
 	case !signedIn:
 		toLogin(w, r) // as checks answers one who isn't
 	case errors.As(err, &refused):

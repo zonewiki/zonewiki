@@ -72,9 +72,14 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	if user, ok, _ := sv.signedIn(s, r); s.PasswordHash != "" && (!ok || user != "") {
-		http.Redirect(w, r, "/login?next=/setup", http.StatusFound)
-		return
+	if s.PasswordHash != "" {
+		if user, ok, _, err := sv.signedIn(s, r); err != nil {
+			sessionUntold(w)
+			return
+		} else if !ok || user != "" {
+			http.Redirect(w, r, "/login?next=/setup", http.StatusFound)
+			return
+		}
 	}
 	v := &setupView{}
 	if r.Method == http.MethodPost {
@@ -155,9 +160,12 @@ func setupFormError(r *http.Request, name, password string) string {
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
 	hash := people.HashPassword(password)
 	sess, signed := sv.readSession(r)
-	signedInWith := func(wikiHash string) bool {
-		ok, _ := sv.sessionHolds(sess, sv.stampOf(wikiHash))
-		return signed && sess.User == "" && ok
+	var untold error // whether that session was signed out can't be said
+	signedInWith := func(wikiHash string) (ok bool) {
+		if signed && sess.User == "" {
+			ok, _, untold = sv.sessionHolds(sess, sv.stampOf(wikiHash))
+		}
+		return ok
 	}
 	edit := firstLogin(name, hash, signedInWith)
 	before := sv.wk.Store.SettingsError()
@@ -169,6 +177,9 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 	switch {
 	case errors.Is(err, errHasLogin):
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return true
+	case errors.Is(err, errSignInFirst) && untold != nil:
+		sessionUntold(w)
 		return true
 	case errors.Is(err, errSignInFirst):
 		v.Error = "This wiki has a password: sign in with it first (Sign in, then come back here)."

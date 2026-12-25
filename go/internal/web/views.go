@@ -1227,11 +1227,14 @@ func sharingOn(r *http.Request) bool {
 	return slices.ContainsFunc(r.CookiesNamed(sharingCookie), func(c *http.Cookie) bool { return c.Value == "1" })
 }
 
+// isSignedIn: r's session holds, for what a page's frame shows; one that
+// can't be judged doesn't (the pages that need no session, as the login's,
+// show without it).
 func (sv *Server) isSignedIn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	_, ok, _ := sv.signedIn(sv.wk.Store.Settings(), r)
+	_, ok, _, _ := sv.signedIn(sv.wk.Store.Settings(), r)
 	return ok
 }
 

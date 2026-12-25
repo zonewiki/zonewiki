@@ -44,6 +44,7 @@ A new feature is checked against them, and a protection that breaks one is a bug
 - **Deny by default.**
   What no rule allows is refused.
   A missing or unreadable setting never grants more than its absence.
+  While the list of signed-out sessions can't be read, no session is let in (Signing out, below).
 - **An agent acts for a user and has no more than that user.**
   An MCP token is a user's, so a tool sees and changes what its user may (`docs/spec/users.md`).
 - **What you may not see is not there.**
@@ -206,12 +207,22 @@ How it works:
   A renewal never goes through `setSession`, which is for a sign-in: it makes a new id, so the browser would go on under an id other than its copies', and a sign-out from the one would no longer end the other.
 - `POST /logout` puts the id of the cookie it was sent (only one Zonewiki signed) into `.zone/signed-out`, with until when to keep it, never the cookie.
   The file is 0600 and not in git, like the session key.
-- `SignedIn` refuses a session whose id is there.
+- `signedIn` refuses a session whose id is there.
 - An id is kept for a session's lifetime (30 days, by when every cookie of it has expired), then dropped at the next sign-out.
 - A session without an id is refused (`readSession`), since it couldn't be signed out: its user signs in again.
 
+While `.zone/signed-out` can't be read (damaged, no permission, a link that leads nowhere), no one can say whether a session was signed out, so none is let in:
+
+- A request with a session that would hold otherwise gets a 503 that points to Zonewiki's log and says no more (`sessionUntold`); a public wiki's pages too, rather than the visitor's view, which would read as signed out.
+  The log says why once, and again when the reason is another.
+- What needs no session goes on: a request without a cookie, or with one that is no session any more, an invite or reset link, an assistant's token, the health check, the browser code.
+- The sign-in page shows, and signing in leads to the 503.
+- A sign-out holds in this process, and still does once the file can be read; the log says that it wasn't written, and a restart before the next sign-out that is written forgets it. The unread file is never written over.
+- Each request reads the file again until it can be read, so mending it needs no restart. Removing it instead lets every signed-out session's cookie work again until it runs out.
+- With no file, no one has signed out yet.
+
 The user's other sessions, on other devices, go on; a new password ends them all.
-Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`.
+Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`, the unreadable file in `go/internal/web/signoutunread_test.go`.
 
 #### Whom a page was opened for
 

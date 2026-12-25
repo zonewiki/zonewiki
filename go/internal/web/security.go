@@ -318,32 +318,37 @@ func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
 // it must name no one, so the naming signs out an old password's session; a changed
 // password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie. All of it is judged
-// under set, the one set of settings its caller goes on with.
-func (sv *Server) signedIn(set *wiki.Settings, r *http.Request) (user string, ok, renew bool) {
+// under set, the one set of settings its caller goes on with. err: all of
+// it holds, but whether it was signed out can't be told: not signed in, and
+// refused as such (sessionUntold), never taken for a request without one.
+func (sv *Server) signedIn(set *wiki.Settings, r *http.Request) (user string, ok, renew bool, err error) {
 	s, ok := sv.readSession(r)
 	if !ok {
-		return "", false, false
+		return "", false, false, nil
 	}
 	users := set.Users
 	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" {
-		return "", false, false
+		return "", false, false, nil
 	}
-	ok, renew = sv.sessionHolds(s, sv.passwordStamp(set, s.User))
+	ok, renew, err = sv.sessionHolds(s, sv.passwordStamp(set, s.User))
 	if !ok {
-		return "", false, false
+		return "", false, false, err
 	}
-	return s.User, true, renew
+	return s.User, true, renew, nil
 }
 
 // sessionHolds: signedIn's checks of a session whoever it names: made
-// with the password whose stamp is stamp, not signed out, within its
-// lifetime; renew as signedIn's.
-func (sv *Server) sessionHolds(s session, stamp string) (ok, renew bool) {
-	if !hmac.Equal([]byte(s.Pw), []byte(stamp)) || sv.isSignedOut(s.ID) {
-		return false, false
-	}
+// with the password whose stamp is stamp, within its lifetime, not signed
+// out; renew and err as signedIn's.
+func (sv *Server) sessionHolds(s session, stamp string) (ok, renew bool, err error) {
 	age := sv.wk.Store.Now().Sub(time.Unix(s.Issued, 0))
-	return age < sessionLifetime, age > 24*time.Hour
+	if !hmac.Equal([]byte(s.Pw), []byte(stamp)) || age >= sessionLifetime {
+		return false, false, nil
+	}
+	if out, err := sv.isSignedOut(s.ID); out || err != nil {
+		return false, false, err
+	}
+	return true, age > 24*time.Hour, nil
 }
 
 // The cookie is Secure (HTTPS only) when the request came over HTTPS, so
