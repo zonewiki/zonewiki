@@ -1,6 +1,7 @@
 // Package clientregex: a client's pattern as a Go regexp whose work has an
 // end: its size is limited, and matching it stops with a context. Every
-// pattern a client sends that Go's regexp matches goes through Compile.
+// pattern a client sends that Go's regexp matches goes through Compile, a
+// text to find as it stands through Literal.
 package clientregex
 
 import (
@@ -24,11 +25,13 @@ var Timeout = 10 * time.Second
 // it compiles to, about one a character or operator, a repeat's body once
 // for each time. Matching takes text times instructions, and x{1000} is
 // 1000 of them, so a short pattern can be a program of millions. An honest
-// one, a list of hundreds of words or a whole paragraph, stays far below
-// both.
+// one, a list of hundreds of words, stays below both. maxWide: its ranges
+// that end past ASCII, as in [a-ÿ]: with (?i) Go looks up each character of
+// one as it parses, up to 125,000, and nothing stops it there.
 const (
 	maxBytes = 10_000
 	maxSize  = 10_000
+	maxWide  = 100
 )
 
 // unwatched: the most steps a match may take without looking at the
@@ -37,9 +40,12 @@ const (
 // through a stopReader.
 const unwatched = 10_000_000
 
-// ErrTooLarge: a pattern past maxBytes or maxSize.
-var ErrTooLarge = fmt.Errorf("the pattern is too large: at most %d bytes, and %d characters and operators with its repeats written out",
-	maxBytes, maxSize)
+// wideRange: a range's end past ASCII, as a character or as \x{…}.
+var wideRange = regexp.MustCompile(`-(?:[^\x00-\x7F]|\\x)`)
+
+// ErrTooLarge: a pattern past maxBytes, maxSize or maxWide.
+var ErrTooLarge = fmt.Errorf("the pattern is too large: at most %d bytes, %d characters and operators with its repeats written out, and %d ranges like a-ÿ",
+	maxBytes, maxSize, maxWide)
 
 // Regex: a pattern Compile took.
 type Regex struct {
@@ -52,10 +58,14 @@ type Regex struct {
 }
 
 // Compile: pattern as a Regex. A *syntax.Error where Go refuses it,
-// ErrTooLarge past the limits: the length is looked at before the
-// pattern is parsed, the size before its repeats are written out.
+// ErrTooLarge past the limits: the length and the ranges are looked at
+// before the pattern is parsed, the size before its repeats are written out.
 func Compile(pattern string, ignoreCase bool) (*Regex, error) {
 	if len(pattern) > maxBytes {
+		return nil, ErrTooLarge
+	}
+	// A range stands in a class: a list of names with hyphens has none.
+	if _, classes, _ := strings.Cut(pattern, "["); len(wideRange.FindAllStringIndex(classes, maxWide+1)) > maxWide {
 		return nil, ErrTooLarge
 	}
 	tree, err := syntax.Parse(pattern, syntax.Perl)
@@ -66,6 +76,18 @@ func Compile(pattern string, ignoreCase bool) (*Regex, error) {
 	if size > maxSize {
 		return nil, ErrTooLarge
 	}
+	return compile(pattern, ignoreCase, size)
+}
+
+// Literal: text as a Regex that matches it as it stands. Without a limit:
+// the text is no longer than what the client sent, and matching stops as
+// any Regex's.
+func Literal(text string, ignoreCase bool) (*Regex, error) {
+	return compile(regexp.QuoteMeta(text), ignoreCase, max(len(text), 1))
+}
+
+// compile: pattern, of about size instructions, as a Regex.
+func compile(pattern string, ignoreCase bool, size int) (*Regex, error) {
 	if ignoreCase {
 		pattern = "(?i)" + pattern
 	}

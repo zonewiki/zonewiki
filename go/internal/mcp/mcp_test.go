@@ -28,7 +28,7 @@ import (
 
 // toolsFor gives the test the assistants' tools of its wiki: what answers
 // the MCP protocol for wk, whose methods are the tools (mcp.go).
-func toolsFor(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
+func toolsFor(wk *wiki.Wiki) *Tools { return For(wk) }
 
 // writeHeld: a tool that writes pages (ToolTable's Write) called by a test
 // as the door calls it, under the page lock, with the lock's value.

@@ -39,6 +39,7 @@ func TestCompileRegexLimits(t *testing.T) {
 	for _, pattern := range []string{
 		strings.Repeat("a", maxBytes), "(?:abcdefghij){1000}", "(?:(?:abcdefghij){10}){100}", ".{0,1000}word.{0,1000}",
 		strings.TrimSuffix(strings.Repeat("some-page-name-of-ours|", 400), "|"),
+		strings.Repeat("vor-übung|", 300) + "[a-zà-ÿ]",
 	} {
 		for _, fold := range []bool{false, true} {
 			if _, err := Compile(pattern, fold); err != nil {
@@ -49,6 +50,7 @@ func TestCompileRegexLimits(t *testing.T) {
 	for _, pattern := range []string{
 		strings.Repeat("a", maxBytes+1), "(" + strings.Repeat("a", maxBytes), "(?:abcdefghij){1000}k", "(?:(?:abcdefghijk){10}){100}",
 		"(?:abcdefghijk){1000,}", "(?:a?b?c?d?e?f?){1000}", "x{1000}y{1000}z{1000}" + strings.Repeat("[ab]{1000}", 8),
+		"[" + strings.Repeat("B-\U0001e942", maxWide+1) + "]", "[" + strings.Repeat(`B-\x{1e942}`, maxWide+1) + "]",
 	} {
 		if re, err := Compile(pattern, false); re != nil || !errors.Is(err, ErrTooLarge) {
 			t.Errorf("%.60q: %v; want ErrTooLarge", pattern, err)
@@ -60,6 +62,24 @@ func TestCompileRegexLimits(t *testing.T) {
 	}
 	if _, err := Compile(strings.Repeat("(", 998)+strings.Repeat(")", 998), false); err != nil && !errors.Is(err, ErrTooLarge) {
 		t.Errorf("nested as deep as Go allows: %v", err)
+	}
+}
+
+// A text has no limit of its own: a long paragraph is found, one with
+// characters a regex would read as operators too.
+func TestLiteralRegexHasNoLimit(t *testing.T) {
+	t.Parallel()
+	text := strings.Repeat("Is it [a-é]* (or) not? ", 2000)
+	for _, fold := range []bool{false, true} {
+		re, err := Literal(text, fold)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		err = re.Each(t.Context(), "x "+text+text, func(m []int) error { n++; return nil })
+		if err != nil || n != 2 {
+			t.Errorf("fold %v: %d found, %v; want 2", fold, n, err)
+		}
 	}
 }
 

@@ -64,7 +64,8 @@ const (
 // tool. An operation has a *Wiki and no tools, so Go itself refuses a
 // call from an operation to a tool.
 //
-// It holds nothing but its wiki, set where it is made and never changed:
+// It holds its wiki and, from the web, what the call came with (By, Ctx),
+// all set where it is made and never changed:
 // a goroutine or a closure that has tl has the same wiki for as long as it
 // runs. It is cheap to make, so it is made where it is used: the web makes
 // one for a call through its wiki (For, in Server.tools), and a test where
@@ -72,20 +73,12 @@ const (
 type Tools struct {
 	wk  *wiki.Wiki
 	By  shared.Handed   // the token or connection the call came through, for an upload ticket (none: the ticket is never spent)
-	Ctx context.Context // the request's: a search stops once it has ended (none: at its time limit alone)
-}
-
-// context: Ctx, or one that never ends.
-func (tl *Tools) context() context.Context {
-	if tl.Ctx == nil {
-		return context.Background()
-	}
-	return tl.Ctx
+	Ctx context.Context // the request's, where the web runs one: a search stops once it has ended
 }
 
 // For: the assistants' tools of the wiki wk, where they are used: the
 // web's for a call (Server.tools), a test's where it calls a tool.
-func For(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
+func For(wk *wiki.Wiki) *Tools { return &Tools{wk: wk, Ctx: context.Background()} }
 
 //go:embed mcp_tools.json
 var mcpToolsJSON []byte

@@ -46,21 +46,23 @@ func (c *replaceStopsContext) Err() error {
 	return nil
 }
 
-// find past the limits is the tool's error, nothing written: as a regex
-// short in characters, and as a text.
-func TestReplaceInPagesRefusesTooLargeAFind(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"main/a": "old\n"})
-	for name, args := range map[string]jsonobj.Obj{
-		"a regex": replaceStopsArgs("old|(?:abcdefghijk){1000}", true),
-		"a text":  replaceStopsArgs(strings.Repeat("x", 10_001), false),
-	} {
-		_, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
-		if te := (*toolError)(nil); !errors.As(err, &te) || !strings.Contains(err.Error(), "the pattern is too large") {
-			t.Errorf("%s: %v; want a tool error", name, err)
-		}
+// A regex past the limits, though short in characters, is the tool's
+// error, nothing written; a text as long is replaced.
+func TestReplaceInPagesRefusesTooLargeARegex(t *testing.T) {
+	long := strings.Repeat("x.", 10_000)
+	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": long + "\n"})
+	_, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs("old|(?:abcdefghijk){1000}", true), "", asker.Asker{})
+	if te := (*toolError)(nil); !errors.As(err, &te) || !strings.HasPrefix(err.Error(), "find can't be searched for, so nothing was done: the pattern is too large") {
+		t.Errorf("%v; want a tool error", err)
 	}
 	if got := replaceStopsText(t, wk, "main/a"); got != "old\n" {
 		t.Errorf("the page is now %q", got)
+	}
+	if _, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs(long, false), "", asker.Asker{}); err != nil {
+		t.Errorf("a long text: %v", err)
+	}
+	if got := replaceStopsText(t, wk, "main/b"); got != "new\n" {
+		t.Errorf("a long text's page is now %.60q", got)
 	}
 }
 
@@ -86,6 +88,22 @@ func TestReplaceInPagesStoppedWritesNothing(t *testing.T) {
 	run("the request ended", tl)
 	wikitest.Set(t, &clientregex.Timeout, time.Nanosecond)
 	run("past the time limit", toolsFor(wk))
+}
+
+// Stopped in the second page, the first done: neither is written. Its one
+// line takes a pass for each match, far past the limit. Not parallel: it
+// sets clientregex.Timeout.
+func TestReplaceInPagesStoppedInALaterPage(t *testing.T) {
+	long := strings.Repeat("a", 200_000) + "\n"
+	wk := wikitest.New(t, map[string]string{"main/a": "old\n", "main/b": long})
+	wikitest.Set(t, &clientregex.Timeout, 300*time.Millisecond)
+	out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, replaceStopsArgs("old|a*b|a", true), "", asker.Asker{})
+	if te := (*toolError)(nil); out != "" || !errors.As(err, &te) || !strings.HasPrefix(err.Error(), "Nothing was replaced: ") {
+		t.Errorf("%q, %v; want a tool error", out, err)
+	}
+	if a, b := replaceStopsText(t, wk, "main/a"), replaceStopsText(t, wk, "main/b"); a != "old\n" || b != long {
+		t.Errorf("written all the same: %q, %.60q", a, b)
+	}
 }
 
 // The context is asked within a page, at each line and match: a page half

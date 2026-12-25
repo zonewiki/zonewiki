@@ -186,15 +186,16 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 			return nil, ToolErr("dry_run must be true or false")
 		}
 	}
-	pattern := regexp.QuoteMeta(spec.find)
-	if spec.isRegex {
-		pattern = goPattern(spec.find)
-	}
 	ignoreCase, err := boolArg(args, "ignore_case")
 	if err != nil {
 		return nil, err
 	}
-	if spec.re, err = clientregex.Compile(pattern, ignoreCase); errors.Is(err, clientregex.ErrTooLarge) {
+	if spec.isRegex {
+		spec.re, err = clientregex.Compile(goPattern(spec.find), ignoreCase)
+	} else {
+		spec.re, err = clientregex.Literal(spec.find, ignoreCase)
+	}
+	if errors.Is(err, clientregex.ErrTooLarge) {
 		return nil, ToolErr("find can't be searched for, so nothing was done: " + err.Error())
 	} else if err != nil {
 		msg := "find is not a valid regex: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ")
@@ -326,7 +327,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	hits, total, err := spec.hits(tl.context(), tl.wk, user)
+	hits, total, err := spec.hits(tl.Ctx, tl.wk, user)
 	if err != nil {
 		return "", err
 	}
