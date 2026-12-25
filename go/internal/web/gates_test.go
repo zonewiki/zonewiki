@@ -617,6 +617,11 @@ func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 	if !gateHeld(w) {
 		t.Errorf("/oauth/authorize as \"\": %d %.200s", w.Code, w.Body)
 	}
+	for _, p := range []string{"/oauth/register", "/mcp"} {
+		if w := gatesDo(t, h, "POST", "localhost:5080", p, http.Header{"Cookie": {cookie.String()}}, nil); !gateHeld(w) {
+			t.Errorf("POST %s as \"\": %d %.200s", p, w.Code, w.Body)
+		}
+	}
 	for _, p := range []string{"/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource"} {
 		if w := gatesDo(t, h, "GET", "localhost:5080", p, nil, nil); !gateHeld(w) {
 			t.Errorf("GET %s: %d", p, w.Code)

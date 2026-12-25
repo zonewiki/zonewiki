@@ -55,6 +55,9 @@ func TestOAuthRedirects(t *testing.T) {
 		"http://localhost.evil.example/cb":               false,
 		"https://claude.ai/cb#x":                         false,
 		"https://user@claude.ai/cb":                      false,
+		"https://user:pw@claude.ai/cb":                   false,
+		"https://cl\u0430ude.ai/cb":                      false, // a look-alike name (a Cyrillic а)
+		"https://cl%D0%B0ude.ai/cb":                      false, // and escaped
 		"cursor://x/cb":                                  false,
 		"javascript:alert(1)":                            false,
 		"https:///cb":                                    false,

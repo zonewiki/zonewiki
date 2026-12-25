@@ -128,6 +128,9 @@ func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
 		{"unknown client", "client_id", "zc1.e30.forged", "names no client"},
 		{"another client's id", "client_id", other, "its answer at an address"},
 		{"redirect not registered", "redirect_uri", "https://evil.example/cb", "its answer at an address"},
+		{"a longer path", "redirect_uri", oauthFlowCallback + "/more", "its answer at an address"},
+		{"a host that begins alike", "redirect_uri", "https://client.example.evil.example/cb", "its answer at an address"},
+		{"no redirect", "redirect_uri", "", "its answer at an address"},
 		{"response_type token", "response_type", "token", "error=unsupported_response_type"},
 		{"no challenge", "code_challenge", "", "error=invalid_request"},
 		{"short challenge", "code_challenge", "abc", "error=invalid_request"},
@@ -150,6 +153,9 @@ func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
 			}
 			if w.Header().Get("Location") != "" || w.Header().Get("Refresh") != "" {
 				t.Errorf("%s (%s): sent on: %v", c.name, method, w.Header())
+			}
+			if strings.Contains(w.Body.String(), "evil.example") {
+				t.Errorf("%s (%s): the page names the address", c.name, method)
 			}
 			if w.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("%s (%s): stored", c.name, method)
@@ -224,23 +230,18 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 		c.RedirectHost != "client.example" || c.Challenge != oauthFlowChallenge(oauthFlowVerifier) || c.Less != (access.Less{}) {
 		t.Errorf("the code's request: %+v (found %v)", c, found)
 	}
-	// Wrong passwords from one address until it must wait: 429, nothing allowed.
+	// Five wrong passwords from one address, then it must wait: 429, and the
+	// right password allows nothing either.
 	n := oauthFlowCodes(wk)
-	var last *httptest.ResponseRecorder
-	for range 30 {
-		last = oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.3", alice,
-			oauthFlowAnswer(clientID, "allow", "x"))
-		if last.Code != http.StatusForbidden {
-			break
+	for i := range 5 {
+		if w := oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.3", alice,
+			oauthFlowAnswer(clientID, "allow", "x")); w.Code != http.StatusForbidden {
+			t.Errorf("wrong password %d: %d", i+1, w.Code)
 		}
 	}
-	if last.Code != http.StatusTooManyRequests {
-		t.Errorf("guessing: %d", last.Code)
-	}
-	// Throttled, the right password allows nothing either.
 	if w := oauthFlowDo(h, "POST", "/oauth/authorize", "192.0.2.3", alice,
-		oauthFlowAnswer(clientID, "allow", "alice-pw")); w.Code != http.StatusTooManyRequests {
-		t.Errorf("throttled, right password: %d", w.Code)
+		oauthFlowAnswer(clientID, "allow", "alice-pw")); w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Try again in") {
+		t.Errorf("throttled, right password: %d %.300s", w.Code, w.Body)
 	}
 	if oauthFlowCodes(wk) != n {
 		t.Error("a code made while throttled")
@@ -364,13 +365,13 @@ func TestOAuthFlowTokenRefusals(t *testing.T) {
 	if grants, err := wk.Access.ReadGrants(); err != nil || len(grants) != 0 {
 		t.Errorf("connections made: %+v %v", grants, err)
 	}
-	// Wrong codes from one address until it must wait; then a right one waits too.
-	var last *httptest.ResponseRecorder
-	for range 30 {
-		if last = oauthFlowDo(h, "POST", "/oauth/token", "203.0.113.9", nil, oauthFlowExchange(clientID, "guess")); last.Code != http.StatusBadRequest {
-			break
+	// Five wrong codes from one address, then it must wait; a right one waits too.
+	for i := range 5 {
+		if w := oauthFlowDo(h, "POST", "/oauth/token", "203.0.113.9", nil, oauthFlowExchange(clientID, "guess")); w.Code != http.StatusBadRequest {
+			t.Errorf("wrong code %d: %d", i+1, w.Code)
 		}
 	}
+	last := oauthFlowDo(h, "POST", "/oauth/token", "203.0.113.9", nil, oauthFlowExchange(clientID, "guess"))
 	if last.Code != http.StatusTooManyRequests || last.Header().Get("Retry-After") == "" || oauthFlowJSON(t, last)["error"] != "slow_down" {
 		t.Errorf("guessing: %d %v %s", last.Code, last.Header(), last.Body)
 	}
@@ -441,13 +442,14 @@ func TestOAuthFlowRevoke(t *testing.T) {
 	revoke := func(form url.Values) int {
 		return oauthFlowDo(h, "POST", "/oauth/revoke", "192.0.2.5", nil, form).Code
 	}
-	if code := revoke(url.Values{"client_id": {clientID}}); code != http.StatusBadRequest {
-		t.Errorf("no token: %d", code)
+	tok := connect()
+	if w := oauthFlowDo(h, "POST", "/oauth/revoke", "192.0.2.5", nil, url.Values{"client_id": {clientID}}); w.Code != http.StatusBadRequest ||
+		oauthFlowJSON(t, w)["error"] != "invalid_request" || !works(tok) {
+		t.Errorf("no token: %d %s, ended %v", w.Code, w.Body, !works(tok))
 	}
 	if code := revoke(url.Values{"token": {"not-a-token"}}); code != http.StatusOK {
 		t.Errorf("not a token: %d", code)
 	}
-	tok := connect()
 	if code := revoke(url.Values{"token": {tok}, "client_id": {other}}); code != http.StatusOK || !works(tok) {
 		t.Errorf("another client's revoke: %d, ended %v", code, !works(tok))
 	}
@@ -482,10 +484,14 @@ func TestOAuthFlowMetadata(t *testing.T) {
 	}
 }
 
-// With OAuth off, every route is a 404, a code that was made no exception.
+// With OAuth off, every route is a 404, a code and a connection that were
+// made no exception.
 func TestOAuthFlowOff(t *testing.T) {
 	wk, sv, h, alice, clientID := oauthFlowSetup(t)
+	connected := oauthFlowJSON(t, oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.7", nil, oauthFlowExchange(clientID, oauthFlowCode(sv, clientID))))
+	tok, _ := connected["access_token"].(string)
 	code := oauthFlowCode(sv, clientID)
+	codes := oauthFlowCodes(wk)
 	wk.Store.Settings().NoOAuth = true
 	for _, c := range []struct {
 		method, target string
@@ -498,14 +504,14 @@ func TestOAuthFlowOff(t *testing.T) {
 		{"POST", "/oauth/authorize", oauthFlowAnswer(clientID, "allow", "alice-pw")},
 		{"POST", "/oauth/token", oauthFlowExchange(clientID, code)},
 		{"POST", "/oauth/register", url.Values{"x": {"y"}}},
-		{"POST", "/oauth/revoke", url.Values{"token": {"t"}}},
+		{"POST", "/oauth/revoke", url.Values{"token": {tok}}},
 	} {
 		if w := oauthFlowDo(h, c.method, c.target, "192.0.2.7", alice, c.form); w.Code != http.StatusNotFound {
 			t.Errorf("%s %s with OAuth off: %d %.200s", c.method, c.target, w.Code, w.Body)
 		}
 	}
-	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 || oauthFlowCodes(wk) != 1 {
-		t.Errorf("with OAuth off: connections %+v, codes %d", grants, oauthFlowCodes(wk))
+	if grants, _ := wk.Access.ReadGrants(); len(grants) != 1 || oauthFlowCodes(wk) != codes {
+		t.Errorf("with OAuth off: connections %+v, want the one; codes %d, want %d", grants, oauthFlowCodes(wk), codes)
 	}
 }
 

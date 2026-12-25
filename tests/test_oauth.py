@@ -204,27 +204,14 @@ class TestRegister:
         assert reg["client_id"].startswith("zc1.") and "client_secret" not in reg
         assert zone_files() == before
 
-    @pytest.mark.parametrize("redirects", [
-        [], ["http://evil.example/cb"], ["https://claude.ai/cb#frag"], ["javascript:alert(1)"], ["cursor://x/cb"],
-        ["https://user:pw@claude.ai/cb"], [CALLBACK, "ftp://x/y"], ["https://a.example/" + str(i) for i in range(11)],
-        ["https://cl\u0430ude.ai/cb"], ["https://cl%D0%B0ude.ai/cb"],     # a look-alike name (a Cyrillic а), also escaped
-    ])
-    def test_where_answers_may_go(self, client, users, redirects):
-        resp = client.post("/oauth/register", headers=HOST, json={"client_name": "X", "redirect_uris": redirects})
-        assert resp.status_code == 400 and resp.get_json()["error"] == "invalid_redirect_uri"
-
     def test_an_international_name_is_shown_as_it_is_spelled(self, bob):
-        """A host that isn't ASCII is refused (above), so the question and
-        Connect an assistant show every name as punycode: a look-alike can't
-        pass for the name it copies."""
+        """A host that isn't ASCII is refused (TestOAuthRedirects), so the
+        question and Connect an assistant show every name as punycode: a
+        look-alike can't pass for the name it copies."""
         redirect = "https://xn--clude-0ve.ai/cb"
         client_id = register(bob, [redirect])
         page = bob.get("/oauth/authorize?" + urlencode(asking(client_id, redirect)), headers=HOST).data.decode()
         assert '<strong class="oauth-host">xn--clude-0ve.ai</strong>' in page
-
-    def test_a_body_that_is_no_metadata(self, client, users):
-        resp = client.post("/oauth/register", headers=HOST, data="client_name=x")
-        assert resp.status_code == 400 and resp.get_json()["error"] == "invalid_client_metadata"
 
     def test_a_client_id_zone_didnt_sign_is_no_client(self, bob):
         client_id = register(bob)
@@ -270,13 +257,6 @@ class TestAllowing:
             assert "Incorrect password: nothing was allowed." in resp.data.decode()
         assert grants(wiki_dir) == []
 
-    def test_wrong_passwords_are_throttled_as_at_the_login(self, bob):
-        client_id = register(bob)
-        for _ in range(5):
-            assert allow(bob, asking(client_id), "wrong")[0].status_code == 403
-        resp, code = allow(bob, asking(client_id), "bob-pw")
-        assert resp.status_code == 429 and code is None and "Try again in" in resp.data.decode()
-
     def test_allow_sends_the_code_back_by_a_page_not_a_redirect(self, bob):
         client_id = register(bob)
         resp, code = allow(bob, asking(client_id), "bob-pw")
@@ -293,19 +273,6 @@ class TestAllowing:
         to, query = answer_of(resp)
         assert query == {"error": "access_denied", "state": "s-123", "iss": BASE} and to.startswith(CALLBACK)
         assert "<h2>Not connected</h2>" in resp.data.decode() and grants(wiki_dir) == []
-
-    def test_an_answer_goes_only_where_the_client_registered(self, bob):
-        client_id = register(bob)
-        for redirect in ("https://evil.example/cb", CALLBACK + "/more", "https://claude.ai.evil.example/api/mcp/auth_callback", ""):
-            for send in (bob.get, None):
-                if send:
-                    resp = bob.get("/oauth/authorize?" + urlencode(asking(client_id, redirect)), headers=HOST)
-                else:
-                    resp = bob.post("/oauth/authorize", headers=HOST,
-                                    data={**ALL_TICKED, **asking(client_id, redirect), "answer": "allow", "password": "bob-pw"})
-                body = resp.data.decode()
-                assert resp.status_code == 400 and "an address its client didn&#39;t register" in body
-                assert "Refresh" not in resp.headers and "evil.example" not in body
 
     @pytest.mark.parametrize("change,error", [
         ({"response_type": "token"}, "unsupported_response_type"),
@@ -415,13 +382,6 @@ class TestTokens:
         resp = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=first.get_json()["refresh_token"])
         assert resp.get_json()["error"] == "invalid_grant"
 
-    def test_failures_are_throttled(self, bob):
-        client_id = register(bob)
-        for _ in range(5):
-            assert exchange(bob, client_id, "0" * 64).status_code == 400
-        resp = exchange(bob, client_id, "0" * 64)
-        assert resp.status_code == 429 and "Retry-After" in resp.headers
-
     def test_a_refresh_gives_new_tokens_and_ends_the_old(self, bob, wiki_dir):
         client_id, first = connect(bob, "bob-pw")
         resp = token(bob, grant_type="refresh_token", client_id=client_id, refresh_token=first["refresh_token"])
@@ -520,18 +480,6 @@ class TestRevoke:
             assert revoke(bob, token="0" * 64).status_code == 200
         assert mcp(bob, tokens["access_token"])[0] == 200
 
-    def test_without_a_token_it_says_so(self, bob, wiki_dir):
-        connect(bob, "bob-pw")
-        resp = revoke(bob, client_id="x")
-        assert resp.status_code == 400 and resp.get_json()["error"] == "invalid_request"
-        assert len(grants(wiki_dir)) == 1
-
-    def test_no_route_where_oauth_is_off(self, bob, wiki_dir, monkeypatch):
-        _, tokens = connect(bob, "bob-pw")
-        monkeypatch.setattr(settings, "CONFIG_FILE", "mcp-oauth = no\n")
-        assert revoke(bob, token=tokens["access_token"]).status_code == 404
-        assert len(grants(wiki_dir)) == 1
-
 
 class TestConnections:
 
@@ -613,22 +561,6 @@ class TestConnections:
         resp = client.post(link, headers=HOST, data={"password": "after the reset", "again": "after the reset"})
         assert resp.status_code == 303
         assert grants(wiki_dir) == [] and mcp(client, tokens["access_token"])[0] == 401
-
-
-class TestBeforeTheFirstUser:
-
-    def test_before_the_naming_oauth_answers_nothing(self, no_users, client, wiki_dir, monkeypatch):
-        """With the wiki's own password and no users, the one signed in with
-        it reaches no OAuth screen and no client registers: nothing is
-        connected before the wiki has its first user (the gate, setup.go)."""
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.post("/mcp", headers=HOST, json={}).status_code == 403
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        assert client.post("/oauth/register", headers=HOST, json={
-            "client_name": "Claude", "redirect_uris": [CALLBACK]}).status_code == 403
-        resp = client.get("/oauth/authorize?" + urlencode({"client_id": "x", "response_type": "code"}), headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
-        assert grants(wiki_dir) == []
 
 
 def connect_to_read(client, password, name="Claude"):
@@ -979,10 +911,6 @@ class TestOAuthLog:
     """oauth-log = yes: a line in the server's log for each request of a
     connect, naming no secret (The OAuth log in docs/spec/mcp.md)."""
 
-    def test_it_is_off_by_default(self, bob):
-        connect(bob, "bob-pw")
-        assert " oauth-log " not in bob.live.log.read_text()
-
     def test_a_connect_is_logged_and_no_secret(self, client, users, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "oauth-log = yes\n")
         chatgpt = {**HOST, "User-Agent": "openai-mcp/1.0.0", "MCP-Protocol-Version": "2025-06-18"}
@@ -1038,13 +966,6 @@ class TestOAuthLog:
                    second["refresh_token"], "alice-token", "s-123", *session.values()]
         for secret in secrets:
             assert secret not in text
-
-    def test_a_refusal_says_why(self, client, users, monkeypatch):
-        monkeypatch.setattr(settings, "CONFIG_FILE", "oauth-log = yes\n")
-        client_id = register(client)
-        assert exchange(client, client_id, "not-a-code").status_code == 400
-        assert 'refused="invalid_grant: ' in oauth_log(client)[-1]
-        assert "not-a-code" not in client.live.log.read_text()
 
 
 # ── A removed user's ways in ─────────────────────────────────────────────────
