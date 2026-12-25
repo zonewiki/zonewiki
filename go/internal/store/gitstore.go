@@ -775,7 +775,7 @@ func (r *repo) prune(now time.Time) bool {
 	defer r.st.CommitMu.Unlock()
 	p, res := r.gitRepo().PruneUnreachable(context.Background(), history.PruneTimeout, now)
 	if res.Code != 0 {
-		oplog.Logf("git: what no commit reaches isn't pruned (nothing was removed; the next start tries again): %s",
+		oplog.Logf("git: what no commit reaches isn't pruned, or only in part (the next start tries again): %s",
 			strings.TrimSpace(res.Stderr+" "+res.Stdout))
 		return false
 	}

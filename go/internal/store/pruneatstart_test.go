@@ -107,6 +107,26 @@ func TestPruneAtStartWritesNoMarkWhenItFails(t *testing.T) {
 	}
 }
 
+// A git prune that fails comes after the old packs are removed: the log
+// doesn't say that nothing was.
+func TestPruneAtStartSaysAPruneCutShortIsInPart(t *testing.T) {
+	st, _ := pruneAtStartStore(t, true)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" prune --expire=\"*) echo cut short >&2; exit 1 ;; esac\nexec %q \"$@\"\n", real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	log := finishStderr(t, func() { st.pruneAtStart(takeFolderAllRepos(t, st), true) })
+	if !strings.Contains(log, "cut short") || !strings.Contains(log, "or only in part") || strings.Contains(log, "nothing was removed") {
+		t.Errorf("the log: %s", log)
+	}
+}
+
 // The prune holds the commit lock from before its repack to its end: a
 // landing begun while git repacks (held there a second by a git on the
 // PATH that says when it starts) commits only after the prune's last git.

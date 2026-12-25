@@ -119,3 +119,63 @@ func TestAPruneThatWroteNoPackRemovesNone(t *testing.T) {
 		t.Errorf("prune %+v; the blob there: %v, packs %q of %q", res, pruneHas(r, blob), packsOf(t, r), packs)
 	}
 }
+
+// A pack kept as the first repack reads, not as the packs are listed, kept
+// again as the last reading begins and gone before the removal: the last
+// reading goes by the list, not by a .keep git finds by itself, so it reads
+// the pack, and what no new pack holds shows.
+func TestAPruneReadsByItsListNotByALaterKeep(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	keep := strings.TrimSuffix(old, ".pack") + ".keep"
+	if err := os.WriteFile(keep, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	wrapped, _ := pruneWrapped(t, r, `case "$*" in *--cruft*) ;; pack-objects*--keep-pack=*) : > "`+keep+`"; : > "`+ran+`" ;; esac`)
+	joinAgainAfter(t, "repack", `rm "`+keep+`"`)
+	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if _, err := os.Lstat(ran); err != nil {
+		t.Errorf("no .keep was made again, the test shows nothing (%v)", err)
+	}
+	if res.Code == 0 || !slices.Contains(packsOf(t, r), old) {
+		t.Errorf("the pack kept meanwhile is gone; prune %+v", res)
+	}
+	besideGCWhole(t, r)
+}
+
+// A prune refused over another git, no repack of its own failed, leaves the
+// files that git is writing (a fetch has no gc.pid): without them it fails.
+func TestAPruneRefusedLeavesAnotherGitsTemps(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	writing := filepath.Join(r.packDir(), "tmp_pack_fetch")
+	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) : > "`+writing+`"; touch "`+old+`" ;; esac`)
+	pruneBesideRefused(t, r, old, "came or changed meanwhile")
+	if _, err := os.Lstat(writing); err != nil {
+		t.Errorf("the other git's file: %v", err)
+	}
+}
+
+// A repack that failed beside a gc leaves the files being written: they may
+// be the gc's.
+func TestAPruneWhoseRepackFailedBesideAGCLeavesItsTemps(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && { : > "$p/tmp_pack_gc"; echo "1 elsewhere" > "$p/../../gc.pid"; echo cut >&2; exit 1; }`)
+	pruneBesideRefused(t, wrapped, old, "cut")
+	if !slices.Contains(pruneNames(r), "tmp_pack_gc") {
+		t.Errorf("the gc's file is gone; pack folder %v", pruneNames(r))
+	}
+}
+
+// An incremental multi-pack-index names packs the prune removes: it goes with
+// them, as by git's own repack, or git fsck calls the repository broken.
+func TestAPruneTakesAnIncrementalMultiPackIndexAlong(t *testing.T) {
+	r, old, _, _ := pruneBesideRepo(t)
+	must(t, r, Call{}, "multi-pack-index", "write", "--incremental")
+	if _, err := os.Lstat(filepath.Join(r.packDir(), "multi-pack-index.d", "multi-pack-index-chain")); err != nil {
+		t.Fatal(err)
+	}
+	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || slices.Contains(packsOf(t, r), old) {
+		t.Errorf("prune %+v, packs %q", res, packsOf(t, r))
+	}
+	must(t, r, Call{}, "fsck", "--full")
+}

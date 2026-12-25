@@ -604,7 +604,10 @@ func (r Repo) Drop(j Joined) Result {
 		if _, err := os.Lstat(stem + ".keep"); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		_ = os.Remove(filepath.Join(r.packDir(), "multi-pack-index"))
+		// The one file, or the layers (multi-pack-index.d, its chain first).
+		for _, f := range []string{"multi-pack-index", "multi-pack-index.d/multi-pack-index-chain", "multi-pack-index.d"} {
+			_ = os.RemoveAll(filepath.Join(r.packDir(), f))
+		}
 		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".promisor", ".pack"} {
 			_ = os.Remove(stem + ext)
 		}
@@ -694,11 +697,7 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		p.Left = p.Objects
 		return p, res
 	}
-	began := time.Now().Add(-time.Second) // a file system's coarse times
 	if res = r.repackCruft(ctx, call, expiry); res.Code != 0 {
-		if r.gcRuns() == nil {
-			r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
-		}
 		if strings.Contains(res.Stderr, "unknown option") && strings.Contains(res.Stderr, "cruft") {
 			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
 		}
@@ -712,6 +711,18 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		p.Graph.Stderr += r.removeGraph()
 	}
 	return p, res
+}
+
+// repackOnce: a git repack of repackCruft's; one that fails takes the temp
+// files along that came since it began, but not while another git's gc runs.
+// Nor does a prune refused for another reason: they are another git's then.
+func (r Repo) repackOnce(ctx context.Context, call Call, args []string) Result {
+	began := time.Now().Add(-time.Second) // a file system's coarse times
+	res := quiet(r.Run(ctx, call, args...))
+	if res.Code != 0 && r.gcRuns() == nil {
+		r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
+	}
+	return res
 }
 
 // repackCruft: PruneUnreachable's git repack --cruft, what is older than
@@ -737,7 +748,7 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 	args := []string{"-c", "pack.threads=" + strconv.Itoa(max(1, runtime.NumCPU()/2)),
 		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry, "--no-write-bitmap-index"}
 	if _, err := os.Lstat(r.packDir()); errors.Is(err, syscall.ENOTDIR) { // a .git file: the packs are elsewhere, git's to remove
-		return quiet(r.Run(ctx, call, append(args, "-d")...))
+		return r.repackOnce(ctx, call, append(args, "-d"))
 	}
 	// Each repack writes a partial clone's promisor packs anew, --keep-pack or
 	// not: they looked like another git's, and each start left more packs.
@@ -748,26 +759,28 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
-	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
+	if res := r.repackOnce(ctx, call, args); res.Code != 0 {
 		return res
 	}
 	written, err := r.packInfos() // before the sync: a gc that is through by then may have taken one
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
-	args = append(args, "--no-pack-kept-objects") // else, where the user's config says so, the kept are written once more
 	made := newPacks(before, written)
-	for _, p := range made {
-		args = append(args, "--keep-pack="+filepath.Base(p))
-	}
 	if res := r.SyncPacks(); res.Code != 0 {
 		return res
 	}
-	read, err := r.readPacks()
+	read, kept, err := r.readPacks()
 	if err != nil {
 		return Result{1, "", err.Error()}
 	}
-	if res := quiet(r.Run(ctx, call, args...)); res.Code != 0 {
+	// By the list alone: git would look for a .keep by itself, later, and one
+	// there only then had its pack removed without being read.
+	args = append(args, "--pack-kept-objects")
+	for _, p := range append(kept, made...) {
+		args = append(args, "--keep-pack="+filepath.Base(p))
+	}
+	if res := r.repackOnce(ctx, call, args); res.Code != 0 {
 		return res
 	}
 	old, err := r.unchangedPacks(before, made)
@@ -795,20 +808,25 @@ func newPacks(before, written map[string]os.FileInfo) (made []string) {
 	return made
 }
 
-// readPacks: the repository's packs whose objects a repack packs again: not
-// one with a .keep beside it, nor one without its index (another git is
-// putting it there), whose objects are in no other pack. Listed before the
-// last reading: one looked at only as the packs are removed may have lost its
-// .keep (a fetch's, once its refs are written) or got its index meanwhile.
-func (r Repo) readPacks() (packs []string, err error) {
+// readPacks: the repository's packs whose objects a repack packs again, and
+// those with a .keep beside them, which it leaves out; in neither list one
+// without its index (another git is putting it there). Only what the first
+// list names is in other packs then. Listed before the last reading: one
+// looked at only as the packs are removed may have lost its .keep (a fetch's,
+// once its refs are written) or got its index meanwhile.
+func (r Repo) readPacks() (packs, kept []string, err error) {
 	names, err := r.packFiles()
 	for _, name := range names {
 		stem, ok := strings.CutSuffix(name, ".pack")
-		if ok && slices.Contains(names, stem+".idx") && !slices.Contains(names, stem+".keep") {
+		switch {
+		case !ok || !slices.Contains(names, stem+".idx"):
+		case slices.Contains(names, stem+".keep"):
+			kept = append(kept, filepath.Join(r.packDir(), name))
+		default:
 			packs = append(packs, filepath.Join(r.packDir(), name))
 		}
 	}
-	return packs, err
+	return packs, kept, err
 }
 
 // unchangedPacks: the repository's packs but those made, each as it was
