@@ -88,9 +88,13 @@ func oauthFlowAnswer(clientID, answer, password string) url.Values {
 // oauthFlowCode: a code alice allowed for clientID, as the Allow answer
 // makes it.
 func oauthFlowCode(sv *Server, clientID string) string {
-	return sv.newCode(access.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID),
+	return oauthFlowCodeOf(sv, "alice", clientID)
+}
+
+func oauthFlowCodeOf(sv *Server, user, clientID string) string {
+	return sv.newCode(access.AuthCode{User: user, Client: "C", ClientHash: people.HashToken(clientID),
 		RedirectURI: oauthFlowCallback, RedirectHost: "client.example", Challenge: oauthFlowChallenge(oauthFlowVerifier),
-		Stamp: sv.passwordStamp(sv.wk.Store.Settings(), "alice")})
+		Stamp: sv.passwordStamp(sv.wk.Store.Settings(), user)})
 }
 
 // oauthFlowExchange: the token request for code.
@@ -427,8 +431,8 @@ func TestOAuthFlowRegister(t *testing.T) {
 func TestOAuthFlowRevoke(t *testing.T) {
 	wk, sv, h, _, clientID := oauthFlowSetup(t)
 	other := oauthClient{Name: "D", Redirects: []string{oauthFlowCallback}}.id(sv)
-	connect := func() string {
-		w := oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.5", nil, oauthFlowExchange(clientID, oauthFlowCode(sv, clientID)))
+	connect := func(user string) string {
+		w := oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.5", nil, oauthFlowExchange(clientID, oauthFlowCodeOf(sv, user, clientID)))
 		tok, _ := oauthFlowJSON(t, w)["access_token"].(string)
 		if tok == "" {
 			t.Fatalf("no tokens: %d %s", w.Code, w.Body)
@@ -442,7 +446,7 @@ func TestOAuthFlowRevoke(t *testing.T) {
 	revoke := func(form url.Values) int {
 		return oauthFlowDo(h, "POST", "/oauth/revoke", "192.0.2.5", nil, form).Code
 	}
-	tok := connect()
+	tok, bobs := connect("alice"), connect("bob")
 	if w := oauthFlowDo(h, "POST", "/oauth/revoke", "192.0.2.5", nil, url.Values{"client_id": {clientID}}); w.Code != http.StatusBadRequest ||
 		oauthFlowJSON(t, w)["error"] != "invalid_request" || !works(tok) {
 		t.Errorf("no token: %d %s, ended %v", w.Code, w.Body, !works(tok))
@@ -456,9 +460,12 @@ func TestOAuthFlowRevoke(t *testing.T) {
 	if code := revoke(url.Values{"token": {tok}, "client_id": {clientID}}); code != http.StatusOK || works(tok) {
 		t.Errorf("its client's revoke: %d, works %v", code, works(tok))
 	}
-	tok = connect()
+	tok = connect("alice")
 	if code := revoke(url.Values{"token": {tok}}); code != http.StatusOK || works(tok) {
 		t.Errorf("revoked without a client id: %d, works %v", code, works(tok))
+	}
+	if !works(bobs) {
+		t.Error("alice's revokes ended bob's connection through the same client")
 	}
 }
 

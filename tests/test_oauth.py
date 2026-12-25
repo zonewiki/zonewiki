@@ -935,6 +935,7 @@ class TestOAuthLog:
         # The client's server: the code for tokens, /mcp with them, a refresh, the disconnect.
         first = exchange(client, client_id, code).get_json()
         assert mcp(client, first["access_token"])[0] == 200
+        assert exchange(client, client_id, "not-a-code").status_code == 400
         second = token(client, grant_type="refresh_token", refresh_token=first["refresh_token"], client_id=client_id).get_json()
         assert "access_token" in second
         assert revoke(client, token=second["refresh_token"], client_id=client_id).status_code == 200
@@ -956,13 +957,14 @@ class TestOAuthLog:
             f'POST /oauth/authorize 200 client="ChatGPT" agent={browser}',
             f'POST /oauth/token 200 client="ChatGPT" agent={browser}',
             f'POST /mcp 200 client="" agent={browser}',
+            f'POST /oauth/token 400 client="ChatGPT" agent={browser} refused="invalid_grant: The code is wrong, used or older than a minute."',
             f'POST /oauth/token 200 client="ChatGPT" agent={browser}',
             f'POST /oauth/revoke 200 client="ChatGPT" agent={browser}',
             f'POST /mcp 200 client="" agent={browser}',
             f'POST /mcp 403 client="" {app} refused="Cross-site request refused"',
         ]
         text = client.live.log.read_text()
-        secrets = ["bob-pw", code, VERIFIER, first["access_token"], first["refresh_token"], second["access_token"],
+        secrets = ["bob-pw", code, "not-a-code", VERIFIER, first["access_token"], first["refresh_token"], second["access_token"],
                    second["refresh_token"], "alice-token", "s-123", *session.values()]
         for secret in secrets:
             assert secret not in text
