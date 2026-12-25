@@ -118,8 +118,8 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 }
 
 // taskCommentsText: the part of mcpTaskText under its notes: the task's
-// comments (markdown), oldest first, each with its time and who wrote it
-// (none for one by no one); "" for none.
+// comments (markdown), oldest first, each with its time and who wrote it,
+// as far as it has them; "" for none.
 func taskCommentsText(t *access.Task) string {
 	var comments []string
 	for _, c := range t.Comments {
@@ -128,8 +128,11 @@ func taskCommentsText(t *access.Task) string {
 			if c.By != "" {
 				at += " (" + c.By + ")"
 			}
+			if at = strings.TrimSpace(at); at != "" {
+				at += ": "
+			}
 			// A comment of several lines: the next ones under its first.
-			comments = append(comments, "- "+at+": "+strings.ReplaceAll(c.Text, "\n", "\n  "))
+			comments = append(comments, "- "+at+strings.ReplaceAll(c.Text, "\n", "\n  "))
 		}
 	}
 	if len(comments) == 0 {

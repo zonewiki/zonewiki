@@ -455,11 +455,8 @@ func NewCommentID() string { return strings.ReplaceAll(UUID4(), "-", "")[:8] }
 func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 	var cs []taskmodel.Comment
 	for _, c := range jsonobj.List(raw) {
-		text, isText := jsonobj.As[string](c["text"])
-		at, isAt := jsonobj.As[string](c["at"])
-		if !isText || !isAt {
-			continue
-		}
+		text, _ := jsonobj.As[string](c["text"]) // none: dropped there too
+		at, _ := jsonobj.As[string](c["at"])
 		id, _ := jsonobj.As[string](c["id"])
 		by, _ := jsonobj.As[string](c["by"])
 		if !SnapshotRefRE.MatchString(id) {
@@ -470,14 +467,14 @@ func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 	return CleanCommentList(cs)
 }
 
-// CleanCommentList: comments with text and a time, each with an id of its
-// own, the time to the minute, the text stripped and never cut: these are
-// there already, or come back.
+// CleanCommentList: comments with text, each with an id of its own, the
+// time to the minute ("" for one written by hand without), the text
+// stripped and never cut: these are there already, or come back.
 func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 	out := []taskmodel.Comment{}
 	seen := map[string]bool{}
 	for _, c := range cs {
-		if strings.TrimSpace(c.Text) == "" || c.At == "" {
+		if strings.TrimSpace(c.Text) == "" {
 			continue
 		}
 		id := c.ID

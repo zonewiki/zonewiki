@@ -392,9 +392,9 @@ func TestCleanHistory(t *testing.T) {
 	}
 }
 
-// Comments from a request or snapshot: text and a time needed, an id kept
-// only if it could be one and isn't taken already, who by only a user's
-// name.
+// Comments from a request or snapshot: text needed, a time not (one written
+// by hand has none), an id kept only if it could be one and isn't taken
+// already, who by only a user's name.
 func TestCleanComments(t *testing.T) {
 	t.Parallel()
 	raw := `[
@@ -407,8 +407,11 @@ func TestCleanComments(t *testing.T) {
 		"x"
 	]`
 	got := CleanComments(json.RawMessage(raw))
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("%+v", got)
+	}
+	if got[3] != (taskmodel.Comment{ID: "c4", By: "anna", Text: "no time"}) {
+		t.Errorf("one without a time: %+v", got[3])
 	}
 	if got[0] != (taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hello"}) {
 		t.Errorf("first: %+v", got[0])

@@ -1941,11 +1941,11 @@ class TestComments:
         client.delete(self._url(tid, before[0]["id"]))
         restored = client.put(f"/api/tasks/{tid}", json={"comments": before}).get_json()
         assert restored["comments"] == before
-        # Validated: junk entries go, duplicate ids get new ones.
+        # Validated: junk entries go, one without a time (by hand) stays, duplicate ids get new ones.
         dup = client.put(f"/api/tasks/{tid}", json={"comments": [
             before[0], before[0], {"text": "no time"}, "junk", {"at": "2026-01-01T10:00", "text": " "}]}).get_json()
-        assert [c["text"] for c in dup["comments"]] == ["keep me", "keep me"]
-        assert len({c["id"] for c in dup["comments"]}) == 2
+        assert [c["text"] for c in dup["comments"]] == ["keep me", "keep me", "no time"]
+        assert len({c["id"] for c in dup["comments"]}) == 3
         assert client.put(f"/api/tasks/{tid}", json={"comments": "x"}).status_code == 400
 
     def test_comments_stay_on_their_occurrence(self, client):

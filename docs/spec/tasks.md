@@ -1742,13 +1742,13 @@ Comment text is part of a task's search text (`TaskSearchDocs`, so semantic sear
 ### How comments are kept
 
 They are kept in `comments` (`[{ id, at, by, text }]`, oldest first;
-`id` 8 hex chars, `at` `YYYY-MM-DDTHH:MM`, text up to `commentMax` = 2000 chars;
+`id` 8 hex chars, `at` `YYYY-MM-DDTHH:MM`, "" for one written into the file by hand without a time, which stays all the same; text written up to `commentMax` = 2000 characters;
 `by` the user who wrote it, written only when there is one (`docs/spec/users.md`), so a comment from before the wiki was named stays by no one;
 an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
 `POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`FindForWriteLocked`).
-`PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and an import's), dropping bad entries and renumbering duplicate ids.
+`PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and an import's), dropping entries without a text and renumbering duplicate ids.
 
 ## News on your tasks
 
