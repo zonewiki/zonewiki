@@ -21,6 +21,9 @@ func passwordRouteWiki(t *testing.T) (*wiki.Wiki, http.Handler, string) {
 	return wk, web(wk).NewHandler(), path
 }
 
+// passwordRoutePeers: this machine (a proxy on it too) and another.
+var passwordRoutePeers = []string{"127.0.0.1:50000", "192.0.2.1:50000"}
+
 // passwordRoutePost posts the password form with cookie, from one client.
 func passwordRoutePost(t *testing.T, h http.Handler, cookie *http.Cookie, current, password, again string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -28,52 +31,61 @@ func passwordRoutePost(t *testing.T, h http.Handler, cookie *http.Cookie, curren
 	return sessionDo(h, cookie, "POST", "/password", formBodyKind, strings.NewReader(form.Encode()))
 }
 
-// passwordRouteKept: alice's password in the file at path is still alice-pw-1.
-func passwordRouteKept(t *testing.T, path string) bool {
-	t.Helper()
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return people.CheckPassword("alice-pw-1", f.User("alice").Values["password"].Value)
-}
-
 // Each refusal of POST /password says why and changes nothing: a shared
-// account's before its password is looked at, a wrong current password,
-// a new one too short, two that differ.
+// account's before its password is looked at, a wrong current password
+// (none, another user's), a new one too short, two that differ. Who sent
+// it, from this machine or another, stays signed in.
 func TestPasswordRouteRefusals(t *testing.T) {
 	wk, h, path := passwordRouteWiki(t)
 	if w := passwordRoutePost(t, h, gateSession(t, wk, "desk"), "alice-pw-1", "new-pw-123", "new-pw-123"); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "desk is an account several people sign in to") {
 		t.Errorf("a shared account: %d", w.Code)
 	}
-	alice := gateSession(t, wk, "alice")
+	bob := people.HashPassword("bob-pw-123")
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob", PasswordHash: bob}
+	alice, before := gateSession(t, wk, "alice"), wikitest.FileText(t, path)
 	for _, c := range []struct{ current, password, again, said string }{
 		{"wrong-pw-1", "new-pw-123", "new-pw-123", "Incorrect password: nothing was changed."},
+		{"", "new-pw-123", "new-pw-123", "Incorrect password: nothing was changed."},
+		{"bob-pw-123", "new-pw-123", "new-pw-123", "Incorrect password: nothing was changed."},
 		{"alice-pw-1", "short", "short", "Choose a password of at least 8 characters."},
 		{"alice-pw-1", "new-pw-123", "new-pw-124", "The new passwords differ."},
 	} {
-		w := passwordRoutePost(t, h, alice, c.current, c.password, c.again)
-		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), c.said) || w.Header().Get("Set-Cookie") != "" {
-			t.Errorf("%v: %d", c, w.Code)
+		for _, peer := range passwordRoutePeers {
+			w := passwordRoutePost(t, gatesFrom(h, peer), alice, c.current, c.password, c.again)
+			if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), c.said) || w.Header().Get("Set-Cookie") != "" {
+				t.Errorf("%v from %s: %d", c, peer, w.Code)
+			}
+			if wikitest.FileText(t, path) != before {
+				t.Errorf("%v from %s changed the settings", c, peer)
+			}
+			req := httptest.NewRequest("GET", "/password", nil)
+			req.Host = "localhost"
+			req.AddCookie(alice)
+			w = httptest.NewRecorder()
+			if h.ServeHTTP(w, req); w.Code != http.StatusOK {
+				t.Errorf("%v from %s: alice's session ended: %d to %q", c, peer, w.Code, w.Header().Get("Location"))
+			}
 		}
-	}
-	if !passwordRouteKept(t, path) {
-		t.Error("a refused form changed the password")
 	}
 }
 
 // A wrong current password counts like a wrong login: past five, even
 // the right one waits (429) and nothing changes.
 func TestPasswordRouteWrongCurrentIsThrottled(t *testing.T) {
-	wk, h, path := passwordRouteWiki(t)
-	alice := gateSession(t, wk, "alice")
-	for range 5 {
-		passwordRoutePost(t, h, alice, "wrong-pw-1", "new-pw-123", "new-pw-123")
-	}
-	w := passwordRoutePost(t, h, alice, "alice-pw-1", "new-pw-123", "new-pw-123")
-	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Try again in") || !passwordRouteKept(t, path) {
-		t.Errorf("the right password after five wrong: %d", w.Code)
+	for _, peer := range passwordRoutePeers {
+		wk, h, path := passwordRouteWiki(t)
+		h = gatesFrom(h, peer)
+		alice, before := gateSession(t, wk, "alice"), wikitest.FileText(t, path)
+		for i := range 5 {
+			if w := passwordRoutePost(t, h, alice, "wrong-pw-1", "new-pw-123", "new-pw-123"); w.Code != http.StatusForbidden {
+				t.Errorf("from %s, wrong password %d: %d", peer, i+1, w.Code)
+			}
+		}
+		w := passwordRoutePost(t, h, alice, "alice-pw-1", "new-pw-123", "new-pw-123")
+		if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Try again in") || wikitest.FileText(t, path) != before {
+			t.Errorf("from %s, the right password after five wrong: %d", peer, w.Code)
+		}
 	}
 }
 

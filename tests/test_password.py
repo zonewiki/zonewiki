@@ -100,28 +100,6 @@ class TestWithUsers:
                            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         assert resp.status_code == 200 and "role = admin" in section(wiki_dir, "alice")
 
-    @pytest.mark.parametrize("current,new,again,says", [
-        ("wrong", NEW, None, "Incorrect password: nothing was changed."),
-        ("", NEW, None, "Incorrect password: nothing was changed."),
-        ("alice-pw", NEW, None, "Incorrect password: nothing was changed."),   # another user's
-        ("bob-pw", "short", None, "Choose a password of at least 8 characters."),
-        ("bob-pw", NEW, "another new one", "The new passwords differ."),
-    ])
-    def test_what_it_refuses(self, bob, wiki_dir, current, new, again, says):
-        bob.get("/password", headers=HOST)
-        before = config(wiki_dir)
-        resp = change(bob, current, new, again)
-        assert resp.status_code == 403 and says in resp.data.decode()
-        assert config(wiki_dir) == before and signed_in(bob)
-
-    def test_wrong_passwords_are_throttled_as_at_the_login(self, bob, wiki_dir):
-        for _ in range(5):
-            assert change(bob, "wrong").status_code == 403
-        before = config(wiki_dir)
-        resp = change(bob, "bob-pw")   # even the right one must wait
-        assert resp.status_code == 429 and "Try again in" in resp.data.decode()
-        assert config(wiki_dir) == before
-
     def test_a_viewer_changes_theirs(self, client, users):
         login(client, "carol")
         assert change(client, "carol-pw").status_code == 303
