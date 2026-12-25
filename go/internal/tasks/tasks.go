@@ -1022,31 +1022,63 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 // only went into another file unchanged (its month's archive) is none of
 // them. Read in v's store, the commit's as the caller has it. Refused
 // where a text can't be read, or the store can't be opened, never read
-// as no tasks; the refusal names v as a list door shows it (Short).
+// as no tasks; and where v did something to tasks without an id (written
+// by hand), as nothing tells which of them is which. The refusal names v
+// as a list door shows it (Short), and no task.
 func (tk *Tasks) TasksOfCommit(v storage.VersionAt, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
 	h, err := tk.HistoryIn(v.Store)
 	if err != nil {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, v.Short())
 	}
 	r := &taskUndoTexts{cn: tk, h: h, sha: v.ID}
-	before, after := map[string]*access.Task{}, map[string]*access.Task{}
+	before, after := newUndoTasks(), newUndoTasks()
 	for _, f := range files {
 		if f.Kind != 'A' && !r.read(true, f.Path, before) || f.Kind != 'D' && !r.read(false, f.Path, after) {
 			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, v.Short())
 		}
 	}
+	if !sameTasksInAnyOrder(before.unnamed, after.unnamed) {
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskUnnamed, v.Short())
+	}
 	out := map[string]*tasklogic.TaskUndo{}
-	for id, b := range before {
-		if a := after[id]; !tasklogic.SameTask(a, b) {
+	for id, b := range before.byID {
+		if a := after.byID[id]; !tasklogic.SameTask(a, b) {
 			out[id] = &tasklogic.TaskUndo{ID: id, To: b, Left: a}
 		}
 	}
-	for id, a := range after {
-		if before[id] == nil {
+	for id, a := range after.byID {
+		if before.byID[id] == nil {
 			out[id] = &tasklogic.TaskUndo{ID: id, Left: a}
 		}
 	}
 	return out, nil
+}
+
+// undoTasks: the tasks of a change's task files on one side of it, by id;
+// those without one (only a hand writes them) apart, each of them.
+type undoTasks struct {
+	byID    map[string]*access.Task
+	unnamed []*access.Task
+}
+
+// newUndoTasks: none yet.
+func newUndoTasks() *undoTasks { return &undoTasks{byID: map[string]*access.Task{}} }
+
+// sameTasksInAnyOrder: a and b hold the same tasks (SameTask), each as
+// often, whatever their order.
+func sameTasksInAnyOrder(a, b []*access.Task) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	rest := slices.Clone(b)
+	for _, t := range a {
+		i := slices.IndexFunc(rest, func(o *access.Task) bool { return tasklogic.SameTask(t, o) })
+		if i < 0 {
+			return false
+		}
+		rest = slices.Delete(rest, i, i+1)
+	}
+	return true
 }
 
 // taskUndoTexts: the task files of the change sha as the history has
@@ -1059,10 +1091,10 @@ type taskUndoTexts struct {
 }
 
 // read: the tasks of the task file rel, as the change left it or, before,
-// as it was before it, added to into (a task in two files: the first
+// as it was before it, added to into (an id in two files: the first
 // read); false where the text can't be read or parsed, never read as a
 // file of no tasks.
-func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Task) bool {
+func (r *taskUndoTexts) read(before bool, rel string, into *undoTasks) bool {
 	ctx, v := context.Background(), r.sha
 	if before {
 		if r.parent == "" {
@@ -1087,9 +1119,11 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 	}
 	owner, _ := r.cn.TaskFiles.FileOwner(rel)
 	for _, t := range tasks {
-		if into[t.ID] == nil {
-			t.Owner = owner
-			into[t.ID] = t
+		t.Owner = owner
+		if t.ID == "" {
+			into.unnamed = append(into.unnamed, t)
+		} else if into.byID[t.ID] == nil {
+			into.byID[t.ID] = t
 		}
 	}
 	return true

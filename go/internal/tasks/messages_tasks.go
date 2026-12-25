@@ -51,6 +51,7 @@ const (
 // in quotes, or none.
 const (
 	msgUndoTaskHistoryUnreadable message = "Change %s: its tasks can't be read from the history."
+	msgUndoTaskUnnamed           message = "Change %s changed tasks that have no id, so Zonewiki can't tell which is which: undoing it could put back the wrong one."
 	msgUndoTaskTooFarBack        message = "Change %s is too far back to undo together with later changes of its tasks: undo it on its own."
 	msgUndoTaskTwoSpaces         message = "The task %s was changed in two spaces by these changes: undo them one space at a time."
 	msgUndoTaskChangedBetween    message = "The task %s was changed between these changes: undoing them would take that along."
