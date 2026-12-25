@@ -181,10 +181,10 @@ func CheckSpaceEntries(s *people.Settings, entries []people.SpaceEntry) error {
 // (settingsInFile's error) it refuses, the settings in effect never taken
 // in its place (settingsBefore): the host and an admin are told why, anyone
 // else only that it can't be done now, as the error may name users and
-// their addresses. Entries that name no user or group (everyone, admins,
-// or none: names only taken out) ask nothing of the file.
+// their addresses. The host's entries (by "") that name no user or group
+// (everyone, admins, or none: names only taken out) ask nothing of the file.
 func (sps *Spaces) namedInFile(by string, entries []people.SpaceEntry) error {
-	if !slices.ContainsFunc(entries, func(e people.SpaceEntry) bool { return e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry }) {
+	if by == "" && !slices.ContainsFunc(entries, func(e people.SpaceEntry) bool { return e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry }) {
 		return nil
 	}
 	s, err := sps.settingsInFile()

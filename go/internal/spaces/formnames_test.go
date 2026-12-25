@@ -190,7 +190,7 @@ func formNamesWaits(t *testing.T, wk *spacesTestWiki, door, text string, write f
 
 // A change that names no user or group asks nothing of the settings file:
 // the host takes names out, and gives the space to everyone or admins,
-// while the file is missing (as in a wiki without users) or has an error.
+// while the file is missing (as in a wiki without users).
 func TestAChangeNamingNoOneNeedsNoSettingsFile(t *testing.T) {
 	t.Parallel()
 	wk, _ := formNamesWiki(t)
@@ -209,4 +209,22 @@ func TestAChangeNamingNoOneNeedsNoSettingsFile(t *testing.T) {
 	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "admins:owns"), false); err != nil {
 		t.Errorf("a space of the admins: %v", err)
 	}
+}
+
+// Only the host is spared the settings file: a form is the whole list, and
+// one of everyone and admins alone is refused as any other while the file
+// doesn't say who is there.
+func TestAFormNamingNoOneStillAsksTheSettingsFile(t *testing.T) {
+	t.Parallel()
+	wk, _ := formNamesWiki(t)
+	list := entries(t, wk, "admins:owns, everyone:reads")
+	if err := os.WriteFile(wk.ConfigPath(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for user, why := range map[string]string{"ann": msgNamesNotNow.With().String(), "root": "The settings file has an error ("} {
+		if err := wk.SpaceMembersOp(access.AsUser(user), "board", list, ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), why) {
+			t.Errorf("%s: %v", user, err)
+		}
+	}
+	formNamesUnwritten(t, wk, "a form")
 }
