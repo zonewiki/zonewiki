@@ -7,9 +7,7 @@ package web
 // layout is asked here (6b5).
 
 import (
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
@@ -139,25 +137,11 @@ func TestRenderLinksFromTheirSpace(t *testing.T) {
 func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "notes/p"): "# P\n", "main/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	srv := httptest.NewServer(web(wk).NewHandler())
-	defer srv.Close()
+	h := web(wk).NewHandler()
 	do := func(method, path string) (int, string) {
 		t.Helper()
-		w := httptest.NewRecorder()
-		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
-		req, _ := http.NewRequest(method, srv.URL+path, nil)
-		req.Host = "localhost:5000" // the Host check's
-		req.Header.Set("Origin", "http://localhost:5000")
-		req.AddCookie(w.Result().Cookies()[0])
-		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		resp, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, string(body)
+		w := sessionDo(h, gateSession(t, wk, "alice"), method, path, "", nil, "Origin", "http://localhost")
+		return w.Code, w.Body.String()
 	}
 	if code, _ := do("GET", "/page/main/x"); code != http.StatusOK {
 		t.Fatalf("GET /page/main/x: %d", code)

@@ -49,13 +49,7 @@ func followKeptWeb(t *testing.T) (wk *wiki.Wiki, one, two string) {
 // followKeptAsk: alice's request, answered by the whole server.
 func followKeptAsk(t *testing.T, wk *wiki.Wiki, method, target, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest(method, target, strings.NewReader(body))
-	r.Host = "localhost"
-	r.Header.Set("Content-Type", contentType)
-	r.AddCookie(gateSession(t, wk, "alice"))
-	w := httptest.NewRecorder()
-	web(wk).NewHandler().ServeHTTP(w, r)
-	return w
+	return sessionDo(web(wk).NewHandler(), gateSession(t, wk, "alice"), method, target, contentType, strings.NewReader(body))
 }
 
 // followKeptBreak: alice's watch file can't be read (a link that leads to

@@ -23,24 +23,17 @@ import (
 // for named (nil: it names no one), through the whole handler.
 func otherEditorPost(t *testing.T, wk *wiki.Wiki, user string, named *string, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest("POST", "http://localhost"+path, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
+	var header []string
 	if named != nil {
-		r.Header.Set(pageUserHeader, *named)
+		header = []string{pageUserHeader, *named}
 	}
-	r.AddCookie(gateSession(t, wk, user))
-	w := httptest.NewRecorder()
-	web(wk).NewHandler().ServeHTTP(w, r)
-	return w
+	return sessionDo(web(wk).NewHandler(), gateSession(t, wk, user), "POST", path, "application/json", strings.NewReader(body), header...)
 }
 
 // otherEditorTasks: the titles of the open tasks user sees.
 func otherEditorTasks(t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
-	r := httptest.NewRequest("GET", "http://localhost/api/tasks", nil)
-	r.AddCookie(gateSession(t, wk, user))
-	w := httptest.NewRecorder()
-	web(wk).NewHandler().ServeHTTP(w, r)
+	w := sessionDo(web(wk).NewHandler(), gateSession(t, wk, user), "GET", "/api/tasks", "", nil)
 	var tasks []struct{ Title string }
 	if err := json.Unmarshal(w.Body.Bytes(), &tasks); err != nil {
 		t.Fatalf("%s's tasks: %d %v", user, w.Code, err)

@@ -26,16 +26,11 @@ const formBodyKind = "application/x-www-form-urlencoded"
 // header names (named) or no one does. Its length isn't sent, so that only
 // its reading finds it too long.
 func formBodyPost(h http.Handler, cookie *http.Cookie, target string, body io.Reader, named bool) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", target, io.NopCloser(body))
-	r.Host = "localhost"
-	r.Header.Set("Content-Type", formBodyKind)
-	r.Header.Set("Cookie", cookie.String())
+	var header []string
 	if named {
-		r.Header.Set(pageUserHeader, "alice")
+		header = []string{pageUserHeader, "alice"}
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	return w
+	return sessionDo(h, cookie, "POST", target, formBodyKind, io.NopCloser(body), header...)
 }
 
 // The editor's own form is urlencoded, where a letter may take six bytes: one

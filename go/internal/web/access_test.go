@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -125,7 +124,6 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 // lies in private/ or groups/ at the wiki's top is served to no one.
 func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for rel, text := range map[string]string{
 		layouttest.Uploads(layouttest.Own("alice"), "a b.png"): "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
 		layouttest.Uploads(layouttest.Space("alice"), "g.png"): "the group alice's", layouttest.Uploads(layouttest.Own("ghost"), "x.png"): "no one's",
@@ -134,24 +132,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		wikitest.ByHand(t, wk, rel, &text)
 	}
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob") // the stores read again, their folders made above
-	srv := httptest.NewServer(web(wk).NewHandler())
-	defer srv.Close()
-	get := func(user, path string) (int, string) {
-		t.Helper()
-		w := httptest.NewRecorder()
-		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), user)
-		req, _ := http.NewRequest("GET", srv.URL+path, nil)
-		req.Host = "localhost:5000" // the Host check's
-		req.AddCookie(w.Result().Cookies()[0])
-		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		resp, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, string(body)
-	}
+	h := web(wk).NewHandler()
 	hers := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Own("alice", "x")), "a b.png")
 	devs := pagefiles.UploadURL(wk.Access.PlaceOf(layouttest.Space("dev", "x")), "d.png")
 	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
@@ -191,7 +172,8 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		{"alice", "/uploads/main/d.png", ""},     // the main space's own, not dev's
 		{"alice", "/uploads/main/dev/d.png", ""}, // no space is under main
 	} {
-		code, body := get(c.user, c.path)
+		w := sessionDo(h, gateSession(t, wk, c.user), "GET", c.path, "", nil)
+		code, body := w.Code, w.Body.String()
 		if c.want == "" && code == http.StatusOK || c.want != "" && (code != http.StatusOK || body != c.want) {
 			t.Errorf("%s GET %s: %d %q, want %q", c.user, c.path, code, body, c.want)
 		}
@@ -204,23 +186,10 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	srv := httptest.NewServer(web(wk).NewHandler())
-	defer srv.Close()
+	h := web(wk).NewHandler()
 	get := func(path string) int {
 		t.Helper()
-		w := httptest.NewRecorder()
-		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
-		req, _ := http.NewRequest("GET", srv.URL+path, nil)
-		req.Host = "localhost:5000" // the Host check's
-		req.AddCookie(w.Result().Cookies()[0])
-		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		resp, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
+		return sessionDo(h, gateSession(t, wk, "alice"), "GET", path, "", nil).Code
 	}
 	for _, path := range []string{"/groups/~alice", "/groups/%7Ealice", "/groups/~alice?made"} {
 		if code := get(path); code == http.StatusFound || code == http.StatusOK || code == http.StatusSeeOther {

@@ -51,13 +51,7 @@ func brokenPastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target st
 // brokenPastJSON: user's POST of the JSON body to target.
 func brokenPastJSON(t *testing.T, wk *wiki.Wiki, user, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest("POST", target, strings.NewReader(body))
-	req.Host = "localhost:5000"
-	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(gateSession(t, wk, user))
-	w := httptest.NewRecorder()
-	web(wk).NewHandler().ServeHTTP(w, req)
-	return w
+	return sessionDo(web(wk).NewHandler(), gateSession(t, wk, user), "POST", target, "application/json", strings.NewReader(body))
 }
 
 // brokenPastBreak: git's objects of dev gone.

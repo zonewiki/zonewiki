@@ -128,11 +128,7 @@ func TestNoWriteRouteTakesAnotherUsersPage(t *testing.T) {
 	}
 	for _, pattern := range patterns {
 		method, target := pageUserAsks(pattern)
-		r := httptest.NewRequest(method, "http://localhost"+target, pageUserUnread{t})
-		r.Header.Set(pageUserHeader, "alice")
-		r.AddCookie(cookie)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+		w := sessionDo(h, cookie, method, target, "", pageUserUnread{t}, pageUserHeader, "alice")
 		pageUserSaid(t, pattern, w, http.StatusForbidden, "alice")
 		if method != "POST" {
 			continue // a form posts
@@ -140,20 +136,23 @@ func TestNoWriteRouteTakesAnotherUsersPage(t *testing.T) {
 		for _, parts := range []bool{false, true} {
 			body, kind := pageUserForm(t, parts, pageUserField, "alice", "title", "Hers")
 			first := body[:strings.Index(body, "title")] // up to the next field's name
-			r := httptest.NewRequest(method, "http://localhost"+target, io.MultiReader(strings.NewReader(first), pageUserUnread{t}))
-			r.Header.Set("Content-Type", kind)
-			r.AddCookie(cookie)
-			w := httptest.NewRecorder()
-			h.ServeHTTP(w, r)
+			w := sessionDo(h, cookie, method, target, kind, io.MultiReader(strings.NewReader(first), pageUserUnread{t}))
 			pageUserSaid(t, pattern+" by a form, "+kind, w, http.StatusForbidden, "alice")
 		}
 	}
 }
 
-// pageUserPost: a form's body posted to h with a session's cookie (nil: none).
-func pageUserPost(h http.Handler, cookie *http.Cookie, target, kind string, body io.Reader) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", "http://localhost"+target, body)
-	r.Header.Set("Content-Type", kind)
+// sessionDo: what h answers to one request of a browser at localhost with a
+// session's cookie (nil: none), a body of the Content-Type kind ("": none
+// said) and header, each a name and its value.
+func sessionDo(h http.Handler, cookie *http.Cookie, method, target, kind string, body io.Reader, header ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "http://localhost"+target, body)
+	if kind != "" {
+		r.Header.Set("Content-Type", kind)
+	}
+	for i := 0; i < len(header); i += 2 {
+		r.Header.Set(header[i], header[i+1])
+	}
 	if cookie != nil {
 		r.AddCookie(cookie)
 	}
@@ -172,13 +171,7 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "bob")
 	now = now.Add(2 * 24 * time.Hour)
 	post := func(named string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "http://localhost/api/tasks", strings.NewReader(`{"title": "Made"}`))
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set(pageUserHeader, named)
-		r.AddCookie(cookie)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w
+		return sessionDo(h, cookie, "POST", "/api/tasks", "application/json", strings.NewReader(`{"title": "Made"}`), pageUserHeader, named)
 	}
 	active := func() string {
 		wk.Store.UsageStats.Lock()
@@ -193,7 +186,7 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	}
 	for _, parts := range []bool{false, true} {
 		body, kind := pageUserForm(t, parts, pageUserField, "alice", "content", "Hers")
-		w := pageUserPost(h, cookie, "/edit/main/notes", kind, strings.NewReader(body))
+		w := sessionDo(h, cookie, "POST", "/edit/main/notes", kind, strings.NewReader(body))
 		pageUserSaid(t, "alice's form", w, http.StatusForbidden, "alice")
 		if setupCookie(w) != nil || active() != "" {
 			t.Errorf("after alice's form (%s): cookie %v, bob active %q", kind, setupCookie(w), active())
@@ -240,7 +233,7 @@ func TestASessionEndedWhileTheFirstFieldComesWritesNothing(t *testing.T) {
 			now = now.Add(2 * 24 * time.Hour) // due to be renewed
 			sv := web(wk)
 			body := &swapBody{r: strings.NewReader(first), swap: func() { end(sv, file, cookie) }}
-			w := pageUserPost(sv.NewHandler(), cookie, "/edit/main/made", "application/x-www-form-urlencoded", body)
+			w := sessionDo(sv.NewHandler(), cookie, "POST", "/edit/main/made", "application/x-www-form-urlencoded", body)
 			if w.Code != status || setupCookie(w) != nil {
 				t.Errorf("%s, %s: %d to %q, want %d, session %v", what, first, w.Code, w.Header().Get("Location"), status, setupCookie(w) != nil)
 			}
@@ -318,7 +311,7 @@ func TestWhosePageMayWrite(t *testing.T) {
 			}
 			for by, parts := range map[string]bool{"field": false, "part": true} {
 				body, kind := pageUserForm(t, parts, pageUserField, *c.named, "title", "x")
-				answers[by] = pageUserPost(h, cookie, target, kind, strings.NewReader(body))
+				answers[by] = sessionDo(h, cookie, "POST", target, kind, strings.NewReader(body))
 			}
 		}
 		for by, w := range answers {

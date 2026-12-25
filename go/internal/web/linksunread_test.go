@@ -205,14 +205,11 @@ func linksUnreadOutside(t *testing.T, wk *wiki.Wiki, do func(user, method, targe
 // previewUnread: the editor's preview of text on zeta/p for user.
 func previewUnread(t *testing.T, wk *wiki.Wiki, user, text string) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest("POST", "/api/preview?page=zeta/p", strings.NewReader(text))
-	r.Host = "localhost:5000"
+	var cookie *http.Cookie
 	if user != "" {
-		r.AddCookie(gateSession(t, wk, user))
+		cookie = gateSession(t, wk, user)
 	}
-	w := httptest.NewRecorder()
-	web(wk).NewHandler().ServeHTTP(w, r)
-	return w
+	return sessionDo(web(wk).NewHandler(), cookie, "POST", "/api/preview?page=zeta/p", "", strings.NewReader(text))
 }
 
 // linksUnreadSame: the answers now are those before.

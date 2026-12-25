@@ -25,13 +25,7 @@ func passwordRouteWiki(t *testing.T) (*wiki.Wiki, http.Handler, string) {
 func passwordRoutePost(t *testing.T, h http.Handler, cookie *http.Cookie, current, password, again string) *httptest.ResponseRecorder {
 	t.Helper()
 	form := url.Values{"current": {current}, "password": {password}, "again": {again}}
-	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
-	req.Host = "localhost"
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(cookie)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	return w
+	return sessionDo(h, cookie, "POST", "/password", formBodyKind, strings.NewReader(form.Encode()))
 }
 
 // passwordRouteKept: alice's password in the file at path is still alice-pw-1.
