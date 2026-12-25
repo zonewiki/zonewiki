@@ -535,8 +535,11 @@ const gcExpires = 12 * time.Hour
 
 // gcRuns: an error, which names the file, while another git's gc runs in
 // the repository, by its gc.pid as git gc itself goes by it: one there and
-// not older than gcExpires (one of a time to come too), whatever process it
-// names, which may be a container's or another machine's. One that can't be
+// not older than gcExpires, whatever process it names, which may be a
+// container's or another machine's. One of a time to come counts too, as for
+// git, however far: a gc may run whose clock is ahead of this one, or was
+// until it was set back, and packs dropped beside it can cost the history; a
+// file left behind costs only the joins till someone removes it. One that can't be
 // looked at is an error as well, never "nobody runs". Where .git is a file,
 // git says where the repository keeps it.
 func (r Repo) gcRuns() error {
@@ -558,8 +561,12 @@ func (r Repo) gcRuns() error {
 	if err != nil {
 		return fmt.Errorf("whether a git gc runs can't be told: %w", err)
 	}
-	if time.Since(info.ModTime()) > gcExpires {
+	age := time.Since(info.ModTime())
+	if age > gcExpires {
 		return nil
+	}
+	if age < -time.Minute {
+		return fmt.Errorf("a git gc may run: %s is dated in the future (%s); if none runs, remove it", path, info.ModTime().Format(time.RFC3339))
 	}
 	return fmt.Errorf("a git gc runs, or was stopped less than %s ago (%s)", gcExpires, path)
 }

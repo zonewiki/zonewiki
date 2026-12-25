@@ -1993,6 +1993,7 @@ So right before the drop, under the commit lock, Zonewiki looks that every pack 
 Where either fails or can't be told, nothing is removed and the log says why; the packs left twice are made one by a later join.
 Neither a join nor the start's prune's repack is begun while a gc runs, and the prune looks again before its repack with `-d`.
 A `gc.pid` that a killed gc left holds joins and the prune up for 12 hours from its time; the log names the file.
+So does one dated in the future, however far (git goes by it too: a gc under a wrong clock may be running); the log says the date and to remove the file if no gc runs.
 
 Not covered by the look: a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed: either may still remove the joined pack;
 and a `.keep` set by hand on a pack once the join has listed it and taken away before the drop: git leaves out what nothing reaches in that pack, and it goes with the pack (what a commit names is joined).

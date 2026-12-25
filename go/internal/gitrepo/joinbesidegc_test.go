@@ -161,7 +161,7 @@ func TestADropNeedsTheJoinedPacksIndex(t *testing.T) {
 }
 
 // By gc.pid a gc runs as git gc has it: one there not older than 12 hours,
-// or of a time to come. Where .git is a file it is the repository's own.
+// or of a time to come, which the error says. Where .git is a file it is the repository's own.
 func TestAGCRunsByItsPidFile(t *testing.T) {
 	r := repo(t)
 	if err := r.gcRuns(); err != nil {
@@ -179,6 +179,9 @@ func TestAGCRunsByItsPidFile(t *testing.T) {
 		for name, r := range map[string]Repo{"its folder": r, "a .git file": elsewhere} {
 			if err := r.gcRuns(); (err != nil) != runs || runs && !strings.Contains(err.Error(), "gc.pid") {
 				t.Errorf("%s, a gc.pid %v old: %v, want one that runs: %v", name, age, err, runs)
+			}
+			if err := r.gcRuns(); err != nil && strings.Contains(err.Error(), "in the future") != (age < 0) {
+				t.Errorf("%s, a gc.pid %v old: %v", name, age, err)
 			}
 		}
 	}
