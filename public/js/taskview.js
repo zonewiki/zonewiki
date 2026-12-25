@@ -17,8 +17,7 @@ const { st } = app;
 // (`foldId`: a day by its distance from today, so "Tomorrow" stays folded
 // as the days go by). A filter shows every section, and a task that has to
 // be seen (a ?task= link, a new task, the due list) unfolds its own.
-const foldKey = () => 'zone-tasks-folded:' + [location.pathname, app.appEl?.dataset.initList || '',
-  app.appEl?.dataset.initTag || '', app.instanceId].join('|');
+const foldKey = () => 'zone-tasks-folded:' + app.sourceKey;
 function loadFolded() {
   try { return new Set(JSON.parse(localStorage.getItem(foldKey()) || '[]')); } catch (_) { return new Set(); }
 }
@@ -63,8 +62,7 @@ function unfoldFor(id) {
 // order the tab shows (My order in My tasks), on the tab one lands on too.
 const SORT_MODES = ['manual', 'due', 'created'];
 const SORT_TITLES = { manual: 'the manual order', due: 'by deadline', created: 'newest first' };
-const sortKey = () => 'zone-tasks-sort:' + [location.pathname, app.appEl?.dataset.initList || '',
-  app.appEl?.dataset.initTag || '', app.instanceId].join('|');
+const sortKey = () => 'zone-tasks-sort:' + app.sourceKey;
 let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
 // The shown tab's sort, when not the manual order. A filter tab's is its
@@ -116,8 +114,7 @@ const isOpenTab = view => view === 'open' || view === 'plan';
 // a filter tab's by the mark of its name (TasksCore.tabMark), as the tab
 // shown is, never its place: a set saved elsewhere that puts another tab
 // there doesn't hand it this one's grouping.
-const groupKey = (tab = st.tab) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
-  app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${TasksCore.tabMark(tab.name)}` : '');
+const groupKey = (tab = st.tab) => 'zone-tasks-group:' + app.sourceKey + (tab ? `|tab:${TasksCore.tabMark(tab.name)}` : '');
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
 // What the session remembers, by the control's names ('days' and 'list'
 // are from when it was the Plan switch).

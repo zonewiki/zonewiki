@@ -192,6 +192,7 @@ const app = {
   get inboxView() { return inboxView; },
   get inboxPrivate() { return inboxPrivate; },
   get initMine() { return initMine; },
+  get sourceKey() { return sourceKey; },
   get initUpdates() { return initUpdates; },
   newsOf,
   isPrivateList,
@@ -492,6 +493,11 @@ const listHome = appEl?.dataset.listHome || '';
 // counts); and the lists left out of it.
 const initMine = appEl?.dataset.initMine || '';
 const initOut = (appEl?.dataset.initOut || '').split('|').filter(Boolean);
+// What this browser remembers of a task list it keeps by its page and its
+// source (the list, mine, or none for All tasks): the tab chosen, the
+// grouping, the sort, the folded sections. /tasks shows each source by
+// ?list=, and a choice in one must not show in another.
+const sourceKey = [location.pathname, initList || (initMine ? 'mine' : ''), appEl?.dataset.initTag || '', instanceId].join('|');
 // Updates (/tasks?updates=1, data-init-updates): the tasks with news for
 // the user, wherever they are, open or closed; one view,
 // no tabs, the latest news first, nothing ranked. A task shown there stays
@@ -719,10 +725,9 @@ st.closedYears = [];   // years Closed can show (/api/tasks/closed-years)
 // Remember the active tab per page + embed instance for the current tab only
 // (sessionStorage): a reload lands on the tab it left, but a fresh load
 // in a new tab / next day starts empty so the embed's configured filter loads.
-// It is the source's (the list, mine, or none for All tasks): /tasks shows
-// each by ?list=, and a tab chosen in one must not move another off its
-// Opens on, which comes after it.
-const tabStorageKey = `zone-tasks-tab:${location.pathname}|${initList || (initMine ? 'mine' : '')}#${instanceId}`;
+// It is the source's (sourceKey): a tab chosen in one must not move another
+// off its Opens on, which comes after it.
+const tabStorageKey = `zone-tasks-tab:${sourceKey}`;
 // The tab shown, whoever chose it (the user, a link's ?view=, the embed): what
 // a reload comes back to. The tab the user chose is what a plain [[tasks:]]
 // opens on; a link's tab isn't remembered for that.

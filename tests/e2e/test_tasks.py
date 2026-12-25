@@ -801,6 +801,35 @@ def test_a_tab_remembered_in_one_list_leaves_another_on_its_opens_on(page, wiki)
     expect(active).to_have_text(["Soon"])                                     # shop's still remembered
 
 
+def test_my_tasks_and_all_tasks_remember_their_own_choices(page, wiki):
+    """My tasks and All tasks are both /tasks: the grouping, the sort and
+    the folded sections chosen in one are its own, not the other's."""
+    make_list(page, "chores")   # without a list ?list=mine goes to /tasks
+    page.request.post("/api/tasks", data={"title": "Loose"})
+    sel, flat = page.locator("select.tasks-sort"), page.locator(".tasks-cut [data-group=none]")
+    unplanned = page.locator(".board-day-divider[data-drop-bucket='unplanned']")
+    folded = re.compile(r"\bboard-day--folded\b")
+
+    page.goto("/tasks?list=all&view=open")
+    fold(page, "unplanned")
+    expect(unplanned).to_have_class(folded)
+    sel.select_option("created")
+    page.goto("/tasks?list=mine&view=open")
+    expect(unplanned).to_be_visible()
+    expect(unplanned).not_to_have_class(folded)
+    expect(sel).to_have_value("manual")
+
+    page.goto("/tasks?list=all&view=open")
+    expect(unplanned).to_have_class(folded)
+    expect(sel).to_have_value("created")
+    flat.click()
+    expect(flat).to_have_attribute("aria-pressed", "true")
+    page.goto("/tasks?list=mine&view=open")
+    expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
+    page.goto("/tasks?list=all&view=open")
+    expect(flat).to_have_attribute("aria-pressed", "true")
+
+
 def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
     """All tasks' Opens on is everyone's: it offers everyone's tabs, not
     one of the user's own, nor one named as a view (Closed), whose name

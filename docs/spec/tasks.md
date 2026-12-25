@@ -367,7 +367,7 @@ A control of named choices rather than a dropdown: each is one click, the one sh
 The Open tab's default is the source's `group` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
 A filter tab opens with its own `group`; without one it opens Flat (`none`).
 An embed's or a link's `group=` is over both, on the tab the page opens on (Which tab and how).
-A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<mark>` after it for a filter tab's, the mark of its name (`tabMark`, as the tab shown is kept), never its place, so a set saved elsewhere never hands one tab's choice to another: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
+A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<source key>`, with `|tab:<mark>` after it for a filter tab's, the mark of its name (`tabMark`, as the tab shown is kept), never its place, so a set saved elsewhere never hands one tab's choice to another: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 
@@ -384,12 +384,15 @@ No code picks a tab by the kind of source: My tasks opens on Today because its O
 An embed's `view=` and `group=` are the page's, over the source's (Which tab and how).
 
 **A reload (F5) keeps the tab**: the tab shown is remembered for the browser tab (`sessionStorage` `zone-tasks-shown:<path>#<instance>`, saved when a tab is chosen and when the page opens on one), and on a reload (`performance`'s navigation type `reload`) it comes first, before the URL's and the embed's `view`.
-The tab the user chose is kept apart (`zone-tasks-tab:<path>|<source>#<instance>`, the source the list's ref, `mine` or none, as `/tasks` shows each at one path): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
+The tab the user chose is kept apart (`zone-tasks-tab:<source key>`): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
 Any save of the settings or of a set of tabs forgets both, the shown tab's grouping and every tab's sort (`forgetSession`), so the page opens as just set.
 A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name; its grouping and its sort are kept by that mark alone.
 So a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
+
+**The source key** (`sourceKey` in `tasks.js`) is what the tab chosen, the grouping, the sort and the folded sections are remembered by: `<path>|<source>|<tag>|<instance>`, the source the list's ref, `mine` for My tasks or none for All tasks.
+`/tasks` shows each of them at one path, and a choice in one is not the other's.
 
 **Tab**/**Shift+Tab** cycle through every tab: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
 
@@ -499,7 +502,7 @@ The mark is the shown tab's, as the sort is: Open sorted leaves Today's Order an
 Each tab has a sort of its own, and a filter tab saved with one (its `sort`: `due` or `created`) opens sorted by it (Saving and editing tabs).
 A choice in the dropdown is remembered per task list for this browser tab only, as the grouping and the active tab are: it survives a reload and a visit to another page, and a new browser tab starts in each tab's own sort, else the manual order, again.
 A sort answers a passing question, and the manual order is the one you drag in, so a sort picked last week doesn't decide what you see today.
-(`sessionStorage` `zone-tasks-sort:<path>|<list>|<tag>|<instance>`, JSON `{"tab:<mark>": "due", "open": "due", "plan": "created"}`; missing means the tab's own `sort`, else manual; Manual picked on a tab that sorts by itself is kept as `manual`.)
+(`sessionStorage` `zone-tasks-sort:<source key>`, JSON `{"tab:<mark>": "due", "open": "due", "plan": "created"}`; missing means the tab's own `sort`, else manual; Manual picked on a tab that sorts by itself is kept as `manual`.)
 A filter tab's is its own (`tab:<mark>`, by the mark of its name, however it is drawn; `sortTab` in `js/taskview.js`), the Open tab's one for its list (`open`) and one for its board (`plan`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
 
 ### The Plan board
@@ -534,7 +537,7 @@ only the due or overdue count opens its own list) hides its cards,
 the header with its counts stays (`.board-day--folded`).
 Typically Unplanned, so a long backlog doesn't push Today off the first screen.
 A folded section still takes drops (its header is the drop target), and its cards aren't rendered, so j/k, Ctrl+A and the selection skip them.
-Folding is remembered per task list in this browser (`localStorage` `zone-tasks-folded:<path>|<list>|<tag>|<instance>`, a JSON list of `foldId`s: a day by its distance from today, `day1` for Tomorrow, so it stays folded as the days pass; the other sections by name).
+Folding is remembered per task list in this browser (`localStorage` `zone-tasks-folded:<source key>`, a JSON list of `foldId`s: a day by its distance from today, `day1` for Tomorrow, so it stays folded as the days pass; the other sections by name).
 
 It never hides what you look for: while the viewer filters every section shows (without fold buttons; `userFiltering`: their own words, not the locked chips of a `list=` or `tag=` embed),
 and a task that has to be seen unfolds its own section (`unfoldFor`): a `?task=` link,
