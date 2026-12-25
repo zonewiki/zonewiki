@@ -41,6 +41,7 @@ VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed
          "/api/pages-list", "/page/_deleted")
 NEVER_ASKED = "MCP and /git/… as a reader (each needs a token made for them), /diff, /edit, /pages, /spaces, /groups, /uncommitted"
 OF_HISTORY = ("/changes", "/page/_deleted")     # they fail with any history their reader has
+OF_ONE = ("/history/…", "/revision/…")          # and these with their page's space's
 SEARCH_MAX = 50         # results on /search (go/internal/search/retrieval.go, SearchPageLimit)
 OF_MAIN = 2             # pages of main each reader asks for: everyone's
 
@@ -218,7 +219,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
         status, text = get(path := view + of)
         shown(path, text)
         if status >= 500:
-            failed.setdefault(f"{view}…", {})[user] = status
+            failed.setdefault(f"{view}… of {space}", {})[user] = status
         elif rights.may(user, space) and status != 200:
             out.append(Finding("O3", "none", f"a member doesn't read {what}", f"GET {path} was answered {status} to {user}, who reads {space}"))
         elif not rights.may(user, space) and status != 404:
@@ -240,18 +241,21 @@ def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str]
     whose history the start left broken; that such a one takes the view from
     its members is said apart, where each user it failed for is one, and one
     finding for all the views that read every history (OF_HISTORY). accepted:
-    those of them a limit was met for, and which, that a 500 of these views is
-    part of. What the view would have shown wasn't asked, whatever the reason."""
+    those of them a limit was met for, and which, that a 500 of these views, and
+    of a page's history and old version there (OF_ONE), is part of. What the
+    view would have shown wasn't asked, whatever the reason."""
     met, told = set(), None
-    for path, who in failed.items():
+    for view, who in failed.items():
+        path, _, of = view.partition("… of ")       # one of a page's or a folder's: of which space
+        path += "…" * bool(of)
         v.skip("O3", f"what {path} shows, as it fails")
-        broken = [{space for space in left if rights.may(user, space)} for user in who]
-        if path in OF_HISTORY and set(who.values()) == {500} and all(its and its <= accepted.keys() for its in broken):
+        broken = [{space for space in left if of in ("", space) and rights.may(user, space)} for user in who]
+        if path in (*OF_HISTORY, *OF_ONE) and set(who.values()) == {500} and all(its and its <= accepted.keys() for its in broken):
             met |= {accepted[space] for its in broken for space in its}
             continue
         beside = all(broken)
         found = Finding("O7", "none", f"{OF_HISTORY[0] if beside and path in OF_HISTORY else path} fails" + (" beside a broken history" if beside else ""),
-                                  f"GET {path} was answered {', '.join(f'{status} to {user}' for user, status in who.items())}"
+                                  f"GET {view} was answered {', '.join(f'{status} to {user}' for user, status in who.items())}"
                                   + (f"; the start left the history of {', '.join(sorted(left))} broken" if left else ""))
         if told and beside and path in OF_HISTORY:
             told.said += f"\n  {found.said}"

@@ -225,12 +225,37 @@ def test_a_view_that_fails_is_one_finding_for_all_and_says_of_a_broken_history()
     assert len(asked(["dev"], ["dev"], {"/changes": {"bob": 502}})[0]) == len(asked(["dev"], ["dev"], {"/tasks": {"bob": 500}})[0]) == 1
 
 
+@pytest.mark.parametrize("view, part", [("/history/", True), ("/revision/", True), ("/folder/", False), ("/api/page-preview/", False)])
+def test_a_page_whose_space_was_left_broken_within_a_limit_has_no_history(view, part):
+    """Of that space alone: another's is a finding, whoever reads the broken one too."""
+    there = wiki()
+    ledger = spaces_ledger(base=there)
+    rights = Rights(ledger, 1, ledger.allowed(1), there, versions=VERSIONS)
+
+    def asked(space, status=500, user="bob", rights=rights, accepted=("dev",), there=there):
+        whole, failed, v = serving(there, user), {}, oracles.Verdict()
+        o3_reads(user, lambda path: (status, "") if path.startswith(f"{view}{space}") else whole(path), rights, failed, v)
+        spaces.not_served(failed, rights, {"dev"}, dict.fromkeys(accepted, limits.ON_LOST), v)
+        assert v.unasked == {f"O3: what {view}… shows, as it fails": 1}
+        return [f.lost for f in v.findings], v.met[limits.ON_LOST]
+
+    beside = [f"{view}… fails beside a broken history"]
+    assert asked("dev") == (([], 1) if part else (beside, 0))
+    assert asked("dev", status=502) == asked("dev", accepted=()) == (beside, 0)
+    main = Rights(ledger, 1, ledger.allowed(1), there, versions={MAIN_PAGE: "ab" * 20})
+    if view != "/folder/":
+        assert asked("main", rights=main) == ([f"{view}… fails"], 0)
+    out = wiki(WITHOUT_BOB)
+    ledger_out = spaces_ledger(base=out)
+    assert asked("dev", rights=Rights(ledger_out, 1, ledger_out.allowed(1), out, versions=VERSIONS), there=out) == ([f"{view}… fails"], 0)
+
+
 def test_a_folder_that_fails_is_no_leak_and_said_as_failing():
     there, failed = wiki(WITHOUT_BOB), {}
     ledger = spaces_ledger(base=there)
     whole = serving(there, "bob")
     o3_reads("bob", lambda path: (500, "") if path == "/folder/dev" else whole(path), Rights(ledger, 1, ledger.allowed(1), there), failed, v := oracles.Verdict())
-    assert v.findings == [] and failed == {"/folder/…": {"bob": 500}}
+    assert v.findings == [] and failed == {"/folder/… of dev": {"bob": 500}}
 
 
 def test_a_persons_commit_in_another_space_is_not_what_a_history_broke_by():
