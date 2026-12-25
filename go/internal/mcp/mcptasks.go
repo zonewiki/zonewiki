@@ -693,10 +693,18 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 
 // newTagsHint: tagHints' second half: which of the tags have nothing else
 // rq's user sees uses, a task other takes or a page; "" where that can't be
-// told, as a page or task they see can't be read.
+// told, as a page or task they see can't be read. The pages' tags are those
+// of the search index's docs: no page is read for it.
 func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*search.SearchDoc) bool) string {
+	if len(have) == 0 {
+		return ""
+	}
 	all, err := tl.wk.Search.TaskDocsFor(rq.User)
-	if err != nil || tl.wk.Search.PagesListed(rq) != nil {
+	if err != nil {
+		return ""
+	}
+	pages, err := tl.wk.Search.PageDocsFor(rq)
+	if err != nil {
 		return ""
 	}
 	used := map[string]bool{}
@@ -708,11 +716,9 @@ func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*s
 			used[t] = true
 		}
 	}
-	for _, p := range tl.wk.Access.VisiblePages(rq.User) {
-		if content, err := tl.pageText(p.Slug); err == nil {
-			for _, t := range mdtext.PageTags(content) {
-				used[t] = true
-			}
+	for _, d := range pages {
+		for _, t := range d.Tags {
+			used[t] = true
 		}
 	}
 	var fresh []string

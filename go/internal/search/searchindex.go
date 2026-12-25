@@ -856,6 +856,34 @@ func (sr *Search) TaskDocsFor(user access.Asker) ([]*SearchDoc, error) {
 	return docs, nil
 }
 
+// PageDocsFor: the search index's docs of the pages rq's user finds, asked
+// of each now (CanFind), not as the index was made; ErrPartUnread where one
+// they find has none, as it couldn't be read, or as PagesListed says.
+func (sr *Search) PageDocsFor(rq *shared.Req) ([]*SearchDoc, error) {
+	listed, err := sr.listedFor(rq)
+	if err != nil {
+		return nil, err
+	}
+	all, err := sr.pageDocs(rq)
+	if err != nil {
+		return nil, err
+	}
+	var docs []*SearchDoc
+	read := map[string]bool{}
+	for _, d := range all {
+		read[d.Slug] = true
+		if sr.CanFind(rq.Who(), d.Slug) {
+			docs = append(docs, d)
+		}
+	}
+	for _, p := range listed.stats {
+		if !read[p.Slug] && sr.CanFind(rq.Who(), p.Slug) {
+			return nil, ErrPartUnread
+		}
+	}
+	return docs, nil
+}
+
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over
 // everything). An empty one where rq's search is refused (PagesListed),
 // which a door asks first: the indexes kept for every request stay as they were.

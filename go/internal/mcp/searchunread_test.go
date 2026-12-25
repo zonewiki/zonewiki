@@ -197,17 +197,22 @@ func TestListTagsPastUnreadTasksOnSQLiteToo(t *testing.T) {
 	}
 }
 
+// sqliteInUse: the opener of the SQLite store this build's tests are on, as
+// storetest's doubles take it; nil on git's.
+func sqliteInUse() func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) {
+	if !storetest.KeptWhole() {
+		return nil
+	}
+	sqlite := storetest.OpenerInUse().Open
+	return func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) { return sqlite }
+}
+
 // dev's tasks fail while list_tags reads, from any one of its reads of
 // them on, its lists' after its tags' too: bob, who sees dev, is told that
 // a part couldn't be read, or has the whole answer (all was read before),
 // and never of a list with 0 open.
 func TestListTagsSaysWhatFailsMeanwhileOnSQLite(t *testing.T) {
-	var open func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error)
-	if storetest.KeptWhole() {
-		sqlite := storetest.OpenerInUse().Open
-		open = func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) { return sqlite }
-	}
-	fault, _ := storetest.OnSQLite(t, open, "tasks that fail while they are read")
+	fault, _ := storetest.OnSQLite(t, sqliteInUse(), "tasks that fail while they are read")
 	wk, _ := searchUnreadWiki(t)
 	tl, unreadable, reads := toolsFor(wk), storetest.FailUnreadable("dev/_tasks"), 0
 	said := func(failFrom int) string {

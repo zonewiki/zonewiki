@@ -413,3 +413,46 @@ func searchFileTextOf(t *testing.T, wk *searchWiki, rel string) string {
 	}
 	return string(raw)
 }
+
+// The docs PageDocsFor hands out are those of the pages its user finds as it
+// is asked, not as they were listed; a page they find without a doc, as it
+// went after the listing, refuses them all, and no one else.
+func TestPageDocsForAreThoseItsUserFindsNow(t *testing.T) {
+	wk := partUnreadWiki(t)
+	found := func(rq *shared.Req) string {
+		docs, err := wk.PageDocsFor(rq)
+		if err != nil {
+			return err.Error()
+		}
+		var slugs []string
+		for _, d := range docs {
+			slugs = append(slugs, d.Slug)
+		}
+		return strings.Join(slugs, " ")
+	}
+	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
+	if a, b := found(alice), found(bob); a != "main/a main/t zeta/a" || b != "dev/a dev/b dev/t main/a main/t zeta/a" {
+		t.Fatalf("alice %q, bob %q", a, b)
+	}
+	searchWriteSpace(t, wk, "zeta", "members = bob\n")
+	if a := found(alice); a != "main/a main/t" {
+		t.Errorf("alice, out of zeta since the listing: %q", a)
+	}
+
+	alice, bob = &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
+	text := "# New\n"
+	searchByHand(t, wk, "dev/new.md", &text)
+	for _, rq := range []*shared.Req{alice, bob} {
+		if err := wk.PagesListed(rq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	searchByHand(t, wk, "dev/new.md", nil)
+	if a, b := found(alice), found(bob); a != "main/a main/t" || b != search.ErrPartUnread.Error() {
+		t.Errorf("a page of dev without a doc: alice %q, bob %q; want bob alone refused", a, b)
+	}
+	partUnreadShut(t, wk, "dev", "a.md")
+	if b := found(&shared.Req{User: access.AsUser("bob")}); b != search.ErrPartUnread.Error() {
+		t.Errorf("dev unlisted: bob %q; want refused", b)
+	}
+}

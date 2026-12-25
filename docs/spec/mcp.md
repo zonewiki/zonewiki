@@ -699,6 +699,8 @@ The place is the `position` field of the write (`positionField`, `moveTo` in `go
 
 - the tags of the `similarTasks` (10) tasks most like it (BM25 over every task, open and done, by its title and notes) that it lacks, most common first, at most 5 (`Tags on similar tasks …: #home (2), …`), for the model to offer the user, since it can't see the tasks;
 - and its tags used by no other task or page (`New tags, used nowhere else yet: …`, pointing at list_tags), which are often near-duplicates (`meeting` beside `meetings`).
+  The pages' tags are those of the search index's docs (`PageDocsFor`: the pages the user finds as it is asked), so no page is read for it, and nothing is asked for a task without tags.
+  While a page the user sees, or the tasks of a space they see, can't be read, no tag is called new.
 
 Neither in a task list without tags.
 
