@@ -144,6 +144,9 @@ func TestUntouchedSpawn(t *testing.T) {
 		{"no comments", func(s *taskmodel.Task) { s.Comments = nil }, true},
 		{"no history", func(s *taskmodel.Task) { s.History = nil }, false},
 		{"changed since", func(s *taskmodel.Task) { s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}) }, false},
+		{"on the day it was made for", func(s *taskmodel.Task) { s.DueDate, s.History[1].To = "2026-02-01", "2026-02-01" }, true},
+		{"on another day, by an edited file, which logs nothing", func(s *taskmodel.Task) { s.DueDate, s.History[1].To = "2026-02-03", "2026-02-01" }, false},
+		{"its only date the start", func(s *taskmodel.Task) { s.StartDate, s.History[1].To = "2026-02-01", "2026-02-01" }, true},
 		{"moved with its list, or as that was deleted", func(s *taskmodel.Task) {
 			s.History = append(s.History, withList...)
 		}, true},
@@ -194,11 +197,13 @@ func TestUntouchedSpawn(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	// Nothing says that the task went: the next one may have, before "listed" was logged.
-	task.History = task.History[:2]
-	for list, want := range map[string]bool{"garden": true, "board": false} {
-		if got := UntouchedSpawn(spawned(func(s *taskmodel.Task) { s.List = list }), &task, &task); got != want {
-			t.Errorf("in %s, the task never moved: %v, want %v", list, got, want)
+	// Nothing says that the task went since it was closed: the next one may have, before "listed" was logged.
+	for _, history := range [][]taskmodel.HistoryEntry{task.History[:2], {{Event: "created"}, {Event: "listed"}, {Event: "done"}}} {
+		task.History = history
+		for list, want := range map[string]bool{"garden": true, "board": false} {
+			if got := UntouchedSpawn(spawned(func(s *taskmodel.Task) { s.List = list }), &task, &task); got != want {
+				t.Errorf("in %s, the task's history %v: %v, want %v", list, history, got, want)
+			}
 		}
 	}
 }

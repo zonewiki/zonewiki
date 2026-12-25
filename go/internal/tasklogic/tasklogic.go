@@ -5,6 +5,7 @@
 package tasklogic
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -583,8 +584,10 @@ func UntouchedSpawn(spawn, task, was *taskmodel.Task) bool {
 	return true
 }
 
-// spawnLeftAlone: spawn's history ends with the "repeat", but for moves and a
-// sharing that were was's too, as with their list, and left both in one list.
+// spawnLeftAlone: spawn is on the day its "repeat" says (a file edited by hand
+// or before its import logs no change), and its history ends with that, but for
+// moves and a sharing that were was's too, as with their list, and left both in
+// one list.
 // In another list than was's it is taken as moved by itself, unless it is a
 // shared one and was's history says that was went: a move between private
 // lists is in no history, so which of the two somebody moved can't be told.
@@ -597,7 +600,11 @@ func spawnLeftAlone(spawn, was *taskmodel.Task) bool {
 	} else if spawn.Owner.Personal() || !placedSinceClosed(was) {
 		return false
 	}
-	return len(h) > 0 && h[len(h)-1].Event == "repeat"
+	if len(h) == 0 || h[len(h)-1].Event != "repeat" {
+		return false
+	}
+	day := h[len(h)-1].To
+	return day == "" || day == cmp.Or(spawn.DueDate, spawn.StartDate)
 }
 
 // placedSinceClosed: t's history says that it was put into another list or

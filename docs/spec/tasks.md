@@ -282,8 +282,10 @@ A series without any date (only the API makes one) gets a due date.
 The next occurrence stays in its list (so a private one stays private), keeps the title, description, tags, place in the order, assignee, followers, importance and maker, and carries the series' history on (History); it starts without comments (Comments of a series).
 The one write that moves the task into another space and closes it (completed or skipped) puts the next occurrence on top of the new space's order instead (`PutOnTop`): the place it had was the old space's.
 
-Un-completing removes the spawned occurrence while it is untouched (`UntouchedSpawn`: its history ends with the `repeat`, but for `moved`, `listed` and `shared` entries (and the `assigned` a sharing adds) that the reopened task's history has too, as when their list went or was made shared, while both were in one list before the write, title, description, tags, importance, comments and repetition are the reopened task's, and no one follows it who doesn't follow that one; a place given to it in the manual order alone doesn't count);
-one you changed since stays.
+Un-completing removes the spawned occurrence while it is untouched (`UntouchedSpawn`); one you changed since stays.
+Untouched means: its title, description, tags, importance and repetition are the reopened task's, it has no comment and no follower that one hasn't, it is on the day its `repeat` entry says, and its history ends with that entry.
+Entries after it that only say where it was put (`moved`, `listed`, `shared` and the `assigned` a sharing adds) don't count where the reopened task's history has them too and both were in one list before the write: their list went, or was made shared.
+Nor does a place given to it in the manual order.
 One in another list than the reopened task was in stays too, unless it is a shared one and the reopened task's history says that this one was moved since it was closed: a move between private lists leaves no entry, so which of the two somebody moved can't be told, and a second occurrence is better than a lost place.
 Closing the reopened task again (done or skipped, by any door) spawns no second one while the series goes on from the first: it is open, or it is closed and the occurrences after it lead to an open one (`nextMade`, which follows `spawned_from`, so also renamed, archived or in another list).
 Where they are all closed the series has stopped (its last one closed as won't do, or its repeat taken off before it was done), and closing the reopened task spawns a next one.
