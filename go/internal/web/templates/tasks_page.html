@@ -66,8 +66,10 @@
 {{- end}}
 
 {{define "tasks_main"}}
-{{- /* The switcher, the heading and the list on one sheet (style.css, The sheet). */}}
-<div class="sheet">
+{{- /* The switcher, the heading and the list on one sheet (style.css, The sheet).
+    data-shown-list: the list the page shows, which its heading names too, for
+    js/listsrow.js: in sharing mode the switcher may not name it. */}}
+<div class="sheet"{{with .List}} data-shown-list="list:{{.Ref}}"{{end}}>
 {{- /* The list switcher: My tasks, the Inbox and the pinned lists as pills, then More: the
     other lists and All tasks, as links
     in a details (it is there for a viewer and in sharing mode too, where the

@@ -2588,7 +2588,7 @@ With 8 lists or more under More (`moreFilterFrom`) a field at the panel's top fi
 #### A list new to you
 
 A list under More that this browser hasn't shown before, so one someone else made, or an assistant (a list you make in the browser is pinned), has "new" beside its name (`.lists-more-new`; `zone_lists_seen` in the browser's `localStorage`), and More a dot (`.has-new`) until it is opened.
-The first visit knows every list (one in sharing mode, which doesn't name them all, isn't counted as one); a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view.
+The first visit knows every list (one in sharing mode, which doesn't name them all, isn't counted as one); a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view (`data-shown-list` on the sheet), in sharing mode too, where the switcher may not name it.
 It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills

@@ -450,9 +450,14 @@ def test_a_first_visit_in_sharing_mode_marks_no_list_new_after_it(new_page, wiki
     expect(page.locator(".lists-more-new")).to_have_count(0)
     # One made since is new after a visit in sharing mode too, which didn't name it.
     make_list(page, "herbs", private=True)
+    make_list(page, "letters", private=True)
     page.context.add_cookies([{**sharing, "value": "1"}])
     page.goto("/tasks")
     expect(page.locator(".lists-more-new")).to_have_count(0)
+    # But one opened by its address there has been seen.
+    page.goto("/tasks?list=private/letters")
+    expect(page.locator("h1")).to_contain_text("letters")
+    expect(page.locator(".lists-rail .lists-folded")).to_have_count(1)
     page.context.add_cookies([{**sharing, "value": "0"}])
     page.goto("/tasks")
     expect(page.locator(".lists-rail .lists-more-new")).to_have_count(1)

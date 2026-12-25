@@ -230,7 +230,9 @@ if (more) {
   const keeps = !!seen || !more.querySelector('.lists-folded');
   if (!seen) seen = new Set(under);
   for (const key of pills) seen.add(key);
-  for (const a of items) if (a.hasAttribute('aria-current')) seen.add(a.dataset.place);
+  // The list the page shows, which in sharing mode may have no entry.
+  const shown = nav.closest('.sheet')?.dataset.shownList;
+  if (shown) seen.add(shown);
   const fresh = new Set(under.filter(key => !seen.has(key)));
   for (const a of [...items, ...railItems]) {
     if (!fresh.has(a.dataset.place)) continue;
