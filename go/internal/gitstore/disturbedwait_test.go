@@ -47,15 +47,18 @@ func (g waitingGit) RunGitShares(paths []string, args ...string) gitrepo.Result 
 }
 
 // An edit by hand made while a landing waits before it places anything (for
-// the sync that is due, for git's word on a removal) refuses it: its Expect
-// is looked at after them, so the edit isn't written over or taken away.
+// the sync that is due, for git's word on a removal, for the readers Placing
+// keeps out) refuses it: its Expect is looked at after them, so the edit
+// isn't written over or taken away.
 func TestGitstoreAnEditWhileALandingWaitsRefusesIt(t *testing.T) {
 	for name, c := range map[string]struct {
-		write storage.Write
-		due   bool // the edit comes within the sync, else as git is asked
+		write   storage.Write
+		due     bool // the edit comes within the sync, else as git is asked
+		placing bool // the edit comes within Placing
 	}{
-		"a save, a sync due": {storage.Write{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}, true},
-		"a delete":           {storage.Write{Rel: "main/a.md"}, false},
+		"a save, a sync due": {storage.Write{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}, true, false},
+		"a delete":           {storage.Write{Rel: "main/a.md"}, false, false},
+		"a save, placing":    {storage.Write{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -72,10 +75,18 @@ func TestGitstoreAnEditWhileALandingWaitsRefusesIt(t *testing.T) {
 			if !c.due {
 				st.opts.Git = waitingGit{st.opts.Git, edit}
 			}
-			_, err = st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: []storage.Write{c.write},
-				Expect: []storage.Expect{{Rel: "main/a.md", At: storage.FileStamp(info)}}})
+			l := storage.Landing{User: "alice", Message: "Land", Writes: []storage.Write{c.write},
+				Expect: []storage.Expect{{Rel: "main/a.md", At: storage.FileStamp(info)}}}
+			placed := 0
+			if c.placing {
+				l.Placing = func() func() { edit(); return func() { placed++ } }
+			}
+			_, err = st.Land(context.Background(), l)
 			if !errors.Is(err, storage.ErrChanged) {
 				t.Errorf("landed: %v", err)
+			}
+			if c.placing && placed != 1 {
+				t.Errorf("placed called %d times", placed)
 			}
 			if b, _ := os.ReadFile(path); string(b) != "# Hand!\n" {
 				t.Errorf("the page holds %q", b)

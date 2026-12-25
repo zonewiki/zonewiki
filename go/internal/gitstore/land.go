@@ -51,9 +51,10 @@ type Options struct {
 	SyncWhole func() error
 	// KeptUnsynced: a commit that took in a text which lay there already (of
 	// a landing with Also, or that Keeps, or whose files were changed by
-	// hand before git read them) isn't known to be on disk, so the next Land with writes asks SyncWhole before it places any, and
-	// is refused where that fails: one for all of the repository's landings,
-	// under the commit lock; nil: not remembered.
+	// hand before git read them) isn't known to be on disk, so the next Land
+	// with writes asks SyncWhole before it places any, and is refused where
+	// that fails: one for all of the repository's landings, under the commit
+	// lock; nil: not remembered.
 	KeptUnsynced *bool
 	// Author: git's --author for a user or, for "", Zonewiki itself (nil,
 	// or an answer "": git's own choice, by its environment and config).
@@ -237,7 +238,12 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	}
 	before := s.opts.draftsBefore(s.root, l)
 	placed := placing(l)
-	defer placed() // once, also where placing panics
+	defer placed()        // once, also where placing panics
+	if l.Placing != nil { // it may have waited for the view's readers
+		if err := s.expect(l.Expect); err != nil {
+			return storage.Landed{}, err
+		}
+	}
 	d, err := p.place()
 	placed()
 	if err != nil {

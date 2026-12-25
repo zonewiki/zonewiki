@@ -129,7 +129,8 @@ type Landing struct {
 	Keep bool
 	// Placing: called by each Land at most once, under its lock, once
 	// nothing more can refuse it but its writes' placing (the git store:
-	// after the Expects, before the first write is placed; the SQLite
+	// after the Expects, which are looked at again after it, as it may
+	// wait, before the first write is placed; the SQLite
 	// store: after its inserts, before its COMMIT); the func it returns
 	// (placed, if not nil) is called exactly once after it: the git store
 	// once the writes are placed or taken back, before its folders are
