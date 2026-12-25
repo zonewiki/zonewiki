@@ -217,7 +217,7 @@ While `.zone/signed-out` can't be read (damaged, no permission, a link that lead
   The log says why once, and again when the reason is another.
 - What needs no session goes on: a request without a cookie, or with one that is no session any more, an invite or reset link, an assistant's token, the health check, the browser code.
 - The sign-in page shows, and signing in leads to the 503.
-- A sign-out holds in this process, and still does once the file can be read; the log says that it wasn't written, and a restart before the next sign-out that is written forgets it. The unread file is never written over.
+- A sign-out holds in this process, and the log says that it wasn't written; a restart meanwhile forgets it. The first request with a session once the file can be read writes it there, beside what the file holds; if that fails, the log says so, and the next sign-out writes it. The unread file is never written over.
 - Each request reads the file again until it can be read, so mending it needs no restart. Removing it instead lets every signed-out session's cookie work again until it runs out.
 - The list once read stays in memory: a file damaged after that keeps no one out before the next restart, only a sign-out isn't written.
 - With no file, no one has signed out yet.

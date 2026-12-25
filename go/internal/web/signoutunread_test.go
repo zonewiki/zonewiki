@@ -198,8 +198,8 @@ func TestWhatNeedsNoSessionGoesOnWhileTheSignOutsCantBeRead(t *testing.T) {
 
 // The sign-in page still shows, with a session's cookie too, and signing
 // in leads to the refusal, not round to the sign-in page again. Signing out
-// ends the session here and still does once the file can be read, though
-// it wasn't written.
+// ends the session here and still does once the file can be read; the log
+// says that it wasn't written.
 func TestSigningInAndOutWhileTheSignOutsCantBeRead(t *testing.T) {
 	d := newUnreadSignOuts(t)
 	d.sv.wk.Store.Settings().Users["alice"].PasswordHash = people.HashPassword("alice-pw")

@@ -54,8 +54,9 @@ func readSignedOut(path string) (map[string]time.Time, error) {
 
 // loadSignedOut reads the file once per data folder; the caller holds the
 // lock. A failed read is never kept: the next ask reads again, and the
-// sign-outs held meanwhile join what it finds. The log says why it fails
-// once, and again when the reason is another.
+// sign-outs held meanwhile join what it finds; held still has them then,
+// for the caller to write the list once (writeSignedOut) and empty it. The
+// log says why it fails once, and again when the reason is another.
 func (sv *Server) loadSignedOut() error {
 	so := &sv.signedOut
 	if path := sv.signedOutPath(); so.path != path {
@@ -74,7 +75,7 @@ func (sv *Server) loadSignedOut() error {
 		return err
 	}
 	joinSignedOut(until, so.held)
-	so.until, so.held, so.said = until, nil, ""
+	so.until, so.said = until, ""
 	return nil
 }
 
@@ -90,7 +91,9 @@ func joinSignedOut(until, more map[string]time.Time) {
 
 // isSignedOut: the session with this id was signed out; an error while the
 // file can't be read and so no one can say, unless it was signed out here
-// meanwhile.
+// meanwhile. The ask that can read it again writes those signed out
+// meanwhile into it, so that a restart doesn't forget them; when that
+// fails, they hold in this process and the next sign-out writes them.
 func (sv *Server) isSignedOut(id string) (bool, error) {
 	sv.signedOut.Lock()
 	defer sv.signedOut.Unlock()
@@ -98,6 +101,12 @@ func (sv *Server) isSignedOut(id string) (bool, error) {
 	list := sv.signedOut.until
 	if err != nil {
 		list = sv.signedOut.held
+	} else if sv.signedOut.held != nil {
+		sv.signedOut.held = nil // tried once: the file may be damaged again by the next ask
+		if werr := sv.writeSignedOut(); werr != nil {
+			oplog.Logf("the sign-outs made while %s couldn't be read are not written, a restart before the next sign-out forgets them: %v",
+				filepath.Base(sv.signedOut.path), werr)
+		}
 	}
 	if until, found := list[id]; found && sv.wk.Store.Now().Before(until) {
 		return true, nil
@@ -115,16 +124,15 @@ func sessionUntold(w http.ResponseWriter) {
 // signOut ends the session with this id, wherever a cookie of it is: kept
 // for a session's lifetime, after which every cookie of it issued until
 // now has expired (and none was issued since: a signed-out one isn't
-// renewed). Those past their time are dropped from the file. The file is
-// read again first and merged in; while it can't be read, it is never
-// written over: the sign-out holds in this process only (held, where the
-// file was never read) and is reported as not written.
+// renewed). The file is read again first and merged in; while it can't be
+// read, it is never written over: the sign-out holds in this process only
+// (held, where the file was never read, until it can be) and is reported
+// as not written.
 func (sv *Server) signOut(id string) error {
 	sv.signedOut.Lock()
 	defer sv.signedOut.Unlock()
 	so := &sv.signedOut
-	now := sv.wk.Store.Now()
-	end := now.Add(sessionLifetime).UTC().Truncate(time.Second)
+	end := sv.wk.Store.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
 	err := sv.loadSignedOut()
 	if err != nil {
 		if so.held == nil {
@@ -132,6 +140,7 @@ func (sv *Server) signOut(id string) error {
 		}
 		so.held[id] = end
 	} else {
+		so.held = nil // in the list, written with it below
 		so.until[id] = end
 		var disk map[string]time.Time
 		disk, err = readSignedOut(so.path)
@@ -140,6 +149,13 @@ func (sv *Server) signOut(id string) error {
 	if err != nil {
 		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(so.path), err)
 	}
+	return sv.writeSignedOut()
+}
+
+// writeSignedOut writes the list to the file, without those past their
+// time; the caller holds the lock and has just read the file into it.
+func (sv *Server) writeSignedOut() error {
+	so, now := &sv.signedOut, sv.wk.Store.Now()
 	for old, t := range so.until {
 		if !now.Before(t) {
 			delete(so.until, old)
