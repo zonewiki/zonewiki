@@ -113,6 +113,13 @@ let drawnComments = '';   // what renderComments drew last
 const givenIds = new Map();
 const commentId = key => givenIds.get(key) ?? key;
 const findComment = (task, key) => key ? task?.comments?.find(c => commentKey(c) === key) ?? task?.comments?.find(c => c.id === commentId(key)) : undefined;
+// The comment at key once a write has given each an id: told by its time and
+// text as that write keeps them (CleanCommentList); undefined for two alike.
+function commentSince(task, key) {
+  const was = commentAsRead(key);
+  const alike = was && task?.comments?.filter(c => c.at === was.at.slice(0, 16) && c.text === was.text.trim());
+  return alike?.length === 1 ? alike[0] : undefined;
+}
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
 function renderComments(task) {
   st.commentsTaskId = task?.id || null;
@@ -423,7 +430,7 @@ commentList.addEventListener('click', async e => {
   // Cancelled while it waited: another one may be begun by now.
   if (ok === 'dropped' && btn.dataset.commentAction === 'edit') return;
   const task = st.tasks.find(t => t.id === taskId);
-  const comment = findComment(task, li.dataset.comment);
+  const comment = findComment(task, li.dataset.comment) ?? commentSince(task, li.dataset.comment);
   if (!comment) return;
   const cid = commentKey(comment);
   if (!comment.id) givenIds.set(cid, newCommentId());

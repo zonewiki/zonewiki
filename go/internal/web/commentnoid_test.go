@@ -102,3 +102,44 @@ func TestAnUndoneDeleteOfACommentWithoutAnIDKeepsItsAuthor(t *testing.T) {
 		t.Errorf("%+v", cs)
 	}
 }
+
+// Who can't see the task learns nothing by a comment's text: right, wrong or
+// one there twice, the answer is that of a task that isn't there.
+func TestACommentWithoutAnIDIsNotToldToWhoCantSeeTheTask(t *testing.T) {
+	nw := newTaskNewsWiki(t)
+	const one = `{"at": "", "text": "By hand"}`
+	path := nw.sv.wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
+	suiteByHand(t, nw.sv.wk, path, `[{"id": "`+commentNoIDTask+`", "title": "Shop", "comments": [`+one+`, {"at": "", "text": "Twice"}, {"at": "", "text": "Twice"}]}]`)
+	for _, text := range []string{"By hand", "Twice", "Other"} {
+		for _, method := range []string{"PUT", "DELETE"} {
+			if code, answer := commentNoIDAsk(nw, "bob", method, `{"text": "Mine", "was": {"at": "", "text": "`+text+`"}}`); code != 404 {
+				t.Errorf("%s %s: %d %s", method, text, code, answer)
+			}
+		}
+	}
+	if code, answer := commentNoIDAsk(nw, "alice", "PUT", `{"text": "Mine", "was": `+one+`}`); code != 200 {
+		t.Errorf("its user: %d %s", code, answer)
+	}
+}
+
+// The id a request chooses reaches no other comment past its author's rule:
+// bob's own id is bob's comment, whatever was says, and the undo's list puts
+// no words under bob's name by way of an id given so.
+func TestTheIDGivenTakesNoOnesComment(t *testing.T) {
+	nw := newTaskNewsWiki(t)
+	const mine, bobs = `{"at": "", "text": "By hand"}`, `{"id": "c1", "at": "", "text": "Bob's", "by": "bob"}`
+	commentNoIDFile(t, nw, mine+","+bobs)
+	for _, method := range []string{"PUT", "DELETE"} {
+		if code, answer := commentNoIDAsk(nw, "carol", method, `{"text": "Changed", "was": `+mine+`}`); code != 403 {
+			t.Errorf("%s: %d %s", method, code, answer)
+		}
+	}
+	commentNoIDFile(t, nw, mine)
+	if code, answer := commentNoIDAsk(nw, "carol", "PUT", `{"text": "Changed", "was": `+mine+`}`); code != 200 {
+		t.Fatal(code, answer)
+	}
+	nw.ask("carol", "PUT", "/api/tasks/"+commentNoIDTask, `{"comments": [{"id": "c1", "at": "", "text": "Changed", "by": "bob"}]}`)
+	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 1 || cs[0].By == "bob" {
+		t.Errorf("%+v", cs)
+	}
+}

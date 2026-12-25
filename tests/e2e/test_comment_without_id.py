@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from conftest import wait_until
 from editor_driver import task_comment
+from test_task_inbox import start_upload, upload_ends
 from test_task_panel import panel, pick
 from test_tasks import open_edit, task_by_title
 from tests.conftest import own_tasks_file
@@ -108,3 +109,39 @@ def test_a_delete_and_its_undo(page, wiki):
     page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
     wait_until(page, lambda: texts(page) == [HAND["text"], "Other"])
     assert [c.get("by") for c in task_by_title(page, "Shop")["comments"]] == [None, None]
+
+
+@pytest.mark.task_dialog
+def test_one_begun_while_another_is_typed(page, wiki):
+    """The save of what the field holds gives every comment an id: the button
+    pressed still means the comment it stood at."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, {**HAND, "at": HAND["at"] + ":30", "text": HAND["text"] + "\n"}, OTHER)
+    form = opened(page, beside=False)
+    press(form, 0, "Edit comment")
+    field = task_comment(form)
+    field.set_text("Changed")
+    press(form, 1, "Edit comment")
+    field.expect_text(HAND["text"])
+    assert texts(page) == [HAND["text"], "Changed"]
+    field.set_text("Mine")
+    field.press("Control+Enter")
+    expect(form.locator(".task-comment-text")).to_have_text(["Changed", "Mine"])
+    assert texts(page) == ["Mine", "Changed"]
+
+
+@pytest.mark.task_dialog
+def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wiki):
+    """The dialog closed before the save went out: told by the notice, and no
+    comment is added beside the changed one."""
+    page.request.post("/api/tasks", data={"title": "Shop"})
+    by_hand(wiki, HAND)
+    form = opened(page, beside=False)
+    press(form, 0, "Edit comment")
+    held = start_upload(page, form, "comment")
+    form.locator("#task-edit-comments").get_by_role("button", name="Save", exact=True).click()
+    form.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    by_hand(wiki, {**HAND, "text": "Theirs"})
+    upload_ends(page, held)
+    expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
+    assert texts(page) == ["Theirs"]
