@@ -412,7 +412,9 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string
 // Said of those alone who came or left by what the settings file has too
 // (now): of a change saved over, or taken back, nobody, and of another's
 // made on top nothing. Where the file can't be read (now nil), as if the
-// change were made: a line too many is better than someone let in unseen.
+// change were made: a line too many is better than someone let in unseen;
+// but not who left by way of a group it ended (listBefore), which the
+// server's own log says can't be told.
 // The lists are read as they are after the change (listBefore). A closed
 // space gets its line too, read once it is reopened (SpaceChanges); one
 // closed for good, never reopened, and a file that can't be read get none.
@@ -428,6 +430,9 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
 		if held = people.NewPeopleChange(st.before, now); !held.MovesAny(st.renamed) {
 			return
 		}
+	}
+	if ended := slices.DeleteFunc(slices.Clone(st.gone), func(n string) bool { return !strings.HasPrefix(n, "@") }); now == nil && len(ended) > 0 {
+		oplog.Logf("who left a space by way of %s, ended by a change of %s, can't be told, as it couldn't be read since: the spaces' log doesn't say it", strings.Join(ended, ", "), people.ConfigName())
 	}
 	names, _, err := sps.SpaceFileNames()
 	if err != nil {
@@ -454,10 +459,11 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
 // listBefore: the space sp as its list read before the change of st, for
 // who left it by the change: a group renamed by its old name. An entry the
 // change took out or wrote is in a line of its own (rewriteSpaceMembers);
-// one of a name it ended that the settings file has (now; nil: not known)
-// took in nobody then: the change was saved over, and moved no one by it, or
-// the name was made again and the entry is of another, whose space the
-// ended one's people needn't have been in.
+// one of a name it ended that the settings file has (now) took in nobody
+// then: the change was saved over, and moved no one by it, or the name was
+// made again and the entry is of another, whose space the ended one's people
+// needn't have been in. Where the file can't be read (now nil) a group it
+// ended may be such a one, so its people aren't named to that space.
 func (st *settingsStep) listBefore(sp people.Space, now *people.Settings) people.Space {
 	is := map[string]bool{}
 	if now != nil {
@@ -465,7 +471,7 @@ func (st *settingsStep) listBefore(sp people.Space, now *people.Settings) people
 	}
 	sp.Entries = slices.Clone(sp.Entries)
 	for i, e := range sp.Entries {
-		if is[e.Who] && (st.twins[e.Who] != "" || slices.Contains(st.gone, e.Who)) {
+		if (is[e.Who] || now == nil && strings.HasPrefix(e.Who, "@")) && (st.twins[e.Who] != "" || slices.Contains(st.gone, e.Who)) {
 			sp.Entries[i].Role = 0
 		}
 		for old, name := range st.renamed {

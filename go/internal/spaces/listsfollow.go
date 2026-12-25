@@ -85,8 +85,8 @@ func (sps *Spaces) followLists(st *settingsStep) renameFound {
 
 // followListsLocked: followLists' work under the settings lock, taken here.
 // Where it can't be had no entry is touched, and who came in and left is
-// written as if the change were made: a line too many is better than
-// someone let in unseen.
+// written as if the change were made, but for a group it ended
+// (logPeopleMoved): a line too many is better than someone let in unseen.
 func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 	h, err := sps.LockSettings()
 	if err != nil {
@@ -107,7 +107,8 @@ func (sps *Spaces) followListsLocked(st *settingsStep) renameFound {
 // or made again since: they stay). Of a renaming's two names in the lists,
 // the one the file hasn't got is taken out; where it has both, twinsJudged.
 // Where the file can't be read as settings no entry is touched, and who came
-// in and left is written as if the change were made.
+// in and left is written as if the change were made, but for a group it
+// ended (logPeopleMoved).
 func (sps *Spaces) listsByFile(h *store.SettingsLock, st *settingsStep) (found renameFound) {
 	if st.nothing() {
 		return found

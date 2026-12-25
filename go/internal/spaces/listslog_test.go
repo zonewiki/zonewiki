@@ -207,6 +207,49 @@ func TestAGroupMadeAgainLogsNoOneOfTheOldOneAsLeft(t *testing.T) {
 	}
 }
 
+// The same where the settings file can't be read by then, so that whether the
+// list had the old group can't be told: a group ended has nobody logged as
+// left, in no space, and the server's own log says so; who else the change
+// moved is logged.
+func TestAnEndedGroupsPeopleAreNotNamedWhereTheFileCantBeRead(t *testing.T) { // not beside others: it reads what goes to stderr
+	ended := func(t *testing.T, wk *spacesTestWiki) *settingsStep {
+		return followStep(t, wk, nil, func(f *settingsfile.File) {
+			removeGroupInFile(f, SettingsOf(f.Text()), "dev")
+			SetUserRole(f, "rob", people.RoleAdmin)
+			f.RemoveUser("ben") // on board's list by name
+		})
+	}
+	renamed := func(t *testing.T, wk *spacesTestWiki) *settingsStep { return followRename(t, wk, "dev", "build") }
+	for name, c := range map[string]struct {
+		change func(t *testing.T, wk *spacesTestWiki) *settingsStep
+		want   string
+		untold bool
+	}{
+		"ended":   {ended, "root: board +rob -ben; root: main -ben", true},
+		"renamed": {renamed, "", false},
+	} {
+		for how, spoil := range map[string]func(path string) error{
+			"broken": func(path string) error { return settingsfile.Write(path, "nonsense\n") },
+			"gone":   os.Remove,
+		} {
+			wk := movedWiki(t)
+			st := c.change(t, wk)
+			followLook(wk)
+			_, err := wk.MakeGroupOp(access.AsUser("root"), "dev", "")
+			mustDo(t, err)
+			mustDo(t, wk.SetSpaceMembers("root", "attic", []people.SpaceEntry{{Who: "root", Role: people.SpaceOwns}, {Who: "@dev", Role: people.SpaceReads}}))
+			mustDo(t, spoil(wk.ConfigPath()))
+			log := spacesStderrOf(t, func() { wk.followLists(st) })
+			if got := movedLines(t, wk); got != c.want {
+				t.Errorf("%s, the file %s: logged %q, want %q", name, how, got, c.want)
+			}
+			if strings.Contains(log, "who left a space by way of @dev") != c.untold {
+				t.Errorf("%s, the file %s: the server's log says %q", name, how, log)
+			}
+		}
+	}
+}
+
 // The naming by /setup logs that the first admin came into the main space,
 // once; refused and taken back it logs nobody, and leaves no log, whether
 // there was a settings file before or not.
