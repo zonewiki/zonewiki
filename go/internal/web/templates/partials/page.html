@@ -236,10 +236,11 @@
 </ul></section>{{end}}
 {{- end}}
 
-{{- /* In place of Backlinks and Related where the pages they go by
-    couldn't be listed (pageFrame.LinksUnread); it names no space. */}}
+{{- /* Above Backlinks where a page the reader sees couldn't be read, in place
+    of them and Related where the pages couldn't be listed
+    (pageFrame.LinksUnread); it names no page and no space. */}}
 {{define "links_unread" -}}
-<section class="backlinks links-unread"><p>The pages linked with this one couldn’t all be read just now.</p></section>
+<section class="backlinks links-unread"><p>The pages linked with this one couldn’t all be read just now, so some may be missing here.</p></section>
 {{- end}}
 
 {{define "link_sections" -}}

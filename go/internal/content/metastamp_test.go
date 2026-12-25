@@ -153,7 +153,11 @@ func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 	}
 	moveWriteFiles(t, cn, "Pages", files...)
 	var got []string
-	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
+	pages, unread, err := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref)
+	if unread != nil || err != nil {
+		t.Fatal(unread, err)
+	}
+	for _, p := range pages {
 		got = append(got, p.Slug)
 	}
 	if want := []string{"main/both", "main/inline", "main/lists"}; !slices.Equal(got, want) {
@@ -170,7 +174,11 @@ func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 	ref := mustList(t, ph, cn, "alice", "cafe", false)
 	moveWriteFiles(t, cn, "Pages", "main/one.md", "see [[task:cafe]]\n", "main/two.md", "[[tasks: list=cafe]]\n")
 	var got []string
-	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
+	pages, unread, err := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref)
+	if unread != nil || err != nil {
+		t.Fatal(unread, err)
+	}
+	for _, p := range pages {
 		got = append(got, p.Slug)
 	}
 	if want := []string{"main/two"}; !slices.Equal(got, want) {

@@ -65,6 +65,7 @@ The connections are then at the end of the page, and a `← 3` chip in the top r
 ### Backlinks and linked tasks
 
 - **Backlinks** lists every page with a link to this one, wikilink or ordinary Markdown link.
+  When a page can't be read just then, a line there says that some may be missing.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
   A task that links to one section also shows as a chip on that section's heading.
   Click a task to open it right on the page.

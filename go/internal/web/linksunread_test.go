@@ -22,8 +22,9 @@ import (
 )
 
 // linksUnreadLine: what a page's view and editor say in place of Backlinks
-// and Related where the listing they go by failed.
-const linksUnreadLine = "The pages linked with this one couldn’t all be read just now."
+// and Related where the listing they go by failed, and above them where a
+// page alone couldn't be read.
+const linksUnreadLine = "The pages linked with this one couldn’t all be read just now, so some may be missing here."
 
 // linksUnreadOdd: links a store can't look up or has under another name:
 // too long for a file, a folder too long, in another case, a loop

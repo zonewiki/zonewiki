@@ -2,10 +2,12 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -14,7 +16,7 @@ import (
 // backlinksStampSlugs: the slugs of a new request's Backlinks of slug.
 func backlinksStampSlugs(t *testing.T, cn *Pages, slug string) []string {
 	t.Helper()
-	refs, err := cn.Backlinks(&shared.Req{}, slug)
+	refs, _, err := cn.Backlinks(&shared.Req{}, slug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,20 @@ func TestReqBacklinksSayAFailedListing(t *testing.T) {
 	cn := testPages(t, map[string]string{"main/a": "# A\n\n[[b]]\n", "main/b": "# B\n"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if refs, err := cn.Backlinks(&shared.Req{Ctx: ctx}, "main/b"); err == nil {
+	if refs, _, err := cn.Backlinks(&shared.Req{Ctx: ctx}, "main/b"); err == nil {
 		t.Errorf("a failed listing gave backlinks %v and no error", refs)
+	}
+}
+
+// A request that ends while the pages are read has its own error, not a
+// list that may lack some.
+func TestShownWithOfARequestEndedMeanwhileIsAnError(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/a": "# A\n"})
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	got, unread, err := cn.ShownWith(&shared.Req{Ctx: ctx}, "", func(string, pagefiles.PageMetaEntry) bool { end(); return true })
+	if got != nil || unread != nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("%v, unread %v, %v; want the request's end alone", got, unread, err)
 	}
 }

@@ -59,7 +59,7 @@ func listPastWant(t *testing.T, cn *Pages, bobs []string) {
 	if _, err := rq.ListedStats(cn.Shared); err == nil || rq.Files != nil {
 		t.Errorf("the listing the shared caches take: %v, %d files kept; want its error, none", err, len(rq.Files))
 	}
-	if refs, err := cn.Backlinks(rq, "main/a"); err != nil || !slices.Equal(refs, []pagefiles.PageRef{{Slug: "~/bob/home/d", Title: "D"}}) {
+	if refs, _, err := cn.Backlinks(rq, "main/a"); err != nil || !slices.Equal(refs, []pagefiles.PageRef{{Slug: "~/bob/home/d", Title: "D"}}) {
 		t.Errorf("bob's backlinks of main/a: %v, %v; want his page's", refs, err)
 	}
 }
@@ -147,14 +147,14 @@ func TestOnSQLiteDeletedPagesPastAPlaceNotSeen(t *testing.T) {
 // entry from the cache every request shares.
 func TestOnSQLiteBacklinksPastAPlaceNotSeenKeepTheCache(t *testing.T) {
 	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store { return s })
-	if _, err := cn.Backlinks(&shared.Req{User: access.AsUser("alice")}, "main/a"); err != nil {
+	if _, _, err := cn.Backlinks(&shared.Req{User: access.AsUser("alice")}, "main/a"); err != nil {
 		t.Fatal(err)
 	}
 	listPastDamage(t, cn, "garden/b.md")
 	cn.MetaMu.Lock()
 	cn.metaPruned = time.Time{} // a look at every page is due again
 	cn.MetaMu.Unlock()
-	if _, err := cn.Backlinks(&shared.Req{User: access.AsUser("bob")}, "main/a"); err != nil {
+	if _, _, err := cn.Backlinks(&shared.Req{User: access.AsUser("bob")}, "main/a"); err != nil {
 		t.Fatal(err)
 	}
 	cn.MetaMu.Lock()

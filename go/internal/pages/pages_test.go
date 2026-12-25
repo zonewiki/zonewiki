@@ -93,12 +93,12 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 		_, ok := cn.MetaCache[slug]
 		return ok
 	}
-	if got := must(cn.Backlinks(&shared.Req{}, "main/b")); len(got) != 2 || !cached("main/a") || !cached("main/c") {
+	if got := backlinksStampSlugs(t, cn, "main/b"); len(got) != 2 || !cached("main/a") || !cached("main/c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("main/a"), cached("main/c"))
 	}
 	storeByHand(t, cn, "main/c.md", nil)
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
-	if got := must(cn.Backlinks(&shared.Req{}, "main/b")); len(got) != 1 || got[0].Slug != "main/a" {
+	if got := backlinksStampSlugs(t, cn, "main/b"); !slices.Equal(got, []string{"main/a"}) {
 		t.Errorf("backlinks after the delete: %v", got)
 	}
 	if cached("main/c") || !cached("main/a") {

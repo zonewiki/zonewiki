@@ -42,6 +42,7 @@ type Req struct {
 	around      []pagefiles.PageFile  // PageFiles where that listing failed, once
 	unlisted    []string              // the folders of the places the user sees that then couldn't be listed (PageFiles)
 	shown       []pagefiles.PageStat  // ShownStats where it failed, once
+	skipped     *storage.Skipped      // what the listing kept above went past, nil for nothing (LeftOut)
 	apart       *apartList            // StatsApart where it failed, once
 	TasksTimes  string                // TasksMtimes, once (tasksKeyFor)
 	TasksUnread []access.Owner        // whose tasks couldn't all be read then
@@ -89,7 +90,7 @@ func (rq *Req) pageListing(sh *Shared) ([]pagefiles.PageFile, error) {
 	}
 	sh.PageWalks.Add(1)
 	out := []pagefiles.PageFile{}
-	if err := sh.Listed(sh.PageStore().Names(rq.Context(), storage.Whole(), func(slug string) bool {
+	if err := rq.listed(sh, sh.PageStore().Names(rq.Context(), storage.Whole(), func(slug string) bool {
 		out = append(out, sh.PageFile(slug))
 		return true
 	})); err != nil {
@@ -116,6 +117,27 @@ func (sh *Shared) Listed(err error) error {
 		oplog.Logf("the pages couldn't be listed: %v", err)
 	}
 	return err
+}
+
+// listed: Listed of a listing the request keeps, with what it went past
+// (LeftOut).
+func (rq *Req) listed(sh *Shared, err error) error {
+	skipped, _ := storage.SkippedOf(err)
+	if err = sh.Listed(err); err == nil && rq != nil {
+		rq.skipped = skipped
+	}
+	return err
+}
+
+// LeftOut: the pages the request's listing (ShownStats) went past because
+// their files couldn't be read, by their slugs, and the folders it couldn't
+// go into, whoever sees them: the asker is told of none they don't see. An
+// entry that is no file (a socket by a page's name) is no page left out.
+func (rq *Req) LeftOut() (pages, folders []string) {
+	if rq == nil || rq.skipped == nil {
+		return nil, nil
+	}
+	return rq.skipped.Unread, rq.skipped.Folders
 }
 
 // PageFile: the page slug, a name the store listed, with its file in the
@@ -162,7 +184,7 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	if out == nil {
 		sh.PageWalks.Add(1)
 		out = []pagefiles.PageStat{}
-		if err := sh.Listed(sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+		if err := rq.listed(sh, sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
 			out = append(out, sh.pageStat(pi))
 			return true
 		})); err != nil {
@@ -328,7 +350,7 @@ func (rq *Req) listSeen(sh *Shared, see func(storage.PageInfo) bool) error {
 		return sh.Listed(err)
 	}
 	sh.PageWalks.Add(1)
-	return sh.Listed(sh.PageStore().List(rq.Context(), in, see))
+	return rq.listed(sh, sh.PageStore().List(rq.Context(), in, see))
 }
 
 // SlugSet: every page's slug (PageFiles) as a set, whoever may see the

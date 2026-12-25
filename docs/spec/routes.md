@@ -327,7 +327,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 - `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so (404).
   Where the lists of a space the asker sees can't be read, a plain name, or one with that space in it, may be one of those: "A part of the wiki you see couldn't be read" instead (500, `MsgPartUnread`), which names no space.
-- A list is shown also where the pages of a space the asker sees can't all be listed: a line in the place of its Backlinks says that.
+- A list is shown also where the pages of a space the asker sees can't all be listed: a line in the place of its Backlinks says that; where one page or folder alone can't be read, the line stands above them (Backlinks, below).
 - `?list=mine` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks` with the rest of the query: the tab, the grouping, the filter); to a viewer, who has none, All tasks.
 - `?list=all` shows All tasks, as `/tasks` does.
 - `?mine=1`, the address of before (bookmarks, mails already sent), redirects to `?list=mine`, the rest of the query kept.
@@ -477,7 +477,7 @@ Both answer an error as every task route does (`tasksRoute`): a refusal `{error}
 ## The page view
 
 Every page view includes the breadcrumb at the top, and at the bottom Backlinks, Related and Linked tasks.
-Where a space the reader sees can't be read, their other pages still open, in the view and the editor: without Backlinks (and their chip) and Related, "The pages linked with this one couldn’t all be read just now." in their place, and a link to a page that couldn't be listed is drawn as a link, not as one to a missing page; who doesn't see that space gets the page whole and no such line. The store is asked of such a link only where it leads into a space the reader sees that couldn't be listed, so a link of an odd name (too long for a file) is drawn the same to everyone else.
+Where a space the reader sees can't be read, their other pages still open, in the view and the editor: without Backlinks (and their chip) and Related, "The pages linked with this one couldn’t all be read just now, so some may be missing here." in their place, and a link to a page that couldn't be listed is drawn as a link, not as one to a missing page; who doesn't see that space gets the page whole and no such line. The store is asked of such a link only where it leads into a space the reader sees that couldn't be listed, so a link of an odd name (too long for a file) is drawn the same to everyone else.
 
 ### Breadcrumb
 
@@ -515,6 +515,8 @@ The row says "— uncommitted" as before where:
 
 A section at the bottom lists all pages that link to the current page (`FindBacklinks`, `PageLinkTargets`).
 With no backlinks the section is left out.
+While a page the reader finds, or a folder in a place they see, can't be read, the line "The pages linked with this one couldn’t all be read just now, so some may be missing here." stands above the section, or alone where there is none, on every page and list that shows backlinks (`ShownWith`):
+it names no page and gives no number, and who doesn't see the page or folder gets no line.
 A link is a `[[wikilink]]`, or a markdown link that is relative (`page`, `../dir/page`, `page.md`) or absolute (`/page/<slug>`), with or without an `#anchor` or a title;
 the forms a rename re-points.
 A link in code or math (`mdtext.MaskCode`) shows as text, so it is none, as a rename leaves it too.

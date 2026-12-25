@@ -496,25 +496,26 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 // backlinks. The view and the editor both frame a page with it; the
 // breadcrumb, the contents and the menu are theirs. Where the listing of
 // what they see failed (Pages.Backlinks), the frame without Backlinks, their
-// chip and Related, and LinksUnread, never a page nothing links to; the
+// chip and Related, and LinksUnread, never a page nothing links to; where
+// one page of it couldn't be read, all of it with LinksUnread; the
 // error only of a request that ended.
 func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
 	f := sv.frameOf(rq, slug, content)
 	// The backlinks and the related pages go by the request's listing: one
 	// that failed is said in their place (LinksUnread), not a page nothing
 	// links to, and stops nobody from reading the page itself.
-	backlinks, err := sv.wk.Pages.Backlinks(rq, slug)
+	backlinks, unread, err := sv.wk.Pages.Backlinks(rq, slug)
+	f.LinksUnread = err != nil || unread != nil
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return f, "", err
 	case err != nil:
 		oplog.Logf("page %s: shown without the pages linked with it: %v", slug, err)
-		f.LinksUnread = true
 	}
 	headings := render.PageHeadings(content)
 	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
 	f.LinkSections = sv.linkSections(rq, backlinks, tasks)
-	if !f.LinksUnread {
+	if err == nil {
 		if rel := sv.relatedSection(rq, slug, backlinks); rel != nil {
 			f.LinkSections = append(f.LinkSections, *rel)
 		}
@@ -679,7 +680,7 @@ type pageFrame struct {
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
 	FileRowHTML                                   template.HTML // the row above the title: who sees the page, in the editor when it changed too (fileRow, seenRow)
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
-	LinksUnread                                   bool          // the listing Backlinks and Related go by failed for what the reader sees: said in their place (links_unread)
+	LinksUnread                                   bool          // a page the reader sees couldn't be read for its links, or the listing Backlinks and Related go by failed: said above or in place of them (links_unread)
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
 	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list

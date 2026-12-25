@@ -88,7 +88,7 @@ type tasksCase struct {
 	title, heading string
 	list           *wiki.ListInfo
 	missing        string // the name ?list= gave when no list has it
-	linksUnread    bool   // the listing its Backlinks go by failed
+	linksUnread    bool   // its Backlinks may lack some (pageFrame.LinksUnread)
 	sections       []linkSection
 	chip           template.HTML
 	crumbs         []access.Crumb
@@ -131,12 +131,14 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 	name := ref
 	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
 		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(rq.Who(), l), "list:"+l.Ref // the name as the list has it, with its space
-		// Backlinks: the pages that embed the list, as a page's are; where the
-		// listing they go by failed, said in their place (links_unread).
-		if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
+		// Backlinks: the pages that embed the list, as a page's are; where
+		// they couldn't all be read, that is said (links_unread).
+		pages, unread, err := sv.wk.Content.ListPages(rq, l.Ref)
+		if err != nil {
 			oplog.Logf("the Backlinks of a list are left out: %v", err)
-			c.linksUnread = true
-		} else if pages := sv.wk.Content.ListPages(rq, l.Ref); len(pages) > 0 {
+		}
+		c.linksUnread = err != nil || unread != nil
+		if len(pages) > 0 {
 			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}
 			c.chip = macro("backlinks_chip", pageLinks(pages))
 		}
@@ -217,7 +219,7 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // refusal.
 type tasksPageView struct {
 	view
-	LinksUnread                     bool // the listing a list's Backlinks go by failed: said in their place
+	LinksUnread                     bool // a list's Backlinks may lack some (pageFrame.LinksUnread)
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
 	Pin                             string

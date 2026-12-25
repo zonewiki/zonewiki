@@ -14,7 +14,7 @@ func TestTestContentPutsItsPagesInTheWikisStore(t *testing.T) {
 	cn := testContent(t, map[string]string{"main/x": "# X\n\n[[tasks: list=jam]]\n"})
 	withUsers(t, cn, "alice")
 	ref := mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "jam", false)
-	if got := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref); len(got) != 1 || got[0].Slug != "main/x" {
+	if got, _, _ := cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref); len(got) != 1 || got[0].Slug != "main/x" {
 		t.Errorf("the pages with jam's embed: %+v, want main/x", got)
 	}
 }
