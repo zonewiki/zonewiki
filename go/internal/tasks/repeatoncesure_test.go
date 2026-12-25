@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -181,5 +182,43 @@ func TestAChainThatLoopsEnds(t *testing.T) {
 	repeatOnceSeries(t, cn, f2)
 	if made := repeatOnceMade(t, cn, "completed"); made != 1 {
 		t.Errorf("%d next occurrences made, want 1", made)
+	}
+}
+
+// On SQLite too a closed file that can't be opened leaves the chain
+// uncertain, though each link of it is read (another owner's task of an id
+// may be in that file): one is made and the log says why. Where the file's
+// records are known it isn't opened, and the chain counts.
+func TestOnSQLiteAChainBesideAFileThatCantBeOpened(t *testing.T) {
+	fault, _ := storetest.OnSQLite(t, writersSQLiteOpen, "")
+	for _, known := range []bool{false, true} {
+		cn := sameIDWiki(t, nil)
+		f1, f2 := strings.Replace(sameIDWritten, "e5", "f1", 1), strings.Replace(sameIDWritten, "e5", "f2", 1)
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2025-01.json"), &access.Task{ID: f1, Title: "Water", List: "board",
+			CreatedAt: "2025-01-02T00:00:00", ClosedAt: "2025-01-05T10:00:00", WontDo: true, SpawnedFrom: sameIDWritten})
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "tasks.json"), &access.Task{ID: f2, Title: "Water", List: "later",
+			CreatedAt: "2025-01-05T10:00:00", SpawnedFrom: f1})
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "closed-2024-01.json"), &access.Task{ID: strings.Replace(sameIDWritten, "e5", "f3", 1),
+			Title: "Else", List: "beds", CreatedAt: "2024-01-02T00:00:00", ClosedAt: "2024-01-05T10:00:00"})
+		repeatOnceSeries(t, cn, "")
+		if known {
+			if _, _, whole := cn.TaskRecords(); !whole {
+				t.Fatal("not every task file is read")
+			}
+		}
+		cn.TaskFiles.ForgetParsed()
+		*fault = func(op, arg string) error {
+			if op == "Files.Open" && strings.HasSuffix(arg, "/closed-2024-01.json") {
+				return storetest.ErrFault
+			}
+			return nil
+		}
+		made := 0
+		said := plaintest.StderrOf(t, func() { made = repeatOnceMade(t, cn, "completed") })
+		*fault = nil
+		want := map[bool]int{false: 1, true: 0}[known]
+		if logs := strings.Contains(said, "can't be told"); made != want || logs == known {
+			t.Errorf("its records known %v: %d next occurrences made, want %d; the log says %q", known, made, want, said)
+		}
 	}
 }
