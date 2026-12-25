@@ -217,7 +217,7 @@ def test_an_epochs_cuts_are_judged_with_the_lines_of_its_base(tmp_path, monkeypa
     for name in ("base/.zone", "out", "rec"):
         (tmp_path / name).mkdir(parents=True)
     said, given, ledger = [], {"main": [[["a", 1]]]}, made.spaces_ledger()
-    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log))
+    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log, said=[]))
     monkeypatch.setattr(epoch, "ledger_of", lambda rec: ledger)
     monkeypatch.setattr(epoch, "pick", lambda *args: epoch.whole(ledger.log))
     monkeypatch.setattr(epoch, "image", lambda log, cut, folder: folder.mkdir())
@@ -829,7 +829,7 @@ def one_epoch(tmp_path, monkeypatch, judge, marks=(), **spec):
     def image(log, cut, folder):
         (folder / ".zone").mkdir(parents=True)
 
-    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=list(marks), log=ledger.log, top="/w"))
+    monkeypatch.setattr(epoch, "record", lambda *args: SimpleNamespace(folder=tmp_path / "rec", marks=list(marks), log=ledger.log, top="/w", said=[]))
     monkeypatch.setattr(epoch, "pick", lambda *args: epoch.whole(ledger.log))
     monkeypatch.setattr(epoch, "image", image)
     monkeypatch.setattr(epoch, "judge", judge)
@@ -849,10 +849,10 @@ def test_a_refusal_beside_a_persons_git_is_counted_by_an_epoch_and_as_it_is_judg
     result = one_epoch(tmp_path, monkeypatch, lambda *args, **more: oracles.Verdict(), marks)
     assert result["findings"] == [] and result["limits"] == {limits.GIT_HELD: 1} and not result["cut_errors"] and not result["harness"]
     ledger = made.spaces_ledger()
-    rec = SimpleNamespace(folder=tmp_path / "rec", marks=marks, log=ledger.log, top="/w")
+    rec = SimpleNamespace(folder=tmp_path / "rec", marks=marks, log=ledger.log, top="/w", said=[])
     (tmp_path / "before").mkdir()
     to = epoch.keep(tmp_path, {"seed": 1, "epoch": 2}, rec, epoch.whole(ledger.log), True, oracles.Verdict([oracles.Finding("O1", "save", "x", "")]), tmp_path / "before")
-    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=marks, log=ledger.log, top="/w"))
+    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=marks, log=ledger.log, top="/w", said=[]))
     verdict = epoch.judge_again(to, tmp_path / "work")
     assert verdict.findings == [] and verdict.met == {limits.GIT_HELD: 1}
 
@@ -909,7 +909,7 @@ def test_another_start_that_fails_is_a_finding_with_its_folder(tmp_path, monkeyp
 def test_a_folder_is_judged_again_with_what_its_base_brought(tmp_path, monkeypatch, base, brought, known):
     """One of before says nothing of it: unknown but for a fresh base."""
     ledger = made.spaces_ledger()
-    rec = SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log)
+    rec = SimpleNamespace(folder=tmp_path / "rec", marks=[], log=ledger.log, said=[])
     (rec.folder / "base").mkdir(parents=True)
     for name in ("trace", "recording.json", "lines.json", "given.json", "brought.json", "server.log"):
         (rec.folder / name).write_text("{}")
@@ -920,7 +920,25 @@ def test_a_folder_is_judged_again_with_what_its_base_brought(tmp_path, monkeypat
     if not brought:
         (to / "brought.json").unlink()
     seen = []
-    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=[], log=ledger.log))
+    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(folder=folder, marks=[], log=ledger.log, said=[]))
     monkeypatch.setattr(epoch, "judge", lambda folder, ledger, *args: seen.append(ledger.brought) or oracles.Verdict())
     epoch.judge_again(to, tmp_path / "work")
     assert seen == [(brought or Brought()) if known else None]
+
+
+def test_a_folder_is_judged_again_with_what_the_runs_own_starts_gave_up(tmp_path, monkeypatch):
+    """By the trace, which each folder has."""
+    line = f"Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from {'a' * 40} to {'c' * 40}, its newest whole commit; commits given up: 1: %s; the files\n"
+    ledger = made.spaces_ledger(("start", "", 1, 3, []), ("start", "", 6, 8, []))
+    rec = SimpleNamespace(folder=tmp_path / "rec", marks=ledger.marks, log=ledger.log, top="/w", said=[(test_crash_judged.before(2), line % ("a" * 40)), (test_crash_judged.before(7), line % ("b" * 40))])
+    (rec.folder / "base").mkdir(parents=True)
+    for name in ("trace", "recording.json", "lines.json", "given.json", "brought.json", "server.log"):
+        (rec.folder / name).write_text("{}")
+    (there := tmp_path / "before").mkdir()
+    to = epoch.keep(tmp_path, {"seed": 1, "epoch": 2}, rec, epoch.whole(ledger.log), True, oracles.Verdict([oracles.Finding("O1", "save", "x", "")]), there)
+    monkeypatch.setattr(epoch, "load", lambda folder: SimpleNamespace(**{**vars(rec), "folder": folder}))
+    monkeypatch.setattr(epoch, "_starts", lambda *args: [])
+    seen = []
+    monkeypatch.setattr(epoch, "judge", lambda folder, ledger, *args: seen.extend(ledger.given_up(k) for k in (2, 5, 9)) or oracles.Verdict())
+    epoch.judge_again(to, tmp_path / "work")
+    assert seen == [set(), {"a" * 40}, {"a" * 40, "b" * 40}]        # none of a start answered, or begun, after the cut

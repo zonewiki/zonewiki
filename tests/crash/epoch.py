@@ -16,7 +16,7 @@ from pathlib import Path
 
 from tests.crash.fsmodel import (CUT, PROFILES, TREE, Cut, Keep, Log, choices, draw, earliest_commit, state, whole)
 from tests.crash.image import age_locks, image
-from tests.crash.ledger import Brought, Ledger, given_up_in, look
+from tests.crash.ledger import Brought, Ledger, gave_up_in, given_up_in, look
 from tests.crash.ops import Epoch, GitFault, set_up, uncommitted
 from tests.crash.oracles import SPEC, Verdict, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, uploads_in, where
 from tests.crash.record import Recording, load, record
@@ -284,8 +284,7 @@ BROUGHT = "brought.json"    # in a recording's folder: what its base brought alo
 def ledger_of(rec: Recording) -> Ledger:
     said = rec.folder / BROUGHT
     ledger = Ledger(look(rec.folder / "base"), rec.marks, rec.log, Brought.of(json.loads(said.read_text(encoding="utf-8"))) if said.exists() else None)
-    if (log := rec.folder / "server.log").exists():
-        ledger.gave_up = given_up_in(log.read_text(errors="replace"))
+    ledger.gave_up = [(rec.log.at_line(end), its) for end, line in rec.said for its in gave_up_in(line)]
     return ledger
 
 

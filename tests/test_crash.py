@@ -490,6 +490,15 @@ def test_a_trace_is_read_with_each_process_in_its_folder():
     assert [op.kind for op in got.log.ops] == ["name", "name", "write", "sync", "name", "name"]
 
 
+def test_what_a_server_said_of_a_history_it_mended_is_read_with_its_moment():
+    line = "Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a to b\n"
+    write = lambda said, pid=1, got="= 9": f'{pid} write(2<‹/x/server.log›>, "‹{said}›", 9) {got}'
+    calls = ('1 mkdir("‹/w/d›", 0777) = 0', write("Zonewiki: up\n"), write(line), '1 mkdir("‹/w/e›", 0777) = 0', write(line, got="<unfinished ...>"),
+             '1 +++ killed by SIGKILL +++')
+    got = told(*calls)
+    assert got.said == [(sum(map(len, lines(*calls)[:3])), line)] and got.log.at_line(got.said[0][0]) == 1      # not the one a kill cut
+
+
 def test_who_held_the_index_as_the_server_refused():
     """Process 1 is the hands, 2 the server, 3 a person's git, 4 the server's."""
     lock = "/w/main/.git/index.lock"

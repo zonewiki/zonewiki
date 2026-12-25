@@ -64,6 +64,9 @@ def command(log: Path) -> list[str]:
             "-e", "trace=" + ",".join("?" + c for c in calls), "--inject=copy_file_range:error=ENOSYS", "-o", str(log)]
 
 
+# How a server's line on a history it mended begins, as strace prints it.
+_MENDED = b'"' + "".join(f"\\x{b:02x}" for b in b"Zonewiki: a power cut broke the history in ").encode()
+
 # Lines to calls.
 
 _LINE = re.compile(rb"(\d+) +(\d+\.\d+) (.*)", re.S)
@@ -281,6 +284,7 @@ class Trace:
     odd: dict[str, int] = field(default_factory=dict)   # what was left out, how often
     landed: dict[int, range] = field(default_factory=dict)      # those of them that took effect: their ops
     unplaced: list[str] = field(default_factory=list)   # those that may lie before or after a sync that began meanwhile
+    said: list[tuple[int, str]] = field(default_factory=list)   # what the servers logged of a history they mended, each with its end in the trace
 
 
 class _Reader:
@@ -294,6 +298,7 @@ class _Reader:
         self.numbers: dict[Call, int] = {}      # each unsure call's, in landed
         self.first = True
         self.now: Call | None = None    # the call being taken: its end is the ops' moment
+        self.said: list[tuple[int, str]] = []
 
     # Processes.
 
@@ -594,6 +599,8 @@ class _Reader:
             return
         f = self.file(call, args[0])
         if f is None:
+            if name == "write" and args[1].startswith(_MENDED):
+                self.said.append((call.end, _string(args[1]).decode(errors="replace")))
             return
         if name == "ftruncate":
             self.log.resize(self.when(call), f.inode, int(args[1]))
@@ -750,7 +757,7 @@ def read(text, base: Log, top: str, cwd: str = "/", landed: frozenset[int] = fro
             raise HarnessError(f"not understood: {e!r} ({_where(pid, call)})", r.unsure) from e
     if events:
         base.ended = max(c.t for _, _, c in events if c) if any(c for _, _, c in events) else None
-    return Trace(base, r.unsure, r.odd, {n: own for n, (_, own) in r.took.items()}, r.unplaced())
+    return Trace(base, r.unsure, r.odd, {n: own for n, (_, own) in r.took.items()}, r.unplaced(), r.said)
 
 
 def _where(pid: int, call: Call | None) -> str:

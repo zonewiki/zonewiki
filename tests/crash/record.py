@@ -32,6 +32,7 @@ class Recording:
     marks: list[dict] = field(default_factory=list)   # each operation: name, begun, ended (the trace's length)
     log: Log | None = None
     odd: dict[str, int] = field(default_factory=dict)
+    said: list[tuple[int, str]] = field(default_factory=list)   # as Trace has it
 
     def read(self, landed: frozenset[int] = frozenset()) -> Trace:
         with open(self.folder / "trace", "rb") as text:
@@ -47,7 +48,7 @@ def load(folder: Path) -> Recording:
     said = json.loads((folder / "recording.json").read_text(encoding="utf-8"))
     rec = Recording(folder, said["top"], said["marks"])
     got = rec.read(frozenset(said["landed"]))
-    rec.log, rec.odd = got.log, got.odd
+    rec.log, rec.odd, rec.said = got.log, got.odd, got.said
     return rec
 
 
@@ -210,7 +211,7 @@ def self_check(rec: Recording, wiki: Path) -> Recording:
             one, other = (got, best) if n in landed else (best, got)
             if differ_once_durable(one.log, other.log, one.landed[n]):
                 raise HarnessError(f"nothing says whether a call cut by a kill took effect (the {n + 1}. of them), and a sync covered it")
-    rec.log, rec.odd = best.log, best.odd
+    rec.log, rec.odd, rec.said = best.log, best.odd, best.said
     rec.save(chosen)
     return rec
 

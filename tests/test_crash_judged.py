@@ -21,7 +21,7 @@ from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
 from tests.crash.image import locks
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Brought, Ledger, given_up_in, look
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Brought, GaveUp, Ledger, gave_up_in, given_up_in, look
 from tests.crash.ops import refused, uncommitted
 from tests.crash.putback import settings_put_back  # noqa: F401
 from tests.crash.trace import HarnessError, HeldOut
@@ -1266,7 +1266,7 @@ STOOD = f"someone else's commit {SHA} stood on the branch, or beside it, and isn
 def test_design_a_commit_given_up_before_lies_beside():
     def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE):
         ledger = judged_ledger((SAFE, 1, start, [], {"name": "start"}), (how, 4, 5, [], {"sha": SHA}), written={4: ("q.md", '{"made":"%s"}' % closes)})
-        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), set(gave_up)
+        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), [(2, GaveUp("/w/main", FROM, set(gave_up)))]
         return limits.given_up_beside(reason, ledger, k, list(line), o1)
 
     assert met(brought=[SHA]) and met(gave_up=[SHA]) and met(closes=SHA)
@@ -1281,6 +1281,9 @@ def test_design_a_commit_given_up_before_lies_beside():
 def test_the_commits_a_start_gave_up_are_read_from_its_line():
     line = "Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a torn file to %s, its newest whole commit; %s; the files are as they were\n"
     assert given_up_in(line % (FROM, f"commits given up: 1: {SHA}") + line % (FROM, f"commits given up: at most 2: {OTHER}")) == {SHA, OTHER}
+    torn = line.replace("in /w/main", "in /w/~/bob/home")
+    assert gave_up_in(torn % (FROM, f"commits given up: 1: {SHA}")) == [GaveUp("/w/~/bob/home", FROM, {SHA})]
+    assert gave_up_in(line.replace("went back from", "went from") % (FROM, f"commits given up: 1: {SHA}"))[0].to == ""        # words not known
     by_hand = f"commits given up: 2: {SHA} {OTHER}; the files are as they were; not noted as Zonewiki's: {SHA}: if somebody committed that by hand, its changes"
     assert given_up_in(line % (FROM, by_hand)) == {OTHER}       # maybe a person's
     assert given_up_in(line % (FROM, "commits given up: at most 1") + line % (FROM, f"left out: {SHA}") + f"commits given up: 1: {SHA}\n") == set()

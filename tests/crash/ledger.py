@@ -297,19 +297,36 @@ class Brought:
                        **{key: named(key) for key in NAMED})
 
 
+_GAVE_UP = re.compile(r"a power cut broke the history in ([^\n]*?)(?:: \S+ went back from [^\n;]* to ([0-9a-f]+), its newest whole commit)?"
+                      r"; commits given up: [a-z ]*\d+: ([0-9a-f ]+)([^\n]*)")
+
+
+@dataclass(frozen=True)
+class GaveUp:
+    """What a start's line on a history it mended says."""
+    repo: str
+    to: str             # the commit the branch went back to; "": in words not known here
+    commits: set[str]   # those it names as given up, but for those that, by the same line, may be a person's
+
+
+def gave_up_in(log: str) -> list[GaveUp]:
+    out = []
+    for repo, to, commits, rest in _GAVE_UP.findall(log):
+        others = re.search(r"; not noted as Zonewiki's: ([0-9a-f ]+)", rest)
+        out.append(GaveUp(repo, to, set(commits.split()) - set(others[1].split() if others else [])))
+    return out
+
+
 def given_up_in(log: str) -> set[str]:
-    """The commits the starts in a server's log name as given up, but for those
-    that, by the same line, may be a person's."""
-    said = re.findall(r"a power cut broke the history in [^\n]*?; commits given up: [a-z ]*\d+: ([0-9a-f ]+)([^\n]*)", log)
-    not_noted = [re.search(r"; not noted as Zonewiki's: ([0-9a-f ]+)", rest) for _, rest in said]
-    return {sha for (its, _), others in zip(said, not_noted) for sha in its.split() if not others or sha not in others[1].split()}
+    """The commits the starts in a server's log name as given up (GaveUp)."""
+    return {sha for its in gave_up_in(log) for sha in its.commits}
 
 
 class Ledger:
     def __init__(self, base: dict[Thing, list[str]], marks: list[dict], log: Log, brought: Brought | None = Brought()):
         """brought: None where it isn't known."""
         self.base, self.marks, self.log, self.brought = base, marks, log, brought
-        self.gave_up: set[str] = set()      # what the run's own starts say (given_up_in)
+        self.gave_up: list[tuple[int, GaveUp]] = []     # what the run's own starts say, each with the op it was said before
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
         # The pages a mark took to another space, by its number: the move, or
@@ -455,10 +472,10 @@ class Ledger:
         return list(dict.fromkeys([*self.open_first(), *(name for name in first["open"] if first["name"] == "start" and name not in wrote)]))
 
     def given_up(self, k: int) -> set[str]:
-        """The commits a start before op k named as given up, in the run or an
-        epoch before it."""
-        started = any(m["name"] == "start" and self.is_answered(i, k) for i, m in enumerate(self.marks))
-        return (self.brought.given_up if self.brought else set()) | (self.gave_up if started else set())
+        """The commits a start answered before op k named as given up, in the run
+        or an epoch before it."""
+        started = max((self.answered[i] for i, m in enumerate(self.marks) if m["name"] == "start" and self.is_answered(i, k)), default=-1)
+        return set(self.brought.given_up if self.brought else ()).union(*(its.commits for at, its in self.gave_up if at <= started))
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
                 uploads: dict | None = None, lain: dict | None = None, texts: dict | None = None) -> Brought:
