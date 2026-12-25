@@ -31,7 +31,7 @@ func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the users' watch files can't be listed: %w", err)
 	}
-	users := sh.movingWatchers()
+	users, _ := sh.movingWatchers() // entries has them all
 	for _, e := range entries {
 		// A file the load didn't see too: it read the folder once.
 		if user, ok := strings.CutSuffix(e.Name(), ".json"); ok && !e.IsDir() && sh.WatchPath(user) != "" {

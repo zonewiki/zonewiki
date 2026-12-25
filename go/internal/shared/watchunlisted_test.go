@@ -3,6 +3,7 @@ package shared
 import (
 	"errors"
 	"os"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 )
@@ -26,6 +27,9 @@ func TestWatchesOfAnUnlistedFolderComeBack(t *testing.T) {
 	}
 	if moved() {
 		t.Error("a move took everyone's watches along, with the folder unread")
+	}
+	if names, listed := sh.movingWatchers(); listed || slices.Contains(names, "") {
+		t.Errorf("the folder counts as listed, or as a user without a name: %q", names)
 	}
 	if err := errors.Join(os.Remove(dir), os.Rename(aside, dir)); err != nil {
 		t.Fatal(err)

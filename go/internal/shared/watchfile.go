@@ -144,8 +144,8 @@ func (sh *Shared) WatchPath(user string) string {
 // loadWatches reads every user's file, once for a wiki's folder
 // (watchStore locked). A file that can't be read is no watches until it
 // can (ChangeWatches reads it again), and is never written over
-// (watchStore.unread). A folder that can't be listed is unread as the file
-// of the user "", whom a move can't change either (movingWatchers), and is
+// (watchStore.unread). A folder that can't be listed is unread under the
+// name "", which is no user's (movingWatchers says so to a move), and is
 // tried again each time until it can be.
 func (sh *Shared) loadWatches() {
 	dir := sh.WatchDir()
@@ -480,8 +480,9 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 	// new facts about the users.
 	s := sh.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	ok = true
-	for _, user := range sh.movingWatchers() {
+	users, listed := sh.movingWatchers()
+	ok = listed
+	for _, user := range users {
 		if !sh.ChangeWatches(user, moveWatchKeys(sh.watcherMoveTo(s, user, lists, to))) {
 			ok = false
 		}
@@ -491,18 +492,20 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 
 // movingWatchers: whose watches WatchesMoved changes: every watcher's,
 // and each user's whose file couldn't be read (ChangeWatches reads it
-// again, ok false while it can't), A–Z.
-func (sh *Shared) movingWatchers() []string {
-	names := sh.Watchers()
+// again, ok false while it can't), A–Z. listed false: their folder can't be
+// listed, so there may be more.
+func (sh *Shared) movingWatchers() (names []string, listed bool) {
+	names = sh.Watchers()
 	sh.WatchStore.Lock()
 	for user := range sh.WatchStore.unread {
-		if !slices.Contains(names, user) {
+		if user != "" && !slices.Contains(names, user) {
 			names = append(names, user)
 		}
 	}
+	_, unlisted := sh.WatchStore.unread[""]
 	sh.WatchStore.Unlock()
 	slices.Sort(names)
-	return names
+	return names, !unlisted
 }
 
 // heldFolders: the folders' keys with a page that moved (moves) in them,
