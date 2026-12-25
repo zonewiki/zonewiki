@@ -407,6 +407,35 @@ func TestDeleteSpaceForGoodOnEveryStore(t *testing.T) {
 	})
 }
 
+// A deleted space whose file is emptied afterwards gets no readers again: a
+// list set by an admin or the host is refused, the file stays as it is and
+// its list's name hidden. A living space's emptied file is mended.
+func TestADeletedSpacesEmptiedFileTakesNoListOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, what := range []string{"members", "members, on host"} {
+			wk, folder := deleteWiki(t, sqlite, "shed")
+			if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err != nil {
+				t.Fatal(err)
+			}
+			deleteGone(t, wk, sqlite, "shed", folder)
+			for _, name := range []string{"shed", "yard"} {
+				mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, name), nil, 0o600))
+			}
+			wk.TakeSpacesNow()
+			want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName("shed"), people.MsgSpaceFileEmpty)
+			if err := spaceGoneDo(spaceGoneOps(wk, "shed")[what]); err == nil || err.Error() != want.Error() {
+				t.Errorf("%s: answered %v", what, err)
+			}
+			if b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "shed")); err != nil || len(b) > 0 || !deleteHides(wk) {
+				t.Errorf("%s: the file is %q, %v, or its list's name is shown", what, b, err)
+			}
+			if err := spaceGoneDo(spaceGoneOps(wk, "yard")[what]); err != nil {
+				t.Errorf("%s, a living space: %v", what, err)
+			}
+		}
+	})
+}
+
 // What isn't closed, the main space and a home of a user aren't there to
 // delete, for an admin neither; an admin deletes another's closed one, told
 // its name and owner alone, in the log too.
