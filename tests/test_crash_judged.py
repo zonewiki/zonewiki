@@ -1086,7 +1086,7 @@ def test_what_wasnt_asked_and_the_time_waited_are_in_the_summary():
         totals.add({**result(), "unasked": {"O6: the start didn't check": 3}})
     totals.waited, totals.went = 29.0, 60.0
     said = totals.summary(60)
-    assert "never asked, of who reads what (O3): MCP" in said
+    assert "never asked, of who reads what (O3): /diff" in said
     assert "     6 O6: the start didn't check" in said and "waited for room or memory: 29 s of 60 s" in said and totals.code() == 0
     totals.waited = 31.0
     assert totals.code() == 2

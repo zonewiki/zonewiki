@@ -16,6 +16,7 @@ O8  a later start changes nothing (tests/crash/again.py)
 
 `dep` is docs/spec/deployment.md."""
 
+import base64
 import hashlib
 import http.client
 import json
@@ -38,8 +39,8 @@ from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
 from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, kept_at, look, places, saved, short, space_of
-from tests.crash.ops import HOST, GitFault, User, git, refused, set_up, uncommitted
-from tests.goserver import REPO, GoClient, _flags, _settings, binary
+from tests.crash.ops import CLONES, HOST, TOKENS, GitFault, User, git, refused, set_up, uncommitted
+from tests.goserver import REPO, GoClient, _flags, _settings, binary, token_hash
 
 START_MAX = 120         # seconds until a start must listen
 STOP_MAX = 20
@@ -730,6 +731,8 @@ class _Ask:
         for user, client in users.items():
             with v.part(f"what {user} reads"):
                 access.o3_reads(user, _get(client), self.rights, failed, v)
+            with v.part(f"what {user}'s token reads"):
+                _by_token(user, server, self.folder, self.rights, failed, v)
         access.not_served(failed, self.rights, self.left, self.accepted, v)
         with v.part("a save after the start"):
             _saves_again(server, self.folder, self.rights, self.left, v)
@@ -832,6 +835,43 @@ def _get(client):
         r = client.get(path, headers=HOST)
         return r.status_code, r.get_data().decode(errors="replace")     # an upload is any bytes
     return get
+
+
+def _by_token(user: str, server: Serving, folder: Path, rights: access.Rights, failed: dict, v: Verdict) -> None:
+    """MCP and /git/, asked with the user's token and no sign-in."""
+    config = (folder / ".zone" / "config").read_text(encoding="utf-8")
+    if token_hash(TOKENS[user]) not in config:
+        v.skip("O3", "what an assistant is shown, as the wiki has no such token")
+        return
+    client = Asked(GoClient.beside(server.client.client), server)
+    bearer = {**HOST, "Authorization": f"Bearer {TOKENS[user]}"}
+    basic = {**HOST, "Authorization": "Basic " + base64.b64encode(f"{user}:{TOKENS[user]}".encode()).decode()}
+
+    def call(tool: str, args: dict) -> tuple[bool, str]:
+        r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}, headers=bearer)
+        said = r.get_json(silent=True) if r.status_code == 200 else None
+        if not isinstance(said, dict) or "result" not in said:
+            return False, r.get_data(as_text=True)
+        return not said["result"].get("isError"), "\n".join(part.get("text", "") for part in said["result"]["content"])
+
+    def clone(space: str, commit: str) -> tuple[int, bytes]:
+        for wait in (0.05, 0.2, 1, None):
+            if commit:
+                want = f"want {commit} no-progress\n"
+                r = client.post(f"/git/{space}/git-upload-pack", data=f"{len(want) + 4:04x}{want}00000009done\n".encode(),
+                                content_type="application/x-git-upload-pack-request", headers=basic)
+            else:
+                r = client.get(f"/git/{space}/info/refs?service=git-upload-pack", headers=basic)
+            if r.status_code != 429 or wait is None:    # the slot of the one before is given back after its answer
+                return r.status_code, r.get_data()
+            time.sleep(wait)
+
+    access.o3_mcp(user, call, rights, failed, v)
+    if CLONES in config:
+        heads = {space: git(folder / space, "rev-parse", "-q", "--verify", "HEAD^{commit}").stdout.decode().strip() for space in spaces(folder)}
+        access.o3_clones(user, clone, heads, rights, failed, v)
+    else:
+        v.skip("O3", "who clones a history, as the wiki lets nobody")
 
 
 def _users(server: Serving, folder: Path, v: Verdict, out: dict) -> None:

@@ -494,7 +494,7 @@ def test_a_text_that_went_from_a_space_an_epoch_earlier_is_still_secret(asked, m
 
 def test_what_an_older_folder_doesnt_say_is_counted_as_not_asked(asked, repo, monkeypatch):
     verdict = moved_before(asked, monkeypatch, None)
-    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked] == ["O3"]
+    assert test_crash_asked.keys(verdict) == [] and [said[:2] for said in verdict.unasked if said != test_crash_asked.NO_TOKEN] == ["O3"]
     monkeypatch.undo()
     # O2 and O6: only where the text is in no version.
     ledger, unasked = made.spaces_ledger(SAVE, base={("page", A): ["mine"]}), Counter()

@@ -69,6 +69,9 @@ def commit(repo):
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=u", "-c", "user.email=u@example.com", *args], check=True, capture_output=True)
 
 
+NO_TOKEN = "O3: what an assistant is shown, as the wiki has no such token"     # this one's settings, as an older folder's
+
+
 @pytest.fixture
 def asked(tmp_path, monkeypatch):
     """judge() of a wiki of main and dev, which bob isn't in."""
@@ -151,7 +154,7 @@ def test_o4_is_asked_and_what_it_met_and_left_is_counted(asked):
 
 
 def test_what_a_failing_view_would_show_is_counted_as_not_asked(asked):
-    assert asked(shown={("bob", "/changes"): (500, "")}).unasked == {"O3: what /changes shows, as it fails": 1}
+    assert asked(shown={("bob", "/changes"): (500, "")}).unasked == {"O3: what /changes shows, as it fails": 1, NO_TOKEN: 3}
 
 
 @pytest.mark.parametrize("path", ["/history/dev/a", "/revision/dev/a/{sha}", "/api/page-preview/dev/a", "/folder/dev"])

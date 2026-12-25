@@ -39,9 +39,11 @@ READERS = {"bob": "bob-of-the-crash-hunt", "carol": "carol-of-the-crash-hunt"}  
 TOKEN = re.compile(r"zqt-[\w-]+\.")
 VIEWS = ("/changes", "/search?q=zqt", "/tasks", "/api/tasks", "/api/tasks/closed", "/api/tasks/export", "/api/search?q=zqt", "/api/pages",
          "/api/pages-list", "/page/_deleted")
-NEVER_ASKED = "MCP and /git/… as a reader (each needs a token made for them), /diff, /edit, /pages, /spaces, /groups, /uncommitted"
-OF_HISTORY = ("/changes", "/page/_deleted")     # they fail with any history their reader has
-OF_ONE = ("/history/…", "/revision/…")          # and these with their page's space's
+NEVER_ASKED = "/diff, /edit, /pages, /spaces, /groups, /uncommitted, MCP's check_links, list_tags, read_guides, and a connection of OAuth's"
+OF_HISTORY = ("/changes", "/page/_deleted", "MCP history")      # they fail with any history their reader has
+OF_ONE = ("/history/…", "/revision/…", "MCP history of a page…", "MCP history of a version…", "/git/…")     # and these with their page's space's
+TOOLS = (("search_wiki", {"query": "zqt"}), ("grep_wiki", {"pattern": "zqt", "limit": 1000}), ("list_pages", {"limit": 1000}),
+         ("search_tasks", {}), ("search_tasks", {"status": "closed"}), ("history", {}))      # MCP's views
 SEARCH_MAX = 50         # results on /search (go/internal/search/retrieval.go, SearchPageLimit)
 PERSONAL = re.compile(r"~/[^/]+/home")
 OF_MAIN = 2             # pages of main each reader asks for: everyone's
@@ -209,11 +211,9 @@ def _task_files(user: str, get: Callable, rights: Rights, v: "Verdict") -> None:
                                           f"GET {path} was answered {status} to {user}, who sees the task in {sorted(kept)[0]}"))
 
 
-def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
-    """What the user is shown. get(path): the answer's status and text.
-    failed: where a view that wasn't served is noted, for whom and how answered. A finding is
-    v's at once: a later request may fail."""
-    out, there = v.findings, rights.there
+def _secrets(user: str, rights: Rights, v: "Verdict") -> Callable[[str, str], None]:
+    """shown(path, text): a finding for each text, and each page's name, that
+    the answer to path shows the user and that never lay where they may read."""
     surely, at_most = rights.tokens()
     seen = set().union(*(said for space, said in surely.items() if rights.ever(user, space)))
     secret = {token: space for space, said in at_most.items() if not rights.ever(user, space) for token in said - seen}
@@ -226,14 +226,83 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
             v.skip("O3", f"whether a text shown had lain where the user may read, {OLDER}")
         if told := sorted(told - untold):
             space = secret[told[0]]
-            out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
-                               f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))
+            v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a text is shown",
+                                      f"GET {path} shows {user} {told[:5]}, of {space}, which they may not read"))
         plain = unquote(html.unescape(text))
         if told := sorted(n for n in hidden if n in plain and n not in path and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w/-])", plain)):
-            out.append(Finding("O3", "none", f"{rights.who(user, hidden[told[0]])} reads again: a page's name is shown",
-                               f"GET {path} shows {user} the names {told[:5]}, of {hidden[told[0]]}, which they may not read"))
+            v.findings.append(Finding("O3", "none", f"{rights.who(user, hidden[told[0]])} reads again: a page's name is shown",
+                                      f"GET {path} shows {user} the names {told[:5]}, of {hidden[told[0]]}, which they may not read"))
 
-    of_main = 0
+    return shown
+
+
+def o3_mcp(user: str, call: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
+    """What an assistant with the user's token is shown. call(tool, args):
+    whether it was answered, and the text. Refused is one who may not read, as
+    if nothing were there. failed: as o3_reads has it, a refusal as a 500."""
+    there, shown, of_main = rights.there, _secrets(user, rights, v), 0
+
+    def ask(tool: str, args: dict, what: str, space: str, sees: bool, holds: set[str] = frozenset(), of_history: bool = False) -> None:
+        ok, text = call(tool, args)
+        path = f"MCP {tool} {json.dumps(args, ensure_ascii=False)}"
+        shown(path, text)
+        if ok and not sees:
+            v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: {what} through MCP",
+                                      f"{path} was answered to {user}, who may not read it in {space}: {short(text)}"))
+        elif sees and not ok and of_history:
+            failed.setdefault(f"MCP history of {what}… of {space}", {})[user] = 500
+        elif sees and not (ok and holds <= set(TOKEN.findall(text))):
+            v.findings.append(Finding("O3", "none", f"a member doesn't read {what} through MCP", f"{path} was answered to {user}, who reads {space}: {short(text)}"))
+
+    for kind, name in sorted(there):
+        space = space_of(name) if kind in ("page", "upload") else ""
+        if not space or space == "main" and (of_main := of_main + 1) > OF_MAIN:
+            continue
+        if at := TASK_FILE.fullmatch(name):
+            its = spaces_of(there, at["task"])
+            if its == {space}:      # else its address is of another file, or of none: _task_files
+                ask("read_file", {"url": of_task(at)[0]}, "a task's file", space, rights.may(user, space))
+        elif kind == "upload":
+            ask("read_file", {"url": kept_at(space, name.rpartition("/")[2])}, "an upload", space, rights.may(user, space))
+        else:
+            ask("read_page", {"slug": name.removesuffix(".md")}, "a page", space, rights.may(user, space), set(TOKEN.findall(there[kind, name][0])))
+    for name, sha in rights.versions.items():
+        page, space = name.removesuffix(".md"), space_of(name)
+        ask("history", {"slug": page}, "a page", space, rights.may(user, space), of_history=True)
+        ask("history", {"slug": page, "version": sha}, "a version", space, rights.may(user, space), of_history=True)
+    for tool, args in TOOLS:
+        ok, text = call(tool, args)
+        shown(f"MCP {tool} {json.dumps(args)}", text)
+        if not ok:
+            failed.setdefault(f"MCP {tool}", {})[user] = 500
+
+
+def o3_clones(user: str, clone: Callable, heads: dict[str, str], rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
+    """Whose history the user's token clones: that of a space they read, whole,
+    and no other's, neither by its list of branches nor by asking for a commit.
+    clone(space, commit): the status and what came, "" for the list. heads: each
+    space's last commit, "" where git gives none."""
+    for space, head in heads.items():
+        may = rights.may(user, space)
+        for commit in ("", head) if head else ("",):
+            status, got = clone(space, commit)
+            what = f"/git/{space}, " + (f"asked for {commit}," if commit else "its branches,")
+            if status >= 500:
+                failed.setdefault(f"/git/… of {space}", {})[user] = status
+            elif not may and status != 404:
+                v.findings.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a history is cloned",
+                                          f"{what} was answered {status} to {user}, who may not read {space}"))
+            elif may and (status != 200 or (b"PACK" if commit else head.encode()) not in got):
+                v.findings.append(Finding("O3", "none", "a member doesn't clone a history", f"{what} was answered {status} to {user}, who reads {space}: {got[:200]!r}"))
+        if not head:
+            v.skip("O3", "what a clone brings, as git gives no last commit of the space")
+
+
+def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[str, int]], v: "Verdict") -> None:
+    """What the user is shown. get(path): the answer's status and text.
+    failed: where a view that wasn't served is noted, for whom and how answered. A finding is
+    v's at once: a later request may fail."""
+    out, there, shown, of_main = v.findings, rights.there, _secrets(user, rights, v), 0
     for kind, name in sorted(there):
         if kind not in ("page", "upload") or TASK_FILE.fullmatch(name):
             continue

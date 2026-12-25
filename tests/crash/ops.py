@@ -44,6 +44,8 @@ from tests.goserver import GoClient
 
 HOST = {"Host": "localhost:5000"}
 TOKEN = "crash-token-of-the-tester"
+TOKENS = {ADMIN: TOKEN, **{user: f"crash-token-of-{user}" for user in READERS}}
+CLONES = "clone = yes\n"        # the setting that opens /git/
 LIST = "chores"
 LOOSE = 190         # objects of the base: a start packs from 200
 PAUSE = 42.0        # seconds: over the age limit
@@ -65,7 +67,8 @@ def set_up(wiki: Path) -> None:
     """The settings every server on wiki gets."""
     settings.ZONE_DATA = wiki
     settings.MCP_TOKEN = TOKEN
-    settings.USERS = {ADMIN: (settings.TEST_PASSWORD, ""), **{user: (password, "") for user, password in READERS.items()}}
+    settings.CONFIG_FILE = CLONES
+    settings.USERS = {ADMIN: (settings.TEST_PASSWORD, ""), **{user: (password, TOKENS[user]) for user, password in READERS.items()}}
 
 
 def git(repo: Path, *args: str) -> subprocess.CompletedProcess:

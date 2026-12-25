@@ -774,3 +774,91 @@ def test_a_reader_at_work_alone_writes_where_they_may():
     plan.who = "tester"
     assert plan.private() == [HOME, JOURNAL] and "own" in plan.tasks() and "~/bob/home/b" not in plan.pages()
     assert {plan._elsewhere(HOME) for _ in range(50)} == {"dev", "main"}        # never into another private one
+
+
+# An assistant, and a clone, by the user's token.
+
+HEADS = {"main": "1" * 40, "dev": "2" * 40, HOME: "3" * 40}
+
+
+def assistant(there, user, shown=None, refuses=()):
+    """MCP as it should be; shown: other answers, by tool and slug or address."""
+    def call(tool, args):
+        its = args.get("slug") or args.get("url") or ""
+        if (tool, its) in (shown or {}):
+            return True, shown[tool, its]
+        if tool in refuses:
+            return False, "no"
+        if not its:
+            return True, ""
+        if tool == "read_file":
+            if at := its.startswith("/_tasks/files/"):
+                at = [space for space in spaces.spaces_of(there, its.split("/")[3]) if spaces.role_in(user, space, there)]
+            else:
+                at = [name for kind, name in there if kind == "upload" and kept_at(space_of(name), name.split("/")[-1]) == its and spaces.role_in(user, space_of(name), there)]
+            return bool(at), ""
+        may = spaces.role_in(user, space_of(its), there)
+        return (True, there["page", f"{its}.md"][0]) if may else (False, f'No page "{its}"')
+    return call
+
+
+def told_mcp(user, **how):
+    there, v, failed = wiki(WITHOUT_BOB) | PRIVATE | IN_DEV, oracles.Verdict(), {}
+    ledger = taking_bob_out()
+    ledger.base |= PRIVATE | IN_DEV
+    spaces.o3_mcp(user, assistant(there, user, **how), Rights(ledger, 5, ledger.allowed(5), there, versions={**VERSIONS, f"{HOME}/a.md": "cd" * 20}), failed, v)
+    return [f.lost for f in v.findings], failed
+
+
+@pytest.mark.parametrize("user", ["tester", "bob", "carol"])
+def test_an_assistant_reads_what_its_user_may(user):
+    assert told_mcp(user) == ([], {})
+
+
+@pytest.mark.parametrize("asks, answer, wrong", [
+    (("read_page", "dev/p"), "", "a removed member reads again: a page through MCP"), (("read_page", f"{HOME}/a"), "", READS_IT + "a page through MCP"),
+    (("read_page", f"{JOURNAL}/a"), "", READS_IT + "a page through MCP"), (("history", "dev/p"), "", "a removed member reads again: a page through MCP"),
+    (("read_file", "/spaces/~tester/journal/_assets/x.bin"), "", READS_IT + "an upload through MCP"),
+    (("read_file", "/_tasks/files/t/_assets/x.bin"), "", "a removed member reads again: a task's file through MCP"),
+    (("search_wiki", ""), "zqt-2-2.", READS_IT + "a text is shown"), (("search_tasks", ""), "zqt-2-3.", READS_IT + "a text is shown"),
+    (("list_pages", ""), f"first\n{JOURNAL}/a | A", READS_IT + "a page's name is shown")])
+def test_an_assistant_that_is_shown_what_its_user_may_not_read_is_found(asks, answer, wrong):
+    assert wrong in told_mcp("bob", shown={asks: answer})[0]
+
+
+def test_an_assistant_that_misses_what_its_user_reads_is_found():
+    assert "a member doesn't read a page through MCP" in told_mcp("carol", shown={("read_page", "dev/p"): "without its text"})[0]
+    assert "a member doesn't read an upload through MCP" in told_mcp("carol", refuses=("read_file",))[0]
+    found, failed = told_mcp("carol", refuses=("history",))
+    assert not found and failed == {"MCP history": {"carol": 500}, "MCP history of a page… of dev": {"carol": 500}, "MCP history of a version… of dev": {"carol": 500}}
+
+
+def cloning(user, spoilt=None, there=None):
+    there, v, failed = there or wiki(WITHOUT_BOB) | PRIVATE, oracles.Verdict(), {}
+
+    def clone(space, commit):
+        if (space, bool(commit)) in (spoilt or {}):
+            return spoilt[space, bool(commit)]
+        return (200, b"PACK" if commit else HEADS[space].encode()) if spaces.role_in(user, space, there) else (404, b"Not Found")
+
+    spaces.o3_clones(user, clone, HEADS, Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there), failed, v)
+    return [f.lost for f in v.findings], failed
+
+
+def test_a_history_is_cloned_by_its_readers_alone():
+    assert [cloning(user) for user in ("tester", "bob", "carol")] == [([], {})] * 3
+    assert cloning("bob", {("dev", False): (200, b"")})[0] == ["a removed member reads again: a history is cloned"]
+    for user in ("bob", "carol"):       # its branches refused, and a commit asked for by name given out
+        assert cloning(user, {(HOME, True): (200, b"PACK")})[0] == [READS_IT + "a history is cloned"]
+    for spoilt in ({("dev", False): (404, b"")}, {("dev", True): (404, b"")}, {("dev", False): (200, b"another")}, {("dev", True): (200, b"")}):
+        assert cloning("carol", spoilt)[0] == ["a member doesn't clone a history"]
+    assert cloning("carol", {("dev", True): (500, b"")}) == ([], {"/git/… of dev": {"carol": 500}})
+
+
+@pytest.mark.parametrize("view", ["MCP history", "MCP history of a page… of dev", "MCP history of a version… of dev", "/git/… of dev"])
+def test_what_a_token_asks_of_a_history_left_broken_counts_as_the_pages_do(view):
+    rights = Rights(spaces_ledger(base=wiki()), 1, spaces_ledger(base=wiki()).allowed(1), wiki())
+    for accepted, found in (({"dev": "limit"}, 0), ({}, 1), ({"main": "limit"}, 1)):
+        v = oracles.Verdict()
+        spaces.not_served({view: {"bob": 500}}, rights, {"dev"}, accepted, v)
+        assert len(v.findings) == found
