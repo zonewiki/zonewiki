@@ -80,6 +80,21 @@ func TestAWriteThatMendsAnUnreadGuideIsJudgedByItsLines(t *testing.T) {
 	}
 }
 
+// A line for a page that can't be read is refused as one for a page that
+// isn't there, so the refusal doesn't tell bob which of the two it is.
+func TestALineForAnUnreadablePageIsRefusedAsForNoPage(t *testing.T) {
+	t.Parallel()
+	ac := guideBeforeAccess(t)
+	unreadGuideFile(t, ac, "main/wiki-guide.md", "# Guide\n")
+	for _, name := range []string{"loop", "gone"} {
+		want := refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, "main/notes/"+name).Error()
+		err := ac.GuidePullsRefused(AsUser("bob"), guideBeforeOver(ac, "main/wiki-guide.md", "# Guide\n\n@notes/"+name+".md\n"))
+		if err == nil || err.Error() != want {
+			t.Errorf("bob pulls in notes/%s: %v; want %s", name, err, want)
+		}
+	}
+}
+
 // The page a refusal names is the one the write's own line names, never
 // one named only in a page the writer doesn't see.
 func TestAGuidesRefusalNamesOnlyTheLineWritten(t *testing.T) {

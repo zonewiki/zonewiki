@@ -65,7 +65,7 @@ var accessExports = []string{
 	"Access.HistoryPlaceOf", "Access.SpaceTopByName", "Access.OwnPrivateTop", "Access.MainSpace", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.ClosedTo", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
-	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
+	"Access.NamesListUnseen", "Access.PlaceMark", "Access.SpaceLists", "Access.UnsavedFiles",
 	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.ReadsStore", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "GroupSpaceEntries", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",

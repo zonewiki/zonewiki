@@ -74,11 +74,18 @@ func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "notes", "style.md"), []byte("# Style\n\n@../diary.md\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	before := cn.ReadGuidePulls(nil)
+	anew := func() map[string]bool {
+		cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
+		return cn.WikiGuidePulls()
+	}
+	before := anew()
+	if !before["main/diary"] {
+		t.Fatal("the line written by hand isn't read")
+	}
 	if _, err := cn.DeletePageOp(ph, dana, "main/AGENTS", ""); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	for slug := range cn.ReadGuidePulls(nil) {
+	for slug := range anew() {
 		if !before[slug] {
 			t.Errorf("the delete made the guide pull in %s", slug)
 		}

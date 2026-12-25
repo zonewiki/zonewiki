@@ -108,17 +108,9 @@ func (ac *Access) ForgetGuideReadings(paths []string) {
 	}
 }
 
-// ReadGuidePulls: WikiGuidePulls read now, not kept, as they would be with
-// the files of over (each by its path as SafePath gives it) holding the
-// text over gives (nil: not there): what a write would make the wiki's
-// guide pull in (GuidePullsRefused).
-func (ac *Access) ReadGuidePulls(over map[string]*string) map[string]bool {
-	return ac.wikiGuideReading(over).slugs
-}
-
 // GuideReading: one reading of what guides pull in (PullsNearestFirst):
 // from which files, what each pulls in, at which step. What the write
-// check counts as the guides' (ReadGuidePulls, SpaceGuidesReading) and what
+// check counts as the guides' (WikiGuideReading, SpaceGuidesReading) and what
 // an assistant is given of them (mcpguides.go's guideText), so the two
 // are the same pages.
 type GuideReading struct {
@@ -186,8 +178,10 @@ func (ac *Access) WikiGuideReading() GuideReading {
 	return ac.wikiPulls.get(func(GuideReading) GuideReading { return ac.wikiGuideReading(nil) })
 }
 
-// wikiGuideReading: WikiGuideReading as it would be with the files of
-// over holding the text over gives (ReadGuidePulls): its files at the top of the main space's folder (guideRootOf),
+// wikiGuideReading: WikiGuideReading read now, not kept, as it would be
+// with the files of over (each by its path as SafePath gives it) holding
+// the text over gives (nil: not there), what a write would make of it
+// (GuidePullsRefused): its files at the top of the main space's folder (guideRootOf),
 // its pulls inside that folder (guidePullable). The pulled pages are kept
 // by their paths from the wiki (slugs), as PlaceOf asks them.
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
@@ -398,7 +392,7 @@ func (r *guideReader) failed(p place.Place) {
 // is as near as before or farther. text: a file's text, false when it
 // isn't there; pulls: whether the line of the file from may pull in target
 // (a guide pulls in only pages of its own place). The one reading of what
-// a guide pulls in: the wiki's guide's (ReadGuidePulls), the spaces'
+// a guide pulls in: the wiki's guide's (WikiGuideReading), the spaces'
 // (SpaceGuidesReading), and what an assistant is given of them.
 func PullsNearestFirst(root string, starts []string, text func(file string) (string, bool), pulls func(from, target string) bool) map[string]int {
 	steps := map[string]int{}
@@ -495,7 +489,7 @@ func Deref(text *string) string {
 // GuidePullsRefused: why user may not write the files over (each by its
 // path as SafePath gives it, with the text it is to hold; nil: gone), if
 // not: the write would have the wiki's guide pull in a page it doesn't pull
-// in now (ReadGuidePulls) that user doesn't see and write where the page is
+// in now (wikiGuideReading) that user doesn't see and write where the page is
 // without it (placeApart: the main space's, for a page of its folder). A
 // page the guide pulls in becomes the guide's, which every user reads, so
 // an admin outside the main space would read any of its pages by a line in
@@ -526,9 +520,6 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 		return nil
 	}
 	after := ac.wikiGuideReading(over)
-	if after.unreadAny() {
-		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
-	}
 	if before.unreadAny() {
 		before = ac.wikiGuideReading(nil) // readable again meanwhile, or over's own to mend
 	}
@@ -536,6 +527,9 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 		if p := ac.placeApart(slug); !before.slugs[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
 			return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, slug)
 		}
+	}
+	if after.unreadAny() { // asked last: before the names, it would tell a page that can't be read from one that isn't there
+		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
 	}
 	return nil
 }

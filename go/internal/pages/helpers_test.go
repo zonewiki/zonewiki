@@ -1041,7 +1041,7 @@ func placeLinks(t *testing.T, cn *Pages, target string, places ...string) map[st
 // (outside the main space) reads it.
 func pullsDiary(cn *Pages) bool {
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
-	return cn.ReadGuidePulls(nil)["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
+	return cn.WikiGuidePulls()["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
 }
 
 // pullsWiki: a wiki whose main space is owner's alone (members =

@@ -86,18 +86,18 @@ func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 			}
 			return o
 		}
-		all := ac.ReadGuidePulls(over(""))
+		all := ac.wikiGuideReading(over("")).slugs
 		if len(all) > 0 {
 			pulled++
 		}
 		for _, name := range names {
-			subset(name+" taken away", ac.ReadGuidePulls(over(name)), all)
+			subset(name+" taken away", ac.wikiGuideReading(over(name)).slugs, all)
 			for i := 1; i < len(texts[name]); i++ {
 				o := over("")
 				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
 				s := strings.Join(kept, "\n") + "\n"
 				o[filepath.Join(root, "main", filepath.FromSlash(name))] = &s
-				subset(name+"'s line "+texts[name][i]+" taken away", ac.ReadGuidePulls(o), all)
+				subset(name+"'s line "+texts[name][i]+" taken away", ac.wikiGuideReading(o).slugs, all)
 			}
 		}
 	}
@@ -266,8 +266,8 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 	t.Parallel()
 	ac := pullsWiki(t, map[string]string{"main/Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "main/notes/style.md": "# Style\n"})
-	if !ac.PlaceOf("main/Wiki-Guide").WikiGuide() || !ac.ReadGuidePulls(nil)["main/notes/style"] {
-		t.Errorf("Wiki-Guide's pull isn't read: %v", ac.ReadGuidePulls(nil))
+	if !ac.PlaceOf("main/Wiki-Guide").WikiGuide() || !ac.wikiGuideReading(nil).slugs["main/notes/style"] {
+		t.Errorf("Wiki-Guide's pull isn't read: %v", ac.wikiGuideReading(nil).slugs)
 	}
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
 	if err := ac.GuidePullRefused(AsUser("dana"), ac.PagePathKey("main/Wiki-Guide"), text); err == nil {

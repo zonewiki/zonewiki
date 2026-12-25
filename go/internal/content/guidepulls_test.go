@@ -41,7 +41,7 @@ func pullsWiki(t *testing.T, files map[string]string) *Content {
 // (outside the main space) reads it.
 func pullsDiary(cn *Content) bool {
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
-	return cn.ReadGuidePulls(nil)["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
+	return cn.WikiGuidePulls()["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
 }
 
 // wikiFile: the text of the file rel of the wiki, "" when it isn't there.
