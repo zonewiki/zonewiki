@@ -715,14 +715,20 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return c.fail("%s is the last user, and a wiki with users keeps one (its %s/ is theirs): "+
 			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
 	}
+	spaces.DropOwner(c.f, c.name)
+	c.f.RemoveUser(c.name)
+	// Asked by the save too, but what a refused removal has ended is gone.
+	if err := people.KeepsAdmin(spaces.SettingsOf(c.f.Read), spaces.SettingsOf(c.f.Text())); err != nil {
+		return c.fail("not changed: %v", err)
+	}
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
 	// noted isn't removed (noted and still a user is the same as before),
 	// nor one whose assistants' connections can't be ended (BeginRemoval).
 	// Their assistants' connections and an open link of theirs (an invite
 	// not taken, a reset), no way in for whoever is added by that name
-	// later, end under the same lock, before the save: a save refused
-	// leaves none of them open.
+	// later, end under the same lock, before the save: one that stops in
+	// between leaves none of them open.
 	unlock, ok := c.shareSettings(wk)
 	if !ok {
 		return 1
@@ -737,8 +743,6 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if err != nil {
 		return c.fail("%v", err)
 	}
-	spaces.DropOwner(c.f, c.name)
-	c.f.RemoveUser(c.name)
 	if !c.save(wk) {
 		return 1
 	}

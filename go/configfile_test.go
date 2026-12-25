@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
@@ -645,39 +646,97 @@ func TestUserLinks(t *testing.T) {
 	}
 }
 
-// A removal ends the user's open link (and connections) under the same
-// settings lock as the note of their name, before the settings are
-// saved: a save that then fails leaves no link of theirs open. Seen here by
-// a save that is refused (the last admin removed).
-func TestUserRemoveEndsLinkBeforeTheSave(t *testing.T) {
-	wk := wiki.NewWiki()
+// userRemoveWiki: a wiki with the admin alice and the editor bob, each with
+// an open reset link and an assistant's connection, and its user command.
+func userRemoveWiki(t *testing.T) (wk *wiki.Wiki, run func(input string, args ...string) (int, string)) {
+	t.Helper()
+	wk = wiki.NewWiki()
 	dir := t.TempDir()
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
-	run := func(input string, args ...string) (int, string) {
+	run = func(input string, args ...string) (int, string) {
 		t.Helper()
 		var errs bytes.Buffer
 		code := userMain(wk, args, getenv, strings.NewReader(input), io.Discard, &errs)
 		return code, errs.String()
 	}
-	for _, args := range [][]string{{"add", "alice"}, {"add", "bob"}} {
-		if code, errs := run("password\npassword\n", args...); code != 0 {
-			t.Fatalf("%v: %s", args, errs)
+	for _, name := range []string{"alice", "bob"} {
+		for _, cmd := range []string{"add", "reset"} {
+			if code, errs := run("password\npassword\n", cmd, name); code != 0 {
+				t.Fatalf("%s %s: %s", cmd, name, errs)
+			}
+		}
+		if _, _, err := wk.Access.NewGrant(name, "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if code, errs := run("", "reset", "alice"); code != 0 {
-		t.Fatalf("reset alice: %s", errs)
-	}
-	if code, errs := run("", "remove", "alice"); code == 0 {
-		t.Fatalf("remove the last admin went through: %s", errs)
-	}
-	links, err := wk.Spaces.ReadLinks()
+	return wk, run
+}
+
+// userRemoveOpen: whose reset links and whose connections are there still.
+func userRemoveOpen(t *testing.T, wk *wiki.Wiki) (links, grants []string) {
+	t.Helper()
+	ls, err := wk.Spaces.ReadLinks()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range links {
-		if l.User == "alice" {
-			t.Errorf("alice's link is still there: %+v", links)
-		}
+	for _, l := range ls {
+		links = append(links, l.User)
+	}
+	gs, err := wk.Access.ReadGrants()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range gs {
+		grants = append(grants, g.User)
+	}
+	slices.Sort(links)
+	slices.Sort(grants)
+	return links, grants
+}
+
+// The last admin's removal is refused before anything of theirs ends:
+// their link and their assistants' connections are there still, and their
+// name isn't noted as a removed user's. Another user's removal goes on.
+func TestUserRemoveRefusedEndsNothing(t *testing.T) {
+	wk, run := userRemoveWiki(t)
+	if code, errs := run("", "remove", "alice"); code == 0 || !strings.HasPrefix(errs, "zonewiki user: not changed: that leaves the wiki without an admin.") {
+		t.Fatalf("remove the last admin: %d %q", code, errs)
+	}
+	both := []string{"alice", "bob"}
+	if links, grants := userRemoveOpen(t, wk); !slices.Equal(links, both) || !slices.Equal(grants, both) {
+		t.Errorf("after a refused removal: links %v, connections %v", links, grants)
+	}
+	if _, err := os.Stat(wk.Store.StatePath("removed-users")); !os.IsNotExist(err) {
+		t.Errorf("a refused removal noted a name: %v", err)
+	}
+	if code, errs := run("", "remove", "bob"); code != 0 {
+		t.Fatalf("remove bob: %s", errs)
+	}
+	if links, grants := userRemoveOpen(t, wk); !slices.Equal(links, []string{"alice"}) || !slices.Equal(grants, []string{"alice"}) {
+		t.Errorf("after bob's removal: links %v, connections %v", links, grants)
+	}
+}
+
+// A removal that goes on ends the user's open link and connections before
+// the settings are saved, so one that stops in between leaves none of them
+// open. Seen here by a save refused as the file changed meanwhile.
+func TestUserRemoveEndsLinkBeforeTheSave(t *testing.T) {
+	wk, _ := userRemoveWiki(t)
+	path := wk.Store.ConfigPath()
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settingsfile.Write(path, readFile(t, path)+"# by hand\n"); err != nil {
+		t.Fatal(err)
+	}
+	var errs bytes.Buffer
+	c := &userCommand{cmd: "remove", name: "bob", f: f, stdout: io.Discard, stderr: &errs}
+	if code := c.remove(wk); code == 0 || !strings.Contains(errs.String(), "changed while this command ran") {
+		t.Fatalf("remove bob: %d %q", code, errs.String())
+	}
+	if links, grants := userRemoveOpen(t, wk); !slices.Equal(links, []string{"alice"}) || !slices.Equal(grants, []string{"alice"}) {
+		t.Errorf("after a removal stopped at its save: links %v, connections %v", links, grants)
 	}
 }
 
