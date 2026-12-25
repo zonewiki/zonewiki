@@ -701,9 +701,10 @@ func (tk *Tasks) tellTaskWritten(w TaskWrite) {
 // updateTaskLocked: ChangeTask under the task files' lock, which the caller
 // holds, c's comment as CommentText gives it: what is asked is read (the
 // status, the position), the task found, a status it can't take refused
-// (closedOtherwise), a look at it noted or taken back (applySeen), its fields changed, its status moved (MoveStatus) and its
-// place in the order, the comment added (after the next copy of a repeating
-// task is made: it isn't that one's), its place in My tasks asked
+// (closedOtherwise), a look at it noted or taken back (applySeen), its
+// fields changed, its status moved (MoveStatus) and its place in the order,
+// the comment added (after the next copy of a repeating task is made: it
+// isn't that one's), its place in My tasks asked
 // (minePlaceRefused); then it is written in a commit that says what changed
 // (tasklogic.StatusMessage), and who it was given to and who it names are
 // told.

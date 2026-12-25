@@ -63,6 +63,16 @@ def test_a_chip_ticked_while_signed_out_goes_back_and_says_so(page, wiki):
     assert not _tasks_task(wiki, t["id"])["closed_at"]
 
 
+def test_a_chip_of_a_task_closed_as_wont_do_meanwhile_says_so_and_shows_it(page, wiki):
+    t = _task(page, title="Call the plumber")
+    wiki.write("main/notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
+    page.request.put(f"/api/tasks/{t['id']}", data={"wont_do": True})
+    page.locator(".task-ref-check").click()
+    expect(page.locator(".task-undo-toast")).to_contain_text("The task is already closed as won't do: reopen it first")
+    expect(page.locator(".task-ref-wontdo .task-ref-check")).to_be_disabled()
+
+
 def test_a_chips_undo_while_signed_out_says_so_and_works_later(page, wiki):
     t = _task(page, title="Call the plumber")
     wiki.write("main/notes", f"# Notes\n\nToday: [[task:{t['id'][:8]}]]\n")

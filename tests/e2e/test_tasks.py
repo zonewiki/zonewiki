@@ -3313,6 +3313,24 @@ def test_a_task_is_closed_undone_never_deleted(page, wiki):
     assert closed_titles(page) == ["Bolts", "Glue", "Nuts"]
 
 
+def test_a_task_closed_another_way_meanwhile_says_so_and_goes(page, wiki):
+    """A task closed somewhere else since the list was drawn: closing it
+    another way is refused with why, and the list is read anew, as its card
+    offers no Reopen."""
+    seed_four(page)
+    ids = {t["title"]: t["id"] for t in page.request.get("/api/tasks").json()}
+    page.request.put(f"/api/tasks/{ids['Saw']}", data={"wont_do": True})
+    card(page, "Saw").locator(".task-checkbox input").click()
+    expect(page.get_by_text("The task is already closed as won't do: reopen it first")).to_be_visible()
+    expect(card(page, "Saw")).to_have_count(0)
+    page.request.put(f"/api/tasks/{ids['Glue']}", data={"completed": True})
+    card(page, "Glue").locator(".task-title").click()
+    page.keyboard.press("Delete")
+    expect(page.get_by_text("The task is already done: reopen it first")).to_be_visible()
+    expect(card(page, "Glue")).to_have_count(0)
+    expect(card(page, "Bolts")).to_be_visible()
+
+
 @pytest.mark.task_dialog
 def test_wont_do_in_the_dialog_drops_what_was_typed(page, wiki):
     """Won't do closes the task undone as it was: what was typed in the

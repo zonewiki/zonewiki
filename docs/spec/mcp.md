@@ -718,7 +718,7 @@ It takes `create_task`'s fields, and:
 | `list`, `confirm` | Move the task to another list; to another space with the yes the first try's refusal gave (`create_task`, Lists). |
 | `position`, `after`, `before` | Its place in the manual order (`create_task`, A task's place in the order). |
 | `follow` | `true`, `false`: the user follows the shared task, or no longer (Following a task in `docs/spec/tasks.md`); only the user themselves, the tool names no one. |
-| `status` | `done`, `wont_do`, `skip`, `open`, `restore` (below). |
+| `status` | `done`, `wont_do`, `skip`, `open` (below). |
 | `comment` | A comment (below). |
 | `ids` | Several tasks' tags and place at once, instead of `id` (below). |
 

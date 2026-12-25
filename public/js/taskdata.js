@@ -542,6 +542,9 @@ async function writeTask(id, data, { quiet = false } = {}) {
   if (conflict && quiet) res.text().catch(() => {});
   // (After an error of the server's it may be written: "rejected" would be untrue.)
   else await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
+  // A status refused: the task was closed another way since the list was
+  // drawn, and its card, still open, has no Reopen. Read anew.
+  if (res.status === 400 && ['completed', 'wont_do', 'skip'].some(k => k in data)) await fetchTasks().catch(() => {});
   return { task: null, why: conflict ? 'conflict' : res.status >= 500 ? 'unanswered' : 'refused' };
 }
 

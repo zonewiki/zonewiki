@@ -261,6 +261,8 @@ document.addEventListener('change', async e => {
     cb.checked = !done;
     const failed = 'Could not update the task';
     showToast(res ? await whyNot(res, failed) : failed);
+    // Closed as won't do since the page was drawn: the chip shows it.
+    if (res?.status === 400) await rerenderTaskRef(chip, id);
     return;
   }
   const title = chip.querySelector('.task-ref-title')?.textContent || '';
