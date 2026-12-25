@@ -201,14 +201,20 @@ func (sv *Server) emailPage(w http.ResponseWriter, r *http.Request) {
 // cleanEmail: an address as it is kept: lowercase, as the settings file's.
 func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// setPending: the edit that writes name's address to confirm into the
-// settings file (email "": none at all), taking the confirmed one out: what
-// a user's mail goes to is never an address they replaced.
-func setPending(name, email string) func(f *settingsfile.File) error {
-	return func(f *settingsfile.File) error {
-		if f.User(name) == nil {
+// setAddress writes name's address to confirm into the settings file
+// (email "": none at all), taking the confirmed one out: what a user's mail
+// goes to is never an address they replaced. change makes the edit
+// (ChangeSettings, ChangeAsAdmin). An error where it isn't in effect after
+// (TookEffect): the address set doesn't wait, so its link would be dead, or
+// one taken out is there still (another may have been set right after).
+func (sv *Server) setAddress(name, email string, change func(edit func(f *settingsfile.File) error) error) error {
+	var had, waited string
+	err := change(func(f *settingsfile.File) error {
+		u := f.User(name)
+		if u == nil {
 			return errors.New("there is no user " + name + " any more.")
 		}
+		had, waited = cleanEmail(u.Values["email"].Value), cleanEmail(u.Values["email-pending"].Value)
 		f.Unset(name, "email")
 		if email == "" {
 			f.Unset(name, "email-pending")
@@ -216,7 +222,21 @@ func setPending(name, email string) func(f *settingsfile.File) error {
 			f.Set(name, "email-pending", email)
 		}
 		return nil
+	})
+	if err != nil {
+		return err
 	}
+	return sv.wk.Spaces.TookEffect(name, "mail address", func(now *wiki.User) bool {
+		switch {
+		case now == nil:
+			return email == "" // no user, no address
+		case had != "" && now.Email == had:
+			return false
+		case email == "":
+			return waited == "" || now.EmailPending != waited
+		}
+		return now.EmailPending == email
+	})
 }
 
 // emailRoute: POST /email: the address (email) and the password they have
@@ -251,11 +271,13 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, notificationsHref+"?done=same", http.StatusSeeOther)
 		return
 	}
-	err := sv.wk.Spaces.ChangeSettings(u.Name, func(f *settingsfile.File) error {
-		if err := passwordStill(f, u.Name, u.PasswordHash, sharedEmailMsg(u.Name), "Incorrect password: nothing was changed."); err != nil {
-			return err
-		}
-		return setPending(u.Name, email)(f)
+	err := sv.setAddress(u.Name, email, func(edit func(f *settingsfile.File) error) error {
+		return sv.wk.Spaces.ChangeSettings(u.Name, func(f *settingsfile.File) error {
+			if err := passwordStill(f, u.Name, u.PasswordHash, sharedEmailMsg(u.Name), "Incorrect password: nothing was changed."); err != nil {
+				return err
+			}
+			return edit(f)
+		})
 	})
 	if err != nil {
 		sv.showEmail(w, r, refusedStatus(err), u, "", sv.withoutDataPath(err))
@@ -403,7 +425,9 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 		sv.afterChange(w, r, "", u.Name) // as it is
 		return
 	}
-	if !sv.adminChange(w, r, sv.refuseChange, setPending(u.Name, email)) {
+	if !sv.adminMade(w, r, sv.refuseChange, sv.setAddress(u.Name, email, func(edit func(f *settingsfile.File) error) error {
+		return sv.wk.Spaces.ChangeAsAdmin(userOf(r), edit)
+	})) {
 		return
 	}
 	done := "email-removed"

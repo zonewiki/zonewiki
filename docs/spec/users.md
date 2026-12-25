@@ -959,6 +959,8 @@ So these look at the settings in effect once more after their write, and say don
 | An admin's **Remove…** | the user is gone |
 | One's own password | the user has the new password |
 | Confirming a mail address | it is the user's, and waits no more (another may) |
+| A mail address set by an admin or by oneself (`setAddress` in `go/internal/web/email.go`) | it waits for its confirmation, and the one before is gone; only then is the link mailed |
+| A mail address removed by an admin or by oneself (`setAddress`) | the user has neither the address there was nor the one that waited |
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
 | A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not |
@@ -972,7 +974,7 @@ The spaces' member lists have followed a change of a group by then as well.
 A group that the change ended (removed, or left with nobody) may be off them, which the answer says.
 After a renaming they may name the new name, which is no group then: the answer says to put the old name back on them first, as renaming again would only take the new name off.
 A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
-The other changes of the settings (a user's address set by an admin, one's own address before it is confirmed, the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
+The other changes of the settings (the Wiki tab) don't look again, nor do the host's commands, which write the file and put nothing in effect themselves.
 
 ## The wiki's timezone
 
@@ -1398,7 +1400,7 @@ So a mistyped address, or one typed for someone, gets one mail with a text nobod
 #### How an address is kept and confirmed
 
 `go/internal/web/email.go`, `email.html`.
-`POST /email` (`email`, `password`; `remove=1` takes it out) checks the password as Change password does, counted against the client like a wrong login, and writes the address, lowercase, as the user's `email-pending` in the settings file, taking `email` out (`setPending`).
+`POST /email` (`email`, `password`; `remove=1` takes it out) checks the password as Change password does, counted against the client like a wrong login, and writes the address, lowercase, as the user's `email-pending` in the settings file, taking `email` out (`setAddress`).
 `POST /email/resend` mails the link for the address that waits once more; it takes no password, since it sends what was asked for with one, to the address given then.
 The link is `/email/confirm/<token>`, on `base-url`, or where that isn't set on the address the request came in on (which the Host check let in).
 The token is when the link ends and a MAC over the user, the address and that time, made with the session key (`confirmToken`, `sign`): Zonewiki keeps nothing for it, and it stops working with the address it names.

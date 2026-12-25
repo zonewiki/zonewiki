@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -55,6 +56,17 @@ func savedOverChanges() map[string]savedOverChange {
 			f.Set("alice", "email", "alice@example.org")
 			f.Set("alice", "email-pending", "alice@example.org")
 		}, func(u *people.User) bool { return u.Email == "alice@example.org" && u.EmailPending == "" }, notChanged, mayHold},
+		"set one's address": {"alice", "/email", url.Values{"email": {"new@example.org"}, "password": {"alice-pw"}},
+			func(f *settingsfile.File) { f.Set("alice", "email", "alice@example.org") },
+			func(u *people.User) bool { return u.Email == "" && u.EmailPending == "new@example.org" }, notChanged, mayHold},
+		"take one's address": {"alice", "/email", url.Values{"remove": {"1"}, "password": {"alice-pw"}},
+			func(f *settingsfile.File) { f.Set("alice", "email", "alice@example.org") },
+			func(u *people.User) bool { return u.Email == "" && u.EmailPending == "" }, notChanged, mayHold},
+		"set a user's address": {"bob", "/admin/users/alice/email", url.Values{"email": {"new@example.org"}}, nil,
+			func(u *people.User) bool { return u.EmailPending == "new@example.org" }, notChanged, mayHold},
+		"take a user's address": {"bob", "/admin/users/alice/email", url.Values{"email": {""}},
+			func(f *settingsfile.File) { f.Set("alice", "email-pending", "alice@example.org") },
+			func(u *people.User) bool { return u.Email == "" && u.EmailPending == "" }, notChanged, mayHold},
 		"make a token": {"alice", "/assistant/token", url.Values{"password": {"alice-pw"}}, nil,
 			func(u *people.User) bool { return u.MCPToken != "" }, notChanged, mayHold},
 		"make a reading token": {"alice", "/assistant/token", url.Values{"password": {"alice-pw"}, "kind": {"read"}},
@@ -226,6 +238,8 @@ func TestWhatIsTakenIsSaidGoneWhereAnotherComesRightAfter(t *testing.T) {
 	for name, next := range map[string]func(f *settingsfile.File){
 		"take a token":          func(f *settingsfile.File) { f.Set("alice", people.TokenKey(false), people.HashToken("new")) },
 		"take a reading token":  func(f *settingsfile.File) { f.Set("alice", people.TokenKey(true), people.HashToken("new")) },
+		"take one's address":    func(f *settingsfile.File) { f.Set("alice", "email-pending", "new@example.org") },
+		"take a user's address": func(f *settingsfile.File) { f.Set("alice", "email-pending", "new@example.org") },
 		"take groups":           func(f *settingsfile.File) { f.Set("alice", "groups", "hiring") },
 		"take from one's group": func(f *settingsfile.File) { f.Set("bob", "groups", "dev") },
 		"put in one's group": func(f *settingsfile.File) {
@@ -273,5 +287,29 @@ func TestARenamingSavedOverIsMadeAgainWithTheOldNameBackOnTheLists(t *testing.T)
 	put()
 	if w := post(); w.Code != http.StatusSeeOther || !strings.Contains(named(), "@build:writes") {
 		t.Errorf("again: %d, the list: %s", w.Code, named())
+	}
+}
+
+// No link is mailed for an address that isn't kept, by whoever set it, nor
+// where another was set right after: it would lead nowhere.
+func TestNoLinkIsMailedForAnAddressSavedOver(t *testing.T) {
+	for _, name := range []string{"set one's address", "set a user's address"} {
+		for by, host := range map[string]func(old, now string) string{
+			"the older text": func(old, _ string) string { return old + "# a note\n" },
+			"another address": func(_, now string) string {
+				return savedOverEdited(t, now, func(f *settingsfile.File) { f.Set("alice", "email-pending", "other@example.org") })
+			},
+			"a broken file": func(_, now string) string { return "[user\n" + now },
+		} {
+			t.Run(name+", "+by, func(t *testing.T) {
+				wk, post := savedOverWiki(t, savedOverChanges()[name])
+				saved := wikitest.WriteOverNext(t, wk, host)
+				w := post()
+				saved()
+				if _, err := os.Stat(wk.Store.StatePath("confirms")); w.Code != http.StatusConflict || !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%d to %q, links counted: %v", w.Code, w.Header().Get("Location"), err)
+				}
+			})
+		}
 	}
 }
