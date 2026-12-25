@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.crash import __main__ as crash
-from tests.crash import epoch, hands, hunt, limits, ops, oracles, plants
+from tests.crash import epoch, hands, hunt, limits, ops, oracles, plants, together
 from tests.crash import ledger as ledgers
 from tests.crash.epoch import pick, worst
 from tests.crash.fsmodel import AGE, FILE, FOLDER, PROFILES, Inode, Log, earliest_commit, state, whole
@@ -254,7 +254,28 @@ def test_a_person_commits_what_git_can_add(repo):
     (repo.repo / "new.md").write_text("n")
     e = ops.Epoch.__new__(ops.Epoch)
     e.wiki, e.open = repo.wiki, uncommitted(repo.wiki)
-    assert e.open == ["main/gone.md", "main/new.md", "main/staged.md"] and e._to_commit() == ["main/gone.md", "main/new.md"]
+    assert e.open == ["main/gone.md", "main/new.md", "main/staged.md"] and e.to_commit() == ["main/gone.md", "main/new.md"]
+
+
+def test_a_person_commits_no_file_that_lies_as_committed(repo):
+    """git add ran for an edit, and the cut took the edit's file and not git's
+    index: git status names the file, and git commit has nothing to commit."""
+    repo.save("a", "p.md")
+    repo.save("a", "out.md")
+    repo.save("a", "other.md")
+    for name in ("p.md", "other.md"):
+        (repo.repo / name).write_text("b")
+        repo.git("add", name)
+    (repo.repo / "p.md").write_text("a")
+    repo.git("rm", "-q", "--cached", "out.md")
+    e = ops.Epoch.__new__(ops.Epoch)
+    e.wiki, e.open = repo.wiki, sorted(set(uncommitted(repo.wiki)))
+    assert e.open == ["main/other.md", "main/out.md", "main/p.md"] and e.to_commit() == ["main/other.md"]
+    # Nor does one beside other writers.
+    e.there = {("page", name): ["a"] for name in e.open}
+    e.rng = SimpleNamespace(random=lambda: 0.0, choice=lambda its: its[-1])
+    e.synced = e.own = False
+    assert together._hand(e, "main/p", set()).more["file"] == "main/other.md"
 
 
 def test_o6_an_answered_save_uncommitted_and_a_draft(repo):

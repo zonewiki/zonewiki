@@ -35,7 +35,7 @@ from pathlib import Path
 
 from tests import settings
 from tests.crash import together
-from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, asked_as, beyond, carried, gives, look, moved,
+from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, asked_as, beyond, blob, carried, gives, look, moved,
                                 places, shows, space_of, task_file)
 from tests.crash.record import Session
 from tests.crash.spaces import ADMIN, READERS, role_in, stands, task_space
@@ -798,18 +798,22 @@ class Epoch:
         self.went.pop(page, None)
         return True
 
-    def _to_commit(self) -> list[str]:
-        """The pages git add can take: one there, or gone and still in git's
-        index. A stopped deletion may have taken it out of both."""
+    def to_commit(self) -> list[str]:
+        """The pages git can add and commit: one there, or gone and still in git's
+        index (a stopped deletion may have taken it out of both). Not one that
+        lies as HEAD has it, where only the index has it otherwise."""
         def known(name: str) -> bool:
             space = space_of(name)
-            return (self.wiki / name).is_file() or bool(git(self.wiki / space, "ls-files", "--", name.removeprefix(f"{space}/")).stdout)
+            path = name.removeprefix(f"{space}/")
+            if (self.wiki / name).is_file():
+                return git(self.wiki / space, "rev-parse", "-q", "--verify", f"HEAD:{path}").stdout.decode().strip() != blob((self.wiki / name).read_bytes())
+            return bool(git(self.wiki / space, "ls-files", "--", path).stdout)
         return [name for name in self.open if name.endswith(".md") and known(name)]
 
     def commit_by_hand(self, kill=None) -> bool:
-        if not (texts := self._to_commit()):
+        if not (texts := self.to_commit()):
             self.edit_safely()
-            texts = self._to_commit()
+            texts = self.to_commit()
         if not texts:
             return False
         name = self.rng.choice(texts)

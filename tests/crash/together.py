@@ -374,7 +374,7 @@ def _task(e, user: str, focus: str, kill: float | None) -> Act | None:
 
 def _hand(e, focus: str, kept: set[Thing]) -> Act | None:
     """An edit, or a commit of a file that lies there uncommitted."""
-    files = [name for name in e.open if name.endswith(".md") and ("page", name) in e.there]
+    files = [name for name in e.to_commit() if ("page", name) in e.there]
     if files and e.rng.random() < 0.5:
         name = e.rng.choice(files)
         return Act("commit by hand", PERSONS, HAND, lambda: e.commit(name), lambda state: ({}, {}) if ("page", name) in state else None,
