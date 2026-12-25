@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -638,8 +639,9 @@ func (f spaceFiles) write(dir string) error {
 // file a store, which Zonewiki 0.9's change to format 4 wrote: who
 // changed each page before it)
 // into the clone an export writes, each file for the owner alone. None
-// there is nothing left out; a file or folder that can't be read stops
-// the export, as a space's file does: nothing is left out without a word.
+// there is nothing left out; a file or folder that can't be read, or is a
+// link or anything else, stops the export, as a space's file does: nothing
+// is left out without a word.
 func exportLastChange(wk *wiki.Wiki, clone string) error {
 	dir := wk.Store.StatePath(history.LastChangeDir)
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -647,14 +649,21 @@ func exportLastChange(wk *wiki.Wiki, clone string) error {
 	}
 	to := filepath.Join(clone, people.StateDirName, history.LastChangeDir)
 	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".json") {
-			return err
-		}
-		raw, err := os.ReadFile(p)
-		if err != nil {
+		if err != nil || d.IsDir() {
 			return err
 		}
 		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("%s is a link or no plain file, and the archive would be without who changed the pages before Zonewiki 0.9: "+
+				"put what it leads to in its place, then export again", path.Join(people.StateDirName, history.LastChangeDir, filepath.ToSlash(rel)))
+		}
+		if !strings.HasSuffix(d.Name(), ".json") {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}

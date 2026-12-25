@@ -166,6 +166,33 @@ func TestExportCarriesLastChange(t *testing.T) {
 	}
 }
 
+// A link in the last-change table's place, at a store's file, a user's
+// folder or the whole table, stops the export, as a space's file that is
+// one does: Zonewiki reads the table through it, and the archive would be
+// without it.
+func TestExportRefusesALastChangeLink(t *testing.T) {
+	for _, link := range []string{".zone/last-change", ".zone/last-change/~", ".zone/last-change/dev.json"} {
+		dir, away := transferSpacesWiki(t, nil), t.TempDir()
+		transferSpacesWrite(t, away, map[string]string{"dev.json": "{}\n"})
+		at := filepath.Join(dir, filepath.FromSlash(link))
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		to := away
+		if strings.HasSuffix(link, ".json") {
+			to = filepath.Join(away, "dev.json")
+		}
+		if err := os.Symlink(to, at); err != nil {
+			t.Skip("no links here: ", err)
+		}
+		var out, errs bytes.Buffer
+		file := filepath.Join(t.TempDir(), "w.tar.gz")
+		if code := exportMain(wiki.NewWiki(), []string{"--output", file}, transferSpacesEnv(dir), &out, &errs); code != 1 || !strings.Contains(errs.String(), link+" is a link") {
+			t.Errorf("%s: exit code %d, said %q", link, code, errs.String())
+		}
+	}
+}
+
 // An export of a wiki in format 4 takes its folder as the start does
 // (TakeFolder) and clones every store's repository, a user's space's too:
 // none is left out of the backup as the wiki's top would be its one
