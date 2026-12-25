@@ -42,7 +42,7 @@ internal/spaces 2284/2470 92.5%
 internal/storage 376/381 98.7%
 internal/storage/storagetest 0/1596 0.0%
 internal/store 5363/5852 91.6%
-internal/store/storetest 173/408 42.4%
+internal/store/storetest 173/424 40.8%
 internal/taskfiles 2311/2443 94.6%
 internal/tasklogic 572/698 81.9%
 internal/taskmodel 208/215 96.7%
@@ -53,6 +53,6 @@ internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 7193/8272 87.0%
-internal/wiki 362/459 78.9%
-internal/wiki/wikitest 223/548 40.7%
+internal/wiki 362/460 78.7%
+internal/wiki/wikitest 226/561 40.3%
 internal/wikiarchive 320/334 95.8%
