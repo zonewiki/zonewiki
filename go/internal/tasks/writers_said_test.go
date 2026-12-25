@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -24,7 +26,7 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 }
 
 // A task of a space is given to who writes there: one who reads it alone
-// is refused, and a task given to them counts as no one's; a list's view
+// is refused, the space unnamed in sharing mode (Unlisted), and a task given to them counts as no one's; a list's view
 // says who writes in its space (WritersSaid), as its readers still see it.
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	cn := spacesWiki(t)
@@ -45,6 +47,9 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 		err := cn.ApplyAssignee(access.AsUser("frank"), task, jsonobj.Obj{"assignee": json.RawMessage(`"` + who + `"`)})
 		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
 			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
+		}
+		if r, ok := refusal.RefusalOf(err); ok && !strings.Contains(r.Unlisted().String(), " the space (hidden): ") {
+			t.Errorf("sharing: giving a task of x to %s: %q", who, r.Unlisted())
 		}
 	}
 	// Who doesn't see the space (any more) is refused, told neither its label
