@@ -487,6 +487,25 @@ func TestSectionLinesGoByTheParser(t *testing.T) {
 	}
 }
 
+// replace_in_pages without a replace, or with a null one, deletes nothing:
+// only one given as "" takes the matches out.
+func TestReplaceInPagesRefusesAMissingReplace(t *testing.T) {
+	const before = "# A\n\nBUG-1\n"
+	for _, c := range []struct{ replace, want string }{
+		{``, before}, {`"replace": null, `, before}, {`"replace": "", `, "# A\n\n-1\n"},
+	} {
+		wk := wikitest.New(t, map[string]string{"main/a": before})
+		args, _ := jsonobj.Parse([]byte(`{"find": "BUG", ` + c.replace + `"dry_run": false}`))
+		_, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
+		if refused := err != nil && strings.Contains(err.Error(), "replace is missing"); refused != (c.want == before) {
+			t.Errorf("%q: %v", c.replace, err)
+		}
+		if got, _, _ := wk.Access.PageStore().Read(context.Background(), "main/a"); got != c.want {
+			t.Errorf("%q: main/a holds %q, want %q", c.replace, got, c.want)
+		}
+	}
+}
+
 // A page edited by hand after replace_in_pages read it (its text made
 // from that read) is not overwritten: the write, one commit of all the
 // pages, is refused as that page changed meanwhile, and none is written.

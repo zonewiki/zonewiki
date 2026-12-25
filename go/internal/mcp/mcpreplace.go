@@ -160,6 +160,9 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	if spec.find, err = strArg(args, "find", true); err != nil {
 		return nil, err
 	}
+	if args.Null("replace") {
+		return nil, ToolErr("replace is missing, so nothing was done: give the text to put there, or an empty one to delete what find matches")
+	}
 	if spec.replace, err = strArg(args, "replace", false); err != nil {
 		return nil, err
 	}
