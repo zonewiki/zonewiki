@@ -118,10 +118,26 @@ func (tk *Tasks) undoOldestFirst(versions []storage.VersionAt) ([]storage.Versio
 	return out, nil
 }
 
+// TagSettingsSeen: how many of the settings the undos of changed put back
+// are on a view or a list user sees now (tagSettingRefused), for what is
+// told of them: a user's own registry keeps their tabs of lists they no
+// longer see.
+func (tk *Tasks) TagSettingsSeen(user access.Asker, changed []*tasklogic.TagSettingsUndo) (n int) {
+	lists := tk.TaskLists(user)
+	for _, u := range changed {
+		for s := range u.Back {
+			if seen, _ := tk.tagSettingRefused(user, u.Owner, s, lists); seen {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // TagSettingsUndoLocked: the settings of plan put back in the registries
 // as they are now (under TaskFiles.Lock, which the caller holds), for
 // PendTagSettings; nothing is written. Each has to be as the changes left
-// it, or as it was before them already (left so), and user's to change
+// it, or, seen by user, as it was before them already (left so), and user's to change
 // today, as its own save asks; one that isn't, or is gone, or can't be
 // told from another of its name, refuses the undo whole, in the same words
 // whichever it is, so that they tell nothing of a setting user doesn't
@@ -139,10 +155,10 @@ func (tk *Tasks) TagSettingsUndoLocked(user access.Asker, plan []*tasklogic.TagS
 		where := tk.TaskFiles.ListsPath(u.Owner)
 		now, set := tasksyntax.TagTexts(r.reg, where), map[tasksyntax.TagSetting]string{}
 		for s, t := range u.Back {
-			if len(now[s]) == 1 && now[s][0] == t.To {
+			seen, refused := tk.tagSettingRefused(user, u.Owner, s, lists)
+			if seen && len(now[s]) == 1 && now[s][0] == t.To {
 				continue // as it was already
 			}
-			seen, refused := tk.tagSettingRefused(user, u.Owner, s, lists)
 			if len(now[s]) != 1 || now[s][0] != t.Left || !seen || refused != nil {
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoSettingsSince)
 			}

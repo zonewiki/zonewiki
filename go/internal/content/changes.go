@@ -525,18 +525,18 @@ func (cn *Content) undoneIn(user access.Asker, sha string, u *history.Undone) bo
 			u.Back = append(u.Back, slug)
 		}
 	}
-	return cn.undoneTasksIn(v, a, u)
+	return cn.undoneTasksIn(user, v, a, u)
 }
 
-// undoneTasksIn: undoneIn's tasks and settings, of the undo v, read as a;
-// false where one can't be read.
-func (cn *Content) undoneTasksIn(v storage.VersionAt, a *pages.UndoAsk, u *history.Undone) bool {
+// undoneTasksIn: undoneIn's tasks and settings (those user sees), of the
+// undo v, read as a; false where one can't be read.
+func (cn *Content) undoneTasksIn(user access.Asker, v storage.VersionAt, a *pages.UndoAsk, u *history.Undone) bool {
 	lists, err := cn.TagSettingsOfCommit(v, a.Lists[v])
 	if err != nil {
 		return false
 	}
-	for _, l := range lists {
-		u.Settings += len(l.Back)
+	if len(lists) > 0 {
+		u.Settings += cn.TagSettingsSeen(user, lists)
 	}
 	if files := a.Tasks[v]; files != nil {
 		changed, err := cn.TasksOfCommit(v, files)

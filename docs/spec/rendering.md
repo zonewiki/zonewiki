@@ -957,7 +957,7 @@ No mail goes out for a task given back to someone by an undo.
 **A tag's rename changes lists' registries too** (Renaming a tag in `docs/spec/tasks.md`), and its undo puts back the texts it changed there, never the registry: `lists.json` also holds the lists' owners, places and pins, and what others changed since.
 What the change did is read from the registry at the commit and at its first parent (`TagSettingsOfCommit`), as the filters and "Tags of a new task" that differ; a registry whose change was anything more than those texts refuses the undo, whatever the commit's subject says ("Change 1a2b3c4 changed more of the lists than a tag's name …"), and so does one the history can't give.
 Several changes of one setting go back together to before the first (`TagSettingsUndoPlan`).
-Under the task files' lock each text goes into the registry as it is now (`TagSettingsUndoLocked`), where it still is what the change wrote and the user may change that setting today; one that already is as it was is left.
+Under the task files' lock each text goes into the registry as it is now (`TagSettingsUndoLocked`), where it still is what the change wrote and the user may change that setting today; one they see that already is as it was is left.
 A setting changed since, one whose tab or list is gone or has another name, one of two tabs of one name in one set, or one the user may not change refuses the whole undo, in one sentence for all of these, which names no setting.
 Pins, order, owners and other tabs changed since are no obstacle, and Changes still offers the undo after them.
 The registries are written last, in each store's one commit, and the undo says how many settings went back ("3 filter tabs or settings for new tasks as before").

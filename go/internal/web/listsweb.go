@@ -407,6 +407,9 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		}
 		return
 	}
+	if sharingOn(r) {
+		done.SettingsKept = 0 // no number on a shared screen, its address neither (tagMenuOf)
+	}
 	http.Redirect(w, r, tagRenamedTo(name, done.InPart, done.Kept, done.SettingsKept), http.StatusFound)
 }
 
