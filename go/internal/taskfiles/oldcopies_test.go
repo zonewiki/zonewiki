@@ -25,11 +25,11 @@ func TestOldCopiesRefiledOnly(t *testing.T) {
 	f := oldCopies(t, OpenMove{})
 	shared := taskmodel.SharedOwner()
 	files := []planned{{path: openIn(f.Dir(shared)), owner: shared, tasks: []*Task{{ID: "a", Title: "A"}}}}
-	if !f.refiledOnly(shared, files) {
+	if !f.refiledOnly(asker.User("alice"), shared, files, false) {
 		t.Error("the hidden copy counts as a change")
 	}
 	f.OpenMoves = func() ([]OpenMove, error) { return nil, errors.New("not told") }
-	if f.refiledOnly(shared, files) {
+	if f.refiledOnly(asker.User("alice"), shared, files, false) {
 		t.Error("only refiled, though the open moves can't be told")
 	}
 }

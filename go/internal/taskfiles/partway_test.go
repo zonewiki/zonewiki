@@ -46,7 +46,8 @@ func partSeed() (open, closed []*Task) {
 // change: what it does to them, under the lock; openOnly: written as WriteOpenLocked writes; start: not a write
 // but a start's filing (ArchiveOldClosed), one landing as a write is; reads: the
 // spaces alice only reads in, whose files MayWrite refuses her; made: when
-// tasks of partSeed's were made (created_at), by id.
+// tasks of partSeed's were made (created_at), by id; hand: edits the files
+// by hand before the write.
 type partCase struct {
 	name     string
 	ids      []string
@@ -56,6 +57,7 @@ type partCase struct {
 	start    bool
 	reads    []Owner
 	made     map[string]string
+	hand     func(t *testing.T, f *fixture)
 }
 
 // pick: the task id among active and closed.
@@ -323,6 +325,9 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 			}
 			return nil
 		}
+	}
+	if c.hand != nil {
+		c.hand(t, f)
 	}
 	r.before = f.look(t)
 	if c.start {

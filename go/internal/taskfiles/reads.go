@@ -532,6 +532,43 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	return active, closed, nil
 }
 
+// readAgain: owner's tasks as the read of the write in progress gave them,
+// from the files as they are now: the open ones and, withClosed, the closed
+// ones of the files it read (scope), in the order it met them (closedLook:
+// this month's, then the archives, the newest first), or all of them.
+func (s *Store) readAgain(user asker.Asker, owner Owner, withClosed bool) (active, closed []*Task, err error) {
+	if withClosed && s.scope == nil {
+		return s.readOwnerStrict(user, owner)
+	}
+	if active, err = s.openOf(user, owner, true); err != nil {
+		return nil, nil, err
+	}
+	if withClosed {
+		var paths []string
+		for _, d := range s.dirs(user, owner) {
+			for p := range s.scope {
+				if filepath.Dir(p) == d {
+					paths = append(paths, p)
+				}
+			}
+		}
+		// closed.json sorts after every closed-YYYY-MM.json.
+		slices.SortStableFunc(paths, func(a, b string) int { return cmp.Compare(filepath.Base(b), filepath.Base(a)) })
+		for _, p := range paths {
+			tasks, err := s.ReadStrict(p)
+			if err != nil {
+				return nil, nil, err
+			}
+			closed = append(closed, tasks...)
+		}
+	}
+	for _, t := range slices.Concat(active, closed) {
+		t.Owner = owner
+	}
+	active, closed = oneOfTwo(active, closed)
+	return active, closed, nil
+}
+
 // asLooked: closed (ReadForWriteLocked's, owner by owner) with the owners in
 // the order a look for ids (closedLook: this month's files, then the
 // archives, the newest first) meets one of ids in a file of theirs, so that
