@@ -59,11 +59,21 @@ func (m *historyMend) goForward() (moved bool, said string) {
 		}
 		m.undone = true
 	}
-	help := fmt.Sprintf("; if they weren't taken back by hand, git -C %s merge %s brings them in", quoted(m.Dir), end.to)
+	return false, m.notForward(end.to, ahead, all, why)
+}
+
+// notForward: the words for the commits ahead, up to end, that the branch
+// hasn't got and why it stays. Beside a lock, as a stop in setBranch leaves
+// too, the next start looks again.
+func (m *historyMend) notForward(end string, ahead []string, all bool, why error) string {
+	help := fmt.Sprintf("; if they weren't taken back by hand, git -C %s merge %s brings them in", quoted(m.Dir), end)
 	if !all {
 		help = ", and some may stand on what is lost"
 	}
-	return false, fmt.Sprintf("the log of %s in %s leads to commits that the branch, at %s, hasn't got: %s; it was left as it is (%v)%s",
+	if m.undone = m.undone || m.unlocked() != nil; m.undone {
+		help += notCommitted
+	}
+	return fmt.Sprintf("the log of %s in %s leads to commits that the branch, at %s, hasn't got: %s; it was left as it is (%v)%s",
 		m.ref, m.Dir, m.id, newest(ahead), why, help)
 }
 

@@ -325,7 +325,13 @@ func (m *historyMend) mendable() error {
 		return err
 	}
 	m.ref = ref
-	return noneThere(func(name string) string { return m.path(name) }, "index.lock", "HEAD.lock", ref+".lock", "packed-refs.lock")
+	return m.unlocked()
+}
+
+// unlocked: an error where a lock of git's is there: a git may be writing, or
+// one was stopped.
+func (m *historyMend) unlocked() error {
+	return noneThere(func(name string) string { return m.path(name) }, "index.lock", "HEAD.lock", m.ref+".lock", "packed-refs.lock")
 }
 
 // loose: where the loose object id is.

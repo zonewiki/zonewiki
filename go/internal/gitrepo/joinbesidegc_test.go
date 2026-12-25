@@ -226,11 +226,14 @@ func TestAGCThatCantBeToldRuns(t *testing.T) {
 
 // The start's prune removes no pack beside a gc, synced or not, and leaves
 // what that gc is writing; its gc.pid left behind long ago stops nothing.
+// One there already has no pack written either, which every start would do
+// again; one that came while the new packs were synced is seen too.
 func TestAPruneBesideAGCRemovesNothing(t *testing.T) {
 	for _, sync := range []bool{false, true} {
 		t.Run(fmt.Sprintf("sync %v", sync), func(t *testing.T) {
 			r := pruneRepo(t)
 			must(t, r, Call{}, "repack", "-q")
+			commitFiles(t, r, Call{}, 100, 2) // loose, so that a repack's pack is a new one
 			old := pruneLoose(t, r, "old loose\n")
 			pruneAgeAll(t, r)
 			r.Sync = sync
@@ -253,6 +256,22 @@ func TestAPruneBesideAGCRemovesNothing(t *testing.T) {
 				if !slices.Contains(after, p) {
 					t.Errorf("%s removed", p)
 				}
+			}
+			if len(after) != len(before) {
+				t.Errorf("%d packs, before %d: it repacked for nothing", len(after), len(before))
+			}
+			if sync {
+				if err := os.Remove(filepath.Join(r.Dir, ".git", "gc.pid")); err != nil {
+					t.Fatal(err)
+				}
+				pruneSyncSeen(t, r, func() error { besideGCPid(t, r, 0); return nil })
+				if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code == 0 || !strings.Contains(res.Stderr, "gc.pid") {
+					t.Errorf("a gc since the new packs were written: %+v", res)
+				}
+				if after := packsOf(t, r); !slices.Contains(after, before[0]) || len(after) == len(before) {
+					t.Errorf("a gc since the new packs were written: packs %q, before %q", after, before)
+				}
+				pruneSyncSeen(t, r, func() error { return nil })
 			}
 			if _, err := os.Stat(writing); err != nil || !pruneHas(r, old) {
 				t.Errorf("the gc's temp file: %v; the old object there: %v", err, pruneHas(r, old))

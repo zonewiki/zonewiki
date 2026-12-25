@@ -257,6 +257,11 @@ func TestMendHistoryNamesWhatItDoesntGoForwardTo(t *testing.T) {
 			h.put("index.lock", "")
 			return []string{own}
 		}, "index.lock"},
+		{"a stopped run's lock on the branch", func(h *mendHist) []string {
+			own := h.typedBehind()
+			mendIndexWrite(h.t, h.ref()+".lock", nil)
+			return []string{own}
+		}, ".lock, or"},
 		{"git doesn't say what it stands on", func(h *mendHist) []string {
 			own := h.typedBehind()
 			mendIndexGitScript(h.t, `case " $* " in *" rev-list "*|*" fsck "*" `+own+` "*) exit 1;; esac`)
@@ -268,7 +273,11 @@ func TestMendHistoryNamesWhatItDoesntGoForwardTo(t *testing.T) {
 			left := c.do(h)
 			was := h.kept()
 			state, done, said := h.r.MendHistory(context.Background(), time.Minute, h.landings)
-			if state != HistoryWhole || !done || h.kept() != was || !strings.Contains(said, c.why) {
+			// Beside a lock the next start looks again: a moment later it is gone.
+			if strings.Contains(said, notCommitted) == done {
+				t.Errorf("done %v, and it says of what is saved and has no commit: %s", done, said)
+			}
+			if state != HistoryWhole || done == strings.Contains(c.why, ".lock") || h.kept() != was || !strings.Contains(said, c.why) {
 				t.Errorf("state %d, done %v, want it whole and kept as %q: %s", state, done, c.why, said)
 			}
 			_, ids, _ := strings.Cut(said, "hasn't got: ")
@@ -326,6 +335,25 @@ func TestMendHistoryGoesForwardUnderTheBranchsLock(t *testing.T) {
 		t.Errorf("the next run: state %d: %s", state, said)
 	}
 	if _, err := os.Lstat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its own lock is left: %v", err)
+	}
+}
+
+// One another git has written meanwhile stays where that put it, and no lock is left.
+func TestMendHistoryLeavesABranchWrittenMeanwhile(t *testing.T) {
+	h := mendHistRepo(t, 0, 1).copied(t)
+	h.typedBehind()
+	theirs := h.git("commit-tree", "-p", "HEAD", "-m", "theirs", "HEAD^{tree}")
+	_, done, said := h.r.mendHistory(context.Background(), time.Minute, h.landings, func(at string) error {
+		if at == "index" {
+			h.git("update-ref", h.git("symbolic-ref", "HEAD"), theirs)
+		}
+		return nil
+	})
+	if done || h.git("rev-parse", "HEAD") != theirs || !strings.Contains(said, "wrote the branch meanwhile") {
+		t.Errorf("done %v, at %s, want %s: %s", done, h.git("rev-parse", "HEAD"), theirs, said)
+	}
+	if _, err := os.Lstat(h.ref() + ".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("its own lock is left: %v", err)
 	}
 }

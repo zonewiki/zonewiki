@@ -714,14 +714,15 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 // them: git leaves them as they are, finds nothing else to pack, and
 // removes what they stand for. One that fails before that removes nothing, and what
 // a stop between them leaves twice the next prune, or a Join, makes one.
-// No repack with -d while another git's gc runs (gcRuns), as Drop.
+// No repack with -d while another git's gc runs (gcRuns), as Drop; and none
+// begun beside one, whose gc.pid left behind had each start write it all again.
 func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result {
+	if err := r.gcRuns(); err != nil {
+		return Result{1, "", err.Error()}
+	}
 	args := []string{"-c", "pack.threads=" + strconv.Itoa(max(1, runtime.NumCPU()/2)),
 		"repack", "-a", "-l", "-q", "--cruft", "--cruft-expiration=" + expiry}
 	if !r.Sync {
-		if err := r.gcRuns(); err != nil {
-			return Result{1, "", err.Error()}
-		}
 		return quiet(r.Run(ctx, call, append(args, "-d")...))
 	}
 	before := map[string]os.FileInfo{}
@@ -758,7 +759,7 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 			args = append(args, "--keep-pack="+filepath.Base(p))
 		}
 	}
-	if err := r.gcRuns(); err != nil {
+	if err := r.gcRuns(); err != nil { // one that came meanwhile
 		return Result{1, "", err.Error()}
 	}
 	return quiet(r.Run(ctx, call, args...))
