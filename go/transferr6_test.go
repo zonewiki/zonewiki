@@ -161,7 +161,8 @@ func TestTransferR6NotInGitSaysAFolderGitCantOpen(t *testing.T) {
 
 // Of a repository inside a space no commit takes a file, whether git
 // ignores it, doesn't track it or holds it as a gitlink (then it is no
-// change to git status): each is told, an uploads' or tasks' folder too.
+// change to git status): each is told, an uploads' or tasks' folder and one
+// no page can lie in too, as a markdown file there would be.
 func TestTransferR6NotInGitTellsARepositoryInside(t *testing.T) {
 	wk := transferR6Wiki(t)
 	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
@@ -172,10 +173,10 @@ func TestTransferR6NotInGitTellsARepositoryInside(t *testing.T) {
 			t.Fatalf("git %q: %v %s", args, err, out)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dev, ".git", "info", "exclude"), []byte("/_assets/\n/_tasks/\n/.tool/\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(dev, ".git", "info", "exclude"), []byte("/_assets/\n/_tasks/\n/.tool/\n/_old/\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"_assets", "_tasks", ".tool", "linked", "new"} {
+	for _, name := range []string{"_assets", "_tasks", ".tool", "_old", "linked", "new"} {
 		git("init", "-q", name)
 	}
 	git("-C", "linked", "commit", "-q", "--allow-empty", "-m", "x")
@@ -183,7 +184,7 @@ func TestTransferR6NotInGitTellsARepositoryInside(t *testing.T) {
 	git("commit", "-q", "-m", "A gitlink")
 	held, err := notInGit(wk)
 	slices.Sort(held.repos)
-	if want := []string{"dev/_assets/", "dev/_tasks/", "dev/linked/", "dev/new/"}; err != nil || !slices.Equal(held.repos, want) || held.pending != nil || held.ignored != nil {
+	if want := []string{"dev/.tool/", "dev/_assets/", "dev/_old/", "dev/_tasks/", "dev/linked/", "dev/new/"}; err != nil || !slices.Equal(held.repos, want) || held.pending != nil || held.ignored != nil {
 		t.Errorf("notInGit: %q, %v, want the repositories %q alone", held, err, want)
 	}
 }

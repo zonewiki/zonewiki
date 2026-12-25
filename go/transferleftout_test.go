@@ -99,6 +99,7 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 		"ignored, no page's name": {files: map[string]string{"dev/kept-out/_old/c.md": "# C\n"}, code: 3},
 		"a draft":                 {files: map[string]string{".zone/drafts/alice/dev/b.json": draft}, code: 3},
 		"a user's file too big":   {files: map[string]string{".zone/watch/alice.json": strings.Repeat(" ", wikiarchive.UserFileMax+1)}, code: 3},
+		"a folder ignored, shut":  {shut: "dev/kept-out/shut", code: 1},
 		"a folder git can't open": {files: map[string]string{"dev/c.md": "# C\n"}, shut: "dev/shut", code: 1},
 		"a draft unread":          {files: map[string]string{".zone/drafts/alice/dev/b.json": "cut o"}, code: 1},
 		"a folder of drafts shut": {shut: ".zone/drafts/alice", code: 1},
@@ -126,6 +127,17 @@ func TestExportsExitCodeSaysWhatWasLeftOut(t *testing.T) {
 			lines := strings.Split(strings.TrimSpace(errs.String()), "\n")
 			if last := lines[len(lines)-1]; c.code == 0 && last != "" || c.code != 0 && !strings.HasSuffix(last, fmt.Sprintf("(exit code %d).", c.code)) {
 				t.Errorf("stderr ends with %q", last)
+			}
+			if c.code == 0 {
+				return
+			}
+			// To stdout (./run.sh export) what the archive holds is said on
+			// stderr too: before the code, not after it.
+			out.Reset()
+			errs.Reset()
+			code = exportMain(wiki.NewWiki(), []string{"--output", "-"}, transferSpacesEnv(data), &out, &errs)
+			if code != c.code || out.Len() == 0 || !strings.HasSuffix(errs.String(), fmt.Sprintf("(exit code %d).\n", c.code)) {
+				t.Errorf("to stdout: exit code %d, %d bytes, stderr %q", code, out.Len(), errs.String())
 			}
 		})
 	}

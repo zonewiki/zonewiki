@@ -54,7 +54,8 @@ const exportUsage = `Usage: zonewiki export [--output FILE] [--work FOLDER]
   Exit code: 0 the file holds all of the wiki; 3 the file is written, but texts or files named
   on stderr aren't in it (every one of them: NOT-IN-THIS-EXPORT.txt in the file); 1 the export
   failed, or what isn't in the file couldn't all be told; 2 wrong options.
-  Delete the wiki only after 0.`
+  Delete the wiki only after 0. What never moves isn't named and doesn't count: keys, open links,
+  search's indexes, and files git ignores that are no page, markdown file, upload or task file.`
 
 // The exit codes of a zonewiki export that wrote its file, where the file
 // is without something: exportLeftOut where all of that is named,
@@ -598,16 +599,10 @@ func (r *exportRun) writeArchive() error {
 }
 
 // report: what the command says when the archive is written: what it is
-// without, on stderr (addLeftOut), and what it holds.
+// without, on stderr (addLeftOut), what it holds, and the exit code.
 func (r *exportRun) report() {
 	for _, kind := range r.leftOut {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s\n", kind.short)
-	}
-	switch code := r.leftOutCode(); code {
-	case exportLeftOut:
-		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, without what is named above; %s in it names all of that (exit code %d).\n", wikiarchive.LeftOutName, code)
-	case exportUntold:
-		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, but what isn't in it couldn't all be read or told, as said above and in its %s (exit code %d).\n", wikiarchive.LeftOutName, code)
 	}
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
@@ -629,6 +624,14 @@ func (r *exportRun) report() {
 		where = fmt.Sprintf("to %s (%s)", r.output, store.FormatSize(r.size))
 	}
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
+	// Last, as r.said may be stderr too: that line tells a file written from a
+	// failure, whose exit code is 1 as well.
+	switch code := r.leftOutCode(); code {
+	case exportLeftOut:
+		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, without what is named above; %s in it names all of that (exit code %d).\n", wikiarchive.LeftOutName, code)
+	case exportUntold:
+		fmt.Fprintf(r.stderr, "zonewiki export: The file is written, but what isn't in it couldn't all be read or told, as said above and in its %s (exit code %d).\n", wikiarchive.LeftOutName, code)
+	}
 }
 
 // leftOutCode: the exit code of an export that wrote its file: 0 only
@@ -938,10 +941,10 @@ func (h *notHeld) addGitlink(folder string, _ storage.NameRules, entry string) {
 // (refusedPage), a text all the same; no editor's backup, temp file or
 // other file put there by hand. A name that
 // ends in "/" is a repository inside the store, which git doesn't look
-// into: told where a page, an upload or a task file may lie in it.
+// into: told as a markdown file in it would be.
 func ignoredTold(rules storage.NameRules, name string) bool {
 	if strings.HasSuffix(name, "/") {
-		return storage.KindOf(rules, name+"page.md") != storage.KindOther
+		name += "page.md"
 	}
 	kind := storage.KindOf(rules, name)
 	return kind == storage.KindPage || kind != storage.KindOther && rules.FileOK(name) || refusedPage(rules, name)
