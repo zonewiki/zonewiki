@@ -1,6 +1,8 @@
 // The dialog a task app's form is edited in (#task-edit-modal): a host of
 // js/taskedit.js, whose head says what one gives. It shows and closes, by
 // Cancel and Esc too, and knows nothing of the task or its fields.
+import { placeToast } from './taskutil.js';
+
 export function initTaskDialog(app) {
 const { modal } = app;
 
@@ -20,7 +22,12 @@ const dialogHost = {
   // Closed as its save goes out, back when that is refused.
   sent: () => { saving = true; modal.close(); },
   saved: () => { saving = false; app.follow(); },
-  refused: () => { saving = false; modal.showModal(); app.follow(); },
+  refused: () => {
+    saving = false;
+    modal.showModal();
+    document.querySelectorAll('body > .raw-toast').forEach(placeToast);   // why, said while it was closed
+    app.follow();
+  },
 };
 
 app.cancelBtn.addEventListener('click', () => { if (modal.open) { app.hideSuggestions(); modal.close(); } });

@@ -231,11 +231,9 @@ NO_ANSWER = "Not saved: no answer from Zonewiki"
 
 WRITES = [
     Write("a new task", "js/taskdata.js", "/api/tasks", new_task, button("Save"), NO_ANSWER,
-          typed="Paint the door", field=edit_title, other=another_task,
-          bugs=dict.fromkeys(["refused", "no answer"], "the reason is under the dialog that comes back")),
+          typed="Paint the door", field=edit_title, other=another_task),
     Write("a task's edit", "js/taskdata.js", "/api/tasks/*", edited_task, button("Save"), NO_ANSWER,
-          typed="First, renamed", field=edit_title, other=another_task,
-          bugs=dict.fromkeys(["refused", "no answer"], "the reason is under the dialog that comes back")),
+          typed="First, renamed", field=edit_title, other=another_task),
     Write("Mark all read", "js/taskdata.js", "/api/tasks/*", news,
           lambda page: page.locator("#updates-read-btn").click(), NO_ANSWER),
     Write("Done for several", "js/taskdata.js", "/api/tasks/batch-complete", two_tasks, selected("done"), NO_ANSWER),
