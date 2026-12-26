@@ -302,7 +302,9 @@ func TestARemovedUserLeavesTheirNameNowhere(t *testing.T) {
 				}
 				return
 			}
-			if w.Code != http.StatusSeeOther || strings.Contains(now, "bob") || strings.Contains(now, "design") {
+			// A password's salt and hash are random, and may spell a name.
+			named := regexp.MustCompile(`(?m)^password = .*`).ReplaceAllString(now, "")
+			if w.Code != http.StatusSeeOther || strings.Contains(named, "bob") || strings.Contains(named, "design") {
 				t.Errorf("answered %d; the files:\n%s", w.Code, now)
 			}
 			for _, kept := range []string{"[user carl]\n", "[group ops]\nowners = ann\n", "alice:owns, @dev:writes\n"} {
