@@ -1,0 +1,128 @@
+package guards
+
+import "slices"
+
+// storeForDoors: the names declared at package store's top that the doors
+// (web, mcp, main, wikitest, and every other package not a layer of the
+// wiki) may name as store.X. They are the 36 names the wiki forwarded to
+// them as wiki.X (storenames.go, gone since Wiki holds its Store as a
+// named field) but Opener, which is main's (storeForMain), and after
+// them the names added since. The store's methods and fields
+// aren't listed: a door reaches them on the wiki's own
+// Store (wk.Store.X), as it reached them as wk.X before. The package
+// exports no variable (TestTheDoorsListsHold/Store), so a door can't write
+// the store's state through a name of this list.
+var storeForDoors = []string{
+	// Types a door is handed by the wiki's store, or fills.
+	"Config", "GitResult", "Letter", "MailConfig", "OpenPart", "OpenSequence", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
+	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
+	"AppName", "FormatFileName", "OldFormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
+	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
+	// The words that a wiki from 0.8 or older has no upgrade, for the
+	// commands' own refusals and an import's report.
+	"NoUpgradeFrom08",
+	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
+	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatIn",
+	"ServerZone", "StateDirIn", "TrimNewlines",
+	// Why a mail didn't go out, in words that hold nothing of it, for the
+	// log of a problem report (web's report.go): a pure function.
+	"MailFailure",
+	// An import's wiki's format file, written in its stage (no wiki's store yet).
+	"WriteFormatIn",
+	// The word that the wiki is not named yet, beside it: an export asks
+	// it for the archive's list, an import writes it from there.
+	"FormatSaidIn", "UnnamedIn", "WriteUnnamedIn",
+	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.
+	"LockFile", "LockFileNow", "LockFolder",
+	// The check of the format of a wiki's folder, which a start and the
+	// commands share (FormatRefusalIn): no Store, nothing written.
+	"FormatRefusalIn",
+	// The /git/ door's (step 9): the refusal it writes, and the errors of
+	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),
+	// and the words of a refusal by the store (a catalog key).
+	"ClonePackRefused", "CloneRefused", "ErrCloneNotServed", "ErrCloneNotThere", "ErrCloneRefused",
+	"MsgCloneNotNow", "MsgCloneNotServed",
+	// Adopt's stage (design-8 A2-A6): git asked of the staged repository
+	// in .zone/tmp (no Store, no wiki's file: never the folder
+	// adopted), the entries of its head, and its history's authors.
+	"StagedRepo", "StagedHistory", "TreeEntry", "ZoneAuthorsIn",
+	// A space's repository made in a folder in place, with no Store, as
+	// a test's store (storetest) makes its own.
+	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun",
+	// The list of the repositories Zonewiki made, written whole by its one
+	// writer, which its callers call under the settings lock; a line and
+	// its words.
+	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt", "RepoByImport",
+	"ListImported", // the import lists what it brought (the settings judge)
+	// The temp folder an adopt stages a repository in (Store.NewAdoptTemp).
+	"AdoptTemp",
+	// Whether 0.9.0 was cut off in an adopt, which the commands on a stopped
+	// wiki's folder ask as the start does (AdoptCutOffIn): words, no Store.
+	"AdoptCutOffIn",
+	// Where the lock is that an adopt and the start take (LockFileNow).
+	"AdoptLockPath",
+}
+
+// storeForWikitest: what wikitest (go/internal/wiki/wikitest), which lands
+// a test's pages as the wiki's tests do, may name of store beside
+// storeForDoors: the database's name, a landing and its steps (a commit, a
+// sequence's intent and part: AtCommitOf, AtSequenceIntent,
+// AfterSequenceGain, FailSequencePart). Which store a test runs on it asks storetest.
+var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart"}
+
+// storeForStoretest: what storetest (go/internal/store/storetest), which
+// turns git on for a test's store as a start with git would and runs git
+// in a store's repository, may name of store beside storeForDoors: the
+// Store it is handed, the opener a test sets (UseStore, Opener) and its
+// database's name (HeadSHA on the SQLite store), what a test lands
+// (Commit's Landing), and the store its own
+// tests make.
+var storeForStoretest = []string{"Store", "UseStore", "Opener", "DBName", "NewIn", "Commit", "Landing", "Settings"}
+
+// storeForAccesstest: what accesstest (go/internal/access/accesstest),
+// which lands a layer's test's pages, may name of store beside
+// storeForDoors: a landing, the database's name (LandByHandAs, Commit), the
+// commit a landing tells of (EditOnNextCommit), and a landing's steps
+// (GitRefuses).
+var storeForAccesstest = []string{"Commit", "DBName", "Landing", "Step", "StepCommit"}
+
+// storeForMain: what package main (go/), its tests included, may name of
+// store beside storeForDoors: UseStore and the Opener it takes, as main
+// sets the store a build keeps the wiki in once at its start (useStore,
+// pickStore), as it did through wiki.UseStore; not the web's or the
+// tools' code. Their sqlitestore-tagged tests call UseStore too
+// (storeForSQLiteTests).
+// Adopt and the import ask with no Store of their own: a wiki folder's
+// settings (SettingsIn) and the formats served and refused (TabsFormat, ReposFormat).
+// eval --sample asks a folder that is no wiki yet whether it holds a .zone
+// (HasStateDir), and import passes over the start's .zone/.gitignore in a
+// folder it wants empty (StateIgnoreName).
+// Not SettingsLock: adopt builds the space's file's write on
+// the lock it took (wk.Store.LockSettings) where it took it, so main
+// never names the type, and no lock made by a literal (which the held
+// doors would trust) reaches a space's file.
+var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "TabsFormat", "ReposFormat", "HasStateDir", "StateIgnoreName"}
+
+// storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
+// of package store with no Store of their own: the
+// temp folder on the mount of the space's place (SameMount), and the room
+// for the stage (FreeBytes).
+var storeForAdopt = []string{"SameMount", "FreeBytes"}
+
+// storeForMainTests: what main's tests may name of store beside
+// storeForMain: the database's name, which adopt's tests plant to be
+// refused, and a landing's steps, at which adopt's tests stop it.
+var storeForMainTests = []string{"DBName", "Landing", "Step"}
+
+// storeForSQLiteTests: what a door's test built only with the tag
+// sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name
+// of store beside storeForDoors: such a test runs its package on the
+// SQLite store, so it sets the opener (UseStore, Opener) and finds the
+// database's file (DBName). Its package's code may not, nor a test every
+// build runs. Any test may set and ask for the opener through storetest,
+// which this list doesn't reach; product code may not import that.
+var storeForSQLiteTests = []string{"UseStore", "Opener", "DBName"}
+
+// storeLayerFolders: the store and the layers above it, which hold the
+// one store and may name all of package store.
+var storeLayerFolders = slices.Concat(wikiFolders, []string{"internal/access", "internal/search", "internal/news", "internal/spaces"})
