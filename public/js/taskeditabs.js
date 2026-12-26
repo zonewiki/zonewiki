@@ -22,7 +22,7 @@
 import TasksCore from '../tasks-core.js';
 import { whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
-import { showNotice } from './taskutil.js';
+import { loadAgain, showNotice } from './taskutil.js';
 import { sharingOn } from './sharing.js';
 
 const { tabsAfter } = TasksCore;
@@ -115,7 +115,7 @@ form.addEventListener('submit', async e => {
   saving = true;
   const asked = onSave;
   let message = NOT_SAVED;
-  try { message = await asked(read(), f.whom.value); } finally { saving = !message; }
+  try { message = await asked(read(), f.whom.value); } finally { if (message) saving = false; }
   // Closed meanwhile, or another tab's dialog now: said beside it.
   if (message && !(dialog.open && onSave === asked)) { showNotice(message); return; }
   errorEl.textContent = message;
@@ -126,13 +126,17 @@ closeOnBackdropClick(dialog);
 
 // ── Saving ──
 // The page again, on the tab named view (open: Open, whatever its name;
-// none: as the view opens).
-function reload(view) {
+// none: as the view opens). With another dialog open by then than the one
+// asker saved from, words say it instead, and that one can save too (false).
+function reload(view, asker, words) {
   app.forgetSession();
   const url = new URL(location.href);
   if (view) url.searchParams.set('view', view.trim().replace(/\s+/g, '_'));
   else url.searchParams.delete('view');
-  if (url.href === location.href) location.reload(); else location.assign(url);
+  const go = () => { if (url.href === location.href) location.reload(); else location.assign(url); };
+  const goes = loadAgain(onSave === asker ? dialog : null, words, go);
+  if (!goes) saving = false;
+  return goes;
 }
 // Sends `after` (tabsAfter's) as set `which`, opening the tab named view;
 // '' when it went (the page loads again), else why not, in the route's words.
@@ -141,16 +145,20 @@ async function save(which, after, view) {
   if (after.error) return after.error;
   const body = { ...(which === 'mine' ? { mine: true } : which === 'inbox' ? { inbox: true } : list ? { list } : { all: true }), ...(which === 'own' ? { own: true } : {}),
     was_tabs: sets[which] || [], tabs: after.tabs };
+  const asker = onSave;
   let res;
   try {
     res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
-  if (res.ok) { reload(view); return ''; }
+  if (res.ok) {
+    if (!reload(view, asker, 'The tabs are saved')) sets[which] = after.tabs;
+    return '';
+  }
   if ((await res.clone().json().catch(() => null))?.tabs_changed) {
     // Saved elsewhere since this page was loaded: the page shows them as they are.
-    dialog.close();
+    if (onSave === asker) dialog.close();
     showNotice('The tabs were changed elsewhere meanwhile: here they are as they are now.');
-    setTimeout(() => reload(''), 1500);
+    setTimeout(() => reload('', asker, 'The tabs were changed elsewhere'), 1500);
     return '';
   }
   return whyNot(res, NOT_SAVED);
@@ -239,16 +247,16 @@ function editTab(t) {
     asOwn ? tabsAfter('add', sets.own, { tab: v }) : tabsAfter('edit', sets[which], { name: t.name, tab: v }), t.open ? 'open' : v.name));
 }
 function runTab(t, action) {
-  const set = sets[t.set] || [];
+  const set = () => sets[t.set] || [];   // as it is when saved: another save may be answered meanwhile
   if (action === 'rename') {
     // Says, as the name is typed, where it would hide everyone's (hidesWords).
-    ask('Rename tab', { name: t.name }, { set: t.set, where: () => '' }, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }), t.open ? 'open' : v.name));
+    ask('Rename tab', { name: t.name }, { set: t.set, where: () => '' }, v => save(t.set, tabsAfter('rename', set(), { name: t.name, to: v.name }), t.open ? 'open' : v.name));
   } else if (action === 'edit') {
     editTab(t);
   } else if (action === 'left' || action === 'right') {
-    notify(save(t.set, tabsAfter('move', set, { name: t.name, by: action === 'left' ? -1 : 1 }), t.name));
+    notify(save(t.set, tabsAfter('move', set(), { name: t.name, by: action === 'left' ? -1 : 1 }), t.name));
   } else if (action === 'delete') {
-    notify(save(t.set, tabsAfter('delete', set, { name: t.name }), ''));
+    notify(save(t.set, tabsAfter('delete', set(), { name: t.name }), ''));
   }
 }
 function tabMenu(btn, anchor, at) {

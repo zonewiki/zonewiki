@@ -850,6 +850,34 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki, place, changed):
     expect(tabs_edit_names(page)).to_have_text([t["name"] for t in renamed])
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["saved", "changed elsewhere"])
+def test_a_tab_answered_late_leaves_the_next_one_to_be_saved(page, wiki, changed):
+    """Closed while its save is out, the dialog open for another tab by the
+    answer: that one stays, and is saved after the first, not refused."""
+    tabs_edit_mine(page)
+    held = []
+    page.route("**/api/tasks/settings", lambda route: held.append(route))
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Now")
+    wait_until(page, lambda: held, settled=False)
+    dialog = page.locator("#task-tab-modal")
+    dialog.get_by_role("button", name="Cancel").click()
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    dialog.locator("[name=name]").fill("Mine")
+    if changed:
+        held.pop().fulfill(status=409, json={"error": "Changed", "tabs_changed": True})
+        expect(page.get_by_text("The tabs were changed elsewhere: reload the page to see them.")).to_be_visible()
+    else:
+        held.pop().continue_()
+        expect(page.get_by_text("The tabs are saved: reload the page to see them.")).to_be_visible()
+    expect(dialog.locator("[name=name]")).to_have_value("Mine")
+    page.unroute("**/api/tasks/settings")
+    tabs_edit_save(page, name="Mine")
+    expect(tabs_edit_names(page).filter(has_text="Mine")).to_have_count(1)
+    expect(tabs_edit_names(page).filter(has_text="Today" if changed else "Now")).to_have_count(1)
+
+
 def test_a_tab_saved_while_signed_out_keeps_what_was_typed(page, wiki):
     """The session gone, the save is refused. The dialog says so and keeps
     the name; signed in again, Save writes it."""

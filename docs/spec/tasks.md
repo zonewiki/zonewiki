@@ -480,6 +480,7 @@ A change sends the whole set (`TasksCore.tabsAfter` makes it; one save at a time
 The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete), or with that one closed meanwhile, it is a notice.
 After a save the page loads again on the tab saved (`?view=<name>`; after Delete as the view opens), and what the browser tab remembered is forgotten.
 When the set was changed elsewhere meanwhile (409 with `tabs_changed`) a notice says "The tabs were changed elsewhere meanwhile: here they are as they are now." and the page loads again; another refusal is said in the dialog, or for a move or a delete as a notice.
+With another dialog open by the time the answer comes, or the same one opened again, the page doesn't load over it: a notice says that the tabs, or a list's settings, are saved and that a reload shows them.
 Signed out meanwhile, the tabs aren't saved: that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`) stands there like any refusal's reason, and Save after signing in writes them.
 The settings dialog says it the same way and keeps what was chosen; of a list's settings on a page, saved in two parts, the list's own may be saved already, and Save again writes both.
 

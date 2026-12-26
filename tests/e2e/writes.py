@@ -264,7 +264,7 @@ WRITES = [
     Write("a tab's name", "js/taskeditabs.js", "/api/tasks/settings", with_today_tab, button("Save"),
           "The tabs couldn’t be saved.", typed="Plants", field=lambda page: page.locator("#task-tab-modal [name=name]"),
           other=lambda page: rename_tab(page, "Another"),
-          bugs={"taken late": "the page loads again over the next dialog"}),
+          taken="The tabs are saved: reload the page to see them."),
     Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),
           "The list couldn’t be made: no answer from Zonewiki", typed="garden",
           field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another")),
