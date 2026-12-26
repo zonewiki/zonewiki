@@ -224,9 +224,6 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 		}
 		fmt.Fprintf(&b, "group %s %q\n", g, members)
 	}
-	// One request, asked as each user in turn: the pages, whose counts are
-	// everyone's, are listed once for all of them (Req.PagesApart).
-	rq := &shared.Req{}
 	var pages pageCounts // the naive side's, of a listing no user asked for
 	if naive {
 		pages = wk.spacePages(nil)
@@ -239,10 +236,12 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 			}
 			fmt.Fprintf(&b, "%s tells of %s %q %q\n", n, slug, names, groups)
 		}
-		rq.User = access.AsUser(n)
-		rows, every, ended := wk.SpacesOf(rq), wk.EverySpace(rq), wk.EndedSpaces(rq)
-		if naive {
-			rows, every, ended = naiveSpacesOf(wk, rq.User, pages), naiveEverySpace(wk, rq.User, pages, false), naiveEndedSpaces(wk, rq.User, pages)
+		var rows, every, ended []SpaceShown
+		if user := access.AsUser(n); naive {
+			rows, every, ended = naiveSpacesOf(wk, user, pages), naiveEverySpace(wk, user, pages, false), naiveEndedSpaces(wk, user, pages)
+		} else {
+			rq := &shared.Req{User: user} // each user's own, as a browser's: nothing listed yet
+			rows, every, ended = wk.SpacesOf(rq), wk.EverySpace(rq), wk.EndedSpaces(rq)
 		}
 		fmt.Fprintf(&b, "%s spaces %+v\nevery space %+v\nended %+v\n", n, rows, every, ended)
 	}
