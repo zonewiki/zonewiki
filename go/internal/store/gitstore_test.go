@@ -282,6 +282,24 @@ func TestPackSoon(t *testing.T) {
 	if l, p := gitObjects(t, st); l != 0 || p != 1 {
 		t.Errorf("after the commit: %d loose objects, %d packs", l, p)
 	}
+	// Many packs are made one at a start with few loose objects too: a prune
+	// that fails at each start leaves a pack of the whole history each time.
+	for range 5 {
+		commit()
+		if r := gitStoreMain(st).RunGit("repack", "-q", "-d"); r.Code != 0 {
+			t.Fatalf("repack: %s", r.Stderr)
+		}
+	}
+	if l, p := gitObjects(t, st); l >= history.PackLoose || p != 6 || !main.gitRepo().TimeToJoin() {
+		t.Fatalf("before the start: %d loose objects, %d packs, want few and six to join", l, p)
+	}
+	st.PackAtStart()
+	if !packed(st, 30*time.Second) {
+		t.Fatal("the start's join didn't end")
+	}
+	if l, p := gitObjects(t, st); l != 0 || p != 1 {
+		t.Errorf("after a start with six packs: %d loose objects, %d packs", l, p)
+	}
 	// A wiki without git packs nothing, at the start or later.
 	st.Cfg.Caps.History = false
 	set(history.PackEvery-1, false)

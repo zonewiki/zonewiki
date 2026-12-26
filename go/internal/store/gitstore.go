@@ -638,8 +638,8 @@ func (r *repo) claimPack() bool {
 
 // PackAtStart, in the background: first the start's prune of every
 // repository in one pass (pruneAtStart), then in each repository the
-// loose objects an earlier run left packed when they are many: a few
-// loose objects are no reason to pack at every start. A repository whose
+// loose objects an earlier run left packed when they are many, or the
+// packs are (packNow): a few loose objects are no reason to pack at every start. A repository whose
 // pack already runs is left to it, and not pruned (no prune beside a
 // pack or a join): the pass is then not whole, and writes no mark.
 func (st *Store) PackAtStart() {
@@ -694,7 +694,8 @@ func (st *Store) PackingNow() bool {
 }
 
 // packNow packs the repository (packSoon; PackAtStart: only with atLeast
-// loose objects, after the start's prune), and marks its pack done. The
+// loose objects or packs to join, which a prune that fails at each start
+// leaves, after the start's prune), and marks its pack done. The
 // pack is made beside whatever commits; the loose objects it made
 // superfluous are removed while no commit runs (CommitMu, the wiki's
 // one: a commit in any repository waits): removing them takes their
@@ -713,7 +714,7 @@ func (r *repo) packNow(atLeast int) {
 		return // nothing to pack: its why is in the log already
 	}
 	repo := r.gitRepo()
-	if atLeast > 0 && r.looseObjects() < atLeast {
+	if atLeast > 0 && r.looseObjects() < atLeast && !repo.TimeToJoin() {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
 			history.WriteGraph(repo)
 		}

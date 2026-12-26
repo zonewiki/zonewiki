@@ -1962,7 +1962,7 @@ Each start mends it, space by space, after the stale lock and before its first g
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
-- At start Zonewiki first prunes what nothing reaches, when that is due (Pruning what nothing reaches, below), then packs only when an earlier run left 200 loose objects or more.
+- At start Zonewiki first prunes what nothing reaches, when that is due (Pruning what nothing reaches, below), then packs only when an earlier run left 200 loose objects or more, or packs to be made one (Joining the packs): a prune that fails at each start leaves a pack of the whole history each time.
 - A pack is `git repack -l`, which leaves what is packed as it is.
 - Then, while no commit runs (`CommitMu`), the loose objects that are packed now are removed
   (`git prune-packed`: beside a commit it would take away the folder a `git add` is writing into).
