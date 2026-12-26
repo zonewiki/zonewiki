@@ -1,3 +1,4 @@
+// @ts-check
 // ── The task lists' rules ────────────────────────────────────────────────────
 // What a page knows of the lists its user sees: whose they are, who sees and
 // writes their tasks, and what each is called where the screen may be shared.

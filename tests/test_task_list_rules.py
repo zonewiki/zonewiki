@@ -4,7 +4,8 @@ on and off.
 
 They run over the lists below as the server gives them (data-lists:
 listChoice in go/internal/web/tasksembed.go): the main space's, a made
-space's, a private one, and lists the page doesn't know. The tests skip
+space's, a private one, one whose space has no title, and lists the page
+doesn't know. The tests skip
 without Node.
 """
 
@@ -23,6 +24,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not i
 # hidden and unnamed are the server's, in sharing mode alone.
 LISTS = """
 const choices = on => [
+  { ref: 'cellar/wine', private: false, space: 'cellar', unnamed: on },
   { ref: 'garden/beds', private: false, space: 'garden', space_title: 'Garden', group: 'garden', members: ['alice', 'cara'], reads: true, unnamed: on },
   { ref: 'private/todo', private: true, space: 'private', space_title: 'Private', unnamed: on },
   { ref: 'recipes/todo', private: false, space: 'recipes', space_title: 'Recipes', group: 'recipes', members: ['alice', 'bob'], owns: true, unnamed: on },
@@ -31,7 +33,13 @@ const choices = on => [
 ];
 const people = { me: 'alice', users: new Set(['alice', 'bob', 'cara']), unfollowed: new Set(), listSince: () => '',
   writers: { recipes: { names: ['alice'] }, garden: { names: ['alice'], readers: true } } };
-const rules = (on, more = {}) => listRules({ choices: choices(on), people, sharing: () => on, inboxPrivate: true, ...more });
+// Sharing mode is switched to `on` only once the rules are built: they ask each time.
+const rules = (on, more = {}) => {
+  let now = !on;
+  const built = listRules({ choices: choices(on), people, sharing: () => now, inboxPrivate: true, ...more });
+  now = on;
+  return built;
+};
 """
 
 
@@ -57,6 +65,7 @@ NAMES = [
     ("work", "work", HIDDEN, HIDDEN),                             # Hide when sharing
     ("recipes/todo", "Recipes / todo", "Recipes / todo", HIDDEN),
     ("private/todo", "Private / todo", "Private / todo", HIDDEN),
+    ("cellar/wine", "cellar / wine", "cellar / wine", HIDDEN),    # its space has no title
     # Not known: the title of its space where a known list has it.
     ("new", "new", HIDDEN, HIDDEN),
     ("recipes/new", "Recipes / new", HIDDEN, HIDDEN),
@@ -77,44 +86,53 @@ def test_what_a_list_is_called(tmp_path):
 
 EVERYONE = ["alice", "bob", "cara"]
 LIST, PRIVATE_LIST = "List", "List (private: only you see it)"
-# What holds of a list and of a task in it, sharing or not. widens: to the
-# main space's todo; narrows: who no longer sees it in recipes/todo.
+# What holds of a list and of a task in it, sharing or not. widens: in which
+# of TARGETS more people see it; narrows: who no longer sees it in
+# recipes/todo.
+TARGETS = ["todo", "garden/beds", "private/todo"]
 FACTS = {
     "todo": {
         "taskList": "todo", "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "Our wiki",
-        "widens": False, "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
+        "widens": [], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": LIST},
     "recipes/todo": {
         "taskList": "recipes/todo", "isPrivateList": False, "listMembers": ["alice", "bob"], "listGroup": "recipes", "spaceTitleOf": "Recipes",
-        "widens": True, "narrows": None, "ownsSpaceOf": True, "writesTask": True,
+        "widens": ["todo"], "narrows": None, "ownsSpaceOf": True, "writesTask": True,
         "assignableIn": ["alice"], "listTooltip": "The group Recipes's list: only its members (alice, bob) see it and its tasks"},
     "garden/beds": {
         "taskList": "garden/beds", "isPrivateList": False, "listMembers": ["alice", "cara"], "listGroup": "garden", "spaceTitleOf": "Garden",
-        "widens": True, "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": False,
+        "widens": ["todo"], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": False,
         "assignableIn": ["cara"], "listTooltip": "The group Garden's list: only its members (alice, cara) see it and its tasks"},
     "private/todo": {
         "taskList": "private/todo", "isPrivateList": True, "listMembers": None, "listGroup": "", "spaceTitleOf": "Private",
-        "widens": False, "narrows": None, "ownsSpaceOf": False, "writesTask": True,
+        "widens": [], "narrows": None, "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": PRIVATE_LIST},
+    "cellar/wine": {   # its space has no title
+        "taskList": "cellar/wine", "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "cellar",
+        "widens": [], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
+        "assignableIn": EVERYONE, "listTooltip": LIST},
     "zoo/new": {   # not known
         "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "",
-        "widens": False, "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
+        "widens": [], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": LIST},
 }
 
 
 def test_who_sees_and_writes_a_lists_tasks(tmp_path):
-    off, on = run_rules(tmp_path, f"""
+    off, on, own = run_rules(tmp_path, f"""
+        const widens = (r, task) => {json.dumps(TARGETS)}.filter(to => r.widens(task, to));
         out = [false, true].map(on => Object.fromEntries({json.dumps(list(FACTS))}.map(ref => {{
           const r = rules(on), task = {{ list: ref, private: ref.startsWith('private/') }};
           const of = (names, x) => names.map(name => [name, r[name](x)]);
           return [ref, Object.fromEntries([
             ...of(['taskList', 'ownsSpaceOf', 'writesTask'], task),
             ...of(['isPrivateList', 'listMembers', 'listGroup', 'spaceTitleOf', 'assignableIn', 'listTooltip'], ref),
-            ['widens', r.widens(task, 'todo')], ['narrows', r.narrows(task, 'recipes/todo')]])];
-        }})));""")
+            ['widens', widens(r, task)], ['narrows', r.narrows(task, 'recipes/todo')]])];
+        }})));
+        out.push(widens(rules(false), {{ list: 'recipes/todo', private: true }}));""")
     assert off == FACTS
     assert on == FACTS
+    assert own == []   # a task that is its user's alone stays so
 
 
 def test_the_inbox_and_no_task(tmp_path):
@@ -122,12 +140,12 @@ def test_the_inbox_and_no_task(tmp_path):
     got = run_rules(tmp_path, """
         out = [true, false].map(inboxPrivate => {
           const r = rules(false, { inboxPrivate });
-          return [r.isPrivateList(''), r.widens({ list: 'recipes/todo' }, ''), r.listTooltip('list:inbox'), r.listTooltip('-list:Private/Todo')];
+          return [r.isPrivateList(''), r.widens({ list: 'recipes/todo' }, ''), r.listTooltip('list:inbox'), r.listTooltip('none'), r.listTooltip('-list:Private/Todo')];
         });
         out.push([rules(false).writesTask(null), rules(false).writesTask({ list: '' })]);""")
     assert got == [
-        [True, False, "In your Inbox: only you see it", PRIVATE_LIST],
-        [False, True, "In the Inbox: in no list", PRIVATE_LIST],
+        [True, False, *["In your Inbox: only you see it"] * 2, PRIVATE_LIST],
+        [False, True, *["In the Inbox: in no list"] * 2, PRIVATE_LIST],
         [False, True]]
 
 
@@ -143,7 +161,7 @@ def test_the_people_are_read_when_asked(tmp_path):
 def test_the_order_of_the_lists(tmp_path):
     """The main space's first, then by space and name as they read."""
     assert run_rules(tmp_path, "const r = rules(false); out = [...r.listSet].sort(r.byListLabel);") == [
-        "todo", "work", "garden/beds", "private/todo", "recipes/todo"]
+        "todo", "work", "cellar/wine", "garden/beds", "private/todo", "recipes/todo"]
 
 
 @pytest.mark.parametrize("sharing", [False, True])
@@ -159,7 +177,7 @@ def test_a_list_made_meanwhile(tmp_path, sharing):
           ['private/plans', 'recipes/cakes', 'todo'].map(ref => [r.isPrivateList(ref), r.privateLists.has(ref)]),
           r.listMembers('recipes/cakes'), r.taskList({{ list: 'recipes/cakes' }})];""")
     assert added == [True, True, False, False]
-    assert refs == ["garden/beds", "recipes/cakes", "private/plans", "private/todo", "recipes/todo", "todo", "work"]
+    assert refs == ["garden/beds", "recipes/cakes", "private/plans", "private/todo", "recipes/todo", "todo", "cellar/wine", "work"]
     assert label == ([HIDDEN, HIDDEN] if sharing else ["Private / plans", "Recipes / cakes"])
     assert private == [[True, True], [False, False], [False, False]]
     assert (members, known) == (["alice"], "recipes/cakes")

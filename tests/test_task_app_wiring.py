@@ -37,6 +37,13 @@ def _keys(obj: str) -> set[str]:
     return names
 
 
+def _kept_back(tasks: str, part: str) -> set[str]:
+    """What tasks.js takes out of the part's return for itself, and doesn't
+    put on app: `const { add: addList, ...lists } = listRules(…)`."""
+    return {name for taken, init in re.findall(r"^const \{([^}]*),\s*\.\.\.\w+\s*\} = (\w+)\(", tasks, re.M)
+            if re.search(rf"^export function {init}\(", part, re.M) for name in _keys(taken)}
+
+
 def _sources() -> list[tuple[str, set[str]]]:
     """(where, the names it puts on app): tasks.js's literal first, then each part's return."""
     tasks = (PUBLIC / "tasks.js").read_text(encoding="utf-8")
@@ -48,7 +55,7 @@ def _sources() -> list[tuple[str, set[str]]]:
         text = part.read_text(encoding="utf-8")
         # What the part returns from its init function: its last `return {…};`.
         returns = re.findall(r"^return \{(.*?)\};", text, re.S | re.M)
-        names = _keys(returns[-1]) if returns else set()
+        names = (_keys(returns[-1]) if returns else set()) - _kept_back(tasks, text)
         names |= set(re.findall(r"^\s*app\.([A-Za-z_$][\w$]*)\s*=[^=]", text, re.M))
         sources.append((part.name, names))
     return sources
@@ -98,3 +105,5 @@ def test_the_parts_are_found():
     assert len(PARTS) >= 7 and {"render", "openEditModal", "st", "listEl"} <= set(provided)
     assert {"render", "updateTask"} <= set(used)
     assert provided["render"] == "taskrender.js"
+    # tasks.js keeps the lists' add to itself; the rest of the rules are on app.
+    assert "add" not in provided and provided["listLabel"] == "tasklistrules.js"
