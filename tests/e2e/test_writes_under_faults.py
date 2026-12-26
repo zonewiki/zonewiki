@@ -167,3 +167,16 @@ def test_a_list_made_after_its_dialog_was_left_takes_no_task(alice, wiki, leave)
     expect(alice.get_by_text(write.taken)).to_be_visible()
     settle(alice)
     assert task(alice, "First")["list"] == "team"
+
+
+def test_a_note_cancelled_while_it_is_made_stays_on_the_page(alice, wiki):  # noqa: F811
+    """The note is made, and said; its editor doesn't open."""
+    write = next(w for w in WRITES if w.name == "a new note")
+    _, held = started(alice, wiki, write)
+    [route] = pressed(alice, write, held)
+    alice.locator("#new-note-cancel").click()
+    was = alice.url
+    route.continue_()
+    expect(alice.get_by_text(write.taken)).to_be_visible()
+    settle(alice)
+    assert alice.url == was
