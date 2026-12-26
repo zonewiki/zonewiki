@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ type liveList struct {
 	ls   []Listed
 	last uint64
 	err  error
+	made int // how often the whole list was asked for
 }
 
 func liveOf(keys ...Key) *liveList {
@@ -37,7 +39,22 @@ func (l *liveList) drop(key Key) {
 	l.ls = slices.DeleteFunc(slices.Clone(l.ls), func(o Listed) bool { return o.Key == key })
 }
 
-func (l *liveList) stores() ([]Listed, error) { return l.ls, l.err }
+func (l *liveList) stores() Stores {
+	stores := storesOf(func() ([]Listed, error) { return l.ls, l.err })
+	return Stores{One: stores.One, All: func() ([]Listed, error) { l.made++; return stores.All() }}
+}
+
+// storesOf: the stores list gives, one asked for by itself found in it.
+func storesOf(list func() ([]Listed, error)) Stores {
+	return Stores{All: list, One: func(key Key) (Listed, bool, error) {
+		ls, err := list()
+		if err != nil {
+			return Listed{}, false, err
+		}
+		l, ok := listedAs(ls, key)
+		return l, ok, nil
+	}}
+}
 
 // liveStore: a store of one page p and nothing else to say, at called
 // with its key as each question to it begins; its walks end in skip.
@@ -114,7 +131,7 @@ func liveRouter(l *liveList, at func(Key), skip error) *Router {
 	for _, o := range l.ls {
 		keys = append(keys, o.Key)
 	}
-	return New(routerLayoutOf(keys), l.stores, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	return New(routerLayoutOf(keys), l.stores(), func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return liveStore{key: key, at: at, skip: skip}, nil
 	}, routerRules)
 }
@@ -214,14 +231,20 @@ func TestRouterStoreGoneInAWalkIsAnError(t *testing.T) {
 	}
 }
 
-// The same of the calls one store answers, and of Taken through the
-// store "": a store gone is no folder, no file, no version, not taken.
+// The same of the calls one store answers, of the last store a walk asks
+// going as it is asked, and of Taken through the store "": a store gone is
+// no folder, no file, no version, not taken.
 func TestRouterOneStoreGoneIsAnError(t *testing.T) {
 	t.Parallel()
-	for name, call := range liveOne {
+	calls := maps.Clone(liveOne)
+	maps.Copy(calls, liveCalls)
+	for name, call := range calls {
 		for how, back := range map[string]bool{"gone": false, "away and back": true} {
 			l := liveOf("main", "dev")
 			r := liveRouter(l, func(key Key) {
+				if key != "dev" {
+					return
+				}
 				l.drop("dev")
 				if back {
 					l.add("dev")
@@ -318,8 +341,30 @@ func TestRouterClosedKeepsItsKeys(t *testing.T) {
 	}
 }
 
+// A call over many stores makes the whole list as often as one over two:
+// what it asks before each store is that store alone.
+func TestRouterListsMadeDontGrowWithTheStores(t *testing.T) {
+	t.Parallel()
+	made := func(call func(r *Router) error, more int) int {
+		l := liveOf("main", "dev")
+		for i := range more {
+			l.add(Key(fmt.Sprintf("s%d", i)))
+		}
+		if err := call(liveRouter(l, func(Key) {}, nil)); err != nil {
+			t.Error(err)
+		}
+		return l.made
+	}
+	for name, call := range liveCalls {
+		if few, many := made(call, 0), made(call, 40); few != 2 || many != few {
+			t.Errorf("%s: the list made %d times over 2 stores, %d over 42; want 2, as it begins and as it ends", name, few, many)
+		}
+	}
+}
+
 // A list that can't be told fails every call with why, never as a wiki
-// without stores, and never as "not there".
+// without stores, and never as "not there"; nor, refused while a walk runs,
+// as a store that went.
 func TestRouterListRefusedFailsEveryCall(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -352,6 +397,13 @@ func TestRouterListRefusedFailsEveryCall(t *testing.T) {
 		if _, _, ok := r.Version("a@dev"); ok {
 			t.Error("Version, the list refused: taken")
 		}
+		for name, call := range liveCalls {
+			l := liveOf("main", "dev")
+			err := call(liveRouter(l, func(Key) { l.err = why }, nil))
+			if err == nil || errors.Is(err, ErrGone) || errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("%s, the list refused with %q meanwhile: %v", name, why, err)
+			}
+		}
 	}
 }
 
@@ -360,7 +412,7 @@ func TestRouterListRefusedFailsEveryCall(t *testing.T) {
 func TestRouterStoreBackIsOpenedAnew(t *testing.T) {
 	t.Parallel()
 	l, opens := liveOf("main", "dev"), 0
-	r := New(routerSpaces, l.stores, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	r := New(routerSpaces, l.stores(), func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		opens++
 		return liveStore{key: key}, nil
 	}, routerRules)

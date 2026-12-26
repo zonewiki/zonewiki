@@ -58,10 +58,18 @@ type Listed struct {
 	Closed bool
 }
 
-// Stores: the wiki's stores as they are now, keys and marks read
-// together, a list nobody changes after; an error where they can't be
-// told: every call fails with it then, never as over no stores.
-type Stores func() ([]Listed, error)
+// Stores: how the router asks for the wiki's stores as they are now; an
+// error where they can't be told: every call fails with it then, never as
+// over no stores.
+type Stores struct {
+	// All: every store, keys and marks read together, a list nobody
+	// changes after.
+	All func() ([]Listed, error)
+	// One: the store key as All has it (the first of that key), without
+	// making the list, as it is asked before each store of a listing;
+	// false where All hasn't it, All's error where that fails.
+	One func(key Key) (Listed, bool, error)
+}
 
 // Fixed: the stores keys names, the same for the router's life: a
 // question over the stores of one moment, a test's.
@@ -70,7 +78,13 @@ func Fixed(keys ...Key) Stores {
 	for i, key := range keys {
 		ls[i].Key = key
 	}
-	return func() ([]Listed, error) { return ls, nil }
+	return Stores{
+		All: func() ([]Listed, error) { return ls, nil },
+		One: func(key Key) (Listed, bool, error) {
+			l, ok := listedAs(ls, key)
+			return l, ok, nil
+		},
+	}
 }
 
 // Router: the wiki's stores, by key, each opened by open on its first
@@ -89,7 +103,7 @@ func Fixed(keys ...Key) Stores {
 // storage.History: a history is one store's (HistoryOf, HistoryAt).
 type Router struct {
 	layout Layout
-	stores Stores // read by list alone
+	stores Stores // read by list and one alone
 	open   Opener
 	rules  storage.NameRules
 
@@ -261,15 +275,16 @@ func joinKey(key Key, inner string) string {
 
 // list: the stores as they are now (stores), or as Close found them; an
 // error where they can't be told, never one that reads as "not there".
-// The one reader of stores: a call reads the list once, as it begins, and
-// again only to see whether a store it asks is still listed (gone) or was
-// made meanwhile (storeOf, PagePath). The list now is read before the
+// The one reader of the whole list: a call reads it once, as it begins, and
+// again only to see whether the stores it asked are still listed (whole) or
+// one was made meanwhile (storeOf, PagePath); before each store it asks for
+// that one alone (one). The list now is read before the
 // frozen one, so a list changed after Close is never taken for the
 // router's. A page moved while a listing runs, from a store it has not
 // asked yet into one made since, is in neither part and no error says so,
 // as with a move between two stores listed all along.
 func (r *Router) list() ([]Listed, error) {
-	ls, err := r.stores()
+	ls, err := r.stores.All()
 	if f := r.frozen.Load(); f != nil {
 		ls, err = f.stores, f.err
 	}
@@ -277,6 +292,20 @@ func (r *Router) list() ([]Listed, error) {
 		return nil, reachable(err)
 	}
 	return ls, nil
+}
+
+// one: the store key as list has it now, the list not made for it; false
+// where it isn't there, list's error where that can't be told.
+func (r *Router) one(key Key) (Listed, bool, error) {
+	l, ok, err := r.stores.One(key)
+	if f := r.frozen.Load(); f != nil {
+		l, ok = listedAs(f.stores, key)
+		err = f.err
+	}
+	if err != nil {
+		return Listed{}, false, reachable(err)
+	}
+	return l, ok, nil
 }
 
 // notClosed: ls without the closed ones.
@@ -339,18 +368,35 @@ func reachedOf(ls []Listed, in storage.Scope, fold bool) []Listed {
 	return out
 }
 
-// gone: ErrGone where one of asked, from a call's list, isn't listed any
-// more or entered again since (its mark), with its key; the list's error.
-func (r *Router) gone(asked ...Listed) (Key, error) {
-	if len(asked) == 0 {
+// gone: ErrGone where l, from a call's list, isn't listed any more or
+// entered again since (its mark); the list's error.
+func (r *Router) gone(l Listed) error {
+	now, ok, err := r.one(l.Key)
+	if err == nil && (!ok || now != l) {
+		err = ErrGone
+	}
+	return err
+}
+
+// goneOf: gone of all of asked, in one reading of the list, with the key
+// of the first that went.
+func (r *Router) goneOf(asked []Listed) (Key, error) {
+	switch len(asked) {
+	case 0:
 		return "", nil
+	case 1:
+		return asked[0].Key, r.gone(asked[0])
 	}
 	ls, err := r.list()
 	if err != nil {
 		return asked[0].Key, err
 	}
+	now := make(map[Listed]bool, len(ls))
+	for _, l := range ls {
+		now[l] = true
+	}
 	for _, l := range asked {
-		if !slices.Contains(ls, l) {
+		if !now[l] {
 			return l.Key, ErrGone
 		}
 	}
@@ -363,7 +409,7 @@ func (r *Router) gone(asked ...Listed) (Key, error) {
 // empty, not as an error; else the call's error (failed). Not asked where
 // the caller ended the walk itself: it has its answer.
 func (r *Router) whole(asked ...Listed) error {
-	key, err := r.gone(asked...)
+	key, err := r.goneOf(asked)
 	if err != nil {
 		return r.failed(key, askedList, err)
 	}
@@ -431,7 +477,7 @@ func (r *Router) listed(key Key) (Listed, error) {
 // entry: the store l, from a call's list, as Store gives it; ErrGone
 // where it isn't listed so any more.
 func (r *Router) entry(l Listed) (Entry, error) {
-	if _, err := r.gone(l); err != nil {
+	if err := r.gone(l); err != nil {
 		return Entry{}, err
 	}
 	key := l.Key
@@ -465,7 +511,7 @@ func (r *Router) entry(l Listed) (Entry, error) {
 // as it was now, whatever becomes of the wiki's (so whoever empties that
 // closes the router first).
 func (r *Router) Close() error {
-	ls, err := r.stores()
+	ls, err := r.stores.All()
 	r.frozen.CompareAndSwap(nil, &frozenList{ls, err})
 	r.mu.Lock()
 	defer r.mu.Unlock()

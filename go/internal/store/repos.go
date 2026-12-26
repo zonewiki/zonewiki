@@ -17,7 +17,8 @@
 // (makeStore) holds its repository's making lock, below CommitMu and above
 // the tables, over its git and the rename.
 //
-// The pages' router reads the table in every call (listedStores), under
+// The pages' router reads the table in every call (listedStores, and
+// listedStore before each store it asks), under
 // its lock for a copy: so the router is never called while that is held,
 // and a key made, moved or ended changes the table alone, the pages held
 // by a reader going on (router.ErrGone where a call loses a store). The
@@ -165,7 +166,8 @@ func (st *Store) setStores(keys []storage.StoreKey, namesRefused, found bool, re
 }
 
 // putKeysLocked: keys the table's from now on, gen bumped: a key that
-// stays keeps its mark, one that enters gets the new gen as its; the one
+// stays keeps its mark, one that enters gets the new gen as its, so marks
+// has the keys and no other (listedStore looks them up there); the one
 // writer of the keys. repos' lock held.
 func (st *Store) putKeysLocked(keys []storage.StoreKey) {
 	st.repos.gen++
@@ -340,15 +342,39 @@ func (st *Store) listedStores() ([]router.Listed, error) {
 	}
 	ls := make([]router.Listed, len(keys))
 	for i, k := range keys {
-		ls[i] = router.Listed{Key: k, Mark: st.repos.marks[k]}
-		if errors.Is(st.repos.unopenable[k], router.ErrNotOurs) {
-			ls[i] = router.Listed{Key: k, Closed: true}
-		}
+		ls[i] = st.keyListedLocked(k)
 	}
 	for _, k := range slices.Sorted(maps.Keys(st.repos.closed)) {
 		ls = append(ls, router.Listed{Key: k, Closed: true})
 	}
 	return ls, nil
+}
+
+// listedStore: the store key as listedStores has it, told from the table
+// without making the list (router.Stores' One): one of the keys first, as
+// they are first there; false where it is neither a key nor closed.
+func (st *Store) listedStore(key storage.StoreKey) (router.Listed, bool, error) {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	if st.repos.refused != nil {
+		return router.Listed{}, false, st.repos.refused
+	}
+	if _, ok := st.repos.marks[key]; ok {
+		return st.keyListedLocked(key), true, nil
+	}
+	if _, ok := st.repos.closed[key]; ok {
+		return router.Listed{Key: key, Closed: true}, true, nil
+	}
+	return router.Listed{}, false, nil
+}
+
+// keyListedLocked: key, one of the table's keys, as listedStores tells it;
+// repos' lock held.
+func (st *Store) keyListedLocked(key storage.StoreKey) router.Listed {
+	if errors.Is(st.repos.unopenable[key], router.ErrNotOurs) {
+		return router.Listed{Key: key, Closed: true}
+	}
+	return router.Listed{Key: key, Mark: st.repos.marks[key]}
 }
 
 // StoreFolders: the folders of the wiki's stores, slash-separated, the
@@ -373,12 +399,25 @@ func (st *Store) StoreFolders() ([]string, error) {
 // ones, which listedStores has, not among them), as a router that lives for
 // one question asks them (router.Stores: storeFor, contentSize's own); the
 // table's error where it refuses, which then fails the question.
-func (st *Store) routerKeys() ([]router.Listed, error) {
-	keys, err := st.storeKeys()
-	if err != nil {
-		return nil, err
+func (st *Store) routerKeys() router.Stores {
+	return router.Stores{
+		All: func() ([]router.Listed, error) {
+			keys, err := st.storeKeys()
+			if err != nil {
+				return nil, err
+			}
+			return router.Fixed(keys...).All()
+		},
+		One: func(key storage.StoreKey) (router.Listed, bool, error) {
+			st.repos.Lock()
+			defer st.repos.Unlock()
+			if st.repos.refused != nil {
+				return router.Listed{}, false, st.repos.refused
+			}
+			_, ok := st.repos.marks[key]
+			return router.Listed{Key: key}, ok, nil
+		},
 	}
-	return router.Fixed(keys...)()
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

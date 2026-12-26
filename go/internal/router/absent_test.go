@@ -140,9 +140,9 @@ func TestAClosedStoreIsLeftOutOfWhatIsAskedOfAllTogether(t *testing.T) {
 		"never ours":    {fmt.Errorf("another's: %w", ErrNotOurs), true},
 		"can't be told": {errAbsent, false},
 	} {
-		stores := func() ([]Listed, error) {
+		stores := storesOf(func() ([]Listed, error) {
 			return []Listed{{Key: "main", Mark: 1}, {Key: "dev", Closed: true}, {Key: "~/bob/home", Closed: true}}, nil
-		}
+		})
 		open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 			return closedBeside{routerListing{key: key}}, nil
 		}

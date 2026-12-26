@@ -341,7 +341,7 @@ func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 // errors.Is, nothing written); storage.ErrBadName for a rel in none, but
 // why where its store is closed or not made yet (absentErr).
 func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
-	key, err := router.New(st.StoreOf, st.routerKeys, nil, storage.NameRules{}).WithAbsent(st.absentErr).For(l)
+	key, err := router.New(st.StoreOf, st.routerKeys(), nil, storage.NameRules{}).WithAbsent(st.absentErr).For(l)
 	return key, pagefiles.AcrossStores(err)
 }
 

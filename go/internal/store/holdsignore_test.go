@@ -15,7 +15,9 @@ import (
 // among the users' folders that hold something; one with a page is.
 func TestStoreKeepsRedsEGEmptyHomeHoldsNothing(t *testing.T) {
 	st, _, _ := perRepoStore(t, false)
-	st.repos.keys = []storage.StoreKey{"main", "~/alice/home", "~/bob/home"}
+	st.repos.Lock()
+	st.putKeysLocked([]storage.StoreKey{"main", "~/alice/home", "~/bob/home"})
+	st.repos.Unlock()
 	for _, key := range []storage.StoreKey{"~/alice/home", "~/bob/home"} {
 		if err := os.MkdirAll(st.repoOf(key).dir(), 0o777); err != nil {
 			t.Fatal(err)

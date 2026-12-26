@@ -508,7 +508,7 @@ func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
 		t.Errorf("a store's ErrNotExist: %v reads as not there %v", err, errors.Is(err, storage.ErrNotExist))
 	}
 
-	r = New(routerSpaces, func() ([]Listed, error) { return Fixed(keys...)() }, open, routerRules)
+	r = New(routerSpaces, storesOf(func() ([]Listed, error) { return Fixed(keys...).All() }), open, routerRules)
 	errs["dev"] = nil
 	err := r.Names(context.Background(), storage.Whole(), func(string) bool { keys = []Key{"main"}; return true })
 	keys = []Key{"main", "dev"}
