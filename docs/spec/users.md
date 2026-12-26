@@ -2281,7 +2281,7 @@ Moving a task out of your Inbox or its private list to a shared list (`list` in 
 it is an event in the task's History (`shared`, by who did it; older tasks may show `private` events from when tasks could move the other way).
 Without its yes such a move is a 409 with the question; a shared task into a private list or an Inbox is a 400 always.
 
-**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/tasks/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
+**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/tasks/taskfields.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
 
 Making a private list shared (**Make shared…** in its ⋯ menu) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
@@ -2304,7 +2304,7 @@ A pin decides nothing about who sees a task or whose it is.
 ### How private tasks are kept
 
 A user's private tasks are in `~/<user>/home/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
-a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
+a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/taskfields.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Importing a deleted task again**, with no place named, puts it back where it was (`placeSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a task whose list is gone, or isn't one you see, private or shared, in your Inbox, tagged `#imported`; refused where you see the list but don't write in its space; never a private task into the open, nor a space's task into another space's list: Where imported tasks go in `docs/spec/tasks.md`).
 Where the deleted task's files are still in its old space's folder, an import that would put it elsewhere leaves it out ("may be elsewhere"); it can still be imported on a list's view of that space.
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
@@ -2434,7 +2434,7 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/tasks/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and who writes in the space of the task's list, the main space too (Assigning in a group's list in `docs/spec/tasks.md`, with its refusals; `TestATaskIsGivenToWhoWritesInItsSpace`).
+`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/tasks/taskfields.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and who writes in the space of the task's list, the main space too (Assigning in a group's list in `docs/spec/tasks.md`, with its refusals; `TestATaskIsGivenToWhoWritesInItsSpace`).
 Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).
@@ -2458,7 +2458,7 @@ Nothing unassigns such tasks on its own: disabling is undone by enabling, and th
 **The field** is the task's `assignee`, a user's name, kept in its file after `tags` (`Task.Assignee` in `go/internal/taskmodel`; Task fields in `docs/spec/tasks.md`).
 A task without one has no such key.
 
-**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`ApplyAssignee` in `go/internal/tasks/tasks.go`).
+**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`ApplyAssignee` in `go/internal/tasks/taskfields.go`).
 The value is a user's name, `me` for whoever writes, or `""`, `null` or `none` for no one; a leading `@` and the case don't matter (`taskmodel.CleanAssignee`).
 
 **History**: a change is the event `assigned`, with `from` and `to` (the names, `null` no one) and `by` whoever did it (History in `docs/spec/tasks.md`).

@@ -495,7 +495,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/access/unsaved.go ClaimUnsaved":     2, // whether any task has the id, before the claim is kept and after, to refuse it; nothing of the task is handed on
 		"internal/access/unsaved.go KeepUnsaved":      1, // which claimed ids a task has, at the start, to end those claims; nothing of a task is handed on
 		"internal/tasks/listfollow.go FollowListOp":   1, // only ids already in user's own watches, dropped; nothing is shown
-		"internal/tasks/tasks.go AssignedOpen":        1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
+		"internal/tasks/taskfields.go AssignedOpen":   1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
 		"internal/tasks/tasksetup.go SetUpTasks":      1, // a start's filing; no reader
 		"internal/spaces/signup.go namedInTasks":      2, // whether a name is on any task or any list's owner, to keep it from a stranger signing up; a yes or no
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.

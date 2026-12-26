@@ -1862,7 +1862,7 @@ A look that names no comment (an older one), or one whose comment is gone, goes 
 
 ### Following a task
 
-**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/internal/tasks/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else or taken.
+**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/internal/tasks/taskfields.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else or taken.
 It is not yours to do for that: it is in no My tasks, and with news it is in Updates, as what you gave away is.
 At a team's size most of what matters to you is neither assigned to you nor made by you: a task your work waits for, one of your team's.
 The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskcomments.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
@@ -2222,7 +2222,7 @@ Its tasks are given only to the members who write in its space, not to one who r
 
 Who no longer writes in the list's space no longer has its tasks (`AssigneeGone` in `go/internal/tasks/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members` and `people.writers`): someone who left the group, a list moved to a group they aren't in, a member who reads the space alone now. A closed or archived space's tasks stay whose they were; a closed space's are seen by no one until it is reopened.
 The task keeps the name and **counts as no one's**, in nobody's My tasks (nor its due count, nor the morning mail's due items: `MineFilter`, `TasksCore.inMine`), as the task of someone who can no longer be given tasks does: the name struck through on the card ("Assigned to bob, who doesn't see this list anymore: it counts as no one's", or "who doesn't write in this list anymore" where he is still among the list's members but doesn't write in its space: the browser can't tell one who only reads it from one not in it) and in the dialog, under Unassigned By person, in the list's "N unassigned", found by `@none` and still by `@bob`, said so to an assistant; so it comes up where the team looks for what nobody has, and is handed on.
-Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (in `go/internal/tasks/tasks.go` `toldRoles`, which `NewsFor` asks of its reader alone, and `TaskAsTold`, what the comment's mail reads, by the same rule); a mention still reaches them.
+Nor is it news to them as the one who has it: no "gave it to you" in their Updates or its count, no comment's mail as its assignee (in `go/internal/tasks/taskfields.go` `toldRoles`, which `NewsFor` asks of its reader alone, and `TaskAsTold`, what the comment's mail reads, by the same rule); a mention still reaches them.
 Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 (A name kept on a task its bearer can't see, and shown as theirs, would be a task that looks taken care of and isn't.)
 
@@ -2243,7 +2243,7 @@ Who only reads the space it goes to counts among who sees it there, so is neithe
 Within one space it asks nothing.
 There is no further rule for a move to fewer people: who made the task, an admin or a space's owner moves it as anyone who writes in both spaces does.
 Into a personal space nothing moves (a shared task stays shared); a space the mover isn't in, a closed one (but to who may reopen it, who is told it is closed) and one that doesn't exist answer alike ("No list #…" for a task, "You aren't in a space called …" for a list), with a yes or without.
-Both are held where a write sets a task's list (`applyList` in `go/internal/tasks/tasks.go`): a shared task put into a private list or the Inbox is refused, and a private task leaves for a shared list only with the yes to the question (`confirm`); an assistant's `share`, the yes before the question, is refused.
+Both are held where a write sets a task's list (`applyList` in `go/internal/tasks/taskfields.go`): a shared task put into a private list or the Inbox is refused, and a private task leaves for a shared list only with the yes to the question (`confirm`); an assistant's `share`, the yes before the question, is refused.
 
 **The yes is to that move alone** (`AskError`, `ConfirmValue`): the address of the list it goes to, `#`, and a digest of the question, what moves (the task's id, the list's address and the ids of the tasks it takes along, where they go), who gains and who loses it, by name, and both member lists with their roles.
 A yes to one task is none to another, one to a list none to another list, and a member list or a task added since asks again.
@@ -2425,7 +2425,7 @@ There is no Inbox for a viewer (they make no task), nor in sharing mode, where w
 #### The list general
 
 A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), and the tasks that were in no list before the Inbox (the main space's).
-A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/tasks/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
+A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList` in `go/internal/tasks/taskfields.go`, `writeNewTaskLocked` in `go/internal/tasks/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
 An embed of no list on the space's pages starts its new tasks there (Embedding a list), and `POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
 It is made only as `general` of a place that isn't yours alone (a wiki not named yet answers nothing but its setup page, so it makes no task at all): any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
 Where the space's registry can't be read the task is refused, and nothing is written.
@@ -2918,7 +2918,7 @@ What the task app is built on: its code, how a page brings its tasks and keeps t
 ### The code
 
 Server side is `go/internal/web/tasksapi.go` (the `/api/tasks/*` routes, `tasksRoutes`),
-`go/internal/tasks/tasks.go`, `taskbatch.go` and `taskundo.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/tasks/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/tasks/tasksyntax.go` (the syntax in page text).
+`go/internal/tasks/tasks.go`, `taskfields.go`, `taskbatch.go` and `taskundo.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/tasks/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/tasks/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
 Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner()`), a user's (`UserOwner(name)`) or a made space's (`SpaceOwner(group)`).
@@ -3216,7 +3216,7 @@ A user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart fr
 Shared tasks are in `main/_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `~/<user>/home/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false`.
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
-A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit.
+A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/taskfields.go`), and the task moves between the files in one commit.
 Ids are random UUIDs, unique across all files; importing a deleted task again never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 
 Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/internal/access/accessstruct.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
