@@ -23,6 +23,9 @@ import (
 )
 
 // BuiltInPublic: the browser code built into the binary.
+// Open to the doors, as the web's file tests swap it.
+//
+//zone:door
 var BuiltInPublic = func() fs.FS {
 	sub, err := fs.Sub(zonefiles.FS, "public")
 	if err != nil {
@@ -33,10 +36,16 @@ var BuiltInPublic = func() fs.FS {
 
 // PublicDir holds the browser code and styles (public/), served as is;
 // "": the copy built into the binary (PublicFiles).
+// Open to the doors, as the start sets it and the web's file tests swap it.
+//
+//zone:door
 var PublicDir string
 
 // PublicFiles: the browser code, from the folder PublicDir (--public, or
 // public/ found from the binary: FindPublic), else the binary's copy.
+// Open to the doors, which serve them: no page.
+//
+//zone:door
 func PublicFiles() fs.FS {
 	if PublicDir != "" {
 		return os.DirFS(PublicDir)
@@ -49,6 +58,9 @@ func PublicFiles() fs.FS {
 // copy built into it. A folder counts when it holds Zonewiki's entry module
 // (zonewiki.js), so a downloaded binary doesn't take some other folder for
 // it (macOS's ~/Public is ../public to one in ~/Downloads).
+// Open to the doors for the start: no page.
+//
+//zone:door
 func FindPublic() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -82,6 +94,9 @@ func PublicNear(dir string) string {
 // repository: from the folder --docs names (nil when they aren't there:
 // Help says it isn't installed), else from beside PublicDir's folder (a
 // checkout), else the binary's copy.
+// Open to the doors for Help: Zonewiki's own docs, no page.
+//
+//zone:door
 func DocsRoot() fs.FS {
 	if DocsDir != "" {
 		if pagedisk.IsDir(filepath.Join(DocsDir, "docs", "spec")) {
@@ -98,6 +113,9 @@ func DocsRoot() fs.FS {
 }
 
 // ReadDoc: a file of the docs (a path in DocsRoot), its line ends as "\n".
+// Open to the doors for Help: Zonewiki's own docs, no page.
+//
+//zone:door
 func ReadDoc(name string) (string, error) {
 	root := DocsRoot()
 	if root == nil {
@@ -115,6 +133,9 @@ func fsExists(files fs.FS, name string) bool {
 
 // ModTime: a file's time; the binary's for the files built into it, which
 // have none of their own, so a browser keeps them until Zonewiki is updated.
+// Open to the doors as a pure function of a file.
+//
+//zone:door
 func ModTime(st fs.FileInfo) time.Time {
 	if t := st.ModTime(); !t.IsZero() {
 		return t
@@ -138,6 +159,9 @@ var builtTime = sync.OnceValue(func() time.Time {
 // copy, vendor/ too, so an update or a rollback that changes a file gives
 // another one; "" when it is served from a folder (PublicDir), whose files
 // change as they are edited.
+// Open to the doors, which write the URLs: no page.
+//
+//zone:door
 func PublicStamp() string {
 	if PublicDir != "" {
 		return ""

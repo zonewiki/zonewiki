@@ -25,6 +25,9 @@ import (
 // DocsDir holds README.md and docs/spec/ (the --docs flag); "" finds them
 // next to the browser code's folder (public/) in a checkout, else takes the
 // binary's copy (DocsRoot in files.go).
+// Open to the doors, as the start and help's command set it.
+//
+//zone:door
 var DocsDir string
 
 // How Zonewiki is tested: nothing a user asks about.
@@ -37,6 +40,9 @@ const manualChunkChars = 1500
 
 // HelpDoc is one document of the help: a page of the manual, the manual's
 // contents (README.md, name ""), a spec file, or the spec's list.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type HelpDoc struct {
 	Name string // "", "tasks", "spec", "spec/tasks"
 	Path string // the file; "" for the spec's list, which is made
@@ -45,11 +51,17 @@ type HelpDoc struct {
 // HelpNameRE: a name a page of the manual or the spec may have: lowercase
 // letters, digits and hyphens. A file in docs/manual or docs/spec with any
 // other name is left out of them.
+// Open to the doors for Help, as a name's form.
+//
+//zone:door
 var HelpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // ManualPages: the manual's pages in reading order: the contents
 // (README.md) first, then the pages in the order its links name them, then
 // any it doesn't link, by name.
+// Open to the doors for Help: Zonewiki's own docs, no page.
+//
+//zone:door
 func ManualPages() []HelpDoc {
 	root := DocsRoot()
 	if root == nil {
@@ -88,6 +100,9 @@ type manualTopic struct{ Name, Path string }
 // ManualTopics: the docs by topic name: the manual ("manual", its
 // contents, then "manual/tasks" … in reading order), "readme", then each
 // spec file's name ("tasks", "editor", …), in that order.
+// Open to the doors for Help: Zonewiki's own docs, no page.
+//
+//zone:door
 func ManualTopics() []manualTopic {
 	root := DocsRoot()
 	if root == nil {

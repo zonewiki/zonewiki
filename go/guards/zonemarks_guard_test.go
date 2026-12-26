@@ -21,8 +21,8 @@ import (
 //	//zone:door                 every door
 //	//zone:door main wikitest   only those (the words: the rule's grants)
 //
-// An exported name without a mark is closed to the doors. Only a layer whose
-// row of doorsRules is marked has door marks; the others have lists.
+// An exported name without a mark is closed to the doors. Only a layer with a
+// row in doorsRules has door marks.
 
 // zoneMark: a comment that is a mark, or is meant as one: its word (complex,
 // door), and the comment, whose form the word's guard checks.
@@ -58,7 +58,7 @@ func zoneMarks(groups []*ast.CommentGroup, words ...string) []zoneMark {
 
 // TestEveryZoneMarkIsRead: each mark in the code has a word a guard reads,
 // in a folder where it reads it: a mark that was misspelled, or a door's in
-// a package held by a list, would say something no guard holds.
+// a package without a row in doorsRules, would say something no guard holds.
 func TestEveryZoneMarkIsRead(t *testing.T) {
 	fset, files := readEveryGoFile(t)
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -76,9 +76,8 @@ func unreadMarks(fset *token.FileSet, name string, f *ast.File) []string {
 		switch m.word {
 		case "complex":
 		case "door":
-			if !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.marked && r.dir == path.Dir(name) }) {
-				faults = append(faults, fmt.Sprintf("%s: %s: the names of this package that doors may name aren't marked, but listed, "+
-					"if it is a layer (doorsRules): delete the mark.", at, m.Text))
+			if !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == path.Dir(name) }) {
+				faults = append(faults, fmt.Sprintf("%s: %s: this package is no layer whose marks are read (doorsRules): delete the mark.", at, m.Text))
 			}
 		default:
 			faults = append(faults, fmt.Sprintf("%s: %q is a mark no guard reads: the words are zone:complex and zone:door.", at, m.Text))
@@ -87,15 +86,12 @@ func unreadMarks(fset *token.FileSet, name string, f *ast.File) []string {
 	return faults
 }
 
-// fromMarks: a marked rule with the names its package's marks open: on
+// fromMarks: the rule with the names its package's marks open: on
 // forDoors those of a mark without a word, on each grant those whose mark
 // has its word (its list), on the member grants as "Store.Cfg"; and what is
-// wrong with the marks, which opens nothing. A rule with lists is itself.
+// wrong with the marks, which opens nothing.
 func (rule doorsRule) fromMarks(t *testing.T) (doorsRule, []string) {
 	t.Helper()
-	if !rule.marked {
-		return rule, nil
-	}
 	names, err := globGo(filepath.Join(rule.dir, "*.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +205,7 @@ func (rule doorsRule) markWords(mark string, member bool) (words []string, wrong
 	return []string{everyDoor}, ""
 }
 
-// doorsWords: the words of a marked rule's grants.
+// doorsWords: the words of a rule's grants.
 func doorsWords(grants []doorsGrant) []string {
 	var words []string
 	for _, g := range grants {
@@ -276,7 +272,7 @@ func doorsSpecDoc(d *ast.GenDecl, own *ast.CommentGroup) *ast.CommentGroup {
 // which opens nothing.
 func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 	const astray = "stands in the doc comment of no name a door could use"
-	rule := doorsRule{marked: true, dir: "internal/store", members: "Store", grants: storeGrants, memberGrants: storeMemberGrants}
+	rule := doorsRule{dir: "internal/store", members: "Store", grants: storeGrants, memberGrants: storeMemberGrants}
 	for _, c := range []struct{ name, src, opens, want string }{
 		{"none", "func F() {}\n", "", ""},
 		{"every door", "// F: x.\n//\n//zone:door\nfunc F() {}\n", "F *", ""},
@@ -326,7 +322,7 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := unreadMarks(token.NewFileSet(), "internal/web/x.go", f); len(got) != 1 {
-		t.Errorf("a door mark in a package with no marked rule: refused %q, want one fault", got)
+		t.Errorf("a door mark in a package with no rule: refused %q, want one fault", got)
 	}
 }
 

@@ -14,6 +14,10 @@ import (
 // under that lock. The zero value holds nothing. The value is only good
 // inside the callback it was handed to: kept past it, or carried into a
 // goroutine, it says nothing.
+// Open to the doors as the type of a parameter, which hands the lock they
+// took on to what writes pages.
+//
+//zone:door
 type PagesHeld struct{ of *Shared }
 
 // WithPagesLocked takes the page writes' lock (pagesMu: one write to pages

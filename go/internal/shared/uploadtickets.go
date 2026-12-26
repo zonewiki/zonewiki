@@ -20,6 +20,9 @@ import "time"
 // it was handed out under still lets that asker in (Handed). Kept in
 // memory by its hash, as an authorization code is (oauth.go): a restart
 // drops the few that are open.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type UploadTicket struct {
 	User access.Asker
 	Handed
@@ -35,16 +38,28 @@ type UploadTicket struct {
 // (Grant, its ID; changed since, the ticket has what it has now), or else
 // the user's MCP token (Token, as the settings keep it: another one put in
 // its place ends the ticket).
+// Open to the doors as a type they fill.
+//
+//zone:door
 type Handed struct{ Grant, Token string }
 
 const (
 	// TicketLifetime: how long a ticket may be spent after upload_file handed
 	// it out.
+	// Open to the doors as a constant.
+	//
+	//zone:door
 	TicketLifetime = 5 * time.Minute
 	// TicketPrefix tells a ticket from a token, for the refusal of a spent one.
+	// Open to the doors as a constant.
+	//
+	//zone:door
 	TicketPrefix = "upload-"
 	// TicketsPerUser: how many a user's assistants hold at once; one more
 	// ends the oldest, so asking can't fill the memory.
+	// Open to the doors as a constant.
+	//
+	//zone:door
 	TicketsPerUser = 20
 )
 

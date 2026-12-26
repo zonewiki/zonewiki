@@ -35,6 +35,9 @@ import (
 // when the watch began (unix seconds): what was there before is no news.
 // Seen: of a watched page, the commit that was its last when the user last
 // looked at it (or began to watch it).
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type Watched struct {
 	Watch map[string]int64  `json:"watch"`
 	Seen  map[string]SeenAt `json:"seen,omitempty"`
@@ -108,6 +111,9 @@ func (w Watched) MarshalJSON() ([]byte, error) {
 // the mentions as they were, and of a watched page what the user had seen
 // of it before (the zero SeenAt for nothing). Kept for readBackKept after
 // the last of them, At.
+// Open to news, which puts it back.
+//
+//zone:door news
 type MarkReadUndo struct {
 	At       int64                  `json:"at"`
 	Mentions map[string]PageMention `json:"mentions,omitempty"`
@@ -120,6 +126,9 @@ const readBackKept = 24 * time.Hour
 // SeenAt: a commit a user has seen a page up to: its time (unix seconds)
 // and which it was, since the history's times are whole seconds and a page
 // can be changed twice in one.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type SeenAt struct {
 	At  int64  `json:"at"`
 	Sha string `json:"sha,omitempty"`
@@ -182,6 +191,9 @@ func (sh *Shared) loadWatches() {
 // (os.ErrNotExist) or can't be read. An empty one (0 bytes) is no watches
 // and no error, so the next change writes it again: a write a crash of the
 // host cut off (atomicfile.Write doesn't sync), with nothing in it to keep.
+// Open to content, which reads the watch file.
+//
+//zone:door content
 func ReadWatched(path string) (*Watched, error) {
 	raw, err := os.ReadFile(path)
 	w := &Watched{}
@@ -358,6 +370,9 @@ func (sh *Shared) KeepWatches(user string, change func(w *Watched) bool) error {
 }
 
 // FolderKey: a folder as a watch names it.
+// Open to the doors as a pure function: a key, nothing read.
+//
+//zone:door
 func FolderKey(folder string) string { return folder + "/" }
 
 // Covers: the page slug is watched, by itself or by a folder it is in,
@@ -458,6 +473,9 @@ func (sh *Shared) EditorOf(user access.Asker, s *people.Settings) string {
 // their assistant wrote is news: they see what it did (First-class for
 // people and for their assistants in AGENTS.md); so is what another
 // wrote into it (CommitMark.OthersWith).
+// Open to news as a pure function of a commit.
+//
+//zone:door news
 func OwnChange(user access.Asker, author, email string, m history.CommitMark) bool {
 	return !m.ByAssistant() && !m.OthersWith(user.Name) && history.WrittenFor(user.Name, author, email)
 }
@@ -675,6 +693,9 @@ func (sh *Shared) WatchesFolder(user access.Asker, folder string) bool {
 
 // PageMention: a mention of a user on a page, in their watch file by the
 // page's slug: when, by whom, and the commit that added the name.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type PageMention struct {
 	At  int64  `json:"at"`
 	By  string `json:"by"`
@@ -688,6 +709,9 @@ type PageMention struct {
 // SpaceAsk: an ask to join a space, at an owner's (Watched.Asks): when,
 // the space's member list then (membersMark), and whether the owner marked
 // it read on Updates (it still stops a second ask).
+// Open to spaces, which keeps the asks to join.
+//
+//zone:door spaces
 type SpaceAsk struct {
 	At      int64  `json:"at"`
 	Members string `json:"members"`
@@ -715,6 +739,9 @@ func (sh *Shared) AskIn(owner, key string) (SpaceAsk, bool) {
 }
 
 // InFolder: slug is the page folder or below it (case ignored).
+// Open to the doors as a pure function of names.
+//
+//zone:door
 func InFolder(slug, folder string) bool {
 	if folder == "" {
 		return true
@@ -752,6 +779,9 @@ func (sh *Shared) SignedIn(s *people.Settings, name string) *people.Settings {
 // ListFollowKey: a list as a watch file names it: its owner as text
 // (Owner.String: "" everyone's, "@<group>" a group's) and its name,
 // "#team", "@sales#leads".
+// Open to the doors as a pure function: a key, nothing read.
+//
+//zone:door
 func ListFollowKey(owner access.Owner, name string) string { return owner.String() + "#" + name }
 
 // listFollowIndex: who follows which list, since when, and which tasks each

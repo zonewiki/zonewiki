@@ -335,6 +335,9 @@ func (sh *Shared) UploadPath(p place.Place, name string) (string, bool) {
 
 // ErrNoUpload: a name UploadPath gives no file for, as "not there" (so a
 // door that answers 404 for one says nothing of whether it is).
+// Open to pages, which answers it.
+//
+//zone:door pages
 var ErrNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
 
 // OpenUpload: the file name in the uploads of p (UploadPath), opened
@@ -426,11 +429,17 @@ func (sh *Shared) MayUpload(user access.Asker, owner place.Place) error {
 // look and the write is not written over. The "replace?" dialog's answer
 // carries no stamp: its overwrite=1 request looks again. UploadSeen{}:
 // nothing is to be there.
+// Open to the doors as a type they hand on.
+//
+//zone:door
 type UploadSeen struct{ At storage.Stamp }
 
 // SameUploadBytes: the files a and b (rels) hold the same bytes, each read
 // through the store (files) a piece at a time, none held whole; an error
 // where either can't be read, never "different" nor "the same" then.
+// Open to pages and tasks, whose moves compare uploads by it.
+//
+//zone:door pages tasks
 func SameUploadBytes(files storage.Files, a, b string) (bool, error) {
 	ctx := context.Background()
 	fa, err := files.Open(ctx, a)

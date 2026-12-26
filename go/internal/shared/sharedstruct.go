@@ -20,6 +20,10 @@ import (
 // Made by New, one for a Content, embedded in it, in its Pages and
 // in its Tasks, and handed on as a pointer, never copied: its locks are
 // its own.
+// Open to content, pages and tasks, which embed it, and the wiki, whose
+// field holds the same one.
+//
+//zone:door content pages tasks wiki
 type Shared struct {
 	// Store: the wiki's store (package store): its commits, settings,
 	// config, clock and usage. Embedded, so its fields and methods are
@@ -91,6 +95,10 @@ type Shared struct {
 // Only content makes the wiki's one: a second would have its own page
 // writes' lock (WithPagesLocked), upload tickets and watches, so its writes
 // would race the wiki's under no common lock.
+// Open to content for that, and to the tests of pages and tasks, which make
+// one of their own test store.
+//
+//zone:door content pages_test tasks_test
 func New(st *store.Store, catchUp func(paths []string) error) *Shared {
 	sh := &Shared{Store: st}
 	sh.UploadTickets.ByHash = map[string]UploadTicket{}

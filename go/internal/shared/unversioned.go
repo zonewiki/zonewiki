@@ -212,6 +212,9 @@ func (sh *Shared) HistoryStampAt(ctx context.Context, rel string) (storage.Stamp
 // catch-up) where git couldn't say which
 // pages hold text not in git yet (err; nil: none), its words in the log
 // alone: git status reads the whole wiki, so they may name any file of it.
+// Open to pages and tasks, whose writes are refused with it.
+//
+//zone:door pages tasks
 func PendingUnknown(err error) error {
 	if err == nil {
 		return nil

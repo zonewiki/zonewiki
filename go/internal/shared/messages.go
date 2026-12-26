@@ -22,6 +22,10 @@ type said = saidpkg.Said
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
+	// MsgNoList: a list named that isn't there, or that its asker doesn't see.
+	// Open to tasks and the wiki, which say it.
+	//
+	//zone:door tasks wiki
 	MsgNoList message = "No list #%s"
 )
 
@@ -29,23 +33,42 @@ const (
 // what else it saved: another place's pins (LandApart), a rename's
 // pages and task files (ApplyListRename).
 const (
+	// MsgListsNotSaved: a list's op whose registry couldn't be written. Open to
+	// tasks, which says it.
+	//
+	//zone:door tasks
 	MsgListsNotSaved message = "the change of the lists is not saved"
 	// MsgListsMadeInPart: a list's op made, what follows it in another
 	// space (a pin, a page's or a task's address) not saved there.
+	// Open to tasks' tests, which compare it.
+	//
+	//zone:door tasks_test
 	MsgListsMadeInPart message = "the change is made, but what follows it in another space is not saved there"
 )
 
 // Names in a row, the last after "and" (NamesAnd), and people too many to
 // name (people): the names before the last, the last; how many.
 const (
+	// MsgPeopleCount: how many people, in a move's question. Open to spaces,
+	// whose questions say it.
+	//
+	//zone:door spaces
 	MsgPeopleCount message = "%d people"
 )
 
 // Renaming what pages name, a tag (CheckTagRename) or a list (ScanPages),
 // when a page can't be read or the pages can't be listed.
 const (
+	// MsgRenamePageUnreadable: a rename refused, a page it might change not
+	// read. Open to content and tasks, whose renames say it.
+	//
+	//zone:door content tasks
 	MsgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
-	MsgRenamePagesUnlisted  message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"
+	// MsgRenamePagesUnlisted: a rename refused, the pages it might change not
+	// listed. Open to content and tasks, whose renames say it.
+	//
+	//zone:door content tasks
+	MsgRenamePagesUnlisted message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"
 )
 
 // Moving pages to another space, asked first (MoveQuestion): what moves

@@ -193,10 +193,16 @@ func questionDigest(question string) string {
 // name to: the name, # and the question's digest ("dev/plans#3fa1c2d4e5f6").
 // A question with facts beyond its words is digested with them
 // (AskError.Confirm).
+// Open to the doors as a pure function of a question.
+//
+//zone:door
 func ConfirmValue(to, question string) string { return to + "#" + questionDigest(question) }
 
 // SplitConfirm: the name and the digest a yes (ConfirmValue) carries; the
 // digest "" when it carries none.
+// Open to the doors as a pure function of a question's yes.
+//
+//zone:door
 func SplitConfirm(confirm string) (name, digest string) {
 	i := strings.LastIndexByte(confirm, '#')
 	if i < 0 {
@@ -207,6 +213,9 @@ func SplitConfirm(confirm string) (name, digest string) {
 
 // ConfirmedDigest: the digest a yes carries when it is to the name to; ""
 // for none, or for a yes to another name.
+// Open to the doors as a pure function of a question's yes.
+//
+//zone:door
 func ConfirmedDigest(confirm, to string) string {
 	if name, digest := SplitConfirm(confirm); name == to && to != "" {
 		return digest
@@ -507,6 +516,9 @@ func peopleNamed(names []string) fmt.Stringer {
 // yes is to as well ("" for none): a move's every page and everyone it
 // takes them from and to by name, and the lists it goes between with
 // their roles (MoveQuestion), where its words say a few of them.
+// Open to the doors, which ask it.
+//
+//zone:door
 type AskError struct {
 	saidpkg.Said
 	Facts string

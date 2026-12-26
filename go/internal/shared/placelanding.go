@@ -30,6 +30,9 @@ import (
 )
 
 // FileWrites: what a landing does before its writes (LandFiles).
+// Open to content, pages and tasks, which land their writes through it.
+//
+//zone:door content pages tasks
 type FileWrites struct {
 	// First: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
@@ -54,6 +57,9 @@ type FileWrites struct {
 // or the bytes (body, size of them: an upload's, storage.Write's Body;
 // both nil: taken away), and the stamp of the read the write rests on
 // (the zero Stamp: no file is to be there).
+// Open to content, pages and tasks, which land their writes through it.
+//
+//zone:door content pages tasks
 type FileLand struct {
 	Path string
 	Text *string
@@ -154,6 +160,9 @@ func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, b
 // and which copy a write before the start keeps is not the move's to
 // say: never told saved. Its caller may still finish what the made
 // part needs (a list's links re-pointed: MoveListTo).
+// Open to tasks, which tells it apart.
+//
+//zone:door tasks
 var ErrTasksMadeInPart = fmt.Errorf("%w: made in part", taskfiles.ErrChanged)
 
 // landFileWrites: l landed as one (LandWrites), or, with
@@ -256,6 +265,9 @@ func (sh *Shared) beforeWrites(user access.Asker, w FileWrites, over map[string]
 // TheirPlace: what landTheirs, or a list's op (LandApart), lands in one
 // place: its pages, its task files and its registries pending
 // (WriteListsOf).
+// Open to pages, whose moves land by it.
+//
+//zone:door pages
 type TheirPlace struct {
 	Pages []pagefiles.FileWrite
 	Tasks []taskfiles.File
@@ -303,6 +315,9 @@ func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.S
 // PlaceLanding: what Zonewiki lands in one place after a list's op
 // (LandApart): the place, its files (TheirPlace) and the stamps its
 // pages were read at.
+// Open to tasks, whose lists' ops land by it.
+//
+//zone:door tasks
 type PlaceLanding struct {
 	Place place.Place
 	TheirPlace
@@ -311,6 +326,9 @@ type PlaceLanding struct {
 
 // PinsApart: theirs (listFilesApart), the registries pending of a list's
 // creation or deletion (users' pins), as LandApart's places.
+// Open to tasks, whose lists' ops land by it.
+//
+//zone:door tasks
 func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 	out := make([]PlaceLanding, len(theirs))
 	for i, t := range theirs {
@@ -429,6 +447,9 @@ func (sh *Shared) PlaceOfFile(rel string) (p place.Place, isTasks bool) {
 }
 
 // PlaceFiles: files of one place (RepointedApart).
+// Open to tasks, whose lists' ops land by it.
+//
+//zone:door tasks
 type PlaceFiles struct {
 	Place place.Place
 	Files []string

@@ -25,6 +25,9 @@ import (
 // pinned lists they declare. A request that writes pages and then lists
 // them would see the list from before: none does. The web makes it from
 // the request (Server.newReq); it holds nothing of HTTP.
+// Open to the doors, which make it or are handed it.
+//
+//zone:door
 type Req struct {
 	User access.Asker // who is asking (userOf): its Name "" for no one (Zonewiki itself)
 	// Ctx: the request's context, which the store's reads take (context):

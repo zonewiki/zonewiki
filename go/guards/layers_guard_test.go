@@ -154,7 +154,7 @@ var layers = []layerRow{
 	{dir: "internal/wiki/wikitest", level: 23, testsOnly: true},
 
 	// The doors ask the wiki. What they name of the layers under it is on
-	// the ForDoors lists; these they don't name at all.
+	// their marks (doorsRules); these they don't name at all.
 	{dir: "internal/mcp", level: 24,
 		not: []string{"internal/content", "internal/people", "internal/settingsfile", "internal/spaces", "internal/storage", "internal/taskfiles", "internal/tasks"}},
 	{dir: "internal/web", level: 25, http: []string{"*"}, not: []string{"internal/content"}},
