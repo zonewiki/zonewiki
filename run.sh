@@ -622,8 +622,10 @@ case "${1:-up}" in
     # change breaks shows while building. The root's other tests (export, format,
     # adopt) run at the join unless it is named or changed. -noguards, only
     # with -run and not with go/guards named, leaves the guards out,
-    # but the limit on complexity, which only parses (2 to 4 s after an edit), and
-    # what -run names of go/guards where a guard there changed.
+    # but the limit on complexity, which only parses (measured 2026-12-26: 0.4
+    # to 4.2 s more after an edit, most of it compiling go/guards; next to
+    # nothing from the cache), and what -run names of go/guards where a guard
+    # there changed.
     # The fault points' tests (-tags faultpoints) of the packages tested
     # run too, and with nothing named those of a package that covers one
     # with more than its tests changed (scripts/faultpointtests.sh finds
@@ -757,7 +759,7 @@ case "${1:-up}" in
       exit 0
     fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${noguards:+, without the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${noguards:+, without the guards but the limit on complexity}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), and which probe ask_all asks
     # (tests/asked.py), where set.

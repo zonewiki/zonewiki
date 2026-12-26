@@ -1311,6 +1311,11 @@ def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path, pac
     r = subprocess.run(args + ["-noguards"], cwd=repo, env={**env, "GO_FAILS": " test -run "}, capture_output=True,
                        text=True, timeout=30)
     assert r.returncode == 1 and "before a commit" not in r.stderr, r.stderr
+    # The limit on complexity red alone fails quick too, by its name.
+    r = subprocess.run(args + ["-noguards"], cwd=repo, env={**env, "GO_FAILS": "TestNoFunctionGetsMoreComplex"},
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1, r.stderr
+    assert r.stderr.endswith("==> failed:\n  go test ./guards (the limit on complexity)\n"), r.stderr
 
 
 @pytest.mark.parametrize("changed,packages", [

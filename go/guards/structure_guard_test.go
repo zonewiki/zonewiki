@@ -145,7 +145,7 @@ func complexMarks(groups ...*ast.CommentGroup) []*ast.Comment {
 			continue
 		}
 		for _, c := range group.List {
-			if strings.HasPrefix(strings.TrimLeft(c.Text, "/ \t"), "zone:complex") {
+			if strings.HasPrefix(strings.TrimLeft(c.Text, "/* \t\n"), "zone:complex") {
 				marks = append(marks, c)
 			}
 		}
@@ -191,6 +191,7 @@ func TestTheComplexityGuardSeesEachFault(t *testing.T) {
 		{"no number", "//zone:complex\n" + f(1), `x.go:3:1: f: "//zone:complex" isn't one mark`},
 		{"not a number", "//zone:complex 19x\n" + f(1), `x.go:3:1: f: "//zone:complex 19x" isn't one mark`},
 		{"a space before it", "// zone:complex 19\n" + f(1), `x.go:3:1: f: "// zone:complex 19" isn't one mark`},
+		{"a block comment", "/*zone:complex 19*/\n" + f(1), `x.go:3:1: f: "/*zone:complex 19*/" isn't one mark`},
 		{"two marks", "//zone:complex 19\n//zone:complex 30\n" + f(18), `x.go:4:1: f: "//zone:complex 30" isn't one mark`},
 		{"a mark apart from its function", "//zone:complex 19\n\n" + f(1), "x.go:3:1: //zone:complex 19 stands in no function's doc comment"},
 		{"a mark on a type", "//zone:complex 19\ntype x int\n", "x.go:3:1: //zone:complex 19 stands in no function's doc comment"},
@@ -472,8 +473,8 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 }
 
 // listed: a found list as the lines of its Go literal (ZONE_GUARD_LIST=1
-// go test -run TestTheProcessKeepsNoNewState -v prints them), to compare with what is listed here, not to paste over it
-// after a change that added to it.
+// go test -run TestTheProcessKeepsNoNewState -v prints them), to compare with
+// what is listed here, not to paste over it after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
 	var b strings.Builder
 	for _, where := range tasksyntax.SortedKeys(found) {
