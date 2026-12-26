@@ -30,9 +30,9 @@ import (
 // ImportInto: where an import into a folder goes (CheckImportFolder): the
 // folder, the home page of its place, which gets the line that links the
 // folder's index, and the place whose uploads take the files.
-// Open to the wiki for its tests alone.
+// Open to the wiki's tests alone.
 //
-//zone:door wiki
+//zone:door wiki_test
 type ImportInto struct {
 	folder, home string
 	Up           place.Place

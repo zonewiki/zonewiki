@@ -443,9 +443,9 @@ func leafErrors(errs []error) []error {
 // at the next start (oldPending), that whether it is taken away can't
 // be told (oldUnknown: the move's intent unreadable), or several of
 // these.
-// Open to content and spaces for their tests alone.
+// Open to content's tests, which tell it from a failure.
 //
-//zone:door content spaces
+//zone:door content_test
 type LinksLeft struct {
 	err                             error
 	left, uncommitted               bool

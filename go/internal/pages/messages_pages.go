@@ -235,9 +235,9 @@ const (
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"
 	// MsgUndoMovedPage: an undo refused, its change a page's move.
-	// Open to content, whose undo says it.
+	// Open to content's tests, which compare it.
 	//
-	//zone:door content
+	//zone:door content_test
 	MsgUndoMovedPage      message = "Change %s moved a page: rename it back instead."
 	msgUndoMovedFolder    message = "Change %s moved a folder: move it back instead."
 	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
@@ -246,9 +246,9 @@ const (
 	msgUndoUpgrade        message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
 	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.
-	// Open to content, whose undo says it.
+	// Open to content's tests, which compare it.
 	//
-	//zone:door content
+	//zone:door content_test
 	MsgUndoTooOld message = "Change %s is older than %s latest %d changes, too far back for Undo: a page's History restores any of its versions."
 )
 
@@ -279,9 +279,9 @@ const (
 	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
 	msgUndoIgnored         message = "%s holds a text git ignores (.gitignore), so it is in no version: undoing would write over it. To keep that text, move it away first; else delete it."
 	// MsgUndoPageUncommitted: an undo refused, a page holding text not in the
-	// history yet. Open to content, whose undo says it.
+	// history yet. Open to content's tests, which compare it.
 	//
-	//zone:door content
+	//zone:door content_test
 	MsgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
 )
 

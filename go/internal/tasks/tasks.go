@@ -220,10 +220,10 @@ type AssignedBefore map[string]string
 // (logMentions); and, when Commented, the comment's text as the file
 // holds it (tasklogic.CommentText), Edited where it was there before with
 // another: only who it names now is told, no one of a comment.
-// Open to news, whose tells follow it, and to the tests of search, news and
+// Open to news, whose tells follow it, and to the tests of search and
 // spaces, whose test wikis' hooks take it.
 //
-//zone:door news search_test news_test spaces_test
+//zone:door news search_test spaces_test
 type TaskWrite struct {
 	By        string
 	Task      *access.Task

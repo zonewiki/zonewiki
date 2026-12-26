@@ -58,9 +58,12 @@ func zoneMarks(groups []*ast.CommentGroup, words ...string) []zoneMark {
 
 // TestEveryZoneMarkIsRead: each mark in the code has a word a guard reads,
 // in a folder where it reads it: a mark that was misspelled, or a door's in
-// a package without a row in doorsRules, would say something no guard holds.
+// a package without a row in doorsRules, or one in a test file, would say
+// something no guard holds. The guards' own files are left out: their
+// comments show marks.
 func TestEveryZoneMarkIsRead(t *testing.T) {
-	fset, files := readEveryGoFile(t)
+	fset := token.NewFileSet()
+	files := readGoFiles(t, fset, func(p string) bool { return path.Dir(p) != "guards" })
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		for _, fault := range unreadMarks(fset, name, files[name]) {
 			t.Error(fault)
@@ -73,6 +76,10 @@ func unreadMarks(fset *token.FileSet, name string, f *ast.File) []string {
 	var faults []string
 	for _, m := range zoneMarks(f.Comments) {
 		at := fset.Position(m.Pos())
+		if strings.HasSuffix(name, "_test.go") {
+			faults = append(faults, fmt.Sprintf("%s: %s: a test file's marks aren't read: delete it.", at, m.Text))
+			continue
+		}
 		switch m.word {
 		case "complex":
 		case "door":
@@ -131,8 +138,8 @@ func (rule doorsRule) markedIn(fset *token.FileSet, files []*ast.File) (doorsRul
 				var wrong string
 				if said, wrong = rule.markWords(own[0].Text, d.member); wrong != "" {
 					fault(own[0].Pos(), "%s: %s: %s", d.name, own[0].Text, wrong)
-				} else if strings.TrimSpace(d.doc.Text()) == "" { // Text leaves marks out
-					fault(own[0].Pos(), "%s has a mark and no doc comment: say what it is, and why it is open.", d.name)
+				} else if d.unsaid() {
+					fault(own[0].Pos(), "%s has a mark and no doc comment beyond its name: say what it is, and why it is open.", d.name)
 					said = nil
 				}
 			}
@@ -142,9 +149,12 @@ func (rule doorsRule) markedIn(fset *token.FileSet, files []*ast.File) (doorsRul
 			}
 			words[d.name] = said
 		}
+		where := "one exported function, type, constant or variable"
+		if rule.members != "" {
+			where += ", or one field or method of " + rule.members
+		}
 		for _, m := range astray {
-			fault(m.Pos(), "%s stands in the doc comment of no name a door could use: put it right above one exported function, type or "+
-				"constant, or one field or method of the type a door holds, or delete it.", m.Text)
+			fault(m.Pos(), "%s stands in the doc comment of no name a door could use: put it right above %s, or delete it.", m.Text, where)
 		}
 	}
 	return rule.opened(words), faults
@@ -188,10 +198,13 @@ func (rule doorsRule) markWords(mark string, member bool) (words []string, wrong
 	words = strings.Fields(strings.TrimLeft(mark, "/* \t\n"))[1:]
 	for i, word := range words {
 		if !slices.Contains(known, word) {
-			return nil, fmt.Sprintf("%q is no word it may have here (%s).", word, strings.Join(known, ", "))
+			return nil, fmt.Sprintf("%q is no word it may have here (%s).", word, doorsWordsSaid(grants))
 		}
 		if slices.Contains(words[:i], word) {
 			return nil, fmt.Sprintf("it has %q twice.", word)
+		}
+		if folder, ok := strings.CutSuffix(word, "_test"); ok && slices.Contains(words, folder) {
+			return nil, fmt.Sprintf("%q opens it to those tests already: delete %q.", folder, word)
 		}
 	}
 	switch {
@@ -214,12 +227,26 @@ func doorsWords(grants []doorsGrant) []string {
 	return words
 }
 
+// doorsWordsSaid: doorsWords for a message, read from the marks or not.
+func doorsWordsSaid(grants []doorsGrant) string {
+	if len(grants) == 0 {
+		return "none, so only //zone:door alone"
+	}
+	return strings.ReplaceAll(strings.Join(doorsWords(grants), ", "), "//zone:door ", "")
+}
+
 // doorsName: an exported name a door could use, as a file declares it.
 type doorsName struct {
 	name   string // "Config"; a member's with its type, "Store.Cfg"
 	member bool
 	at     token.Pos
 	doc    *ast.CommentGroup
+}
+
+// unsaid: the name's doc comment, its marks aside, says nothing but the name.
+func (d doorsName) unsaid() bool {
+	name := d.name[strings.LastIndex(d.name, ".")+1:]
+	return strings.Trim(strings.TrimPrefix(strings.TrimSpace(d.doc.Text()), name), " :.\n") == ""
 }
 
 // doorsDeclared: the exported names f declares at its top, and the exported
@@ -281,6 +308,8 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 		{"members", "type Store struct {\n\t// Cfg: x.\n\t//\n\t//zone:door web\n\tCfg int\n}\n\n// M: x.\n//\n//zone:door mcp\nfunc (s *Store) M() {}\n", "Store.Cfg web, Store.M mcp", ""},
 		{"beside a mark on complexity", "// F: x.\n//\n//zone:complex 19\n//zone:door\nfunc F() {}\n", "F *", ""},
 		{"without a doc comment", "//zone:complex 19\n//zone:door\nfunc F() {}\n", "", "x.go:4:1: F has a mark and no doc comment"},
+		{"a doc comment that is the name", "// F:\n//\n//zone:door\nfunc F() {}\n", "", "x.go:5:1: F has a mark and no doc comment"},
+		{"a folder and its tests", "// F: x.\n//\n//zone:door main main_test\nfunc F() {}\n", "", `"main" opens it to those tests already`},
 		{"an unknown word", "//zone:door main wikitests\nfunc F() {}\n", "", `x.go:3:1: F: //zone:door main wikitests: "wikitests" is no word`},
 		{"a member's word at the top", "//zone:door web\nfunc F() {}\n", "", `"web" is no word it may have here`},
 		{"a word twice", "//zone:door main main\nfunc F() {}\n", "", `it has "main" twice`},
@@ -323,6 +352,9 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 	}
 	if got := unreadMarks(token.NewFileSet(), "internal/web/x.go", f); len(got) != 1 {
 		t.Errorf("a door mark in a package with no rule: refused %q, want one fault", got)
+	}
+	if got := unreadMarks(token.NewFileSet(), "internal/store/x_test.go", f); len(got) != 1 {
+		t.Errorf("a door mark in a test file: refused %q, want one fault", got)
 	}
 }
 

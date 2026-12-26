@@ -272,9 +272,9 @@ func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) ([]history.FileCh
 
 // SpacesLinksMessage: the second commit's message of the move into
 // spaces/ (spacesCommits), the links re-pointed.
-// Open to content, whose tests make such a commit.
+// Open to content's tests, which make such a commit.
 //
-//zone:door content
+//zone:door content_test
 var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
 
 // repointedAtUpgrade: the commit whose subject is subject is the
@@ -981,9 +981,9 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 // them at once (undoFilesSince, Unversioned, readTexts) rather than file by file: an import
 // undone is thousands of files, three git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
-// Open to content, which builds its undo on it.
+// Open to content's tests, which undo as many files.
 //
-//zone:door content
+//zone:door content_test
 const UndoBatch = 20
 
 // UndoLookups: how an undo (UndoPlan.Files) asks, for files of the changes shas

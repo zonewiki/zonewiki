@@ -349,9 +349,9 @@ func tasksUnchangedSince(ctx context.Context, h storage.History, head storage.Ve
 
 // TaskMarkDelay: how long after a commit of task files the mark follows it
 // (once for the commits of a burst).
-// Open to the tests of search, news and spaces, which shorten it.
+// Open to the tests of news and spaces, which shorten it.
 //
-//zone:door search_test news_test spaces_test
+//zone:door news_test spaces_test
 var TaskMarkDelay = 3 * time.Second
 
 // taskFilesTouched: a task file is among the changed paths:

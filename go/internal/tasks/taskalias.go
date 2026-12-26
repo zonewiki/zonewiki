@@ -24,14 +24,11 @@ type (
 	//zone:door
 	Recurrence = taskmodel.Recurrence
 	// HistoryEntry: one change of a task, by whom and when, in its history.
-	// Open to the tests of search, news and spaces, which check a task's.
-	//
-	//zone:door search_test news_test spaces_test
 	HistoryEntry = taskmodel.HistoryEntry
 	// Comment: what someone said on a task.
-	// Open to the tests of search, news and spaces, which check a task's.
+	// Open to spaces' tests, which check a task's.
 	//
-	//zone:door search_test news_test spaces_test
+	//zone:door spaces_test
 	Comment = taskmodel.Comment
 )
 

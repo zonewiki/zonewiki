@@ -42,10 +42,9 @@ import (
 // when it is asked for (WholeTask). So a wiki's
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
-// Open to search, whose index reads it, and to the tests of search, news
-// and spaces, which check a task's.
+// Open to search, whose index reads it.
 //
-//zone:door search search_test news_test spaces_test
+//zone:door search
 type TaskRecord struct {
 	Edited, Sum string
 	task        *access.Task

@@ -23,9 +23,9 @@ type said = saidpkg.Said
 // FollowListOp).
 const (
 	// MsgNoList: a list named that isn't there, or that its asker doesn't see.
-	// Open to tasks and the wiki, which say it.
+	// Open to tasks, which says it.
 	//
-	//zone:door tasks wiki
+	//zone:door tasks
 	MsgNoList message = "No list #%s"
 )
 

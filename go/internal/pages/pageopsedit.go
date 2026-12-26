@@ -314,10 +314,10 @@ func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, cont
 // whether it is to be new (not there yet) or there already; for one there
 // already, At: the stamp of the read its text was made from (the zero
 // Stamp: none, the stamp WritablePage's look finds is taken).
-// Open to the layers that write pages through WritePagesOp: content, spaces
-// and the wiki.
+// Open to the wiki, which writes the getting started pages by it, and to
+// content's tests.
 //
-//zone:door content spaces wiki
+//zone:door wiki content_test
 type PageWrite struct {
 	Slug, Text string
 	IsNew      bool
@@ -325,10 +325,10 @@ type PageWrite struct {
 }
 
 // PagesWrite: what WritePagesOp writes, in one commit.
-// Open to the layers that write pages through WritePagesOp: content, spaces
-// and the wiki.
+// Open to the wiki, which writes the getting started pages by it, and to
+// content's tests.
 //
-//zone:door content spaces wiki
+//zone:door wiki content_test
 type PagesWrite struct {
 	Pages   []PageWrite
 	Message commitwords.Subject // the commit's message, its suffix included

@@ -22,9 +22,10 @@ import (
 // (wk.Pages) and may name of the package's top only what a mark gives
 // them, //zone:door where each name is declared (zonemarks_guard_test.go):
 // a door that named pages.New, or &store.Store{}, would have a second Pages
-// or Store beside the wiki's, with caches, locks and limits of its own. Go doesn't stop it (every package is under go/internal/, which
-// all of go/ may import), so the marks and this table do. Why a name is open
-// its doc comment says; doorsRules says what else each package's rule holds.
+// or Store beside the wiki's, with caches, locks and limits of its own. Go
+// doesn't stop it (every package is under go/internal/, which all of go/ may
+// import), so the marks and this table do. Why a name is open its doc
+// comment says; doorsRules says what else each package's rule holds.
 
 // doorsRule: one layer whose top-level names the doors name only by their
 // marks. One marked without a word any folder may name; every other exported
@@ -105,7 +106,7 @@ var doorsRules = []doorsRule{
 			"internal/spaces", "internal/pages", "internal/shared", "internal/tasks", "internal/access", "internal/store"},
 		holder: "only the wiki makes and holds the Content", risk: "it can't stand beside the wiki's pages, tasks and locks"},
 	{name: "Pages", dir: "internal/pages",
-		grants: doorsLayerGrants("content", "spaces", "wiki"),
+		grants: doorsLayerGrants("content", "wiki", "content_test", "spaces_test", "wiki_test"),
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki", "internal/wiki/wikitest", "internal/content",
 			"internal/spaces", "internal/news", "internal/search", "internal/shared", "internal/store"},
 		holder: "only content makes the Pages and the wiki holds it", risk: "it can't stand beside the wiki's caches"},
@@ -153,10 +154,10 @@ type doorsFolder struct {
 
 // TestOnlyTheWikiMakes: for each layer of doorsRules, no folder of go/ but
 // the layer's own and those on its skip, tests included, names a name
-// declared at the package's top that its mark doesn't open to it. The packages the layer imports, itself or through
-// others (found from its imports, not a list), can't import it back, but
-// their external tests (package x_test) could: there no test file may
-// import it at all. Every other folder is type-checked with its tests
+// declared at the package's top that its mark doesn't open to it. The
+// packages the layer imports, itself or through others (found from its
+// imports, not a list), can't import it back, but their external tests
+// (package x_test) could: there no test file may import it at all. Every other folder is type-checked with its tests
 // (those of the tag faultpoints too) and a use is matched by the object it
 // names, so a name of a door's own spelled the same doesn't count; the
 // wiki's tests are read by syntax (doorsNamedInTheWiki), and so are the
@@ -260,11 +261,10 @@ func checkDoorsRule(t *testing.T, im *internalImporter, rule doorsRule, read fun
 	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
-		words := strings.ReplaceAll(strings.Join(doorsWords(rule.grants), ", "), "//zone:door ", "")
 		t.Errorf("%s.%s is named outside the wiki and its layers (%s): %s, and a door names of package %s only what a mark at its "+
 			"declaration opens to it. Use the wiki's (wk.%s), or, if a door needs the name and %s, write //zone:door as the last line of the "+
-			"name's doc comment, which says why, with who needs it unless every door may (%s).",
-			pkg.Name(), name, strings.Join(found[name], ", "), rule.holder, pkg.Name(), rule.name, rule.risk, words)
+			"name's doc comment, which says why, with who needs it unless every door may (its words: %s).",
+			pkg.Name(), name, strings.Join(found[name], ", "), rule.holder, pkg.Name(), rule.name, rule.risk, doorsWordsSaid(rule.grants))
 	}
 }
 
@@ -410,7 +410,7 @@ func doorsNamedInTheWiki(t *testing.T, pg *types.Package, named func(obj types.O
 
 // TestTheDoorsListsHold: for each layer of doorsRules, each //zone:door mark
 // is one that can be read, at an exported name its package declares
-// (markedIn); the store exports no variable, which a door could write (the
+// (markedIn), and each word is for a folder there is; the store exports no variable, which a door could write (the
 // opener, the folder lock's error, the environment) and no use check here
 // holds. A name without a mark needs none: TestOnlyTheWikiMakes refuses it
 // where it is first named.
@@ -440,6 +440,12 @@ func checkDoorsNames(t *testing.T, rule doorsRule, pkg *types.Package) {
 			if obj := pkg.Scope().Lookup(name); obj == nil || !obj.Exported() {
 				t.Errorf("%s marks %s, which package %s doesn't declare in the build read here: delete the mark.", g.list, name, base)
 			}
+		}
+	}
+	folders := goFolders(t)
+	for _, g := range slices.Concat(rule.grants, rule.memberGrants) {
+		if g.dir != "" && !slices.Contains(folders, g.dir) { // "" is any folder: sqlite_test
+			t.Errorf("%s: its word %q opens to %s, which is no folder of go/: correct the word in doorsRules.", rule.name, strings.TrimPrefix(g.list, "//zone:door "), g.dir)
 		}
 	}
 	for _, name := range pkg.Scope().Names() {

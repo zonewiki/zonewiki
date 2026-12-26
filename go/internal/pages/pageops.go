@@ -65,9 +65,9 @@ func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) err
 
 // Uncommitted: the files the history calls unversioned (UndoLookups); nil
 // asks the history for each (isUnversioned).
-// Open to content, which builds its undo on it.
+// Open to content's tests, which ask it of a page.
 //
-//zone:door content
+//zone:door content_test
 type Uncommitted map[string]bool
 
 // Has: whether the file rel (at path) has changes the history hasn't

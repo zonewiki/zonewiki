@@ -437,9 +437,9 @@ type UploadSeen struct{ At storage.Stamp }
 // SameUploadBytes: the files a and b (rels) hold the same bytes, each read
 // through the store (files) a piece at a time, none held whole; an error
 // where either can't be read, never "different" nor "the same" then.
-// Open to pages and tasks, whose moves compare uploads by it.
+// Open to pages, whose moves compare uploads by it.
 //
-//zone:door pages tasks
+//zone:door pages
 func SameUploadBytes(files storage.Files, a, b string) (bool, error) {
 	ctx := context.Background()
 	fa, err := files.Open(ctx, a)

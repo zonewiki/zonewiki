@@ -391,14 +391,14 @@ type baseList struct {
 
 var (
 	// BaseCount: how many bases a merge keeps at most.
-	// Open to the wiki, whose tests lower it.
+	// Open to the wiki's tests, which lower it.
 	//
-	//zone:door wiki
+	//zone:door wiki_test
 	BaseCount = 200
 	// BaseBytes: how many bytes of bases a merge keeps at most.
-	// Open to the wiki, whose tests lower it.
+	// Open to the wiki's tests, which lower it.
 	//
-	//zone:door wiki
+	//zone:door wiki_test
 	BaseBytes = 20 << 20
 )
 
