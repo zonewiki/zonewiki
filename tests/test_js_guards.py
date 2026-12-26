@@ -491,15 +491,11 @@ WRITES_WITHOUT_A_ROW = {
         ("js/editorcalls.js", "*"), ("js/editcopy.js", "/api/save/*")],
     "a preview, which saves nothing": [
         ("js/page.js", "/api/preview"), ("js/tasknotes.js", "/api/render-notes"), ("js/tasktexts.js", "/api/render-notes")],
-    "no row: a refusal is an alert(), which the runner doesn't read": [
+    "no row yet: nothing is said without an answer": [
         ("js/actions.js", "/api/notes"), ("js/git.js", "/api/commit-file"), ("js/git.js", "/api/commit-all"),
         ("js/uploads.js", "/api/upload")],
-    "no row: its set-up is missing, pinned lists to drag": [("js/listsrow.js", "/tasks/pin-order")],
-    "no row: its set-up is missing, a user's mail settings": [("js/notifications.js", "form.action")],
-    "no row: its set-up is missing, a page with boxes and task links": [
-        ("js/page.js", "/api/toggle-checkbox/*"), ("js/page.js", "/api/tasks/*"), ("js/page.js", "/api/tasks/*")],
-    "no row: its set-up is missing, a server that takes reports": [("js/report.js", "/api/report")],
-    "no row: its set-up is missing, unread news of pages": [("js/updates.js", "path")],
+    "its own tests refuse it and leave it unanswered, with a user's mail set up (test_settings.py, test_report.py)": [
+        ("js/notifications.js", "form.action"), ("js/report.js", "/api/report")],
 }
 
 

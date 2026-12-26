@@ -30,7 +30,10 @@ class Write:
     another dialog once this one was closed (None: the write has no dialog),
     with something typed in it. undo: the write is an Undo's, so that Undo is
     offered again. sends: how many requests one press makes. taken: what the
-    page says of the write taken late, where it can't show it. bugs: what is
+    page says of the write taken late, where it can't show it. alert: a failure
+    is said in the browser's own box. to: where the write goes, for a route
+    that is an expression. page: the text of a page main/shopping, there
+    before and not committed. bugs: what is
     known to go wrong, by fault ("refused",
     "no answer", "refused late", "taken late")."""
     name: str
@@ -45,6 +48,9 @@ class Write:
     undo: bool = False
     sends: int = 1
     taken: str = ""
+    alert: bool = False
+    to: str = ""
+    page: str = ""
     bugs: dict[str, str] = with_default(default_factory=dict)
 
 
@@ -110,7 +116,6 @@ def closed_task(page):
 
 
 def delete_first(page):
-    page.once("dialog", lambda d: d.accept())
     menu(page, "First", "Delete for good…")
 
 
@@ -230,6 +235,53 @@ def imported(page):
     settle(page)
 
 
+# ── The other pages ──
+
+def note_typed(page, title="Plums"):
+    page.keyboard.press("c")
+    page.keyboard.press("n")
+    page.locator("#new-note-title").fill(title)
+
+
+def at(path):
+    return lambda page: page.goto(path)
+
+
+def click(selector):
+    return lambda page: page.locator(selector).click()
+
+
+def task_on_a_page(page):
+    task = new(page, "First", list="team")
+    assert page.request.post("/edit/main/plan", form={"content": f"# Plan\n\nNext: [[task:{task['id']}]]\n"}).ok
+    page.goto("/page/main/plan")
+
+
+def ticked_on_a_page(page):
+    task_on_a_page(page)
+    click(".task-ref-check")(page)
+    expect(page.get_by_text("Done “First”")).to_be_visible()
+    settle(page)
+
+
+def two_pins(page):
+    for name in ("shed", "shop"):
+        make_list(page, name, pin=True)
+    page.goto("/tasks")
+
+
+def last_pin_first(page):
+    pins = page.locator(".tasks-places a.tasks-place-pinned")
+    pins.last.drag_to(pins.first, target_position={"x": 2, "y": 10})
+
+
+def mentioned(page):
+    sign_in(page, "bob")
+    assert page.request.post("/edit/main/monday", form={"content": "# Monday\n\nAsk @alice.\n"}).ok
+    sign_in(page, "alice")
+    page.goto("/updates")
+
+
 NO_ANSWER = "Not saved: no answer from Zonewiki"
 
 WRITES = [
@@ -270,4 +322,11 @@ WRITES = [
           field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another")),
     Write("a tick in a task's notes", "tasks.js", "/api/tasks/*/toggle-check", notes_shown,
           lambda page: page.locator(".task-desc .task-list-item-checkbox").click(), "Could not save the checkbox"),
+    Write("a page's tick", "js/page.js", "/api/toggle-checkbox/*", at("/page/main/shopping"),
+          click("article .task-list-item-checkbox"), "Could not save the checkbox", page="# Shopping\n\n- [ ] Milk\n"),
+    Write("a task's tick on a page", "js/page.js", "/api/tasks/*", task_on_a_page, click(".task-ref-check"), "Could not update the task"),
+    Write("Undo of a task's tick on a page", "js/page.js", "/api/tasks/*", ticked_on_a_page, undo, "Could not undo", undo=True,
+          bugs={"refused": "any 409 is taken for “closed again since”, and Undo isn’t offered again"}),
+    Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
+    Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]
