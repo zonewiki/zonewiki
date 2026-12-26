@@ -46,7 +46,7 @@ type layerRow struct {
 	// testsToo: what its tests import besides, though not lower or though by
 	// leaves it out.
 	testsToo []string
-	noFiles  bool // it reads no file: imports neither os, io/fs nor io/ioutil
+	noFiles  bool // it reads no file: imports neither os, io/fs nor io/ioutil, and of path/filepath names nothing of filepathReads
 }
 
 // layers: every package under go/, from the bottom. A new one goes above
@@ -219,6 +219,9 @@ func checkLayerFile(t *testing.T, row *layerRow, name string) {
 		if row.noFiles && !test && slices.Contains([]string{"os", "io/fs", "io/ioutil"}, path) {
 			t.Errorf("%s imports %s: %s reads no file; what does is above it", name, path, row.dir)
 		}
+		if row.noFiles && !test && path == "path/filepath" {
+			checkLayerFilepath(t, fset, row, f, im)
+		}
 		if path != "zonewiki" && path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/") {
 			continue
 		}
@@ -227,6 +230,31 @@ func checkLayerFile(t *testing.T, row *layerRow, name string) {
 				"have it handed in from above, or move what both need into a lower package.", name, path, why)
 		}
 	}
+}
+
+// filepathReads: what of path/filepath asks the disk; the rest is
+// arithmetic on paths.
+var filepathReads = []string{"Abs", "EvalSymlinks", "Glob", "Walk", "WalkDir"}
+
+// checkLayerFilepath: the file f of row's package, which reads no file and
+// imports path/filepath (im), names nothing of filepathReads.
+func checkLayerFilepath(t *testing.T, fset *token.FileSet, row *layerRow, f *ast.File, im *ast.ImportSpec) {
+	t.Helper()
+	local := "filepath"
+	if im.Name != nil {
+		local = im.Name.Name
+	}
+	if local == "." {
+		t.Errorf("%s imports path/filepath with a dot: %s reads no file, and the guard couldn't tell. Import it by its name.", fset.Position(im.Pos()), row.dir)
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && slices.Contains(filepathReads, sel.Sel.Name) {
+				t.Errorf("%s names filepath.%s: %s reads no file; what does is above it", fset.Position(sel.Pos()), sel.Sel.Name, row.dir)
+			}
+		}
+		return true
+	})
 }
 
 // layerRefuses: why a file of row's package, a test or not, may not import
