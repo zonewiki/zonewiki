@@ -263,8 +263,7 @@ WRITES = [
           other=lambda page: rename_tab(page, "Another")),
     Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),
           "The list couldn’t be made: no answer from Zonewiki", typed="garden",
-          field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another"),
-          bugs={"late": "said in the closed dialog alone"}),
+          field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another")),
     Write("a tick in a task's notes", "tasks.js", "/api/tasks/*/toggle-check", notes_shown,
           lambda page: page.locator(".task-desc .task-list-item-checkbox").click(), "Could not save the checkbox"),
 ]

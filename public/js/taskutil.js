@@ -469,7 +469,8 @@ export function listForField(appEl, id, { preset = null, shared = false } = {}) 
 // null where there is nothing to choose). The list as the server answers it
 // ({ref, name, private, …}), told to every task app of the page (tasks.js)
 // and the Tasks page's row of lists (js/listsrow.js) whatever became of the
-// dialog meanwhile; or null, and `error` says why, the name focused.
+// dialog meanwhile; or null, and `error` says why, the name focused (a notice,
+// once the dialog is closed).
 export async function makeList(nameInput, forField, error) {
   let why = 'The list couldn’t be made';
   try {
@@ -481,6 +482,7 @@ export async function makeList(nameInput, forField, error) {
     }
     if (!res.ok) why = await whyNot(res, why);
   } catch (_) { why = 'The list couldn’t be made: no answer from Zonewiki'; }
+  if (!nameInput.closest('dialog')?.open) { showNotice(why); return null; }
   error.textContent = why;
   error.hidden = false;
   nameInput.focus();
