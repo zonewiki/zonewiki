@@ -1,5 +1,5 @@
-// Messages of the task lists (tasklists.go, listfollow.go), in the order of
-// their calls.
+// Messages of the task lists (tasklists.go, listmove.go, listfollow.go), in
+// the order of their calls.
 
 package tasks
 

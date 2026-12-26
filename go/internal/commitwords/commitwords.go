@@ -254,8 +254,8 @@ const aList slot = `[^\s]+`
 // where namesList finds it.
 const ListMark = "#"
 
-// The wordings of a list's commits (tasklists.go, listrename.go,
-// tasksetup.go). Those that tell a reader the list came to a
+// The wordings of a list's commits (tasklists.go, listmove.go,
+// listrename.go, tasksetup.go). Those that tell a reader the list came to a
 // place they see are ListMovedTo, ListShared and ListSharedWith
 // (saysListCameTo), in the place's own store also where the list came
 // from another (ListMovedAway is said in that one: no reader of it is
