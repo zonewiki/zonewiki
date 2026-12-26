@@ -1,0 +1,128 @@
+[
+ {
+  "name": "each role in the made space, a main space everyone writes",
+  "main": "everyone:writes, admins:owns",
+  "orchard": "ann:owns, ben:writes, cat:reads, vic:writes, gus:writes",
+  "asks": "ann",
+  "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat","vic"]},"users":["ann","ben","cat","dan"],"writers":{"orchard":{"names":["cat"],"readers":true}}},
+  "answers": [
+   {"list": "todo", "who": "ann", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": true, "has": true},
+   {"list": "todo", "who": "dan", "can": true, "has": true},
+   {"list": "todo", "who": "vic", "can": false, "has": false},
+   {"list": "todo", "who": "gus", "can": false, "has": false},
+   {"list": "todo", "who": "zoe", "can": false, "has": false},
+   {"list": "orchard/todo", "who": "ann", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "ben", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads"},
+   {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"},
+   {"list": "orchard/todo", "who": "vic", "can": false, "has": false},
+   {"list": "orchard/todo", "who": "gus", "can": false, "has": false},
+   {"list": "orchard/todo", "who": "zoe", "can": false, "has": false}
+  ]
+ },
+ {
+  "name": "each role in the main space, one alone reads it: the reader is named",
+  "main": "ann:owns, ben:writes, cat:reads, dan:writes, vic:reads",
+  "orchard": "ann:owns, ben:writes",
+  "asks": "ann",
+  "told": {"me":"ann","members":{"orchard/todo":["ann","ben"]},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["cat"],"readers":true}}},
+  "answers": [
+   {"list": "todo", "who": "ann", "can": true, "has": true},
+   {"list": "todo", "who": "ben", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "reads"},
+   {"list": "todo", "who": "dan", "can": true, "has": true},
+   {"list": "todo", "who": "vic", "can": false, "has": false},
+   {"list": "orchard/todo", "who": "ben", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "not in it"},
+   {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"}
+  ]
+ },
+ {
+  "name": "as many read as write: the writers are named",
+  "main": "everyone:reads, ann:owns, ben:writes",
+  "orchard": "ann:owns, ben:reads, cat:reads",
+  "asks": "ann",
+  "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat"]},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["ann","ben"]},"orchard":{"names":["ann"]}}},
+  "answers": [
+   {"list": "todo", "who": "ann", "can": true, "has": true},
+   {"list": "todo", "who": "ben", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either"},
+   {"list": "orchard/todo", "who": "ann", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "ben", "can": false, "has": false, "why": "reads"},
+   {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"}
+  ]
+ },
+ {
+  "name": "one reads the main space, one is outside it: the page can't tell which",
+  "main": "ann:owns, ben:writes, cat:reads",
+  "orchard": "everyone:reads, dan:owns",
+  "asks": "ann",
+  "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat","dan","vic"]},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["ann","ben"]},"orchard":{"names":["dan"]}}},
+  "answers": [
+   {"list": "todo", "who": "ben", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either"},
+   {"list": "todo", "who": "dan", "can": false, "has": false, "why": "either"},
+   {"list": "orchard/todo", "who": "ann", "can": false, "has": false, "why": "reads"},
+   {"list": "orchard/todo", "who": "dan", "can": true, "has": true}
+  ]
+ },
+ {
+  "name": "the made space's only writer can no longer be given tasks: no one is named",
+  "main": "everyone:writes, admins:owns",
+  "orchard": "gus:owns, ann:reads",
+  "asks": "ann",
+  "told": {"me":"ann","members":{"orchard/todo":["ann"]},"users":["ann","ben","cat","dan"],"writers":{"orchard":{"names":[]}}},
+  "answers": [
+   {"list": "orchard/todo", "who": "gus", "can": false, "has": false},
+   {"list": "orchard/todo", "who": "ann", "can": false, "has": false, "why": "reads"},
+   {"list": "orchard/todo", "who": "ben", "can": false, "has": false, "why": "not in it"}
+  ]
+ },
+ {
+  "name": "who asks is outside the main space",
+  "main": "ann:owns, ben:writes, cat:reads",
+  "orchard": "dan:owns, ann:writes, cat:reads",
+  "asks": "dan",
+  "told": {"me":"dan","members":{"orchard/todo":["ann","cat","dan"]},"users":["ann","ben","cat","dan"],"writers":{"orchard":{"names":["cat"],"readers":true}}},
+  "answers": [
+   {"list": "orchard/todo", "who": "dan", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "ann", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "ben", "can": false, "has": false, "why": "not in it"},
+   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads"}
+  ]
+ },
+ {
+  "name": "the Inbox and a private list are their user's alone",
+  "main": "everyone:reads, ben:owns",
+  "orchard": "ann:owns",
+  "asks": "ann",
+  "page_because": "writers names no private place, and the Inbox has no address: the page asks whether a task is private before it asks these",
+  "told": {"me":"ann","members":{},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["ben"]}}},
+  "answers": [
+   {"list": "", "who": "ann", "can": true, "has": true, "page": false},
+   {"list": "", "who": "ben", "can": false, "has": false, "page": true},
+   {"list": "private/todo", "who": "ann", "can": true, "has": true},
+   {"list": "private/todo", "who": "ben", "can": false, "has": false, "page": true},
+   {"list": "private/todo", "who": "gus", "can": false, "has": false}
+  ]
+ },
+ {
+  "name": "sharing mode: the page is told no names, the lists' members alone",
+  "main": "ann:owns, ben:writes, cat:reads",
+  "orchard": "ann:owns, ben:writes, cat:reads",
+  "asks": "ann",
+  "sharing": true,
+  "page_because": "told no names, the page can't know who reads alone or can be given no task: it leaves the task theirs",
+  "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat"]},"users":[]},
+  "answers": [
+   {"list": "todo", "who": "ben", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either", "page": true},
+   {"list": "todo", "who": "gus", "can": false, "has": false, "page": true},
+   {"list": "orchard/todo", "who": "ben", "can": true, "has": true},
+   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads", "page": true},
+   {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"},
+   {"list": "orchard/todo", "who": "gus", "can": false, "has": false}
+  ]
+ }
+]

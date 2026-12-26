@@ -414,6 +414,7 @@ Spaces' tests (`go/internal/spaces`) make their spaces with `testSpaces` (`go/in
 | `go/internal/web/files_test.go`, `go/files_test.go`, `go/internal/shared/files_test.go` | deployment.md | The binary's own files: all of `public/` in it, served as the folder serves it (type, `Last-Modified`, gzip, 404s, no way out), a folder winning, the built-in docs for Help and `zone_help`, `public/` found only with `zonewiki.js`, `zonewiki licenses` |
 | `go/internal/web/gitstore_test.go`, `go/internal/store/gitstore_test.go`, `go/internal/history/gitstore_test.go`, `go/internal/content/gitstore_test.go`, `go/internal/gitstore/gitstore_test.go`, `go/internal/pages/gitstore_test.go`, `go/internal/shared/gitstore_test.go` | rendering.md, users.md | Git helpers: commits, log, diffs, hung git, `TestLastChangedAsksGitOnce`, packing's schedule, drafts committed, `TestStartKindLostUsers` |
 | `go/internal/web/golden_test.go` | rendering.md | The text functions against `golden.json.gz` |
+| `go/internal/web/writercases_test.go` | tasks.md | Who can be given a task, who still has it and why not, and what the page is told of it, against `writer_cases.json` |
 | `go/internal/content/importop_test.go`, `go/internal/pages/importop_test.go`, `importsync_test.go`, `importignored_test.go`, `go/internal/wiki/imports_test.go` | editor.md, security.md | A markdown import's write (`ImportOp`: one commit, undone whole, refused whole, no file `.gitignore` hides written over), its options (the folder, a guide's name refused, files' names); the waiting imports swept after their hour and cleared at a start |
 | `go/internal/history/lastchange_test.go`, `go/internal/pages/lastchange_test.go` | search.md | Who changed a page last: a user, an assistant, a terminal, a visitor, a file changed since; the scan read only as far as needed, git asked again only when the repository moved, a reset |
 | `go/internal/store/mail_test.go`, `go/internal/wiki/mail_test.go`, `go/internal/people/rules_test.go` | users.md, deployment.md | The SMTP client, mail settings, `ValidEmail`, sign-up keys, `pending` |
@@ -667,10 +668,13 @@ A case added for one side is a case for both.
 | `go/testdata/focus_cases.json` | `TestFocusCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFocusCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/address_cases.json` | `TestListAddressParses` (`go/internal/tasksyntax/taskaddress_test.go`) | `test_the_parts_of_an_address` (`tests/test_tasks_core.py`) |
+| `go/testdata/writer_cases.json` | `TestWriterCases` (`go/internal/web/writercases_test.go`) | `TestWriterCases` (`tests/test_tasks_core.py`) |
 
 `golden.json.gz` holds the text functions' answers on every string in the tests from when Zonewiki was ported from Python (recorded from the Python Zonewiki) and on edge cases added since.
 After a deliberate change to one of those functions, `ZONE_GOLDEN_UPDATE=1 go test -run TestGolden` (in `go/`) logs every case that changed and writes the new answers; then make the JavaScript give them too.
 The `*_cases.json` files are edited by hand: add the case, then change both sides until both pass.
+In `writer_cases.json` (who can have a task) the server writes one line of each case, `told`, what it tells the page of people in that wiki, so the browser is asked with nothing the server doesn't send: a new case has `"told": null,` there, and `ZONE_WRITERS_UPDATE=1 go test -run TestWriterCases ./internal/web` (in `go/`) logs what differs and writes it.
+An answer's `page` is the browser's where it can't know what the server does (sharing mode, a private place), the case's `page_because` why.
 
 ## Suites and runs
 
