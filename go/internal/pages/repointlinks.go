@@ -88,6 +88,9 @@ func replaceMdLinks(text string, fn func(m mdLinkMatch) string) string {
 // External links, anchors, folders (a trailing /), files (another
 // extension), hrefs that name nothing ("/page/", ".md") and Zonewiki's own
 // _folders and views (the first name inside the space) are not checked.
+// Open to the doors as a pure function of a text.
+//
+//zone:door
 func MdLinkMisses(content string, f place.From, sees, isPage func(rel string) bool) map[string]string {
 	text, _ := mdtext.MaskCode(content)
 	misses := map[string]string{}
@@ -440,6 +443,9 @@ func leafErrors(errs []error) []error {
 // at the next start (oldPending), that whether it is taken away can't
 // be told (oldUnknown: the move's intent unreadable), or several of
 // these.
+// Open to content and spaces for their tests alone.
+//
+//zone:door content spaces
 type LinksLeft struct {
 	err                             error
 	left, uncommitted               bool
@@ -474,6 +480,8 @@ func (e *LinksLeft) Error() string {
 // (LinksLeft's oldAt), and whether the next start takes it away
 // (oldPending) or it stays for the mover to remove (oldLeft); "" where
 // err kept none. The web doors say it in fixed words (oldCopyNote).
+//
+//zone:door
 func OldCopy(err error) (at string, pending bool) {
 	if l := (*LinksLeft)(nil); errors.As(err, &l) && (l.oldLeft || l.oldPending) {
 		return l.oldAt, l.oldPending && !l.oldLeft
@@ -487,6 +495,9 @@ func (e *LinksLeft) Unwrap() error { return e.err }
 // Partly: err without the links a move left (said in note; each failure
 // is logged where it is found: linkErrors, landTheirs); the error it
 // is otherwise.
+// Open to the doors as a pure function of an error.
+//
+//zone:door
 func Partly(err error) (note string, _ error) {
 	var l *LinksLeft
 	if errors.As(err, &l) {
@@ -718,6 +729,8 @@ func unopened(b *strings.Builder) {
 // walkLinks finds a link, code and escaped wikilinks skipped, and
 // nothing is rewritten. zonewiki space adopt counts them (design-8
 // section 5): a folder's "/notes/a" meant its own top.
+//
+//zone:door
 func LinksFromTop(text string) int {
 	n := 0
 	walkLinks(text, func(m string) string {

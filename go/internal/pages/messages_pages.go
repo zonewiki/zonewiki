@@ -13,6 +13,10 @@ const (
 
 // Putting a page back to a version (RestorePageOp).
 const (
+	// MsgPageNoHistory: a wiki that keeps no history asked for some of it. Open
+	// to content, whose undo says it.
+	//
+	//zone:door content
 	MsgPageNoHistory        message = "There is no history: this wiki keeps no versions of its pages."
 	msgPageVersionHasNoText message = "Version %s of %s has no text (the page was deleted then); pick the version before it."
 	msgPageAlreadyVersion   message = "%s already reads as version %s."
@@ -27,10 +31,16 @@ const (
 	msgPageNameLong   message = "“%s”: the name is too long for a file"
 	// MsgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
+	// Open to content for its undo and tag rename.
+	//
+	//zone:door content
 	MsgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
 	// MsgTasksChangedMeanwhile: a tag's rename or an undo whose task
 	// file changed between its read and its write (taskfiles.ErrChanged,
 	// storage.ErrChanged), the file not named.
+	// Open to content for its undo and tag rename.
+	//
+	//zone:door content
 	MsgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
 	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
@@ -135,16 +145,43 @@ const (
 
 // Renaming a tag (CheckTagRename).
 const (
-	MsgTagRenameWhich     message = "Which tag? The name is empty"
-	MsgTagRenameNewEmpty  message = "The new name is empty"
-	MsgTagRenameBadName   message = "A tag's name can't contain [ ] , | = or a line break, nor end in a backslash"
-	MsgTagRenameNoTag     message = "There is no such tag: no task, page or filter tab you see has it"
-	MsgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
+	// MsgTagRenameWhich: a tag's rename that names no tag. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
+	MsgTagRenameWhich message = "Which tag? The name is empty"
+	// MsgTagRenameNewEmpty: a tag's rename to no name. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
+	MsgTagRenameNewEmpty message = "The new name is empty"
+	// MsgTagRenameBadName: a tag's rename to what no tag may be called. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
+	MsgTagRenameBadName message = "A tag's name can't contain [ ] , | = or a line break, nor end in a backslash"
+	// MsgTagRenameNoTag: a tag's rename where its user sees none of it. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
+	MsgTagRenameNoTag message = "There is no such tag: no task, page or filter tab you see has it"
+	// MsgTagRenameMerges: a tag's rename to one in use, asked first. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
+	MsgTagRenameMerges message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
+	// MsgTagRenameUnchanged: a tag's rename to the name it has. Open to
+	// content, whose tag rename says it.
+	//
+	//zone:door content
 	MsgTagRenameUnchanged message = "The tag is already called #%s"
 	// All a rename would change, of what the user sees, is only theirs to read;
 	// and a rename that left some such (content's tagRename.Kept, said by
 	// TagRenamedInPartSaid). Neither counts or names any. Of the tabs and
 	// tags of new tasks left (SettingsKept) the number is said.
+	// Open to content, whose tag rename says it.
+	//
+	//zone:door content
 	MsgTagRenameReadOnly message = "The tag can't be renamed: all it would change is in tasks, pages and tabs you can read but not change"
 	msgTagRenamedKept    message = "Tasks or pages you can read but not change keep the old tag"
 	msgTagRenamedTabKept message = "1 filter tab or setting for new tasks keeps the old tag: you can't change it, or the new name doesn't fit there"
@@ -183,16 +220,24 @@ const (
 
 // Undoing changes (UndoChangesOp).
 const (
+	// MsgUndoHowMany: an undo refused that names no change, or more than
+	// UndoMost. Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoHowMany message = "Name one change to undo, or up to %d"
 )
 
 // A change to undo (UndoRefusal).
 const (
-	msgUndoNoChange       message = "No change %q; history lists them."
-	msgUndoAddSpace       message = "Change %q names no space: add the space, as history lists it."
-	msgUndoOtherFiles     message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
-	msgUndoWhatFiles      message = "files"
-	msgUndoWhatTaskFiles  message = "a list or a task's files"
+	msgUndoNoChange      message = "No change %q; history lists them."
+	msgUndoAddSpace      message = "Change %q names no space: add the space, as history lists it."
+	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
+	msgUndoWhatFiles     message = "files"
+	msgUndoWhatTaskFiles message = "a list or a task's files"
+	// MsgUndoMovedPage: an undo refused, its change a page's move.
+	// Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoMovedPage      message = "Change %s moved a page: rename it back instead."
 	msgUndoMovedFolder    message = "Change %s moved a folder: move it back instead."
 	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
@@ -200,28 +245,52 @@ const (
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
 	msgUndoUpgrade        message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
-	MsgUndoTooOld         message = "Change %s is older than %s latest %d changes, too far back for Undo: a page's History restores any of its versions."
+	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.
+	// Open to content, whose undo says it.
+	//
+	//zone:door content
+	MsgUndoTooOld message = "Change %s is older than %s latest %d changes, too far back for Undo: a page's History restores any of its versions."
 )
 
 // What undoing would do (planUndo).
 const (
+	// MsgUndoAlreadyPagesAndTasks: an undo of pages and tasks that would change
+	// nothing. Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoAlreadyPagesAndTasks message = "The pages and tasks already are as they were before."
-	MsgUndoAlreadyPages         message = "The pages already are as they were before."
-	msgUndoUploadsApart         message = "These changes put back uploads in more than one space: undo these one space at a time."
+	// MsgUndoAlreadyPages: an undo of pages alone that would change nothing.
+	// Open to content, whose undo says it.
+	//
+	//zone:door content
+	MsgUndoAlreadyPages message = "The pages already are as they were before."
+	msgUndoUploadsApart message = "These changes put back uploads in more than one space: undo these one space at a time."
 )
 
 // Putting a file back (UndoPlan.File).
 const (
-	msgUndoNotAnUpload     message = "%s can't be put back: it is no file of its folder's uploads now."
+	msgUndoNotAnUpload message = "%s can't be put back: it is no file of its folder's uploads now."
+	// MsgUndoChangedSince: an undo refused, a file changed after what it is to
+	// undo. Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
 	msgUndoHistoryLost     message = "%s: its history doesn't hold these changes anymore."
 	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
 	msgUndoIgnored         message = "%s holds a text git ignores (.gitignore), so it is in no version: undoing would write over it. To keep that text, move it away first; else delete it."
+	// MsgUndoPageUncommitted: an undo refused, a page holding text not in the
+	// history yet. Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
 )
 
 // Putting an upload back (UndoPlan.upload).
 const (
+	// MsgUndoFileUnreadable: an undo refused, a file's text before the change
+	// not read. Open to content, whose undo says it.
+	//
+	//zone:door content
 	MsgUndoFileUnreadable message = "%s: the file before the change can't be read."
 	msgUndoFileUnwritable message = "%s can't be put back now (see Zonewiki's log)."
 )

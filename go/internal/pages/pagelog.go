@@ -398,6 +398,9 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 // Zonewiki's own address, whatever the name (its commits took git's
 // user.name before they named their author). The one place that decides
 // it, for a page's history, Changes and its filters.
+// Open to content, which builds its changes on it.
+//
+//zone:door content
 func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author, email string) bool {
 	return !sharing && author != "" && email != history.OwnEmail && !history.WrittenFor(author, author, email) && past.ReadsStore(key)
 }
@@ -406,6 +409,9 @@ func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author
 // its reader (shows: CanSeeInHistory, or ShownAt in sharing mode), but
 // where known says already. No files at all: unknown, as no commit a
 // door lists changed none. asWritten: AsWritten of it.
+// Open to content, which builds its changes on it.
+//
+//zone:door content
 func SplitSeen(shows func(sha, path string) bool, sha string, changes []history.FileChange, known map[string]bool, asWritten bool) history.CommitSplit {
 	s := history.CommitSplit{Unknown: len(changes) == 0, AsWritten: asWritten}
 	for _, c := range changes {
@@ -470,6 +476,9 @@ func (pg *Pages) partSaid(v storage.VersionAt, seen []history.FileChange, rn *Re
 // as each one's store's history finds moves (of a merge none), asked of
 // each store once for all its commits among Versions, the first time one
 // is asked of (of).
+// Open to content, which builds its changes on it.
+//
+//zone:door content
 type Renames struct {
 	Cn       *Pages
 	Versions []storage.VersionAt
@@ -641,6 +650,9 @@ func (pg *Pages) hiddenFrom(sharing bool, rel string, shown func(sha, path strin
 
 // AskedOnce: shown, asked once of each file at a commit: a log's own, or
 // a list of Changes' (its messages name the same pages).
+// Open to content, whose changes ask by it.
+//
+//zone:door content
 func AskedOnce(shown func(sha, path string) bool) func(sha, path string) bool {
 	known := map[[2]string]bool{}
 	return func(sha, path string) bool {

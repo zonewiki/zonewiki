@@ -391,8 +391,14 @@ type baseList struct {
 
 var (
 	// BaseCount: how many bases a merge keeps at most.
+	// Open to the wiki, whose tests lower it.
+	//
+	//zone:door wiki
 	BaseCount = 200
 	// BaseBytes: how many bytes of bases a merge keeps at most.
+	// Open to the wiki, whose tests lower it.
+	//
+	//zone:door wiki
 	BaseBytes = 20 << 20
 )
 
@@ -457,6 +463,9 @@ func (pg *Pages) MergeText(base, theirs, mine, theirName string) (merged string,
 // the save's write rests on (its Expect); Written, what WriteDraft wrote
 // (Text, or the page with it, its links pointed into the space), the
 // base an editor goes on from.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type EditorSave struct {
 	Slug, Text, FileHash string
 	LeftBase             string // the base hash of the draft left the editor was offered (DropDraft's offered; "": none)
@@ -563,6 +572,9 @@ func (s *EditorSave) SpliceSent() (content, hash string, start, end int, ok bool
 }
 
 // MergeOutcome: an editor's save merged with the file as it is now.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type MergeOutcome struct {
 	Content    string // the merged file; not clean: with conflict markers
 	Clean      bool   // no line changed on both sides
@@ -856,6 +868,9 @@ func (pg *Pages) CleanLeftDrafts() {
 
 // ConflictBlocks: the conflict markers' blocks of a merged text, nothing
 // around them, separated by "…".
+// Open to the doors as a pure function of a text.
+//
+//zone:door
 func ConflictBlocks(text string) string {
 	var blocks []string
 	var block []string

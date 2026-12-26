@@ -314,6 +314,10 @@ func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, cont
 // whether it is to be new (not there yet) or there already; for one there
 // already, At: the stamp of the read its text was made from (the zero
 // Stamp: none, the stamp WritablePage's look finds is taken).
+// Open to the layers that write pages through WritePagesOp: content, spaces
+// and the wiki.
+//
+//zone:door content spaces wiki
 type PageWrite struct {
 	Slug, Text string
 	IsNew      bool
@@ -321,6 +325,10 @@ type PageWrite struct {
 }
 
 // PagesWrite: what WritePagesOp writes, in one commit.
+// Open to the layers that write pages through WritePagesOp: content, spaces
+// and the wiki.
+//
+//zone:door content spaces wiki
 type PagesWrite struct {
 	Pages   []PageWrite
 	Message commitwords.Subject // the commit's message, its suffix included
@@ -731,6 +739,9 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 }
 
 // MaxSameName: how many pages of a missing page's name the editor offers.
+// Open to the doors as a limit they keep to.
+//
+//zone:door
 const MaxSameName = 5
 
 // pointLinksOp: every link to slug on the page on points at target from now,

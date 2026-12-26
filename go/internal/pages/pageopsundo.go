@@ -30,6 +30,9 @@ import (
 )
 
 // UndoMost: how many changes one undo takes.
+// Open to the doors as a limit they keep to.
+//
+//zone:door
 const UndoMost = 50
 
 // undoCommit: a change an undo was asked to undo.
@@ -45,6 +48,9 @@ type undoCommit struct {
 // the settings a tag's rename changed in it go back. All of it is the user's to
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
+// Open to content, which builds its undo on it.
+//
+//zone:door content
 type UndoAsk struct {
 	Commits []undoCommit                               // each in its own store: the stores an undo lands in (Stores)
 	Files   []string                                   // the pages and uploads the changes changed, as first found
@@ -142,6 +148,9 @@ func (pg *Pages) UndoVersions(texts []string) ([]storage.VersionAt, error) {
 // its store (a list door's token: Changes reads it back with no page to
 // name the store), so the address stays short; a text that is no version
 // as it came, cut alike.
+// Open to the doors as a pure function, for that address.
+//
+//zone:door
 func UndoRefusedNames(texts []string) []string {
 	var out []string
 	for _, text := range texts[:min(len(texts), UndoMost+1)] {
@@ -263,6 +272,9 @@ func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) ([]history.FileCh
 
 // SpacesLinksMessage: the second commit's message of the move into
 // spaces/ (spacesCommits), the links re-pointed.
+// Open to content, whose tests make such a commit.
+//
+//zone:door content
 var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
 
 // repointedAtUpgrade: the commit whose subject is subject is the
@@ -483,6 +495,9 @@ type undoStep struct {
 // the lists' settings to put back (TagSettingsUndoPlan, asked likewise)
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.
+// Open to content, which builds its undo on it.
+//
+//zone:door content
 type UndoPlan struct {
 	Commits []undoCommit // each in its store (UndoAsk's)
 	Steps   []undoStep
@@ -966,6 +981,9 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 // them at once (undoFilesSince, Unversioned, readTexts) rather than file by file: an import
 // undone is thousands of files, three git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
+// Open to content, which builds its undo on it.
+//
+//zone:door content
 const UndoBatch = 20
 
 // UndoLookups: how an undo (UndoPlan.Files) asks, for files of the changes shas

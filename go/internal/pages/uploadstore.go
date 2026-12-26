@@ -140,6 +140,9 @@ func (pg *Pages) SeeUpload(p place.Place, filename string) (seen shared.UploadSe
 // UploadedMeanwhile: err is StoreUpload's for a file at the name that
 // isn't the one its "replace?" question saw: nothing written; the door
 // asks again.
+// Open to the doors as a pure function of an error.
+//
+//zone:door
 func UploadedMeanwhile(err error) bool {
 	pe, ok := refusal.RefusalOf(err)
 	return ok && pe.Kind == refusal.RefusedExists

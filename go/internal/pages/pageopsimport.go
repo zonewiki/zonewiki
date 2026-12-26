@@ -30,6 +30,9 @@ import (
 // ImportInto: where an import into a folder goes (CheckImportFolder): the
 // folder, the home page of its place, which gets the line that links the
 // folder's index, and the place whose uploads take the files.
+// Open to the wiki for its tests alone.
+//
+//zone:door wiki
 type ImportInto struct {
 	folder, home string
 	Up           place.Place
@@ -340,6 +343,9 @@ func ImportLine(folder, link, from string) string {
 
 // WithLineAdded: text with line added at its end: a list's next item after a
 // list, after a blank line after anything else.
+// Open to the wiki as a pure function of a text.
+//
+//zone:door wiki
 func WithLineAdded(text, line string) string {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"

@@ -97,6 +97,9 @@ func grepAnswer(err error) error {
 
 // ErrGrepPartUnread: GrepPages' hits aren't all: a page the asker sees
 // couldn't be read (the log names it).
+// Open to the doors: the tool adds it to the hits.
+//
+//zone:door
 var ErrGrepPartUnread = errors.New("a part of the wiki couldn't be read")
 
 // GrepsWithGo: the wiki's grep matches a pattern as a Go regexp (RE2)

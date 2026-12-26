@@ -31,6 +31,9 @@ func (pg *Pages) EmptiedSpace(user access.Asker, folder string, moves [][2]strin
 
 // EmptiedSpaceSaid: what EmptiedSpace's answer tells the space's user; ""
 // for any other word.
+// Open to the doors as a pure function of the answer's word.
+//
+//zone:door
 func EmptiedSpaceSaid(kind string) string {
 	switch kind {
 	case "space":

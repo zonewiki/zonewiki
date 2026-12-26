@@ -17,6 +17,9 @@ import (
 // file, named from the wiki's folder: whose (User; "" for an asker of no
 // name) and of which page. Unread: why its file can't be read, or "": such
 // a one is told however old it is, as when it was left can't be.
+// Open to the doors for zonewiki export: nothing of the draft's text.
+//
+//zone:door
 type WaitingDraft struct{ File, User, Page, Unread string }
 
 // WaitingDrafts: every user's drafts that still wait for them, by file; not

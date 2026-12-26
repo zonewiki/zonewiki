@@ -127,6 +127,8 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 // as a page or a file it writes was made or changed after its reads
 // (MoveWithLinks): a refusal its dialog can't put again from the names
 // alone, which a door tells apart with errors.Is.
+//
+//zone:door
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 
 // ErrMoveWaitsForStart, ErrMoveCopiesLeft, ErrMoveCopiesTakenBack,
@@ -137,10 +139,30 @@ var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveC
 // behind a new copy not landed whole; moveWaits): refusals a door tells
 // apart with errors.Is, said here without the copy's name.
 var (
-	ErrMoveWaitsForStart   = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
-	ErrMoveCopiesLeft      = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
+	// ErrMoveWaitsForStart: a move that waits for the next start to finish an
+	// earlier one. Open to the doors, which send
+	// its code, not its words, back to the dialog.
+	//
+	//zone:door
+	ErrMoveWaitsForStart = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
+	// ErrMoveCopiesLeft: a move held by the old copies an earlier one left, as
+	// they had changed. Open to the doors, which send
+	// its code, not its words, back to the dialog.
+	//
+	//zone:door
+	ErrMoveCopiesLeft = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
+	// ErrMoveCopiesTakenBack: a move held by the old copies an earlier one
+	// left, as taking them away failed. Open to the doors, which send
+	// its code, not its words, back to the dialog.
+	//
+	//zone:door
 	ErrMoveCopiesTakenBack = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesTakenBack, "")
-	ErrMoveCopiesNotWhole  = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
+	// ErrMoveCopiesNotWhole: a move held by the old copies an earlier one left
+	// behind a new copy not landed whole. Open to the doors, which send
+	// its code, not its words, back to the dialog.
+	//
+	//zone:door
+	ErrMoveCopiesNotWhole = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
 )
 
 // copyLeftRefusal: ErrMoveCopiesLeft, ErrMoveCopiesTakenBack or

@@ -44,6 +44,9 @@ import (
 // old slug) the name in its new space's uploads of each file it takes
 // (takenText), and the host of the wiki's own address (base-url; "" for
 // none), with which a link is the wiki's own too.
+// Open to content and spaces for their tests alone.
+//
+//zone:door content spaces
 type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string

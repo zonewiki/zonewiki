@@ -100,9 +100,9 @@ func doorsLayerGrants(words ...string) []doorsGrant {
 // doorsRules: the eight layers. Their variations:
 //   - content: search, news and spaces name its type, their tests NewIn too;
 //     no door names any of it (a door reaches wk.Content without its type).
-//   - pages and shared: the wiki may name what their ForLayers lists give
+//   - pages and shared: the wiki may name what the word wiki gives
 //     it, read by syntax in its tests (doorsNamedInTheWiki); content makes
-//     their one value, so it names only its ForLayers names too.
+//     their one value, so it names only what the word content gives it too.
 //   - shared: pages' and tasks' tests make a Shared of their own test store
 //     (sharedForLayerTests).
 //   - tasks: the wiki and content name all of it; search and news what
@@ -119,8 +119,8 @@ var doorsRules = []doorsRule{
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/news",
 			"internal/spaces", "internal/pages", "internal/shared", "internal/tasks", "internal/access", "internal/store"},
 		holder: "only the wiki makes and holds the Content", risk: "it can't stand beside the wiki's pages, tasks and locks"},
-	{name: "Pages", dir: "internal/pages", forDoors: pagesForDoors,
-		grants: doorsGrantsOf("pagesForLayers", pagesForLayers, ""),
+	{name: "Pages", dir: "internal/pages", marked: true,
+		grants: doorsLayerGrants("content", "spaces", "wiki"),
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki", "internal/wiki/wikitest", "internal/content",
 			"internal/spaces", "internal/news", "internal/search", "internal/shared", "internal/store"},
 		holder: "only content makes the Pages and the wiki holds it", risk: "it can't stand beside the wiki's caches"},

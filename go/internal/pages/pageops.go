@@ -65,6 +65,9 @@ func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) err
 
 // Uncommitted: the files the history calls unversioned (UndoLookups); nil
 // asks the history for each (isUnversioned).
+// Open to content, which builds its undo on it.
+//
+//zone:door content
 type Uncommitted map[string]bool
 
 // Has: whether the file rel (at path) has changes the history hasn't
@@ -118,6 +121,9 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 
 // PendingNote: what a tool's answer says when keepPending committed text
 // the user may still be editing.
+// Open to the doors as a pure function.
+//
+//zone:door
 func PendingNote(slug string, kept bool) string {
 	if !kept {
 		return ""
@@ -127,6 +133,9 @@ func PendingNote(slug string, kept bool) string {
 }
 
 // PendingPagesNote: PendingNote for KeepPendingPages.
+// Open to the doors as a pure function.
+//
+//zone:door
 func PendingPagesNote(n int, what string) string {
 	if n == 0 {
 		return ""

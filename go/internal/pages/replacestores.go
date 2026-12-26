@@ -19,6 +19,9 @@ import (
 
 // PageNewText: a page and the text it is to hold (ReplacePagesOp), and At,
 // the stamp of the read that text was made from (PageWrite.At).
+// Open to the doors as a type they fill.
+//
+//zone:door
 type PageNewText struct {
 	Slug, Text string
 	At         storage.Stamp

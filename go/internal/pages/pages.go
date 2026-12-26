@@ -655,6 +655,9 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 // slug a typed name would otherwise fall back to another name or say
 // nothing. One led by "~" that is in no user's space
 // (~alice/x) is told where a user's pages are.
+// Open to the doors as a pure function of a typed name.
+//
+//zone:door
 func NameUnusable(typed string) error {
 	typed = strings.TrimSpace(typed)
 	if _, _, kept := place.StoreOf(strings.TrimRight(typed, "/") + "/."); !kept && strings.HasPrefix(typed, place.UserMark) {

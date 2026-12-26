@@ -22,6 +22,10 @@ import (
 // files, on what they share with the tasks (Shared). Made by New,
 // embedded in Content, and handed on as a pointer, never copied: its
 // locks are its own.
+// Open to content, which embeds it, and the wiki, whose field holds the same
+// one.
+//
+//zone:door content wiki
 type Pages struct {
 	*shared.Shared
 
@@ -111,6 +115,8 @@ type Pages struct {
 // the embeds of kinds.
 // Only content makes the wiki's one: a second would have its own page
 // caches and edit bases, which the wiki's writes don't keep current.
+//
+//zone:door content
 func New(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 	return &Pages{
 		Shared: sh,

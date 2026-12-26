@@ -491,6 +491,9 @@ func (pg *Pages) DeletedTitle(user access.Asker, parent, slug string) string {
 // DeletedPageShown: a deleted page as Deleted Pages shows it to its user,
 // NoRestore why Restore would be refused where they read the
 // page's place but don't write there (NoRestoreWhy: an ended space).
+// Open to the doors as a type they show.
+//
+//zone:door
 type DeletedPageShown struct {
 	DeletedPage
 	NoRestore string

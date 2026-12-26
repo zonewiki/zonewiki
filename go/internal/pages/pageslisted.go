@@ -14,6 +14,9 @@ import (
 // IsNoPage: err says the page isn't there (storage.ErrNotExist: no file,
 // a name no page may have, one reached through a link), not that it
 // couldn't be read.
+// Open to the doors as a pure function of an error.
+//
+//zone:door
 func IsNoPage(err error) bool { return errors.Is(err, storage.ErrNotExist) }
 
 // PageText: the text of the page slug for rq (nil: now), read through the

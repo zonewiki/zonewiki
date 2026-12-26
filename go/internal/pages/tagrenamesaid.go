@@ -9,6 +9,9 @@ import "strings"
 // "left"; any other says nothing), with tasks or pages they see but
 // can't change (kept, its Kept), and with how many tabs and tags of new
 // tasks they see (settings, its SettingsKept); "" for none of them.
+// Open to the doors as a pure function.
+//
+//zone:door
 func TagRenamedInPartSaid(inPart string, kept bool, settings int) string {
 	var said []string
 	switch inPart {
