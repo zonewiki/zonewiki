@@ -151,7 +151,7 @@ async function save(which, after, view) {
     res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
   if (res.ok) {
-    if (!reload(view, asker, 'The tabs are saved: reload the page to see them.')) sets[which] = after.tabs;
+    if (!reload(view, asker, 'The tabs are saved: reload the page to see them.')) sets[which] = after.tabs.map(asKept);
     return '';
   }
   if ((await res.clone().json().catch(() => null))?.tabs_changed) {
@@ -163,6 +163,8 @@ async function save(which, after, view) {
   }
   return whyNot(res, NOT_SAVED);
 }
+// A tab as the server keeps it (checkTab in go/internal/tasksyntax/tasktabs.go).
+const asKept = tab => Object.fromEntries(Object.entries(tab).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
 const notify = async pending => { const message = await pending; if (message) showNotice(message); };
 
 // ── Save as tab ──

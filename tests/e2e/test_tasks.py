@@ -850,20 +850,25 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki, place, changed):
     expect(tabs_edit_names(page)).to_have_text([t["name"] for t in renamed])
 
 
-@pytest.mark.parametrize("changed", [False, True], ids=["saved", "changed elsewhere"])
-def test_a_tab_answered_late_leaves_the_next_one_to_be_saved(page, wiki, changed):
+@pytest.mark.parametrize("changed, then", [(False, "Save as tab…"), (False, "Rename…"), (True, "Save as tab…")],
+                         ids=["saved, then a new one", "saved, then a rename", "changed elsewhere"])
+def test_a_tab_answered_late_leaves_the_next_one_to_be_saved(page, wiki, changed, then):
     """Closed while its save is out, the dialog open for another tab by the
-    answer: that one stays, and is saved after the first, not refused."""
+    answer: that one stays, and is saved after the first, not refused, also
+    where the server trimmed what was typed first."""
     tabs_edit_mine(page)
     held = []
     page.route("**/api/tasks/settings", lambda route: held.append(route))
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
-    tabs_edit_save(page, name="Now")
+    tabs_edit_save(page, name="Now ")
     wait_until(page, lambda: held, settled=False)
     dialog = page.locator("#task-tab-modal")
     dialog.get_by_role("button", name="Cancel").click()
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    if then == "Rename…":
+        tabs_edit_menu(page, "Work")
+    else:
+        more_menu(page)
+    page.get_by_role("menuitem", name=then).click()
     dialog.locator("[name=name]").fill("Mine")
     if changed:
         held.pop().fulfill(status=409, json={"error": "Changed", "tabs_changed": True})
