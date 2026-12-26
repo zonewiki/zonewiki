@@ -570,9 +570,17 @@ func TestTimeToJoin(t *testing.T) {
 		t.Fatalf("%d packs are too many", len(packs()))
 	}
 	// A pack kept by hand is none of those to drop, and git leaves its
-	// objects out of the new one.
-	if err := os.WriteFile(strings.TrimSuffix(kept[0], ".pack")+".keep", nil, 0o666); err != nil {
-		t.Fatal(err)
+	// objects out of the new one; so one of git's loose-objects task.
+	other := packs()[0]
+	if other == kept[0] {
+		other = packs()[1]
+	}
+	besideGCRenamed(t, other, strings.Replace(filepath.Base(other), "pack-", "loose-", 1))
+	other = strings.Replace(other, "/pack-", "/loose-", 1)
+	for _, p := range []string{kept[0], other} {
+		if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	stale := filepath.Join(r.Dir, ".git", "objects", "pack", "tmp_pack_left")
 	fresh := filepath.Join(r.Dir, ".git", "objects", "pack", ".tmp-1-pack-being-written")
@@ -587,12 +595,12 @@ func TestTimeToJoin(t *testing.T) {
 	}
 	before := len(packs())
 	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(old.Old) != before-1 || slicesContain(old.Old, kept[0]) {
-		t.Fatalf("join beside a kept pack: %+v, %d to drop of %d, the kept one among them: %v", res, len(old.Old), before, slicesContain(old.Old, kept[0]))
+	if res.Code != 0 || len(old.Old) != before-2 || slicesContain(old.Old, kept[0]) || slicesContain(old.Old, other) {
+		t.Fatalf("join beside two kept packs: %+v, %d to drop of %d, the kept ones among them: %v, %v", res, len(old.Old), before, slicesContain(old.Old, kept[0]), slicesContain(old.Old, other))
 	}
 	r.Drop(old)
-	if got := packs(); len(got) != 2 || !slicesContain(got, kept[0]) {
-		t.Errorf("after the drop: %d packs, the kept one there: %v", len(got), slicesContain(got, kept[0]))
+	if got := packs(); len(got) != 3 || !slicesContain(got, kept[0]) || !slicesContain(got, other) {
+		t.Errorf("after the drop: %d packs, the kept ones there: %v, %v", len(got), slicesContain(got, kept[0]), slicesContain(got, other))
 	}
 	if _, err := os.Stat(stale); err == nil {
 		t.Error("a pack left half written long ago is still there")
@@ -610,7 +618,7 @@ func TestTimeToJoin(t *testing.T) {
 	if old, res := r.Join(ctx, time.Minute, &sync.Mutex{}); res.Code != 0 || len(old.Old) != 0 {
 		t.Errorf("a join of nothing new: %+v, %d to drop", res, len(old.Old))
 	}
-	if got := packs(); len(got) != 2 {
+	if got := packs(); len(got) != 3 {
 		t.Errorf("after a join of nothing new: %d packs", len(got))
 	}
 	// Its time limit holds, and nothing is dropped then.

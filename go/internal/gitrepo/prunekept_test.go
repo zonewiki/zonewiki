@@ -179,3 +179,22 @@ func TestAPruneTakesAnIncrementalMultiPackIndexAlong(t *testing.T) {
 	}
 	must(t, r, Call{}, "fsck", "--full")
 }
+
+// git prune takes the loose copies of packed objects along, so the start's
+// prune looks for another git's unfinished pack once more before it: one that
+// came since the repack leaves every loose object there.
+func TestAPruneBesideAnotherGitsPackLeavesTheLooseObjects(t *testing.T) {
+	r := pruneRepo(t)
+	pruneLoose(t, r, "old loose\n")
+	pruneAgeAll(t, r)
+	before := pruneLooseFiles(r)
+	unnamed := filepath.Join(r.packDir(), ".tmp-9-pack-0.idx")
+	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) : > "`+unnamed+`" ;; esac`)
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if res.Code == 0 || !strings.Contains(res.Stderr, unnamed) {
+		t.Errorf("prune %+v, want one refused over %s", res, unnamed)
+	}
+	if after := pruneLooseFiles(r); after != before {
+		t.Errorf("%d loose objects, before %d", after, before)
+	}
+}

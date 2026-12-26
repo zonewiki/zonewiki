@@ -1966,6 +1966,7 @@ Each start mends it, space by space, after the stale lock and before its first g
 - A pack is `git repack -l`, which leaves what is packed as it is.
 - Then, while no commit runs (`CommitMu`), the loose objects that are packed now are removed
   (`git prune-packed`: beside a commit it would take away the folder a `git add` is writing into).
+  Not beside another git that packs (Beside another git's gc nothing is dropped, below): they stay loose then, the log says why, and a later pack removes them.
 - After each pack Zonewiki adds the new commits to the commit-graph (below), and at the start it writes one for a wiki that has none.
 
 ### The commit-graph
@@ -2016,13 +2017,24 @@ The joined pack itself is never dropped: a join after one that was stopped befor
 
 **Beside another git's gc nothing is dropped** (`Repo.Drop`).
 A `git gc --keep-largest-pack` by hand (or one with `gc.bigPackThreshold` set) that lists the packs once the joined one is there may keep the largest old pack and remove the joined one: the old one dropped too, the history was gone.
-So right before the drop, under the commit lock, Zonewiki looks that every pack the join wrote is there with its `.idx` (else such a gc is through), and that no gc runs: no `.git/gc.pid`, or one older than 12 hours, git's own time (`Repo.gcRuns`).
+So right before the drop, under the commit lock, Zonewiki looks that every pack the join wrote is there with its `.idx` (else such a gc is through), and that no gc runs: no `.git/gc.pid` and no `.git/objects/maintenance.lock`, or one older than 12 hours, git's own time (`Repo.gcRuns`).
+The lock is the one of `git maintenance run`, which git starts by itself after a commit by hand and which writes no `gc.pid`; Zonewiki's own git calls start none.
+It shows a detached maintenance only where that git holds it for as long as it runs; some gits may let go of it as they detach.
+Without it a loose object is still kept by the look for an unfinished pack (below), while the drop has only its look at the joined pack.
 Where either fails or can't be told, nothing is removed and the log says why; the packs left twice are made one by a later join.
 Neither a join nor the start's prune's repack is begun while a gc runs, and the prune removes its old packs by the same drop, with the same look right before.
-A `gc.pid` that a killed gc left holds joins and the prune up for 12 hours from its time; the log names the file.
+A `gc.pid` or `maintenance.lock` that a killed git left holds the removing of packed loose objects, joins and the prune up for 12 hours from its time; the log names the file.
 So does one dated in the future, however far (git goes by it too: a gc under a wrong clock may be running); the log says the date and to remove the file if no gc runs.
 
-Not covered by the look: a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed, the milliseconds it takes to remove some files, the same for a join and the prune: either may still remove the joined pack;
+**Nor is a loose object removed as packed beside another git's packing** (`Repo.Prune`; the start's prune before its `git prune`, which removes those too; `Repo.packsStay`).
+A repack writes its pack under a temporary name first (`.tmp-<pid>-pack-<hash>` with its `.idx`), and git reads that one like any other.
+A commit by hand of some thousand files started git's own maintenance, whose temporary pack held them all; Zonewiki, just started, removed the loose copies over it, that git failed for want of them and took its pack away, and the space's history was gone.
+So right before, Zonewiki looks that no gc or maintenance runs, and then that no `.idx` in the packs' folder has another name than a finished pack's (`pack-*.idx`, or `loose-*.idx` from the maintenance's `loose-objects` task), however old it is; where one does, or the folder can't be listed, every loose object stays and the log says why.
+A temporary pack that a killed git left with its index is never taken away by itself: the next join, which a refused removal doesn't hold up, or the start's prune takes its objects into its own pack, and the loose ones go then.
+A join takes in a temporary cruft pack as well, where it leaves a finished one out: its objects would be in no other pack once that git failed.
+
+Not covered by the look: a git that puts its temporary pack there between the look and git's own reading of the folder, and then fails: for `git prune-packed` that is right after its start, while the start's `git prune` first walks all that is reached and removes the packed loose objects at its end, so there the gap is as long as that walk;
+a bare `git repack -a -d --keep-pack=<the largest>` still running at the drop (it writes no `gc.pid`), or a gc that begins between the look and the last pack removed, the milliseconds it takes to remove some files, the same for a join and the prune: either may still remove the joined pack;
 and a `.keep` set by hand on a pack once the join has listed it and taken away before the drop: git leaves out what nothing reaches in that pack, and it goes with the pack (what a commit names is joined).
 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.

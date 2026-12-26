@@ -699,7 +699,8 @@ func (st *Store) PackingNow() bool {
 // superfluous are removed while no commit runs (CommitMu, the wiki's
 // one: a commit in any repository waits): removing them takes their
 // folders along, and a git add that is writing into one just then fails.
-// The pack's name is synced before (Repo.SyncPacks), else nothing is removed.
+// The pack's name is synced before (Repo.SyncPacks), else nothing is removed,
+// nor beside another git's packing (Repo.Prune): a later pack removes them.
 // When the packs have become many or heavy (Repo.TimeToJoin) they are
 // made one, JoinPacks. A store that can't be opened is passed over.
 func (r *repo) packNow(atLeast int) {
@@ -726,9 +727,9 @@ func (r *repo) packNow(atLeast int) {
 		r.st.CommitMu.Lock()
 		res = repo.Prune(context.Background(), history.GitTimeout)
 		r.st.CommitMu.Unlock()
-	}
-	if res.Code == 0 && repo.TimeToJoin() {
-		res = r.st.JoinPacks(repo)
+		if repo.TimeToJoin() { // a prune refused too: only a join takes in a pack a killed git left
+			res = r.st.JoinPacks(repo)
+		}
 	}
 	if res.Code != 0 {
 		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(res.Stderr+" "+res.Stdout))

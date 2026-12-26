@@ -359,7 +359,9 @@ func (r Repo) packs() (packs []string, err error) {
 // looked for by itself and not read would have its pack dropped, which git
 // left out of the joined one. A pack without its index is left out too: git
 // doesn't read it (another git is putting it there, its name first), so the
-// joined pack doesn't stand for it.
+// joined pack doesn't stand for it. A cruft pack that hasn't its name yet
+// (packNamed) is joined: left out, what only it and an old pack hold was
+// lost once that git failed and took it away.
 func (r Repo) joinable() (packs, out []string, err error) {
 	names, err := r.packFiles()
 	if err != nil {
@@ -369,7 +371,7 @@ func (r Repo) joinable() (packs, out []string, err error) {
 		stem, ok := strings.CutSuffix(name, ".pack")
 		switch {
 		case !ok || !slices.Contains(names, stem+".idx"):
-		case slices.Contains(names, stem+".keep") || slices.Contains(names, stem+".mtimes"):
+		case packNamed(name) && (slices.Contains(names, stem+".keep") || slices.Contains(names, stem+".mtimes")):
 			out = append(out, name)
 		default:
 			packs = append(packs, filepath.Join(r.packDir(), name))
@@ -529,46 +531,104 @@ func (r Repo) SyncWhole() error {
 	return atomicfile.SyncTree(filepath.Join(r.Dir, ".git"))
 }
 
-// gcExpires: how old another git's gc.pid is before it counts as left
-// behind: git gc's own time.
+// gcExpires: how old another git's gc.pid or maintenance.lock is before it
+// counts as left behind: git gc's own time.
 const gcExpires = 12 * time.Hour
 
-// gcRuns: an error, which names the file, while another git's gc runs in
-// the repository, by its gc.pid as git gc itself goes by it: one there and
-// not older than gcExpires, whatever process it names, which may be a
-// container's or another machine's. One of a time to come counts too, as for
-// git, however far: a gc may run whose clock is ahead of this one, or was
-// until it was set back, and packs dropped beside it can cost the history; a
-// file left behind costs only the joins till someone removes it. One that can't be
-// looked at is an error as well, never "nobody runs". Where .git is a file,
-// git says where the repository keeps it.
+// gcRuns: an error, which names the file, while another git's gc or
+// maintenance runs in the repository: by the gc.pid of a git gc, or the
+// lock of a git maintenance run, which git starts by itself after a commit
+// by hand, and which writes no gc.pid (Zonewiki's own git calls start none:
+// baseEnv).
 func (r Repo) gcRuns() error {
-	path := filepath.Join(r.Dir, ".git", "gc.pid")
-	info, err := os.Lstat(path)
-	if errors.Is(err, syscall.ENOTDIR) {
-		res := r.Run(context.Background(), Call{Timeout: time.Minute}, "rev-parse", "--git-path", "gc.pid")
-		if path = strings.TrimSuffix(res.Stdout, "\n"); res.Code != 0 || path == "" {
-			return fmt.Errorf("whether a git gc runs can't be told: %s", strings.TrimSpace(res.Stderr))
+	for _, name := range []string{"gc.pid", "objects/maintenance.lock"} {
+		if err := r.gcHolds(name); err != nil {
+			return err
 		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(r.Dir, path)
-		}
-		info, err = os.Lstat(path)
 	}
+	return nil
+}
+
+// gcHolds: gcRuns by one file, name in the repository's .git, as git gc
+// itself goes by its gc.pid: one there and not older than gcExpires, whatever
+// process it names, which may be a container's or another machine's. One of a
+// time to come counts too, as for git, however far: a gc may run whose clock
+// is ahead of this one, or was until it was set back, and packs dropped beside
+// it can cost the history; a file left behind costs only the pruning and the
+// joins till someone removes it. One that can't be looked at is an error as
+// well, never "nobody runs".
+func (r Repo) gcHolds(name string) error {
+	path, err := r.gitPath(name)
+	if err != nil {
+		return fmt.Errorf("whether a git gc or maintenance runs can't be told: %w", err)
+	}
+	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("whether a git gc runs can't be told: %w", err)
+		return fmt.Errorf("whether a git gc or maintenance runs can't be told: %w", err)
 	}
 	age := time.Since(info.ModTime())
 	if age > gcExpires {
 		return nil
 	}
 	if age < -time.Minute {
-		return fmt.Errorf("a git gc may run: %s is dated in the future (%s); if none runs, remove it", path, info.ModTime().Format(time.RFC3339))
+		return fmt.Errorf("a git gc or maintenance may run: %s is dated in the future (%s); if none runs, remove it", path, info.ModTime().Format(time.RFC3339))
 	}
-	return fmt.Errorf("a git gc runs, or was stopped less than %s ago (%s)", gcExpires, path)
+	return fmt.Errorf("a git gc or maintenance runs, or was stopped less than %s ago (%s)", gcExpires, path)
+}
+
+// gitPath: where the repository keeps name, a path in its .git; where .git is
+// a file, git says it.
+func (r Repo) gitPath(name string) (string, error) {
+	path := filepath.Join(r.Dir, ".git", name)
+	if _, err := os.Lstat(path); !errors.Is(err, syscall.ENOTDIR) {
+		return path, nil
+	}
+	res := r.Run(context.Background(), Call{Timeout: time.Minute}, "rev-parse", "--git-path", name)
+	if path = strings.TrimSuffix(res.Stdout, "\n"); res.Code != 0 || path == "" {
+		return "", fmt.Errorf("git doesn't say where %s is: %s", name, strings.TrimSpace(res.Stderr))
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(r.Dir, path)
+	}
+	return path, nil
+}
+
+// packsStay: an error where an object that is packed may be so only in a
+// pack that another git takes away again, so that its loose copy has to
+// stay (Prune): while a gc or maintenance runs (gcRuns), and beside a pack
+// that has an index but not its name yet (a repack's .tmp-<pid>-pack-<hash>,
+// which git reads as any other, and which goes with a repack that fails).
+// That one whatever its age: one a killed git left may be removed by hand,
+// and stays until a join takes its objects into its own pack. The folder is
+// looked at last: a repack begun since the look for a gc shows there.
+func (r Repo) packsStay() error {
+	if err := r.gcRuns(); err != nil {
+		return err
+	}
+	dir, err := r.gitPath("objects/pack")
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the packs' folder can't be listed: %w", err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".idx") && !packNamed(e.Name()) {
+			return fmt.Errorf("another git is writing a pack, or was stopped before it was done (%s)", filepath.Join(dir, e.Name()))
+		}
+	}
+	return nil
+}
+
+// packNamed: whether a file in the packs' folder has a finished pack's name,
+// which git gives it last: pack-<hash>, or loose-<hash> from the
+// loose-objects task of git's maintenance.
+func packNamed(name string) bool {
+	return strings.HasPrefix(name, "pack-") || strings.HasPrefix(name, "loose-")
 }
 
 // Drop removes packs that another stands for (Join's, repackCruft's), each with the
@@ -673,7 +733,7 @@ type Pruned struct {
 // checks (pruneChecks), then every pack made one by git repack --cruft
 // (the reachable objects in one pack, the unreachable ones not yet
 // expired in a cruft pack, each with its age; the old packs removed only
-// once the new ones are whole, and on disk where r syncs, and no gc runs: repackCruft), then git prune of the expired loose ones,
+// once the new ones are whole, and on disk where r syncs, and no gc runs: repackCruft), then git prune of the expired loose ones (not where packsStay says no),
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
@@ -702,6 +762,9 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
 		}
 		return p, res
+	}
+	if err := r.packsStay(); err != nil { // git prune runs prune-packed too
+		return p, Result{1, "", "the loose objects aren't pruned: " + err.Error()}
 	}
 	if res = quiet(r.Run(ctx, call, "prune", "--expire="+expiry)); res.Code != 0 {
 		return p, res
@@ -1001,7 +1064,17 @@ const AsStoredAttributes = "* -filter !working-tree-encoding -text !eol -ident"
 // one of them fails (git add: "unable to create temporary file: No such
 // file or directory"), which is why Pack leaves it to its caller, who knows
 // when no commit runs. Quick: it reads no object.
+//
+// A failed Result, with nothing removed, beside another git's gc,
+// maintenance or unfinished pack, or where that can't be told (packsStay): a
+// person's commit of many files starts git's own maintenance, whose
+// temporary pack was for a moment the only one that held them; the loose
+// copies removed over it, that git failed for want of them and took its pack
+// away, and the history was gone. The objects stay loose until a later Prune.
 func (r Repo) Prune(ctx context.Context, timeout time.Duration) Result {
+	if err := r.packsStay(); err != nil {
+		return Result{1, "", "the loose objects that are packed aren't removed: " + err.Error()}
+	}
 	return r.Run(ctx, Call{Timeout: timeout}, "prune-packed", "-q")
 }
 

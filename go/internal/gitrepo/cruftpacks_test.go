@@ -99,6 +99,26 @@ func TestJoinKeepsAReachableBlobThatIsOnlyInACruftPack(t *testing.T) {
 	}
 }
 
+// A cruft pack another git is still writing goes when that git fails, so a
+// join takes its objects along: left out as a finished one is, a blob only
+// it and an old pack held was in no pack after the drop.
+func TestJoinTakesInACruftPackNotNamedYet(t *testing.T) {
+	r, cruft, blob := cruftPacksRepo(t, "in an old pack too\n")
+	failed := besideGCUnnamed(t, cruft, 0)
+	must(t, r, Call{Input: blob + "\n"}, "pack-objects", "-q", filepath.Join(r.packDir(), "pack"))
+	old, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
+	if res.Code != 0 || len(old.Old) != 3 {
+		t.Fatalf("join: %+v, to drop %v", res, old)
+	}
+	if res := r.Drop(old); res.Code != 0 {
+		t.Fatalf("drop: %+v", res)
+	}
+	failed()
+	if !pruneHas(r, blob) {
+		t.Error("the blob is gone")
+	}
+}
+
 // A .mtimes without its pack (a removal cut off) is no cruft pack: the
 // packs beside it are joined and dropped as ever.
 func TestAStrayMtimesIsNoCruftPack(t *testing.T) {

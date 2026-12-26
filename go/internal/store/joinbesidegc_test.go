@@ -67,3 +67,38 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	refused("a gc since the join began", len(before)+1)
 }
+
+// A pack a killed git left before it had its name keeps the loose objects
+// where they are, and holds up no join: that takes its objects in, and the
+// loose ones go then.
+func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
+	st, main, _, _ := cloneStore(t)
+	d := main.dir()
+	cloneGit(t, d, "repack", "-q")
+	files, err := filepath.Glob(filepath.Join(d, ".git/objects/pack/pack-*"))
+	if err != nil || len(files) < 2 {
+		t.Fatalf("the pack: %q, %v", files, err)
+	}
+	for _, f := range files {
+		if err := os.Rename(f, filepath.Join(filepath.Dir(f), ".tmp-1-"+filepath.Base(f))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loose := main.looseObjects()
+	main.packNow(0)
+	if after := main.looseObjects(); loose == 0 || after != loose {
+		t.Errorf("beside it: %d loose objects, before %d", after, loose)
+	}
+	for i := 0; !main.gitRepo().TimeToJoin(); i++ {
+		if err := cloneBesideCommit(st, main, i); err != nil {
+			t.Fatal(err)
+		}
+		cloneGit(t, d, "repack", "-q")
+	}
+	main.packNow(0)
+	packs, err := filepath.Glob(filepath.Join(d, ".git/objects/pack/*.pack"))
+	if left, unnamed := main.looseObjects(), slices.ContainsFunc(packs, func(p string) bool { return strings.HasPrefix(filepath.Base(p), ".tmp-") }); err != nil || left != 0 || len(packs) != 1 || unnamed {
+		t.Errorf("after the join: %d loose objects, packs %q, %v", left, packs, err)
+	}
+	cloneGit(t, d, "fsck", "--full")
+}

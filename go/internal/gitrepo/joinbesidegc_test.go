@@ -62,7 +62,13 @@ func besideGCWhole(t *testing.T, r Repo) {
 // besideGCPid: a gc.pid in r's .git, as old as age.
 func besideGCPid(t *testing.T, r Repo, age time.Duration) string {
 	t.Helper()
-	path := filepath.Join(r.Dir, ".git", "gc.pid")
+	return besideGCFile(t, r, "gc.pid", age)
+}
+
+// besideGCFile: the file name in r's .git, as old as age.
+func besideGCFile(t *testing.T, r Repo, name string, age time.Duration) string {
+	t.Helper()
+	path := filepath.Join(r.Dir, ".git", name)
 	if err := os.WriteFile(path, []byte("1 elsewhere"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -161,28 +167,140 @@ func TestADropNeedsTheJoinedPacksIndex(t *testing.T) {
 }
 
 // By gc.pid a gc runs as git gc has it: one there not older than 12 hours,
-// or of a time to come, which the error says. Where .git is a file it is the repository's own.
+// or of a time to come, which the error says; by maintenance.lock a
+// maintenance alike. Where .git is a file it is the repository's own.
 func TestAGCRunsByItsPidFile(t *testing.T) {
 	r := repo(t)
 	if err := r.gcRuns(); err != nil {
-		t.Errorf("no gc.pid: %v", err)
+		t.Errorf("no gc: %v", err)
 	}
 	elsewhere := Repo{Dir: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(elsewhere.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := elsewhere.gcRuns(); err != nil {
-		t.Errorf("no gc.pid, .git a file: %v", err)
+		t.Errorf("no gc, .git a file: %v", err)
 	}
-	for age, runs := range map[time.Duration]bool{0: true, 11 * time.Hour: true, 13 * time.Hour: false, -13 * time.Hour: true} {
-		besideGCPid(t, r, age)
-		for name, r := range map[string]Repo{"its folder": r, "a .git file": elsewhere} {
-			if err := r.gcRuns(); (err != nil) != runs || runs && !strings.Contains(err.Error(), "gc.pid") {
-				t.Errorf("%s, a gc.pid %v old: %v, want one that runs: %v", name, age, err, runs)
+	for _, file := range []string{"gc.pid", "objects/maintenance.lock"} {
+		for age, runs := range map[time.Duration]bool{0: true, 11 * time.Hour: true, 13 * time.Hour: false, -13 * time.Hour: true} {
+			path := besideGCFile(t, r, file, age)
+			for name, r := range map[string]Repo{"its folder": r, "a .git file": elsewhere} {
+				err := r.gcRuns()
+				if (err != nil) != runs || runs && !strings.Contains(err.Error(), file) {
+					t.Errorf("%s, a %s %v old: %v, want one that runs: %v", name, file, age, err, runs)
+				}
+				if err != nil && strings.Contains(err.Error(), "in the future") != (age < 0) {
+					t.Errorf("%s, a %s %v old: %v", name, file, age, err)
+				}
 			}
-			if err := r.gcRuns(); err != nil && strings.Contains(err.Error(), "in the future") != (age < 0) {
-				t.Errorf("%s, a gc.pid %v old: %v", name, age, err)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
 			}
+		}
+	}
+}
+
+// besideGCUnnamed gives a pack the name another git's repack has it under
+// until it is through (besideGCRenamed), its files' times age ago; it returns
+// the function that takes them away, as that git does when it fails.
+func besideGCUnnamed(t *testing.T, pack string, age time.Duration) (failed func()) {
+	t.Helper()
+	files, at := besideGCRenamed(t, pack, ".tmp-1-"+filepath.Base(pack)), time.Now().Add(-age)
+	for _, f := range files {
+		if err := os.Chtimes(f, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		for _, f := range files {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// besideGCRenamed renames a pack to the file name to, its index and what else
+// belongs to it along; it returns their paths then.
+func besideGCRenamed(t *testing.T, pack, to string) []string {
+	t.Helper()
+	files, err := filepath.Glob(strings.TrimSuffix(pack, "pack") + "*")
+	if err != nil || len(files) < 2 {
+		t.Fatalf("the files of %s: %q, %v", pack, files, err)
+	}
+	for i, f := range files {
+		files[i] = filepath.Join(filepath.Dir(f), strings.TrimSuffix(to, ".pack")+filepath.Ext(f))
+		if err := os.Rename(f, files[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return files
+}
+
+// Regression: a commit by hand of many files started git's own maintenance,
+// whose pack, not named yet, held them all; Prune took the loose copies away
+// over it, that git failed for want of them and removed its pack, and the
+// history was gone. A loose object stays beside such a pack, however old, and
+// beside a maintenance, and where the packs can't be listed; beside a
+// finished pack of git's loose-objects task (want "") it goes.
+func TestAPruneBesideAnotherGitsPackKeepsTheLooseObjects(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		begin      func(t *testing.T, r Repo) (end func())
+	}{
+		{"a pack without its name", ".tmp-1-pack-", func(t *testing.T, r Repo) func() {
+			return besideGCUnnamed(t, packsOf(t, r)[0], 0)
+		}},
+		{"one a killed git left", ".tmp-1-pack-", func(t *testing.T, r Repo) func() {
+			return besideGCUnnamed(t, packsOf(t, r)[0], 30*24*time.Hour)
+		}},
+		{"a maintenance", "maintenance.lock", func(t *testing.T, r Repo) func() {
+			lock := besideGCFile(t, r, "objects/maintenance.lock", 0)
+			return func() { _ = os.Remove(lock) }
+		}},
+		{"a finished pack of git's loose-objects task", "", func(t *testing.T, r Repo) func() {
+			pack := packsOf(t, r)[0]
+			besideGCRenamed(t, pack, strings.Replace(filepath.Base(pack), "pack-", "loose-", 1))
+			return func() {}
+		}},
+		{"packs that can't be listed", "can't be listed", func(t *testing.T, r Repo) func() {
+			aside := r.packDir() + ".aside"
+			if err := os.Rename(r.packDir(), aside); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(r.packDir(), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return func() { _ = os.Remove(r.packDir()); _ = os.Rename(aside, r.packDir()) }
+		}},
+	} {
+		for _, gitFile := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, .git a file %v", c.name, gitFile), func(t *testing.T) {
+				r := repo(t)
+				commitFiles(t, r, Call{}, 0, 5)
+				must(t, r, Call{}, "repack", "-q")
+				pruner := r
+				if gitFile {
+					pruner.Dir = t.TempDir()
+					if err := os.WriteFile(filepath.Join(pruner.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before := pruneLooseFiles(r)
+				end := c.begin(t, r)
+				res := pruner.Prune(context.Background(), time.Minute)
+				if refused := res.Code != 0; refused != (c.want != "") || !strings.Contains(res.Stderr, c.want) {
+					t.Errorf("the prune: %+v, want one refused over %q (none: not refused)", res, c.want)
+				}
+				if after := pruneLooseFiles(r); before == 0 || c.want != "" && after != before || c.want == "" && after != 0 {
+					t.Errorf("%d loose objects, before %d", after, before)
+				}
+				end()
+				must(t, r, Call{}, "fsck", "--full")
+				if res := pruner.Prune(context.Background(), time.Minute); res.Code != 0 {
+					t.Errorf("a prune once the other git is through: %+v", res)
+				}
+			})
 		}
 	}
 }
