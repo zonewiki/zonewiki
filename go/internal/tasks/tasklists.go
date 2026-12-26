@@ -6,7 +6,7 @@
 // is in, so a task is seen by whoever is in its list's space (OwnerPlace).
 // Here: the lists a user sees, their pins, and the operations on lists
 // (make, rename, delete, share, pin, settings, tabs), which the routes and the
-// MCP tools share.
+// MCP tools share, with the errors of their landing.
 
 package tasks
 
@@ -1842,4 +1842,42 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 		}
 		return change(l, entry)
 	})
+}
+
+// ErrListsChanged: a list operation refused as the lists changed since they
+// were read, nothing written: a door tells it apart with errors.Is, as its
+// dialog can't tell it from the names.
+var ErrListsChanged = refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
+
+// ErrListMoveInPart: a list's move across stores made in part
+// (msgListMoveInPart), told apart by its dialog, which can't tell it from
+// the names.
+var ErrListMoveInPart = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
+
+// listsLanded: the error of the landing of a list op's registries,
+// pending till then (CommitFilesLocked), as its user is told: placed
+// and not committed (storage.ErrNotCommitted, ErrTakeBack too) is
+// NotCommitted; refused before anything was placed (ErrChanged, ErrBusy,
+// a step before placing), the registries are dropped at Unlock and
+// nothing is saved: never NotCommitted. ErrChanged (a hand edit since
+// the read) is msgListsChanged's refusal, read again; a refusal, a
+// WriteError (its words and whether written) and ErrTakeBack (placed,
+// taken back in part) are themselves; any other (a full disk) is a
+// change not made (a WriteError not written: MsgListsNotSaved),
+// never the store's text, which may name a path on the server.
+func listsLanded(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, storage.ErrNotCommitted):
+		return pagefiles.NotCommitted(err)
+	case errors.Is(err, storage.ErrChanged):
+		oplog.Logf("lists' landing refused: %v", err)
+		return ErrListsChanged
+	}
+	var said *pagefiles.WriteError
+	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {
+		return err // its own words, and whether it was written, kept
+	}
+	return pagefiles.WriteFailed(shared.MsgListsNotSaved.With().String(), err)
 }

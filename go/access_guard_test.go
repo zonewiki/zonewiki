@@ -117,7 +117,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/tasks/tasklists.go newListAsked":            1, // before the name is checked and the list's owner chosen
 		"internal/tasks/tasklists.go listForWrite":            1, // its message, also for a list that isn't there
 		"internal/tasks/tasks.go ReorderTasks":                1, // before the tasks are read
-		"internal/tasks/tasks.go TaskUndoLocked":              1, // before the tasks are read
+		"internal/tasks/taskundo.go TaskUndoLocked":           1, // before the tasks are read
 		"internal/tasks/taskimport.go ImportTasksOp":          1, // before the file's lists are known
 		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
@@ -513,7 +513,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
 		"internal/tasks/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
 		"internal/tasks/tasks.go dialogIDLocked":                1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
-		"internal/tasks/tasks.go taskUndoBackIDs":               1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
+		"internal/tasks/taskundo.go taskUndoBackIDs":            1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
 		"internal/tasks/tasklogic.go oldCopyUnkept":             1, // whether a file about to be written holds a hidden old copy no version has: a yes or no; nothing of a task is handed on
 		"internal/tasks/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
 		"internal/tasks/tasksetup.go filedOwners":               1, // the owners a start files; no reader

@@ -1,6 +1,6 @@
 // Undo from Changes, where pages and tasks meet: the operation
 // (UndoChangesOp), its check (CheckUndo), its plan (PlanUndo: the pages'
-// and uploads' half with the tasks' half, TaskUndoPlan in tasks.go) and
+// and uploads' half with the tasks' half, TaskUndoPlan in taskundo.go) and
 // its landing in one commit (ApplyUndo, landUndo, with the tasks put back
 // under the task files' lock, TaskUndoLocked). What an undo asks and
 // refuses of pages and uploads, and its plan's type, are pageopsundo.go's.
