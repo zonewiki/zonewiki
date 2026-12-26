@@ -208,6 +208,22 @@ def test_a_report_that_was_not_sent_stays_typed(reports, new_page, wiki):
 
 def test_closed_while_it_is_on_its_way(reports, new_page, wiki):
     page = signed_in(new_page())
+    # The browser sends the dialog's close event some time after it closed:
+    # here only when told to, after the answer or after the next opening.
+    page.add_init_script("""
+        let held = 0;
+        window.addEventListener('close', e => {
+            if (e.isTrusted && e.target.id === 'report-dialog') { held++; e.stopImmediatePropagation(); }
+        }, true);
+        window.sendHeldClose = () => {
+            const sent = held;
+            for (; held; held--) document.getElementById('report-dialog').dispatchEvent(new Event('close'));
+            return sent;
+        };""")
+
+    def close_event_comes():
+        wait_until(page, lambda: page.evaluate("sendHeldClose()"), settled=False)
+
     page.goto("/help")
     held = []
     page.route("**/api/report", lambda route: held.append(route))
@@ -233,6 +249,7 @@ def test_closed_while_it_is_on_its_way(reports, new_page, wiki):
     send_and_close(1)
     held[0].fulfill(status=502, body="No mail went out")
     expect(page.locator("#report-send")).to_have_text("Send")
+    close_event_comes()
     open_dialog(page)
     expect(dialog.get_by_role("alert")).to_have_text("No mail went out")
     dialog.get_by_role("button", name="Cancel").click()
@@ -244,6 +261,7 @@ def test_closed_while_it_is_on_its_way(reports, new_page, wiki):
     held[1].continue_()
     expect(page.locator("#report-send")).to_have_text("Send")
     open_dialog(page)
+    close_event_comes()
     expect(dialog.get_by_role("status")).to_have_text("Thank you, your report is on its way.")
     dialog.get_by_role("button", name="Close").click()
     open_dialog(page)

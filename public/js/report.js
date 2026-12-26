@@ -87,7 +87,16 @@ function wireReport() {
   const error = get('report-error');
   const sent = get('report-sent');
 
-  const say = message => { error.textContent = message; error.hidden = !message; };
+  // How a report went is told until the dialog closes: one that ended while
+  // it was closed is told at its next opening. Whether it was seen is asked
+  // then, not in the dialog's close event: the browser sends that later, even
+  // after the answer or the next opening.
+  let seen = false;
+  const say = message => {
+    error.textContent = message;
+    error.hidden = !message;
+    seen = dialog.open;
+  };
   const sending = on => {
     for (const field of [text, reply, picture, send]) field.disabled = on;
     send.textContent = on ? 'Sending…' : 'Send';
@@ -96,15 +105,14 @@ function wireReport() {
   document.querySelector('.menu-report')?.addEventListener('click', () => {
     // Not while one is on its way: what is shown is what is sent.
     if (!send.disabled) shown.textContent = browserLines();
+    if (seen) {
+      sent.hidden = true;
+      form.hidden = false;
+      say('');
+    }
     dialog.showModal();
+    seen = true;
     (sent.hidden ? text : get('report-close')).focus();
-  });
-  // How a report went is told until the dialog closes: one that ended while
-  // it was closed is told at its next opening.
-  dialog.addEventListener('close', () => {
-    sent.hidden = true;
-    form.hidden = false;
-    say('');
   });
   closeOnBackdropClick(dialog);
   for (const id of ['report-cancel', 'report-close']) get(id).addEventListener('click', () => dialog.close());
@@ -133,6 +141,7 @@ function wireReport() {
         form.reset();
         form.hidden = true;
         sent.hidden = false;
+        seen = dialog.open;
         get('report-close').focus();
       }
     } catch {
