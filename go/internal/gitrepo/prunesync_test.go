@@ -83,6 +83,9 @@ func TestPruneUnreachableSyncsThePacksBeforeItRemoves(t *testing.T) {
 	if got := pruneSyncLoose(t, r); got != loose || synced == nil {
 		t.Errorf("unsynced: %s loose objects left of %s, synced %v", got, loose, synced)
 	}
+	if _, cruft, err := r.joinable(); err != nil || len(cruft) != 0 {
+		t.Errorf("unsynced: cruft packs %q (%v): the repack began before the pack of what is reached was on disk", cruft, err)
+	}
 	for _, p := range before {
 		if !slices.Contains(packsOf(t, r), p) {
 			t.Errorf("unsynced: %s removed", p)

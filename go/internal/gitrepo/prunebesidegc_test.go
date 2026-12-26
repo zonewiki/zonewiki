@@ -51,7 +51,7 @@ func pruneBesideRefused(t *testing.T, r Repo, old, want string) {
 // A gc that keeps the largest old pack, begun while the prune still reads
 // with its new packs in place, takes those new ones: the prune looks for a
 // gc after its last reading, or the old pack goes as well and with it the
-// history. The gc runs whole here after each such reading.
+// history. The gc runs whole here after that reading, the second --cruft.
 func TestAPruneKeepsTheHistoryBesideAGCBegunWhileItReads(t *testing.T) {
 	for _, sync := range []bool{false, true} {
 		r, _, _, _ := pruneBesideRepo(t)
@@ -59,8 +59,8 @@ func TestAPruneKeepsTheHistoryBesideAGCBegunWhileItReads(t *testing.T) {
 		pruneSyncSeen(t, r, func() error { return nil })
 		ran := filepath.Join(t.TempDir(), "ran")
 		wrapped, _ := pruneWrapped(t, r, `last=no
-case "$*" in pack-objects*--cruft*) last=yes ;; *.tmp-*) ;; pack-objects*) last=yes ;; esac # a repack's last reading, or one by itself
-if [ $last = yes ] && [ "$(ls "$p"/pack-*.pack | wc -l)" -gt 1 ]; then
+case "$*" in pack-objects*--cruft*) echo >> "`+ran+`-readings"; last=$(wc -l < "`+ran+`-readings") ;; esac
+if [ "$last" = 2 ]; then
 	real=$(sed -n 's/^GIT_EXEC_PATH=.* exec "\([^"]*\)".*/\1/p' "$0")
 	unset GIT_EXEC_PATH
 	"$real" "$@"; code=$?
@@ -87,8 +87,8 @@ func TestAPruneSeesAGCBegunDuringItsRepack(t *testing.T) {
 	}
 }
 
-// What another git does while the new packs are synced, and is through
-// before the prune looks: a gc that kept the old pack and took the new one;
+// What another git does while the new packs are synced (the second sync, the
+// first is of what is reached alone), and is through before the prune looks: a gc that kept the old pack and took the new one;
 // a blob or a commit out of the old pack that is wanted again, which the new
 // packs left out as too old. The old pack stays each time.
 func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
@@ -109,10 +109,9 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r, old, text, commit := pruneBesideRepo(t)
 			r.Sync = true
-			done := false
+			syncs := 0
 			pruneSyncSeen(t, r, func() error {
-				if !done {
-					done = true
+				if syncs++; syncs == 2 {
 					c.do(t, r, text, commit)
 				}
 				return nil
@@ -127,14 +126,62 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 func TestAPruneWhereGitIsAFile(t *testing.T) {
 	for _, sync := range []bool{false, true} {
 		r, old, _, commit := pruneBesideRepo(t)
-		elsewhere := Repo{Dir: t.TempDir(), Env: r.Env, Sync: sync}
-		if err := os.WriteFile(filepath.Join(elsewhere.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		elsewhere := Repo{Dir: pruneGitFile(t, r), Env: r.Env, Sync: sync}
 		_, res := elsewhere.PruneUnreachable(context.Background(), time.Minute, time.Now())
 		if res.Code != 0 || slices.Contains(packsOf(t, r), old) || pruneHas(r, commit) {
 			t.Errorf("sync %v: prune %+v, packs %q, the old commit there: %v", sync, res, packsOf(t, r), pruneHas(r, commit))
 		}
 		besideGCWhole(t, r)
 	}
+}
+
+// Regression: the prune's repack had its first pack under a temporary name
+// until its end. Another git removed the loose copies over it, repack's second
+// pack-objects then died for want of them (here it is held while the other git
+// runs, and dies after), repack took its first pack away, and what was loose
+// before, here the whole history, was gone. It is in a pack with a finished
+// name by then, and not in repack's own once more; the next prune goes through and leaves one pack.
+func TestAPruneThatFailsBesideAnotherGitsRepackKeepsTheHistory(t *testing.T) {
+	for _, other := range []string{"prune-packed -q", "repack -d -q"} {
+		for _, gitFile := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, .git a file: %v", other, gitFile), func(t *testing.T) {
+				whole := pruneRepo(t)
+				old := pruneLoose(t, whole, "old loose\n")
+				pruneAgeAll(t, whole)
+				ran := filepath.Join(t.TempDir(), "ran")
+				r, _ := pruneWrapped(t, whole, `case "$*" in pack-objects*--cruft*)
+	real=$(sed -n 's/^GIT_EXEC_PATH=.* exec "\([^"]*\)".*/\1/p' "$0")
+	(unset GIT_EXEC_PATH; "$real" `+other+` >&2 && { ls "$p"/.tmp-*.pack 2>/dev/null; :; } > "`+ran+`")
+	echo "fatal: unable to add cruft objects" >&2; exit 128 ;;
+esac`)
+				if gitFile {
+					r.Dir = pruneGitFile(t, whole)
+				}
+				_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+				temps, err := os.ReadFile(ran)
+				if err != nil || res.Code == 0 || !strings.Contains(res.Stderr, "cruft objects") {
+					t.Errorf("the other git didn't run or the prune didn't fail, the test shows nothing (%v); prune %+v", err, res)
+				}
+				if len(temps) != 0 {
+					t.Errorf("repack packed the history again: %s", temps)
+				}
+				must(t, whole, Call{}, "fsck", "--full")
+				r.Env = whole.Env
+				if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || pruneHas(whole, old) || len(packsOf(t, whole)) != 1 {
+					t.Errorf("the next prune %+v; the old blob there: %v, packs %q, want one", res, pruneHas(whole, old), packsOf(t, whole))
+				}
+				must(t, whole, Call{}, "fsck", "--full")
+			})
+		}
+	}
+}
+
+// pruneGitFile: a folder whose .git is a file that names r's repository.
+func pruneGitFile(t *testing.T, r Repo) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

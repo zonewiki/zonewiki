@@ -191,18 +191,19 @@ func pruneNames(r Repo) []string {
 // A prune out of time stops git's own children too (repack's
 // pack-objects): left running, one finished a .tmp- pack git reads as a
 // pack, a later prune-packed took the loose copies, and removeStaleTemps
-// took that pack a day later, the objects with it. Nothing new is in the
-// pack folder once the prune has said it ran out of time.
+// took that pack a day later, the objects with it. Nothing new comes into the
+// pack folder once the prune has said it ran out of time, and what is there is
+// the pack of what is reached at most, whole before the repack began.
 func TestPruneUnreachableOutOfTimeStopsGitsChildren(t *testing.T) {
 	r := pruneRepo(t)
 	pruneLoose(t, r, "nothing reaches this\n")
 	pruneAgeAll(t, r)
 	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && sleep 2`)
-	before := pruneNames(r)
 	_, res := wrapped.PruneUnreachable(context.Background(), time.Second, time.Now())
+	ended := pruneNames(r)
 	time.Sleep(3 * time.Second)
-	if res.Code != TimedOut || !slices.Equal(pruneNames(r), before) {
-		t.Errorf("prune %+v; pack folder %v, before %v", res, pruneNames(r), before)
+	if res.Code != TimedOut || !slices.Equal(pruneNames(r), ended) || len(packsOf(t, r)) > 1 || slices.ContainsFunc(ended, func(n string) bool { return !packNamed(n) }) {
+		t.Errorf("prune %+v; pack folder %v, as it ended %v", res, pruneNames(r), ended)
 	}
 }
 

@@ -10,6 +10,14 @@ import (
 	"time"
 )
 
+// pruneAfterLastRepack: a git first on PATH that runs the shell's words after
+// a prune's second repack, its last reading.
+func pruneAfterLastRepack(t *testing.T, words string) {
+	t.Helper()
+	runs := filepath.Join(t.TempDir(), "runs")
+	joinAgainAfter(t, "repack", `echo >> "`+runs+`"; if [ "$(wc -l < "`+runs+`")" = 2 ]; then `+words+`; fi`)
+}
+
 // A pack with a .keep only while the prune's gits read (a fetch's till its
 // refs are written, a backup's) stays: they left its objects out of the new
 // packs, and removed after the .keep was gone it took the history along.
@@ -19,7 +27,7 @@ func TestAPruneKeepsAPackThatWasKeptWhileItRead(t *testing.T) {
 	if err := os.WriteFile(keep, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) rm "`+keep+`" ;; esac`)
+	pruneAfterLastRepack(t, `rm "`+keep+`"`)
 	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
 	if _, err := os.Lstat(keep); err == nil {
 		t.Errorf("the .keep is still there, the test shows nothing; prune %+v", res)
@@ -49,23 +57,30 @@ func TestAPruneKeepsAPackWithoutItsIndex(t *testing.T) {
 
 // Where every pack is kept by hand and only what is too old lies beside them,
 // git has no pack to write: that is no failure, which each start would repeat.
+// So too where .git is a file.
 func TestAPruneWhereEveryPackIsKept(t *testing.T) {
-	r, old, _, _ := pruneBesideRepo(t)
-	must(t, r, Call{}, "repack", "-q")
-	must(t, r, Call{}, "prune-packed")
-	loose := pruneLoose(t, r, "old loose\n")
-	pruneAgeAll(t, r)
-	packs := packsOf(t, r)
-	for _, p := range packs {
-		if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o600); err != nil {
-			t.Fatal(err)
+	for _, gitFile := range []bool{false, true} {
+		r, old, _, _ := pruneBesideRepo(t)
+		must(t, r, Call{}, "repack", "-q")
+		must(t, r, Call{}, "prune-packed")
+		loose := pruneLoose(t, r, "old loose\n")
+		pruneAgeAll(t, r)
+		packs := packsOf(t, r)
+		for _, p := range packs {
+			if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
+		pruned := r
+		if gitFile {
+			pruned.Dir = pruneGitFile(t, r)
+		}
+		_, res := pruned.PruneUnreachable(context.Background(), time.Minute, time.Now())
+		if left := packsOf(t, r); res.Code != 0 || pruneHas(r, loose) || !slices.Equal(left, packs) || !slices.Contains(left, old) {
+			t.Errorf(".git a file %v: prune %+v, the old loose blob there: %v, packs %q of %q", gitFile, res, pruneHas(r, loose), left, packs)
+		}
+		besideGCWhole(t, r)
 	}
-	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
-	if left := packsOf(t, r); res.Code != 0 || pruneHas(r, loose) || !slices.Equal(left, packs) || !slices.Contains(left, old) {
-		t.Errorf("prune %+v, the old loose blob there: %v, packs %q of %q", res, pruneHas(r, loose), left, packs)
-	}
-	besideGCWhole(t, r)
 }
 
 // A partial clone's promisor packs are written anew by each repack, under
@@ -98,7 +113,7 @@ func TestAPruneKeepsAnOldPackTouchedAfterItsLastReading(t *testing.T) {
 	if err := os.WriteFile(blob, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) git -C "`+r.Dir+`" hash-object -w "`+blob+`" >/dev/null ;; esac`)
+	pruneAfterLastRepack(t, `git -C "`+r.Dir+`" hash-object -w "`+blob+`" >/dev/null`)
 	pruneBesideRefused(t, r, old, "came or changed meanwhile")
 }
 
@@ -148,7 +163,7 @@ func TestAPruneReadsByItsListNotByALaterKeep(t *testing.T) {
 func TestAPruneRefusedLeavesAnotherGitsTemps(t *testing.T) {
 	r, old, _, _ := pruneBesideRepo(t)
 	writing := filepath.Join(r.packDir(), "tmp_pack_fetch")
-	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) : > "`+writing+`"; touch "`+old+`" ;; esac`)
+	pruneAfterLastRepack(t, `: > "`+writing+`"; touch "`+old+`"`)
 	pruneBesideRefused(t, r, old, "came or changed meanwhile")
 	if _, err := os.Lstat(writing); err != nil {
 		t.Errorf("the other git's file: %v", err)
@@ -189,7 +204,7 @@ func TestAPruneBesideAnotherGitsPackLeavesTheLooseObjects(t *testing.T) {
 	pruneAgeAll(t, r)
 	before := pruneLooseFiles(r)
 	unnamed := filepath.Join(r.packDir(), ".tmp-9-pack-0.idx")
-	joinAgainAfter(t, "repack", `case "$*" in *--keep-pack=*) : > "`+unnamed+`" ;; esac`)
+	pruneAfterLastRepack(t, `: > "`+unnamed+`"`)
 	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
 	if res.Code == 0 || !strings.Contains(res.Stderr, unnamed) {
 		t.Errorf("prune %+v, want one refused over %s", res, unnamed)
