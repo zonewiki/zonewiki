@@ -385,10 +385,16 @@ def _keys_not_ours(source: str) -> list[str]:
                      if not re.match(r"['\"`]zone", arg) and arg not in ours]
 
 
+# A module named by import or export … from, at a statement's start; what
+# stands in the braces may be anything, a comment too.
+IMPORTED = re.compile(r"""(?:^|;|\*/)[ \t]*(?:import|export)\b\s*
+                          (?:(?:[\w\s,*$]|\{[^}]*\}|/\*.*?\*/)+?(?<![\w$])from\s*)?
+                          ['"](\.[^'"]+)['"]""", re.M | re.X)
+
+
 def _imports(path) -> list:
     """The modules path imports, in their order (not import(), which runs later)."""
-    return [(path.parent / name).resolve() for name in
-            re.findall(r"^(?:import |(?:import|export) [\w\s{},*$]+ from )['\"](\.[^'\"]+)['\"]", path.read_text(), re.M)]
+    return [(path.parent / name).resolve() for name in IMPORTED.findall(path.read_text())]
 
 
 def _storage_before_emptied(entry) -> list[str] | None:
@@ -452,5 +458,12 @@ def test_the_modules_imports_have_no_cycle(tmp_path):
     assert [p.name for p in _import_cycle([tmp_path / "d.js", tmp_path / "a.js"])] == ["b.js", "c.js", "b.js"]
     (tmp_path / "c.js").write_text("import './d.js';")
     assert _import_cycle([tmp_path / "a.js"]) == []
+    for line in ("import {\n  d,   // it's d; not e\n} from './d.js';", "import{d}from'./d.js';", "  import d, { e } from \"./d.js\";",
+                 "import 'x'; import * as d from './d.js';", "import /* d */ d from './d.js';", "/* d */ import './d.js';", "export * from './d.js';"):
+        (tmp_path / "a.js").write_text(line)
+        assert _imports(tmp_path / "a.js") == [(tmp_path / "d.js").resolve()], line
+    for line in ("// import './d.js';", "const d = await import('./d.js');", "/** @typedef {import('./d.js').D} D */", "export const from = './d.js';"):
+        (tmp_path / "a.js").write_text(line)
+        assert _imports(tmp_path / "a.js") == [], line
     cycle = _import_cycle(SOURCES)
     assert not cycle, "an import cycle: " + " -> ".join(str(p.relative_to(PUBLIC)) for p in cycle)
