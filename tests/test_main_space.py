@@ -142,15 +142,16 @@ def write_connections(client, wiki, connections):
     The server runs with the users first, which names the wiki, as a real
     wiki is named before its users connect: the start that names a wiki
     ends every user's connection it finds, as one from a time it had
-    users before."""
+    users before. Each was used today, so a call with it leaves the file as
+    it is: the first of a day writes that day there."""
     client.live.ensure()
     later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sha = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()  # noqa: E731
     (wiki / ".zone").mkdir(exist_ok=True)
     (wiki / ".zone/grants").write_text(json.dumps([{
         "id": token, "user": user, "client": "Probe", "client_hash": "", "redirect": "example.org", "read_only": False,
-        **limit, "made": "2026-01-01T00:00:00Z", "used": "", "access": sha(token), "access_expires": later,
-        "refresh": sha(token + "-refresh"), "refresh_expires": later} for token, user, limit in connections]))
+        **limit, "made": "2026-01-01T00:00:00Z", "used": datetime.date.today().isoformat(),
+        "access": sha(token), "access_expires": later, "refresh": sha(token + "-refresh"), "refresh_expires": later} for token, user, limit in connections]))
 
 
 ONLY_CREW = {"no_private": False, "spaces": ["crew"]}   # a made space and her own, not the main space
