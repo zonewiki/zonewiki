@@ -241,7 +241,7 @@ func TestAClosedPrivateSpacesListNamesHideNoMessageOnSQLiteToo(t *testing.T) {
 func TestAClosedPrivateSpacesPagesAreNoOnes(t *testing.T) {
 	t.Parallel()
 	s := spacesKeptSettings(t, map[string]string{"~alice/journal": "title = J\nended = yes\n"})
-	if got := settingsPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
+	if got, _ := settingsPlaceOf(s, "~/alice/journal/day.md"); got.Kind != place.OfNoOne {
 		t.Errorf("it is of %+v", got)
 	}
 }

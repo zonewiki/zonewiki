@@ -20,14 +20,14 @@ func TestSettingsPlaceSameAsPlaceOf(t *testing.T) {
 		if want.Kind == place.OfGuide {
 			want, guide = place.Everyone(), guide+1
 		}
-		if got := settingsPlaceOf(ac.Settings(), rel); got != want {
+		if got, _ := settingsPlaceOf(ac.Settings(), rel); got != want {
 			t.Errorf("%s: settingsPlaceOf %+v, PlaceOf %+v", rel, got, want)
 		}
 	}
 	if guide != 3 {
 		t.Errorf("%d of the rels read as the wiki's guide, want 3", guide)
 	}
-	if got := settingsPlaceOf(nil, "main/x"); got.Kind != place.OfNoOne {
+	if got, _ := settingsPlaceOf(nil, "main/x"); got.Kind != place.OfNoOne {
 		t.Errorf("no settings: %+v, want no one's", got)
 	}
 }

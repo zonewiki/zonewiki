@@ -360,11 +360,10 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 // s: the settings of the time (placeOf), or those a judgement was put
 // under (storePlace).
 func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.Place {
-	p := settingsPlaceOf(s, rel)
+	p, inner := settingsPlaceOf(s, rel)
 	if p.Kind != place.OfEveryone {
 		return p
 	}
-	_, inner, _ := place.CleanStoreOf(rel)
 	dir, _, found := strings.Cut(inner, "/")
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
@@ -387,30 +386,32 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 // "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…": no case is
 // folded, the router opens no store for Dev), a user s doesn't have, a
 // private space without its file, closed, or with a file that can't be
-// read. Free of an Access: PlaceOf adds the closed spaces.
-func settingsPlaceOf(s *people.Settings, rel string) place.Place {
-	key, _, ok := place.CleanStoreOf(rel)
+// read. Free of an Access: PlaceOf adds the closed spaces. inner: the rel
+// inside the store, for placeUnder, which reads it where the place is
+// everyone's.
+func settingsPlaceOf(s *people.Settings, rel string) (p place.Place, inner string) {
+	key, inner, ok := place.CleanStoreOf(rel)
 	if s == nil || !ok {
-		return place.Place{Kind: place.OfNoOne}
+		return place.Place{Kind: place.OfNoOne}, ""
 	}
 	owner, ok := place.FolderOwner(key)
 	if !ok { // no owner's key: no one's, never main's
-		return place.Place{Kind: place.OfNoOne}
+		return place.Place{Kind: place.OfNoOne}, ""
 	}
 	u, user := owner.User()
 	space, private := owner.Space()
 	g, group := owner.Group()
 	switch {
 	case owner.Shared():
-		return place.Everyone()
+		return place.Everyone(), inner
 	case group:
-		return SpacePlace(g)
+		return SpacePlace(g), inner
 	case user && s.Users[u] != nil && !private:
-		return place.Place{Kind: place.OfUser, Name: u}
+		return place.Place{Kind: place.OfUser, Name: u}, inner
 	case user && s.Users[u] != nil && s.Spaces().PrivateSpace(u, space):
-		return place.Place{Kind: place.OfUser, Name: u, Space: space}
+		return place.Place{Kind: place.OfUser, Name: u, Space: space}, inner
 	}
-	return place.Place{Kind: place.OfNoOne}
+	return place.Place{Kind: place.OfNoOne}, ""
 }
 
 // mayBeMains: the page file (slash-separated, from the wiki, with .md),
