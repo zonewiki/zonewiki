@@ -1995,6 +1995,7 @@ A join reads the whole history, so it takes as long as the history is long.
 By weight, a young repository joins after some hundred commits,
 and a large one when what is new is half of what is joined, or after 2,500 commits at the latest,
 with the repository at most half again its joined size meanwhile.
+Where git's `pack.packSizeLimit` is set so low that a join itself writes more than 4 packs, they are to be joined again at once: every start and every 50 commits then read the whole history.
 
 **No commit waits for the join** (`JoinPacks`):
 the one pack is written beside whatever commits, on half of the machine's processors,
@@ -2089,6 +2090,7 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing unreachable is old enough removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
 A partial clone isn't pruned (git warns of its promisor remote as it lists the objects, and each repack writes its promisor packs anew): the prune stops before its repack.
 A `.git` that is a file naming the repository elsewhere is pruned like any other; but there git removes the old packs itself (`git repack -d`), and Zonewiki looks for a gc only before and after it packs what is reached, not once that repack runs.
+Its packs are never joined by Zonewiki, so there a prune that fails at every start (a git older than 2.37) leaves one more pack of the whole history each time, until a prune goes through or a `git gc` by hand.
 
 ### Uploads
 
