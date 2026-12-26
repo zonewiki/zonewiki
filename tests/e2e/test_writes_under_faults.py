@@ -8,10 +8,10 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import WAIT_MS, settle, wait_until
+from conftest import WAIT_MS, more_menu, settle, wait_until
 from editor_driver import MarkdownField
 from test_task_inbox import alice, task  # noqa: F401 (the fixture)
-from writes import WRITES
+from writes import WRITES, button
 
 REFUSAL = "Not now"
 FAULTS = {
@@ -180,3 +180,28 @@ def test_a_note_cancelled_while_it_is_made_stays_on_the_page(alice, wiki):  # no
     expect(alice.get_by_text(write.taken)).to_be_visible()
     settle(alice)
     assert alice.url == was
+
+
+@pytest.mark.xfail(reason="the save sends the settings’ text as the page was loaded, and the route doesn’t answer the new one",
+                   raises=AssertionError, strict=True)
+def test_my_tasks_settings_are_saved_after_a_late_save(alice):  # noqa: F811
+    """The dialog open by the time another save of it is answered can save
+    too, as a list's settings can."""
+    def choose(field, value):
+        more_menu(alice)
+        alice.get_by_role("menuitem", name="List settings…").click()
+        dialog.locator(f"[name={field}]").select_option(value)
+
+    alice.goto("/tasks?list=mine")
+    dialog, held = alice.locator("#task-settings-modal"), []
+    choose("view", "open")
+    alice.route("**/api/tasks/settings", lambda route: route.continue_() if held else held.append(route))   # the first waits
+    button("Save")(alice)
+    wait_until(alice, lambda: held, settled=False)
+    button("Cancel")(alice)
+    choose("group", "none")
+    held[0].continue_()
+    expect(alice.get_by_text("The settings are saved: reload the page to see them.")).to_be_visible()
+    with alice.expect_response("**/api/tasks/settings") as answer:
+        button("Save")(alice)
+    assert answer.value.ok
