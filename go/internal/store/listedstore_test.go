@@ -13,6 +13,7 @@ import (
 // the first of its key in the whole list, in each state the table can have
 // it in, and refused with the list's error.
 func TestListedStoreIsAsTheListHasIt(t *testing.T) {
+	t.Parallel()
 	notOurs, why := fmt.Errorf("another's: %w", router.ErrNotOurs), errors.New("can't be told")
 	type listed = router.Listed
 	for name, c := range map[string]struct {

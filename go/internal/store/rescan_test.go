@@ -111,6 +111,7 @@ func TestRescanFailureKeepsTable(t *testing.T) {
 // with the store openable) puts nothing back over the mark: the store
 // stays unopenable until a scan begun after finds its repository.
 func TestRescanBegunBeforeMarkLeavesIt(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "plans/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
@@ -328,6 +329,7 @@ func TestRescanHeldPagesOfAnEndedSpace(t *testing.T) {
 // (P7 a): its folder, without a repository inside another one's working
 // tree, isn't the start's refusal, as no repository is made there.
 func TestRescanFolderCheckSkipsUnopenable(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -350,6 +352,7 @@ func TestRescanFolderCheckSkipsUnopenable(t *testing.T) {
 // A folder whose spaces' folders hold repositories of their own gets none
 // at its root over them: the start refuses, whatever the table says.
 func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -373,6 +376,7 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 // beside the archive a change leaves, isn't taken: its error, and the table
 // refuses every read.
 func TestRescanTakeFolderRefusesFormatCutOff(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, format, file, text string }{
 		{"journal says switch", "4\n", ".zone/" + formatJournalName, `{"step":"switch"}`},
 		{"format 3 beside the archive", "3\n", ".zone/" + formatArchiveName + "/x", "x"},

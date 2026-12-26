@@ -12,11 +12,19 @@ import (
 	"time"
 )
 
+// Alone: t changes or looks at what the whole test binary shares, so it
+// can't run beside others: t.Setenv panics in a test that calls t.Parallel.
+func Alone(t *testing.T) {
+	t.Helper()
+	t.Setenv("ZONE_TEST_ALONE", "1")
+}
+
 // StderrOf: what f writes on standard error, Zonewiki's log among it.
 // It swaps os.Stderr, the process's: never from a test that runs in parallel,
 // or the log of another test races with the swap.
 func StderrOf(t *testing.T, f func()) string {
 	t.Helper()
+	Alone(t)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

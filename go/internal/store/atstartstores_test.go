@@ -30,6 +30,7 @@ func atStartStores(t *testing.T, st *Store) {
 // files are neither committed nor served, at this start or after a
 // rescan; the start goes on (P7 a: an unopenable key, not a refusal).
 func TestAtStartListedFolderWithoutGitNotInitialised(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -53,6 +54,7 @@ func TestAtStartListedFolderWithoutGitNotInitialised(t *testing.T) {
 // be opened from then on, as a rescan would find, so its history isn't
 // read as empty and a write leaves no file there.
 func TestAtStartGitGoneAfterScanUnopenable(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -122,6 +124,7 @@ func atStartStoresRefused(t *testing.T, st *Store, key, when string) {
 // its excludes, and main's gets no exclude of .zone/, which lies in none,
 // but the uploads' globs as they lie inside it.
 func TestAtStartLeavesARootRepositoryAlone(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

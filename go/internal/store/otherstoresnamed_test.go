@@ -33,6 +33,7 @@ func otherStoresNamedSplit(t *testing.T) (st *Store, main, dev *repo) {
 // also one of files on disk (landPaths); main's own names, one read
 // from within too ("main/dev/x"), land.
 func TestLandWritesRefusesOtherStoresNameInTests(t *testing.T) {
+	t.Parallel()
 	st, main, dev := otherStoresNamedSplit(t)
 	loose := filepath.Join(main.dir(), "loose.md")
 	if err := os.WriteFile(loose, []byte("by hand\n"), 0o666); err != nil {
@@ -130,6 +131,7 @@ func TestLandReplacesOtherStorePath(t *testing.T) {
 // that file land up to the name, and so does an odd name of dev's page,
 // whose trailer leaves the next one whole.
 func TestLandOddNamesAndItsOwnFiles(t *testing.T) {
+	t.Parallel()
 	st := landHideStore(t)
 	disk := storeFile(t, st, "plans/dev/disk.md", "# disk\n")
 	co := "\nCo-authored-by: Carl <carl@example.com>"
@@ -187,6 +189,7 @@ func TestLandKeepsWordsOfNoPlace(t *testing.T) {
 // A commit of files on disk (landPaths) lands its message replaced as
 // LandWrites does.
 func TestLandPathsReplacesOtherStorePath(t *testing.T) {
+	t.Parallel()
 	st := landHideStore(t)
 	q := storeFile(t, st, "plans/q.md", "# q\n")
 	if _, err := st.Land(Landing{User: "alice", Message: "Add q from ~/alice/journal/salary", Paths: []string{q}}); err != nil {
@@ -202,6 +205,7 @@ func TestLandPathsReplacesOtherStorePath(t *testing.T) {
 // store's path is refused, nothing landed, never landed raw; one naming
 // plans' own alone lands.
 func TestLandRefusesHidingWithoutSettings(t *testing.T) {
+	t.Parallel()
 	for name, untold := range map[string]func(t *testing.T, st *Store) *Settings{
 		"no spaces' files read": func(_ *testing.T, st *Store) *Settings { return st.Settings().WithSpaceBook(nil) },
 		"their folder's disk not mounted": func(t *testing.T, st *Store) *Settings {
@@ -234,6 +238,7 @@ func TestLandRefusesHidingWithoutSettings(t *testing.T) {
 // whole before its first part lands, on a wiki a test split: neither
 // store changed, no intent left.
 func TestLandSequenceRefusesOtherStoresNameBeforeAnyPart(t *testing.T) {
+	t.Parallel()
 	st, main, dev := otherStoresNamedSplit(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	seq := sequenceSays(SequenceMove)

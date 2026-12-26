@@ -72,6 +72,7 @@ func startUnnamedKept(t *testing.T, st *Store, what, format string) {
 // file, or any other text is an error, never an answer; a number above 4
 // is a newer Zonewiki's, whatever follows as the word.
 func TestFormatFileSaysUnnamed(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		file, text string
 		n          int
@@ -128,6 +129,7 @@ func TestFormatFileSaysUnnamed(t *testing.T) {
 // now where it has users, again at each start until its naming ends
 // (NoteFormat).
 func TestUnnamedStopFinishedByTheNextStart(t *testing.T) {
+	t.Parallel()
 	for _, at := range []string{"file", "no line", string(stepMakeStore), string(stepListStore), string(stepSyncStore), "done"} {
 		for _, git := range []bool{true, false} {
 			for _, init := range []bool{false, true} {
@@ -228,6 +230,7 @@ func TestUnnamedTopFilesBeforeMain(t *testing.T) {
 // naming it, and begins no history. A history there not on the list is
 // refused both ways.
 func TestUnnamedMainWithFilesNeedsInit(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/a.md")
 	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -258,6 +261,7 @@ func TestUnnamedMainWithFilesNeedsInit(t *testing.T) {
 // not named yet and on one without its format file; nothing is made in
 // its place.
 func TestUnnamedMainListedAndGoneRefused(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"4 unnamed\n", ""} {
 		for _, files := range [][]string{nil, {"main/a.md"}} {
 			for _, init := range []bool{false, true} {
@@ -290,6 +294,7 @@ func TestUnnamedMainListedAndGoneRefused(t *testing.T) {
 // none now, the refusal names the backup alone, never the way that would
 // begin another.
 func TestUnnamedMainThatHadAHistoryNamesTheBackupAlone(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t)
 	st.Cfg.Init = false
 	if err := st.StartFolder(st.Settings()); err != nil {
@@ -312,6 +317,7 @@ func TestUnnamedMainThatHadAHistoryNamesTheBackupAlone(t *testing.T) {
 // then --init, which asks nothing and makes main's files its first
 // commit; the starts after open main without it.
 func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
+	t.Parallel()
 	for _, users := range []bool{false, true} {
 		st := initFolderStore(t)
 		st.Cfg.Caps.History = false
@@ -363,6 +369,7 @@ func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
 // top says it had users: the start says what was lost, and never names
 // --init, which moves no one's pages into main/.
 func TestUnnamedUsersFolderWithoutMainIsALoss(t *testing.T) {
+	t.Parallel()
 	for _, users := range []bool{false, true} {
 		st := initFolderStore(t, "~/alice/home/a.md", "x.md")
 		if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
@@ -384,6 +391,7 @@ func TestUnnamedUsersFolderWithoutMainIsALoss(t *testing.T) {
 // An empty main/ (a mount point) isn't said to hold files; --init, which
 // the refusal names on a wiki not named yet, makes it the main space's.
 func TestUnnamedEmptyMainIsNotSaidToHoldFiles(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"4 unnamed\n", ""} {
 		st := initFolderStore(t)
 		st.Cfg.Init = false
@@ -409,6 +417,7 @@ func TestUnnamedEmptyMainIsNotSaidToHoldFiles(t *testing.T) {
 // Without git, a main/ that is there and not listed is refused without
 // --init, whatever it holds: a stop leaves none so (it is listed first).
 func TestUnnamedWithoutGitMainUnlistedNeedsInit(t *testing.T) {
+	t.Parallel()
 	for _, files := range []map[string]string{
 		{place.StoreIgnoreFile: ""},
 		{place.StoreIgnoreFile: "", "a.md": "x\n"},
@@ -438,6 +447,7 @@ func TestUnnamedWithoutGitMainUnlistedNeedsInit(t *testing.T) {
 // A format file or a list of repositories that can't be read stops the
 // start and --init: never read as a wiki not named yet, nor as named.
 func TestUnnamedUnreadableIsAnError(t *testing.T) {
+	t.Parallel()
 	for _, what := range []string{"format", "list"} {
 		for _, init := range []bool{false, true} {
 			st := initFolderStore(t)
@@ -477,6 +487,7 @@ func TestUnnamedUnreadableIsAnError(t *testing.T) {
 // and --init in its own words, on the list or not: never read as none
 // there, which would name --init or a loss.
 func TestUnnamedMainGitUnreadableIsAnError(t *testing.T) {
+	t.Parallel()
 	for _, listed := range []bool{false, true} {
 		for _, init := range []bool{false, true} {
 			st := initFolderStore(t, "main/a.md")
@@ -502,6 +513,7 @@ func TestUnnamedMainGitUnreadableIsAnError(t *testing.T) {
 // --init stops where .zone/tmp, which may hold a store a stop left in
 // place, can't be read, before it makes a history in main/.
 func TestUnnamedInitTempsUnreadableIsAnError(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/a.md")
 	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
 		t.Fatal(err)

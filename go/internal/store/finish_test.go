@@ -23,6 +23,7 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 )
 
@@ -94,6 +95,7 @@ func finishStart(t *testing.T, st *Store) {
 // else the whole move, main's loss committed once with alice as author
 // and the trailer dev's part has; the intent's folder gone each time.
 func TestFinishSequencesStopAtEveryStep(t *testing.T) {
+	t.Parallel()
 	killed := errors.New("killed")
 	for _, c := range []struct {
 		name  string
@@ -205,6 +207,7 @@ func TestFinishSequencesStopAtEveryStep(t *testing.T) {
 // landed again, commits them with its message once and removes the
 // intent.
 func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	var snap map[string][]byte
 	st.Steps = func(step Step, l Landing) error {
@@ -236,6 +239,7 @@ func TestFinishSequencesPartPlacedNotCommittedCountsLanded(t *testing.T) {
 // bytes, not as a removal, so the start finds the gain not in place and main keeps
 // p.png; nothing having happened, the intent is removed.
 func TestFinishSequencesFailedUploadNeverLandsLoss(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	var snap map[string][]byte
 	_, _ = sequenceIntentUploadMove(t, st, func(step Step, _ Landing) error {
@@ -299,6 +303,7 @@ func finishMendIntent(t *testing.T, st *Store, b []byte) {
 // part, the intent still says pending, and the start lands no loss:
 // main keeps p.png.
 func TestFinishSequencesFailedGainsNoteFailedKeepsLoss(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	const from = "main/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
@@ -330,6 +335,7 @@ func TestFinishSequencesFailedGainsNoteFailedKeepsLoss(t *testing.T) {
 // file being neither as landed nor as read: it notes the gain left with
 // the loss after it, and keeps the intent.
 func TestFinishSequencesEndedNoteFailedKeepsLoss(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	var before []byte
 	st.Steps = func(step Step, _ Landing) error {
@@ -358,6 +364,7 @@ func TestFinishSequencesEndedNoteFailedKeepsLoss(t *testing.T) {
 // A later gain refused as changed, noted left with its loss: the start
 // lands nothing after it and keeps the intent.
 func TestFinishSequencesLeftGainStopsTheStart(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
@@ -377,6 +384,7 @@ func TestFinishSequencesLeftGainStopsTheStart(t *testing.T) {
 // The intent's folder whose sync fails (SyncDirs: the folder not under
 // the wiki's) writes no intent.json: the sequence refused.
 func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "id")
 	in := &sequenceIntent{top: t.TempDir(), dir: dir, f: intentFile{Format: intentFormat, Parts: []intentPart{{State: partPending}}}}
 	if err := in.write([]partFile{{}}); err == nil {
@@ -396,6 +404,7 @@ func TestSequenceIntentSyncFailedWritesNothing(t *testing.T) {
 // TestFinishSequencesUnknownFormatKept, TestFinishSequencesLeftWhenStoreGone.
 // Every case after the gain landed, main's loss pending.
 func TestFinishSequencesUnjudgedKeptNothingDeleted(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]func(t *testing.T, st *Store, main *repo, dir string){
 		"part file": func(t *testing.T, _ *Store, _ *repo, dir string) {
 			if err := os.WriteFile(filepath.Join(dir, "part-2.json"), []byte("{"), 0o600); err != nil {
@@ -503,6 +512,7 @@ func finishRewrite(t *testing.T, dir, old, new string) {
 // stays pending, nothing noted; the next start lands it, and a stop at
 // its commit there counts it written: the intent removed.
 func TestFinishSequencesFailedLandingRetried(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
@@ -565,6 +575,7 @@ func finishKilledAt(t *testing.T, st *Store, at Step) string {
 // landParts writes): the start never lands part 1 itself; the intent
 // kept, dev untouched.
 func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	dir := finishKilledAt(t, st, StepIntent)
 	finishEditJSON(t, filepath.Join(dir, "intent.json"), &intentFile{}, func(v any) { v.(*intentFile).Parts[1].State = partLanded })
@@ -578,6 +589,7 @@ func TestFinishSequencesPartOneNotReplayedOutOfTurn(t *testing.T) {
 // stopped, or no longer to be read: the start lands no loss (the page could
 // be in neither space) and keeps the intent.
 func TestFinishSequencesGainGoneKeepsLoss(t *testing.T) {
+	t.Parallel()
 	for _, unreadable := range []bool{false, true} {
 		t.Run(fmt.Sprintf("unreadable %v", unreadable), func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -624,6 +636,7 @@ func finishUploadMoved(t *testing.T, st *Store, dev *repo, bytes string) {
 // with other bytes of the same size it isn't, nothing is taken away and
 // main keeps p.png.
 func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
+	t.Parallel()
 	for bytes, moved := range map[string]bool{"png": true, "xyz": false} {
 		t.Run(bytes, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -643,6 +656,7 @@ func TestFinishSequencesUploadJudgedByBytes(t *testing.T) {
 // it, by its size) can't be judged: the start keeps the intent and
 // takes nothing away, though the file at dev's rel has the bytes.
 func TestFinishSequencesUnjudgedUploadKeepsIntent(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishUploadMoved(t, st, dev, "png")
 	dir, _ := sequenceIntentOf(t, st)
@@ -664,6 +678,7 @@ func TestFinishSequencesUnjudgedUploadKeepsIntent(t *testing.T) {
 // after it: the start finds the copy in place by its bytes, lands
 // main's loss and removes the intent.
 func TestFinishSequencesMoveWithUploadCopyFinished(t *testing.T) {
+	t.Parallel()
 	for _, noted := range []bool{false, true} {
 		t.Run(fmt.Sprint("noted ", noted), func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -702,6 +717,7 @@ func TestFinishSequencesMoveWithUploadCopyFinished(t *testing.T) {
 // from the intent before removing it, the versions the parts landed as;
 // where it still can't, the intent is kept for the next start.
 func TestFinishSequencesWritesMovePairing(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
@@ -782,6 +798,7 @@ func finishCommitted(t *testing.T, r *repo, id, uncommitted string) {
 // commit: main's head is then the put's commit, marked with the same
 // id, so the loss is never noted as the put's: the start commits it.
 func TestFinishSequencesTwoPartsOneStoreNoBorrowedCommit(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st, routedText("main/a.md", "a\n"))
 	if _, f := sequenceIntentOf(t, st); len(f.Parts) != 3 || f.Parts[1].Store != "main" || f.Parts[1].Version == "" {
@@ -797,6 +814,7 @@ func TestFinishSequencesTwoPartsOneStoreNoBorrowedCommit(t *testing.T) {
 // were placed, before the start: nothing left to commit, the loss noted
 // without a version, the pairing naming none for main.
 func TestFinishSequencesHandCommitTookPartFiles(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st)
 	main.RunGit("commit", "-q", "-a", "-m", "By hand")
@@ -817,6 +835,7 @@ func TestFinishSequencesHandCommitTookPartFiles(t *testing.T) {
 // file, never extra.md (head past the commit the intent knows: someone
 // else's draft there now), and leaves an unrelated file uncommitted.
 func TestFinishSequencesPlacedPartKeepsUnjudgedDrafts(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	extra := filepath.Join(main.dir(), "extra.md")
 	if err := os.WriteFile(extra, []byte("extra\n"), 0o644); err != nil {
@@ -854,6 +873,7 @@ func TestFinishSequencesPlacedPartKeepsUnjudgedDrafts(t *testing.T) {
 // the start: its message doesn't mark the move, so the loss isn't
 // noted as it: the start commits the loss's files.
 func TestFinishSequencesHandCommitAfterPartCommitsLoss(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st)
 	if err := os.WriteFile(filepath.Join(main.dir(), "hand.md"), []byte("hand\n"), 0o644); err != nil {
@@ -868,6 +888,7 @@ func TestFinishSequencesHandCommitAfterPartCommitsLoss(t *testing.T) {
 // file garbled): the walk stops, the intent kept as noted; a
 // start after the branch is mended finishes it.
 func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	id := finishLossUncommitted(t, st)
 	ref := strings.TrimSpace(main.RunGit("rev-parse", "--path-format=absolute", "--git-path", "HEAD").Stdout)
@@ -893,6 +914,7 @@ func TestFinishSequencesHeadUnreadKeepsIntent(t *testing.T) {
 // parallel.
 func finishStderr(t *testing.T, f func()) string {
 	t.Helper()
+	plaintest.Alone(t)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

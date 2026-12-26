@@ -12,6 +12,7 @@ import (
 // doesn't count); a mount point (/proc) is another; a path that isn't
 // there, or a statx that tells no mount id, is an error, never "the same".
 func TestFolderSameMountWithoutStore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	sub, file, link := filepath.Join(dir, "sub"), filepath.Join(dir, "f"), filepath.Join(dir, "l")
 	if err := os.Mkdir(sub, 0o777); err != nil {

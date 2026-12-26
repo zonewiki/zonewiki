@@ -43,6 +43,7 @@ func namedWordsCommit(t *testing.T, st *Store, who string) {
 // the first-run page to whoever comes first, so anything lost, unread or
 // not there to read leaves them out.
 func TestNamedWordsNeverHadAUser(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -132,6 +133,7 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 // words with the other doors'; with no format file (user add before the
 // first start) nothing is said of what it says.
 func TestNamedWordsHadUsersBefore(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -180,6 +182,7 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 // by no file (before the first start); a file that can't be read, or says
 // a format not served, is an error, never an answer.
 func TestNamedWordsNotNamedYet(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		text  string
 		want  bool
@@ -206,6 +209,7 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 // never --init, which refuses such a folder. A .git alone gets it from
 // the root's own check; one that can't be looked at is an error.
 func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
+	t.Parallel()
 	// Never started: the subject is the folder before its start.
 	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {

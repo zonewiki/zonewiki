@@ -75,6 +75,7 @@ func routedRepoState(t *testing.T, r *repo) string {
 // LandWrites hands back and the hook's Commit name the wiki's rels and
 // the repository.
 func TestRoutedLandingReachesItsStore(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	for i, c := range []struct {
 		r, other *repo
@@ -116,6 +117,7 @@ func TestRoutedLandingReachesItsStore(t *testing.T) {
 // written in either (files, index, HEAD, status), no draft noted, no
 // hook told.
 func TestRoutedLandingAcrossStoresWritesNothing(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	loose := filepath.Join(dev.dir(), "loose.md")
 	if err := os.WriteFile(loose, []byte("by hand\n"), 0o666); err != nil {
@@ -168,6 +170,7 @@ const msgSpaceErasingText = "A space this change writes in is being deleted for 
 // both by two writers, a version of main's names main's co-writer alone,
 // in main's repository, and dev's draft stays its writer's.
 func TestRoutedDraftsAndCoWritersPerStore(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	for _, c := range []struct{ user, rel string }{{"bob", "main/index.md"}, {"carol", "dev/index.md"}} {
 		if _, err := st.LandWrites(t.Context(), Landing{User: c.user, Draft: true, Writes: []storage.Write{routedText(c.rel, c.user+"'s\n")}}); err != nil {
@@ -202,6 +205,7 @@ func TestRoutedDraftsAndCoWritersPerStore(t *testing.T) {
 // What the wiki holds (UsedBytes) is its stores' sum (router.Size), each
 // repository's files, and what lies outside them, each counted once.
 func TestRoutedUsageIsTheStoresSumAndTheRest(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	freshUsage(t, st)
 	var want int64
@@ -224,6 +228,7 @@ func TestRoutedUsageIsTheStoresSumAndTheRest(t *testing.T) {
 // rels inside it, an Also file beside a write too; what LandWrites hands
 // back and the hook's Commit name the wiki's rels and the store.
 func TestRoutedFilesOnDiskLandInTheirStore(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	mainHead := main.RunGit("rev-parse", "HEAD").Stdout
 	for _, name := range []string{"loose.md", "also.md"} {
@@ -268,6 +273,7 @@ func TestRoutedFilesOnDiskLandInTheirStore(t *testing.T) {
 // folder a file now) is an error: nothing written in either store, no
 // draft, no hook told. A rel in no store is a bad name to storeFor.
 func TestRoutedLandingInAStoreThatWontOpen(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	before := routedRepoState(t, main)
 	if err := os.Rename(dev.dir(), dev.dir()+".away"); err != nil {
@@ -303,6 +309,7 @@ func TestRoutedLandingInAStoreThatWontOpen(t *testing.T) {
 // Each store's folder is the same to the router (its Prefix) and to its repository
 // (place.StoreFolder).
 func TestRoutedFoldersAreOne(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.pageStore.Lock()
 	r := st.pageStore.router

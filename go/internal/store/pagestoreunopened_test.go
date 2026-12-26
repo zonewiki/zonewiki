@@ -17,6 +17,7 @@ var errPagestoreUnopened = errors.New("the store couldn't be opened")
 // answers every call with its own error and nothing else: no value, no
 // entry handed out, so it never reads as an empty store or history.
 func TestPagestoreUnopenedEveryCallAnswersItsError(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p, files := unopened{errPagestoreUnopened}, unopenedFiles{errPagestoreUnopened}
 	handed := false

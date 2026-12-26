@@ -72,7 +72,7 @@ func TestSpaceEraseTakenBackUnsynced(t *testing.T) {
 	si := spaceEraseWritten(t, st, "dev")
 	must(0, os.Chmod(st.Cfg.Data, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(st.Cfg.Data, 0o700) })
-	set(t, &atomicfile.SyncFile, func(*os.File) error { return errors.New("not synced") })
+	setAlone(t, &atomicfile.SyncFile, func(*os.File) error { return errors.New("not synced") })
 	var err error
 	spaceEraseUnprivileged(t, func() { err = st.EraseSpaceStore(si.ID) })
 	if !errors.Is(err, ErrEraseBackUnsynced) || errors.Is(err, ErrEraseTakenBack) {
@@ -94,7 +94,7 @@ func TestSpaceIntentUnsyncedMayStay(t *testing.T) {
 		var dir string
 		written := false
 		var mu gosync.Mutex
-		set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 			mu.Lock()
 			defer mu.Unlock()
 			there, _ := filepath.Glob(st.StatePath(sequencesFolder, "*", "intent.json"))
@@ -130,6 +130,7 @@ func TestSpaceIntentUnsyncedMayStay(t *testing.T) {
 // A folder mounted below one is found (/dev has some on any Linux), as is
 // one mounted itself, a tree on one mount passes, a link in it isn't followed.
 func TestMountBelow(t *testing.T) {
+	t.Parallel()
 	mounted := false
 	for _, dir := range []string{"/dev/shm", "/dev/pts", "/dev/mqueue"} {
 		if same, err := SameMount(dir, "/dev"); err == nil && !same {
@@ -157,6 +158,7 @@ func TestMountBelow(t *testing.T) {
 // before the bytes go: a folder that can't be looked in refuses each,
 // though it is empty and could be removed.
 func TestSpaceEraseAsksWhatIsMountedBelow(t *testing.T) {
+	t.Parallel()
 	for _, at := range []string{"intent", "store", "bytes"} {
 		t.Run(at, func(t *testing.T) {
 			st, outside := spaceEraseWiki(t)
@@ -197,6 +199,7 @@ func TestSpaceEraseAsksWhatIsMountedBelow(t *testing.T) {
 // A folder that can't be all deleted keeps the intent; run again once it
 // can, it goes.
 func TestSpaceEraseBytesNotDeletable(t *testing.T) {
+	t.Parallel()
 	st, outside := spaceEraseWiki(t)
 	if _, err := madeLand(t, st, "dev/sub/q.md", "# q\n"); err != nil {
 		t.Fatal(err)
@@ -226,6 +229,7 @@ func TestSpaceEraseBytesNotDeletable(t *testing.T) {
 // its name before anything is written, never as a rename that fails; the
 // wiki's own mount, and a folder not there yet, are none.
 func TestSpaceEraseNamesAMountAbove(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := mountAbove("/", "/proc/self"); err == nil || !strings.Contains(err.Error(), "mounted at /proc,") {
 		t.Errorf("below another mount: %v", err)
@@ -244,7 +248,7 @@ func TestSpaceIntentTakenBackSyncsTheFolderItWentFrom(t *testing.T) {
 	var failed string
 	var synced []string
 	var mu gosync.Mutex
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if there, _ := filepath.Glob(filepath.Join(top, "*", "intent.json")); len(there) > 0 {

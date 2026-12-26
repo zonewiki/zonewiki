@@ -24,6 +24,7 @@ func stagedRepoGit(t *testing.T, dir string, args ...string) string {
 // branch lists its head's entries, reads a blob, checks out and commits
 // as Zonewiki at the date given, so that twice gives one sha.
 func TestStagedRepoFetchListCommit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -78,6 +79,7 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 // address says so; one without doesn't; a folder git can't read is an
 // error, never "none".
 func TestZoneAuthorsIn(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -105,6 +107,7 @@ func TestZoneAuthorsIn(t *testing.T) {
 // in a child whose global config says so (a child, as gitrepo takes the
 // environment once).
 func TestStagedRepoHistoryPinsDiffMerges(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -127,6 +130,7 @@ func TestStagedRepoHistoryPinsDiffMerges(t *testing.T) {
 // the environment once, when the package starts, so a t.Setenv never
 // reaches the staged repository's git.
 func TestStagedRepoEmptyHeadAndHostFormat(t *testing.T) {
+	t.Parallel()
 	if src := os.Getenv("STAGED_REPO_FORMAT_SRC"); src != "" {
 		stagedRepoFormatStage(t, src)
 		return
@@ -176,6 +180,7 @@ func stagedRepoFormatStage(t *testing.T, src string) {
 // merge's removed. A repository git can't read is an error, never no
 // history.
 func TestStagedRepoHistoryFacts(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

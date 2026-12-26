@@ -78,6 +78,7 @@ func TestFinishTempsThroughNoLink(t *testing.T) {
 // A link that comes on the way while a store is made: it isn't,
 // nothing put outside the wiki, and nothing stays listed.
 func TestMakeStoreThroughNoLink(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	out := t.TempDir()
 	alice := filepath.Join(st.Cfg.Data, "~", "alice")
@@ -203,6 +204,7 @@ func TestFinishTempsSaysWhichStepFailed(t *testing.T) {
 // stops and names that folder, not a backup, and once it can be read the
 // next start finishes it.
 func TestFinishTempsUnreadableWithoutMainStops(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t)
 	st.Cfg.Init = false
 	finishTempsKilled(t, st, stepListStore, func() error { return st.StartFolder(st.Settings()) })
@@ -228,7 +230,7 @@ func TestFinishTempsUnreadableWithoutMainStops(t *testing.T) {
 func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 	st := finishTempsStore(t, true)
 	failed := false
-	set(t, &writeReposList, func(path, text string, mode fs.FileMode) error {
+	setAlone(t, &writeReposList, func(path, text string, mode fs.FileMode) error {
 		err := atomicfile.WriteDurable(path, text, mode)
 		if !failed {
 			failed, err = true, errors.Join(err, errors.New("no list"))
@@ -251,6 +253,7 @@ func TestPutInPlaceListWriteFailedAfterItsRename(t *testing.T) {
 // it as a space whose disk is gone and makes no repository, and a write is
 // refused in those words.
 func TestMakeStoreOfAListedKeySaysItsFolderIsGone(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	lostStoreMust(t, ListRepos(st.Cfg.Data, false, RepoMade{Key: "plans", How: repoByWrite, Sha: strings.Repeat("a", 40)}))
 	st.Steps = func(step Step, _ Landing) error {

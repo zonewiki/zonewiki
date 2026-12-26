@@ -12,6 +12,7 @@ import (
 // GitSetup; none for a key not among the wiki's stores (the wiki's
 // folder's "" in a store per space, ops).
 func TestR6NoRepositoryOfEachStore(t *testing.T) {
+	t.Parallel()
 	st, _, dev := perRepoStore(t, false)
 	has := func(key storage.StoreKey) bool {
 		none, err := st.NoRepository(key)

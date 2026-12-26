@@ -367,6 +367,7 @@ FinishSequences: [] error: the open sequences in TOP can't be listed, so none is
 // to land, never the folder it leads to; one with a part left keeps both,
 // as it is.
 func TestSequenceReadersFinishBehindALink(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		states [2]string

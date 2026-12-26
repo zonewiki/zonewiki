@@ -69,6 +69,7 @@ func (r *landRun) committed(t *testing.T) bool {
 // tell git has committed: the commit stands, the draft is forgotten, only
 // the hook is skipped and Land says nil with the commit's sha.
 func TestLandStoppedAtEachStep(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []Step{StepSync, StepCommit} {
 		r := landStopped(t, true, stop)
 		if r.err == nil || r.sha != "" || r.steps[len(r.steps)-1] != stop {
@@ -89,6 +90,7 @@ func TestLandStoppedAtEachStep(t *testing.T) {
 
 // Not stopped: the steps in their order, the commit made and told.
 func TestLandGoesThroughTheStepsInOrder(t *testing.T) {
+	t.Parallel()
 	r := landStopped(t, true, "")
 	if r.err != nil || r.sha == "" || !r.committed(t) || !slices.Equal(r.steps, []Step{StepSync, StepCommit, StepTell}) {
 		t.Errorf("Land: %q, %v, committed %v, steps %q", r.sha, r.err, r.committed(t), r.steps)
@@ -101,6 +103,7 @@ func TestLandGoesThroughTheStepsInOrder(t *testing.T) {
 // Without git a write comes to the sync step only: a stop there is an
 // error; otherwise no commit, sha "" and no error, as Land says.
 func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
+	t.Parallel()
 	if r := landStopped(t, false, StepSync); r.err == nil {
 		t.Errorf("stopped at sync without git: no error")
 	}
@@ -123,7 +126,7 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	var mu sync.Mutex
 	var synced, before []string // all of them, and those git was asked after
 	fail := false
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		mu.Lock()
 		defer mu.Unlock()
 		rel, _ := st.WikiRel(f.Name())
@@ -208,6 +211,7 @@ func landWritesOn(t *testing.T, st *Store) (*Store, *[]Step, *[]Commit) {
 // the hook told of the commit by its full sha; one the store refuses
 // (an Expect that doesn't hold) writes and tells nothing.
 func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
+	t.Parallel()
 	st, steps, hooked := landWritesStore(t)
 	text := "# P\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p",
@@ -230,6 +234,7 @@ func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
 // Writes are refused where the pages' store isn't open (no name rules to
 // hold them to), and beside Paths: nothing written, Placing never called.
 func TestLandRefusesWritesItCantJudge(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	text := "x"
 	placing := 0
@@ -259,6 +264,7 @@ func TestLandRefusesWritesItCantJudge(t *testing.T) {
 // Files written above the store (Paths: an import's uploads) beside
 // writes go into the writes' commit.
 func TestLandCommitsPathsWithItsWrites(t *testing.T) {
+	t.Parallel()
 	st, _, _ := landWritesStore(t)
 	q := filepath.Join(st.Cfg.Data, "main", "q.md")
 	if err := os.WriteFile(q, []byte("q\n"), 0o644); err != nil {
@@ -297,6 +303,7 @@ func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
 // are in place, so the door answers ErrNotCommitted, the write named in
 // Written and on disk, after one try.
 func TestLandNeverRetriesABusyLandingItPlaced(t *testing.T) {
+	t.Parallel()
 	st, _, _ := landWritesStore(t)
 	tries := 0
 	st.Steps = func(step Step, l Landing) error {

@@ -109,6 +109,7 @@ func sequenceIntentMoveSays() Sequence {
 // head before, all pending), and part-1.json; after part 1 it is noted
 // landed with dev's version; after the last the folder is gone.
 func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	heads := []string{strings.TrimSpace(dev.RunGit("rev-parse", "HEAD").Stdout), strings.TrimSpace(main.RunGit("rev-parse", "HEAD").Stdout)}
 	var seen []Step
@@ -172,6 +173,7 @@ func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
 // anything is written: no intent, both repositories as they were, the
 // first ErrChanged, the second an error that isn't "unchanged".
 func TestSequenceExpectChangedRefusesNothingWritten(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	if err := os.Mkdir(filepath.Join(dev.dir(), "odd.md"), 0o755); err != nil {
 		t.Fatal(err)
@@ -204,6 +206,7 @@ func TestSequenceExpectChangedRefusesNothingWritten(t *testing.T) {
 // An intent that can't be written (a file where its folder goes)
 // refuses the sequence before its first part: nothing landed.
 func TestSequenceIntentWriteFailedNothingLanded(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	if err := os.MkdirAll(filepath.Dir(st.StatePath(sequencesFolder)), 0o700); err != nil {
 		t.Fatal(err)
@@ -225,6 +228,7 @@ func TestSequenceIntentWriteFailedNothingLanded(t *testing.T) {
 // the intent kept with main's part left; the answer says the move is
 // made (WrittenAnyway), ErrChanged to errors.Is.
 func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart && sequenceFile(dev, "dev/moved.md") != "" && sequenceFile(main, "main/index.md") == "# main\n" {
@@ -247,6 +251,7 @@ func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
 // In one store a sequence is LandWrites: no .zone/sequences
 // folder is made.
 func TestSequenceNoZoneDirUnderOneStore(t *testing.T) {
+	t.Parallel()
 	if openStore != nil {
 		t.Skip("the wiki kept in another store")
 	}
@@ -285,6 +290,7 @@ func sequenceIntentUploadMove(t *testing.T, st *Store, stop func(Step, Landing) 
 // left, in the one write: a stop right after the note (a kill) leaves
 // no loss pending that the start would land.
 func TestSequenceFailedGainNotesLossesLeftAtOnce(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	_, err := sequenceIntentUploadMove(t, st, sequenceStopAt(StepPart))
 	if err == nil {
@@ -299,6 +305,7 @@ func TestSequenceFailedGainNotesLossesLeftAtOnce(t *testing.T) {
 // gain) is noted left with the loss after it, in the one write: the
 // intent never holds a loss pending after a gain that won't land.
 func TestSequenceLaterGainChangedNotesItLeftWithItsLosses(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
@@ -323,6 +330,7 @@ func TestSequenceLaterGainChangedNotesItLeftWithItsLosses(t *testing.T) {
 // noted written, the next part lands, the intent removed after it, the
 // answer ErrNotCommitted.
 func TestSequencePartNotCommittedCountsWritten(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	var states []string
 	st.Steps = func(step Step, l Landing) error {
@@ -353,6 +361,7 @@ func TestSequencePartNotCommittedCountsWritten(t *testing.T) {
 // An Expect of an upload, at the stamp its Files' Stat gave, holds:
 // the file is hashed through Files' Open and its stamp is the same.
 func TestSequenceExpectOnAnUpload(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
@@ -371,6 +380,7 @@ func TestSequenceExpectOnAnUpload(t *testing.T) {
 // An upload's bytes in a part after the first can't be recorded: the
 // part refused (bodyFirst keeps it from LandSequence).
 func TestSequenceUploadAfterPartOneNotRecorded(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	pages, err := st.openPagesNow()
 	if err != nil {
@@ -388,6 +398,7 @@ func TestSequenceUploadAfterPartOneNotRecorded(t *testing.T) {
 // A stop right after the intent (a kill) leaves it with every part
 // pending and nothing landed in either store.
 func TestSequenceStopAfterIntentKeepsItPending(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	st.Steps = sequenceStopAt(StepIntent)
@@ -424,6 +435,7 @@ func sequenceIntentCancelAt(t *testing.T, st *Store, step Step, n int) context.C
 // Part 1 failing ends the sequence with its error and removes the
 // intent: nothing happened, neither store touched.
 func TestSequencePartOneFailedRemovesIntent(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	ctx := sequenceIntentCancelAt(t, st, StepIntent, 1)
@@ -443,6 +455,7 @@ func TestSequencePartOneFailedRemovesIntent(t *testing.T) {
 // in part; it and main's loss stay pending, to be tried again, main's
 // index.md in place.
 func TestSequenceLaterGainFailedStaysPending(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
 	_, err := st.LandSequence(ctx, Landing{User: "alice", Writes: []storage.Write{
@@ -463,6 +476,7 @@ func TestSequenceLaterGainFailedStaysPending(t *testing.T) {
 // landed: Pending, the page in both stores, the intent kept with main's
 // part pending for the start; the move made (WrittenAnyway).
 func TestSequenceLossFailedStaysPending(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
 	s, err := st.LandSequence(ctx, sequenceIntentMove(t, st), sequenceIntentMoveSays())
@@ -482,6 +496,7 @@ func TestSequenceLossFailedStaysPending(t *testing.T) {
 // dev's gain landed, main's loss not: the intent doesn't read back, so
 // what the start does with main's loss can't be told (Unknown).
 func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step != StepIntent {
@@ -509,6 +524,7 @@ func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
 // A store whose head can't be read (its .git's HEAD broken) refuses the
 // sequence before anything is written: the start couldn't tell.
 func TestSequenceHeadUnreadableRefuses(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	l := sequenceIntentMove(t, st)
 	before := routedRepoState(t, main)
@@ -530,6 +546,7 @@ func TestSequenceHeadUnreadableRefuses(t *testing.T) {
 // bytes of the same size): part 1 refuses it (the bytes put are the
 // bytes recorded), nothing moves and the intent is removed.
 func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	reads := 0
 	put := storage.Write{Rel: "dev/_uploads/p.png", Size: 3, Body: func(w io.Writer) error {
@@ -553,6 +570,7 @@ func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
 // intent is written: dev isn't set up (the start found no repository
 // there), or the wiki keeps no history. Nothing is written.
 func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
+	t.Parallel()
 	for name, keepNone := range map[string]func(*Store, *repo){
 		"dev not set up": func(_ *Store, dev *repo) { dev.setUp.dir = "" },
 		"history off":    func(st *Store, _ *repo) { st.Cfg.Caps.History = false },
@@ -579,6 +597,7 @@ func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
 // A key that is none of the wiki's stores is refused in words of its
 // own (not "keeps no history"), and no repository is made for it.
 func TestSequenceHistoryRefusedNoSuchStore(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	err := st.SequenceHistoryRefused("nowhere")
 	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != MsgSequenceNoStore.With().String() {

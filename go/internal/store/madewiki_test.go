@@ -14,6 +14,7 @@ import (
 // next start, as long as no naming ended (the format file says so);
 // once one did (NoteFormat), it is Named.
 func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
+	t.Parallel()
 	for _, files := range [][]string{{"notes.md"}, {"main/plans.md"}, nil} {
 		st := initFolderStore(t, files...)
 		withUsers(t, st, "alice")
@@ -63,6 +64,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 // main nor named again where main has none (its first list written
 // over a main that had none would open it to everyone).
 func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
+	t.Parallel()
 	for _, userCommit := range []bool{true, false} {
 		st := initFolderStore(t, "notes.md")
 		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {

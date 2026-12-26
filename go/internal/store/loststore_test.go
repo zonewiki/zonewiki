@@ -120,6 +120,7 @@ func TestALostStoreIsOpenedByItsOwnRepositoryAlone(t *testing.T) {
 // scan, stays closed and runs none of its programs, a partial clone's
 // upload-pack neither.
 func TestALostStoreRunsNothingOfAnothersRepository(t *testing.T) {
+	t.Parallel()
 	for _, scan := range []bool{false, true} {
 		st, pages, dev, away := lostStoreWiki(t)
 		lostStoreMust(t, os.Rename(dev, away))
@@ -140,6 +141,7 @@ func TestALostStoreRunsNothingOfAnothersRepository(t *testing.T) {
 // A store whose first commit the list doesn't name (an import's) opens
 // again on its repository.
 func TestALostImportedStoreIsOpenedAgain(t *testing.T) {
+	t.Parallel()
 	st, pages, dev, away := lostStoreWiki(t)
 	lostStoreMust(t, ListRepos(st.Cfg.Data, false, RepoMade{Key: "dev", How: RepoByImport}), os.Rename(dev, away))
 	lostStoreClosed(t, st, pages, "gone")
@@ -152,6 +154,7 @@ func TestALostImportedStoreIsOpenedAgain(t *testing.T) {
 // What a call was refused by isn't asked of git again at each call, but
 // once a second: another repository's place taken by the store's own.
 func TestALostStoreIsLookedAtOnceASecond(t *testing.T) {
+	t.Parallel()
 	st, pages, dev, away := lostStoreWiki(t)
 	lostStoreMust(t, os.Rename(dev, away), os.MkdirAll(filepath.Join(dev, ".git"), 0o755))
 	st.rescanStores()
@@ -208,6 +211,7 @@ func TestALostStoreIsOpenedOnceForManyCalls(t *testing.T) {
 // A store whose .git went is unread before any scan whatever else lies in
 // its folder: no page of it is there, and no write goes into a mount point.
 func TestAStoreWithoutItsRepositoryIsUnreadPastOtherFiles(t *testing.T) {
+	t.Parallel()
 	st, pages, dev, away := lostStoreWiki(t)
 	lostStoreMust(t, os.Rename(dev, away), os.MkdirAll(filepath.Join(dev, "lost+found"), 0o755))
 	if err := lostStoreClosed(t, st, pages, "other files there"); err == nil || !strings.Contains(err.Error(), "has no repository") {
@@ -246,6 +250,7 @@ func TestAStartSaysALostStoreOnce(t *testing.T) {
 // The stores of a user whose folder is now a file are keys once each,
 // though the list names them and none has a folder.
 func TestLostStoresOfAUserWithoutAFolderAreKeysOnce(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := lostStoreWiki(t)
 	alice := filepath.Join(st.Cfg.Data, "~", "alice")
 	lostStoreMust(t, os.Rename(alice, filepath.Join(t.TempDir(), "alice")), os.WriteFile(alice, nil, 0o644))
@@ -259,6 +264,7 @@ func TestLostStoresOfAUserWithoutAFolderAreKeysOnce(t *testing.T) {
 // A deletion for good stopped once the bytes are gone, its intent left, is
 // finished past a scan or by the next start; the name is free then.
 func TestAStoreLostToADeletionIsFinishedAfterItsBytes(t *testing.T) {
+	t.Parallel()
 	storeLostStops(t, []Step{stepEraseBytes}, func(t *testing.T, stop func(st *Store) *Store) {
 		st, outside := spaceEraseWiki(t)
 		id := spaceEraseWritten(t, st, "dev").ID

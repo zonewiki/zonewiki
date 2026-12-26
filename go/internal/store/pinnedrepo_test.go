@@ -101,6 +101,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 // it or commits to it, and the start stops. (By a relative folder and
 // under a ':': gitrepo's TestARepoNamesItsOwnRepository.)
 func TestADamagedRepositoryKeepsTheStoreFromAnOuterOne(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(git string) error{
 		"garbage HEAD": func(git string) error {
 			return os.WriteFile(filepath.Join(git, "HEAD"), []byte("garbage\n"), 0o666)

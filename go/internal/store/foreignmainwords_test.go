@@ -17,6 +17,7 @@ import (
 // and the wiki's own back; never --init's words (--init skips a wiki
 // with the file) nor `zonewiki space adopt main`, which adopt refuses.
 func TestForeignMainWordsWithoutFormat(t *testing.T) {
+	t.Parallel()
 	foreign := initForeignMain(filepath.Join("/w", "main")).Error()
 	for _, listed := range []bool{false, true} {
 		data := t.TempDir()
@@ -49,6 +50,7 @@ func TestForeignMainWordsWithoutFormat(t *testing.T) {
 // as the list's reader says it: never to write 4, nor that the history
 // is the person's own, since whose it is can't be told.
 func TestForeignMainWordsListUnreadable(t *testing.T) {
+	t.Parallel()
 	for _, list := range []string{"malformed", "folder"} {
 		data := t.TempDir()
 		for _, dir := range []string{filepath.Join(data, "main", ".git"), filepath.Join(data, ".zone")} {

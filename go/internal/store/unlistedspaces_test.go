@@ -43,6 +43,7 @@ var unlistedRules = storage.NameRules{Page: func(string) bool { return true }, F
 // space's and are none of the table's stores: no link, file, main or
 // users' folder; an error where the top can't be listed.
 func TestUnlistedSpaces(t *testing.T) {
+	t.Parallel()
 	st := unlistedStore(t)
 	if got, err := st.UnlistedSpaces(); err != nil || !slices.Equal(got, []string{"lone"}) {
 		t.Errorf("UnlistedSpaces = %q, %v", got, err)
@@ -57,6 +58,7 @@ func TestUnlistedSpaces(t *testing.T) {
 // too; no link, no file, none in another case; an error where the top
 // can't be listed.
 func TestSpaceFolderThere(t *testing.T) {
+	t.Parallel()
 	st := unlistedStore(t)
 	if err := os.Mkdir(filepath.Join(st.Cfg.Data, "bare"), 0o755); err != nil {
 		t.Fatal(err)
@@ -77,6 +79,7 @@ func TestSpaceFolderThere(t *testing.T) {
 // folder or on its way and a file are refused, never "not there", which
 // alone means that no folder is there.
 func TestUnlistedFiles(t *testing.T) {
+	t.Parallel()
 	st := unlistedStore(t)
 	for _, key := range []storage.StoreKey{"lone", "~/ghost/shed"} {
 		files, err := st.UnlistedFiles(key, unlistedRules)

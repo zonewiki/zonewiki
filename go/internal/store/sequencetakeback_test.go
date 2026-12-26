@@ -63,6 +63,7 @@ func takenBackOld(t *testing.T, when string, main *repo) {
 // A move whose first part is taken back in part: that error, nothing after
 // it landed, no old copy taken away, then or at the next start.
 func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
+	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
 	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
@@ -82,6 +83,7 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 // ErrNotCommitted: the callers tell "left" from "finished at the next start"
 // by it); after a gain no old copy is taken away, then or at the next start.
 func TestSequenceLaterPartTakenBackInPartIsLeft(t *testing.T) {
+	t.Parallel()
 	for name, loss := range map[string]bool{"a gain": false, "a loss": true} {
 		t.Run(name, func(t *testing.T) { takenBackLaterPart(t, loss) })
 	}
@@ -135,6 +137,7 @@ func takenBackRefusal(t *testing.T, st *Store, when string, want storage.LeftCop
 // A loss whose files a person's git put back in part is left as changed
 // meanwhile, which is what happened: no other reason noted.
 func TestSequenceLossPutBackInPartIsLeftAsChanged(t *testing.T) {
+	t.Parallel()
 	st, main, _, l := takenBackMove(t, "", false)
 	st.Steps = func(step Step, l Landing) error {
 		if step != StepSync || !slices.ContainsFunc(l.Writes, storage.Write.Removes) {
@@ -155,6 +158,7 @@ func TestSequenceLossPutBackInPartIsLeftAsChanged(t *testing.T) {
 // A loss taken back in part and cleared, its old copy removed by hand, says
 // no failed write any more where another loss keeps the intent open.
 func TestALossTakenBackAndClearedKeepsNoReason(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	text := "# n\n"
 	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "main", State: partLeft, Why: whyTakenBack}, {Store: "main", State: partLeft}},
@@ -200,6 +204,7 @@ func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
 // in place, so that what loses may land after it: never of one taken back in
 // part, though that is an ErrNotCommitted too.
 func TestPartInPlace(t *testing.T) {
+	t.Parallel()
 	notCommitted := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, errors.New("hook")))
 	takeBack := pagefiles.NotCommitted(fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack))
 	for _, c := range []struct {
@@ -223,6 +228,7 @@ func TestPartInPlace(t *testing.T) {
 // whose rest wasn't committed: pending, not noted in place, so that the next
 // start lands what failed.
 func TestFinishPartNotCommittedWithAFailedWriteStaysPending(t *testing.T) {
+	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "", true)
 	l.Writes[2].Rel, l.Writes[2].MayFail = "dev/sub/two.md", true
 	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
@@ -284,6 +290,7 @@ func takenBackMoved(t *testing.T, st *Store, main, dev *repo) {
 // The start's first part, half placed by a kill, is taken back in part: it
 // stays pending with every old copy, and the next start finishes the move.
 func TestFinishFirstPartTakenBackInPartStaysPending(t *testing.T) {
+	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 	st.Steps = func(s Step, _ Landing) error {
 		if s == StepIntent {
@@ -309,6 +316,7 @@ func TestFinishFirstPartTakenBackInPartStaysPending(t *testing.T) {
 
 // The start's loss is taken back in part: pending, the next start ends it.
 func TestFinishLossTakenBackInPartStaysPending(t *testing.T) {
+	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
 	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
@@ -331,6 +339,7 @@ func TestFinishLossTakenBackInPartStaysPending(t *testing.T) {
 // A person edits the file taken back, or the one left placed, before the
 // next start: the edit stays, no old copy goes.
 func TestFinishPartTakenBackInPartKeepsAnEditMadeSince(t *testing.T) {
+	t.Parallel()
 	for _, rel := range []string{"dev/one.md", "dev/two.md"} {
 		t.Run(rel, func(t *testing.T) {
 			st, main, dev, l := takenBackMove(t, "dev's own\n", true)

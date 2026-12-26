@@ -16,6 +16,7 @@ import (
 // It isn't gone: the removal waits, and the start after the space is back
 // finishes the move. With the new file gone too, the removal is left.
 func TestFinishUnlistedSpaceIsNoGoneCopy(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		key, file string
 		users     []string // while the space isn't listed

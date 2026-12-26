@@ -99,6 +99,7 @@ func cloneHostileCommit(t *testing.T, dir, name string, parents ...string) strin
 // a want of each one's tip is refused, and the pack of the tip holds
 // the branch's objects, the original tip's, nothing more.
 func TestCloneHidesOtherRefs(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
@@ -139,6 +140,7 @@ func TestCloneHidesOtherRefs(t *testing.T) {
 // along (include-tag) nor to a raw want of its id: its name, message
 // and tagger are no part of the branch.
 func TestCloneHidesAnnotatedTag(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
@@ -165,6 +167,7 @@ func TestCloneHidesAnnotatedTag(t *testing.T) {
 // ref and no reflog reaches, and the same once a join made them one
 // pack with the branch (--keep-unreachable).
 func TestCloneHidesUnreachable(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
@@ -206,6 +209,7 @@ func TestCloneHidesUnreachable(t *testing.T) {
 // upload-pack lets through a want an advertised tip reaches, its
 // advertisement maybe older than the branch. That is the branch's.)
 func TestCloneRefusedWantsAlike(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "update-ref", "refs/heads/other", cloneHostileCommit(t, d, "other"))
@@ -238,6 +242,7 @@ func TestCloneRefusedWantsAlike(t *testing.T) {
 // server's counts (x here): its HEAD and branch, the hidden commit,
 // are neither advertised nor served.
 func TestClonePinsV0(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ZONE_CLONE_HOSTILE_V2") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestClonePinsV0$", "-test.count=1", "-test.v")
 		cmd.Env = append(os.Environ(), "ZONE_CLONE_HOSTILE_V2=1", "GIT_PROTOCOL=version=2", "GIT_NAMESPACE=x")
@@ -295,6 +300,7 @@ func cloneHostileUnfiltered(t *testing.T, st *Store, d, branch string) {
 // A filter is never honoured, though the repository's own config
 // allows any.
 func TestCloneIgnoresFilter(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	cloneGit(t, main.dir(), "config", "uploadpack.allowFilter", "true")
 	cloneGit(t, main.dir(), "config", "uploadpackfilter.allow", "true")
@@ -305,6 +311,7 @@ func TestCloneIgnoresFilter(t *testing.T) {
 // alone: wants of a hidden tip or an unreachable commit stay refused,
 // a filter unhonoured, and the advertisement one branch.
 func TestCloneRepoConfigLoses(t *testing.T) {
+	t.Parallel()
 	for _, kv := range [][2]string{
 		{"uploadpack.allowAnySHA1InWant", "true"},
 		{"uploadpack.allowReachableSHA1InWant", "true"},
@@ -340,6 +347,7 @@ func TestCloneRepoConfigLoses(t *testing.T) {
 // A shallow clone works (deepen 1: the tip's commit alone), and so does
 // its unshallow later: the rest of the branch, the two the whole.
 func TestCloneShallowAndUnshallow(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "third")
@@ -390,6 +398,7 @@ func cloneHostileSame(t *testing.T, what, outA string, errA error, outB string, 
 // hidden branch's, of a commit no ref reaches, and of the branch's own
 // (the want is of commits only); no pack carries a hidden page.
 func TestCloneRefusesObjectWants(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	other := cloneHostileCommit(t, d, "other")
@@ -406,6 +415,7 @@ func TestCloneRefusesObjectWants(t *testing.T) {
 // no ACK of a hidden tip, of a commit no ref reaches, nor of an id that
 // is nowhere; the branch is sent whole, as to a client with nothing.
 func TestCloneHidesHaves(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
@@ -434,6 +444,7 @@ func TestCloneHidesHaves(t *testing.T) {
 // that is nowhere, and a deepen-not of a hidden branch as one of a
 // branch that doesn't exist: neither says what the repository holds.
 func TestCloneShallowNamesNothing(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -21,7 +22,7 @@ import (
 // process, so two at once would take each other's for their own (Alone).
 func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
-	Alone(t)
+	plaintest.Alone(t)
 	unlock := setupLock(t, wk.Store.ConfigPath()+".lock")
 	done := make(chan struct{})
 	go func() { defer close(done); do() }()

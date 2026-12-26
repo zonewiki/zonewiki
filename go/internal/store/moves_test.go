@@ -44,6 +44,7 @@ func movePairingLand(t *testing.T, st *Store) string {
 // the id refused, the file as it was; a sequence without pairs writes
 // none.
 func TestMovePairingWrittenOnceAndRead(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	id := movePairingLand(t, st)
 	path := st.StatePath(movesFolder, id+".json")
@@ -103,6 +104,7 @@ func TestMovePairingWrittenOnceAndRead(t *testing.T) {
 // doesn't parse or can't be read: no pair. A pairing missing when asked
 // is found once written (a miss is not kept).
 func TestMovePairingForgedIDNoPair(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	before := movePairingHead(main)
 	id := movePairingLand(t, st)
@@ -171,6 +173,7 @@ func TestMovePairingForgedIDNoPair(t *testing.T) {
 // the move stands and its intent is kept, all landed, for the start to
 // write the pairing.
 func TestMovePairingNotWrittenKeepsIntent(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
@@ -189,6 +192,7 @@ func TestMovePairingNotWrittenKeepsIntent(t *testing.T) {
 // folder can't be made, or a folder or a pairing that can't be read
 // stands at its name; nothing is left beside it.
 func TestMovePairingWriteRefusals(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	const id = "00000000000000aa"
 	p := MovePairing{ID: id, From: MoveSide{Store: "main", Version: "v"}}
@@ -230,6 +234,7 @@ func TestMovePairingWriteRefusals(t *testing.T) {
 // A pairing already there with the same bytes but readable by others
 // (a write whose chmod failed before) is made 0600 when written again.
 func TestMovePairingAgainMadePrivate(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	p := MovePairing{ID: "00000000000000cc", From: MoveSide{Store: "main", Version: "v"}}
 	if err := st.writeMovePairing(p); err != nil {
@@ -274,6 +279,7 @@ func TestMovePairingPairsInTwoStoresNone(t *testing.T) {
 // A move whose loss was refused as changed (Left) or failed otherwise
 // (Pending) writes no pairing: the old copy is still there.
 func TestMovePairingNoneWithALossLeftOrPending(t *testing.T) {
+	t.Parallel()
 	for name, stop := range map[string]func(*testing.T, *Store, *repo) context.Context{
 		"left": func(t *testing.T, st *Store, main *repo) context.Context {
 			st.Steps = func(step Step, _ Landing) error {
@@ -304,6 +310,7 @@ func TestMovePairingNoneWithALossLeftOrPending(t *testing.T) {
 // The cache holds at most movePairingsMost pairings: the one read past
 // that starts it again, and every pairing is still found.
 func TestMovePairingCacheStartsAgainWhenFull(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	ids := make([]string, movePairingsMost+1)
 	for i := range ids {
@@ -331,6 +338,7 @@ func TestMovePairingCacheStartsAgainWhenFull(t *testing.T) {
 // both ways; the other side is found by its own version alone, and no
 // version of a third store nor an empty one finds either.
 func TestMovePairingOfASideWithoutVersion(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	const id = "0123456789abcdef"
 	mainV := movePairingHead(main)

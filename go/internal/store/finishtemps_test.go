@@ -214,6 +214,7 @@ func TestFinishTempsFolderAtThePlace(t *testing.T) {
 // a folder of files waits for --init; without git the line stays, and
 // main/ with what it holds.
 func TestFinishTempsMainCameMeanwhile(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		git, foreign bool
 		says         string
@@ -299,6 +300,7 @@ func TestFinishTempsKeepsAnOlderSpacesLine(t *testing.T) {
 // line and the empty place as they were, its own temp folder gone; taking
 // a line off never takes another's.
 func TestPutInPlaceRefusesAListedKey(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	first := RepoMade{Key: "plans", How: RepoByAdopt, Sha: strings.Repeat("b", 40)}
 	st.Steps = func(step Step, _ Landing) error {
@@ -330,6 +332,7 @@ func TestPutInPlaceRefusesAListedKey(t *testing.T) {
 // A folder that comes to the place before the listing is never listed, not
 // even for a moment.
 func TestPutInPlaceListsNothingBesideAFolder(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		switch step {
@@ -349,6 +352,7 @@ func TestPutInPlaceListsNothingBesideAFolder(t *testing.T) {
 // cut-off one, leaves no line and no temp folder, and the next write
 // makes the store anew.
 func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
+	t.Parallel()
 	fails := func(step Step, _ Landing) error {
 		if step == stepListStore {
 			return errors.New("no rename")
@@ -384,6 +388,7 @@ func TestFinishTempsFailedRenameLeavesNoLine(t *testing.T) {
 // next start to finish: in a making, and in a start, which only
 // main/'s stops.
 func TestFinishTempsKeptWhileItsLineStays(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"plans", "main"} {
 		st := initFolderStore(t)
 		st.Cfg.Init = false
@@ -515,6 +520,7 @@ func TestFinishTempsMainsWholeLeftoverStops(t *testing.T) {
 // older Zonewiki's bare key, an empty file, two lines) was never listed:
 // taken away, though the list names the key.
 func TestFinishTempsNoLineOfTheList(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"plans", "", "\n", "plans\twrite", "two"} {
 		st := finishTempsStore(t, true)
 		tmp := finishTempsCut(t, st, "plans", stepListStore)
@@ -539,6 +545,7 @@ func TestFinishTempsNoLineOfTheList(t *testing.T) {
 // else in .zone/tmp; with one, a list that can't be read is an error and
 // the folder kept.
 func TestFinishTempsReadsTheListOnlyForATemp(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	merge := st.StatePath("tmp", "merge-1")
 	if err := os.MkdirAll(merge, 0o700); err != nil {

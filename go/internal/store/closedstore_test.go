@@ -371,6 +371,7 @@ func TestAStoreNotMadeYetIsEmptyAndTakesNoWrite(t *testing.T) {
 // A space deleted for good or moved to a private one is no one's: its name
 // is not there, neither closed nor to be made, whatever lies at its place.
 func TestASpaceGoneIsNotClosed(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	makerFile(t, st, "plans", "ended = erased\n")
 	lostStoreMust(t, os.WriteFile(keyDir(st.Cfg.Data, "plans"), nil, 0o666))
@@ -384,6 +385,7 @@ func TestASpaceGoneIsNotClosed(t *testing.T) {
 // files not read, a user's that can't be listed), that is the error of its
 // reads, its draft and its page's path: never "not there" nor "not made".
 func TestARegistryThatCantTellIsNeverNotThere(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	good := st.Settings()
 	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
@@ -416,6 +418,7 @@ func TestARegistryThatCantTellIsNeverNotThere(t *testing.T) {
 // the way, for a way that can't be looked at and a wiki's folder that isn't
 // there: never fs.ErrNotExist, nothing made through a link.
 func TestTheWayOfAStoreNotMade(t *testing.T) {
+	t.Parallel()
 	elsewhere := t.TempDir()
 	for name, c := range map[string]struct {
 		key storage.StoreKey

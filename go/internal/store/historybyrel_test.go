@@ -13,6 +13,7 @@ import (
 // with its store), and the store's own history() refuses;
 // SplitStores opens the pages again on the stores it names.
 func TestEachStoreHasItsHistoryOnSeveralStores(t *testing.T) {
+	t.Parallel()
 	st, _, _ := perRepoStore(t, true)
 	rules := storage.NameRules{Page: func(string) bool { return true }}
 	st.SplitStores([]storage.StoreKey{""})

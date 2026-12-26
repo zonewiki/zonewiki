@@ -78,6 +78,7 @@ func TestSpaceStrayLoggedOnce(t *testing.T) {
 // folder that no store holds, or of one outside the wiki, is refused as
 // held (never skipped as no store's).
 func TestSpaceIntentRefusesPathsNoStoreHolds(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	spaceIntentOfDev(t, st)
 	for name, p := range map[string]string{

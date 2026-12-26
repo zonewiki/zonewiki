@@ -45,6 +45,7 @@ func finishRestOldKept(t *testing.T, st *Store, main, dev *repo, text string) {
 // page stays with its edit, its removal left until that page is taken away
 // by hand: the start after it closes the record.
 func TestFinishFirstKeepsAnEditedOldPage(t *testing.T) {
+	t.Parallel()
 	for name, placed := range map[string]map[string]string{"half": finishFirstHalf, "whole": finishRestAll} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -65,6 +66,7 @@ func TestFinishFirstKeepsAnEditedOldPage(t *testing.T) {
 // either: the intent is kept, both stores as they were, and the start
 // after it can be read lands the whole.
 func TestFinishFirstWaitsForALaterPartItCantRead(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	readable := finishFolderFor(t, filepath.Join(main.dir(), "index.md"))
@@ -103,6 +105,7 @@ func finishRestCommit(t *testing.T, r *repo, message string) {
 // of it away, it isn't put again; where it didn't touch the part, the move
 // goes on, the part committed once.
 func TestFinishFirstFindsItsCommitBelowAnother(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishRestCommitted(t, st, dev)
 	if err := os.Remove(filepath.Join(dev.dir(), "b.md")); err != nil {
@@ -135,6 +138,7 @@ func finishMoveID(t *testing.T, r *repo, v storage.Version) string {
 // whether the half placed part was committed can't be told: it isn't
 // landed again.
 func TestFinishFirstStaysWhereTheHistoryWasRewritten(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	dev.RunGit("checkout", "-q", "--orphan", "new")
@@ -164,6 +168,7 @@ func finishRestSpace(t *testing.T, st *Store, text string) {
 // An archived space takes the move; a file that may say it is closed and
 // can't be read keeps the intent.
 func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
+	t.Parallel()
 	const members = "members = alice:owns\n"
 	for _, ended := range []string{"yes", "private", "erased"} {
 		for name, stop := range map[string]func(*testing.T, *Store, *repo){
@@ -221,6 +226,7 @@ func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
 // a file from are refused in the first round as in a later one: placed
 // before it, they would be moved or written over.
 func TestSequenceRefusesBytesAtANameItsPartMoves(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	for name, w := range map[string]storage.Write{"moved": {Rel: "dev/c.png", From: "dev/p.png"}, "written": routedText("dev/p.png", "text")} {
 		_, err := st.cutSequence(Landing{User: "alice", Writes: []storage.Write{w, sequenceUpload("dev/p.png"), {Rel: "main/index.md"}}})
@@ -248,6 +254,7 @@ func finishRestBeside(t *testing.T, st *Store, kind string) {
 // both wait: a list's
 // entry stays in its old lists.json, a link goes on to the old page.
 func TestFinishBesideLandsEachPartItCan(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		hand         func(main, dev *repo)
 		links, index string
@@ -280,6 +287,7 @@ func TestFinishBesideLandsEachPartItCan(t *testing.T) {
 // Where the rest can follow it does; where a file of the last part can't
 // be read, that part waits, its record kept, until it can.
 func TestFinishBesideGoesOnWhereTheRestCan(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishRestBeside(t, st, SequenceMove)
 	readable := finishFolderFor(t, filepath.Join(main.dir(), "index.md"))
@@ -297,6 +305,7 @@ func TestFinishBesideGoesOnWhereTheRestCan(t *testing.T) {
 // Moved tasks keep their record where the rest can't follow: it is what
 // has each of them read once.
 func TestFinishBesideKeepsMovedTasksRecord(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	finishRestBeside(t, st, SequenceTasks)
 	finishFirstPut(t, main, "main/index.md", "# edited\n")
@@ -318,6 +327,7 @@ func finishRestRemove(t *testing.T, r *repo, name string) {
 // no more of it is put in the new space from the record. All of it there
 // already, it stays, and the move is complete.
 func TestFinishFirstStaysWhereTheOldPageIsDeleted(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	finishRestRemove(t, main, "index.md")
@@ -334,6 +344,7 @@ func TestFinishFirstStaysWhereTheOldPageIsDeleted(t *testing.T) {
 // put again, what is uncommitted is taken in and the move goes on. So a
 // later part in place, its store's history rewritten: the record closes.
 func TestFinishTakesInWhatIsPlacedWhereTheHistoryWasRewritten(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishRestAll)
 	finishRestAnew(t, dev, ".gitignore")
@@ -367,6 +378,7 @@ func finishRestAnew(t *testing.T, r *repo, file string) {
 // A store with no version at all where the record knows one: whether the
 // half placed part was committed can't be told.
 func TestFinishFirstStaysWhereTheHistoryIsGone(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	if c := dev.RunGit("update-ref", "-d", "HEAD"); c.Code != 0 {
@@ -378,6 +390,7 @@ func TestFinishFirstStaysWhereTheHistoryIsGone(t *testing.T) {
 // A later part's store no longer one of the wiki's: the first lands, that
 // one is left.
 func TestFinishFirstLandsWhereALaterStoreIsNoneOfTheWikis(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	finishRewrite(t, sequenceIntentDirs(t, st)[0], `"store": "main"`, `"store": "none"`)
@@ -388,6 +401,7 @@ func TestFinishFirstLandsWhereALaterStoreIsNoneOfTheWikis(t *testing.T) {
 // A first part committed and every file of it taken away since: left for
 // an admin, never taken for one where nothing happened.
 func TestFinishFirstLeavesACommittedPartTakenAway(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishRestCommitted(t, st, dev)
 	for rel := range finishRestAll {
@@ -400,6 +414,7 @@ func TestFinishFirstLeavesACommittedPartTakenAway(t *testing.T) {
 // The second part committed and not noted, its file edited since: the old
 // place isn't whole any more, so the record is kept for an admin.
 func TestFinishBesideKeepsTheRecordOfACommittedPart(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	finishRestBeside(t, st, SequenceMove)
 	f, err := readPartFile(sequenceIntentDirs(t, st)[0], 2)

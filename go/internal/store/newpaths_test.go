@@ -18,6 +18,7 @@ func newPathsInMainSpace(st *Store, rel string) bool {
 // On git the new paths stay a store per space: main/x is kept in main's
 // store, its rel there x (TestSQLiteNewPathsOneStore's counterpart).
 func TestGitNewPathsStorePerSpace(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)

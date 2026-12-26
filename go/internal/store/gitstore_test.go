@@ -457,6 +457,7 @@ func TestNamingRefusesWhenGitCantSay(t *testing.T) {
 // with no git on the PATH to read it. No .git at all is no history: the
 // start goes ahead.
 func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -509,6 +510,7 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 // is made at the symlink's target, whose fresh history would have no users.
 // Nor is an empty .git folder taken for no users.
 func TestNamingRefusesWithABrokenGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -561,6 +563,7 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 // with only an added file (a blob, no commit): one whose
 // first commit failed.
 func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -623,6 +626,7 @@ func loseRefs(t *testing.T, st *Store) {
 // commits no branch reaches (undo's leftovers, a detached HEAD whose
 // branch was deleted) starts.
 func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T, user bool) (*Store, string) {
 		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
@@ -681,6 +685,7 @@ func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 // objects/pack (tmp_pack_*) and a stray file there don't refuse the start
 // of a wiki without users.
 func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	if r := gitStoreMain(st).RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -743,6 +748,7 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 // exits 0, so the start is refused. A partial clone without users, whose
 // listing warns of its promisor remote on stderr, starts.
 func TestNamingRefusesWithABadPackIndex(t *testing.T) {
+	t.Parallel()
 	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
 		st := gitStoreRepo(t)
 		writePage(t, st, "main/q.md")
@@ -792,6 +798,7 @@ func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 // without users; an output encoding (i18n.logOutputEncoding, or
 // i18n.commitEncoding, its default) that --author's ASCII doesn't match.
 func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(st *Store, maria string) []string{
 		".mailmap": func(st *Store, _ string) []string {
 			return writeMailmap(t, filepath.Join(st.Cfg.Data, "main", ".mailmap"), nil)
@@ -846,6 +853,7 @@ func writeMailmap(t *testing.T, path string, then []string) []string {
 // --author matched, so neither the branches' search nor the objects' found
 // the user. The start is refused, branches intact or lost.
 func TestNamingRefusesWhatACommitsEncodingCantHide(t *testing.T) {
+	t.Parallel()
 	for _, enc := range []string{"UTF-16", "IBM037"} {
 		st := gitStoreRepo(t)
 		gitStoreMain(st).RunGit("config", "i18n.commitEncoding", enc)
@@ -936,6 +944,7 @@ func (g storeGitWrites) remove(st *Store, rel string) {
 // packs, and at the start for a wiki that has none (git's own maintenance,
 // which would write it, is off): a log of one path asks its filters.
 func TestTheCommitGraphIsWritten(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
@@ -1070,6 +1079,7 @@ func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 // younger one (a person running git by hand) is left where it is, and so is
 // one from the future (a clock set back since).
 func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		age  time.Duration
 		left bool
@@ -1168,6 +1178,7 @@ func TestGitRemoteIsIgnoredInTheLog(t *testing.T) {
 // The wiki's git reads "local" as the wiki's timezone where one is set
 // (ZoneEnv: TZ), as the process's where none is.
 func TestWikiGitZoneEnv(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	if env := st.ZoneEnv(); env != nil {
 		t.Fatalf("%v, want none without a timezone", env)
@@ -1193,6 +1204,7 @@ func TestWikiGitZoneEnv(t *testing.T) {
 // the paths don't fit in one; no paths, git runs with none; a failure
 // ends it with git's code.
 func TestWikiGitPathsAndShares(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	gitStoreWrite(t, st, "main/a.md", "a\n")
 	gitStoreWrite(t, st, "main/b.md", "b\n")
@@ -1225,6 +1237,7 @@ func TestWikiGitPathsAndShares(t *testing.T) {
 // error naming the repository its .git file names once that is another
 // user's.
 func TestWikiGitOwnerError(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	if err := st.OwnerError(); err != nil {
 		t.Fatalf("own folder: %v", err)
@@ -1247,6 +1260,7 @@ func TestWikiGitOwnerError(t *testing.T) {
 // UncommittedFileOf: the file by its path as its title, its last
 // change's day and how long ago; a file not there, its path alone.
 func TestWikiGitUncommittedFileOf(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local)
 	clock(t, st, at)
@@ -1267,6 +1281,7 @@ func TestWikiGitUncommittedFileOf(t *testing.T) {
 // An uncommitted file's day is the wiki's, not the process's: of two zones
 // a day apart, one differs from the process's, whichever that is.
 func TestWikiGitUncommittedFileOfInTheWikisZone(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	gitStoreWrite(t, st, "main/notes/a.txt", "a\n")
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)

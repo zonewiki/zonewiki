@@ -21,7 +21,7 @@ import (
 // with what the SQLite build's store can do (History alone), opened.
 func openStoreSQLite(t *testing.T) *Store {
 	t.Helper()
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {
@@ -187,7 +187,7 @@ func (c *openStoreClosing) Close() error {
 // the next OpenPages opens it again; each handle closed once.
 func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 	var opened []*openStoreClosing
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err != nil {

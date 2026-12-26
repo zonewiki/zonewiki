@@ -12,6 +12,7 @@ import (
 // cookie would be signed with a key anyone knows) but made again, as a
 // short one is.
 func TestSecretKeyZeroFilledIsNotTaken(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(StateDirIn(dir), "secret_key")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

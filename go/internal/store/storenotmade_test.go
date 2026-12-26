@@ -49,6 +49,7 @@ func notMadeSaid(err error) bool {
 // A store that comes into the table while a landing, or a move's check, looks
 // for it is never called none of the wiki's: it is there, or not made yet.
 func TestAStoreMadeBetweenTheLooksIsNoNone(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if err := st.makeStore("plans"); err != nil {
 		t.Fatal(err)
@@ -88,6 +89,7 @@ func TestAStoreMadeBetweenTheLooksIsNoNone(t *testing.T) {
 // sequence whichever part goes there. Nothing is written, in the store that
 // is there neither, with git and without.
 func TestNoWriteMakesAStore(t *testing.T) {
+	t.Parallel()
 	for _, git := range []bool{true, false} {
 		st := scannedStore(t, git)
 		if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
@@ -140,6 +142,7 @@ func TestNoWriteMakesAStore(t *testing.T) {
 // that says nothing was written; of a part that puts and of one that takes
 // away. Before the first part it is that refusal, no intent left.
 func TestAStoreAwayAfterThePartBeforeIsNoRefusal(t *testing.T) {
+	t.Parallel()
 	for what, last := range map[string]storage.Write{"puts": routedText("plans/q.md", "# q\n"), "takes away": {Rel: "plans/old.md"}} {
 		for _, at := range []Step{StepIntent, StepPart} {
 			st := scannedStore(t, true)

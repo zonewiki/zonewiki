@@ -47,6 +47,7 @@ func zoneIgnoreAdded(t *testing.T, top string) (added []string) {
 // start, takes nothing of .zone/ (the session key, the password hashes)
 // with a git add.
 func TestIgnoreStateKeepsZoneOutOfARepositoryAround(t *testing.T) {
+	t.Parallel()
 	st, _ := zoneIgnoreStarted(t)
 	for _, top := range []string{st.Cfg.Data, filepath.Dir(st.Cfg.Data)} {
 		if added := zoneIgnoreAdded(t, top); len(added) > 0 {
@@ -58,6 +59,7 @@ func TestIgnoreStateKeepsZoneOutOfARepositoryAround(t *testing.T) {
 // What lies at .zone/.gitignore already stays as it is, a link neither
 // followed nor replaced.
 func TestIgnoreStateLeavesWhatIsThere(t *testing.T) {
+	t.Parallel()
 	st, ignore := zoneIgnoreStarted(t)
 	away := filepath.Join(t.TempDir(), "away")
 	for what, put := range map[string]func() error{
@@ -108,6 +110,7 @@ func TestIgnoreStateSaysWhereItCantWrite(t *testing.T) {
 // import write secrets, writes it where it makes .zone/, never in one that
 // is there: that is the start's.
 func TestSettingsLockIgnoresTheZoneItMakes(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t)
 	zone := StateDirIn(st.Cfg.Data)
 	if err := os.RemoveAll(zone); err != nil {

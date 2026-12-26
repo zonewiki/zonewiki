@@ -40,6 +40,7 @@ func unfinishedImportTree(t *testing.T, dir string) map[string]string {
 // nothing; nothing in the folder is changed. The import that starts over
 // takes it (Importing).
 func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
+	t.Parallel()
 	stage := ImportDirName + "/archive/x"
 	for name, files := range map[string]map[string]string{
 		"the stage alone":            {stage: "x"},
@@ -93,6 +94,7 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 // it can't be looked for (here the wiki's folder is a file), the folder
 // is refused with the reason, never taken as whole.
 func TestAnUnfinishedImportThatCantBeLookedForRefuses(t *testing.T) {
+	t.Parallel()
 	// A raw store: a folder before its start, which an import didn't finish in.
 	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {

@@ -33,6 +33,7 @@ func landBodyOf(text string, busy bool) (func(io.Writer) error, *int) {
 // bytes) is handed in again by LandWrites, its Body called again: the
 // file holds all its bytes, in one commit.
 func TestLandWritesCallsABodyAgainOnABusyTry(t *testing.T) {
+	t.Parallel()
 	st, _, hooked := landWritesStore(t)
 	text := strings.Repeat("upload ", 1000)
 	body, calls := landBodyOf(text, true)
@@ -49,6 +50,7 @@ func TestLandWritesCallsABodyAgainOnABusyTry(t *testing.T) {
 // A Body added where nothing is (an Expect of the zero stamp) asks for
 // its Size's room: refused past storage-max before it is called.
 func TestLandWritesCountsABodysSize(t *testing.T) {
+	t.Parallel()
 	st, _, _ := landWritesStore(t)
 	freshUsage(t, st)
 	s := *st.Settings()

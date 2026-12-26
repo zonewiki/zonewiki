@@ -14,6 +14,7 @@ import (
 // holds only the .gitignore its history was set up with (GitSetup) isn't
 // among the users' folders that hold something; one with a page is.
 func TestStoreKeepsRedsEGEmptyHomeHoldsNothing(t *testing.T) {
+	t.Parallel()
 	st, _, _ := perRepoStore(t, false)
 	st.repos.Lock()
 	st.putKeysLocked([]storage.StoreKey{"main", "~/alice/home", "~/bob/home"})

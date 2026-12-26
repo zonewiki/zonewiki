@@ -24,6 +24,7 @@ func pagestoreAny(string) bool { return true }
 // tried again on the next: the folder there, its pages are read, held to
 // the rules it was opened on.
 func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, map[string]string{"main/a": "# A\n"})
 	ctx := context.Background()
 	data := st.Cfg.Data
@@ -63,7 +64,7 @@ func TestPagestoreTriesAgainAfterOpenPagesFailed(t *testing.T) {
 	ctx := context.Background()
 	st.ClosePages()
 	opens, openErr := 0, error(os.ErrNotExist)
-	set(t, &openStore, &Opener{Caps: openStore.Caps,
+	setAlone(t, &openStore, &Opener{Caps: openStore.Caps,
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) { opens++; return fake, openErr }})
 	if _, err := st.OpenPages(pagestoreRules).Stat(ctx, "main/a"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Stat with the store not opened: %v, want an error other than no page", err)
@@ -85,6 +86,7 @@ func TestPagestoreTriesAgainAfterOpenPagesFailed(t *testing.T) {
 // no version handed in is in its form (VersionForm), and no file of its
 // Files is "not there".
 func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, map[string]string{"main/a": "# A\n"})
 	ctx := context.Background()
 	st.Cfg.Data = filepath.Join(t.TempDir(), "nowhere")
@@ -135,6 +137,7 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 // from the wiki's drafts: a draft's Land notes alice, NoteDraft bob, a
 // hand edit nobody; Drafts lists the two noted, Writers their writers.
 func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
+	t.Parallel()
 	st, _, _ := landWritesOn(t, gitStoreRepo(t))
 	ctx := context.Background()
 	before := time.Now()
@@ -182,6 +185,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 // Drafts (noted at its write, no git status read) while Unversioned no
 // longer lists it: a reader of Drafts asks Unversioned before acting.
 func TestPagestoreDraftsMayListATextTypedBackToItsVersion(t *testing.T) {
+	t.Parallel()
 	st, _, _ := landWritesOn(t, gitStoreRepo(t))
 	ctx := context.Background()
 	v, d := "# A\n", "# A\ntyped\n"

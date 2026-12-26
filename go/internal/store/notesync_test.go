@@ -24,7 +24,7 @@ func noteSyncStore(t *testing.T, closed func() error) *Store {
 	if err := st.makeStore("dev"); err != nil {
 		t.Fatal(err)
 	}
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		if filepath.Base(f.Name()) != "zonewiki-saved" {
 			return nil
 		}

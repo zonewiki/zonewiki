@@ -12,6 +12,7 @@ import (
 // returns: a user added has the home the wiki keeps of theirs. What else a
 // change does (SettingsTaken) is left to rest, run with ReloadMu let go.
 func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
@@ -59,6 +60,7 @@ func TestPutInEffectHasTheSettingsAndTheirStores(t *testing.T) {
 // taken back after another, is another set by its pointer, which what is
 // kept by the settings goes by (Access.UnderOneSet).
 func TestNoSettingsAreInEffectTwice(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	a, b := st.Settings(), st.Settings().WithUsers(nil)
 	seen := map[*Settings]bool{a: true}

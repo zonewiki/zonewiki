@@ -14,6 +14,7 @@ import (
 // or the repository its .git file names; a folder not there is left to
 // the checks after it.
 func TestFolderOwnerErrorWithoutStore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	repo := filepath.Join(t.TempDir(), "repo")
 	if err := os.Mkdir(repo, 0o777); err != nil {
@@ -46,6 +47,7 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 // The free space of a folder's file system is told; a folder not there
 // is an error.
 func TestFolderFreeBytesWithoutStore(t *testing.T) {
+	t.Parallel()
 	if n, err := FreeBytes(t.TempDir()); err != nil || n == 0 {
 		t.Errorf("free bytes: %d %v", n, err)
 	}

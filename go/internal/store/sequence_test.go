@@ -68,6 +68,7 @@ func sequenceFile(r *repo, rel string) string {
 // message (no trailer, Say never called), tree and Landed as a twin
 // store's LandWrites.
 func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
+	t.Parallel()
 	if openStore != nil {
 		t.Skip("the wiki kept in another store")
 	}
@@ -125,6 +126,7 @@ func TestSequenceOneStoreIsLandWritesByteForByte(t *testing.T) {
 // lands first, then main's (it only removes), each with its own words
 // and the one id; Merged holds both, the first part's version.
 func TestSequenceCutGainsBeforeLosses(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "unused", Writes: []storage.Write{
 		{Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
@@ -168,6 +170,7 @@ func TestSequenceCutGainsBeforeLosses(t *testing.T) {
 // to their store's first part; one of a store the sequence writes
 // nothing in is refused.
 func TestSequenceCutPutsExpectsAndAlsoInTheirParts(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	loose := filepath.Join(dev.dir(), "loose.md")
 	rewrite := "o\n"
@@ -206,6 +209,7 @@ func TestSequenceCutPutsExpectsAndAlsoInTheirParts(t *testing.T) {
 // The rounds: cut at every barrier, a run of segments of one store kept
 // as one round; a segment of several stores a round of its own.
 func TestSequenceRoundsJoinOneStoresRun(t *testing.T) {
+	t.Parallel()
 	w := func(durable bool) storage.Write { return storage.Write{Rel: "x", Durable: durable} }
 	for name, c := range map[string]struct {
 		ws   []storage.Write
@@ -230,6 +234,7 @@ func TestSequenceRoundsJoinOneStoresRun(t *testing.T) {
 // part each task is in some file on disk; Placing is called once per
 // part, its placed before the next part's Placing.
 func TestSequenceCutTaskRoundsKeepBarriers(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
 	for _, w := range []storage.Write{routedText(mainRel, `["t1"]`), routedText(devRel, `["t2"]`)} {
@@ -281,6 +286,7 @@ func TestSequenceCutTaskRoundsKeepBarriers(t *testing.T) {
 // on disk alone in two stores (ErrAcrossStores) and a path outside the
 // wiki, one part, no id.
 func TestSequenceHandsLandWritesItsOwnRefusals(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	for name, l := range map[string]Landing{
 		"files on disk in both": {Message: "x", Paths: []string{filepath.Join(main.dir(), "index.md"), filepath.Join(dev.dir(), "index.md")}},
@@ -296,6 +302,7 @@ func TestSequenceHandsLandWritesItsOwnRefusals(t *testing.T) {
 // A kept page moved From another store is refused, the wiki's refusal
 // across stores, nothing written in either; the caller hands its text.
 func TestSequenceRefusesFromAcrossStores(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
@@ -319,6 +326,7 @@ func TestSequenceRefusesFromAcrossStores(t *testing.T) {
 // store, an Expect in none, a path or an Also of a store it writes
 // nothing in.
 func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
+	t.Parallel()
 	st, main, dev, heard := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	l := Landing{User: "alice", Writes: []storage.Write{routedText("main/a.md", "a\n"), routedText("dev/b.md", "b\n")}}
@@ -363,6 +371,7 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 // rewrites what a round before writes, are refused before anything is
 // written.
 func TestSequenceBodyPartFirst(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	up := sequenceUpload
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
@@ -402,6 +411,7 @@ const sequencePartsSaidAs = "Move it: dev's secret plan (MCP)\n\nAssistant: Clau
 // the assistant's mark alone: no summary, no source, no other store's
 // name; a landing in one store keeps its message whole.
 func TestSequencePartsSayNoSummaryNorSource(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	for i, c := range []struct{ kind, key string }{
 		{SequenceMove, "Zone-Move"}, {SequenceTasks, "Zone-Move"}, {SequenceTag, "Zone-Step"}, {SequenceUndo, "Zone-Step"},
@@ -443,6 +453,7 @@ func TestSequencePartsSayNoSummaryNorSource(t *testing.T) {
 // note, another mark, a mark after a cut line) are refused, nothing
 // written; the mark reads back after an assistant's trailer.
 func TestSequenceMarkReadBack(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Move (MCP)\n\nAssistant: claude", Writes: []storage.Write{
 		routedText("main/a.md", "a"), routedText("dev/a.md", "a"),
@@ -482,6 +493,7 @@ func TestSequenceMarkReadBack(t *testing.T) {
 // Each part names in its trailers only the tasks of its own files
 // (Sequence.Tasks of its writes' rels), after the sequence's mark.
 func TestSequenceTaskTrailersPerPart(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	seq := sequenceSays(SequenceTasks)
 	seq.Tasks = func(rels []string) []string {
@@ -539,6 +551,7 @@ func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 // The room of the whole sequence is asked before its first part: two
 // parts that each fit but not together are refused whole.
 func TestSequenceRoomAskedForAllPartsFirst(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	freshUsage(t, st)
 	used, err := st.UsedBytes(true)
@@ -565,6 +578,7 @@ func TestSequenceRoomAskedForAllPartsFirst(t *testing.T) {
 // A removal ahead of a later round (a barrier after it) would land
 // before that round's gains: refused, nothing written.
 func TestSequenceRemovalBeforeALaterRoundRefused(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
@@ -582,6 +596,7 @@ func TestSequenceRemovalBeforeALaterRoundRefused(t *testing.T) {
 
 // Merged names each rel once, though it landed in two rounds.
 func TestSequenceMergedNamesEachRelOnce(t *testing.T) {
+	t.Parallel()
 	at := func(rels ...string) storage.Landed { return storage.Landed{Changed: rels, Written: rels} }
 	m := SequenceLanded{Parts: []storage.Landed{at("main/t.json", "main/u.json"), at("dev/t.json"), at("main/t.json")}}.Merged()
 	want := []string{"main/t.json", "main/u.json", "dev/t.json"}
@@ -593,6 +608,7 @@ func TestSequenceMergedNamesEachRelOnce(t *testing.T) {
 // The sequence's trailers come before the co-writers': bob's draft of
 // dev/index.md taken into dev's part names him after Zone-Move.
 func TestSequenceTrailerBeforeCoWriters(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "bob", Draft: true, Writes: []storage.Write{routedText("dev/index.md", "bob's\n")}}); err != nil {
 		t.Fatal(err)
@@ -614,6 +630,7 @@ func TestSequenceTrailerBeforeCoWriters(t *testing.T) {
 // A part that only moves a file within its store is told Moves alone
 // (it neither puts nor loses) and lands after the part that puts.
 func TestSequenceMoveOnlyPart(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	var told []SequencePart
 	seq := sequenceSays(SequenceMove)
@@ -639,6 +656,7 @@ func TestSequenceMoveOnlyPart(t *testing.T) {
 // (dev/moved.md put there after main's gain landed), main's a.md has
 // landed but its index.md is still there, never in neither store.
 func TestSequenceRemovalAfterEveryGain(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
@@ -672,6 +690,7 @@ func TestSequenceRemovalAfterEveryGain(t *testing.T) {
 // is cut, not refused: the upload's bytes first, then the gain, then the
 // removals.
 func TestSequenceCarriedUploadAfterLossesCut(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	const mainRel, devRel, from, to = "main/_tasks/tasks.json", "dev/_tasks/tasks.json", "main/_uploads/p.png", "dev/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`), routedText(from, "png")}}); err != nil {
@@ -697,6 +716,7 @@ func TestSequenceCarriedUploadAfterLossesCut(t *testing.T) {
 // after it that don't lose: dev's gain still lands, the failure in the
 // first part's Failed, not Stopped.
 func TestSequenceFailedMayFailThenGainLands(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if err := os.Mkdir(filepath.Join(main.dir(), "sub.md"), 0o755); err != nil {
 		t.Fatal(err)
@@ -715,6 +735,7 @@ func TestSequenceFailedMayFailThenGainLands(t *testing.T) {
 // A part whose co-writers can't be named (bob's draft of dev/notes.md
 // unreadable) refuses the sequence before its first part, main's, lands.
 func TestSequenceCoWritersAskedBeforeTheFirstPart(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "bob", Draft: true, Writes: []storage.Write{routedText("dev/notes.md", "bob's\n")}}); err != nil {
 		t.Fatal(err)
@@ -742,6 +763,7 @@ func TestSequenceCoWritersAskedBeforeTheFirstPart(t *testing.T) {
 // barrier) land in the second round and are told they gain: no part of
 // it loses, as none removes a file.
 func TestSequenceGainsBehindARegistryGain(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	var told []SequencePart
 	seq := sequenceSays(SequenceTasks)
@@ -763,6 +785,7 @@ func TestSequenceGainsBehindARegistryGain(t *testing.T) {
 // before what they wait for, so a stop after them loses x.png's bytes.
 // Refused, nothing written.
 func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add x", Writes: []storage.Write{routedText("dev/_uploads/x.png", "old")}}); err != nil {
 		t.Fatal(err)
@@ -790,6 +813,7 @@ func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
 // dev's, so a stop after any part has t1 in a file (a list deleted into
 // another space, its tasks' files along).
 func TestSequenceUploadApartFromItsRound(t *testing.T) {
+	t.Parallel()
 	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
 	ws := []storage.Write{sequenceBarrier(routedText(devRel, `["t1"]`)), routedText(mainRel, `[]`), sequenceUpload("main/_uploads/p.png")}
 	for stop := 1; stop <= 3; stop++ {

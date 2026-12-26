@@ -8,6 +8,7 @@ import (
 // RepoListed: a key on the list is listed, one not on it isn't, and a
 // list that can't be read is an error, never "not listed".
 func TestRepoListedFailsClosed(t *testing.T) {
+	t.Parallel()
 	data := t.TempDir()
 	st := &Store{Cfg: &Config{Data: data}}
 	if err := os.MkdirAll(StateDirIn(data), 0o700); err != nil {

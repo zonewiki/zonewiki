@@ -432,7 +432,7 @@ func commitSavedCuts(t *testing.T) (*mendStart, []commitSavedCut) {
 	t.Helper()
 	var mu sync.Mutex
 	old := map[string][]byte{}
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		if filepath.Base(f.Name()) != "zonewiki-saved" {
 			return nil
 		}

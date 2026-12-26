@@ -35,6 +35,7 @@ func placesPairing(from, to string) string {
 // damaged one stays and is an error that gives nothing of it, the others
 // done all the same.
 func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	if err := st.DropSpaceMoves("dev"); err != nil {
 		t.Fatalf("no moves at all: %v", err)
@@ -79,6 +80,7 @@ func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
 // An adopt's archives of the key go whole; those of a neighbour, a name
 // that fits another key too, a link and a file stay, the last ones named.
 func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	if left, err := st.DropSpaceArchives("dev"); err != nil || left != nil {
 		t.Fatalf("no archives: %v %v", left, err)
@@ -124,6 +126,7 @@ func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
 // Archives' folder that is a link, or whose own is one, is an error, and
 // nothing in it is deleted.
 func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
+	t.Parallel()
 	for _, link := range [][]string{{"archive", "adopted"}, {"archive"}} {
 		st := startedStore(t, nil)
 		outside := t.TempDir()
@@ -145,6 +148,7 @@ func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
 // too, and is an error: what is mounted in it can't be told. SQLite is
 // in the name for both builds to run it.
 func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	page := placesPut(t, st, "archive/adopted/dev-17/a/markedpage.md", "text")
 	shut := filepath.Dir(placesPut(t, st, "archive/adopted/dev-17/z/p.md", "text"))
@@ -164,6 +168,7 @@ func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
 // A pairing that can't be read is an error that names its file in .zone,
 // never the server's path.
 func TestDropSpaceMovesErrorNamesNoServerPath(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	modetest.Unreadable(t, placesPut(t, st, "moves/shut.json", placesPairing("dev", "main")))
 	err := st.DropSpaceMoves("dev")

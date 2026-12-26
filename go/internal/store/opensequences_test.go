@@ -15,6 +15,7 @@ import (
 // a folder without intent.json not listed; an intent that can't be read
 // listed by its id alone; .zone/sequences a file: an error, never none.
 func TestOpenSequencesListed(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	if open, err := st.OpenSequences(); err != nil || open != nil {
 		t.Fatalf("%v, %v, want none before any sequence", open, err)
@@ -98,6 +99,7 @@ func openSequenceWrite(t *testing.T, st *Store, id string, states [2]string) str
 // known, is Kept: the start stops its walk before it, so it waits for an
 // admin; such an intent is Stuck, one with a part pending alone isn't.
 func TestOpenSequencesKeptBehindAStop(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	for id, states := range map[string][2]string{"aaaaaaaaaaaaaaaa": {partLeft, partPending}, "bbbbbbbbbbbbbbbb": {"weird", partPending}, "cccccccccccccccc": {partLanded, partPending}} {
 		openSequenceWrite(t, st, id, states)
@@ -116,6 +118,7 @@ func TestOpenSequencesKeptBehindAStop(t *testing.T) {
 // A part is Placed landed or written, not pending or left; Pending
 // where the start may still land it: pending and not Kept.
 func TestOpenSequencesPartPlacedAndPending(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		p               OpenPart
 		placed, pending bool
@@ -154,6 +157,7 @@ func openSequenceBack(t *testing.T, st *Store, id string) []string {
 // one landing now, one not there) is refused with nothing noted, and so
 // is an intent that can't be written.
 func TestOpenSequencesGiveBack(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	id := "aaaaaaaaaaaaaaaa"
 	dir := openSequenceWrite(t, st, id, [2]string{partLanded, partLeft})
@@ -201,6 +205,7 @@ func TestOpenSequencesGiveBack(t *testing.T) {
 // left; it keeps, with an error, one with a part pending, one that
 // can't be read, and one landing now, and refuses an id that isn't one.
 func TestOpenSequencesCloseGivenBack(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	closed := openSequenceWrite(t, st, "aaaaaaaaaaaaaaaa", [2]string{partLanded, partLeft})
 	written := openSequenceWrite(t, st, "bbbbbbbbbbbbbbbb", [2]string{partWritten, partLanded})

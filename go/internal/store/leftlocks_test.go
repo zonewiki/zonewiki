@@ -132,41 +132,44 @@ func TestACommitterKeptOutByALockIsGivenOnceItWent(t *testing.T) {
 			return os.Remove(lock)
 		}, false},
 	} {
-		st := gitStoreRepo(t)
-		for _, kv := range ownCommitter {
-			if r := gitStoreMain(st).RunGit("config", "--unset-all", kv[0]); r.Code != 0 {
-				t.Fatalf("%s: %+v", name, r)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := gitStoreRepo(t)
+			for _, kv := range ownCommitter {
+				if r := gitStoreMain(st).RunGit("config", "--unset-all", kv[0]); r.Code != 0 {
+					t.Fatalf("%+v", r)
+				}
 			}
-		}
-		lock := leftLockAt(t, st, "config.lock", c.age)
-		if err := st.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
-		config := filepath.Join(filepath.Dir(lock), "config")
-		given := func() bool {
-			text := plaintest.FileText(t, config)
-			return strings.Contains(text, "name = "+AppName) && strings.Contains(text, "email = "+history.OwnEmail)
-		}
-		if young := c.age < time.Minute; given() == young {
-			t.Errorf("%s: after the start the committer is given: %v", name, young)
-		}
-		if c.then != nil {
-			if err := c.then(st, lock); err != nil {
+			lock := leftLockAt(t, st, "config.lock", c.age)
+			if err := st.GitSetup(); err != nil {
 				t.Fatal(err)
 			}
-		}
-		st.ClearLeftLocks(time.Now().Add(2 * time.Minute))
-		if given() != c.given {
-			t.Errorf("%s: after the look the committer is given: %v", name, !c.given)
-		}
-		if _, err := os.Lstat(lock); (err == nil) != (name == "a living git's") {
-			t.Errorf("%s: the lock after the look: %v", name, err)
-		}
-		if c.given {
-			if err := leftLockCommit(t, st); err != nil {
-				t.Errorf("%s: a commit after the look: %v", name, err)
+			config := filepath.Join(filepath.Dir(lock), "config")
+			given := func() bool {
+				text := plaintest.FileText(t, config)
+				return strings.Contains(text, "name = "+AppName) && strings.Contains(text, "email = "+history.OwnEmail)
 			}
-		}
+			if young := c.age < time.Minute; given() == young {
+				t.Errorf("after the start the committer is given: %v", young)
+			}
+			if c.then != nil {
+				if err := c.then(st, lock); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st.ClearLeftLocks(time.Now().Add(2 * time.Minute))
+			if given() != c.given {
+				t.Errorf("after the look the committer is given: %v", !c.given)
+			}
+			if _, err := os.Lstat(lock); (err == nil) != (name == "a living git's") {
+				t.Errorf("the lock after the look: %v", err)
+			}
+			if c.given {
+				if err := leftLockCommit(t, st); err != nil {
+					t.Errorf("a commit after the look: %v", err)
+				}
+			}
+		})
 	}
 }
 

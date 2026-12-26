@@ -63,6 +63,7 @@ func goneGainGit(t *testing.T, r *repo, args ...string) {
 // its part is left, the new one marked lost, main as it was, at each start
 // the same, also once a file is at the new name again.
 func TestFinishMovedTaskWhoseNewFileIsGone(t *testing.T) {
+	t.Parallel()
 	remove := func(t *testing.T, _ *Store, dev *repo) { finishRestRemove(t, dev, "moved.md") }
 	back := func(t *testing.T, _ *Store, dev *repo) { goneGainGit(t, dev, "reset", "-q", "--hard", "HEAD~1") }
 	unnoted := func(t *testing.T, st *Store) {
@@ -128,6 +129,7 @@ func TestFinishMovedTaskWhoseNewFileIsGone(t *testing.T) {
 // new copy is then lost: the start notes that instead, as the old copy may
 // be the only one.
 func TestFinishLeftTakenBackWhoseNewFileIsGone(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	_, f := sequenceIntentOf(t, st)
@@ -146,6 +148,7 @@ func TestFinishLeftTakenBackWhoseNewFileIsGone(t *testing.T) {
 // history still has the move: the move waits, main as it was; git mended, the
 // next start finishes it.
 func TestFinishMovedTaskWaitsWhereGitCantBeAsked(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	finishFirstPut(t, dev, "dev/moved.md", "# edited\n")
@@ -169,6 +172,7 @@ func TestFinishMovedTaskWaitsWhereGitCantBeAsked(t *testing.T) {
 // A part that takes files away after the one left stays too, as a moved
 // task's old upload.
 func TestFinishMovedTaskGoneKeepsWhatWasToGoAfter(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishGoneStopped(t, st, SequenceTasks, true, 1)
 	finishRestRemove(t, dev, "moved.md")
@@ -184,6 +188,7 @@ func TestFinishMovedTaskGoneKeepsWhatWasToGoAfter(t *testing.T) {
 // write its text, which lacks that copy, over the old file, whichever id
 // is the lower, also where both were made within one second.
 func TestFinishMovedTaskGoneHoldsALaterMoveBack(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	goneGainTwo(t, st)
 	finishRestRemove(t, dev, "moved.md")
@@ -199,6 +204,7 @@ func TestFinishMovedTaskGoneHoldsALaterMoveBack(t *testing.T) {
 // waits for the other for good. The first lands; the second, whose old file is
 // then no longer as it read it, is left.
 func TestFinishMovedTasksOfOneFileDontWaitForEachOther(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	goneGainTwo(t, st)
 	finishStart(t, st)
@@ -211,6 +217,7 @@ func TestFinishMovedTasksOfOneFileDontWaitForEachOther(t *testing.T) {
 // A first part half in place that would write such a file is left too: a
 // task moved into the old file while the first move's copy was hidden there.
 func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	id := filepath.Base(sequenceIntentDirs(t, st)[0])
@@ -238,6 +245,7 @@ func TestFinishMovedTaskGoneHoldsALaterMoveIn(t *testing.T) {
 // left as it was, but the new copy, still there, isn't marked lost, so the
 // old one stays hidden.
 func TestFinishMovedTaskWhoseUploadIsGoneStaysHidden(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = sequenceStopAt(StepPart)
 	_, _ = st.LandSequence(t.Context(), Landing{
@@ -277,6 +285,7 @@ func goneGainTwo(t *testing.T, st *Store) {
 // new copy: the second waits for it, main's file as it was; the first's copy
 // then found lost, the second is left.
 func TestFinishMovedTaskWaitsForAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	goneGainTwo(t, st)
 	finishFirstPut(t, dev, "dev/moved.md", "# others\n")
@@ -307,6 +316,7 @@ func TestFinishMovedTaskWaitsForAnEarlierOne(t *testing.T) {
 // Beside a record that can't be read a page's stopped move is finished; a
 // moved task's waits, as that record may keep an old copy its file holds.
 func TestFinishMovedTaskWaitsBesideAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		st, main, _, _ := routedStore(t)
 		rel, want := goneGainOld, "# main\n"
@@ -333,6 +343,7 @@ func TestFinishMovedTaskWaitsBesideAnUnreadableRecord(t *testing.T) {
 // The open sequences that can't be listed are never none to a part that
 // writes a task file.
 func TestOverShownListsOrRefuses(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	in, files, err := readSequence(st.Cfg.Data, sequenceIntentDirs(t, st)[0])
@@ -356,6 +367,7 @@ func TestOverShownListsOrRefuses(t *testing.T) {
 // Whether the new space is closed can't be told: a moved task's old file
 // waits; the space's file mended, the move is finished.
 func TestFinishMovedTaskWaitsWhereItsSpaceCantBeTold(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	goneGainStopped(t, st, "dev/moved.md", "# rest\n")
 	finishRestSpace(t, st, "ended = maybe\n")
@@ -373,6 +385,7 @@ func TestFinishMovedTaskWaitsWhereItsSpaceCantBeTold(t *testing.T) {
 // A moved task's old file, left as it was edited, then taken away by hand:
 // the record is cleared only while the new copy is there and its space open.
 func TestFinishMovedTaskLeftIsClearedOnlyBesideItsNewCopy(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		hand    func(t *testing.T, st *Store, dev *repo)
 		records int
@@ -404,6 +417,7 @@ func TestFinishMovedTaskLeftIsClearedOnlyBesideItsNewCopy(t *testing.T) {
 // part waits; else it is left, as where the old file isn't rewritten yet, or
 // the new one is gone.
 func TestFinishMovedTaskInPlaceWhoseHistoryIsLost(t *testing.T) {
+	t.Parallel()
 	const one, two = "585172ce-c8e5-429e-913b-2520df3c9b13", "687b65e3-daee-4af9-9d0e-55ee3c51d7d0"
 	holds := func(ids ...string) func([]string, string) (bool, bool) {
 		return func(rels []string, id string) (bool, bool) {

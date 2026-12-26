@@ -133,6 +133,7 @@ func spaceEraseAllGone(t *testing.T, st *Store, outside string) {
 // running it again, its writes refused until then; what dev's link leads
 // to and main stay. A stop never leaves part of the space at its key.
 func TestSpaceEraseFinishedFromEachStop(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []string{"", string(stepEraseFolder), string(stepEraseList), "store", "drop", "gone", "clean", string(stepEraseBytes), "bytes"} {
 		t.Run("after "+stop, func(t *testing.T) {
 			st, outside := spaceEraseWiki(t)
@@ -168,6 +169,7 @@ func TestSpaceEraseFinishedFromEachStop(t *testing.T) {
 
 // Each of the store's calls may run twice at its stage.
 func TestSpaceEraseEachCallTwice(t *testing.T) {
+	t.Parallel()
 	st, outside := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "dev")
 	names, calls := spaceEraseCalls(st, si.ID)
@@ -187,6 +189,7 @@ func TestSpaceEraseEachCallTwice(t *testing.T) {
 // A new space of the name starts on an entry, a mark and a history of
 // its own: no draft's writer of the one deleted.
 func TestSpaceEraseNameStartsFresh(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	p := filepath.Join(st.Cfg.Data, "dev", "p.md")
 	must(0, os.WriteFile(p, []byte("# p, edited\n"), 0o600))
@@ -218,6 +221,7 @@ func TestSpaceEraseNameStartsFresh(t *testing.T) {
 
 // Its folder's entry in the table stays while the folder is at its key.
 func TestSpaceEraseDropsNoRepoInPlace(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "dev")
 	if err := st.DropSpaceRepo(si.ID); err == nil || !slices.Contains(takeFolderKeys(st), "dev") {
@@ -249,6 +253,7 @@ func TestSpaceEraseSyncsTheRename(t *testing.T) {
 // A rename that fails with nothing else done takes the intent back: the
 // space is as it was and takes writes (EXDEV: another file system).
 func TestSpaceEraseTakenBackWhereTheRenameFails(t *testing.T) {
+	t.Parallel()
 	for name, bend := range map[string]func(t *testing.T, st *Store){
 		"another file system": func(t *testing.T, st *Store) {
 			other, err := os.MkdirTemp("/dev/shm", "spaceerase")
@@ -289,6 +294,7 @@ func TestSpaceEraseTakenBackWhereTheRenameFails(t *testing.T) {
 // at every stage each call refuses, both folders and the intent stay, and
 // the open sequences say it.
 func TestSpaceEraseBothFoldersThere(t *testing.T) {
+	t.Parallel()
 	for _, stage := range eraseStages {
 		t.Run("at "+stage, func(t *testing.T) {
 			st, _ := spaceEraseWiki(t)
@@ -324,6 +330,7 @@ func TestSpaceEraseBothFoldersThere(t *testing.T) {
 // A space never written in has no folder and no line: nothing is asked
 // for, and the rest runs.
 func TestSpaceEraseWithoutAFolder(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	for _, key := range []storage.StoreKey{"plans", spaceEraseJournal} {
 		spaceEraseFinish(t, st, spaceEraseWritten(t, st, key).ID)
@@ -337,6 +344,7 @@ func TestSpaceEraseWithoutAFolder(t *testing.T) {
 // names that isn't there, a repository or a folder the list doesn't
 // name, a list that can't be read, a link at the key or above it.
 func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
+	t.Parallel()
 	aside := func(t *testing.T, st *Store, key string) string {
 		to := filepath.Join(t.TempDir(), "aside")
 		must(0, os.Rename(filepath.Join(st.Cfg.Data, filepath.FromSlash(key)), to))
@@ -384,6 +392,7 @@ func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 // The bytes are deleted at the stage "clean" alone, and the intent stays
 // while they are there.
 func TestSpaceEraseBytesAtTheirStageAlone(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "dev")
 	must(0, st.EraseSpaceStore(si.ID))
@@ -406,6 +415,7 @@ func TestSpaceEraseBytesAtTheirStageAlone(t *testing.T) {
 // deletion's intent neither taken nor deleted, before it no intent is
 // written. A space Zonewiki made without a history is deleted.
 func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
+	t.Parallel()
 	for name, history := range map[string]bool{"history": true, "no history": false} {
 		t.Run(name, func(t *testing.T) {
 			st := scannedStore(t, history)
@@ -435,6 +445,7 @@ func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
 // A history kept elsewhere (a .git that is a link, or a file naming it)
 // would stay behind: refused, nothing written, and said where it is.
 func TestSpaceEraseRefusesAHistoryElsewhere(t *testing.T) {
+	t.Parallel()
 	for name, put := range map[string]func(git, away string) error{
 		"link": func(git, away string) error { return os.Symlink(away, git) },
 		"file": func(git, away string) error { return os.WriteFile(git, []byte("gitdir: "+away+"\n"), 0o600) },
@@ -473,6 +484,7 @@ func TestSpaceEraseSyncsItsRemovals(t *testing.T) {
 
 // A space's folder whose intent.json is lost is kept by the start.
 func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "dev")
 	must(0, st.EraseSpaceStore(si.ID))
@@ -485,6 +497,7 @@ func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
 
 // A deletion reads back as written at each stage, forward only.
 func TestSpaceEraseRoundTripPerStage(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, spaceEraseJournal)
 	for i, stage := range eraseStages {
@@ -512,6 +525,7 @@ func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 // A deletion not whole, of a key repoKeyOK refuses or of the main space,
 // is neither written nor, written by hand, read or acted on.
 func TestSpaceEraseNotWholeRefused(t *testing.T) {
+	t.Parallel()
 	edit := func(key storage.StoreKey, f func(si *SpaceIntent)) SpaceIntent {
 		si := spaceEraseOf(key)
 		if f != nil {
@@ -569,6 +583,7 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 // isn't written again; main lands, and so does a made space of the same
 // name.
 func TestSpaceEraseHoldsItsKeys(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	must(0, os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("journal"))), []byte("title = Journal\n"), 0o600))
 	s := st.Settings().WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), st.Settings().Spaces()))
@@ -619,6 +634,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 // it goes: refused as a clone of it is, before the intent, nothing
 // written, and before the rename, nothing taken.
 func TestSpaceEraseRefusesABorrowingHistory(t *testing.T) {
+	t.Parallel()
 	for name, put := range map[string]func(git, away string) error{
 		"alternates": func(git, away string) error {
 			return os.WriteFile(filepath.Join(git, "objects", "info", "alternates"), []byte(filepath.Join(away, "objects")+"\n"), 0o600)
@@ -658,6 +674,7 @@ func TestSpaceEraseRefusesABorrowingHistory(t *testing.T) {
 // its history with them: refused, naming it, whether the path is said
 // whole or from its objects; one that borrows elsewhere is no hindrance.
 func TestSpaceEraseRefusesWhatAnotherSpaceBorrows(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		from    func(st *Store) string
 		refused bool
@@ -693,6 +710,7 @@ func TestSpaceEraseRefusesWhatAnotherSpaceBorrows(t *testing.T) {
 // Another space that is a worktree of this one's repository has its whole
 // history in this one's folder: refused, naming it, nothing written.
 func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	git := filepath.Join(st.Cfg.Data, "main", ".git")
 	at := filepath.Join(st.Cfg.Data, "dev", ".git", "worktrees", "main")

@@ -90,6 +90,7 @@ func TestAStoreLostIsNeverMadeAnew(t *testing.T) {
 // names, its folder gone, makes nothing and a write there is refused; so
 // while that list can't be read. Nothing is made.
 func TestTheMakerAsksTheListOfTheRepositories(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	list := filepath.Join(st.Cfg.Data, people.StateDirName, ReposListName)
 	reposListedIn(t, st.Cfg.Data, "dev")
@@ -110,6 +111,7 @@ func TestTheMakerAsksTheListOfTheRepositories(t *testing.T) {
 // While the list of the repositories can't be read, a scan leaves the
 // table as it was: a store whose folder went isn't dropped from it.
 func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
@@ -131,6 +133,7 @@ func TestAStoreLostWhileTheListCantBeRead(t *testing.T) {
 // list: the space is one never written in again, whose repository the
 // server's maker makes anew.
 func TestAStoreLostStartsAnewOnceItsLineIsOff(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
@@ -205,6 +208,7 @@ func storeLostErased(t *testing.T, st *Store, id, outside string) {
 // after it, is finished though the stores were read in between, as is one
 // the next start finishes; the name is free then.
 func TestAStoreLostToADeletionIsFinished(t *testing.T) {
+	t.Parallel()
 	storeLostStops(t, []Step{stepEraseFolder, stepEraseList}, func(t *testing.T, stop func(st *Store) *Store) {
 		st, outside := spaceEraseWiki(t)
 		id := spaceEraseWritten(t, st, "dev").ID
@@ -268,6 +272,7 @@ func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
 // rightly gone. One closed is, and its why begins with the space and names
 // the way out for who removed the folder on purpose; main's has none.
 func TestASpaceEndedForGoodIsNoLostStore(t *testing.T) {
+	t.Parallel()
 	for text, lost := range map[string]bool{"ended = erased\n": false, "ended = private\n": false, "ended = yes\n": true} {
 		st := takeFolderStore(t, "4\n", true, "main")
 		p := st.StatePath(filepath.FromSlash("spaces/dev"))

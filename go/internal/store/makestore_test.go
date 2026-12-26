@@ -85,6 +85,7 @@ func makerNothing(t *testing.T, st *Store, there ...storage.StoreKey) {
 // look returns. A process that isn't told to keep them made (a command)
 // makes none, whatever takes effect.
 func TestAServerMakesEachSpacesRepository(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	makerFile(t, st, "dev", "title = Dev\nended = yes\n")
 	makerFile(t, st, "plans", "title = Plans\narchived = yes\n")
@@ -108,6 +109,7 @@ func TestAServerMakesEachSpacesRepository(t *testing.T) {
 // What tombstones, files that can't be read and open deletions name is
 // never made, by a round or by itself; the others are.
 func TestASpaceGoneOrUnreadIsNotMade(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		text string
 		do   func(t *testing.T, st *Store)
@@ -147,6 +149,7 @@ func TestASpaceGoneOrUnreadIsNotMade(t *testing.T) {
 // A deletion written while the settings in effect don't know of it yet is
 // asked from the disk: nothing is made at its key.
 func TestAnOpenDeletionNotInEffectIsAsked(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	if _, err := st.WriteSpaceIntent(spaceEraseOf("plans")); err != nil {
 		t.Fatal(err)
@@ -285,6 +288,7 @@ func makerTree(t *testing.T, dir string) string {
 
 // Rounds and single makes at once make each repository once.
 func TestManyMakersMakeOne(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	st.makes.Store(true)
 	var temps atomic.Int64
@@ -313,6 +317,7 @@ func TestManyMakersMakeOne(t *testing.T) {
 // Scans that run beside a round of twenty never give up, and end with the
 // table whole.
 func TestScansBesideARoundDontGiveUp(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	for i := range 20 {
 		makerFile(t, st, fmt.Sprintf("s%02d", i), "title = S\n")
@@ -366,7 +371,7 @@ func TestAScanBesideAMakingSaysNeitherGoneNorFound(t *testing.T) {
 				}()
 				select {
 				case <-done:
-				case <-time.After(300 * time.Millisecond):
+				case <-time.After(100 * time.Millisecond):
 				}
 				if c.fails {
 					return errors.New("no rename")
@@ -415,7 +420,7 @@ func TestAHomeThatFailsHoldsNoOtherBack(t *testing.T) {
 	var tries atomic.Int64
 	var full atomic.Bool
 	full.Store(true)
-	set(t, &writeReposList, func(path, text string, mode fs.FileMode) error {
+	setAlone(t, &writeReposList, func(path, text string, mode fs.FileMode) error {
 		if full.Load() && strings.Contains(text, "~/alice/home\t") {
 			tries.Add(1)
 			return errors.New("no home")
@@ -606,6 +611,7 @@ func makerGone(t *testing.T, st *Store) {
 // round took it on and before it is placed, stays gone; the round goes on
 // with the others.
 func TestASpaceErasedBeforeItIsPlacedStaysGone(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	var once sync.Once
 	st.Steps = func(step Step, _ Landing) error {
@@ -697,6 +703,7 @@ func TestAMakingCutOffIsWholeAfterTheNextStart(t *testing.T) {
 // A store lost while Zonewiki runs isn't made anew by the maker: it is a
 // key that can't be opened, by a round or by itself.
 func TestAStoreLostIsNotMadeAnewByTheMaker(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	st.KeepStoresMade()
 	away := filepath.Join(t.TempDir(), "plans")

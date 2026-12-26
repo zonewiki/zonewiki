@@ -52,6 +52,7 @@ func committerNameStart(t *testing.T, name, mail string, before func(*Store)) (s
 // A start gives a repository the half of its committer that is missing, and
 // keeps the half a person set (an empty one is none): a commit goes through then.
 func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, mail, wantName, wantMail, more string }{
 		{"Ann", "", "Ann", history.OwnEmail, ""},
 		{"", "ann@example.org", AppName, "ann@example.org", ""},
@@ -88,6 +89,7 @@ func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
 // well: the repository's own config is left without it. In a process of its
 // own, as Zonewiki takes git's environment when it starts.
 func TestAStartKeepsTheHostsCommitter(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ZONE_COMMITTER_NAME_HOST") == "" {
 		dir := t.TempDir()
 		host, more := filepath.Join(dir, "host"), filepath.Join(dir, "more")

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -164,7 +165,7 @@ func TestTheServerSaysARefusedHostAndAForwarderOnce(t *testing.T) {
 // in parallel.
 func serverStateStderr(t *testing.T, f func()) string {
 	t.Helper()
-	wikitest.Alone(t)
+	plaintest.Alone(t)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

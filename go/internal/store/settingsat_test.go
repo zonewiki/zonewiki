@@ -10,6 +10,7 @@ import (
 // SettingsIn reads the .zone folder of the data folder it is given. A
 // config it can't read is an error, never default settings.
 func TestSettingsInReadsTheFolderGiven(t *testing.T) {
+	t.Parallel()
 	data := t.TempDir()
 	if err := os.Mkdir(StateDirIn(data), 0o700); err != nil {
 		t.Fatal(err)

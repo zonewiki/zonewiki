@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // A second LockFolder of a folder whose lock is held is refused at once
@@ -14,6 +15,7 @@ import (
 // lock's file is closed in every process the server starts (git), so a
 // git left running after a kill holds no lock.
 func TestLockFolderRefusesASecondAndIsFreedByClose(t *testing.T) {
+	plaintest.Alone(t) // a git another test starts holds the closed file until it runs
 	dir := t.TempDir()
 	f, err := LockFolder(dir)
 	if err != nil {
@@ -37,6 +39,7 @@ func TestLockFolderRefusesASecondAndIsFreedByClose(t *testing.T) {
 // A folder that can't be opened is an error, but not ErrFolderTaken: the
 // start goes on without the lock.
 func TestLockFolderOfAMissingFolderIsNoRefusal(t *testing.T) {
+	t.Parallel()
 	if _, err := LockFolder(t.TempDir() + "/gone"); err == nil || errors.Is(err, ErrFolderTaken) {
 		t.Errorf("a missing folder: %v", err)
 	}
@@ -46,6 +49,7 @@ func TestLockFolderOfAMissingFolderIsNoRefusal(t *testing.T) {
 // store (a test's second start), keeps the one it has; another store of
 // the same folder is refused.
 func TestTakeFolderLockKeepsItOnTheStore(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	if err := st.TakeFolderLock(); err != nil {
 		t.Fatal(err)
@@ -66,6 +70,7 @@ func TestTakeFolderLockKeepsItOnTheStore(t *testing.T) {
 // with ErrLockTaken, not waited for; once that one unlocks, it takes the
 // lock, and a LockFile beside it would wait.
 func TestLockFileNowRefusesWhileHeld(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "adopt.lock")
 	unlock, err := LockFile(path)
 	if err != nil {

@@ -69,6 +69,7 @@ func takeFolderScan(t *testing.T, st *Store) error {
 // Where each space is a store, the keys are read from the folders and judged by the
 // registry, one row per line of design-6e's section 3.
 func TestTakeFolderKeysFromFolders(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name       string
 		dirs       []string
@@ -112,6 +113,7 @@ func TestTakeFolderKeysFromFolders(t *testing.T) {
 // user in them has come back by name (top first, then each user's),
 // for an export to refuse; a folder without one is no one's and not named.
 func TestStartStoresNamesRepositoriesNoOnes(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "dev/.git", "ops/.git", "junk", "~/alice/home/.git", "~/bob/home/.git", "~/bob/notes/.git")
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
@@ -133,6 +135,7 @@ func TestStartStoresNamesRepositoriesNoOnes(t *testing.T) {
 // opened: reading, listing, its history and a landing all fail with why,
 // never as an empty store or no history.
 func TestTakeFolderListedWithoutGitFailsReadLogListLand(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -168,6 +171,7 @@ func TestTakeFolderListedWithoutGitFailsReadLogListLand(t *testing.T) {
 // can't be listed, is an error and leaves the table as it was: never no
 // stores.
 func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		breakIt func(t *testing.T, st *Store)
@@ -227,6 +231,7 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 // same why. A new folder is taken, its table refusing until its scan,
 // which finds no store: never the wiki's top as one.
 func TestTakeFolderRefusesAllButFormat4(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, format string
 		dirs         []string
@@ -296,6 +301,7 @@ func TestTakeFolderRefusesAllButFormat4(t *testing.T) {
 // it starts over. The table refuses all the same. Any other refusal it is
 // told.
 func TestTakeFolderOfAnImportPassesAnOlderFormat(t *testing.T) {
+	t.Parallel()
 	for format, passed := range map[string]bool{"1\n": true, "2\n": true, "3\n": true, "5\n": false, "four\n": false} {
 		st := takeFolderStore(t, format, true, ImportDirName, ".git")
 		st.Importing = true
@@ -309,6 +315,7 @@ func TestTakeFolderOfAnImportPassesAnOlderFormat(t *testing.T) {
 // A store that took no folder yet answers with an error, never an empty
 // list of stores.
 func TestNewStoresTableRefuses(t *testing.T) {
+	t.Parallel()
 	st := New(func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if keys, err := st.storeKeys(); !errors.Is(err, errNotTaken) || keys != nil {
 		t.Errorf("keys %q, %v; want errNotTaken", keys, err)
@@ -368,6 +375,7 @@ func takeFolderAllRepos(t *testing.T, st *Store) []*repo {
 // failed, the table refuses every read and write; a scan that succeeds
 // opens it. A folder refused leaves nothing of the one taken before.
 func TestTakeFolderUnscannedRefuses(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
@@ -400,6 +408,7 @@ func TestTakeFolderUnscannedRefuses(t *testing.T) {
 // Repositories refuses where the table does: never none, which an
 // export would take for a wiki of nothing to copy.
 func TestTakeFolderRepositoriesRefusedUnscanned(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git")
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
@@ -414,6 +423,7 @@ func TestTakeFolderRepositoriesRefusedUnscanned(t *testing.T) {
 // refused, naming it, as which are stores can't be told. A file taken away
 // lists no store, as before, and refuses nothing.
 func TestTakeFolderPrivateSpacesFileAway(t *testing.T) {
+	t.Parallel()
 	link := func(path string) error {
 		return errors.Join(os.Rename(path, path+"-away"), os.Symlink(path+"-away", path))
 	}
@@ -475,7 +485,7 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 	if err := takeFolderScan(t, gitLoop); err == nil {
 		t.Errorf("a .git that can't be looked at: nil error, keys %q", takeFolderKeys(gitLoop))
 	}
-	set(t, &openStore, &Opener{})
+	setAlone(t, &openStore, &Opener{})
 	whole := takeFolderStore(t, "4\n", false)
 	if err := whole.TakeFolder(whole.Cfg); err != nil || !slices.Equal(takeFolderKeys(whole), []storage.StoreKey{""}) {
 		t.Errorf("a build that keeps a wiki whole on format 4: %v, keys %q; want the one store \"\"", err, takeFolderKeys(whole))
@@ -489,6 +499,7 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 // A rescan that makes an opened store unopenable drops it: it reads no
 // more.
 func TestTakeFolderRescanDropsOpenedStore(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "plans/.git")
 	writePage(t, st, "plans/p.md")
 	if err := takeFolderScan(t, st); err != nil {
@@ -527,6 +538,7 @@ func TestTakeFolderCaseOnlyFolderLogged(t *testing.T) {
 // everything that lists the stores (HistoryKeys, which the hide rule
 // trusts: 4b1's note) lists it.
 func TestTakeFolderListedFolderAlwaysAKey(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git", "plans", "~/alice/home", "~/alice/journal/.git", "~/carol/home/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
@@ -558,6 +570,7 @@ func takeFolderKeys(st *Store) []storage.StoreKey {
 // 3, its spaces' folders with a .git each) it answers none and an error,
 // never a listing of folders no store of it has.
 func TestStoreFoldersOnDiskRefusedFolder(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "3\n", true, "main/.git", "dev/.git")
 	if err := st.TakeFolder(st.Cfg); !IsOlderFormat(err) {
 		t.Fatalf("format 3 taken: %v", err)

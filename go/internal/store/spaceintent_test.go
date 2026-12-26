@@ -51,6 +51,7 @@ func spaceIntentFileAt(t *testing.T, st *Store, id, text string) {
 // stage, readable by its owner alone; no task move's call takes it for its
 // own; removed, its folder is gone.
 func TestSpaceIntentLeftByTheSequences(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "plans")
 	dir := st.StatePath(sequencesFolder, si.ID)
@@ -80,6 +81,7 @@ func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 // Unreadable, named by SequencesNaming as unread, and the start keeps
 // it; so does a folder of the sequences that can't be listed.
 func TestSpaceIntentUnreadRefuses(t *testing.T) {
+	t.Parallel()
 	const erase = `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {"owner": "", "lists": null, "archives": null}, "stage": ""}`
 	const older = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {"title": "Dev"}, "stage": ""}`
 	const olderErase = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}, "stage": ""}`
@@ -195,6 +197,7 @@ func TestSequenceUnreadIsSaidInPlainWords(t *testing.T) {
 // While a space's deletion is open a write in it is refused in plain words,
 // as a conflict, nothing written; a write in main lands.
 func TestSpaceIntentHoldsItsKey(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	spaceIntentOfDev(t, st)
 	before := routedRepoState(t, dev)
@@ -214,6 +217,7 @@ func TestSpaceIntentHoldsItsKey(t *testing.T) {
 // lands nothing and the maker makes no store, at any stage; dev is made and
 // takes a write as before.
 func TestSpaceIntentMakesNoStore(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	si := spaceEraseWritten(t, st, "~/alice/journal")
 	for _, stage := range eraseStages {
@@ -237,6 +241,7 @@ func TestSpaceIntentMakesNoStore(t *testing.T) {
 // A move across stores naming the key of a space's open deletion is
 // refused, nothing written; one naming another lands.
 func TestSpaceIntentRefusesASequence(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	spaceIntentOfDev(t, st)
 	sequenceWaitsRefused(t, st, main, dev, storage.ErrSpaceErasing)
@@ -254,6 +259,7 @@ func TestSpaceIntentRefusesASequence(t *testing.T) {
 // deletes, and lets another go; a second space's intent
 // naming a key so held is refused, nothing written.
 func TestSpaceIntentSequencesNaming(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add d", Writes: []storage.Write{routedText("dev/d.md", "# d\n")}}); err != nil {
 		t.Fatal(err)
@@ -290,6 +296,7 @@ func TestSpaceIntentSequencesNaming(t *testing.T) {
 // A space's intent without who asked, of another direction or not at its
 // start is refused before anything is written.
 func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(si *SpaceIntent){
 		"no user":      func(si *SpaceIntent) { si.User = "" },
 		"no direction": func(si *SpaceIntent) { si.Direction = "" },
@@ -313,6 +320,7 @@ func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
 // be read refuses moves (openLosses), not a write in a store no space's
 // intent names (spaceWaits reads only what may be a space's).
 func TestSpaceIntentOlderFormatReads(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	openSequenceWrite(t, st, "aaaaaaaaaaaaaaaa", [2]string{partLanded, partPending})
 	open, err := st.OpenSequences()
@@ -349,6 +357,7 @@ func spaceIntentLandOnDisk(t *testing.T, st *Store, dev *repo, also bool) (strin
 // A file written on disk in the key of a space's open deletion is refused
 // as a landing's Also and as its Paths, nothing committed.
 func TestSpaceIntentHoldsFilesOnDisk(t *testing.T) {
+	t.Parallel()
 	for _, also := range []bool{true, false} {
 		st, _, dev, _ := routedStore(t)
 		spaceIntentOfDev(t, st)
@@ -374,6 +383,7 @@ func spaceIntentTaskWrite(t *testing.T, st *Store) error {
 // A write in one store handed to LandSequence takes LandWrites' rule:
 // refused in the key of a space's open deletion.
 func TestSpaceIntentOneStoreSequence(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	if err := spaceIntentTaskWrite(t, st); err != nil {
 		t.Fatal(err)
@@ -387,6 +397,7 @@ func TestSpaceIntentOneStoreSequence(t *testing.T) {
 // A file in .zone/sequences is no sequence: skipped, so a write lands
 // and SequencesNaming lets a key go; an intent beside it still holds.
 func TestSpaceIntentStrayFileSkipped(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	top := st.StatePath(sequencesFolder)
 	if err := os.MkdirAll(top, 0o700); err != nil {
@@ -409,6 +420,7 @@ func TestSpaceIntentStrayFileSkipped(t *testing.T) {
 
 // A space's intent is written at the store's clock.
 func TestSpaceIntentAtStoreClock(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	set(t, &st.Clock, func() time.Time { return at })

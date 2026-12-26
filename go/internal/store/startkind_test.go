@@ -122,6 +122,7 @@ func TestStartKindOfANamedWiki(t *testing.T) {
 // start that got past the folder's checks: an error, in the words of
 // those, with users in its settings or without.
 func TestStartKindRefusesEveryOtherFormat(t *testing.T) {
+	t.Parallel()
 	users := startKindUsers(t)
 	for format, says := range map[string]string{"": "there is no upgrade", "1\n": "there is no upgrade", "2\n": "there is no upgrade",
 		"3\n": "run Zonewiki 0.9's zonewiki format", "5\n": "a newer Zonewiki wrote"} {
@@ -142,6 +143,7 @@ func TestStartKindRefusesEveryOtherFormat(t *testing.T) {
 // history has a user's commit, reachable or not, nor when private/ or
 // groups/ hold a folder.
 func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
+	t.Parallel()
 	users := startKindUsers(t)
 	st := startKindStore(t, "4 unnamed\n", users)
 	if kind, err := st.StartKind(); err != nil || kind != NameNow {
@@ -223,6 +225,7 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 // users in the settings is named. A folder in it that can't be listed
 // refuses, as do a link and a file at any depth.
 func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
+	t.Parallel()
 	users := startKindUsers(t)
 	st := startKindStore(t, "4 unnamed\n", users)
 	for _, dir := range []string{"private/x/y", "private/.cache/z", "groups/dev"} {
@@ -275,6 +278,7 @@ func (f startKindFailingFS) ReadDir(name string) ([]fs.DirEntry, error) {
 // A folder deep in private/ that can't be listed refuses, never reads as
 // one without a page: for root too (the fault is the listing's own).
 func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
+	t.Parallel()
 	data := t.TempDir()
 	for _, dir := range []string{"private/x/y", "groups/dev"} {
 		if err := os.MkdirAll(filepath.Join(data, filepath.FromSlash(dir)), 0o777); err != nil {
@@ -297,6 +301,7 @@ func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
 // each saying what the operator can do (loginTakenAway): a named wiki
 // keeps a user; one not named yet keeps its password until it is named.
 func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	users := &Settings{Users: map[string]*people.User{"alice": {}}}
 	if err := loginTakenAway(users, &Settings{}); err == nil || !strings.Contains(err.Error(), "names no user now") ||
 		!strings.Contains(err.Error(), "zonewiki user add NAME") {
@@ -334,6 +339,7 @@ func startKindLonePack(t *testing.T, st *Store) string {
 // stopped between the two renames), a named wiki's too: git indexes it
 // again, and the start goes on.
 func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
+	t.Parallel()
 	st := startKindStore(t, "4\n", startKindUsers(t))
 	startKindCommit(t, st, "alice", "main/a.md")
 	idx := startKindLonePack(t, st)
@@ -362,6 +368,7 @@ func startKindTempPack(t *testing.T, idx string) string {
 // read from it. What a start stopped half way left of the index is
 // written over.
 func TestStartKindIndexesALonePackBesideEmptyLooseCopies(t *testing.T) {
+	t.Parallel()
 	for _, temp := range []bool{false, true} {
 		st := startKindStore(t, "4\n", startKindUsers(t))
 		startKindCommit(t, st, "alice", "main/a.md")
@@ -429,6 +436,7 @@ func TestStartKindPassesOverACutRepacksPack(t *testing.T) {
 // repack's too, where git fails for another reason (here: a folder where
 // it writes the index), which no backup helps.
 func TestStartKindRefusesAPackItCantIndex(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ temp, cut bool }{{false, true}, {false, false}, {true, false}} {
 		st := startKindStore(t, "4\n", startKindUsers(t))
 		startKindCommit(t, st, "alice", "main/a.md")
@@ -466,6 +474,7 @@ func startKindCut(t *testing.T, pack string) {
 // or SHA-256's; a pack shorter than one is cut short, and one that can't
 // be read (here: a folder) is an error, never cut short.
 func TestPackCutGoesByThePacksChecksum(t *testing.T) {
+	t.Parallel()
 	sha256, _ := sha256Repo(t)
 	for name, st := range map[string]*Store{"sha1": startKindStore(t, "4\n", startKindUsers(t)), "sha256": sha256} {
 		startKindCommit(t, st, "alice", "main/a.md")
@@ -498,6 +507,7 @@ func TestPackCutGoesByThePacksChecksum(t *testing.T) {
 // Zonewiki's bulk add, writes nothing: a lone pack refuses it, a whole one
 // of a repack's too, its index not written.
 func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
+	t.Parallel()
 	for _, temp := range []bool{false, true} {
 		st := startKindStore(t, "4 unnamed\n", "")
 		startKindCommit(t, st, "", "main/a.md")

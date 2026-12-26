@@ -16,6 +16,7 @@ import (
 // it was started with (read once per process, so in a run of its own) and
 // the repository's config say. A user's commit stays the user's.
 func TestZonewikisOwnCommitsNameTheirAuthor(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ZONE_OWN_AUTHOR_ENV") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
 		cmd.Env = append(os.Environ(), "ZONE_OWN_AUTHOR_ENV=1", "GIT_AUTHOR_NAME=Host Person", "GIT_AUTHOR_EMAIL=host@example.com")

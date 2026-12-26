@@ -15,7 +15,7 @@ import (
 // older Zonewiki's. Without the database it is told as
 // before.
 func TestFormatRefusalInLostFormatFileSQLite(t *testing.T) {
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}}) // opened by nothing here
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}}) // opened by nothing here
 	dir := formatRefusalWiki(t, "", "", true)
 	if err := FormatRefusalIn(dir); err == nil || strings.Contains(err.Error(), "put it back") {
 		t.Errorf("no database there: %v", err)
@@ -32,7 +32,7 @@ func TestFormatRefusalInLostFormatFileSQLite(t *testing.T) {
 // 0.9's command, and for an older one no build at all, from the folder's taking (a start) and FormatRefusalIn
 // (the commands) alike.
 func TestFormatRefusalOnAnotherStoreSaysTheSame(t *testing.T) {
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	for format, says := range map[string]string{"3\n": "run Zonewiki 0.9's zonewiki format", "2\n": runsOn08} {
 		dir := formatRefusalWiki(t, format, "", false)
 		// Never started: the subject is the folder before its start.

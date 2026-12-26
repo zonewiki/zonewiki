@@ -23,6 +23,7 @@ func formatGuardIs(t *testing.T, dir, want string) {
 // root, saying the number alone, over one that says another; a format
 // below 4 is written to .zone/format alone.
 func TestFormatGuardWrittenWithTheFormat(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		write func(dir string) error
 		old   string
@@ -51,6 +52,7 @@ func TestFormatGuardWrittenWithTheFormat(t *testing.T) {
 // either: an import stops there rather than leave a wiki that says no
 // format.
 func TestWriteFormatInSaysTheFormatFileCantBeWritten(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]func(string) error{"named": WriteFormatIn, "unnamed": WriteUnnamedIn} {
 		dir := t.TempDir()
 		if err := os.WriteFile(StateDirIn(dir), nil, 0o666); err != nil { // a file where its folder goes
@@ -68,6 +70,7 @@ func TestWriteFormatInSaysTheFormatFileCantBeWritten(t *testing.T) {
 // A guard that says 4 already is left as it is: a naming on a root that
 // takes no new file goes on.
 func TestFormatGuardLeftWhereItSaysSo(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := WriteUnnamedIn(dir); err != nil {
 		t.Fatal(err)
@@ -90,6 +93,7 @@ func TestFormatGuardLeftWhereItSaysSo(t *testing.T) {
 // remove it, whatever a link leads to; the start after that writes it. A
 // write of the guard never goes through a link.
 func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
+	t.Parallel()
 	for name, put := range map[string]func(guard string) error{
 		"empty":                      func(p string) error { return os.WriteFile(p, nil, 0o666) },
 		"a folder":                   func(p string) error { return os.Mkdir(p, 0o777) },
@@ -202,6 +206,7 @@ func TestFormatGuardLostPutBackByAStart(t *testing.T) {
 // A lost guard that can't be written stops the start, saying what to
 // mend; the wiki is left as it was.
 func TestFormatGuardThatCantBeWrittenStopsTheStart(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t)
 	if err := st.StartFolder(st.Settings()); err != nil {
 		t.Fatal(err)
@@ -226,6 +231,7 @@ func TestFormatGuardThatCantBeWrittenStopsTheStart(t *testing.T) {
 // A stop between the format file, with its guard, and main/: neither the
 // next start nor --init takes the guard for a file of the folder's.
 func TestFormatGuardIsNoFileOfTheFolders(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string][]string{"nothing else": nil, "a file --init moves": {"late.md"}} {
 		t.Run(name, func(t *testing.T) {
 			st := initFolderStore(t, files...)

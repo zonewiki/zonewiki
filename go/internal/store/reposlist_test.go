@@ -106,6 +106,7 @@ func TestReposListOpensOnlyListed(t *testing.T) {
 // key; a write there is refused, the making by the adopt command, nothing is run there (no hook,
 // no fsmonitor, no commit) and the list stays without it.
 func TestReposUnlistedGitIsNoKey(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true)
 	mark := reposForeignRepo(t, st, "~/alice/home")
 	if err := takeFolderScan(t, st); err != nil {
@@ -136,6 +137,7 @@ func TestReposUnlistedGitIsNoKey(t *testing.T) {
 // Two writers at once, each under the settings lock shared (as first
 // writes in the server and an adopt beside it), lose no line of the list.
 func TestReposWritersLoseNoUpdate(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	start := len(reposListOf(t, st)) // main/'s line
 	var wg sync.WaitGroup
@@ -167,6 +169,7 @@ func TestReposWritersLoseNoUpdate(t *testing.T) {
 // server) opens at the next look without a restart or a settings change,
 // a personal space with no space's file too (F7).
 func TestReposChangeRefreshesKeys(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true)
 	reposForeignRepo(t, st, "~/alice/home")
 	if err := takeFolderScan(t, st); err != nil {
@@ -188,6 +191,7 @@ func TestReposChangeRefreshesKeys(t *testing.T) {
 // The maker puts the repository it makes on the list (write, its
 // first commit), and a new wiki's start puts main's there (start).
 func TestMakeStoreListsRepo(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
@@ -211,6 +215,7 @@ func TestMakeStoreListsRepo(t *testing.T) {
 // A store whose repository isn't put in place (a folder came
 // meanwhile) leaves no line on the list.
 func TestReposNotPlacedUnlisted(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -231,6 +236,7 @@ func TestReposNotPlacedUnlisted(t *testing.T) {
 // there; a wiki in format 4 with no list has none listed, so its .git
 // folders are no one's.
 func TestReposListUnreadableRefuses(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		bad  func(path string) error
@@ -272,6 +278,7 @@ func TestReposListUnreadableRefuses(t *testing.T) {
 // repository at no space's folder stays off, so it opens no store;
 // settings that can't be read refuse.
 func TestReposImportListsOnlyListed(t *testing.T) {
+	t.Parallel()
 	data := t.TempDir()
 	for rel, text := range map[string]string{".zone/config": "\n", people.SpaceFileName("dev"): "title = Dev\n"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(data, rel)), 0o777); err != nil {
@@ -302,6 +309,7 @@ func TestReposImportListsOnlyListed(t *testing.T) {
 // place: at the list step the list names it and nothing is at its place,
 // at the sync step (after the rename) both are there.
 func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	asked := 0
 	st.Steps = func(step Step, _ Landing) error {
@@ -333,6 +341,7 @@ func TestReposFirstWriteListsBeforePlaced(t *testing.T) {
 // isn't put in place and leaves no temp folder; made again after, it
 // takes a write.
 func TestReposListingFailedPlacesNothing(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -358,6 +367,7 @@ func TestReposListingFailedPlacesNothing(t *testing.T) {
 // bytes (a private space of a user of a 200-letter name) makes, lists
 // and lands it: its temp folder's name stays short whatever the key.
 func TestReposFirstWriteLongKey(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -393,6 +403,7 @@ func TestReposFirstWriteLongKey(t *testing.T) {
 // it names none); an error, never "", where the list can't be read or
 // doesn't name the key.
 func TestRepoFirstCommit(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "dev/.git")
 	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: "dev", How: RepoByFormat, Sha: "abc"}, RepoMade{Key: "ops", How: RepoByFormat}); err != nil {
 		t.Fatal(err)
@@ -420,6 +431,7 @@ func TestRepoFirstCommit(t *testing.T) {
 // for good or moved, a user gone and a space without its file are none;
 // a list that can't be read is an error.
 func TestListedRepos(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true) // with the files of dev, plans and alice's journal
 	write := func(rel, text string) {
 		t.Helper()
@@ -450,6 +462,7 @@ func TestListedRepos(t *testing.T) {
 // none without a line, deleted for good, moved or of a user gone; an error
 // where the list, or a folder's place, can't be told.
 func TestReposAway(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true) // with the files of dev, plans and alice's journal
 	write := func(rel, text string) {
 		t.Helper()

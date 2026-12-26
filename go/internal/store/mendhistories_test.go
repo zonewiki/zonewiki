@@ -410,6 +410,7 @@ func TestMendHistoriesSaysABranchWithoutACommit(t *testing.T) {
 
 // A landing carries all that the note's line says of it, its files too.
 func TestSavedLandingsCarryTheLine(t *testing.T) {
+	t.Parallel()
 	files := map[string]*[2]int64{"a.md": {5, 7}, "gone.md": nil}
 	got := savedLandings([]gitstore.SavedLine{{At: 9, Head: "h", Files: files, Closed: true, Made: "m"}, {At: 10}})
 	want := []gitrepo.SavedLanding{{At: 9, Head: "h", Closed: true, Made: "m", Files: files}, {At: 10}}

@@ -16,6 +16,7 @@ import (
 // whole wiki: never to move the archive away, which lets a start make a
 // repository at the root over the spaces' own (6c3b review 5, R1).
 func TestFormatArchiveLeft(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, file, want string
 	}{
@@ -54,6 +55,7 @@ func TestFormatArchiveLeft(t *testing.T) {
 // the lock file the change left, one in format 3 and an empty folder are
 // not.
 func TestFormatUnfinishedIn(t *testing.T) {
+	t.Parallel()
 	const finish = "finish it with Zonewiki 0.9's zonewiki format"
 	journal := ".zone/" + formatJournalName
 	stage, archive := ".zone/"+formatStageName+"/new/main/a.md", ".zone/"+formatArchiveName+"/git/HEAD"
@@ -104,6 +106,7 @@ func TestFormatUnfinishedIn(t *testing.T) {
 // What can't be looked for (.zone a loop of links, which root can't follow
 // either) is an error, never "nothing there".
 func TestFormatUnfinishedInUnsearchable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Symlink(".zone", StateDirIn(dir)); err != nil {
 		t.Fatal(err)
@@ -120,6 +123,7 @@ func TestFormatUnfinishedInUnsearchable(t *testing.T) {
 // to run on with Zonewiki 0.8, with no way into this release; a newer
 // format and a file that can't be read refuse.
 func TestFormatRefusalIn(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, format, journal string
 		key                   bool
@@ -194,6 +198,7 @@ func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
 // filesWithoutFormat: a session key or an import's file that can't be
 // looked for is an error, never read as no wiki before the file.
 func TestFilesWithoutFormatUnreadable(t *testing.T) {
+	t.Parallel()
 	dir := formatRefusalWiki(t, "", "", false)
 	zone := filepath.Join(dir, ".zone")
 	if err := os.Chmod(zone, 0o000); err != nil {
@@ -214,6 +219,7 @@ func TestFilesWithoutFormatUnreadable(t *testing.T) {
 // lock with exactly the words of FormatRefusalIn, which the start asks;
 // where that passes (format 4, a new wiki), neither refuses.
 func TestFormatRefusalOneCheck(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, format, journal string
 		key                   bool
@@ -265,6 +271,7 @@ func formatRefusalSame(a, b error) bool {
 // listing does at a start, and says it runs on with Zonewiki 0.8; so do the commands'
 // TakeFolder and settings lock. Only .zone and an empty .git pass.
 func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
+	t.Parallel()
 	dir := formatRefusalWiki(t, "", "", false)
 	for _, rel := range []string{".git/HEAD", "home.md", "spaces/dev/b.md"} {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -311,6 +318,7 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 // (the guard of a wiki that lost its format file) and two files that
 // disagree are refused, never read as one of them.
 func TestReadFormatInPlaces(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, now, old string
 		want           int
@@ -377,6 +385,7 @@ func TestReadFormatInPlaces(t *testing.T) {
 // start's and the commands' check and the folder's taking; the
 // words of two files that differ never tell to remove one.
 func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
+	t.Parallel()
 	for _, root := range []string{"", "3\n", "4\n", "98\n", "99\n", "three\n", "link"} {
 		dir := formatRefusalWiki(t, "99\n", "", false)
 		old := filepath.Join(dir, OldFormatFileName)
@@ -423,6 +432,7 @@ func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
 // and never sent to Zonewiki 0.8, which would show every space's pages, nor
 // to zonewiki format. With the root file it is the older wiki it says.
 func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
+	t.Parallel()
 	for _, n := range []string{"0", "1", "2", "3"} {
 		dir := formatRefusalWiki(t, "", "", true)
 		if err := os.WriteFile(formatPathIn(dir), []byte(n+"\n"), 0o600); err != nil {
@@ -448,6 +458,7 @@ func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
 // WriteFormatIn writes .zone/format, making .zone where it isn't there
 // yet.
 func TestWriteFormatInMakesZone(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := WriteFormatIn(dir); err != nil {
 		t.Fatal(err)
@@ -461,6 +472,7 @@ func TestWriteFormatInMakesZone(t *testing.T) {
 // (.zone unsearchable) is refused with filesWithoutFormat's error, never
 // passed as an older wiki (6e-k round 2 L2).
 func TestNewWikiErrorStateUnsearchable(t *testing.T) {
+	t.Parallel()
 	dir := formatRefusalWiki(t, "", "", false)
 	if err := os.WriteFile(filepath.Join(dir, "home.md"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -491,6 +503,7 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 // put the format file back, never that it is an older Zonewiki's wiki, which
 // would make one repository at the root over the spaces' own.
 func TestFormatRefusalInLostFormatFile(t *testing.T) {
+	t.Parallel()
 	dir := formatRefusalWiki(t, "", "", true)
 	if err := os.MkdirAll(filepath.Join(dir, "main", ".git"), 0o700); err != nil {
 		t.Fatal(err)
@@ -521,6 +534,7 @@ func TestFormatRefusalInLostFormatFile(t *testing.T) {
 // other, no store per space: storeRepoIn skips it rather than refusing
 // the folder because main/.git can't be looked at.
 func TestStoreRepoInSkipsFileMain(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "main"), []byte("notes\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -533,6 +547,7 @@ func TestStoreRepoInSkipsFileMain(t *testing.T) {
 // NewWikiError counts a format file only: an earlier build's stage folder where the
 // file is now (.zone/format/) makes no folder of notes a wiki.
 func TestNewWikiErrorFormatStageFolder(t *testing.T) {
+	t.Parallel()
 	dir := formatRefusalWiki(t, "", "", false)
 	if err := os.MkdirAll(filepath.Join(formatPathIn(dir), "new"), 0o700); err != nil {
 		t.Fatal(err)

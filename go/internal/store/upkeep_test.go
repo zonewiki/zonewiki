@@ -15,6 +15,7 @@ import (
 // starts the start's pack in the background, which Busy says runs until
 // it ends.
 func TestTheGitStoresUpkeepIsTheStartsGitWork(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

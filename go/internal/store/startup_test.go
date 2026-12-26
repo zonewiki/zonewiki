@@ -16,6 +16,7 @@ import (
 // settings file, before GitSetup's git calls (Upkeep's AtStart), which would discover the
 // repository above the data folder and write the committer into its config.
 func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -152,6 +153,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 // folder's check stops the start. A worktree of a bare repository, which
 // has one, passes.
 func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

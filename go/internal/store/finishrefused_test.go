@@ -198,6 +198,7 @@ func TestFinishSequencesCannotTellKeepsIntent(t *testing.T) {
 // start's finish answers its error, nothing taken away; listed again,
 // the move is finished.
 func TestFinishSequencesReadDirErrorRefuses(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	finishKilledAt(t, st, StepPart)
 	top := st.StatePath(sequencesFolder)

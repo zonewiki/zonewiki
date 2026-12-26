@@ -14,6 +14,7 @@ import (
 // reads and a write in it are refused, and the other stores answer; back
 // in its place it answers again, also where the stores were read meanwhile.
 func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	for _, key := range []string{"dev", "~/alice/journal"} {
 		if _, err := madeLand(t, st, key+"/p.md", "# kept\n"); err != nil {
@@ -75,6 +76,7 @@ func TestAStoreWhoseFolderWentIsUnread(t *testing.T) {
 // A repository put in the place of a store that can't be opened, off the
 // list of those Zonewiki made, or behind a link, opens nothing.
 func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
+	t.Parallel()
 	for _, what := range []string{"off the list", "behind a link"} {
 		st := scannedStore(t, true)
 		if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
@@ -104,6 +106,7 @@ func TestAStoreIsntOpenedAgainOnAnothersRepository(t *testing.T) {
 // A store's folder that lost its .git and can't be listed is said so: an
 // error, not a store without pages.
 func TestAStoreWhoseFolderCantBeLookedAt(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)

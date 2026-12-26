@@ -76,6 +76,7 @@ var finishFirstHalf = map[string]string{"dev/_uploads/p.png": "png", "dev/moved.
 // each file as it was read or as put: the start lands it as recorded, and
 // the part after it.
 func TestFinishFirstLandsAHalfPlacedPart(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{SequenceMove, SequenceTasks, SequenceTag, SequenceUndo} {
 		t.Run(kind, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -90,6 +91,7 @@ func TestFinishFirstLandsAHalfPlacedPart(t *testing.T) {
 // nothing happened, so the start puts nothing, takes nothing away and
 // keeps no record.
 func TestFinishFirstNothingHappened(t *testing.T) {
+	t.Parallel()
 	for name, placed := range map[string]map[string]string{
 		"an upload not there":   {"dev/moved.md": "# main\n"},
 		"an upload not whole":   {"dev/_uploads/p.png": "pn", "dev/moved.md": "# main\n"},
@@ -113,6 +115,7 @@ func TestFinishFirstNothingHappened(t *testing.T) {
 // A file of the first part's place made or changed by hand since the stop:
 // the part is left for an admin, both stores as they were.
 func TestFinishFirstLeftWhereTheNewPlaceChanged(t *testing.T) {
+	t.Parallel()
 	for name, placed := range map[string]map[string]string{
 		"a file made by hand": {"dev/_uploads/p.png": "png", "dev/moved.md": "# main\n", "dev/b.md": "hand\n"},
 		"a placed one edited": {"dev/_uploads/p.png": "png", "dev/moved.md": "# edited\n"},
@@ -129,6 +132,7 @@ func TestFinishFirstLeftWhereTheNewPlaceChanged(t *testing.T) {
 // intent is kept, both stores as they were; landed once it can. Meanwhile
 // no deletion of the store's space is begun.
 func TestFinishFirstWaitsForGit(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	if _, err := st.WriteSpaceIntent(SpaceIntent{User: "dana", Key: "dev", Direction: SpaceErase, Erase: &SpaceErased{}}); !errors.Is(err, storage.ErrSequencePending) {
@@ -156,6 +160,7 @@ func TestFinishFirstWaitsForGit(t *testing.T) {
 // its last write is the barrier: a kill among the texts finds every
 // upload there, which the intent couldn't put again.
 func TestSequencePutsUploadsBeforeTexts(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	parts, err := st.cutSequence(Landing{User: "alice", Writes: []storage.Write{
 		routedText("dev/a.md", "a\n"), sequenceUpload("dev/_uploads/p.png"), routedText("dev/b.md", "b\n"), sequenceUpload("dev/_uploads/q.png"), {Rel: "main/index.md"}}})

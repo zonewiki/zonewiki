@@ -72,6 +72,7 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 // where they are, and holds up no join: that takes its objects in, and the
 // loose ones go then.
 func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "repack", "-q")

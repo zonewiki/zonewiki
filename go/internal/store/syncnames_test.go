@@ -15,7 +15,7 @@ import (
 // that fails where fails says so of the path, and syncs nothing.
 func syncNamesFailing(t *testing.T, fails func(path string) bool) {
 	var mu sync.Mutex
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if fails(f.Name()) {

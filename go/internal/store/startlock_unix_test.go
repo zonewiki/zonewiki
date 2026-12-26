@@ -49,6 +49,7 @@ func TestStartLockErrorRefuses(t *testing.T) {
 // has no format file is refused by the new wiki's check, before the
 // start writes the format file: what it holds can't be seen.
 func TestStartRefusesUnlistableNewWiki(t *testing.T) {
+	t.Parallel()
 	// A raw store: a new wiki's folder, before its first start.
 	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
@@ -92,6 +93,7 @@ func tempSymlinkedOut(t *testing.T, st *Store) string {
 // on the list, is neither put in place nor removed (finishTemps asks
 // storeTempsThere before it reads .zone/tmp).
 func TestStartRefusesTempSymlink(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	finishTempsCut(t, st, "plans", stepListStore)
 	out := tempSymlinkedOut(t, st)
@@ -110,6 +112,7 @@ func TestStartRefusesTempSymlink(t *testing.T) {
 // The maker refuses a .zone/tmp that is a symlink too (storeMadeIn asks storeTempsThere before it makes its
 // temp folder there): nothing made outside the wiki, nothing listed.
 func TestMakeStoreRefusesTempSymlink(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	out := tempSymlinkedOut(t, st)
 	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "symlink") {
@@ -125,6 +128,7 @@ func TestMakeStoreRefusesTempSymlink(t *testing.T) {
 
 // A .zone/tmp that is a regular file is refused at the start, and kept.
 func TestStartRefusesTempFile(t *testing.T) {
+	t.Parallel()
 	st, err := startFolderStore(t, "4\n", "main/.git")
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +149,7 @@ func TestStartRefusesTempFile(t *testing.T) {
 // making and while it lists and places a new wiki's main/, so that no
 // settings command, format or adopt runs beside it.
 func TestStartPlacesUnderTheSettingsLock(t *testing.T) {
+	t.Parallel()
 	newWiki := func(t *testing.T) (*Store, func() error) {
 		st := initFolderStore(t)
 		st.Cfg.Init = false

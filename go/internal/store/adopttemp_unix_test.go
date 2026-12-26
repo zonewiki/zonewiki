@@ -35,6 +35,7 @@ func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 // it is an error, so a second run finishes nothing. A graft or a forged
 // commit-graph in the repository names no other.
 func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
+	t.Parallel()
 	st, shas := adoptedHeadSpace(t, "a", "b")
 	one, alone := adoptedHeadSpace(t, "a")
 	cloneGit(t, one.repoOf("dev").dir(), "update-ref", "HEAD", alone[0])
@@ -104,6 +105,7 @@ func adoptedHeadForgeGraph(t *testing.T, at string, ids []string) {
 // and the config there say of filters, ident and line endings, and so do an
 // empty folder and a file's mode.
 func TestAdoptedHeadAsksTheFiles(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(at string) error
 		says   []string

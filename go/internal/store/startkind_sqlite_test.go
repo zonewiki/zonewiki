@@ -93,7 +93,7 @@ func TestASQLiteFormat4WikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 // folder without wiki.db has no version and no folder, and is left
 // without one.
 func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {

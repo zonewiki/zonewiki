@@ -14,6 +14,7 @@ import (
 // A wiki's folder that can't be listed stops the start of a wiki not
 // named yet before main/ is made: what it holds at its top isn't known.
 func TestUnnamedTopUnlistedIsAnError(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t)
 	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
 		t.Fatal(err)

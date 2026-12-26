@@ -70,6 +70,7 @@ func perRepoLand(st *Store, r *repo, l storage.Landing) (storage.Landed, error) 
 // The table: a rel reaches its space's repository, the rel inside it
 // handed back; one in no space is no one's, and asks for no repository.
 func TestPerRepoAtMapsThroughStoreOf(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, false)
 	for rel, want := range map[string]*repo{"main/a/b.md": main, "dev/idea.md": dev} {
 		r, inner, ok := st.repoAt(rel)
@@ -88,6 +89,7 @@ func TestPerRepoAtMapsThroughStoreOf(t *testing.T) {
 // Set up, committer and NoRepository are each repository's: one set up
 // is no answer for the other, and the wiki's folder gets none.
 func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, false)
 	oneWayRepos(t, dev)
 	dev.foundSetUp()
@@ -119,6 +121,7 @@ func TestPerRepoSetUpCommitterAndNoRepository(t *testing.T) {
 // NoRepository, of whether any is there, and of the start, never "none
 // there"; the other repository's answer stays its own.
 func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, false)
 	oneWayRepos(t, dev)
 	dev.foundSetUp()
@@ -142,6 +145,7 @@ func TestPerRepoUnreadableGitIsNoNone(t *testing.T) {
 // A stale index lock is each repository's: the start removes an old one
 // in dev and leaves main's young one, whose commits keep failing.
 func TestPerRepoStaleIndexLock(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, true)
 	for r, age := range map[*repo]time.Duration{main: 10 * time.Second, dev: 2 * time.Minute} {
 		lock := filepath.Join(r.dir(), ".git", "index.lock")
@@ -168,6 +172,7 @@ func TestPerRepoStaleIndexLock(t *testing.T) {
 
 // Pack counters are each repository's; PackingNow and Busy are any's.
 func TestPerRepoPackCountersAndBusy(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, false)
 	for range 3 {
 		main.packSoon()
@@ -194,6 +199,7 @@ func TestPerRepoPackCountersAndBusy(t *testing.T) {
 // Drafts are each repository's: index.md drafted in both, by its wiki
 // rel, is two notes; one forgotten leaves the other.
 func TestPerRepoDrafts(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, true)
 	st.NoteDraft(filepath.Join(main.dir(), "index.md"), "alice")
 	st.NoteDraft(filepath.Join(dev.dir(), "index.md"), "bob")
@@ -224,6 +230,7 @@ func TestPerRepoDrafts(t *testing.T) {
 // with no folder to be had there, the landing is refused, nothing
 // written; with one, a write that fails after the first takes it back.
 func TestPerRepoAsidesInTheWikisZone(t *testing.T) {
+	t.Parallel()
 	st, _, dev := perRepoStore(t, true)
 	aside := filepath.Join(st.Cfg.Data, people.StateDirName, "aside")
 	if err := os.WriteFile(aside, nil, 0o666); err != nil { // no folder to be made there
@@ -290,6 +297,7 @@ func perRepoHas(r *repo, id string) bool { return r.RunGit("cat-file", "-e", id)
 // pass not over all of them) writes none, so the next start prunes all
 // again.
 func TestPerRepoPrunePassOneMark(t *testing.T) {
+	t.Parallel()
 	for _, cut := range []string{"", "gone", "unreadable", "not whole"} {
 		t.Run(cut, func(t *testing.T) {
 			st, main, dev := perRepoStore(t, true)
@@ -403,6 +411,7 @@ func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
 // GitSetup makes no repository: a store without one is refused in words,
 // and nothing is written in its folder.
 func TestGitSetupMakesNoRepository(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, false)
 	oneWayRepos(t, main)
 	if err := st.GitSetup(); err == nil || !strings.Contains(err.Error(), `"dev" has no repository`) {
@@ -416,6 +425,7 @@ func TestGitSetupMakesNoRepository(t *testing.T) {
 // repoAt makes no repository outside the wiki's: a rel whose store isn't
 // one of them is no one's, and who wrote it can't be told.
 func TestPerRepoAtRefusesAStoreNotTheWikis(t *testing.T) {
+	t.Parallel()
 	st, _, _ := perRepoStore(t, false)
 	if r, _, ok := st.repoAt("other/index.md"); ok || r != nil {
 		t.Errorf("repoAt of a store not the wiki's: %v %v", r, ok)
@@ -435,6 +445,7 @@ func TestPerRepoAtRefusesAStoreNotTheWikis(t *testing.T) {
 // carol); one that can't be read is an error, never "no users", whichever
 // of the two it is.
 func TestPerRepoUsersInHistoryReadsEachRepository(t *testing.T) {
+	t.Parallel()
 	st, main, dev := perRepoStore(t, true)
 	if user, err := st.usersInHistory(); user != "" || err != nil {
 		t.Fatalf("Zonewiki's commits only: %q %v", user, err)
@@ -469,6 +480,7 @@ func TestPerRepoUsersInHistoryReadsEachRepository(t *testing.T) {
 // Every start mends a lost pack index in each of the wiki's
 // repositories (mendPackIndex): dev's too, the second of two.
 func TestPerRepoMendPackIndexMendsEachRepository(t *testing.T) {
+	t.Parallel()
 	st, _, dev := perRepoStore(t, true)
 	if r := dev.RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)

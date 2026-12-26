@@ -40,6 +40,7 @@ func finishTaskKilled(t *testing.T, st *Store, dev *repo, placed map[string]stri
 // as the old copy is hidden once that part counts as in place. Where the old
 // file can't be read that part waits. With none of these the move is finished.
 func TestFinishFirstLeavesAMovedTask(t *testing.T) {
+	t.Parallel()
 	const edited, closed = `a file in the store "main" was changed since`, `the space of the store "dev" is closed`
 	all := map[string]string{"dev/moved.md": "# main\n", "dev/b.md": "b\n"}
 	for name, stop := range map[string]func(*testing.T, *Store, *repo){
@@ -91,6 +92,7 @@ func TestFinishFirstLeavesAMovedTask(t *testing.T) {
 // judged by its bytes), then a commit by hand of another file: extra.md may
 // hold another's draft since, so the start lands the part without it.
 func TestFinishFirstKeepsAnothersDraftOut(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
 	path := filepath.Join(sequenceIntentDirs(t, st)[0], "part-1.json")

@@ -63,6 +63,7 @@ func TestStorePlaceOnDiskSaysWhatLiesThere(t *testing.T) {
 
 // A folder on the way that can't be listed is the error, not a free place.
 func TestStorePlaceOnDiskFailsWhereItCantList(t *testing.T) {
+	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
@@ -86,6 +87,7 @@ func TestStorePlaceOnDiskFailsWhereItCantList(t *testing.T) {
 // not another case's; a link on the way, or a folder there that can't be
 // entered, is the error.
 func TestStorePlaceAtFindsOnlyTheExactName(t *testing.T) {
+	t.Parallel()
 	st := storePlaceStore(t)
 	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "garden")); err == nil {
 		t.Skip("this disk ignores case")

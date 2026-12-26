@@ -10,6 +10,7 @@ import (
 // that can't be read: a change compares with what it read, and a file it
 // can't read is no "none there" to write over.
 func TestSettingsLockTextKeepsAbsentApartFromUnreadable(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	h, err := st.LockSettings()
 	if err != nil {
@@ -42,6 +43,7 @@ func TestSettingsLockTextKeepsAbsentApartFromUnreadable(t *testing.T) {
 
 // Write puts the text in place, 0600; Remove takes it away.
 func TestSettingsLockWriteAndRemove(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, nil)
 	h, err := st.LockSettings()
 	if err != nil {

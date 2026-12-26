@@ -219,6 +219,7 @@ func TestAReadBegunBeforeTheScanLeavesTheTopListed(t *testing.T) {
 // A read that began before a store's repository was back, and ends after the
 // store was opened again, doesn't close it.
 func TestAReadBegunBeforeTheStoreIsBackLeavesItOpen(t *testing.T) {
+	t.Parallel()
 	st := makerStore(t)
 	was := errors.New("gone when the read began")
 	if why := st.lost("main", was, errors.New("no .git seen")); why != nil {

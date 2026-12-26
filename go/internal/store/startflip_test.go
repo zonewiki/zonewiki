@@ -228,6 +228,7 @@ func startFolderRoot(t *testing.T, st *Store) []string {
 // start makes format 4), refuses the start once, for the root: no
 // repository holds another. Nothing is written.
 func TestStartRefusesRootGitFormat4(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"4\n", ""} {
 		st, err := startFolderStore(t, format, ".git", "main/.git")
 		if err != nil && format == "" {
@@ -262,6 +263,7 @@ func TestStartRefusesRootGitFormat4(t *testing.T) {
 // repository no one's). Without main/ it is refused before
 // (TestStartFormat4WithoutMainRefuses).
 func TestStartLostUsersFormat4(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		format  string
 		entries []string
@@ -301,6 +303,7 @@ func TestStartLostUsersFormat4(t *testing.T) {
 // a stop before main/ is in place leaves those two alone (the next start
 // clears the temp folder), a stop after it main/ as made; either the next start (its checks too) finishes, --init or not.
 func TestStartNewWikiFileThenMain(t *testing.T) {
+	t.Parallel()
 	for step, root := range map[Step][]string{stepMakeStore: {".zone", ".zone-format"}, stepListStore: {".zone", ".zone-format"}, stepSyncStore: {".zone", ".zone-format", "main"}} {
 		st, err := startFolderStore(t, "")
 		if err != nil {
@@ -352,6 +355,7 @@ func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
 // new wiki's start makes it: refused by the checks and by the start
 // itself, whose words say why without a "(<nil>)", and main/ kept.
 func TestStartMainWithGitNotFolderRefuses(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -417,6 +421,7 @@ func startNewWikiCompletes(t *testing.T, st *Store) {
 // main/ was made): the start refuses, saying main/ is
 // missing, users named or not, and makes nothing.
 func TestStartFormat4WithoutMainRefuses(t *testing.T) {
+	t.Parallel()
 	for _, entries := range [][]string{nil, {"notes.txt"}} {
 		st, err := startFolderStore(t, "4\n", entries...)
 		if err != nil {
@@ -436,6 +441,7 @@ func TestStartFormat4WithoutMainRefuses(t *testing.T) {
 // page or without, lost the file (no stop leaves main/ without it):
 // refused, main/ kept.
 func TestStartMainWithFilesNoFormatRefuses(t *testing.T) {
+	t.Parallel()
 	for _, entries := range [][]string{{"main/.git", "main/p.md"}, {"main/.git"}} {
 		st, err := startFolderStore(t, "", entries...)
 		if err == nil {
@@ -476,6 +482,7 @@ func TestStartNoOnesEntryLogged(t *testing.T) {
 // The start clears the temp folders of stores a stop cut off on their
 // first write (.zone/tmp/store-*), and nothing else there.
 func TestStartClearsStoreTemps(t *testing.T) {
+	t.Parallel()
 	st, err := startFolderStore(t, "4\n", "main/.git", ".zone/tmp/store-123/store/.git", ".zone/tmp/other/")
 	if err != nil {
 		t.Fatal(err)

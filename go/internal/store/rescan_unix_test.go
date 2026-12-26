@@ -17,6 +17,7 @@ import (
 // the layout is set. Opening the pipe to write waits for TakeFolder to
 // open it to read, so the read below falls in that window, no sleeps.
 func TestRescanTakeFolderWindowRefuses(t *testing.T) {
+	t.Parallel()
 	st := startedStore(t, map[string]string{"main/index": "# Home\n"})
 	if _, _, err := st.OpenPages(rescanRules).Read(context.Background(), "main/index"); err != nil {
 		t.Fatal(err)

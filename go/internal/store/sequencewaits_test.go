@@ -49,6 +49,7 @@ func sequenceWaitsRefused(t *testing.T, st *Store, main, dev *repo, want error) 
 // main (main gains only) isn't held back; after the start a move out of
 // main lands, main/index.md taken away once.
 func TestSequenceWaitsForAPendingLoss(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add other", Writes: []storage.Write{routedText("main/other.md", "# other\n")}}); err != nil {
 		t.Fatal(err)
@@ -83,6 +84,7 @@ func TestSequenceWaitsForAPendingLoss(t *testing.T) {
 // nothing written, never read as none: .zone/sequences a file, and an
 // intent.json made a folder.
 func TestSequenceWaitsUnreadRefuses(t *testing.T) {
+	t.Parallel()
 	t.Run("folder", func(t *testing.T) {
 		st, main, dev, _ := routedStore(t)
 		top := st.StatePath(sequencesFolder)
@@ -169,6 +171,7 @@ func TestSequenceWaitsForALeftLossOfItsOwnCopies(t *testing.T) {
 // them deleted before the start: the start counts that one placed and
 // takes the other away, the intent closed.
 func TestSequenceWaitsLossFinishedWithOneCopyDeleted(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add f", Writes: []storage.Write{routedText("dev/f/a.md", "# a\n"), routedText("dev/f/b.md", "# b\n")}}); err != nil {
 		t.Fatal(err)
@@ -199,6 +202,7 @@ func TestSequenceWaitsLossFinishedWithOneCopyDeleted(t *testing.T) {
 // An open intent of a format not known, or with a part of a state not
 // known, refuses a move out of a store as unread, never read as none.
 func TestSequenceWaitsUnknownIntentRefuses(t *testing.T) {
+	t.Parallel()
 	for name, f := range map[string]intentFile{
 		"format": {Format: intentFormat + 1, ID: "00000000000000aa", Parts: []intentPart{{Store: "main", State: partPending}}},
 		"state":  {Format: intentFormat, ID: "00000000000000aa", Parts: []intentPart{{Store: "main", State: "half"}}},
@@ -235,6 +239,7 @@ func TestSequenceWaitsGainWithoutItsUploadLeft(t *testing.T) {
 // out of main; a loss pending in dev doesn't either (not a store the
 // move takes from).
 func TestSequenceWaitsNotForAPendingGain(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	text := "# g\n"
 	sequenceWaitsIntent(t, st, []intentPart{{Store: "main", State: partPending}, {Store: "dev", State: partPending}},
@@ -250,6 +255,7 @@ func TestSequenceWaitsNotForAPendingGain(t *testing.T) {
 // refused, nothing written, so the page can't stay in both stores; its
 // removal alone lands (the start finds it gone).
 func TestSequenceWaitsRefusesARenameOfAnOldCopy(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
 	if _, err := st.LandSequence(ctx, sequenceIntentMove(t, st), sequenceIntentMoveSays()); !errors.Is(err, context.Canceled) {
@@ -279,6 +285,7 @@ func TestSequenceWaitsRefusesARenameOfAnOldCopy(t *testing.T) {
 // Unknown; with a gain after the note, the loss Pending all the
 // same and the change made in part.
 func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
+	t.Parallel()
 	gain, loss := seqPart{SequencePart: SequencePart{Key: "dev", Puts: true}}, seqPart{SequencePart: SequencePart{Key: "main", Removes: true}}
 	noted := errors.New("note failed")
 	in := func(f any) *sequenceIntent {
@@ -321,6 +328,7 @@ func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
 // MayFail write failed: the intent doesn't read back, so the loss after
 // it is told Unknown (can't be told), never as nothing kept.
 func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
@@ -360,6 +368,7 @@ func sequenceWaitsLeftIntent(t *testing.T, st *Store, why string) {
 // a loss left behind a gain that didn't land whole or is gone (its copy may
 // be the only one) from one left as changed.
 func TestSequenceWaitsLeftNamesItsCopy(t *testing.T) {
+	t.Parallel()
 	for why, notWhole := range map[string]bool{"": false, whyGainFailed: true, `a file it put in the store "dev" is gone: the old copy stays`: true} {
 		t.Run(fmt.Sprintf("%t %s", notWhole, why), func(t *testing.T) {
 			st, _, _, _ := routedStore(t)
@@ -376,6 +385,7 @@ func TestSequenceWaitsLeftNamesItsCopy(t *testing.T) {
 // A left loss holds back only a move of its old copies: a move whose
 // writes only edit the old copy (links re-pointed in it) goes.
 func TestSequenceWaitsLeftLetsAnEditOfItsCopyGo(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add other", Writes: []storage.Write{routedText("main/other.md", "# other\n")}}); err != nil {
 		t.Fatal(err)

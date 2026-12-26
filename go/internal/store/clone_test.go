@@ -129,6 +129,7 @@ func cloneFetch(t *testing.T, st *Store, key storage.StoreKey, tip string) []str
 // holds another branch, a tag, a note, a stash and an unreachable commit
 // and its config would serve them; after a new commit, the new tip's.
 func TestCloneEqualsBranch(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	cloneDecoys(t, main)
 	for range 2 {
@@ -163,6 +164,7 @@ func cloneRefNames(t *testing.T, adv string) []string {
 // The advertisement names HEAD and main's branch and nothing else, the
 // repository's own hideRefs and allow settings losing to the clone's.
 func TestCloneRefsAdvertisesOneBranch(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	cloneDecoys(t, main)
 	var out bytes.Buffer
@@ -187,6 +189,7 @@ func TestCloneRefsAdvertisesOneBranch(t *testing.T) {
 // without the clone's environment speaks v2 and advertises no HEAD, so
 // the run shows what it means to.
 func TestCloneServerEnvLoses(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("ZONE_CLONE_SERVER_ENV") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCloneServerEnvLoses$", "-test.count=1", "-test.v")
 		cmd.Env = append(os.Environ(), "ZONE_CLONE_SERVER_ENV=1", "GIT_PROTOCOL=version=2", "GIT_NAMESPACE=elsewhere", "GIT_NO_LAZY_FETCH=0")
@@ -251,6 +254,7 @@ func cloneMakePartial(t *testing.T, main *repo) string {
 // names (every call is given its Dir's): so cloneRun names it, and a
 // git that would serve GIT_DIR's would show here.
 func TestCloneServesTheNamedFolder(t *testing.T) {
+	t.Parallel()
 	_, main, dev, _ := cloneStore(t)
 	cmd := exec.Command("git", "upload-pack", "--strict", "--stateless-rpc", "--http-backend-info-refs", filepath.Join(main.dir(), ".git"))
 	cmd.Dir = dev.dir()
@@ -281,6 +285,7 @@ func cloneRefusedBoth(t *testing.T, st *Store, key storage.StoreKey, want error)
 // a default branch: detached, a ref outside refs/heads/, an unborn
 // branch, one git can't read.
 func TestCloneRefusesHeadNotABranch(t *testing.T) {
+	t.Parallel()
 	for name, head := range map[string]func(main *repo) string{
 		"detached":    func(m *repo) string { return cloneGit(t, m.dir(), "rev-parse", "HEAD") + "\n" },
 		"a tag":       func(*repo) string { return "ref: refs/tags/v1\n" },
@@ -306,6 +311,7 @@ func TestCloneRefusesHeadNotABranch(t *testing.T) {
 // packed-refs written by hand can hold beside the branch) is refused:
 // hideRefs' "!<branch>" would advertise it, and its commit with it.
 func TestCloneRefusesRefUnderBranch(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	hidden := cloneHostileCommit(t, d, "hidden")
@@ -328,6 +334,7 @@ func TestCloneRefusesRefUnderBranch(t *testing.T) {
 // alternates, http-alternates, a commondir, a .git that is a gitfile or
 // a link, and one whose objects/info can't be looked in.
 func TestCloneRefusesBorrowedObjects(t *testing.T) {
+	t.Parallel()
 	put := func(t *testing.T, p, s string) {
 		if err := os.WriteFile(p, []byte(s), 0o666); err != nil {
 			t.Fatal(err)
@@ -451,6 +458,7 @@ func cloneLinkTo(t *testing.T, gd, other, rel string) {
 // that is, the wiki's own folder too; and so is a listed folder that
 // has no .git yet.
 func TestCloneRefusesUnlistedKey(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := cloneStore(t)
 	for _, key := range []storage.StoreKey{"", "nope", "Main", "main.git", "main/", "/main", "main/.git", "~/alice/home"} {
 		cloneRefusedBoth(t, st, key, ErrCloneNotThere)
@@ -463,6 +471,7 @@ func TestCloneRefusesUnlistedKey(t *testing.T) {
 // clone of a listed key, with the table's cause; never not there, which
 // would say the store is gone, nor a clone of a table it can't read.
 func TestCloneRefusesUnreadTable(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := cloneStore(t)
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, FormatFileName), []byte("4\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -477,6 +486,7 @@ func TestCloneRefusesUnreadTable(t *testing.T) {
 // byte, why on one line. (That git prints it as its remote error is the
 // door's test, which clones with git over HTTP.)
 func TestCloneRefusedPkt(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	if err := CloneRefused(&out, "this space's\nhistory can't be cloned now"); err != nil {
 		t.Fatal(err)
@@ -489,6 +499,7 @@ func TestCloneRefusedPkt(t *testing.T) {
 // The refusal of a pack's request is one ERR pkt alone, as the answer's
 // first line, which git prints as its remote error; why on one line.
 func TestClonePackRefusedPkt(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	if err := ClonePackRefused(&out, "this space is\nended"); err != nil {
 		t.Fatal(err)
@@ -504,6 +515,7 @@ func TestClonePackRefusedPkt(t *testing.T) {
 // quotes what the request said beside the kinds git's protocol knows:
 // a made-up kind, a want of a made-up id, bytes that are no pkt-line.
 func TestCloneNotServedQuotesNoRequest(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := cloneStore(t)
 	tip := cloneGit(t, main.dir(), "rev-parse", "HEAD")
 	var out bytes.Buffer
@@ -529,6 +541,7 @@ func TestCloneNotServedQuotesNoRequest(t *testing.T) {
 // that goes to the log), naming the kind, never the argument; one git
 // takes is passed on.
 func TestCloneDeepenArgs(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("a", 40)
 	for _, l := range []string{"deepen 1", "deepen 2147483647", "deepen-since 1", "deepen-since 1700000000"} {
 		if _, err := cloneRequest(pktLine("want "+id+"\n") + pktLine(l+"\n") + "0000"); err != nil {
@@ -617,6 +630,7 @@ func TestCloneStopsOnWriteError(t *testing.T) {
 // asks what isn't served (a deepen-not, a filter, a line out of its
 // place), is an error, never passed on as it is.
 func TestCloneRequest(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("a", 40)
 	for body, want := range map[string][]string{
 		pktLine("want "+id+" include-tag\n") + "0000":                                          {"want " + id, ""},
@@ -651,6 +665,7 @@ func TestCloneRequest(t *testing.T) {
 // have, a shallow of a hidden object and a deepen-not of a hidden
 // branch are answered as those of one that is nowhere.
 func TestCloneServesOnlyTheBranch(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	hidden := cloneHostileCommit(t, d, "hidden")

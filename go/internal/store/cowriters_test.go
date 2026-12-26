@@ -107,6 +107,7 @@ func coWritersLanded(t *testing.T, fresh func(t *testing.T) *Store, cases []coWr
 // On git a draft's co-writers are named on the version that takes it in,
 // by Also, Writes or Paths.
 func TestLandNamesTheDraftsCoWriters(t *testing.T) {
+	t.Parallel()
 	coWritersLanded(t, func(t *testing.T) *Store {
 		st := gitStoreRepo(t)
 		st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
@@ -140,6 +141,7 @@ func coWritersVersions(t *testing.T, st *Store) int {
 // that writes over it: who wrote it can't be told, so no version is
 // made (never one without its co-writers).
 func TestLandRefusesWhereADraftCantBeRead(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a file of mode 0")
 	}
@@ -171,6 +173,7 @@ func TestLandRefusesWhereADraftCantBeRead(t *testing.T) {
 // (a co-writer's) as its subject. A landing without one is refused,
 // nothing written; a draft, which makes no version, needs none.
 func TestLandRefusesAnEmptyMessage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := gitStoreRepo(t)
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
@@ -196,6 +199,7 @@ func TestLandRefusesAnEmptyMessage(t *testing.T) {
 // listing of the uncommitted files still lists it, with no writer,
 // beside the others.
 func TestLandRefusesWhereADraftIsAFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := gitStoreRepo(t)
 	h := coWritersHistory(t, st)

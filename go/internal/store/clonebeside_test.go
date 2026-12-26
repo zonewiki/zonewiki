@@ -117,6 +117,7 @@ func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
 // Clones in a loop beside commits and every kind of upkeep: each is
 // whole, never refused (the branch only moves on) nor a broken pack.
 func TestCloneBesideUpkeep(t *testing.T) {
+	t.Parallel()
 	st, main, _, _ := cloneStore(t)
 	var wg sync.WaitGroup
 	done := make(chan struct{})
@@ -180,6 +181,7 @@ func cloneBesideFiles(t *testing.T, gd string) map[string]string {
 // hand reset) fails cleanly: git's refusal alone, an error, and the
 // repository as it was.
 func TestCloneCommitRaceFailsClean(t *testing.T) {
+	t.Parallel()
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	old := cloneGit(t, d, "rev-parse", branch)

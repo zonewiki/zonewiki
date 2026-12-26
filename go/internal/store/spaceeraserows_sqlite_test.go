@@ -26,7 +26,7 @@ import (
 // read past it.
 func eraseRowsWiki(t *testing.T) (*Store, storage.Store, *sql.DB) {
 	t.Helper()
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, _ bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: true})
 			if err == nil {

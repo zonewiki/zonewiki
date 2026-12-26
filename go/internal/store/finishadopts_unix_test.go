@@ -166,6 +166,7 @@ func TestFinishAdoptsNeverStopsTheStart(t *testing.T) {
 // FinishAdopts, which the command calls beside a running server, leaves
 // the server's maker, listed or not.
 func TestFinishAdoptsLeavesStoresBeingMade(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	write := finishTempsCut(t, st, "plans", stepListStore)
 	finishAdoptsStage(t, st, "~/alice/journal", true)
@@ -183,6 +184,7 @@ func TestFinishAdoptsLeavesStoresBeingMade(t *testing.T) {
 
 // A .zone/tmp that is a link: FinishAdopts takes nothing through it.
 func TestFinishAdoptsThroughNoLink(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	tmp, _ := finishAdoptsStage(t, st, "plans", false)
 	out := filepath.Join(t.TempDir(), "tmp")
@@ -200,6 +202,7 @@ func TestFinishAdoptsThroughNoLink(t *testing.T) {
 // line, and nothing stays in .zone/tmp; a second one of the same key is
 // refused and leaves the first as it is; one removed unplaced leaves nothing.
 func TestAdoptTempIsPlacedOnce(t *testing.T) {
+	t.Parallel()
 	st := finishTempsStore(t, true)
 	stage := func() (*AdoptTemp, RepoMade) {
 		t.Helper()

@@ -31,6 +31,7 @@ func pinnedOwnerChown(t *testing.T, path string) {
 // (WikiFolderError), with or without a repository there yet, and the
 // folder is left as it was.
 func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
+	t.Parallel()
 	for _, owned := range []string{"folder", "folder without .git", ".git", "repository a .git file names"} {
 		t.Run(owned, func(t *testing.T) {
 			// A raw store: the folder's check, on a folder before its start.
@@ -80,6 +81,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 // file names given to another user stops the next start's check, which
 // names what is another's, and an export's (ReposOwnerError) alike.
 func TestASpacesFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
+	t.Parallel()
 	for _, owned := range []string{"main", "main/.git", "main.git"} {
 		t.Run(owned, func(t *testing.T) {
 			st := gitStoreRepo(t)
@@ -112,6 +114,7 @@ func TestASpacesFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 // that is one: its spaces' folders hold the repositories. One without a
 // .git yet is the runner's all the same.
 func TestAWikisTopAnotherUserOwnsStopsNothing(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	if err := os.Rename(filepath.Join(gitStoreMain(st).dir(), ".git"), filepath.Join(t.TempDir(), "away")); err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestAWikisTopAnotherUserOwnsStopsNothing(t *testing.T) {
 // the runner's: a .git that can't be looked at (a link in a circle), and
 // one naming a folder that can't be.
 func TestARepositoryWhoseOwnerCantBeAskedIsRefused(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	git := filepath.Join(gitStoreMain(st).dir(), ".git")
 	loop := filepath.Join(t.TempDir(), "loop")
@@ -154,6 +158,7 @@ func TestARepositoryWhoseOwnerCantBeAskedIsRefused(t *testing.T) {
 // that user's, which names the way out, not to be unreadable: the memory
 // of a process of theirs, a file whose first byte even root can't read.
 func TestAnUnreadableGitFileAnotherUserOwnsIsSaidTheirs(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	cmd := exec.Command("sleep", "60")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: pinnedOwnerOther, Gid: pinnedOwnerOther}}

@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 )
 
@@ -239,6 +240,7 @@ func TestCommitSavedInAnOldHistory(t *testing.T) {
 func TestCommitSavedKilledAtEachStep(t *testing.T) {
 	for _, at := range []Step{StepSync, StepCommit, StepTell, "synced"} {
 		t.Run(string(at), func(t *testing.T) {
+			plaintest.Alone(t)
 			m := newMendStart(t)
 			m.commitSavedLose("dev", m.made["dev"][0])
 			killed := false

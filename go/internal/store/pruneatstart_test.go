@@ -50,6 +50,7 @@ func pruneAtStartMark(st *Store) string {
 // only when it is due: no mark, one that can't be read, one in the future
 // or one older than PruneAfter. Where it ran it writes its mark, now.
 func TestPruneAtStartOnlyWhenDueAndLocked(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	stamp := func(d time.Duration) string { return strconv.FormatInt(now.Add(d).Unix(), 10) + "\n" }
 	cases := map[string]struct {
@@ -128,7 +129,7 @@ func TestPruneAtStartSaysAPruneCutShortIsInPart(t *testing.T) {
 }
 
 // The prune holds the commit lock from before its repack to its end: a
-// landing begun while git repacks (held there a second by a git on the
+// landing begun while git repacks (held there a moment by a git on the
 // PATH that says when it starts) commits only after the prune's last git.
 func TestPruneAtStartHoldsTheCommitLock(t *testing.T) {
 	st, _ := pruneAtStartStore(t, true)
@@ -139,7 +140,7 @@ func TestPruneAtStartHoldsTheCommitLock(t *testing.T) {
 	dir := t.TempDir()
 	script := fmt.Sprintf(`#!/bin/sh
 for a; do case $a in repack|prune|commit|commit-graph) w=$a;; esac; done
-[ "$w" = repack ] && { touch %[1]s/started; sleep 1; }
+[ "$w" = repack ] && { touch %[1]s/started; sleep 0.3; }
 %[2]q "$@"; c=$?
 [ -n "$w" ] && echo "$w" >> %[1]s/log
 exit $c
@@ -172,6 +173,7 @@ exit $c
 // the next start prunes again (Repo.PruneUnreachable removes the graph,
 // which would name commits the prune took away).
 func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
+	t.Parallel()
 	st, old := pruneAtStartStore(t, true)
 	graphs := filepath.Join(st.Cfg.Data, "main", ".git", "objects", "info", "commit-graphs")
 	if err := os.RemoveAll(graphs); err != nil {
@@ -196,6 +198,7 @@ func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 // it had just made. It writes its mark: nothing can be old enough to go
 // within its two weeks.
 func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
+	t.Parallel()
 	st := gitStoreRepo(t)
 	if err := st.TakeFolderLock(); err != nil {
 		t.Skip("no folder lock here:", err)

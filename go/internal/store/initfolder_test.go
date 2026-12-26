@@ -98,6 +98,7 @@ func initFolderAsk(question *string) InitAsk {
 // members would read it: refused, not asked, nothing moved. Taken out
 // of the folder, the pages beside it are asked for as ever.
 func TestInitRefusesALostWikisSpace(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/index.md", "garden/plan.md", "garden/_tasks/lists.json", "notes/a.md")
 	asked := false
 	err := st.InitFolder(func(string) (bool, bool) { asked = true; return true, true })
@@ -120,6 +121,7 @@ func TestInitRefusesALostWikisSpace(t *testing.T) {
 // the words that send its files into main/ by hand; main/'s own _tasks/
 // is no reason to refuse it so, nor is a folder of pages alone.
 func TestAPlainStartRefusesALostWikisSpaceAsInitDoes(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/_tasks/lists.json", "garden/plan.md", "garden/_tasks/lists.json", "a.md")
 	want := st.InitFolder(func(string) (bool, bool) { return true, true })
 	st.Cfg.Init = false
@@ -139,6 +141,7 @@ func TestAPlainStartRefusesALostWikisSpaceAsInitDoes(t *testing.T) {
 // who would read it, and with an older wiki's folders at the top they
 // don't speak of a move into main/ at all.
 func TestAPlainStartSendsNoOnesPagesIntoMain(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "garden/plan.md", "garden/_assets/a.png", "a.md", "main/_assets/b.png")
 	st.Cfg.Init = false
 	if err := st.NewWikiError(); err == nil || !strings.Contains(err.Error(), " garden/ may be a space's") {
@@ -159,6 +162,7 @@ func TestAPlainStartSendsNoOnesPagesIntoMain(t *testing.T) {
 // saying that main's members read it after a yes; where no one can be
 // asked, the refusal says so too. A folder without one gets no such words.
 func TestInitNamesAFolderThatMayBeASpaces(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "garden/plan.md", "garden/_assets/a.png", "notes/a.md")
 	const said = "garden/ may be a space's"
 	var question string
@@ -183,6 +187,7 @@ func TestInitNamesAFolderThatMayBeASpaces(t *testing.T) {
 // made the main space's repository in place, its files Zonewiki's first
 // commit, then the format file: a wiki of one store per space.
 func TestInitMainWithFilesFirstCommit(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/a.md", "main/notes/b.md")
 	if err := st.InitFolder(func(string) (bool, bool) { t.Error("asked, with nothing at the top"); return false, true }); err != nil {
 		t.Fatal(err)
@@ -194,6 +199,7 @@ func TestInitMainWithFilesFirstCommit(t *testing.T) {
 // yes, beside what main/ held, then committed there.
 // Synced (Config.Sync) too.
 func TestInitRootFilesMovedOnYes(t *testing.T) {
+	t.Parallel()
 	for _, sync := range []bool{false, true} {
 		st := initFolderStore(t, "x.md", "notes/y.md", "main/a.md")
 		st.Cfg.Sync = sync
@@ -212,6 +218,7 @@ func TestInitRootFilesMovedOnYes(t *testing.T) {
 // it was: the files named, nothing moved, no main/, no format file.
 // Without --init nothing is looked at.
 func TestInitRootFilesRefused(t *testing.T) {
+	t.Parallel()
 	for name, ask := range map[string]InitAsk{
 		"no":          func(string) (bool, bool) { return false, true },
 		"no terminal": func(string) (bool, bool) { return true, false },
@@ -237,6 +244,7 @@ func TestInitRootFilesRefused(t *testing.T) {
 // entry in main/ of a name at the top too, main as a file and a history
 // in main/ Zonewiki didn't begin each refuse before anything is moved.
 func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string][]string{
 		"root .git":    {"x.md", ".git/HEAD"},
 		"folder .git":  {"x.md", "code/.git/HEAD"},
@@ -278,6 +286,7 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 // main's first commit, listed (made: the start goes on without --init
 // too, and with it nothing is asked and nothing committed again).
 func TestInitCutOffFinishedByNextStart(t *testing.T) {
+	t.Parallel()
 	stop := errors.New("killed")
 	for _, at := range []Step{stepInitMoved, stepInitMade} {
 		st := initFolderStore(t, "x.md", "z.md", "main/a.md")
@@ -325,6 +334,7 @@ func initFolderRepos(t *testing.T, st *Store) string {
 // says how to go on, and .zone/repos, main/.git and the format file
 // are as they were.
 func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
+	t.Parallel()
 	for _, forged := range []bool{true, false} {
 		st := initFolderStore(t, "main/a.md")
 		if forged {
@@ -361,6 +371,7 @@ func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
 // beside it) is never taken over: refused before git runs in it, and
 // neither committed into nor listed.
 func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "x.md")
 	err := st.InitFolder(func(string) (bool, bool) {
 		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
@@ -388,6 +399,7 @@ func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
 // list is mended and that main/.git removed, as the refusal said, it
 // finishes the wiki.
 func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "x.md")
 	list := reposListPath(st.Cfg.Data)
 	err := st.InitFolder(func(string) (bool, bool) {
@@ -427,6 +439,7 @@ func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 // A name main/ gets after the question (made by something else while the
 // person answered) is never moved over: refused, both kept as they were.
 func TestInitMovesOverNothingMadeAfterTheQuestion(t *testing.T) {
+	t.Parallel()
 	for _, theirs := range []string{"x.md", "notes/keep.md"} {
 		st := initFolderStore(t, "x.md", "notes/y.md")
 		in := filepath.Join(st.Cfg.Data, "main", filepath.FromSlash(theirs))
@@ -454,6 +467,7 @@ func TestInitMovesOverNothingMadeAfterTheQuestion(t *testing.T) {
 // A stop inside a move leaves what the next --init finishes: a file
 // linked into main/ and not yet taken from the top.
 func TestInitCutOffInAMoveFinished(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "x.md", "notes/y.md")
 	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
 		t.Fatal(err)
@@ -472,6 +486,7 @@ func TestInitCutOffInAMoveFinished(t *testing.T) {
 // temp dropped, never moved. Once main/ is made, a file put at the top is
 // neither refused nor moved nor asked for: it is no one's (logNoOnes).
 func TestInitFormatTempCutOffFinished(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "main/x.md")
 	temp := filepath.Join(StateDirIn(st.Cfg.Data), "."+filepath.Base(FormatFileName)+".tmp-12")
 	late := filepath.Join(st.Cfg.Data, "late.md")
@@ -500,6 +515,7 @@ func TestInitFormatTempCutOffFinished(t *testing.T) {
 // Entries part moved and a start without --init: refused plainly, the
 // files and --init named, nothing written.
 func TestInitPartMovedWithoutInitRefused(t *testing.T) {
+	t.Parallel()
 	st := initFolderStore(t, "x.md", "z.md")
 	stop := errors.New("killed")
 	st.Steps = func(step Step, _ Landing) error {
@@ -531,6 +547,7 @@ func TestInitPartMovedWithoutInitRefused(t *testing.T) {
 // into: the start says so once, adopt named, and that an older wiki
 // has no upgrade.
 func TestNewWikiErrorNamesAdoptForARepository(t *testing.T) {
+	t.Parallel()
 	for _, files := range [][]string{{"x.md", ".git/HEAD"}, {".git/HEAD"}} {
 		st := initFolderStore(t, files...)
 		st.Cfg.Init = false
@@ -544,6 +561,7 @@ func TestNewWikiErrorNamesAdoptForARepository(t *testing.T) {
 // A folder is moved onto no entry of its name in main/, an empty folder
 // (made in the moment before the move) or a file: refused, both kept.
 func TestInitMoveOneOntoNothing(t *testing.T) {
+	t.Parallel()
 	for _, made := range []string{"folder", "file"} {
 		dir := t.TempDir()
 		from, to := filepath.Join(dir, "notes"), filepath.Join(dir, "main", "notes")

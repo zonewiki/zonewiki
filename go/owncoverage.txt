@@ -27,7 +27,7 @@ internal/pagefiles 230/305 75.4%
 internal/pages 4777/5109 93.5%
 internal/people 1192/1276 93.4%
 internal/place 770/776 99.2%
-internal/plaintest 0/58 0.0%
+internal/plaintest 2/61 3.3%
 internal/probetest 26/39 66.7%
 internal/refusal 0/8 0.0%
 internal/render 1254/1289 97.3%
@@ -56,5 +56,5 @@ internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 7330/8271 88.6%
 internal/wiki 356/454 78.4%
-internal/wiki/wikitest 228/562 40.6%
+internal/wiki/wikitest 226/560 40.4%
 internal/wikiarchive 322/336 95.8%

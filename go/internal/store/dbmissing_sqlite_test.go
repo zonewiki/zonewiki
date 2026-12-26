@@ -18,7 +18,7 @@ import (
 // (openStore, put back when the test ends), not started yet.
 func dbMissingStore(t *testing.T) *Store {
 	t.Helper()
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {

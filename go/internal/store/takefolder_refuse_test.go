@@ -48,6 +48,7 @@ func takeFolderRefusesStoreList(t *testing.T, st *Store) {
 // TestTakeFolderRefusedStoreList: between TakeFolder and the first scan
 // no reader of the store list reads none as nothing there.
 func TestTakeFolderRefusedStoreList(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Fatal(err)
@@ -73,6 +74,7 @@ func TestTakeFolderCaseOnlyUserFolderLogged(t *testing.T) {
 // under the table's lock, where TakeFolder sets it: go test -race sees
 // the two otherwise.
 func TestTakeFolderBesideScan(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
@@ -98,6 +100,7 @@ func TestTakeFolderBesideScan(t *testing.T) {
 // answer "no page there" or no size: their router is closed and keeps
 // the keys it was opened with, so each call says it is closed.
 func TestTakeFolderHeldPagesAfterRetake(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", "index.md"), []byte("# Main\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -125,6 +128,7 @@ func TestTakeFolderHeldPagesAfterRetake(t *testing.T) {
 // taken again) still counts: Settle waits for it, never reads the
 // refused list as no pack running.
 func TestTakeFolderPackingNowWhileRefused(t *testing.T) {
+	t.Parallel()
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)

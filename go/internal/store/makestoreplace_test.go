@@ -63,6 +63,7 @@ func tmpEmpty(t *testing.T, st *Store) {
 // first commit, its key in the trailer), the user's folder made on the way,
 // its key put in the table: a write lands in it.
 func TestMakeStoreMakesRepoAndLands(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	d, err := madeLand(t, st, "~/alice/journal/p.md", "# p\n")
 	if err != nil {
@@ -90,6 +91,7 @@ func TestMakeStoreMakesRepoAndLands(t *testing.T) {
 // (no repository keeps its rel), and nothing is made: no folder, no temp
 // folder, no key.
 func TestAWriteToAnUnlistedStoreMakesNothing(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	for _, rel := range []string{"ops/p.md", "~/bob/home/p.md", "~/alice/notes/p.md"} {
 		_, err := landText(t, st, rel, "x\n")
@@ -112,6 +114,7 @@ func TestAWriteToAnUnlistedStoreMakesNothing(t *testing.T) {
 // A making stopped before the made repository is renamed into place
 // leaves no folder there and no key; the next making makes it.
 func TestMakeStoreStopBeforeRenameLeavesNoFolder(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	stop := errors.New("stopped")
 	st.Steps = func(step Step, _ Landing) error {
@@ -139,6 +142,7 @@ func TestMakeStoreStopBeforeRenameLeavesNoFolder(t *testing.T) {
 // Two at once that make one store the table lacks, then write in it, make
 // one repository: both land in it, after its first commit.
 func TestMakeStoreTwiceMakesOne(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
@@ -165,6 +169,7 @@ func TestMakeStoreTwiceMakesOne(t *testing.T) {
 // Without git a store is made as its folder alone (its .gitignore, no
 // repository), and a write lands in it.
 func TestMakeStoreWithoutGitMakesFolder(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, false)
 	if _, err := madeLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatal(err)
@@ -186,6 +191,7 @@ func TestMakeStoreWithoutGitMakesFolder(t *testing.T) {
 // repository is a store that can't be opened, a write refused with
 // why and the folder left as it was.
 func TestMakeStoreFolderThereNotRenamedOver(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
 	if err := os.MkdirAll(filepath.Dir(mine), 0o777); err != nil {
@@ -224,6 +230,7 @@ func storeFile(t *testing.T, st *Store, rel, text string) string {
 // A landing with files on disk (Paths) in a store made already lands
 // them beside its writes.
 func TestMakeStoreWithPathsInAMadeStoreLands(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "plans/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
@@ -241,6 +248,7 @@ func TestMakeStoreWithPathsInAMadeStoreLands(t *testing.T) {
 // A space removed while its repository is made (the make held at
 // stepMakeStore) gets none: no key, no folder at its place.
 func TestMakeStoreSpaceRemovedMeanwhile(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -266,6 +274,7 @@ func TestMakeStoreSpaceRemovedMeanwhile(t *testing.T) {
 // A space removed after its repository is in place and before its key
 // goes into the table (the sync step held) leaves no key.
 func TestMakeStoreSpaceRemovedBeforeTheKey(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepSyncStore {
@@ -287,6 +296,7 @@ func TestMakeStoreSpaceRemovedBeforeTheKey(t *testing.T) {
 // A store made has the mode every store folder has
 // (0777 under the process's umask), not a temp folder's 0700.
 func TestMakeStoreFolderMode(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if err := st.makeStore("plans"); err != nil {
 		t.Fatal(err)
@@ -312,6 +322,7 @@ func TestMakeStoreFolderMode(t *testing.T) {
 // on the list of those Zonewiki made, is taken as the scan takes it: a
 // key, a write lands in it.
 func TestMakeStoreRepoThereTaken(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	dir := filepath.Join(st.Cfg.Data, "plans")
 	if _, err := MakeSpaceRepo(dir, "plans", time.Now().Unix(), makeRepoRun(dir)); err != nil {
@@ -329,6 +340,7 @@ func TestMakeStoreRepoThereTaken(t *testing.T) {
 // A file at a listed store's place is no store: none is made, the
 // file left as it was.
 func TestMakeStoreFileThereRefused(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	p := storeFile(t, st, "plans", "mine\n")
 	if err := st.makeStore("plans"); err == nil || !strings.Contains(err.Error(), "is no folder") {
@@ -343,6 +355,7 @@ func TestMakeStoreFileThereRefused(t *testing.T) {
 // A folder that comes at the place while the repository is made (at
 // stepMakeStore) is never renamed over: refused, the folder as it was.
 func TestMakeStoreFolderCameMeanwhile(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == stepMakeStore {
@@ -363,6 +376,7 @@ func TestMakeStoreFolderCameMeanwhile(t *testing.T) {
 // and leaves the repository at its place, its key not in the table; the
 // next making takes it as the scan would.
 func TestMakeStoreSyncFailsAfterRename(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	stop := errors.New("sync fails")
 	st.Steps = func(step Step, _ Landing) error {
@@ -392,6 +406,7 @@ func TestMakeStoreSyncFailsAfterRename(t *testing.T) {
 // one beside a list that can't be read too: nothing is made there, no line
 // of the list changes, and the adopt can still be finished.
 func TestMakeStoreOfACutOffAdoptRefused(t *testing.T) {
+	t.Parallel()
 	line := "adopt\t0123456789abcdef0123456789abcdef01234567\n"
 	for _, c := range []struct{ key, list string }{
 		{"~/alice/journal", "~/alice/journal\t" + line}, {"~/alice/home", "~/alice/home\t" + line}, {"~/alice/home", "~/alice/home\n"},

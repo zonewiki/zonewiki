@@ -69,6 +69,7 @@ func finishFolderFor(t *testing.T, path string) (back func()) {
 // too where a second new file is the one gone, or something else couldn't
 // be read at that start.
 func TestFinishGoneCopyIsNeverAnotherFile(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		links  bool
 		landed int // parts noted before the kill
@@ -128,6 +129,7 @@ func TestFinishGoneCopyIsNeverAnotherFile(t *testing.T) {
 // Moved tasks whose first part is placed, not noted, and a file of the
 // last part, not the next one, edited since: nothing more is landed.
 func TestFinishGoneAsksEveryLaterPartOfMovedTasks(t *testing.T) {
+	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	finishGoneStopped(t, st, SequenceTasks, true, 0)
 	finishFirstPut(t, dev, "dev/moved.md", "# main\n")
@@ -148,6 +150,7 @@ func TestFinishGoneAsksEveryLaterPartOfMovedTasks(t *testing.T) {
 // is no one's, so the old page stays and the record waits; the file
 // mended, the start after it finishes the move.
 func TestFinishGoneSpaceFileKeepsTheOldPage(t *testing.T) {
+	t.Parallel()
 	write := func(text string) func(string) error {
 		return func(path string) error { return os.WriteFile(path, []byte(text), 0o600) }
 	}

@@ -76,6 +76,7 @@ func storedBytesHeld(t *testing.T, dir string, env []string) {
 // A space's repository stores its files byte for byte whatever a
 // .gitattributes in it, or the host's git config, says.
 func TestMakeSpaceRepoStoresFilesAsTheyAre(t *testing.T) {
+	t.Parallel()
 	env, dir := storedBytesHost(t), t.TempDir()
 	storedBytesWrite(t, dir)
 	run := SpaceRepoRun{Git: func(more []string, args ...string) GitResult {
@@ -91,6 +92,7 @@ func TestMakeSpaceRepoStoresFilesAsTheyAre(t *testing.T) {
 // such an attribute gave it once is checked out as stored, and shows no
 // change.
 func TestStagedRepoStoresFilesAsTheyAre(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	storedBytesWrite(t, src)
 	makeRepoGit(t, src, "init", "-q", "-b", "trunk")
@@ -116,6 +118,7 @@ func TestStagedRepoStoresFilesAsTheyAre(t *testing.T) {
 // stopped before them, isn't made: its files would follow what a
 // .gitattributes says. Begun again there, it has them.
 func TestMakeSpaceRepoFailsWithoutItsAttributes(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"can't be written", "stopped before"} {
 		t.Run(how, func(t *testing.T) {
 			env, dir := storedBytesHost(t), t.TempDir()
@@ -153,6 +156,7 @@ func TestMakeSpaceRepoFailsWithoutItsAttributes(t *testing.T) {
 
 // A repository that was there stays, whatever its attributes are.
 func TestGitSetupKeepsARepositoryThatWasThere(t *testing.T) {
+	t.Parallel()
 	st := mainByHand(t)
 	dir := filepath.Join(st.Cfg.Data, "main")
 	makeRepoGit(t, dir, "init", "-q")

@@ -69,6 +69,7 @@ func putBackIn(t *testing.T, r *repo, rels map[string]string) (step func(Step, L
 // after it, and no record stays, also where one of the new files lies there: the
 // old pages may be moved again at once.
 func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		for name, c := range map[string]struct {
 			back map[string]string
@@ -79,6 +80,7 @@ func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 			"both":                        {map[string]string{"dev/one.md": "", "dev/two.md": "dev's own\n"}, false},
 		} {
 			t.Run(kind+", "+name, func(t *testing.T) {
+				t.Parallel()
 				st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 				step, undone := putBackIn(t, dev, c.back)
 				st.Steps = step
@@ -249,6 +251,7 @@ func gitFailsAt(t *testing.T, command string) {
 // A later part put back so, a gain or a loss, whole or in part, is left as one
 // refused as changed: no old copy is taken away after a gain.
 func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		loss bool
 		back map[string]string
@@ -259,6 +262,7 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 		"a loss, both":       {true, map[string]string{"main/one.md": "one\n", "main/two.md": "two\n"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st, main, dev, l := takenBackMove(t, "dev's own\n", !c.loss)
 			in, want, left := dev, []string{partLanded, partLeft, partLeft}, 0
 			if c.loss {
@@ -288,6 +292,7 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 // A save alone whose text a person's git took away while its commit waited
 // isn't said to be written: it is refused as changed meanwhile.
 func TestLandWritesPutBackIsChangedNotWritten(t *testing.T) {
+	t.Parallel()
 	st, _, dev, _ := takenBackMove(t, "dev's own\n", false)
 	step, undone := putBackIn(t, dev, map[string]string{"dev/two.md": "dev's own\n"})
 	st.Steps = step
@@ -302,6 +307,7 @@ func TestLandWritesPutBackIsChangedNotWritten(t *testing.T) {
 // The same with no lock met: the new files are gone before the new space's
 // commit first looks. The pages, or tasks, are still at their old place.
 func TestSequencePutBackBeforeTheFirstTryTakesNothingAway(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		t.Run(kind, func(t *testing.T) {
 			st, main, dev, l := takenBackMove(t, "", false)

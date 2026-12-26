@@ -11,6 +11,7 @@ import (
 // same one doesn't; by lstat, a link is its own entry, /proc (a mount
 // point) another device, a path not there an error.
 func TestFolderSameDeviceOfWithoutStore(t *testing.T) {
+	t.Parallel()
 	if sameDevice(&syscall.Stat_t{Dev: 1}, &syscall.Stat_t{Dev: 2}) {
 		t.Error("two devices: the same")
 	}

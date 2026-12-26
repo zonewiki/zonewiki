@@ -13,6 +13,7 @@ import (
 // landed, every part landed, the error says nothing written, or every
 // part is in place with one not committed.
 func TestSequenceLandedInPart(t *testing.T) {
+	t.Parallel()
 	inPart := pagefiles.MadeInPart("a change across stores made in part", storage.ErrChanged)
 	notCommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
 	for _, c := range []struct {

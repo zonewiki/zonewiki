@@ -85,9 +85,7 @@ func TestCheckRoom(t *testing.T) {
 	if err := st.CheckRoom(101); err == nil {
 		t.Error("walked again at once")
 	}
-	oldRecheck := usageRecheck
-	usageRecheck = 0
-	t.Cleanup(func() { usageRecheck = oldRecheck })
+	setAlone(t, &usageRecheck, 0)
 	if err := st.CheckRoom(101); err != nil {
 		t.Errorf("after the delete: %v", err)
 	}
@@ -98,6 +96,7 @@ func TestCheckRoom(t *testing.T) {
 // figure), CheckRoom refusing an add where storage-max is set (its own
 // words, no figure) and not where it isn't.
 func TestCheckRoomRefusesASizeItCantTell(t *testing.T) {
+	t.Parallel()
 	for _, folder := range []string{"main/hidden", "beside"} {
 		t.Run(folder, func(t *testing.T) {
 			st := startedStore(t, map[string]string{"main/index": "12345"})

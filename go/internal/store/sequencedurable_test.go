@@ -19,6 +19,7 @@ import (
 // round that ends at a barrier ends at one in each store it writes, not
 // only in the store its last write lies in.
 func TestSequencePartsEndAtABarrier(t *testing.T) {
+	t.Parallel()
 	old := routedText("main/_uploads/old.png", "png")
 	for name, c := range map[string]struct {
 		writes []storage.Write
@@ -82,7 +83,7 @@ func TestSequenceSyncsItsStoresNotesFirst(t *testing.T) {
 		}
 		return nil
 	}
-	set(t, &atomicfile.SyncFile, syncDurably)
+	setAlone(t, &atomicfile.SyncFile, syncDurably)
 	move := func(from, to string) error {
 		_, err := m.LandSequence(t.Context(), Landing{User: "alice", Message: "Move", Writes: []storage.Write{{Rel: from}, routedText(to, "# 1\n")},
 			Expect: []storage.Expect{{Rel: from, At: sequenceIntentStamp(t, m.Store, from)}, {Rel: to}}}, sequenceSays(SequenceMove))
@@ -128,7 +129,7 @@ func foundSync(t *testing.T, synced func(m *mendStart, rel string) error) (*mend
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
-	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		rel, err := filepath.Rel(m.Cfg.Data, f.Name())
 		if _, open := os.Lstat(m.StatePath(sequencesFolder)); err != nil || open == nil {
 			return err

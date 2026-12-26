@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -22,6 +23,7 @@ import (
 // refuses a folder holding the SQLite store's database, whatever else it
 // holds (OtherStoreError), and passes a git wiki's folder.
 func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
+	t.Parallel()
 	// Never started: the subject is the start's check of the folder.
 	st, err := NewIn(t.TempDir(), map[string]string{"main/index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
@@ -88,7 +90,7 @@ func openStoreFaked(t *testing.T) (*Store, *openStoreFake) {
 	t.Helper()
 	fake := &openStoreFake{}
 	var db string
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(path string, _ storage.NameRules, _ bool) (storage.Store, error) { db = path; return fake, nil }})
 	st := startedStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
@@ -163,7 +165,7 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 // one holding .zone, .zone-format, the database's files and an empty
 // _assets, the database not taken for a new wiki's files.
 func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	// Never started: the subject is the start's check of the folder.
 	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
 	if err != nil {
@@ -200,6 +202,7 @@ func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
 // openStoreStderr: what f wrote on standard error (the log, oplog).
 func openStoreStderr(t *testing.T, f func()) string {
 	t.Helper()
+	plaintest.Alone(t)
 	r, w, err := os.Pipe()
 	openStoreMust(t, err)
 	was := os.Stderr
@@ -266,7 +269,7 @@ func (f *openStoreReads) Close() error { f.closed++; return nil }
 func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	var fake *openStoreReads
 	var openErr error
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			if openErr != nil {
 				return nil, openErr
@@ -322,7 +325,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 // (reposLostUsers), never left never named.
 func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	fake := &openStoreReads{topErr: io.ErrUnexpectedEOF}
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) { return fake, nil }})
 	// Never started: the subject is the folder before its start.
 	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
@@ -362,7 +365,7 @@ func (s *openStoreShut) Close() error { s.closed++; return s.err }
 // store's ClosePages does nothing.
 func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	var opened []*openStoreShut
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			s := &openStoreShut{openStoreFake: &openStoreFake{}, err: io.ErrClosedPipe}
 			opened = append(opened, s)
@@ -398,7 +401,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	if len(opened) != 3 || opened[1].closed != 1 || opened[2].closed != 1 {
 		t.Errorf("%d opened; closed %d and %d times, want once each", len(opened), opened[1].closed, opened[2].closed)
 	}
-	set(t, &openStore, nil)
+	setAlone(t, &openStore, nil)
 	git := newStore(map[string]string{"main/a": "# A\n"})
 	git.SplitStores([]storage.StoreKey{"main"})
 	git.OpenPages(rules)
@@ -496,7 +499,7 @@ func (s *openStoreSized) Read(context.Context, string) (string, storage.Stamp, e
 // not what its entries hold now: delete and upload again can't take the
 // files past the limit.
 func TestAStoreOtherThanGitsUsageIsItsFilesOnDisk(t *testing.T) {
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			return &openStoreSized{openStoreFake: &openStoreFake{}, size: 10}, nil
 		}})
@@ -518,7 +521,7 @@ func TestAStoreOtherThanGitsUsageIsItsFilesOnDisk(t *testing.T) {
 // open no store again.
 func TestAStoreOtherThanGitsClosedPagesRefuse(t *testing.T) {
 	opened := 0
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			opened++
 			return &openStoreSized{openStoreFake: &openStoreFake{}}, nil

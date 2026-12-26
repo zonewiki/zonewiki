@@ -11,6 +11,7 @@ import (
 // leads nowhere too), and one that can't be looked for refuses as well:
 // only a journal that isn't there is none.
 func TestAdoptCutOffIn(t *testing.T) {
+	t.Parallel()
 	none := t.TempDir()
 	if err := AdoptCutOffIn(none); err != nil {
 		t.Errorf("no .zone: %v", err)

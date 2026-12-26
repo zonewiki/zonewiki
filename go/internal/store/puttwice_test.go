@@ -54,6 +54,7 @@ func putTwiceAt(at Step, n int, err error, do func()) func(Step, Landing) error 
 // the start after it failed; it is left for an admin, a rewrite and a
 // removal alike.
 func TestAFilePutTwiceKeepsWhatChangedBetween(t *testing.T) {
+	t.Parallel()
 	for _, last := range []string{"last\n", ""} {
 		for _, failed := range []error{nil, errors.New("no space left on device")} {
 			st, main, _, _ := routedStore(t)
@@ -85,6 +86,7 @@ func TestAFilePutTwiceKeepsWhatChangedBetween(t *testing.T) {
 // never taken for a change while the first hasn't put it. So is a record of
 // a Zonewiki that wrote no such expect.
 func TestAFilePutTwiceUntouchedIsFinished(t *testing.T) {
+	t.Parallel()
 	killed := errors.New("killed")
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		for _, before := range []string{"", "before\n"} {

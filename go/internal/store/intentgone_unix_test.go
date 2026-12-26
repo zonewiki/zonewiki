@@ -77,6 +77,7 @@ func intentGoneBeside(t *testing.T, dir, name string, read func()) {
 // sequence ends under: a task's write runs beside a page's or a space's
 // move.
 func TestIntentGoneWhileRead(t *testing.T) {
+	t.Parallel()
 	intents := map[string]func(t *testing.T, st *Store) (dir, name string){
 		"space": func(t *testing.T, st *Store) (string, string) {
 			return st.StatePath(sequencesFolder, spaceIntentOfDev(t, st).ID), "intent.json"
@@ -123,6 +124,7 @@ func TestIntentGoneWhileRead(t *testing.T) {
 // part files, so no reader (nor a start after a stop) finds an intent
 // without them, which it would take for a damaged one.
 func TestIntentRemovedBeforeItsParts(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	dir := openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded})
 	in := filepath.Join(dir, "intent.json")
@@ -145,6 +147,7 @@ func TestIntentRemovedBeforeItsParts(t *testing.T) {
 // An intent still there with a part file missing is damaged, not gone:
 // listed unreadable, and what may touch it refused.
 func TestIntentWithoutAPartStaysUnread(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	dir := openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded})
 	if err := os.Remove(filepath.Join(dir, "part-1.json")); err != nil {
@@ -166,6 +169,7 @@ func TestIntentWithoutAPartStaysUnread(t *testing.T) {
 // gone: listed unreadable, a write and what names its stores refused,
 // kept by the start.
 func TestIntentFolderUnsearchableStaysUnread(t *testing.T) {
+	t.Parallel()
 	for kind, write := range map[string]func(t *testing.T, st *Store) string{
 		"space": func(t *testing.T, st *Store) string {
 			return st.StatePath(sequencesFolder, spaceIntentOfDev(t, st).ID)
@@ -209,6 +213,7 @@ func TestIntentFolderUnsearchableStaysUnread(t *testing.T) {
 // look damaged, nor would one just written, not there at a first read
 // of two.
 func TestIntentReadOnce(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	dir := openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded})
 	path := filepath.Join(dir, "intent.json")
@@ -228,6 +233,7 @@ func TestIntentReadOnce(t *testing.T) {
 // was: a stop) is no intent to any reader: a write beside it is made,
 // and the start removes it.
 func TestIntentNotYetWrittenIsNone(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	dir := st.StatePath(sequencesFolder, "00000000000000aa")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -254,6 +260,7 @@ func TestIntentNotYetWrittenIsNone(t *testing.T) {
 // reads its record isn't listed as the record was before: whether it is
 // landing is asked before the read, not after.
 func TestIntentLandingAskedBeforeTheRead(t *testing.T) {
+	t.Parallel()
 	st, _, _, _ := routedStore(t)
 	const id = "00000000000000aa"
 	path := filepath.Join(openSequenceWrite(t, st, id, [2]string{partLanded, partPending}), "part-2.json")

@@ -59,6 +59,7 @@ func heldScan(t *testing.T, st *Store) {
 // before: the walk ends without an error, and the same pages have the
 // new store's page in their next call.
 func TestHeldPagesWhileAStoreIsMade(t *testing.T) {
+	t.Parallel()
 	st, held := heldWiki(t)
 	made := false
 	err := held.EachHistory(storage.LogAsk{In: storage.Whole()}, func(router.Key, storage.History) error {
@@ -80,6 +81,7 @@ func TestHeldPagesWhileAStoreIsMade(t *testing.T) {
 // A sequence whose upload is read through Files taken before lands,
 // though the store it goes into was made since.
 func TestSequenceUploadIntoAStoreMadeSince(t *testing.T) {
+	t.Parallel()
 	st, held := heldWiki(t)
 	up := sequenceUpload("dev/_uploads/a.png")
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Up", AsksNoRoom: true, Writes: []storage.Write{up}}); err != nil {
@@ -110,6 +112,7 @@ func TestSequenceUploadIntoAStoreMadeSince(t *testing.T) {
 // refused on pages held, never served from what was opened, nor "not
 // there"; its listing too.
 func TestHeldPagesUnopenableAfterARescan(t *testing.T) {
+	t.Parallel()
 	st, held := heldWiki(t)
 	if _, _, err := held.Read(t.Context(), "dev/p"); err != nil {
 		t.Fatal(err)
@@ -129,6 +132,7 @@ func TestHeldPagesUnopenableAfterARescan(t *testing.T) {
 // A space deleted for good and made anew while a walk runs is an error of
 // the walk, whose list may name what went meanwhile.
 func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
+	t.Parallel()
 	st, held := heldWiki(t)
 	if _, err := madeLand(t, st, "dev/q.md", "# q\n"); err != nil {
 		t.Fatal(err)
@@ -157,6 +161,7 @@ func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 // name the writer of a draft noted since, and none of a file edited by hand
 // that had one before: they never read the notes of the repository before.
 func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
+	t.Parallel()
 	for name, between := range map[string]func(t *testing.T, st *Store){
 		"at once": func(*testing.T, *Store) {},
 		"scanned": heldScan,
@@ -203,6 +208,7 @@ func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
 // A landing whose store leaves the wiki after it was told its store is
 // refused, nothing written, and not as "not there".
 func TestLandingStoreLeavesBeforeItsLander(t *testing.T) {
+	t.Parallel()
 	st, _ := heldWiki(t)
 	l := Landing{User: "alice", Message: "Write", Writes: []storage.Write{routedText("dev/late.md", "x\n")}}
 	key, err := st.landingStore(&l, l.storage())
@@ -218,6 +224,7 @@ func TestLandingStoreLeavesBeforeItsLander(t *testing.T) {
 // A table that refuses fails the calls of pages held with why, never as
 // a wiki without stores.
 func TestHeldPagesOnARefusingTable(t *testing.T) {
+	t.Parallel()
 	st, held := heldWiki(t)
 	why := errors.New("the table refuses")
 	st.repos.Lock()
@@ -244,6 +251,7 @@ func TestHeldPagesOnARefusingTable(t *testing.T) {
 // had: their list is told before the table changes, never the emptied
 // one, which would read as a wiki without pages, nor the refusing one.
 func TestHeldPagesClosedBeforeTheTableChanges(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(t *testing.T, st *Store){
 		"setStores": func(_ *testing.T, st *Store) { st.SplitStores(nil) },
 		"TakeFolder": func(t *testing.T, st *Store) {

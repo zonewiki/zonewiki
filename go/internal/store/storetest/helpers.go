@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
@@ -65,6 +66,7 @@ func FileSettings(t testing.TB, path string, s *people.Settings) {
 // path. at, when not nil, is called at each before it is kept. Not for a
 // test that runs in parallel.
 func SyncsRecorded(t *testing.T, at func(path string)) func() []string {
+	plaintest.Alone(t)
 	var mu sync.Mutex
 	var synced []string
 	was := atomicfile.SyncFile

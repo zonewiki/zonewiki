@@ -15,7 +15,7 @@ import (
 // draft (Draft, Writer and Drafts say none), left out by them and
 // forgotten by ForgettingDraft alone. Not parallel: it sets the opener to git's (the process's).
 func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
-	set(t, &openStore, nil)
+	setAlone(t, &openStore, nil)
 	st := startedStore(t, map[string]string{"main/p": "# P\n"})
 	st.Cfg.Caps.History = true
 	path := filepath.Join(st.Cfg.Data, "main", "p.md")
@@ -63,7 +63,7 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 // back is hers again. Without that read too.
 // Not parallel: it sets the opener to git's.
 func TestAnUnlockedDraftReadLeavesTheNoteForKeepDraft(t *testing.T) {
-	set(t, &openStore, nil)
+	setAlone(t, &openStore, nil)
 	for _, read := range []bool{false, true} {
 		st := startedStore(t, map[string]string{"main/p": "# P\n"})
 		st.Cfg.Caps.History = true

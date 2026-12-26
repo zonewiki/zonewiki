@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 )
 
@@ -32,6 +33,7 @@ func TestKeptWholeIsTheBuildsStoreAlone(t *testing.T) {
 	if st.KeptWhole() {
 		t.Error("on git, the table refused: kept whole")
 	}
+	plaintest.Alone(t)
 	t.Cleanup(func() { UseStore(nil) })
 	for _, o := range []*Opener{{}, {Open: func(string, storage.NameRules, bool) (storage.Store, error) { return nil, os.ErrPermission }}} {
 		UseStore(o)

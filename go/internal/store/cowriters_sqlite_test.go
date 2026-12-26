@@ -30,7 +30,7 @@ func (coWritersUnread) Unversioned(context.Context, storage.UnversionedAsk) ([]s
 func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 	ctx := context.Background()
 	unread := false
-	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(ctx, db, rules, sqlitestore.Options{NoSync: !sync})
 			if err != nil {

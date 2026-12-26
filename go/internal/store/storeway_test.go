@@ -41,6 +41,7 @@ func storeWayRefused(t *testing.T, what string, err error) {
 // the file linked to is still there; storeWay names the link and
 // follows nothing.
 func TestStoreWayRefusesALinkedStore(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, key, link string }{
 		{"at the store's folder", "dev", "dev"},
 		{"at the user's folder", "~/alice/journal", "~/alice"},
@@ -82,6 +83,7 @@ func TestStoreWayRefusesALinkedStore(t *testing.T) {
 // still never "not there"; a link isn't (its folder may hold the pages).
 // Of a store not made yet the same (unmadeWay).
 func TestStoreWayTellsAFileFromALink(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	data := st.dataDir()
 	if err := os.WriteFile(filepath.Join(data, "plans"), []byte("raw"), 0o600); err != nil {
@@ -103,6 +105,7 @@ func TestStoreWayTellsAFileFromALink(t *testing.T) {
 // A part of the way not there is nil (not made is the first write's
 // question), as is the store "", a wiki kept whole.
 func TestStoreWayMissingPartIsNil(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	for _, key := range []storage.StoreKey{"", "plans", "~/alice/journal", "~/bob/home"} {
 		if err := st.storeWay(key); err != nil {
@@ -116,6 +119,7 @@ func TestStoreWayMissingPartIsNil(t *testing.T) {
 // fresh start's first scan refuses, its pages refusing with why (never
 // "not there"); nothing in the folder linked to is read or changed.
 func TestStoreWayAStartOverALinkedStore(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
@@ -148,6 +152,7 @@ func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 // in a store whose folder is now a link is refused, and nothing is
 // committed in the repository linked to.
 func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
@@ -167,6 +172,7 @@ func TestStoreWayRefusesALandingOfPathsThroughALink(t *testing.T) {
 // router) is refused where a store's folder is a link, never a size
 // read through it.
 func TestStoreWayRefusesASizeThroughALink(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
@@ -192,6 +198,7 @@ func TestStoreWayRefusesASizeThroughALink(t *testing.T) {
 // "not there": here the wiki's folder lies below a file) is an error,
 // never nil and never "not there".
 func TestStoreWayAWayThatCantBeLookedAtIsAnError(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {

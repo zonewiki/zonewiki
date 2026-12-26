@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 )
@@ -186,6 +187,14 @@ func set[T any](t *testing.T, v *T, to T) {
 	t.Cleanup(func() { *v = old })
 }
 
+// setAlone: set of a package variable, which the whole test binary shares:
+// not for a test that runs in parallel (plaintest.Alone).
+func setAlone[T any](t *testing.T, v *T, to T) {
+	t.Helper()
+	plaintest.Alone(t)
+	set(t, v, to)
+}
+
 // clock replaces now for a test.
 func clock(t *testing.T, st *Store, at time.Time) *time.Time {
 	t.Helper()
@@ -241,15 +250,13 @@ func mustParse(t *testing.T, text string) *settingsfile.File {
 func storeSyncs(t *testing.T) func() []string {
 	var mu sync.Mutex
 	var synced []string
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
+	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
 		path := f.Name()
 		mu.Lock()
 		defer mu.Unlock()
 		synced = append(synced, path)
 		return nil
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
+	})
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()

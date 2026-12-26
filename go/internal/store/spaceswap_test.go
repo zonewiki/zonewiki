@@ -24,6 +24,7 @@ func spaceSwapNow(st *Store) error {
 // SwapSpacesNow puts the spaces' files as they are in effect, with the
 // rest of the settings in effect.
 func TestSwapSpacesNowTakesTheSpacesFiles(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	before := st.Settings()
 	if before.Spaces().Space("dev") == nil {
@@ -41,6 +42,7 @@ func TestSwapSpacesNowTakesTheSpacesFiles(t *testing.T) {
 // SwapSpacesNow returns the error of the stores' reading, where the list of
 // the repositories can't be read, and without settings.
 func TestSwapSpacesNowSaysAFailedScan(t *testing.T) {
+	t.Parallel()
 	st := scannedStore(t, true)
 	if err := spaceSwapNow(st); err != nil {
 		t.Errorf("the list whole: %v", err)
@@ -60,6 +62,7 @@ func TestSwapSpacesNowSaysAFailedScan(t *testing.T) {
 // the list of the repositories: no store that is lost, where a closed
 // space's is.
 func TestACutOffErasesTombstoneAwaitsNoStore(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	for text, want := range map[string]bool{"title = Dev\nended = yes\n": true, "ended = erased\nlists = todo\n": false} {
 		must(0, os.RemoveAll(filepath.Join(st.Cfg.Data, "dev")))
@@ -77,6 +80,7 @@ func TestACutOffErasesTombstoneAwaitsNoStore(t *testing.T) {
 // With the list of the repositories lost a space without a folder isn't
 // taken for one never written in: its folder may be away.
 func TestALostListOfRepositoriesDeletesNoSpaceWithoutAFolder(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	must(0, os.Remove(reposListPath(st.Cfg.Data)))
 	if _, err := st.WriteSpaceIntent(spaceEraseOf(spaceEraseJournal)); err == nil || !strings.Contains(err.Error(), "lacks even the main space's") {
@@ -87,6 +91,7 @@ func TestALostListOfRepositoriesDeletesNoSpaceWithoutAFolder(t *testing.T) {
 // An empty objects/info/alternates borrows nothing; one with a line does,
 // and so does an empty link to one.
 func TestAnEmptyAlternatesBorrowsNothing(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	gd := filepath.Join(st.Cfg.Data, "dev", ".git")
 	at := filepath.Join(gd, "objects", "info", "alternates")
@@ -114,6 +119,7 @@ func TestAnEmptyAlternatesBorrowsNothing(t *testing.T) {
 // The folder of a deleted space whose intent.json is lost is told by its
 // id; an intent in place, one without a folder and a stray file aren't.
 func TestLostErasures(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	if lost, err := st.LostErasures(); err != nil || len(lost) > 0 {
 		t.Errorf("no folder: %+v, %v", lost, err)
@@ -140,6 +146,7 @@ func TestLostErasures(t *testing.T) {
 // deletion is open: it isn't finished, as the folder may come back; with
 // both back it is.
 func TestALostListOfRepositoriesFinishesNoDeletion(t *testing.T) {
+	t.Parallel()
 	st, _ := spaceEraseWiki(t)
 	si := spaceEraseWritten(t, st, "dev")
 	list, dev, away := reposListPath(st.Cfg.Data), filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")
