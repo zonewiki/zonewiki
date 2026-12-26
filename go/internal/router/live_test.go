@@ -398,10 +398,23 @@ func TestRouterListRefusedFailsEveryCall(t *testing.T) {
 			t.Error("Version, the list refused: taken")
 		}
 		for name, call := range liveCalls {
-			l := liveOf("main", "dev")
-			err := call(liveRouter(l, func(Key) { l.err = why }, nil))
-			if err == nil || errors.Is(err, ErrGone) || errors.Is(err, storage.ErrNotExist) {
-				t.Errorf("%s, the list refused with %q meanwhile: %v", name, why, err)
+			for _, as := range []Key{"main", "dev"} { // before a store's turn, and as the last is asked
+				l := liveOf("main", "dev")
+				err := call(liveRouter(l, func(key Key) {
+					if key == as {
+						l.err = why
+					}
+				}, nil))
+				if err == nil || errors.Is(err, ErrGone) || errors.Is(err, storage.ErrNotExist) {
+					t.Errorf("%s, the list refused with %q as %s is asked: %v", name, why, as, err)
+				}
+			}
+		}
+		r = liveRouter(liveOf("main", "dev"), func(Key) {}, nil)
+		r.stores.One = func(Key) (Listed, bool, error) { return Listed{}, false, why }
+		for name, call := range calls {
+			if err := call(r); name != "For" && (err == nil || errors.Is(err, storage.ErrNotExist)) { // For asks no store
+				t.Errorf("%s, its store refused with %q after the list was told: %v", name, why, err)
 			}
 		}
 	}
