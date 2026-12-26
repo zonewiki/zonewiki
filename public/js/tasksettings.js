@@ -427,7 +427,7 @@ export function initTaskSettings(app) {
         { file: picked, list: scope.list, tag: scope.tag, new: appEl.dataset.newTags || '', also: importTag.value });
       if (res.ok) {
         const out = await res.json();
-        importDialog.close();
+        if (picked === asked) importDialog.close();   // else it asks for another file by now
         // Private tasks are left out for one with no private folder to keep them in.
         const kept = out.private
           ? `${out.private === 1 ? '1 private task was' : `${out.private} private tasks were`} left out: sign in to keep private tasks` : '';
