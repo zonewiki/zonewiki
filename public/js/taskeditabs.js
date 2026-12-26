@@ -22,7 +22,7 @@
 import TasksCore from '../tasks-core.js';
 import { whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
-import { loadAgain, showNotice } from './taskutil.js';
+import { moveOn, showNotice } from './taskutil.js';
 import { sharingOn } from './sharing.js';
 
 const { tabsAfter } = TasksCore;
@@ -134,7 +134,7 @@ function reload(view, asker, words) {
   if (view) url.searchParams.set('view', view.trim().replace(/\s+/g, '_'));
   else url.searchParams.delete('view');
   const go = () => { if (url.href === location.href) location.reload(); else location.assign(url); };
-  const goes = loadAgain(onSave === asker ? dialog : null, words, go);
+  const goes = moveOn(onSave === asker ? dialog : null, words, go);
   if (!goes) saving = false;
   return goes;
 }
@@ -151,14 +151,14 @@ async function save(which, after, view) {
     res = await sendJson('/api/tasks/settings', body);
   } catch (_) { return NOT_SAVED; }
   if (res.ok) {
-    if (!reload(view, asker, 'The tabs are saved')) sets[which] = after.tabs;
+    if (!reload(view, asker, 'The tabs are saved: reload the page to see them.')) sets[which] = after.tabs;
     return '';
   }
   if ((await res.clone().json().catch(() => null))?.tabs_changed) {
     // Saved elsewhere since this page was loaded: the page shows them as they are.
     if (onSave === asker) dialog.close();
     showNotice('The tabs were changed elsewhere meanwhile: here they are as they are now.');
-    setTimeout(() => reload('', asker, 'The tabs were changed elsewhere'), 1500);
+    setTimeout(() => reload('', asker, 'The tabs were changed elsewhere: reload the page to see them.'), 1500);
     return '';
   }
   return whyNot(res, NOT_SAVED);

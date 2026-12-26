@@ -57,12 +57,13 @@ export function showNotice(msg) {
   setTimeout(() => el.remove(), 4000);
 }
 
-// The page again by go(), for what was just saved or changed: true. Not over
-// a dialog but `asker`, the one the save was sent from (null: it asks anew by
-// now), or what is typed there would go: then `words` say it, and false.
-export function loadAgain(asker, words, go) {
+// Loads the page again, or another, by go(), for what was just saved or
+// changed: true. Not over a dialog but `asker`, the one the save was sent from
+// (null: it asks anew by now), or what is typed there would go: then `words`
+// say it, and false.
+export function moveOn(asker, words, go) {
   if ([...document.querySelectorAll('dialog[open]')].every(d => d === asker)) { go(); return true; }
-  showNotice(`${words}: reload the page to see them.`);
+  showNotice(words);
   return false;
 }
 

@@ -4,6 +4,7 @@ import { openSearchModal } from './search.js';
 import { htmlNodes, trusted } from './html.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { sharingOn } from './sharing.js';
+import { moveOn } from './taskutil.js';
 
 // ── Quick-task modal ──────────────────────────────────────────────────────────
 
@@ -88,8 +89,10 @@ const newNoteCancel = document.getElementById('new-note-cancel');
 newNoteCancel?.addEventListener('click', () => newNoteModal.close());
 closeOnBackdropClick(newNoteModal);
 
+let asking = null;   // the dialog's opening, a new one each time
 export function openNewNote() {
   if (!newNoteModal) return;
+  asking = {};
   newNoteTitle.value = '';
   newNoteModal.showModal();
   newNoteTitle.focus();
@@ -97,14 +100,15 @@ export function openNewNote() {
 
 newNoteForm?.addEventListener('submit', async e => {
   e.preventDefault();
-  const title = newNoteTitle.value.trim() || 'Untitled';
+  const title = newNoteTitle.value.trim() || 'Untitled', asked = asking;
   const data = new FormData();
   data.append('title', title);
   try {
     const res = await sendWrite('/api/notes', { body: data });
     if (!res.ok) { alert(await whyNot(res, 'Not saved: Zonewiki couldn\u2019t write the note (its log says why).')); return; }
     const { slug } = await res.json();
-    window.location.href = `/edit/${slug}`;
+    moveOn(asking === asked ? newNoteModal : null, `The note “${title}” is in your notes.`,
+      () => { window.location.href = `/edit/${slug}`; });
   } catch (_) { alert('Not saved: no answer from Zonewiki.'); }
 });
 
