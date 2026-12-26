@@ -830,6 +830,7 @@ Taking someone out is a narrowing, as an admin's is: they are no longer in the s
 A group keeps an owner (the last can't take themselves out; they name who takes it over first).
 An owner needn't be in the group: they are then in none of the spaces it is named in by it.
 A removed user owns nothing (`RemoveUserInFile`, also where the settings file had an error in their section, which goes with it), and a name in `owners` that is no user is none.
+Taken out of the file by hand, a user stays in `owners`, and a later user of that name, however added, owns those groups.
 Who doesn't manage a group gets a 404 from its routes, as for a group there isn't (`refuseGroups`); a refused change brings `/groups` back saying why (409, or the refusal's own status).
 
 Taking someone out says whom first (`js/admin.js`): a Save that takes names out of People (Manage…) turns into "Yes, take out bob", one that takes groups off a user (the admin page) into "Yes, take bob out of dev", and the second click saves, as Leave… asks; the spaces they were in by the group are theirs no longer at once.

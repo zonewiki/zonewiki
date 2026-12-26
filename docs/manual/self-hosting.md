@@ -302,6 +302,7 @@ The commands need the same wiki folder: `ZONE_DATA=~/notes ./zonewiki user add a
 Change `.zone/config` with `./run.sh config set KEY VALUE` (and `config unset KEY` for the default), or edit it by hand.
 A wrong setting is an error that names its line: a running Zonewiki keeps its old settings and logs the error, and a starting one refuses to start.
 `./run.sh config check` shows each setting in effect and where it comes from.
+Remove users with `./run.sh user remove NAME` or on the Admin page, not in the file: a user deleted by hand stays named as an owner of their groups, and anyone added later under that name owns them.
 
 ### The settings people change most
 
