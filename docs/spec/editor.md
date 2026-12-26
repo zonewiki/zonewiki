@@ -608,6 +608,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    It asks for no format: what the zip holds is seen from it (What an import converts, below): markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
    The browser sends it with its progress (`js/importform.js`, by `XMLHttpRequest`: fetch has none): a bar (`<progress>`) under the form and "Uploading: 35% (230 MB of 640 MB)", Upload disabled and a **Cancel** beside it that stops the upload; once all is sent, "Unpacking and checking …", the bar without a value, until the server answers.
+   With a dialog open by the time the zip is taken in (a new note's), the page stays, and the form links to the report.
    Without JavaScript the form posts as it is, and the browser shows what it shows.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`~/<you>/home/my-vault`, `~/<you>/<space>/my-vault`, `<group>/my-vault`).
    A Space the uploader can't choose (a private space removed in another tab since the form, a group left, another's) is refused, 400 "choose another Space": never read as the main space (`importUpload`; `ImportFolder` too gives such a private space no folder).

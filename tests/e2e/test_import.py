@@ -7,11 +7,12 @@ chosen; the form on a phone keeps to the screen."""
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from tests import layout, settings
 from tests.conftest import notes_zip
-from tests.e2e.conftest import PHONE, settle
+from tests.e2e.conftest import PHONE, settle, wait_until
 
 
 def test_upload_report_import_and_undo(page, wiki):
@@ -61,6 +62,35 @@ def test_upload_report_import_and_undo(page, wiki):
     assert not (wiki.root / "main/my-vault/garden.md").exists() and not (wiki.root / layout.uploads(layout.MAIN, "pic.png")).exists()
     assert "my-vault" not in wiki.read("main/index")
 
+
+
+@pytest.mark.parametrize("taken", [True, False], ids=["taken in", "sent to a sign-in page"])
+def test_an_upload_answered_late_leaves_the_open_dialog_alone(page, wiki, taken):
+    """A new note's dialog opened while the zip is on its way: what is typed
+    in it stays, and the form links to the report, or says it wasn't taken."""
+    page.goto("/import")
+    page.get_by_label("Zip file").set_input_files({"name": "Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
+    held = []
+    page.route("**/import", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+    page.get_by_role("button", name="Upload").click()
+    wait_until(page, lambda: held, settled=False)
+    page.keyboard.press("c")
+    page.keyboard.press("n")
+    title = page.locator("#new-note-title")
+    title.fill("Pears")
+    if taken:
+        held[0].continue_()
+    else:
+        held[0].fulfill(status=302, headers={"Location": "/help"})
+    said = "The zip is taken in: the form links to its report." if taken else "The zip wasn’t taken in: you are signed out."
+    expect(page.locator(".raw-toast")).to_contain_text(said)
+    expect(title).to_have_value("Pears")
+    page.locator("#new-note-cancel").click()
+    if taken:
+        page.get_by_role("link", name="Open its report").click()
+        expect(page.get_by_role("heading", name="Import “My Vault”")).to_be_visible()
+    else:
+        expect(page.locator("#import-error")).to_contain_text(said)
 
 
 def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):

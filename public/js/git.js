@@ -1,4 +1,5 @@
 import { sendWrite, whyNot } from './pagewrite.js';
+import { moveOn } from './taskutil.js';
 import { sendJson, whileUsed } from './util.js';
 
 // ── Uncommitted changes badge ────────────────────────────────────────────────
@@ -55,8 +56,11 @@ document.addEventListener('submit', async (e) => {
     // The commit message is derived server-side from the filepath.
     const res = await sendJson('/api/commit-file', { filepath });
     if (res.ok) {
-      if (then === 'reload') window.location.reload();
-      else window.location.href = then;
+      const gone = moveOn(null, `“${title}” is ${version ? 'saved as a version' : 'committed'}: reload the page to see it.`, () => {
+        if (then === 'reload') window.location.reload();
+        else window.location.href = then;
+      });
+      if (!gone) btn.textContent = version ? 'Saved' : 'Committed';
     } else {
       alert(await whyNot(res, 'Error committing file'));
       btn.disabled = false;
@@ -83,7 +87,7 @@ document.getElementById('commit-all-btn')?.addEventListener('click', async () =>
   try {
     const res = await sendWrite('/api/commit-all');
     if (res.ok) {
-      window.location.reload();
+      if (!moveOn(null, 'The files are committed: reload the page to see it.', () => window.location.reload())) btn.textContent = 'Committed';
     } else {
       alert(await whyNot(res, 'Error committing files'));
       btn.disabled = false;

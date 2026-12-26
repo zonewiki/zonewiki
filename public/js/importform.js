@@ -15,6 +15,7 @@
 // is answered with a 303 to the report or the form again.
 
 import { pageUserHeader } from './pagewrite.js';
+import { moveOn } from './taskutil.js';
 
 const field = document.querySelector('#import-file[data-max-bytes]');
 if (field) {
@@ -85,11 +86,21 @@ function upload(form) {
     if (answer.report) {
       // Its report; one a newer upload in another tab dropped meanwhile
       // says so there (404).
-      location.assign(answer.report);
+      if (moveOn(null, 'The zip is taken in: the form links to its report.', () => location.assign(answer.report))) return;
+      done('');
+      const link = document.createElement('a');
+      link.href = answer.report;
+      link.textContent = 'Open its report';
+      box.hidden = false;
+      bar.value = 100;
+      phase.textContent = 'The zip is taken in.';
+      amount.replaceChildren(link);
     } else if (answer.error) {
       done(answer.error);
     } else if (xhr.status < 400 && new URL(xhr.responseURL).pathname !== new URL(form.action).pathname) {
-      location.assign(xhr.responseURL); // not the route's answer: a sign-in page it was sent to
+      // Not the route's answer: a sign-in page it was sent to.
+      const words = 'The zip wasn’t taken in: you are signed out. Sign in in another tab, then try again.';
+      if (!moveOn(null, words, () => location.assign(xhr.responseURL))) done(words);
     } else if (xhr.status < 400) {
       done('The wiki gave no answer the upload can follow. Reload the page to see whether it was taken in, then try again.');
     } else {

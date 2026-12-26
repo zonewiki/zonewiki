@@ -27,8 +27,8 @@ class Write:
     where the write is one press away, with what the user typed; press makes
     it, and again after a fault. lost: the page's own words without an
     answer. field: where typed is to be found after a fault. other opens
-    another dialog once this one was closed (None: the write has no dialog),
-    with something typed in it. undo: the write is an Undo's, so that Undo is
+    another dialog once this one was closed, or while a write without one is
+    out (None: not tried so), with something typed in it. undo: the write is an Undo's, so that Undo is
     offered again. sends: how many requests one press makes. taken: what the
     page says of the write taken late, where it can't show it. alert: a failure
     is said in the browser's own box. to: where the write goes, for a route
@@ -331,9 +331,11 @@ WRITES = [
     Write("Undo of a task's tick on a page", "js/page.js", "/api/tasks/*", ticked_on_a_page, undo, "Could not undo", undo=True,
           bugs={"refused": "any 409 is taken for “closed again since”, and Undo isn’t offered again"}),
     Write("a page's commit", "js/git.js", "/api/commit-file", at("/page/main/shopping"), click(".commit-file-form button"),
-          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True),
+          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True, other=note_typed,
+          taken="“Shopping” is committed: reload the page to see it."),
     Write("Commit All", "js/git.js", "/api/commit-all", at("/uncommitted"), click("#commit-all-btn"),
-          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True),
+          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True, other=note_typed,
+          taken="The files are committed: reload the page to see it."),
     Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]
