@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/taskmodel"
 )
@@ -182,7 +183,7 @@ func TestReadersBesideWriters(t *testing.T) {
 				select {
 				case <-done:
 					return
-				default:
+				case <-time.After(5 * time.Millisecond): // without a pause: millions of file calls, which go logs for its cache
 				}
 				switch (i + r) % 6 {
 				case 0:

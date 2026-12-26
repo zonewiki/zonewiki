@@ -15,7 +15,8 @@ import (
 // is read (a link swapped in between the store's look at the file and its
 // open) never reads as the link's target: Read reads the file it judged,
 // or judges again. The writer swaps by renames, as a hand on the disk
-// could; the reader reads for a while.
+// could; the reader reads 5000 times, or for a second: with the guards
+// gone the link's target is read within some hundred.
 func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "mine\n"})
 	outside := filepath.Join(t.TempDir(), "secret.md")
@@ -38,7 +39,7 @@ func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
 	defer func() { stop.Store(true); <-done }()
 	ctx := context.Background()
 	reads := 0
-	for end := time.Now().Add(time.Second); time.Now().Before(end); reads++ {
+	for end := time.Now().Add(time.Second); reads < 5000 && time.Now().Before(end); reads++ {
 		if text, _, err := st.Read(ctx, "main/a"); err == nil && text != "mine\n" {
 			t.Fatalf("read %q through a link swapped in, after %d reads", text, reads)
 		}
@@ -70,7 +71,7 @@ func TestGitstoreReadsNoFolderSwappedForALinkOnTheWay(t *testing.T) {
 	defer func() { stop.Store(true); <-done }()
 	ctx := context.Background()
 	reads := 0
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); reads++ {
+	for end := time.Now().Add(2 * time.Second); reads < 5000 && time.Now().Before(end); reads++ {
 		if text, _, err := st.Read(ctx, "main/d/a"); err == nil && text != "mine\n" {
 			t.Fatalf("Read: %q through a folder swapped for a link, after %d reads", text, reads)
 		}

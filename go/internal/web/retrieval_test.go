@@ -134,10 +134,11 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	answers := func(user asker.Asker) string {
 		var b strings.Builder
+		rq := &shared.Req{User: user} // one for all the queries: nothing changes between them
 		for _, q := range queries {
-			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
-				web(wk).doSearch(&shared.Req{User: user}, q, false, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, true, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, false, search.NotesFilterLimit, true),
-				scored(wk, wk.Search.SearchIndex(&shared.Req{User: user}), q), scored(wk, wk.Search.ChunkIndex(&shared.Req{User: user}), q))
+			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, targets(wk.Search.Retrieve(rq, q, 10, "", false)),
+				web(wk).doSearch(rq, q, false, 50, false), web(wk).doSearch(rq, q, true, 50, false), web(wk).doSearch(rq, q, false, search.NotesFilterLimit, true),
+				scored(wk, wk.Search.SearchIndex(rq), q), scored(wk, wk.Search.ChunkIndex(rq), q))
 		}
 		return b.String()
 	}

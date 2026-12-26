@@ -73,19 +73,19 @@ func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 	}()
 	defer func() { stop.Store(true); <-done }()
 	ctx, rel := context.Background(), layouttest.Uploads(layouttest.Space("dev"), "b.png")
-	for end := time.Now().Add(time.Second); time.Now().Before(end); {
+	for end, looks := time.Now().Add(time.Second), 0; looks < 5000 && time.Now().Before(end); looks++ {
 		if _, err := st.Files().Stat(ctx, rel); errors.Is(err, storage.ErrNotExist) {
-			t.Fatalf("Stat: %v; want the file or an error that isn't ErrNotExist", err)
+			t.Fatalf("Stat: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, looks)
 		}
 		f, err := st.Files().Open(ctx, rel)
 		if f != nil {
 			f.Close()
 		}
 		if errors.Is(err, storage.ErrNotExist) {
-			t.Fatalf("Open: %v; want the file or an error that isn't ErrNotExist", err)
+			t.Fatalf("Open: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, looks)
 		}
 		if infos, err := st.Files().List(ctx, layouttest.Uploads(layouttest.Space("dev"))); err == nil && len(infos) != 1 {
-			t.Fatalf("List: %v; want b.png or an error", infos)
+			t.Fatalf("List: %v, after %d looks; want b.png or an error", infos, looks)
 		}
 	}
 }

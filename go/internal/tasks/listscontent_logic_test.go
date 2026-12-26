@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
@@ -189,7 +190,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 			select {
 			case <-stop:
 				break reading
-			default:
+			case <-time.After(time.Millisecond): // without a pause: millions of file calls, which go logs for its cache
 			}
 			if got := read(cn.TaskFiles, access.AsUser("alice")); len(got) != n {
 				<-stop

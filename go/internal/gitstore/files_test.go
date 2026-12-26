@@ -274,7 +274,7 @@ func TestGitstoreFilesOpenNoLinkSwappedIn(t *testing.T) {
 	}()
 	defer func() { stop.Store(true); <-done }()
 	ctx := context.Background()
-	for end, opens := time.Now().Add(time.Second), 0; time.Now().Before(end); opens++ {
+	for end, opens := time.Now().Add(time.Second), 0; opens < 5000 && time.Now().Before(end); opens++ {
 		for _, rel := range []string{layouttest.Uploads(layouttest.Main, "a.png"), layouttest.Uploads(layouttest.Space("dev"), "b.png")} {
 			f, err := st.Files().Open(ctx, rel)
 			if err != nil {
