@@ -255,6 +255,7 @@ func TestGitstoreFilesOpenNoLinkSwappedIn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outside, "b.png"), []byte("secret"), 0o666); err != nil {
 		t.Fatal(err)
 	}
+	var rounds swapRounds
 	file, dir, kept := filepath.Join(st.root, layouttest.Uploads(layouttest.Main), "a.png"), filepath.Join(st.root, layouttest.Uploads(layouttest.Space("dev"))), filepath.Join(st.root, "kept")
 	var stop atomic.Bool
 	done := make(chan struct{})
@@ -270,18 +271,19 @@ func TestGitstoreFilesOpenNoLinkSwappedIn(t *testing.T) {
 			_ = os.Symlink(outside, dir)
 			_ = os.Remove(dir)
 			_ = os.Rename(kept, dir)
+			rounds.swaps.Add(1)
 		}
 	}()
 	defer func() { stop.Store(true); <-done }()
 	ctx := context.Background()
-	for end, opens := time.Now().Add(time.Second), 0; opens < 5000 && time.Now().Before(end); opens++ {
+	for rounds.more(time.Second) {
 		for _, rel := range []string{layouttest.Uploads(layouttest.Main, "a.png"), layouttest.Uploads(layouttest.Space("dev"), "b.png")} {
 			f, err := st.Files().Open(ctx, rel)
 			if err != nil {
 				continue
 			}
 			if text := gitFilesRead(t, f); text != "mine" {
-				t.Fatalf("%s read %q through a link swapped in, after %d opens", rel, text, opens)
+				t.Fatalf("%s read %q through a link swapped in, after %d opens", rel, text, rounds.n)
 			}
 		}
 	}

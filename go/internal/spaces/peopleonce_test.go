@@ -227,6 +227,10 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 	// One request, asked as each user in turn: the pages, whose counts are
 	// everyone's, are listed once for all of them (Req.PagesApart).
 	rq := &shared.Req{}
+	var pages pageCounts // the naive side's, of a listing no user asked for
+	if naive {
+		pages = wk.spacePages(nil)
+	}
 	for _, n := range tasksyntax.SortedKeys(s.Users) {
 		for _, slug := range []string{"index", layouttest.Space("s0", "index"), layouttest.Space("s1", "notes"), layouttest.Own("alice", "mine")} {
 			names, groups := wk.Tellables(access.AsUser(n), slug)
@@ -238,7 +242,7 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 		rq.User = access.AsUser(n)
 		rows, every, ended := wk.SpacesOf(rq), wk.EverySpace(rq), wk.EndedSpaces(rq)
 		if naive {
-			rows, every, ended = naiveSpacesOf(wk, rq), naiveEverySpace(wk, rq, false), naiveEndedSpaces(wk, rq)
+			rows, every, ended = naiveSpacesOf(wk, rq.User, pages), naiveEverySpace(wk, rq.User, pages, false), naiveEndedSpaces(wk, rq.User, pages)
 		}
 		fmt.Fprintf(&b, "%s spaces %+v\nevery space %+v\nended %+v\n", n, rows, every, ended)
 	}
@@ -273,11 +277,9 @@ func naiveTellables(wk *spacesTestWiki, user access.Asker, slug string) (names [
 
 // naiveSpacesOf, naiveEverySpace, naiveEndedSpaces: SpacesOf, EverySpace
 // (ended: the ended ones instead) and EndedSpaces, their rows worked out
-// anew (naiveSpaceShown).
-func naiveSpacesOf(wk *spacesTestWiki, rq *shared.Req) []SpaceShown {
-	user := rq.User
+// anew (naiveSpaceShown), pages the pages counted.
+func naiveSpacesOf(wk *spacesTestWiki, user access.Asker, pages pageCounts) []SpaceShown {
 	var out []SpaceShown
-	pages := wk.spacePages(rq)
 	if wk.Sees(place.Everyone(), user) {
 		if sp, ok := naiveSpaceShown(wk, user, place.MainSpaceFile, pages); ok {
 			out = append(out, sp)
@@ -291,13 +293,11 @@ func naiveSpacesOf(wk *spacesTestWiki, rq *shared.Req) []SpaceShown {
 	return out
 }
 
-func naiveEverySpace(wk *spacesTestWiki, rq *shared.Req, ended bool) []SpaceShown {
-	user := rq.User
+func naiveEverySpace(wk *spacesTestWiki, user access.Asker, pages pageCounts, ended bool) []SpaceShown {
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
 	}
 	var out []SpaceShown
-	pages := wk.spacePages(rq)
 	for _, name := range append([]string{place.MainSpaceFile}, wk.SpaceNames()...) {
 		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended == ended {
 			out = append(out, sp)
@@ -306,13 +306,11 @@ func naiveEverySpace(wk *spacesTestWiki, rq *shared.Req, ended bool) []SpaceShow
 	return out
 }
 
-func naiveEndedSpaces(wk *spacesTestWiki, rq *shared.Req) []SpaceShown {
-	user := rq.User
+func naiveEndedSpaces(wk *spacesTestWiki, user access.Asker, pages pageCounts) []SpaceShown {
 	if wk.Settings().IsAdmin(user.Name) {
-		return naiveEverySpace(wk, rq, true)
+		return naiveEverySpace(wk, user, pages, true)
 	}
 	var out []SpaceShown
-	pages := wk.spacePages(rq)
 	for _, name := range wk.SpaceNames() {
 		if sp, ok := naiveSpaceShown(wk, user, name, pages); ok && sp.Ended && (sp.In || sp.Restores) {
 			out = append(out, sp)

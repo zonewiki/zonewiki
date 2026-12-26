@@ -64,28 +64,30 @@ func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stop atomic.Bool
+	var rounds swapRounds
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for !stop.Load() {
 			_ = exchange(dir, link)
+			rounds.swaps.Add(1)
 		}
 	}()
 	defer func() { stop.Store(true); <-done }()
 	ctx, rel := context.Background(), layouttest.Uploads(layouttest.Space("dev"), "b.png")
-	for end, looks := time.Now().Add(time.Second), 0; looks < 5000 && time.Now().Before(end); looks++ {
+	for rounds.more(time.Second) {
 		if _, err := st.Files().Stat(ctx, rel); errors.Is(err, storage.ErrNotExist) {
-			t.Fatalf("Stat: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, looks)
+			t.Fatalf("Stat: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, rounds.n)
 		}
 		f, err := st.Files().Open(ctx, rel)
 		if f != nil {
 			f.Close()
 		}
 		if errors.Is(err, storage.ErrNotExist) {
-			t.Fatalf("Open: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, looks)
+			t.Fatalf("Open: %v, after %d looks; want the file or an error that isn't ErrNotExist", err, rounds.n)
 		}
 		if infos, err := st.Files().List(ctx, layouttest.Uploads(layouttest.Space("dev"))); err == nil && len(infos) != 1 {
-			t.Fatalf("List: %v, after %d looks; want b.png or an error", infos, looks)
+			t.Fatalf("List: %v, after %d looks; want b.png or an error", infos, rounds.n)
 		}
 	}
 }

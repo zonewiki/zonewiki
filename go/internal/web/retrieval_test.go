@@ -114,7 +114,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	wk.Store.Cfg.Public = store.PublicView
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	guest, alice := access.AsUser(store.Visitor), access.AsUser("alice") // a request each time: one lists the pages once
+	guest, alice := access.AsUser(store.Visitor), access.AsUser("alice")
 	queries := []string{"zebrinx", "beta gamma", "alpha", "alpha beta", "quokka", "zebrinxa", "plan", "elk", `"alpha beta"`, "-beta alpha",
 		"quokkax", "secret", "alphaq", "groupthing", "devword", "devwrd", "omega delta", "sectionword", "sectionwrd", "lorem",
 		"code block", "unresolved", "ffff0000", "#fruit", "is:task", "is:page alpha", "in:dev alpha", "bet", "gamm", "zzz"}
@@ -134,10 +134,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	answers := func(user asker.Asker) string {
 		var b strings.Builder
-		rq := &shared.Req{User: user} // one for all the queries: nothing changes between them
+		rq := &shared.Req{User: user} // of the indexes alone: each search below is a request of its own, as a browser's is
 		for _, q := range queries {
-			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, targets(wk.Search.Retrieve(rq, q, 10, "", false)),
-				web(wk).doSearch(rq, q, false, 50, false), web(wk).doSearch(rq, q, true, 50, false), web(wk).doSearch(rq, q, false, search.NotesFilterLimit, true),
+			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
+				web(wk).doSearch(&shared.Req{User: user}, q, false, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, true, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, false, search.NotesFilterLimit, true),
 				scored(wk, wk.Search.SearchIndex(rq), q), scored(wk, wk.Search.ChunkIndex(rq), q))
 		}
 		return b.String()
