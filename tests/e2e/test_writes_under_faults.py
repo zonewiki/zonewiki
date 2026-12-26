@@ -1,5 +1,5 @@
 """Every write of the page scripts (writes.py) under the same three faults:
-refused, no answer, and answered once its dialog is closed and another is
+refused, no answer, and refused once its dialog is closed and another is
 open. The page says so, keeps what was typed and can do the write again."""
 
 import re
@@ -66,14 +66,27 @@ def pressed(page, write, held):
     return sent
 
 
+def nothing_said_done(page, but=None, undo=False):
+    """No notice (but those with these words) and no Undo: a write that has
+    no answer yet, or failed, isn't said as done. undo: the one Undo that
+    was refused, there again. Looked at once: an expect() waits until a
+    wrong one has gone by itself."""
+    said = [t for t in page.locator(".raw-toast").all_inner_texts() if but is None or but not in t]
+    assert len(said) == undo, said
+    assert page.get_by_role("button", name="Undo", exact=True).count() == undo
+
+
 @runs(FAULTS)
 @pytest.mark.task_dialog
 def test_a_write_that_fails_says_so_and_can_be_made_again(alice, write, fault):  # noqa: F811
     write.ready(alice)
     held = held_write(alice, write)
-    for route in pressed(alice, write, held):
+    sent = pressed(alice, write, held)
+    nothing_said_done(alice)
+    for route in sent:
         FAULTS[fault](route)
-    said = alice.get_by_text(REFUSAL if fault == "refused" else write.lost).first
+    words = REFUSAL if fault == "refused" else write.lost
+    said = alice.get_by_text(words).first
     expect(said).to_be_visible(timeout=patience(write, fault))
     settle(alice)
     # With a dialog open, said in it: beside it, the words are under its backdrop.
@@ -85,8 +98,7 @@ def test_a_write_that_fails_says_so_and_can_be_made_again(alice, write, fault): 
         else:
             expect(field).to_be_visible()
             expect(field).to_have_value(write.typed)
-    # Counted once: an expect() waits until an Undo offered wrongly has gone by itself.
-    assert alice.get_by_role("button", name="Undo", exact=True).count() == write.undo
+    nothing_said_done(alice, but=words, undo=write.undo)
 
     again = pressed(alice, write, held)
     for route in again:
@@ -100,6 +112,7 @@ def test_a_write_refused_late_leaves_the_next_dialog_alone(alice, write, fault):
     write.ready(alice)
     held = held_write(alice, write)
     sent = pressed(alice, write, held)
+    nothing_said_done(alice)
     if alice.locator("dialog[open]").count():
         cancel = alice.locator("dialog[open]").get_by_role("button", name="Cancel", exact=True)
         cancel.last.click() if cancel.count() else alice.keyboard.press("Escape")
