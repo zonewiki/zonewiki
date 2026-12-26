@@ -38,6 +38,8 @@ func TestADokuWikisLists(t *testing.T) {
 		{name: "nested, mixed", in: "  * a\n    - b\n    - c\n      * d\n  * e\ntext",
 			want: "- a\n  1. b\n  1. c\n     - d\n- e\n\ntext"},
 		{name: "a level skipped", in: "  * a\n      * deep\n\t* tab", want: "- a\n  - deep\n- tab"},
+		{name: "items without text", in: "  * a\n    * \n    * %% %%\n    * %%\nb%%\n  - \n    - c",
+			want: "- a\n  - b\n  1. c"},
 		{name: "after text, its own text escaped", in: "text\n  - # one\n  -two", want: "text\n\n1. \\# one\n1. two"},
 	})
 }
@@ -126,6 +128,7 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 		{name: "a heading", in: "# not a heading", want: `\# not a heading`},
 		{name: "list items", in: "- not\n+ a\n1. list\n2) either", want: "\\- not\n\\+ a\n1\\. list\n2\\) either"},
 		{name: "underlines, a definition", in: "a\n===\nb\n---\n: c", want: "a\n\\===\nb\n\\---\n\\: c"},
+		{name: "a rule", in: "-- --\n--- --\n--\t-\n  * a\n  * -- --", want: "\\-- --\n\\--- --\n\\--\t-\n\n- a\n- \\-- --"},
 		{name: "emphasis", in: "a_b snake_case _x_ *y* 5 * 3 ***z***", want: `a\_b snake\_case \_x\_ \*y\* 5 \* 3 **\*z**\*`},
 		{name: "code, math, strike, links", in: "`t` $a$ ~x~ [l](u) [x]", want: "\\`t\\` \\$a\\$ \\~x\\~ \\[l\\](u) \\[x\\]"},
 		{name: "a sign alone too", in: "~/home costs $5 [", want: `\~/home costs \$5 \[`},
@@ -135,8 +138,8 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 			lost: []string{"`<WRAP>`, a plugin's syntax, is kept as text", "`{{tag>…}}`, a plugin's syntax, is kept as text",
 				"`~~NOTOC~~`, a plugin's or DokuWiki's instruction, is kept as text"}},
 		{name: "smileys stay", in: ":-) 8-) ;-)", want: ":-) 8-) ;-)"},
-		{name: "an address as text", in: "%%http://x.org www.x.org%% xhttp: www. awww.a.b svn://a/www.b.c\n==== https://x.org ====",
-			want: "http\\://x.org www\\.x.org xhttp: www. awww.a.b svn://a/www.b.c\n### https\\://x.org"},
+		{name: "an address as text", in: "%%http://x.org www.x.org%% xhttp: www. awww.a.b svn://a/www.b.c",
+			want: "http\\://x.org www\\.x.org xhttp: www. awww.a.b svn://a/www.b.c"},
 		{name: "a missing file's caption", in: "{{x.png|- a}}\n\n  * {{x.png|1. b}}\n> {{x.png|: c}}\nd(({{x.png|+ e}}))",
 			want: "\\- a (missing file: `wiki/x.png`)\n\n- 1\\. b (missing file: `wiki/x.png`)\n\n> \\: c (missing file: `wiki/x.png`)\n\nd[^1]\n\n[^1]: \\+ e (missing file: `wiki/x.png`)"},
 		{name: "a tag alone", in: "<del>\nx\n</del>", want: "<del>&#32;\nx\n</del>&#32;"},
@@ -190,7 +193,9 @@ func dokuWithin(t *testing.T, name string, d time.Duration, f func()) {
 
 func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 	for _, in := range []string{
-		"====== <img src=x onerror=alert(1)> ======",           // a heading
+		"====== <img src=x onerror=alert(1)> ======",              // a heading
+		"====== http://x.org/<img src=x onerror=alert(1)> ======", // an address in it
+		"====== www.x.org/%%`%%<img src=x onerror=alert(1)> ======",
 		"[[https://x.org|<img src=x onerror=alert(1)>]]",       // an external link's text
 		"[[\\\\share\\x|<img src=x onerror=alert(1)>]]",        // a Windows share's text
 		"[[foo>bar|<img src=x onerror=alert(1)>]]",             // an unknown shortcut's text
@@ -271,6 +276,11 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		"[[foo>x|www.x.org/''<img src=x onerror=alert(1)>'']]",
 		"{{nope.png|www.x.org/''<img src=x onerror=alert(1)>''}}",
 		"[[foo>http://x.org/]]''<img src=x onerror=alert(1)>''",
+		// A mail address from text into code.
+		"a''@x.org<img src=x onerror=alert(1)>''",
+		"**a**''b@x.org<img src=x onerror=alert(1)>''",
+		"(a**''@x.org<img src=x onerror=alert(1)>''**",
+		"a''b''**''@x.org<img src=x onerror=alert(1)>''**",
 		// The address of two pieces of text.
 		"ww%%w.x.org/%%''<img src=x onerror=alert(1)>''",
 		"http%%://x.org/%%''<img src=x onerror=alert(1)>''",
@@ -472,6 +482,9 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 	for name, in := range map[string]func(n int) string{
 		"notes in notes":          func(n int) string { return strings.Repeat("<note>", n) + "x" + strings.Repeat("</note>", n) },
 		"www. and no host":        func(n int) string { return strings.Repeat("www.1,", n) },
+		"many www.":               func(n int) string { return strings.Repeat("www.", 2*n) },
+		"URLs, no blank between":  func(n int) string { return strings.Repeat("http://a@b,", n) },
+		"a long host, \\\\ after": func(n int) string { return "http://" + strings.Repeat("a.", 5*n) + strings.Repeat(`\\`, 5*n) },
 		"unclosed <note> lines":   func(n int) string { return strings.Repeat("<note>\n", n) },
 		"[ without ]":             func(n int) string { return strings.Repeat("[a", 10*n) },
 		"a bare URL, .) after":    func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"zonewiki/internal/mdtext"
 )
@@ -77,7 +78,7 @@ func titled(text, title, first string) string {
 		}
 		break
 	}
-	head := "# " + escapeText(title) + "\n"
+	head := "# " + escapeLabel(title) + "\n"
 	if rest := strings.TrimLeft(text, "\n"); rest != "" {
 		head += "\n" + rest
 	}
@@ -221,7 +222,7 @@ func (p *dokuPage) block(lines []string, i int, o *mdOut) int {
 		o.text("")
 	case dokuHeadingRE.MatchString(body) && dokuHeadingRE.FindStringSubmatch(body)[2] != "":
 		g := dokuHeadingRE.FindStringSubmatch(body)
-		text := escapeText(oneLine(p.shown(g[2]))) // nothing in a heading converted
+		text := escapeLabel(oneLine(p.shown(g[2]))) // nothing in a heading converted
 		if p.first == "" {
 			p.first = text
 		}
@@ -280,7 +281,9 @@ func listItem(body string) *dokuItem {
 }
 
 // list: the list from lines[i], nested as markdown nests it: an item's
-// children indented to its text, a level DokuWiki skips not skipped.
+// children indented to its text, a level DokuWiki skips not skipped. An item
+// without text goes, and the blank lines one starts with: its marker alone on
+// a line would make the item above it a heading.
 func (p *dokuPage) list(lines []string, i int, o *mdOut) int {
 	var out []string
 	var widths []int // the open levels' markers' widths
@@ -288,6 +291,10 @@ func (p *dokuPage) list(lines []string, i int, o *mdOut) int {
 		it := listItem(mdtext.LineBody(lines[i]))
 		if it == nil {
 			break
+		}
+		text := strings.TrimLeftFunc(p.inline(it.text), unicode.IsSpace)
+		if text == "" {
+			continue
 		}
 		widths = widths[:min(it.level, len(widths)+1)-1]
 		indent := 0
@@ -299,7 +306,7 @@ func (p *dokuPage) list(lines []string, i int, o *mdOut) int {
 			marker = "1. "
 		}
 		widths = append(widths, len(marker))
-		out = append(out, strings.Repeat(" ", indent)+marker+escapeStart(p.inline(it.text)))
+		out = append(out, strings.Repeat(" ", indent)+marker+escapeStart(text))
 	}
 	o.block(out...)
 	return i

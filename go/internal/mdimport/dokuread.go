@@ -8,9 +8,11 @@
 package mdimport
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"zonewiki/internal/mdtext"
 )
@@ -115,7 +117,7 @@ func (l *dokuLexer) at(c byte) (dokuKind, int) {
 	case 'w':
 		return urlTok, l.www()
 	case '\\':
-		return breakTok, l.lineBreak()
+		return breakTok, l.lineBreak(l.i)
 	case '<':
 		return tagTok, keptTagLen(l.s[l.i:])
 	case '*', '/', '_':
@@ -202,13 +204,14 @@ func (l *dokuLexer) noteAt(i int) bool {
 	return l.open < 0 && l.lastClose >= i+3 && strings.HasPrefix(s, "((") && !strings.HasPrefix(s, "(())")
 }
 
-// lineBreak: the length of the "\\" at i with the blanks after it: before
-// them, or at the end of the line or the footnote.
-func (l *dokuLexer) lineBreak() int {
-	if l.twice(`\\`) == 0 {
+// lineBreak: the length of the "\\" at i that is a line break, with the
+// blanks after it: before them, or at the end of the line or the footnote; 0
+// for none.
+func (l *dokuLexer) lineBreak(i int) int {
+	rest, found := strings.CutPrefix(l.s[i:], `\\`)
+	if !found {
 		return 0
 	}
-	rest := l.s[l.i+2:]
 	blanks := len(rest) - len(strings.TrimLeft(rest, " \t"))
 	if blanks == 0 && rest != "" && (l.open < 0 || !strings.HasPrefix(rest, "))")) {
 		return 0
@@ -244,31 +247,28 @@ func (l *dokuLexer) url() int {
 	if start == l.i {
 		return 0
 	}
-	end := l.urlEnd(from)
-	if end == from {
+	host := l.userEnd(from)
+	n := len(l.address(host))
+	if n == 0 {
 		return 0
 	}
 	l.i = start
-	return len(bareURLEnd(l.s[start:end]))
+	return host + n - start
 }
 
 // www: the length of the address without a scheme at i ("www.example.com/a"),
 // 0 for none: one with a host that ends in a word, not in the middle of
-// another address or a word. A "//" at its end is italic's.
+// another address or a word.
 func (l *dokuLexer) www() int {
 	if !strings.HasPrefix(l.s[l.i:], "www.") || !l.apart() {
 		return 0
 	}
 	from := l.i + len("www.")
-	end := from
-	for end < len(l.s) && isHost(l.s[end]) && markLen(l.s[end:]) == 0 {
-		end++
-	}
-	host := strings.TrimRight(l.s[from:end], ".-")
+	host := strings.TrimRight(l.s[from:l.hostEnd(from)], ".-")
 	if dot := strings.LastIndexByte(host, '.'); dot < 1 || !isLetter(host[dot+1]) {
 		return 0
 	}
-	return len(strings.TrimSuffix(bareURLEnd(l.s[l.i:l.urlEnd(end)]), "//"))
+	return len(l.address(l.i))
 }
 
 // apart: whether an address may start at i: not after what may stand in one,
@@ -282,43 +282,86 @@ func (l *dokuLexer) apart() bool {
 		return l.i > 1 && l.s[l.i-2] == c
 	case '@', '+', '%', '~', '#', '=', '&':
 		return false
-	default:
-		return !isHost(c) || l.start == l.i // a mark's last byte looks like a letter's
 	}
+	before, _ := utf8.DecodeLastRuneInString(l.s[:l.i])
+	return !isHost(before)
 }
 
-// isHost: whether c may stand in a host's name (any letter, not only ASCII's).
-func isHost(c byte) bool {
-	return isLetter(c) || '0' <= c && c <= '9' || c == '-' || c == '.' || c >= 0x80
+// isHost: whether r may stand in a host's name: any letter, not only ASCII's,
+// but no quote, dash or mark of mask's.
+func isHost(r rune) bool {
+	return r == '-' || r == '.' || '0' <= r && r <= '9' || unicode.In(r, unicode.L, unicode.M)
 }
 
 func isLetter(c byte) bool { return 'a' <= c|0x20 && c|0x20 <= 'z' }
 
-// endsURL: whether c is no part of a URL: what an autolink can't hold (a
-// blank or another control character, an angle bracket), a quote, a bracket.
+// userEnd: where the user info at i, a URL's after its "://", ends, after its
+// "@"; i for none. No "%%" is in it: "//Note://%%…%%" is no URL.
+func (l *dokuLexer) userEnd(i int) int {
+	end := i
+	for ; i < len(l.s) && !l.endsURL(i) && strings.IndexByte("/?#", l.s[i]) < 0 && !strings.HasPrefix(l.s[i:], "%%"); i++ {
+		if l.s[i] == '@' {
+			end = i + 1
+		}
+	}
+	return end
+}
+
+// portRE: a host's port.
+var portRE = regexp.MustCompile(`^:[0-9]+`)
+
+// address: the address whose host starts at i, "" for none: after the host
+// only a port and a path go on in it. A "//" at its end is italic's.
+func (l *dokuLexer) address(i int) string {
+	end := l.hostEnd(i)
+	end += len(portRE.FindString(l.s[end:]))
+	if end < len(l.s) && strings.IndexByte("/?#", l.s[end]) >= 0 {
+		for end < len(l.s) && !l.endsURL(end) {
+			end++
+		}
+	}
+	return strings.TrimSuffix(bareURLEnd(l.s[i:end]), "//")
+}
+
+// hostEnd: where the host at i ends. A "_" in a name is part of it: one of a
+// local network may have it.
+func (l *dokuLexer) hostEnd(i int) int {
+	for i < len(l.s) {
+		r, n := utf8.DecodeRuneInString(l.s[i:])
+		if r == '_' {
+			r, _ = utf8.DecodeRuneInString(l.s[i+1:])
+		}
+		if !isHost(r) {
+			break
+		}
+		i += n
+	}
+	return i
+}
+
+// endsURL: whether a URL ends at i: at what an autolink can't hold (a blank
+// or another control character, an angle bracket), a quote, a bracket, a line
+// break, a mark, monospace, a footnote, the end of the footnote it is in.
 // For mask also where DokuWiki ends one, a parenthesis, "'", "*", and a table
 // cell's border: "%%" after it is taken as written, and its mark ends the URL
 // for lex too.
-func (l *dokuLexer) endsURL(c byte) bool {
-	return c <= ' ' || c == 0x7f || strings.IndexByte(`<>"[]{}`, c) >= 0 || l.page && strings.IndexByte("()'*|^", c) >= 0
-}
-
-// urlEnd: where the URL that goes on at i ends: at endsURL's signs, a mark,
-// monospace, a footnote, or the end of the footnote it is in.
-func (l *dokuLexer) urlEnd(i int) int {
-	for ; i < len(l.s); i++ {
-		switch c := l.s[i]; {
-		case l.endsURL(c):
-			return i
-		case c == markOpen[0] && markLen(l.s[i:]) > 0, c == '\'' && l.mono(i) > 0, c == '(' && l.noteAt(i):
-			return i
-		case c == ')' && l.open >= 0 && strings.HasPrefix(l.s[i:], "))"):
-			// The last two of the run close the footnote; those before
-			// them, the URL's own "(" (bareURLEnd).
-			return len(l.s) - len(strings.TrimLeft(l.s[i:], ")")) - 2
-		}
+func (l *dokuLexer) endsURL(i int) bool {
+	switch c := l.s[i]; c {
+	case '\\':
+		return l.lineBreak(i) > 0
+	case markOpen[0]:
+		return markLen(l.s[i:]) > 0
+	case '\'':
+		return l.page || l.mono(i) > 0
+	case '(':
+		return l.page || l.noteAt(i)
+	case ')':
+		// The last two of a run close the footnote; those before them may be
+		// the URL's own "("'s (bareURLEnd).
+		return l.page || l.open >= 0 && strings.HasPrefix(l.s[i:], "))") && !strings.HasPrefix(l.s[i:], ")))")
+	default:
+		return c <= ' ' || c == 0x7f || strings.IndexByte(`<>"[]{}`, c) >= 0 || l.page && strings.IndexByte("*|^", c) >= 0
 	}
-	return i
 }
 
 // ---- reading ----
@@ -342,6 +385,16 @@ func (c dokuCtx) escape(s string) string {
 		return escapeText(s)
 	}
 	return escapeLabel(s)
+}
+
+// code: text as a code span after before, the markdown it stands beside: in
+// running text no mail address goes from there into it (startsMail). "<wbr>"
+// is no sign of one, and nothing to see.
+func (c dokuCtx) code(text, before string) string {
+	if c == runningText && strings.Contains(text, "@") && startsMail(before) {
+		return "<wbr>" + code(text)
+	}
+	return code(text)
 }
 
 type dokuUnitKind uint8
@@ -704,7 +757,7 @@ func joinUnits(units []dokuUnit, c dokuCtx) string {
 		case textUnit:
 			b.WriteString(c.escape(run.String()))
 		case codeUnit:
-			b.WriteString(code(run.String()))
+			b.WriteString(c.code(run.String(), b.String()))
 		default:
 			b.WriteString(run.String())
 		}

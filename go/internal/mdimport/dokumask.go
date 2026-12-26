@@ -84,8 +84,7 @@ func (m *dokuMask) step() {
 		return
 	}
 	kind, n := l.at(m.s[m.i])
-	// No URL starts with "%%": the "//" of "//Note://%%…%%" is italic's.
-	if n == 0 || kind == urlTok && strings.HasPrefix(m.raw[m.i:], "://%%") {
+	if n == 0 {
 		m.i++
 		if n := strings.IndexAny(m.s[m.i:], "%<'[{:w"); n >= 0 {
 			m.i += n

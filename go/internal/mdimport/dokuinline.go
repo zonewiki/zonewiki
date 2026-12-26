@@ -25,9 +25,9 @@ var (
 	// macroRE: ~~NOTOC~~, ~~NOCACHE~~, a plugin's ~~DISCUSSION~~ …
 	macroRE = regexp.MustCompile(`~~[A-Z]+(?::[^~]*)?~~`)
 	// mdStartRE: a line's start markdown reads as a block: a heading, a
-	// list item, a quote, a definition, a setext underline, the row under
-	// a table's header.
-	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|:?-+:?[ \t]*$)`)
+	// list item, a quote, a definition, a setext underline, a rule, the row
+	// under a table's header.
+	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|:?-[- \t]*:?[ \t]*$)`)
 	// noteStartRE: a footnote's mark with a ":" after it at a line's start,
 	// which markdown reads as the footnote's text.
 	noteStartRE = regexp.MustCompile(`^ {0,3}\[\^\d+\]:`)
@@ -143,8 +143,8 @@ const (
 )
 
 // escapeText: s, a piece of a DokuWiki's text on one line (a line's, a
-// heading's, a link's or an image's), with every one of mdSigns escaped,
-// whatever stands around it: no HTML, link, code, emphasis, math, mention
+// link's or an image's), with every one of mdSigns escaped, whatever stands
+// around it: no HTML, link, code, emphasis, math, mention
 // or wikilink comes of it, alone or beside anything the converter writes.
 // Nor does the renderer make a link of an address in it (startsLink): it
 // would take the converter's markup after it for the address's end. The one
@@ -155,7 +155,10 @@ func escapeText(s string) string {
 }
 
 // escapeLabel: escapeText of the text of a markdown link or an image, in
-// which the renderer links no address.
+// which the renderer links no address, and of a heading, whose line is the
+// page's title as it stands. There it links one, but takes nothing after it
+// along: a heading holds text alone, each sign in it behind a "\", at which
+// such a link ends.
 func escapeLabel(s string) string {
 	return strings.ReplaceAll(escapeSigns(s, mdSigns, false), "|", "&#124;")
 }
@@ -198,6 +201,20 @@ func startsLink(s string, i int) bool {
 		return false
 	}
 	return start == 0 || !isWord(s[start-1]) && s[start-1] != '/'
+}
+
+// startsMail: whether md ends in what the renderer may take for the start of a
+// mail address. It takes a "`" and a "*" into one, so in "a`@x.org<b>`" the
+// address would end in the code, and the "<b>" after it be a tag.
+func startsMail(md string) bool {
+	for i := len(md) - 1; i >= 0; i-- {
+		if c := md[i]; isWord(c) {
+			return true
+		} else if strings.IndexByte("!#$%&'*+-./=?^`{|}~", c) < 0 {
+			return false
+		}
+	}
+	return false
 }
 
 // escapeStart: text, the finished text of a line (its lines, when it holds

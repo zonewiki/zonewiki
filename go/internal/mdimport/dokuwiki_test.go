@@ -197,6 +197,20 @@ func TestADokuWikisLinksElsewhere(t *testing.T) {
 		{"see www.example.com/a_b, //www.x.org// (www.x.org)", "see [www.example.com/a\\_b](http://www.example.com/a_b), *[www.x.org](http://www.x.org)* ([www.x.org](http://www.x.org))", ""},
 		{"www.x.org/''X'' www.x.org/[[:other|T]] www.x.org/((n))", "[www.x.org/](http://www.x.org/)`X` [www.x.org/](http://www.x.org/)[[dw/other|T]] [www.x.org/](http://www.x.org/)[^1]\n\n[^1]: n", ""},
 		{"[[:other|www.x.org]] [[https://x.org|www.y.org]]", "[[dw/other|www\\.x.org]] [www.y.org](https://x.org)", ""},
+		// After its host only a port and a path go on in an address.
+		{"www.x.org's „www.x.org“ www.x.org–b www.x.org… www.x.org\u00a0b", "[www.x.org](http://www.x.org)'s „[www.x.org](http://www.x.org)“ [www.x.org](http://www.x.org)–b [www.x.org](http://www.x.org)… [www.x.org](http://www.x.org)\u00a0b", ""},
+		{"http://x.org's „http://x.org“ http://x.org–b http://x.org… http://x.org\u00a0b", "<http://x.org>'s „<http://x.org>“ <http://x.org>–b <http://x.org>… <http://x.org>\u00a0b", ""},
+		{"**www.x.org**x **http://x.org**x //see http://x.org// //http://x.org/a//", "**[www.x.org](http://www.x.org)**x **<http://x.org>**x *see <http://x.org>* *<http://x.org/a>*", ""},
+		{"www.x.org,b http://x.org;b http://x.org:b http://x.org=b http://x.org(b) http://x.org&b", "[www.x.org](http://www.x.org),b <http://x.org>;b <http://x.org>:b <http://x.org>=b <http://x.org>(b) <http://x.org>\\&b", ""},
+		{"www.x.org:80/a www.x.org?b http://x.org:80,b http://x.org#a|b http://bücher.de/ü", "[www.x.org:80/a](http://www.x.org:80/a) [www.x.org?b](http://www.x.org?b) <http://x.org:80>,b <http://x.org#a|b> <http://bücher.de/ü>", ""},
+		{"http://localhost:8080/a http://my_nas/a ftp://me:p,w@x.org/a http:///a file:///a//b //Note://%%a_b@c%%", "<http://localhost:8080/a> <http://my_nas/a> <ftp://me:p,w@x.org/a> <http:///a> file:///a//b *Note:*a\\_b\\@c", ""},
+		{`www.x.org\\ b http://x.org\\ b www.x.org/a\\ b http://x.org/a\\ b http://x.org/a\\b http://x.org/a\\`, `[www.x.org](http://www.x.org)<br>b <http://x.org><br>b [www.x.org/a](http://www.x.org/a)<br>b <http://x.org/a><br>b <http://x.org/a\\b> <http://x.org/a><br>`, ""},
+		{`((www.x.org/a\\))`, "[^1]\n\n[^1]: [www.x.org/a](http://www.x.org/a)<br>", ""},
+		// The page's "%%" and its lines see the same addresses.
+		{"a www.x.org/%%a_b%% http://x.org%%*b*%% www.x.org,%%*c*%%", "a [www.x.org/%%a\\_b%%](http://www.x.org/%%a_b%%) <http://x.org>\\*b\\* [www.x.org](http://www.x.org),\\*c\\*", ""},
+		{"a+www.x.org a%www.x.org a~www.x.org a#www.x.org a=www.x.org a&www.x.org", "a+www\\.x.org a%www\\.x.org a\\~www\\.x.org a\\#www\\.x.org a=www\\.x.org a\\&www\\.x.org", ""},
+		{"[[abcdefghijklmnopqrstuvwxyzabcdefg://a]]", "[abcdefghijklmnopqrstuvwxyzabcdefg://a](abcdefghijklmnopqrstuvwxyzabcdefg://a)", ""},
+		{"[[foo>x| b ]]", "b", "a link by a shortcut Zonewiki doesn't know, is its text"},
 	} {
 		got, plan := dokuLine(t, c.in)
 		var lost []string
@@ -229,6 +243,7 @@ func TestADokuWikisMedia(t *testing.T) {
 		{"{{ nowhere.png?200&nolink |*A* pic}}", "\\*A\\* pic (missing file: `wiki/nowhere.png`)"},
 		{"[[https://example.com|{{:nowhere.png|A pic}}]]", "[A pic (missing file: `nowhere.png`)](https://example.com)"},
 		{"| {{:nowhere.png|a|b}} |", "|  |\n|---|\n| a&#124;b (missing file: `nowhere.png`) |"},
+		{"{{:nowhere.png| a }}", "a (missing file: `nowhere.png`)"},
 		{"{{:nowhere.png|''m'' x((note))}}", "`m` x (missing file: `nowhere.png`)[^1]\n\n[^1]: note"},
 		{"{{:''x''%%y%%.png|a}}", "a (missing file: `x_y_.png`)"},
 		// What names no file stays as written.
@@ -261,9 +276,15 @@ func TestADokuWikisMedia(t *testing.T) {
 }
 
 func TestADokuWikisHeadings(t *testing.T) {
-	got, _ := dokuLine(t, "======= Seven =======\n==== Three ====\n=== Four ===\n  == Five ==  \n== ==")
-	if want := "# Seven\n### Three\n#### Four\n##### Five\n== =="; got != want {
+	got, _ := dokuLine(t, "======= Seven =======\n==== Three ====\n=== Four ===\n  == Five ==  \n== ==\n"+
+		"== www.x.org and https://x.org:80/a ==\n== www.x.org/<b> ==")
+	if want := "# Seven\n### Three\n#### Four\n##### Five\n== ==\n" +
+		"##### www.x.org and https://x.org:80/a\n##### www.x.org/\\<b\\>"; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	plan := dokuConvert(t, true, map[string]string{"pages/a.txt": "x\n== www.x.org ==\n"})
+	if got, want := page(t, plan, "dw/a"), "# www.x.org\n\nx\n##### www.x.org\n"; got != want {
+		t.Errorf("a title on top: got %q, want %q", got, want)
 	}
 }
 
@@ -277,6 +298,7 @@ func TestADokuWikisInlineFormatting(t *testing.T) {
 		{"<del>d</del> <sup>2</sup> <sub>i</sub>", "<del>d</del> <sup>2</sup> <sub>i</sub>"},
 		{`a\\ b\\`, "a<br>b<br>"},
 		{"''%%a*b%%'' ''a''''b'' x''%%%%''y", "`a*b` `ab` xy"},
+		{"''a@b.c'' (''@b'') x''@b.c''", "`a@b.c` (`@b`) x<wbr>`@b.c`"},
 		{"**a****b** //a////b// **a //b** c//", "**ab** *ab* **a *b** c*"},
 		{"**a%% %%%% %%** b", "**a**   b"},
 		// What comes out as text has no signs that pair with those around it.

@@ -842,15 +842,16 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `''mono''` | a code span, its text as written; `%%…%%` and `<nowiki>` in it lose their delimiters (`''%%a*b%%''` is `` `a*b` ``), and monospace beside monospace is one span |
 | `<del>`, `<sup>`, `<sub>` and their closing tags, bare | the same tags, written by the converter (Raw HTML in `docs/spec/rendering.md`); one with attributes is text |
 | `\\ ` in a line, `\\` at its end | `<br>` |
-| a bare URL | an autolink (`<https://example.com/a>`) for `http`, `https` and `ftp`, which Zonewiki links, else its text; a `.`, `,`, `)` … ending a sentence after it is text; its `//` is never italic |
+| a bare URL | an autolink (`<https://example.com/a>`) for `http`, `https` and `ftp`, which Zonewiki links, else its text; a `.`, `,`, `)` … ending a sentence after it is text; a `//` in it is never italic, one at its end is |
 | an address without a scheme (`www.example.com/a_b`) | a link that shows it as typed: `[www.example.com/a\_b](http://www.example.com/a_b)` |
+| where such an address ends | its host is letters (`bücher.de` too), digits, `-`, `.` and a `_` in a name; after it only a port (`:80`) and what starts with `/`, `?` or `#` go on in it, anything else is text (`www.example.com's`, `„https://example.com“`); a `\\` that is a line break ends it, in its path too |
 | `((text))` in a link's text or a file's caption | the footnote just after the link or the file |
 | a link in a file's caption, a bare URL or emphasis in a link's text or a caption | text |
 
 `<code>`, `<file>`, `<nowiki>`, `%%…%%`, `<html>` and `<php>` are taken as written: nothing inside them is converted (Blocks, below).
 Lines of such text in a table's cell, a footnote, a link's text, a caption or a heading become one line.
-A link's or a file's target and a bare URL come first, as in DokuWiki: `%%`, `<nowiki>`, `''` or `((` in a target is part of it, and so is `%%` in a bare URL, which the others end; what would end a markdown URL is percent-encoded (`escapeURL`).
-`%%` right after a `://`, or after a parenthesis, a `'`, a `*` or a cell's border that follows a URL, is no part of one: `//Note://%%*x*%%` is an italic "Note:" and `*x*` as written.
+A link's or a file's target and a bare URL come first, as in DokuWiki: `%%`, `<nowiki>`, `''` or `((` in a target is part of it, and so is `%%` in a bare URL's path, which the others end; what would end a markdown URL is percent-encoded (`escapeURL`).
+`%%` right after a `://` or a URL's host, or after a parenthesis, a `'`, a `*` or a cell's border that follows a URL, is no part of one: `//Note://%%*x*%%` is an italic "Note:" and `*x*` as written.
 
 **It is read once, left to right.**
 `mask` (`dokumask.go`) goes over the page and holds aside what is taken as written, a mark in its place; the page's text, its title and the headings its links name all come from it.
@@ -866,10 +867,12 @@ It escapes every sign markdown or Zonewiki reads, wherever it stands and whateve
 |---|---|
 | `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `$`, `@`, `~`, `&`, `!`, `#` | escaped with a backslash: `a\_b`, `\$5`, `\@alice` (no tag, entity, link, wikilink, embed, footnote, code span, emphasis, strikethrough, math, mention or heading) |
 | `\|` | `&#124;`: a table splits a row at `\|` even escaped, and an image's caption would read `\|300` as a width |
-| a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule), with `:` around it or not | the sign escaped: `\- not a list`, `1\. not a list` |
+| a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule, `-- --` neither), with `:` around it or not | the sign escaped: `\- not a list`, `1\. not a list` |
 | a footnote at a line's start with a `:` after it (`((n)): text`) | `[^1]\: text`, or it would be the footnote's own text |
 | a line that converts to one tag alone (`<del>`, `\\` as `<br>`) | the tag with `&#32;` after it: an inline tag, not an HTML block's start (whose lines after it would be raw) |
-| an address in text as written, a heading, a page link's text (`%%http://example.com%%`) | `http\://example.com`, `www\.example.com`, wherever the renderer would link it: text stays text, and the link would take the markup after it for the address's end |
+| an address in text as written, a page link's text (`%%http://example.com%%`) | `http\://example.com`, `www\.example.com`, wherever the renderer would link it: text stays text, and the link would take the markup after it for the address's end |
+| monospace with an `@` in it right after a word (`x''@b.c''`) | ``x<wbr>`@b.c` ``: the renderer would link a mail address from the word into the code, and what follows it would be no code |
+| an address in a heading (`== www.example.com ==`) | as written, which the renderer links: the heading's line is the page's title, and no markup stands after it |
 | a smiley (`:-)`) | as written |
 
 A line's start is escaped on the finished text, each line of text as written that spans several too, and so is a footnote's start and a missing file's caption at one (`((- b))` is `\- b`): a footnote holds blocks as a page does.
@@ -883,7 +886,7 @@ A page is read without its byte order mark and with `\n` line ends; the private-
 
 | Written | Becomes |
 |---|---|
-| `  * item`, `  - item` (two spaces or a tab a level) | `- item`, `1. item` (each numbered one `1.`, markdown counts), a level nested under its parent's text, a level DokuWiki skips not skipped |
+| `  * item`, `  - item` (two spaces or a tab a level) | `- item`, `1. item` (each numbered one `1.`, markdown counts), a level nested under its parent's text, a level DokuWiki skips not skipped; an item without text goes |
 | lines indented two spaces or a tab, not a list | a fenced code block, the indent gone, nothing inside converted |
 | `<code>`, `<code php>`, `<code php a.php>`, `<file …>`, on their own line or in one | a fenced code block on its own lines, `php a.php` its info (the language first; `-` none, options in `[…]` go, a backtick goes), its fence longer than any run of backticks inside |
 | `<html>`, `<HTML>`, `<php>`, `<PHP>` | a fenced code block `html` or `php` (never raw HTML), reported as lost |
