@@ -25,8 +25,9 @@ const writerCasesFile = "../../testdata/writer_cases.json"
 // mode or not), what the page is told then, and of some lists who can be
 // given a task there, who still has theirs, and why not ("reads", "not in
 // it", "either" where the page can't tell; none for who can be given no
-// task anywhere). Page, where it is given, is what the browser answers
-// instead, PageBecause why: its test reads them.
+// task anywhere, or none in a private place). Page, where it is given, is
+// what the browser answers instead ("can", "has" or both), PageBecause why:
+// its test reads them.
 type writerCase struct {
 	Name, Main, Orchard, Asks string
 	Sharing                   bool
@@ -35,19 +36,21 @@ type writerCase struct {
 	Answers                   []struct {
 		List, Who, Why string
 		Can, Has       bool
-		Page           *bool
+		Page           map[string]bool
 	}
 }
 
 // Who can have a task, by the server (WritesIn, as ApplyAssignee asks it,
-// and AssigneeGone) and by the
-// browser (writesIn, assigneeGone and notWriterWhy in public/tasks-core.js,
-// TestWriterCases in tests/test_tasks_core.py): one table of cases. The
-// browser goes by what the page is told, which names no more people than it
-// must (WritersSaid), so that part of a case is the server's own answer:
-// ZONE_WRITERS_UPDATE=1 go test -run TestWriterCases writes it (check the
-// differences it logs first). A new case has "told": null on a line of its
-// own until then.
+// and AssigneeGone) and by the browser (writesIn, assigneeGone and
+// notWriterWhy in public/tasks-core.js, TestWriterCases in
+// tests/test_tasks_core.py): one table of cases. The browser goes by what
+// the page is told, which names no more people than it must (WritersSaid),
+// so that part of a case is the server's own answer, which this writes (in
+// go/; check the differences the test names first):
+//
+//	../run.sh ask env ZONE_WRITERS_UPDATE=1 go test -count=1 -run 'TestWriterCases$' ./internal/web
+//
+// A new case has "told": null on a line of its own until then.
 func TestWriterCases(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(writerCasesFile)
@@ -82,12 +85,13 @@ func TestWriterCases(t *testing.T) {
 }
 
 // writerCaseWiki: the wiki of c: ann, ben, cat and dan are editors, vic a
-// viewer and gus disabled.
+// viewer and gus disabled; ann has a private space journal.
 func writerCaseWiki(t *testing.T, c writerCase) *Server {
 	t.Helper()
 	wk := wikitest.New(t, nil)
 	gitDoorSpaceFile(t, wk, place.MainSpaceFile, "members = "+c.Main+"\n")
 	gitDoorSpaceFile(t, wk, "orchard", "members = "+c.Orchard+"\n")
+	gitDoorSpaceFile(t, wk, "~ann/journal", "title = Journal\n")
 	wikitest.WithUsers(t, wk, "ann", "ben", "cat", "dan", "vic", "gus")
 	users := wk.Store.Settings().Users
 	users["vic"].Role, users["gus"].Disabled = people.RoleViewer, true

@@ -864,20 +864,20 @@ class TestWriterCases:
     (WritesIn and AssigneeGone; TestWriterCases in
     go/internal/web/writercases_test.go; go/testdata/writer_cases.json). The
     browser is asked with exactly what the server tells the page of people in
-    that wiki (told), which that test writes. Where the page can't know what
-    the server does, an answer has the page's own (page, the case's
-    page_because says why)."""
+    that wiki (told), which that test writes. Where the browser answers
+    otherwise than the server, an answer has the browser's own (page: can,
+    has or both; the case's page_because says why)."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "writer_cases.json").read_text(encoding="utf-8"))
     WHY = {"reads": "only reads the space", "not in it": "isn’t in the space", "either": "doesn’t write in the space"}
 
     def test_the_cases_the_server_has(self):
-        # can: of the list's members, where the page knows them, who writes
-        # there (assignableIn in public/tasks.js).
+        # can: whom the page offers: of the list's members, else of the users
+        # it is told, who writes there (assignableIn in public/tasks.js).
         got = run_core(f"""{json.dumps(self.CASES)}.map(c => {{
             const people = {{ ...c.told, users: new Set(c.told.users) }};
             return c.answers.map(({{ list, who }}) => ({{
-              can: (people.members[list]?.includes(who) ?? true) && TasksCore.writesIn(list, who, people),
+              can: (people.members[list] || c.told.users).includes(who) && TasksCore.writesIn(list, who, people),
               has: !TasksCore.assigneeGone({{ list, assignee: who }}, people),
               why: TasksCore.notWriterWhy(list, who, 'The orchard', people),
             }}));
@@ -887,9 +887,9 @@ class TestWriterCases:
             for want, answer in zip(case["answers"], answers, strict=True):
                 asked += 1
                 where = (case["name"], want["list"], want["who"])
-                if "page" in want:
-                    assert case["page_because"] and want["page"] != want["can"], where
-                wrong += [(*where, what, answer[what]) for what in ("can", "has") if answer[what] != want.get("page", want[what])]
+                page = want.get("page", {})
+                assert not page or case["page_because"] and all(want[what] != own for what, own in page.items()), where
+                wrong += [(*where, what, answer[what]) for what in ("can", "has") if answer[what] != page.get(what, want[what])]
                 if "why" in want and answer["why"] != f"{want['who']} {self.WHY[want['why']]} The orchard":
                     wrong.append((*where, "why", answer["why"]))
         assert not wrong and asked > 40

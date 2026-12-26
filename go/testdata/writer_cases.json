@@ -68,6 +68,18 @@
   ]
  },
  {
+  "name": "no one only reads the main space, one is outside it: the writers are named all the same",
+  "main": "ann:owns, ben:writes, cat:writes",
+  "orchard": "ann:owns",
+  "asks": "ann",
+  "told": {"me":"ann","members":{},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["ann","ben","cat"]}}},
+  "answers": [
+   {"list": "todo", "who": "ann", "can": true, "has": true},
+   {"list": "todo", "who": "cat", "can": true, "has": true},
+   {"list": "todo", "who": "dan", "can": false, "has": false, "why": "either"}
+  ]
+ },
+ {
   "name": "the made space's only writer can no longer be given tasks: no one is named",
   "main": "everyone:writes, admins:owns",
   "orchard": "gus:owns, ann:reads",
@@ -93,18 +105,20 @@
   ]
  },
  {
-  "name": "the Inbox and a private list are their user's alone",
+  "name": "the Inbox and the private lists are their user's alone",
   "main": "everyone:reads, ben:owns",
   "orchard": "ann:owns",
   "asks": "ann",
-  "page_because": "writers names no private place, and the Inbox has no address: the page asks whether a task is private before it asks these",
+  "page_because": "writers names no private place, and the Inbox has no address: the dialog (editPrivate in js/taskfields.js), the filter's @none and My tasks (assigneeIs, inMine in tasks-core.js) ask first whether a task is private; a card (js/taskrender.js) doesn't, which shows only on a private task with a name left on it in its file by hand",
   "told": {"me":"ann","members":{},"users":["ann","ben","cat","dan"],"writers":{"main":{"names":["ben"]}}},
   "answers": [
-   {"list": "", "who": "ann", "can": true, "has": true, "page": false},
-   {"list": "", "who": "ben", "can": false, "has": false, "page": true},
+   {"list": "", "who": "ann", "can": true, "has": true, "page": {"can": false, "has": false}},
+   {"list": "", "who": "ben", "can": false, "has": false, "page": {"can": true, "has": true}},
    {"list": "private/todo", "who": "ann", "can": true, "has": true},
-   {"list": "private/todo", "who": "ben", "can": false, "has": false, "page": true},
-   {"list": "private/todo", "who": "gus", "can": false, "has": false}
+   {"list": "private/todo", "who": "ben", "can": false, "has": false, "page": {"can": true, "has": true}},
+   {"list": "private/todo", "who": "gus", "can": false, "has": false},
+   {"list": "private/journal/todo", "who": "ann", "can": true, "has": true},
+   {"list": "private/journal/todo", "who": "ben", "can": false, "has": false, "page": {"can": true, "has": true}}
   ]
  },
  {
@@ -113,14 +127,14 @@
   "orchard": "ann:owns, ben:writes, cat:reads",
   "asks": "ann",
   "sharing": true,
-  "page_because": "told no names, the page can't know who reads alone or can be given no task: it leaves the task theirs",
+  "page_because": "told no names, the page can't know who reads alone or can be given no task: it leaves a task theirs, and offers a list's members, for a list that names none nobody",
   "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat"]},"users":[]},
   "answers": [
-   {"list": "todo", "who": "ben", "can": true, "has": true},
-   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either", "page": true},
-   {"list": "todo", "who": "gus", "can": false, "has": false, "page": true},
+   {"list": "todo", "who": "ben", "can": true, "has": true, "page": {"can": false}},
+   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either", "page": {"has": true}},
+   {"list": "todo", "who": "gus", "can": false, "has": false, "page": {"has": true}},
    {"list": "orchard/todo", "who": "ben", "can": true, "has": true},
-   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads", "page": true},
+   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads", "page": {"can": true, "has": true}},
    {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"},
    {"list": "orchard/todo", "who": "gus", "can": false, "has": false}
   ]

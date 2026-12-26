@@ -673,8 +673,8 @@ A case added for one side is a case for both.
 `golden.json.gz` holds the text functions' answers on every string in the tests from when Zonewiki was ported from Python (recorded from the Python Zonewiki) and on edge cases added since.
 After a deliberate change to one of those functions, `ZONE_GOLDEN_UPDATE=1 go test -run TestGolden` (in `go/`) logs every case that changed and writes the new answers; then make the JavaScript give them too.
 The `*_cases.json` files are edited by hand: add the case, then change both sides until both pass.
-In `writer_cases.json` (who can have a task) the server writes one line of each case, `told`, what it tells the page of people in that wiki, so the browser is asked with nothing the server doesn't send: a new case has `"told": null,` there, and `ZONE_WRITERS_UPDATE=1 go test -run TestWriterCases ./internal/web` (in `go/`) logs what differs and writes it.
-An answer's `page` is the browser's where it can't know what the server does (sharing mode, a private place), the case's `page_because` why.
+In `writer_cases.json` (who can have a task) the server writes one line of each case, `told`, what it tells the page of people in that wiki, so the browser is asked with nothing the server doesn't send: a new case has `"told": null,` there, and `../run.sh ask env ZONE_WRITERS_UPDATE=1 go test -count=1 -run 'TestWriterCases$' ./internal/web` (in `go/`) writes it.
+An answer's `page` is what the browser answers where that differs from the server (sharing mode, a private place), the case's `page_because` why.
 
 ## Suites and runs
 
