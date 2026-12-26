@@ -10,6 +10,8 @@ import (
 
 type (
 	// Settings: the settings file as read, package people's.
+	//
+	//zone:door storetest
 	Settings = people.Settings
 	// User: a user of the settings, package people's.
 	User = people.User

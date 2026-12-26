@@ -18,6 +18,8 @@ import (
 )
 
 // FormatSize: n bytes for a message: "100 MB", "1.5 GB", "512 bytes".
+//
+//zone:door
 func FormatSize(n int64) string {
 	units := []string{"KB", "MB", "GB", "TB"}
 	if n < 1<<10 {
@@ -45,6 +47,8 @@ var usageEvery, usageRecheck = time.Minute, 5 * time.Second
 // what was added since); fresh: at most usageRecheck old. An error where
 // the walk can't tell (a folder it can't read): never a smaller figure,
 // and none kept, so the next call walks again.
+//
+//zone:door accesstest
 func (st *Store) UsedBytes(fresh bool) (int64, error) {
 	st.used.Lock()
 	defer st.used.Unlock()
@@ -115,6 +119,8 @@ func (st *Store) storesSize(ctx context.Context) (int64, error) {
 
 // ForgetUsage: the wiki holds less (a page deleted): the next check walks
 // it, so the room counts at once.
+//
+//zone:door accesstest
 func (st *Store) ForgetUsage() {
 	st.used.Lock()
 	st.used.at = time.Time{}
@@ -136,6 +142,8 @@ func (st *Store) Added(n int64) {
 // so a file deleted on disk counts within seconds; one deleted through
 // Zonewiki at once (ForgetUsage). A size that can't be told (UsedBytes'
 // error) refuses as well, logged: never taken as room.
+//
+//zone:door web
 func (st *Store) CheckRoom(n int64) error {
 	max := st.Settings().StorageMax
 	if max == 0 || n <= 0 {

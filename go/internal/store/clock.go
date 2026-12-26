@@ -9,6 +9,8 @@ import "time"
 // Now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
 // what is due, when the morning is. A test sets the wiki's clock instead
 // (Store.Clock).
+//
+//zone:door web
 func (st *Store) Now() time.Time {
 	if st.Clock != nil {
 		return st.Clock()
@@ -19,6 +21,8 @@ func (st *Store) Now() time.Time {
 // Zone: the wiki's timezone, the setting timezone; unset, the process's
 // (TZ). Every time Zonewiki shows, and every day it reckons, is in it:
 // asked here, never as time.Local.
+//
+//zone:door web mcp
 func (st *Store) Zone() *time.Location {
 	if s := st.Current.Load(); s != nil && s.Zone != nil {
 		return s.Zone
@@ -28,4 +32,6 @@ func (st *Store) Zone() *time.Location {
 
 // ServerZone: the process's timezone (TZ), which a wiki without the
 // setting keeps.
+//
+//zone:door
 func ServerZone() *time.Location { return time.Local }

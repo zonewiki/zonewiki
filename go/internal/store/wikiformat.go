@@ -22,6 +22,8 @@ import (
 // TabsFormat: the format before ReposFormat, one repository at the wiki's
 // root, the only one Zonewiki 0.9's zonewiki format changes: known here for
 // the words of its refusal (formatNotServed).
+//
+//zone:door main
 const TabsFormat = 3
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
@@ -33,23 +35,31 @@ const TabsFormat = 3
 // moved them); 3 (TabsFormat): the views' tabs are data; 4 (ReposFormat):
 // each space is a repository of its own. It is the only one served, the
 // others refused (FormatRefusalIn); Zonewiki 0.9 changes a wiki in format 3.
+//
+//zone:door
 const WikiFormat = ReposFormat
 
 // ReposFormat: the format in which each space is its own repository at
 // the wiki's root under its key (a store per space), as a new wiki's start
 // writes it (StartFolder), with the word formatUnnamed until its naming.
+//
+//zone:door main
 const ReposFormat = 4
 
 // FormatFileName: the file that says which format the wiki's files are
 // in, as its path in the wiki's folder (words, never joined: formatPathIn
 // says where it is). In .zone, which is in no repository: from format 4
 // the root is none.
+//
+//zone:door
 const FormatFileName = ".zone/format"
 
 // OldFormatFileName: the root file in which a wiki in format 3 or older
 // says its format (in git, beside the files it speaks for), read where
 // FormatFileName isn't there (ReadFormatIn), and written only as the
 // guard of a wiki in ReposFormat (writeFormatGuard).
+//
+//zone:door
 const OldFormatFileName = ".zone-format"
 
 // FormatPath: the wiki's format file (FormatFileName) in its folder.
@@ -88,6 +98,8 @@ func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatIn(st.Cfg.Data
 // than 4 alone (formatFileAlone), or the root file saying format 4 or more alone: the
 // guard (writeFormatGuard) of a wiki that lost its format file, and what
 // that said of its naming with it.
+//
+//zone:door
 func ReadFormatIn(dir string) (int, error) {
 	said, err := readFormatIn(dir)
 	return said.n, err
@@ -95,6 +107,8 @@ func ReadFormatIn(dir string) (int, error) {
 
 // FormatSaidIn: ReadFormatIn and UnnamedIn of one read, for who needs both
 // of one state of the file.
+//
+//zone:door
 func FormatSaidIn(dir string) (format int, unnamed bool, err error) {
 	said, err := readFormatIn(dir)
 	return said.n, said.unnamed, err
@@ -105,6 +119,8 @@ func FormatSaidIn(dir string) (format int, unnamed bool, err error) {
 // until its naming's last step (NoteFormat). False for a wiki without
 // the file; an error where the format can't be read (ReadFormatIn),
 // never an answer.
+//
+//zone:door
 func UnnamedIn(dir string) (bool, error) {
 	said, err := readFormatIn(dir)
 	return said.unnamed, err
@@ -363,6 +379,8 @@ func (st *Store) DropFormatTemps() {
 // WriteFormatIn: the format file of the wiki in the folder dir says
 // ReposFormat alone (an import writes the one of the wiki it is putting
 // together), and after it the guard (writeFormatGuard).
+//
+//zone:door
 func WriteFormatIn(dir string) error {
 	if err := writeFormatText(dir, strconv.Itoa(ReposFormat)); err != nil {
 		return err
@@ -419,6 +437,8 @@ func oldFormatPathIn(dir string) string { return filepath.Join(dir, OldFormatFil
 // an import, of a wiki whose archive says it: no
 // start or command that finds one there, as a missing file or list never
 // says that a wiki had no users. The naming's NoteFormat ends it.
+//
+//zone:door
 func WriteUnnamedIn(dir string) error {
 	if err := writeFormatText(dir, strconv.Itoa(ReposFormat)+" "+formatUnnamed); err != nil {
 		return err

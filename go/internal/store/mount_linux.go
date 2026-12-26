@@ -16,6 +16,8 @@ import (
 // system: the same mount id, and the same device (a btrfs subvolume shares
 // its mount but not its device, and a rename across it fails too). An
 // error where either can't be looked at or its mount id can't be told.
+//
+//zone:door adopt
 func SameMount(a, b string) (bool, error) {
 	ma, err := mountOf(a)
 	if err != nil {

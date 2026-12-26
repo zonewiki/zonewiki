@@ -22,6 +22,8 @@ import (
 // name), kind and when it was made, and each part in order; Unreadable
 // where its intent or a part file can't be read or isn't of a format
 // known: nothing of it is known but its id.
+//
+//zone:door
 type OpenSequence struct {
 	ID, Kind, At string
 	Unreadable   bool
@@ -71,6 +73,8 @@ func (st *Store) LostErasures() (lost []OpenSequence, err error) {
 // as recorded (what it moved: access.openTaskMoves); never shown. Gone:
 // a start found its task file gone, not on purpose (goneGain), or its
 // history without it: said to SettleCopies alone, false as listed here.
+//
+//zone:door
 type OpenPart struct {
 	Store   string
 	State   string
@@ -114,6 +118,8 @@ func (o OpenSequence) Left() bool {
 // removes them); none where the folder isn't there. An error wrapping
 // storage.ErrSequenceUnread where it is there and can't be listed: never
 // read as "none".
+//
+//zone:door main
 func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	entries, err := st.sequenceEntries()
 	if err != nil {

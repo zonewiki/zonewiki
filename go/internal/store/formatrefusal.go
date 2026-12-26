@@ -40,6 +40,8 @@ const formatArchiveName = "archive/before-format-4"
 // it), in formatNotServed's and filesWithoutFormatError's words; a folder
 // that can't be looked at refused. Nil in ReposFormat, and for a folder
 // that holds nothing of a wiki's (a new wiki).
+//
+//zone:door
 func FormatRefusalIn(dir string) error {
 	n, err := formatUnfinishedIn(dir)
 	switch {
@@ -153,6 +155,8 @@ const runsOn08 = "this release doesn't open such a wiki, and there is no upgrade
 
 // NoUpgradeFrom08: runsOn08 for the commands' own texts (an import's
 // refusal, the command upgrade).
+//
+//zone:door
 func NoUpgradeFrom08() string { return runsOn08 }
 
 // formatNotServed: why a wiki in format n, not ReposFormat, isn't

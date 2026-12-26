@@ -11,6 +11,8 @@ import (
 
 // FreeBytes: what an unprivileged writer may still write on the file
 // system of dir; an error where it can't be asked.
+//
+//zone:door adopt
 func FreeBytes(dir string) (uint64, error) {
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(dir, &fs); err != nil {

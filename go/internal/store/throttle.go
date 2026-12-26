@@ -30,6 +30,8 @@ import (
 // A try is checked through try, one at a time per client: tries sent at
 // once would otherwise all be let in before the first of them counts as a
 // failure (a hundred connections, a hundred guesses per wait).
+//
+//zone:door
 type Throttle struct {
 	free, totalFree int
 	first, longest  time.Duration
@@ -63,12 +65,17 @@ func (t *Throttle) Try(clock interface{ Now() time.Time }, client, account strin
 
 // TryOutcome: what a try told (TryTold): a wrong guess, a right one, or
 // neither (refused for a reason that tells the guesser nothing).
+//
+//zone:door
 type TryOutcome int
 
 const (
-	TryWrong   TryOutcome = iota // counted as a failure
-	TryRight                     // clears the account's count
-	TryNeither                   // neither counts nor clears
+	//zone:door
+	TryWrong TryOutcome = iota // counted as a failure
+	//zone:door
+	TryRight // clears the account's count
+	//zone:door
+	TryNeither // neither counts nor clears
 )
 
 // TryTold is Try for a check that may tell neither way (TryNeither): such
@@ -122,6 +129,8 @@ type level struct {
 // NewThrottle: a throttle with Zonewiki's numbers: 5 wrong tries free for an
 // account and 20 in all, then a minute's wait doubling up to an hour, a
 // client's total dropping by one an hour.
+//
+//zone:door
 func NewThrottle() *Throttle {
 	return &Throttle{free: 5, totalFree: 20, first: time.Minute, longest: time.Hour, leak: time.Hour,
 		Fails: map[string]failures{}, Totals: map[string]level{}}

@@ -2425,144 +2425,33 @@ func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 	return staging
 }
 
-// reachedThroughLayer: a type of a layer whose fields and methods only the
-// folders inside (from go/) select. Every other package of go/ (package
-// main, the web, the tools, wikitest, the rest of go/internal/), its tests
-// too, selects them only as layerMembersToday lists. The store's Store is
-// Wiki's field Store, so its exported members are a door's to select
-// (wk.Store.GitBlob, wk.Store.ReloadMu): a door that used one would go past
-// the wiki's operations, which check who may.
-var reachedThroughLayer = []struct {
-	pkg, typ string
-	inside   []string
-}{
-	// internal/search: a layer of the wiki's own, as content is (Wiki
-	// holds it as a field); it reads the settings, the state folder and the clock.
-	// internal/news: the same (Wiki holds it as a field); it reads the settings,
-	// the state folder, the clock and git's answers, and sends mail.
-	// internal/spaces: the same (Wiki holds it as a field); it reads and takes
-	// the settings, the state folder and the clock, and lands its writes.
-	{"zonewiki/internal/store", "Store", storeLayerFolders},
-}
-
-// layerMembersToday: today's uses of those members outside, by the folder
-// from go/, "<Type>.<member>": by package, not by function and count as
-// holdTo's lists are, since the question is whether a package may touch
-// the member at all, and a handler split in two shouldn't move an entry.
-// An entry whose uses are gone fails. A new entry comes only under a reason
-// that holds for it, for a member that gives no access (a stamp, a fact of git),
-// in place of what the package did itself before.
-// Today's are what the doors used of the wiki before the store was a
-// package of its own (3.3-M1): the settings, the clock, git, the usage, a
-// request's bookkeeping. None of the names exported for the move (GitBlob,
-// HistoryOf, ReloadMu …) is among them.
-var layerMembersToday = map[string][]string{
-	".": {
-		// The settings, the clock and the usage, as before the store was a package.
-		"Store.BuildOf", "Store.Cfg", "Store.ConfigPath", "Store.Current", "Store.LoadConfig", "Store.LoadWiki", "Store.Settings", "Store.SettingsError",
-		"Store.StartKind", "Store.StartSettings", "Store.StartUsage", "Store.StatePath",
-		// The server's start turns on the background's sync of the saved notes: no page.
-		"Store.KeepNotesSynced",
-		// A folder taken, or made a wiki, as the start does it, by who runs the
-		// command on the host.
-		"Store.InitFolder", "Store.StartFolder", "Store.StartStores", "Store.TakeFolder",
-		// Whether a command may go on: a yes, a no or a refusal, no page.
-		"Store.FormatRefusal", "Store.Importing", "Store.KeptWhole", "Store.ListedRepos", "Store.NoRepository", "Store.OpenSequences",
-		"Store.OtherStoreError", "Store.OwnerError", "Store.ReposOwnerError", "Store.RootRepoError", "Store.SpaceUnderway", "Store.UnfinishedImport",
-		// The settings lock, and the repositories' folders, which export clones.
-		"Store.LockSettings", "Store.Repositories", "Store.ShareSettings",
-		// An adopt's temp folder, what one a stop cut off left, the list it
-		// goes on, and the commit it lies on: a repository no one reads yet.
-		"Store.AdoptedHead", "Store.FinishAdopts", "Store.NewAdoptTemp", "Store.RepoListed",
-		// The export's tests alone, and (Steps) the adopt's.
-		"Store.FinishSequences", "Store.GitSetup", "Store.Steps",
-	},
-	"internal/mcp": {
-		// The settings, the clock and the usage.
-		"Store.Cfg", "Store.CountUsage", "Store.Settings", "Store.UsageActive", "Store.Zone",
-		// Its tests alone. StoreAsks is how often the stores were asked, a number.
-		"Store.Routed", "Store.StoreAsks", "Store.TakeFolder",
-	},
-	"internal/web": {
-		// The settings, the clock, git's upkeep, the usage, the mail, a request's
-		// bookkeeping. LastLook is a stamp its tests set.
-		"Store.CheckRoom", "Store.Cfg", "Store.Clock", "Store.CountUsage", "Store.Current", "Store.FlushUsage", "Store.FlushUsageSoon",
-		"Store.LastLook", "Store.LoadUsage", "Store.LoadWiki", "Store.NeedsEmail", "Store.Now", "Store.Packing", "Store.RelativeTime", "Store.SendLetter", "Store.SendMail",
-		"Store.Settings", "Store.SettingsError", "Store.StatePath", "Store.UsageActive", "Store.UsageFirstDay", "Store.UsageStats",
-		"Store.WarnRequireEmailIdle", "Store.WikiRel", "Store.Zone",
-		// Its tests alone: the usage counted as a serving process does, how often
-		// the stores were asked, a number, and the folder taken anew, so that no
-		// part of the wiki can be told.
-		"Store.StartUsage", "Store.StoreAsks", "Store.TakeFolder",
-	},
-	"internal/access/accesstest": {
-		// A layer's test's pages, users, spaces' files and settings, put in its
-		// wiki as Zonewiki, a hand or a start does, and read back (files, the
-		// history, the bytes held); a commit seen or refused (Committed, Steps).
-		// Only the layers' tests import it.
-		"Store.Cfg", "Store.Committed", "Store.ConfigPath", "Store.ForgetUsage", "Store.Land", "Store.LandWrites", "Store.Settings",
-		"Store.StatePath", "Store.Steps", "Store.UsedBytes",
-	},
-	"internal/store/storetest": {
-		// A test's wiki turned to what a start makes of it (GitOn, StartStores;
-		// Unmade takes a repository off its list again; which stores are not made:
-		// SequenceHistoryRefused), and which store the
-		// tests run on (KeptWhole; WrapOpened closes the pages, so that they open wrapped);
-		// a test's own files committed (Commit).
-		"Store.Cfg", "Store.ClosePages", "Store.GitSetup", "Store.KeepStoresMade", "Store.KeptWhole", "Store.Land", "Store.MakeStores", "Store.Repositories", "Store.SequenceHistoryRefused", "Store.Settings",
-		"Store.ShareSettings", "Store.StartFolder", "Store.StartStores", "Store.StatePath",
-	},
-	"internal/wiki/wikitest": {
-		// A test's wiki made, started, split, probed and changed under it, as a
-		// start, a hand or a format does. Tests only: PagesByHand and SplitStores
-		// are named nowhere else (namedOnly).
-		"Store.Cfg", "Store.Clock", "Store.ConfigPath", "Store.Land", "Store.PagesByHand", "Store.ReloadMu", "Store.Routed",
-		"Store.Settings", "Store.SplitStores", "Store.StartFolder", "Store.StartSettings", "Store.StatePath", "Store.Steps",
-		"Store.TakeFolder",
-	},
-}
-
-// TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer
-// names with a type, no field or method declared on it is selected (wk.X
-// through an embedding or st.X directly, a call or a value) but as
-// layerMembersToday lists. Each package is type-checked with its tests,
-// against readTypedSource's packages, so a member is found by what it is.
-// Not seen: a member called through an interface that *Store satisfies
-// (wk.Store handed as a Throttle's clock).
+// TestTheStoreIsReachedThroughTheWiki: outside the folders that hold the one
+// store (the rule's skip), no field or method declared on store.Store is
+// selected (wk.Store.X or st.X, a call or a value) but in a folder its
+// //zone:door mark names (storeMemberGrants), and each word of such a mark is
+// one where it is still used. By package, not by function and count as
+// holdTo's lists are, since the question is whether a package may touch the
+// member at all. Each package is type-checked with its tests, against
+// readTypedSource's packages, so a member is found by what it is. Not seen: a
+// member called through an interface that *Store satisfies (wk.Store handed
+// as a Throttle's clock).
 func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	im := testedImporter(t)
-	members := map[types.Object]string{} // a member → "Type.member"
-	insideOf := map[types.Object][]string{}
-	for _, r := range reachedThroughLayer {
-		var named *types.Named
-		if p := im.pkgs[r.pkg]; p != nil {
-			if tn, ok := p.Scope().Lookup(r.typ).(*types.TypeName); ok {
-				named, _ = tn.Type().(*types.Named)
-			}
-		}
-		var st *types.Struct
-		if named != nil {
-			st, _ = named.Underlying().(*types.Struct)
-		}
-		if st == nil || st.NumFields() == 0 || named.NumMethods() == 0 {
-			t.Fatalf("%s has no struct type %s with fields and methods: the guard would pass whatever the source says", r.pkg, r.typ)
-		}
-		for i := range st.NumFields() {
-			members[st.Field(i)], insideOf[st.Field(i)] = r.typ+"."+st.Field(i).Name(), r.inside
-		}
-		for i := range named.NumMethods() {
-			members[named.Method(i)], insideOf[named.Method(i)] = r.typ+"."+named.Method(i).Name(), r.inside
-		}
-	}
-	found, selections := map[string][]string{}, 0
+	rule, _ := doorsRules[slices.IndexFunc(doorsRules, func(r doorsRule) bool { return r.name == "Store" })].fromMarks(t) // its faults: TestTheDoorsListsHold
+	members := membersOf(t, im, rule)
+	type use struct{ dir, file, at string }
+	found, selections := map[string][]use{}, 0 // by "Store.member"
 	var checked []string
-	for _, dir := range layerFoldersOutside(t) {
+	for _, dir := range goFolders(t) {
+		if slices.Contains(rule.skip, dir) {
+			continue
+		}
 		info := readTestedFolder(t, dir).info
 		checked, selections = append(checked, dir), selections+len(info.Selections)
 		for id, obj := range info.Uses {
-			if what, ok := members[obj]; ok && !slices.Contains(insideOf[obj], dir) {
+			if what, ok := members[obj]; ok {
 				at := im.s.fset.Position(id.Pos())
-				found[dir+" "+what] = append(found[dir+" "+what], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+				found[what] = append(found[what], use{dir, at.Filename, fmt.Sprintf("%s:%d", at.Filename, at.Line)})
 			}
 		}
 	}
@@ -2574,34 +2463,56 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	if selections == 0 {
 		t.Fatal("no selection was found in the packages checked: the guard would pass whatever the source says")
 	}
-	for _, key := range slices.Sorted(maps.Keys(found)) {
-		if dir, member, _ := strings.Cut(key, " "); !slices.Contains(layerMembersToday[dir], member) {
-			slices.Sort(found[key])
-			t.Errorf("%s: selected outside its layer (%s), and not among today's uses (layerMembersToday).\n"+
-				"Call the wiki's operation that checks who may instead; if the use is deliberate and gives no access, add %q to the list under its reason.",
-				key, strings.Join(found[key], ", "), key)
+	for _, what := range slices.Sorted(maps.Keys(found)) {
+		var refused []string
+		for _, u := range found[what] {
+			if !slices.ContainsFunc(rule.memberGrants, func(g doorsGrant) bool { return g.gives(what, u.dir, u.file, false) }) {
+				refused = append(refused, u.at)
+			}
+		}
+		if len(refused) > 0 {
+			slices.Sort(refused)
+			t.Errorf("%s: selected outside its layer (%s), where no //zone:door mark at its declaration opens it.\n"+
+				"Call the wiki's operation that checks who may instead; if the use is deliberate and gives no access, name its folder in "+
+				"the mark, the last line of the member's doc comment, which says why (its words: %s).",
+				what, strings.Join(refused, ", "), strings.Join(doorsWords(storeMemberGrants), ", "))
 		}
 	}
-	for dir, today := range layerMembersToday {
-		for _, member := range today {
-			if found[dir+" "+member] == nil {
-				t.Errorf("%s %s: listed in layerMembersToday, and the source no longer selects it there: take the entry out.", dir, member)
+	for _, g := range rule.memberGrants {
+		for _, what := range g.names {
+			if !slices.ContainsFunc(found[what], func(u use) bool { return g.gives(what, u.dir, u.file, false) }) {
+				t.Errorf("%s: its mark opens it to %q, which no longer uses it: take the word out, the mark with its last one.",
+					what, strings.TrimPrefix(g.list, "//zone:door "))
 			}
 		}
 	}
 }
 
-// layerFoldersOutside: the folders of go/ with Go files (goFolders), but
-// those inside every type of reachedThroughLayer.
-func layerFoldersOutside(t *testing.T) []string {
-	return slices.DeleteFunc(goFolders(t), func(dir string) bool {
-		for _, r := range reachedThroughLayer {
-			if !slices.Contains(r.inside, dir) {
-				return false
-			}
+// membersOf: the fields and methods declared on the type a rule holds the
+// members of, each as "Store.Cfg".
+func membersOf(t *testing.T, im *internalImporter, rule doorsRule) map[types.Object]string {
+	t.Helper()
+	var named *types.Named
+	if p := im.pkgs["zonewiki/"+rule.dir]; p != nil {
+		if tn, ok := p.Scope().Lookup(rule.members).(*types.TypeName); ok {
+			named, _ = tn.Type().(*types.Named)
 		}
-		return true
-	})
+	}
+	var st *types.Struct
+	if named != nil {
+		st, _ = named.Underlying().(*types.Struct)
+	}
+	if st == nil || st.NumFields() == 0 || named.NumMethods() == 0 {
+		t.Fatalf("%s has no struct type %q with fields and methods: the guard would pass whatever the source says", rule.dir, rule.members)
+	}
+	members := map[types.Object]string{}
+	for field := range st.Fields() {
+		members[field] = rule.members + "." + field.Name()
+	}
+	for method := range named.Methods() {
+		members[method] = rule.members + "." + method.Name()
+	}
+	return members
 }
 
 // goFolders: the folders of go/ with Go files, from go/ ("." for package

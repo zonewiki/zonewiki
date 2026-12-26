@@ -13,10 +13,14 @@ import (
 
 // LockFile takes an exclusive lock on path (made if missing), held until
 // unlock: the settings commands, one at a time (commands.go).
+//
+//zone:door
 func LockFile(path string) (unlock func(), err error) { return lockFile(path, false, true) }
 
 // LockFileNow: LockFile without waiting: ErrLockTaken where another
 // holds the lock (another process, or another open of path in this one).
+//
+//zone:door
 func LockFileNow(path string) (unlock func(), err error) {
 	return lockFile(path, false, false)
 }
@@ -54,6 +58,8 @@ func lockFile(path string, shared, wait bool) (unlock func(), err error) {
 // closed, or the process ends however it ends. ErrFolderTaken when another
 // holds it (a Zonewiki running on the folder, an import into it); another
 // error where it can't be had (a file system without locks).
+//
+//zone:door
 func LockFolder(dir string) (*os.File, error) {
 	f, err := os.Open(dir)
 	if err != nil {

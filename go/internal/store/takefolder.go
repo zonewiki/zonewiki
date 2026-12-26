@@ -39,6 +39,8 @@ import (
 // the folder and gen together (one of the folder before writes nothing),
 // and no reader sees the new folder with the old table while its files
 // are read.
+//
+//zone:door main web mcp wikitest
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.pageStore.Lock()
 	st.dropPagesLocked()
@@ -217,6 +219,8 @@ func formatMissing(data, at string, err error) error {
 // or user in s has (noOnes, A–Z within each listing). A start leaves
 // those as they are (the scan logs them); an export refuses them, as its
 // archive would leave them out.
+//
+//zone:door main storetest
 func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 	st.StartSettings(s)
 	return st.scanStores()

@@ -135,7 +135,7 @@ type Wiki struct {
 	// (TestEveryLayerHoldsTheOneStore). A named field: its fields and
 	// methods are reached through it (wk.Store.Cfg, wk.Store.Settings(),
 	// wk.Store.Now()), and a door names of its package only the names
-	// storeForDoors lists (storedoors_guard_test.go); set by assemble.
+	// marked //zone:door (storedoors_guard_test.go); set by assemble.
 	Store *store.Store
 
 	// Shared: what the wiki's pages and tasks rest on (package shared: the

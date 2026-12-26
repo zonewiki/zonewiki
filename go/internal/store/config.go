@@ -28,6 +28,8 @@ import (
 
 // AppName: Zonewiki's name where it is said to people: a mail's subject
 // and text, the layout's title, OAuth's resource name.
+//
+//zone:door
 const AppName = "Zonewiki"
 
 // Zonewiki's version (semver), bumped by hand when a change is worth a number:
@@ -35,15 +37,21 @@ const AppName = "Zonewiki"
 // the patch for fixes. Between releases it carries "-dev" and names the next one
 // ("0.10.0-dev"); the release commit drops the suffix and gets the tag, the next commit
 // starts the next "-dev".
+//
+//zone:door
 const Version = "0.10.0-dev"
 
 // Where this version's source is, linked from the shortcuts dialog. The AGPL has
 // whoever runs a changed Zonewiki for others offer them its source: a fork changes this.
+//
+//zone:door
 const SourceURL = "https://github.com/zonewiki/zonewiki"
 
 // Environ: the environment Zonewiki reads its deployment settings from,
 // os.Getenv. A function, as the package exports no variable: nothing
 // outside can point it elsewhere.
+//
+//zone:door
 func Environ(key string) string { return os.Getenv(key) }
 
 // A public wiki (ZONE_PUBLIC in the deployment's settings, once named;
@@ -55,14 +63,19 @@ func Environ(key string) string { return os.Getenv(key) }
 // user's name (a name has no '_'), so every rule in access.go that asks who
 // a user is answers for a visitor as for a stranger.
 const (
+	//zone:door
 	PublicView = "view"
+	//zone:door
 	PublicEdit = "edit"
-	Visitor    = "_visitor"
+	//zone:door
+	Visitor = "_visitor"
 )
 
 // Config: what is fixed for the process, from the environment. What the
 // wiki's settings file can set, and Zonewiki reloads, is Settings
 // (configfile.go).
+//
+//zone:door
 type Config struct {
 	Build       string // what Zonewiki was built from, as the start's line and the shortcuts dialog show it (BuildOf)
 	HostData    string // the wiki folder as the host sees it
@@ -95,10 +108,14 @@ type Config struct {
 }
 
 // StateDirIn: Zonewiki's folder in the wiki data.
+//
+//zone:door
 func StateDirIn(data string) string { return filepath.Join(data, people.StateDirName) }
 
 // HasStateDir: something of the name of Zonewiki's folder lies in dir, a
 // link too, wherever it leads; err where it can't be told.
+//
+//zone:door main
 func HasStateDir(dir string) (bool, error) {
 	_, err := os.Lstat(StateDirIn(dir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -108,11 +125,15 @@ func HasStateDir(dir string) (bool, error) {
 }
 
 // StatePath: a file in Zonewiki's folder of the wiki (StateDirIn).
+//
+//zone:door main web wikitest storetest accesstest
 func (st *Store) StatePath(parts ...string) string {
 	return filepath.Join(append([]string{StateDirIn(st.Cfg.Data)}, parts...)...)
 }
 
 // IsHelp: whether arg asks for a command's usage.
+//
+//zone:door
 func IsHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
 }
@@ -121,6 +142,8 @@ func IsHelp(arg string) bool {
 // the wiki's from its settings file and the spaces' files, or says what is
 // wrong with them: a typo shouldn't leave Zonewiki running on a default (a
 // space's file that can't be read leaves that space no one's).
+//
+//zone:door main
 func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, error) {
 	c, err := st.LoadWiki(getenv)
 	if err != nil {
@@ -138,6 +161,8 @@ func (st *Store) LoadConfig(getenv func(string) string) (*Config, *Settings, err
 // store asked, so a command reads a stopped wiki's as a start does.
 // For the commands alone: it reads past the access layer (users, password
 // hashes).
+//
+//zone:door main
 func SettingsIn(data string) (*Settings, error) {
 	dir := StateDirIn(data)
 	f, err := people.ReadConfigFile(filepath.Join(dir, "config"))
@@ -159,6 +184,8 @@ func SettingsIn(data string) (*Settings, error) {
 // one could confirm an address, so the setting holds no one
 // (WarnRequireEmailIdle says so). The one question the gate, the
 // Notifications tab and the Users tab ask.
+//
+//zone:door web
 func (st *Store) NeedsEmail(s *Settings, u *User) bool {
 	return s.RequireEmail && s.Users != nil && u != nil && u.Email == "" && !u.Shared && st.Cfg != nil && st.Cfg.Mail.On()
 }
@@ -168,6 +195,8 @@ func (st *Store) NeedsEmail(s *Settings, u *User) bool {
 // where the deployment sends no mail (NeedsEmail). At the start (before
 // nil), and at a reload only when why it does nothing changed against the
 // settings before, not again at each write of the server's (they reload).
+//
+//zone:door web
 func (st *Store) WarnRequireEmailIdle(before, s *Settings) {
 	if why := st.requireEmailIdle(s); why != "" && (before == nil || st.requireEmailIdle(before) != why) {
 		oplog.Logf("%s", why)
@@ -218,6 +247,8 @@ func wikiFolderThere(data string) error {
 }
 
 // LoadWiki: the settings fixed for the process (Config), the wiki first.
+//
+//zone:door main web
 func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	c := &Config{
 		Build:       st.BuildOf(getenv),
@@ -379,16 +410,22 @@ func isSourceCheckout(dir string) bool {
 // in. It is there from the import's first step to its last, so a folder
 // that holds it holds an import that didn't finish: Zonewiki doesn't start
 // there (UnfinishedImport), and the next import starts over.
+//
+//zone:door
 const ImportDirName = ".zone-import"
 
 // ImportedName: the file in .zone/ an import leaves, which says the folder
 // is a wiki though it may have no format file yet (an archive from before
 // that file): NewWikiError.
+//
+//zone:door
 const ImportedName = "imported"
 
 // UnfinishedImport: why Zonewiki doesn't start in a folder an import didn't
 // finish in: it holds part of a wiki. One where that can't be looked for
 // is refused too, never read as none.
+//
+//zone:door main
 func (st *Store) UnfinishedImport() error {
 	switch _, err := os.Lstat(filepath.Join(st.Cfg.Data, ImportDirName)); {
 	case errors.Is(err, fs.ErrNotExist):
@@ -581,6 +618,8 @@ func notNewWikisFile(name string) bool {
 
 // BuildOf: the build shown next to the version: ZONE_BUILD when the
 // environment names it (the container image), else what go build recorded.
+//
+//zone:door main
 func (st *Store) BuildOf(getenv func(string) string) string {
 	if build := getenv("ZONE_BUILD"); build != "" {
 		return build

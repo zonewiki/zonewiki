@@ -28,19 +28,26 @@ import (
 
 // ReposListName: the list's file in .zone; its lock is the name with
 // .lock.
+//
+//zone:door
 const ReposListName = "repos"
 
 // How a repository on the list came (RepoMade.How).
 const (
+	//zone:door
 	RepoByFormat = "format" // Zonewiki 0.9's change to format 4 put it in place; read, written no more
 	repoByStart  = "start"  // a new wiki's start made main's
 	repoByWrite  = "write"  // the server made it with its space (0.9.0: on its first write)
-	RepoByAdopt  = "adopt"  // zonewiki space adopt took a folder's history in
+	//zone:door
+	RepoByAdopt = "adopt" // zonewiki space adopt took a folder's history in
+	//zone:door
 	RepoByImport = "import" // the import brought it from the archive
 )
 
 // RepoMade: one line of the list: the store's key, how its repository
 // came (RepoBy…) and its first commit ("" where git kept no history).
+//
+//zone:door
 type RepoMade struct {
 	Key, How, Sha string
 }
@@ -105,6 +112,8 @@ func (st *Store) RepoFirstCommit(key storage.StoreKey) (sha string, listed bool,
 // file alone is left, deleted for good or moved to a private space, are
 // none. What a copy of the whole wiki (an export) is held against. An
 // error where the settings or the list can't be told, never fewer.
+//
+//zone:door main
 func (st *Store) ListedRepos() ([]RepoMade, error) {
 	s, err := SettingsIn(st.Cfg.Data)
 	if err != nil {
@@ -191,6 +200,8 @@ func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsS
 // written whole (WriteDurable) under the list's lock
 // (.zone/repos.lock), which the caller takes inside the settings lock it
 // holds (LockSettings, ShareSettings), never the other way round.
+//
+//zone:door
 func ListRepos(data string, whole bool, made ...RepoMade) error {
 	return editReposList(data, func(list map[string]RepoMade) (bool, error) {
 		if whole {
@@ -237,6 +248,8 @@ func unlistRepo(data string, m RepoMade) error {
 // Settings that can't be read, or can't judge the stores, refuse. The
 // list's lock file, made in the import's stage (no one else's), is taken
 // away again: the wiki it becomes isn't handed one.
+//
+//zone:door
 func ListImported(data string, keys []string) error {
 	s, err := SettingsIn(data)
 	if err != nil {

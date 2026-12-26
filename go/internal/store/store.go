@@ -29,6 +29,8 @@ import (
 // (wk.Store.Cfg, wk.Store.Settings()) and embedded by the layers above
 // (Access, through it Shared and the rest), the one pointer every layer
 // holds, and never copied: its locks are its own.
+//
+//zone:door storetest
 type Store struct {
 	// CommitMu: one commit at a time (Land), and no commit while a
 	// pack removes the loose objects it made superfluous (PackNow,
@@ -39,6 +41,8 @@ type Store struct {
 	// the commits since its last pack, and whether a pack or a join runs
 	// now; its own lock. Read by tests waiting for a pack; whether any
 	// repository packs is PackingNow.
+	//
+	//zone:door web
 	Packing packing
 
 	// repos: the wiki's git repositories (repos.go), each made the first
@@ -169,10 +173,14 @@ type Store struct {
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
+	//
+	//zone:door accesstest
 	Committed func(c Commit)
 	// Steps: a test's stop of a write (Land) at a step, a non-nil error
 	// stopping it there; set before the test writes. nil, as in Zonewiki
 	// itself: no stop.
+	//
+	//zone:door main wikitest accesstest
 	Steps func(step Step, l Landing) error
 	// SettleCopies: which tasks the open move o has a new copy of, as its
 	// record is to note it (OpenSequence.Copies), asked at a start alone
@@ -190,11 +198,15 @@ type Store struct {
 	// store is asked; set before the test reads. nil, as in Zonewiki
 	// itself (wikitest.ProbeWiki fails its test on a name its asker
 	// doesn't see).
+	//
+	//zone:door mcp wikitest
 	Routed func(rel string)
 	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last
 	// active day ("": days from before the naming, which pruneUsage drops).
+	//
+	//zone:door web
 	UsageStats struct {
 		sync.Mutex
 		on      bool
@@ -216,12 +228,17 @@ type Store struct {
 
 	// Current: the settings in effect, which Settings() reads; a change
 	// replaces them whole (PutInEffect).
+	//
+	//zone:door main web
 	Current atomic.Pointer[Settings]
 	// ReloadMu locks what the reload (ReloadSettings, which looks at the
 	// file at most every ReloadEvery) keeps of the file: LastLook, its last
 	// look, and LastStat. settingsErr: why the file's last change wasn't
 	// taken (SettingsError).
-	ReloadMu    sync.Mutex
+	//
+	//zone:door wikitest
+	ReloadMu sync.Mutex
+	//zone:door web
 	LastLook    time.Time
 	LastStat    os.FileInfo // the file as last read; nil: there was none
 	settingsErr atomic.Pointer[string]
@@ -230,15 +247,21 @@ type Store struct {
 	// nothing; zonewiki import leaves it so): an error where its format
 	// isn't served (FormatRefusalIn), which a command refuses on, the lock
 	// let go (commands.go). Set before the first take, never changed after.
+	//
+	//zone:door main
 	FormatRefusal func(dir string) error
 
 	// Importing: this run is zonewiki import, which starts over in a
 	// folder an import didn't finish in: TakeFolder takes that one for it
 	// alone (UnfinishedImport).
+	//
+	//zone:door main
 	Importing bool
 
 	// Clock: the time a test wants it to be (now, clock.go); nil, as it
 	// is but in a test: the machine's.
+	//
+	//zone:door web wikitest
 	Clock func() time.Time
 
 	// pageStore: OpenPages' store, opened for the folder data: the
@@ -252,6 +275,8 @@ type Store struct {
 
 	// StoreAsks counts how often a store was asked whether it may answer
 	// (servedWay), once or more a call (a test's measure).
+	//
+	//zone:door web mcp
 	StoreAsks atomic.Int64
 
 	// The configuration (config.go).
@@ -260,6 +285,8 @@ type Store struct {
 	// among it Data, the wiki's folder. nil in a new wiki: it is set once,
 	// before the wiki answers anything (main, a command, a test's
 	// testWiki).
+	//
+	//zone:door main web mcp wikitest storetest accesstest
 	Cfg *Config
 }
 
@@ -301,6 +328,8 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings), homesMa
 // folder: a test's pages laid out as stores per space (~/alice/home/x)
 // are a test's, its table set by SplitStores, never read as a wiki
 // whose format file went away.
+//
+//zone:door storetest
 func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings), homesMade func()) (*Store, error) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
 		return nil, err
@@ -331,6 +360,8 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 // test's wiki makers of a repository per space (wikitest.New), whose
 // start refuses a folder already holding pages. Tests only
 // (TestNamedOnlyWhereListed).
+//
+//zone:door wikitest
 func (st *Store) PagesByHand(pages map[string]string) error {
 	st.ClosePages()
 	return pagesInStore(st.Cfg.Data, pages)

@@ -21,6 +21,8 @@ const adoptJournalName = "adopt.json"
 // command holds (LockFileNow) from its first check to its end, so that one
 // adopt runs at a time and no one takes its temp folder away; the start takes it
 // to finish a cut-off one (finishTemps), a format to run beside none.
+//
+//zone:door
 func AdoptLockPath(data string) string { return filepath.Join(StateDirIn(data), "adopt.lock") }
 
 // AdoptCutOffIn: why neither a start nor a command opens the wiki in dir
@@ -29,6 +31,8 @@ func AdoptLockPath(data string) string { return filepath.Join(StateDirIn(data), 
 // nothing may be made, written or deleted at its key until it is finished.
 // Nil where none is there; an error too where it can't be looked for,
 // never "none" then.
+//
+//zone:door
 func AdoptCutOffIn(dir string) error {
 	path := filepath.Join(StateDirIn(dir), adoptJournalName)
 	switch _, err := os.Lstat(path); {
@@ -45,6 +49,8 @@ func AdoptCutOffIn(dir string) error {
 // RepoListed: the store key's line on the list of the repositories Zonewiki
 // made in the wiki's folder (ListRepos), and whether it has one; an error
 // where the list can't be read, never "not listed" then.
+//
+//zone:door main
 func (st *Store) RepoListed(key string) (m RepoMade, listed bool, err error) {
 	list, err := readReposList(st.dataDir())
 	if err != nil {

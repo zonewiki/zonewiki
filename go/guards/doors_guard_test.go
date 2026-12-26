@@ -25,7 +25,9 @@ import (
 // its own. Go doesn't stop it (every package is under go/internal/, which
 // all of go/ may import), so this table does. Each package's lists stay in
 // its own file (pagesdoors_guard_test.go …), with why each name is there;
-// doorsRules says what else each package's rule holds.
+// the store's names have marks instead, //zone:door where each is declared
+// (zonemarks_guard_test.go). doorsRules says what else each package's rule
+// holds.
 
 // doorsRule: one layer whose top-level names the doors name only from its
 // lists. Its ForDoors names any folder may name; every other exported name,
@@ -36,6 +38,16 @@ type doorsRule struct {
 	dir      string // the package's folder: internal/pages
 	forDoors []string
 	grants   []doorsGrant
+	// marked: the names of forDoors and of the grants are read from the
+	// package's //zone:door marks (fromMarks), not listed here.
+	marked bool
+	// members: the type whose fields and methods the doors select through
+	// the wiki's field (wk.Store.GitBlob, wk.Store.ReloadMu), so that one
+	// may go past the wiki's operations, which check who may: only the
+	// folders on skip and those memberGrants give one to select it
+	// (TestTheStoreIsReachedThroughTheWiki). "": no member is held.
+	members      string
+	memberGrants []doorsGrant
 	// skip: the folders beside dir that may name all of the package (the
 	// wiki, content, the layers that hold the one store). The wiki not on
 	// it is read by syntax (doorsNamedInTheWiki).
@@ -54,7 +66,7 @@ type doorsRule struct {
 // take (built only with another tag, sqlitestore), not in a file every
 // build takes that is merely named so.
 type doorsGrant struct {
-	list   string // the list's name, for the errors
+	list   string // the list's name, for the errors; of a marked rule, the word in its marks
 	dir    string
 	names  []string
 	only   string
@@ -82,9 +94,9 @@ func doorsGrantsOf(list string, byDir map[string][]string, only string) []doorsG
 //     their ForLayers names, their tests tasksForLayerTests' too.
 //   - news: spaces names newsForSpaces' names, and its tests news.New.
 //   - search: wikitest names searchForTestWikis' names.
-//   - store: the layers that hold the one store name all of it; wikitest,
-//     main and main's tests names of their own lists, and a test built only
-//     with the tag sqlitestore storeForSQLiteTests'; it exports no variable.
+//   - store: its names have marks (storeGrants says their words); the layers
+//     that hold the one store name all of it, and its Store's members are
+//     held too; it exports no variable.
 var doorsRules = []doorsRule{
 	{name: "Content", dir: "internal/content", forDoors: contentForDoors,
 		grants: slices.Concat(doorsGrantsOf("contentForLayers", contentForLayers, ""),
@@ -128,19 +140,8 @@ var doorsRules = []doorsRule{
 		skip:      []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Spaces", risk: "it can't pass a limit or a lock"},
-	{name: "Store", dir: "internal/store", forDoors: storeForDoors,
-		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
-			{list: "storeForStoretest", dir: "internal/store/storetest", names: storeForStoretest},
-			{list: "storeForAccesstest", dir: "internal/access/accesstest", names: storeForAccesstest},
-			{list: "storeForMain", dir: ".", names: storeForMain},
-			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
-			{list: "storeForAdopt", dir: "internal/adopt", names: storeForAdopt},
-			// tagged: a file the faultpoints build doesn't take. That it is one
-			// only the tag sqlitestore builds rests on checkLayerFolderWithTests,
-			// whose Fatal refuses an unbuilt file importing zonewiki/ unless
-			// sqliteTaggedTestMayImport finds its //go:build sqlitestore line
-			// (sqliteTagged): loosen that and this grant opens with it.
-			{list: "storeForSQLiteTests", names: storeForSQLiteTests, only: "_sqlite_test.go", tagged: true}},
+	{name: "Store", dir: "internal/store", marked: true, grants: storeGrants,
+		members: "Store", memberGrants: storeMemberGrants,
 		skip:      storeLayerFolders,
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Store", risk: "it can't make, open or write a store", noVars: true},
@@ -182,6 +183,7 @@ func TestOnlyTheWikiMakes(t *testing.T) {
 	}
 	for _, rule := range doorsRules {
 		t.Run(rule.name, func(t *testing.T) {
+			rule, _ := rule.fromMarks(t) // a faulty mark opens nothing; TestTheDoorsListsHold says it
 			checkDoorsRule(t, im, rule, read)
 		})
 	}
@@ -264,25 +266,28 @@ func checkDoorsRule(t *testing.T, im *internalImporter, rule doorsRule, read fun
 	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
-		t.Errorf("%s.%s is named outside the wiki and its layers (%s): %s, and a door names of package %s only what "+
-			"%sForDoors lists (%sdoors_guard_test.go). Use the wiki's (wk.%s), or, if a door needs the name and %s, put it "+
-			"on %sForDoors with why; if a layer of the wiki needs it, on its grant there (doorsRules).", pkg.Name(), name, strings.Join(found[name], ", "), rule.holder, pkg.Name(), pkg.Name(),
-			pkg.Name(), rule.name, rule.risk, pkg.Name())
+		open, how := pkg.Name()+"ForDoors lists ("+pkg.Name()+"doors_guard_test.go)", "put it on "+pkg.Name()+
+			"ForDoors with why; if a layer of the wiki needs it, on its grant there (doorsRules)"
+		if rule.marked {
+			open, how = "a mark at its declaration opens to it", "write //zone:door as the last line of the name's doc comment, which says why, "+
+				"with who needs it unless every door may ("+strings.ReplaceAll(strings.Join(doorsWords(rule.grants), ", "), "//zone:door ", "")+")"
+		}
+		t.Errorf("%s.%s is named outside the wiki and its layers (%s): %s, and a door names of package %s only what %s. "+
+			"Use the wiki's (wk.%s), or, if a door needs the name and %s, %s.",
+			pkg.Name(), name, strings.Join(found[name], ", "), rule.holder, pkg.Name(), open, rule.name, rule.risk, how)
 	}
 }
 
 // allows: whether a file of dir (tagged: one the faultpoints build doesn't
 // take) may name the layer's top-level name.
 func (rule doorsRule) allows(name, dir, file string, tagged bool) bool {
-	if slices.Contains(rule.forDoors, name) {
-		return true
-	}
-	for _, g := range rule.grants {
-		if (g.dir == "" || g.dir == dir) && strings.HasSuffix(file, g.only) && (tagged || !g.tagged) && slices.Contains(g.names, name) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(rule.forDoors, name) ||
+		slices.ContainsFunc(rule.grants, func(g doorsGrant) bool { return g.gives(name, dir, file, tagged) })
+}
+
+// gives: whether the grant lets a file of dir name name.
+func (g doorsGrant) gives(name, dir, file string, tagged bool) bool {
+	return (g.dir == "" || g.dir == dir) && strings.HasSuffix(file, g.only) && (tagged || !g.tagged) && slices.Contains(g.names, name)
 }
 
 // doorsBelowTestsImportNot: no test file of dir, a folder pkg imports
@@ -420,7 +425,8 @@ func doorsNamedInTheWiki(t *testing.T, pg *types.Package, named func(obj types.O
 // folder lock's error, the environment) and no use check here holds. A
 // name on no list needs no entry: TestOnlyTheWikiMakes refuses it where it
 // is first named. Without this check a list could keep a name that is gone,
-// and give it to every door the day it is declared again.
+// and give it to every door the day it is declared again. Of a layer with
+// marks, each is one that can be read, at an exported name (markedIn).
 func TestTheDoorsListsHold(t *testing.T) {
 	readTypedSource(t)
 	checkDoorsRulesCoverTheWiki(t)
@@ -429,6 +435,10 @@ func TestTheDoorsListsHold(t *testing.T) {
 			pkg := typedSource.im.pkgs["zonewiki/"+rule.dir]
 			if pkg == nil {
 				t.Fatalf("package %s wasn't read: the guard would pass whatever the source says", rule.dir)
+			}
+			rule, faults := rule.fromMarks(t)
+			for _, fault := range faults {
+				t.Error(fault)
 			}
 			checkDoorsLists(t, rule, pkg)
 		})
@@ -439,6 +449,9 @@ func TestTheDoorsListsHold(t *testing.T) {
 func checkDoorsLists(t *testing.T, rule doorsRule, pkg *types.Package) {
 	base := path.Base(rule.dir)
 	doors := base + "ForDoors"
+	if rule.marked {
+		doors = "//zone:door"
+	}
 	declared := func(list, name string) {
 		if obj := pkg.Scope().Lookup(name); obj == nil || !obj.Exported() {
 			t.Errorf("%s lists %s, which package %s doesn't declare (exported): take it out, or name what it is now.", list, name, base)

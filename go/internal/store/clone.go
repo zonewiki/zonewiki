@@ -31,12 +31,16 @@ const (
 	// ErrCloneNotThere: the key is no repository of the wiki's (not in
 	// its key table, the wiki kept whole, or no .git yet). The door
 	// answers it as a space that isn't there. Nothing was written.
+	//
+	//zone:door
 	ErrCloneNotThere storeError = "no such store to clone"
 	// ErrCloneRefused: the repository is there but can't be served now
 	// (its HEAD names no branch with a commit, or it borrows objects or
 	// refs from another repository, or what it is can't be read). The
 	// error says why, for the log; the door answers CloneRefused.
 	// Nothing was written.
+	//
+	//zone:door
 	ErrCloneRefused storeError = "store can't be cloned now"
 	// ErrCloneNotServed: the request of a pack asks what a clone doesn't
 	// serve (a deepen-not, git's --shallow-exclude; a kind of line or a
@@ -44,6 +48,8 @@ const (
 	// says which kind, never more of what the request said; the door
 	// answers ClonePackRefused with MsgCloneNotServed. Nothing was
 	// written.
+	//
+	//zone:door
 	ErrCloneNotServed storeError = "the request asks what a clone doesn't serve"
 )
 
@@ -272,6 +278,8 @@ func cloneBranchCommits(ctx context.Context, r gitrepo.Repo, branch string, ids 
 // CloneRefused writes the advertisement that refuses a clone with why,
 // which git prints as "remote error: <why>": the service header, a
 // flush and one pkt "ERR <why>" (why on one line).
+//
+//zone:door
 func CloneRefused(out io.Writer, why string) error {
 	why = strings.Join(strings.Fields(why), " ")
 	_, err := io.WriteString(out, pktLine("# service=git-upload-pack\n")+"0000"+pktLine("ERR "+why+"\n"))
@@ -283,6 +291,8 @@ func CloneRefused(out io.Writer, why string) error {
 // (why on one line), where git reads its first line of the pack's
 // answer. (CloneRefused's service header would be a protocol error
 // there, and the words would be lost.)
+//
+//zone:door
 func ClonePackRefused(out io.Writer, why string) error {
 	_, err := io.WriteString(out, pktLine("ERR "+strings.Join(strings.Fields(why), " ")+"\n"))
 	return err

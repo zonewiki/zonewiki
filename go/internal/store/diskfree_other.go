@@ -8,4 +8,6 @@ import "errors"
 
 // FreeBytes: elsewhere unknown, an error: what asks (the format) refuses
 // rather than run out of disk halfway.
+//
+//zone:door adopt
 func FreeBytes(dir string) (uint64, error) { return 0, errors.ErrUnsupported }

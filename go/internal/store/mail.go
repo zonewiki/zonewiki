@@ -31,6 +31,8 @@ import (
 
 // MailConfig: how Zonewiki sends mail: through an SMTP server, or into the
 // wiki's mail folder (spool.go), which whoever runs Zonewiki sends from.
+//
+//zone:door
 type MailConfig struct {
 	Spool          bool   // ZONE_MAIL_SPOOL: each mail is a file in .zone/outbox/
 	Host           string // the SMTP server; "" and no Spool: Zonewiki sends no mail
@@ -141,6 +143,8 @@ var (
 
 // Letter: what a mail says and to whom. ReplyTo and Picture are a problem
 // report's (SendLetter); every other mail is a text alone.
+//
+//zone:door
 type Letter struct {
 	To, Subject, Body string
 	ReplyTo           string // a checked address (people.ValidEmail), or ""
@@ -149,6 +153,8 @@ type Letter struct {
 }
 
 // SendMail sends a plain-text mail to the address to.
+//
+//zone:door web
 func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
 	return st.SendLetter(m, Letter{To: to, Subject: subject, Body: body})
 }
@@ -167,6 +173,8 @@ func (e *mailError) Unwrap() error { return e.err }
 // step it failed at and, where the mail server refused, its reply code. For
 // the log of a mail whose text and addresses mustn't be in it: a server's
 // answer may quote them.
+//
+//zone:door
 func MailFailure(err error) string {
 	step := "mail folder" // SpoolMail's, but for a full folder
 	var at *mailError
@@ -184,6 +192,7 @@ func MailFailure(err error) string {
 // mail folder (SpoolMail).
 //
 //zone:complex 16
+//zone:door web
 func (st *Store) SendLetter(m MailConfig, l Letter) error {
 	if m.Spool {
 		return st.SpoolMail(l)

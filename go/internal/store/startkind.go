@@ -25,10 +25,14 @@ import (
 // a Zonewiki runs on the folder, or an import into it. A constant, as the
 // package exports no variable: written, it would turn off the folder lock
 // (LockFolder returns it, TakeFolderLock tells it by errors.Is).
+//
+//zone:door
 const ErrFolderTaken storeError = "another Zonewiki is running on this folder"
 
 // ErrLockTaken: a file's lock is held by another (LockFileNow, which
 // doesn't wait for it). A constant, as ErrFolderTaken.
+//
+//zone:door
 const ErrLockTaken storeError = "another holds the lock"
 
 // storeError: an error of the store's that is a constant (ErrFolderTaken,
@@ -104,6 +108,8 @@ const (
 // StartFolderError) and StartFolder, which gives a new wiki ReposFormat;
 // any other format, or none, is refused here too (formatNotServed), never
 // answered as named or as new.
+//
+//zone:door main
 func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err

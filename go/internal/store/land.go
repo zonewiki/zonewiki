@@ -30,6 +30,8 @@ import (
 // both: files written above the store (the import's uploads, until
 // B6.2b) committed with the writes, never taken back (gitstore's
 // Options.Also); never with Draft.
+//
+//zone:door main_test wikitest storetest accesstest
 type Landing struct {
 	User    string              // whom the commit names ("": Zonewiki itself)
 	Message commitwords.Subject // the commit's message, said with commitwords' words
@@ -56,12 +58,15 @@ type Landing struct {
 }
 
 // Step: a named point of a write, where a test (Steps) may stop it.
+//
+//zone:door main_test wikitest accesstest
 type Step = storage.Step
 
 // The steps, as storage names them.
 const (
-	StepWrite  = storage.StepWrite
-	StepSync   = storage.StepSync
+	StepWrite = storage.StepWrite
+	StepSync  = storage.StepSync
+	//zone:door wikitest accesstest
 	StepCommit = storage.StepCommit
 	StepTell   = storage.StepTell
 )
@@ -101,6 +106,8 @@ const landBusyTries = 3
 // A test's stop (Steps) at sync or commit is such a failure; at tell git
 // has committed: the drafts are forgotten and the commit counted, only
 // the hook is skipped, the stop logged and nil returned.
+//
+//zone:door wikitest storetest accesstest
 func (st *Store) Land(l Landing) (sha string, err error) {
 	d, err := st.LandWrites(context.Background(), l)
 	return string(d.Version), err
@@ -125,6 +132,8 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // elsewhere is refused first (landWaits); a sequence's own parts and
 // the start land by landWrites, past it. Before that, one in a store an
 // open space's deletion holds back (spaceWaits).
+//
+//zone:door accesstest
 func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, error) {
 	if err := st.spaceWaits(l); err != nil {
 		oplog.Logf("commit %q: %v", l.Message, err)

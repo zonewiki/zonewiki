@@ -103,15 +103,15 @@ func complexityFaults(fset *token.FileSet, f *ast.File) []string {
 	fault := func(at token.Pos, format string, args ...any) {
 		faults = append(faults, fset.Position(at).String()+": "+fmt.Sprintf(format, args...))
 	}
-	marks := complexMarks(f.Comments...)
+	marks := zoneMarks(f.Comments, "complex")
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || fn.Body == nil {
 			continue
 		}
 		name, n, limit := declared(fn)[0].name, complexity(fn.Body), maxComplexity
-		for i, c := range complexMarks(fn.Doc) {
-			marks = slices.DeleteFunc(marks, func(m *ast.Comment) bool { return m == c })
+		for i, c := range zoneMarks([]*ast.CommentGroup{fn.Doc}, "complex") {
+			marks = slices.DeleteFunc(marks, func(m zoneMark) bool { return m == c })
 			m := complexMark.FindStringSubmatch(c.Text)
 			switch {
 			case m == nil || i > 0:
@@ -134,23 +134,6 @@ func complexityFaults(fset *token.FileSet, f *ast.File) []string {
 		fault(c.Pos(), "%s stands in no function's doc comment: put it right above its function, or delete it.", c.Text)
 	}
 	return faults
-}
-
-// complexMarks: the comments of groups (nil for a function without a doc
-// comment) that are marks, or are meant as one.
-func complexMarks(groups ...*ast.CommentGroup) []*ast.Comment {
-	var marks []*ast.Comment
-	for _, group := range groups {
-		if group == nil {
-			continue
-		}
-		for _, c := range group.List {
-			if strings.HasPrefix(strings.TrimLeft(c.Text, "/* \t\n"), "zone:complex") {
-				marks = append(marks, c)
-			}
-		}
-	}
-	return marks
 }
 
 // complexMark: a mark, with the complexity its function may have at most.

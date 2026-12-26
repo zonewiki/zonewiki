@@ -61,6 +61,8 @@ type InitAsk func(question string) (yes, asked bool)
 // only the one it made: a stop between making and listing it is refused
 // too, initForeignMain), one on it that is lost (mainLostError). The caller takes the folder again (TakeFolder)
 // after it.
+//
+//zone:door main
 func (st *Store) InitFolder(ask InitAsk) error {
 	if skip, err := st.initSkipped(); skip || err != nil {
 		return err

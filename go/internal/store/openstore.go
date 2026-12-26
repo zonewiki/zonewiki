@@ -25,6 +25,8 @@ import (
 // DBName: the SQLite store's database in the wiki's folder, beside .zone
 // (the database is content, .zone is local); SQLite keeps its -wal and
 // -shm files beside it (DBFiles).
+//
+//zone:door main_test wikitest storetest accesstest sqlite_test
 const DBName = "wiki.db"
 
 // DBFiles: the database's files, each the SQLite store's alone: no
@@ -36,6 +38,8 @@ func DBFiles() []string { return []string{DBName, DBName + "-wal", DBName + "-sh
 // LoadConfig) and how it is opened (Open): on its database db (DBName in
 // the wiki's folder), holding to rules, synced at every write where sync
 // (Config.Sync).
+//
+//zone:door main storetest sqlite_test
 type Opener struct {
 	Caps storage.Caps
 	Open func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
@@ -54,6 +58,8 @@ var openStore *Opener
 // tests that run a layer on another store.
 // Never while the server runs: that would flip the store under the open
 // wiki, its drafts and landings (data loss).
+//
+//zone:door main storetest sqlite_test
 func UseStore(o *Opener) { openStore = o }
 
 // diskless: a store other than git's as Pages, in the wiki's store st:
@@ -187,6 +193,8 @@ func closeStore(s any) {
 // and forgotten (the next OpenPages opens it again), so that the wiki's
 // folder can go (Wiki.Settle, at the end of a test or the process). The
 // git store holds nothing open: nothing to do.
+//
+//zone:door storetest
 func (st *Store) ClosePages() {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
@@ -262,6 +270,8 @@ func (st *Store) Side() any {
 // .zone-format, DBFiles and an empty _assets: it would serve an empty
 // wiki beside the pages. A folder (or file) that can't be looked at is
 // refused too, never read as nothing there.
+//
+//zone:door main
 func (st *Store) OtherStoreError() error {
 	data := st.Cfg.Data
 	if openStore == nil {

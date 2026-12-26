@@ -9,6 +9,8 @@ import "errors"
 
 // SameMount: elsewhere unknown, an error: what asks (the format) refuses
 // rather than rename across mounts.
+//
+//zone:door adopt
 func SameMount(a, b string) (bool, error) { return false, errors.ErrUnsupported }
 
 // folderID: elsewhere unknown, an error.

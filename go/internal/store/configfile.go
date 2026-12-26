@@ -21,6 +21,8 @@ import (
 
 // ConfigPath: the wiki's settings file, .zone/config in Zonewiki's folder
 // (StatePath), which is never in git.
+//
+//zone:door main wikitest accesstest
 func (st *Store) ConfigPath() string { return st.StatePath("config") }
 
 // SettingsLock: the settings file held for a change (LockSettings), so
@@ -38,6 +40,8 @@ type SettingsLock struct {
 // in this process or another, a writer of a space's file too
 // (ShareSettings). Taken once in a call chain: a second take waits on the
 // first.
+//
+//zone:door main
 func (st *Store) LockSettings() (*SettingsLock, error) {
 	unlock, err := st.takeSettingsLock(false)
 	if err != nil {
@@ -66,6 +70,8 @@ func (st *Store) LockSettings() (*SettingsLock, error) {
 // (eraseLocked), so ReloadMu is never taken under LockSettings: the two
 // would wait on each other. Only adopt does, in a command's own process,
 // which runs neither.
+//
+//zone:door main storetest
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
@@ -123,12 +129,16 @@ func (h *SettingsLock) Unlock() { h.unlock() }
 // given two: an answer that must be of one set reads it once, or asks
 // UnderOneSet. What it returns is shared by every request: read, never
 // changed.
+//
+//zone:door main web mcp wikitest storetest accesstest
 func (st *Store) Settings() *Settings { return st.Current.Load() }
 
 // StartSettings: the settings Zonewiki starts with, the spaces' files read
 // with them (those changed since s read them: LoadSpaceBook), and the
 // file's state for reloads. What is put in effect is a copy of s
 // (WithSpaceBook), not s itself: ask st.Settings() for it after.
+//
+//zone:door main wikitest
 func (st *Store) StartSettings(s *Settings) {
 	if st.Cfg != nil {
 		s = st.WithSpacesOf(s, s)
@@ -155,6 +165,8 @@ func (st *Store) WithSpacesOf(s, before *Settings) *Settings {
 }
 
 // SettingsError: why the file's last change wasn't taken ("": it was).
+//
+//zone:door main web
 func (st *Store) SettingsError() string {
 	if e := st.settingsErr.Load(); e != nil {
 		return *e

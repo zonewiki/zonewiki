@@ -21,6 +21,8 @@ import (
 // error), "init" (git init fails: Cause git's words) or "git" (a later git
 // step); Err its words, which
 // name no caller's step, so a caller may say them in its own.
+//
+//zone:door
 type RepoMakeError struct {
 	Kind  string
 	Err   error
@@ -36,6 +38,8 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 // SpaceRepoRun: how MakeSpaceRepo runs what it does. Git runs git in the
 // folder with env added (nil Git: no git on this host, so the folder is
 // all that is made).
+//
+//zone:door
 type SpaceRepoRun struct {
 	Git  func(env []string, args ...string) GitResult
 	Sync bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
@@ -57,6 +61,8 @@ func zonewikiCommitter(at int64) []string {
 // SpaceHistoryStarted, the key in a trailer, so no two repositories
 // share a sha). Its first sha, "" without git. A *RepoMakeError for a
 // failure.
+//
+//zone:door
 func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) {
 	if err := makeSpaceFolder(dir); err != nil {
 		return "", &RepoMakeError{"folder", fmt.Errorf("the folder of %s can't be made (%w)", key, err), err}

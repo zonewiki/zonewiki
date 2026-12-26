@@ -12,10 +12,14 @@ import (
 
 // LockFile: no lock where there is no flock; the settings commands then
 // rely on their check that the file didn't change meanwhile alone.
+//
+//zone:door
 func LockFile(path string) (unlock func(), err error) { return func() {}, nil }
 
 // LockFileNow: an error where there is no flock: what holds only under
 // the lock never runs unlocked.
+//
+//zone:door
 func LockFileNow(path string) (unlock func(), err error) { return nil, errors.ErrUnsupported }
 
 // lockFile: LockFile, none, never waiting.
@@ -25,4 +29,6 @@ func lockFile(path string, shared, wait bool) (unlock func(), err error) {
 
 // LockFolder: no instance lock where there is no flock (an error, which
 // the start logs and goes on without it).
+//
+//zone:door
 func LockFolder(dir string) (*os.File, error) { return nil, errors.ErrUnsupported }

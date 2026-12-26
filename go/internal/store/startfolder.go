@@ -48,6 +48,8 @@ const mainStore = storage.StoreKey(place.MainSpaceName)
 // outerRepo, doesn't see it once the space has its .git). Said once, for
 // the root; for a new one in rootRepoNoWiki's words. An error too where the format file or the .git can't be
 // looked at.
+//
+//zone:door main
 func (st *Store) RootRepoError() error {
 	git, err := history.HasGitDir(st.Cfg.Data)
 	if err != nil || !git {
@@ -94,6 +96,8 @@ func rootRepoNoWiki(dir string, names []string) error {
 // SQLite) startWhole's; a lost guard put back (keepFormatGuard); s put in effect and the stores read
 // (StartStores), each root entry no store's said in the log (logNoOnes).
 // Its error stops the start.
+//
+//zone:door main wikitest storetest
 func (st *Store) StartFolder(s *Settings) error {
 	if err := st.finishTemps(); err != nil {
 		return err
@@ -341,6 +345,8 @@ func (st *Store) finishTemps() error {
 // running server may be using. The caller holds adopt's lock
 // (AdoptLockPath), not the settings lock, and knows the folder for a wiki
 // this Zonewiki serves (the start, or the command once it checked that).
+//
+//zone:door main
 func (st *Store) FinishAdopts() error { return st.finishTempsOf(adoptTempPrefix) }
 
 // finishTempsOf: each temp folder in .zone/tmp whose name begins with

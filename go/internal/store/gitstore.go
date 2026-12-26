@@ -31,6 +31,8 @@ import (
 )
 
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
+//
+//zone:door
 type GitResult = gitrepo.Result
 
 // gitRepo: the repository as git runs in it, at its folder.
@@ -111,6 +113,8 @@ func (r *repo) RunGitShares(paths []string, args ...string) GitResult {
 }
 
 // WikiRel: a file's path relative to the wiki, with "/" (as git names it).
+//
+//zone:door web
 func (st *Store) WikiRel(path string) (string, bool) {
 	rel, err := filepath.Rel(st.Cfg.Data, path)
 	return filepath.ToSlash(rel), err == nil
@@ -126,6 +130,8 @@ func (st *Store) WikiRel(path string) (string, bool) {
 // there but can't be read (history.HasGitDir), or it has none and its
 // store can't be marked so; Zonewiki doesn't start then. All are looked
 // at first, in their order, then tended side by side.
+//
+//zone:door main storetest
 func (st *Store) GitSetup() error {
 	if !st.Cfg.Caps.History {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
@@ -256,6 +262,8 @@ func (r *repo) isSetUp(data string) bool {
 // can't be opened (noRepositoryIn). The one
 // rule for a live repository: a store's history (its Log),
 // the tasks' mark and zonewiki export ask it (repo.noRepositoryIn).
+//
+//zone:door main
 func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
 	if err := st.tableErr(); err != nil {
 		return false, err
@@ -351,6 +359,8 @@ func (st *Store) WikiFolderError() error {
 // ReposOwnerError: OwnerError of the repositories WikiFolderError asks,
 // each by the check it makes, once the wiki's stores are read: for a
 // command that runs git in them (zonewiki export).
+//
+//zone:door main
 func (st *Store) ReposOwnerError() error { return st.firstRepoError((*repo).ownerError) }
 
 // firstRepoError: ask's first error of the wiki's repositories, in their
@@ -438,6 +448,8 @@ func (r *repo) folderError() error {
 // (SUDO_UID) isn't made: files root wrote there would lock the owner out.
 // One whose owner can't be asked is refused too. This one asks the wiki's
 // folder itself, for a folder that is no wiki yet.
+//
+//zone:door main
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
@@ -605,6 +617,8 @@ func (st *Store) CommitAuthor(name string) string {
 // Changed paths, the wiki's rels; and Tells: who its pages name anew is
 // told; with Tells, Parent: HEAD before it in the same store, its ID ""
 // when there was none (the first commit).
+//
+//zone:door storetest accesstest
 type Commit struct {
 	User        string
 	Sha, Parent storage.VersionAt
@@ -1129,6 +1143,8 @@ func (r *repo) packCut(git []string, pack string) (bool, error) {
 }
 
 // RelativeTime: "2 days ago".
+//
+//zone:door web
 func (st *Store) RelativeTime(t time.Time) string {
 	seconds := int(st.Now().Sub(t).Seconds())
 	unit := func(n int, name string) string {

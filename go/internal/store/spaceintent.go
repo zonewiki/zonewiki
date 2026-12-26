@@ -246,6 +246,8 @@ func (st *Store) goingSpaces(was map[place.Place]string) map[place.Place]string 
 // holds what is on disk halfway. What a copy of the whole wiki (an export)
 // asks, which would hold part of a space being erased. An error where it
 // can't be told (openSpaceIntents), never read as none.
+//
+//zone:door main
 func (st *Store) SpaceUnderway() (bool, error) {
 	open, err := st.openSpaceIntents()
 	return len(open) > 0, err

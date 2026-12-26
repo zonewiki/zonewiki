@@ -44,9 +44,12 @@ import (
 // The steps of a sequence, where a test (Steps) or the fault matrix may
 // stop it as a kill would: what is on disk then is what the start finds.
 const (
+	//zone:door wikitest
 	StepIntent Step = "intent" // the intent written, part 1 not yet landed
-	StepPart   Step = "part"   // a part landed and noted, the next not yet
-	StepLand   Step = "land"   // a later part about to land: a stop there fails it as its landing would, nothing placed
+	//zone:door wikitest
+	StepPart Step = "part" // a part landed and noted, the next not yet
+	//zone:door wikitest
+	StepLand Step = "land" // a later part about to land: a stop there fails it as its landing would, nothing placed
 )
 
 // sequencesFolder: the folder in .zone of the open sequences' intents.
@@ -316,6 +319,8 @@ func asRead(files []partFile) []partFile {
 // A sequence needs it: its start tells what landed by the commits after
 // each store's head. Nil where it keeps one. Asked again by the checks of a
 // move across stores (pages' historyAcrossRefused), so its dialog says it.
+//
+//zone:door storetest
 func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	switch at, err := st.keyOf(path.Join(string(key), "index.md")); {
 	case err != nil && !errors.Is(err, storage.ErrBadName):
@@ -536,6 +541,8 @@ func writeJSONDurable(path string, v any) error {
 // meanwhile). An error, nothing finished, where the folder is there
 // and can't be listed: never read as "no intent", which would leave a
 // loss pending unsaid (the start stops on it).
+//
+//zone:door main
 func (st *Store) FinishSequences(ctx context.Context) error {
 	entries, err := st.sequenceEntries()
 	if err != nil {

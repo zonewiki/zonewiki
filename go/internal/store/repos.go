@@ -141,6 +141,8 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // there yet is the test's to make (MakeSpaceRepo). A message naming another store's rel
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
+//
+//zone:door wikitest
 func (st *Store) SplitStores(keys []storage.StoreKey) {
 	st.setStores(keys, true, false, nil)
 }
@@ -257,6 +259,8 @@ type Repository struct {
 // Repositories: the wiki's repositories, in the order of their keys
 // (storeKeys): the one at the wiki's folder of a wiki kept whole. An
 // error where the table refuses (tableErr): never none.
+//
+//zone:door main storetest
 func (st *Store) Repositories() ([]Repository, error) {
 	rs, err := st.allRepos()
 	if err != nil {
@@ -304,6 +308,8 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 // the one key "" of a router that can't tell its stores (Router.Keys)
 // would have it. That the stores can be read it doesn't say: what then
 // asks the store gets its error.
+//
+//zone:door main storetest
 func (st *Store) KeptWhole() bool { return openStore != nil }
 
 // storeKeys: the wiki's stores, a copy: those a test set or the scan

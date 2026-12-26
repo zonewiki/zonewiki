@@ -31,16 +31,22 @@ import (
 const (
 	// UsageDays: how many days of counts are kept, today included, and for
 	// how long a user's last day.
+	//
+	//zone:door
 	UsageDays = 56
 	// usageFlushEvery: counts go to their files at the end of a request,
 	// when the last write is this long ago, and at an idle exit. A Zonewiki
 	// that is killed loses the counts of under a minute's use.
 	usageFlushEvery = time.Minute
 	// UsageDateFormat: a day as the counts' file keys it.
+	//
+	//zone:door
 	UsageDateFormat = "2006-01-02"
 )
 
 // UsageDay: one day's counts.
+//
+//zone:door
 type UsageDay struct {
 	Logins         int `json:"logins,omitempty"`          // sessions begun: a sign-in, a welcome link
 	Users          int `json:"users,omitempty"`           // people active: a signed-in request, or one of their assistant's
@@ -77,6 +83,8 @@ type usageCounts struct {
 func (st *Store) usageDir() string { return st.StatePath("usage") }
 
 // StartUsage: the server counts from here on.
+//
+//zone:door main web
 func (st *Store) StartUsage() {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
@@ -86,6 +94,8 @@ func (st *Store) StartUsage() {
 // LoadUsage reads the files once per data folder; the caller holds the
 // lock. A file that can't be read starts empty: counts are no reason to
 // refuse anyone.
+//
+//zone:door web
 func (st *Store) LoadUsage() {
 	dir := st.usageDir()
 	if st.UsageStats.Days != nil && st.UsageStats.dir == dir {
@@ -122,6 +132,8 @@ func readUsageFile(path string, into any) bool {
 }
 
 // CountUsage adds to today's counts, where this process serves the wiki.
+//
+//zone:door web mcp
 func (st *Store) CountUsage(count func(d *UsageDay)) {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
@@ -147,6 +159,8 @@ func (st *Store) usageToday() *UsageDay {
 // UsageActive: user asked for something today (signed in, or through their
 // assistant): the day's people go up by one the first time, and the day is
 // the user's last. A visitor is nobody.
+//
+//zone:door web mcp
 func (st *Store) UsageActive(user string) {
 	if user == Visitor {
 		return
@@ -186,6 +200,8 @@ func (st *Store) usageCommit(message commitwords.Subject, changed []string) {
 // FlushUsageSoon writes the counts when they changed and the last write is
 // usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
+//
+//zone:door web
 func (st *Store) FlushUsageSoon() {
 	st.UsageStats.Lock()
 	due := st.UsageStats.on && st.UsageStats.dirty && st.Now().Sub(st.UsageStats.flushed) >= usageFlushEvery
@@ -198,6 +214,8 @@ func (st *Store) FlushUsageSoon() {
 // FlushUsage writes both files, without the days and the users past
 // UsageDays and the users the wiki no longer has. A failure is logged once,
 // and the counts stay in memory for the next try.
+//
+//zone:door web
 func (st *Store) FlushUsage() {
 	st.UsageStats.Lock()
 	defer st.UsageStats.Unlock()
@@ -248,6 +266,8 @@ func (st *Store) pruneUsage() {
 }
 
 // UsageFirstDay: the oldest day kept.
+//
+//zone:door web
 func (st *Store) UsageFirstDay() string {
 	return st.Now().AddDate(0, 0, -(UsageDays - 1)).Format(UsageDateFormat)
 }
