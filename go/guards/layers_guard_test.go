@@ -102,10 +102,13 @@ var layers = []layerRow{
 	{dir: "internal/tasksyntax", level: 6},
 
 	{dir: "internal/history", level: 7, not: []string{"internal/taskfiles"}},
-	{dir: "internal/pagefiles", level: 7, not: []string{"internal/taskfiles"}},
+	{dir: "internal/pagefiles", level: 7, noFiles: true,
+		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/taskfiles"}},
 	{dir: "internal/tasklogic", level: 7, noFiles: true,
 		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/storage", "internal/taskfiles"}},
 
+	// The pages' files on the disk: it reads them and writes none.
+	{dir: "internal/pagedisk", level: 8, not: []string{"internal/atomicfile", "internal/taskfiles"}},
 	{dir: "internal/storage/storagetest", level: 8, testsOnly: true},
 
 	// The stores answer what is there, asking no one; the wiki's store

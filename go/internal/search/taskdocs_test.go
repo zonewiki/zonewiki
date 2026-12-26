@@ -13,7 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
@@ -26,7 +26,7 @@ import (
 // never reached the disk) is not trusted at a start: the archive is read
 // again and the file made whole, so that the next start reads it instead.
 func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
-	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagedisk.Exists)")
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice")
 	searchMustList(t, wk, "alice", "shop", false)
@@ -101,7 +101,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 // start knows the wiki's closed tasks of years without reading them, and
 // whose they are is the folder's to say, never the saved file's.
 func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
-	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagedisk.Exists)")
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice", "bob")
 	searchMustList(t, wk, "alice", "shop", false)
@@ -129,7 +129,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
 	archive, herArchive := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "diary", "closed-2001-05.json")
-	if !pagefiles.Exists(archive) || !pagefiles.Exists(herArchive) {
+	if !pagedisk.Exists(archive) || !pagedisk.Exists(herArchive) {
 		t.Fatal("no archives to test with")
 	}
 	byID := func() map[string]*search.SearchDoc {
@@ -343,7 +343,7 @@ func forgetTaskRecords(wk *searchWiki) {
 // What Zonewiki does over all task lists reaches every user's files: a rename's
 // links, the archive of closed tasks, the search index.
 func TestEveryUsersFiles(t *testing.T) {
-	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagedisk.Exists)")
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"main/old": "# Old\n"})
 	searchWithUsers(t, wk, "alice", "bob")
@@ -369,10 +369,10 @@ func TestEveryUsersFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
-	if !strings.Contains(searchFileText(t, own("closed-2001-05.json")), mine.ID) || pagefiles.Exists(own("closed.json")) {
+	if !strings.Contains(searchFileText(t, own("closed-2001-05.json")), mine.ID) || pagedisk.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}
-	if pagefiles.Exists(wk.TaskFiles.ArchivePath(taskmodel.SharedOwner(), "2001-05")) || pagefiles.Exists(wk.TaskFiles.ArchivePath(taskmodel.UserOwner("bob"), "2001-05")) {
+	if pagedisk.Exists(wk.TaskFiles.ArchivePath(taskmodel.SharedOwner(), "2001-05")) || pagedisk.Exists(wk.TaskFiles.ArchivePath(taskmodel.UserOwner("bob"), "2001-05")) {
 		t.Error("archived in someone else's files")
 	}
 	found := false

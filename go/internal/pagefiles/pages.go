@@ -1,27 +1,23 @@
-// Package pagefiles is the pages as files, below the wiki: a page's file
-// and path and the checks that keep it inside the wiki (ResolvePath,
-// RelInside), page names a person may type (NameRefused, TitleRefused),
-// link targets and the walk of the pages, the [[tasks: …]] embeds a page
-// holds, upload names and how a folder of files moves, a folder's listing,
-// and the error of a write that failed part way. Pure code on paths, text
-// and files: it asks no wiki and no one's access; the wiki decides who may
-// reach a path before it calls in here (package content's pages.go, uploads.go,
-// pageops.go).
+// Package pagefiles is what is known of a page's file without the disk,
+// below the wiki: its path and the check that keeps it inside the wiki
+// (RelInside), page names a person may type (NameRefused, TitleRefused),
+// link targets, the [[tasks: …]] embeds a page holds, upload names and how
+// a folder of files moves, a folder's listing, and the error of a write
+// that failed part way. Pure code on paths and text: it reads no file
+// (package pagedisk does) and asks no wiki and no one's access; the wiki
+// decides who may reach a path before it calls in here (package content's
+// pages.go, uploads.go, pageops.go).
 //
-// This file: a page's file and path, page names, link targets, the walk.
+// This file: a page's file and path, page names, link targets.
 
 package pagefiles
 
 import (
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
@@ -167,39 +163,6 @@ func RelInside(root, p string) (string, bool) {
 	return rel, true
 }
 
-// ResolvePath: p cleaned, its symlinks followed as far as the path exists.
-func ResolvePath(p string) string {
-	p = filepath.Clean(p)
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	dir, base := filepath.Split(p)
-	if dir == "" || filepath.Clean(dir) == p {
-		return p
-	}
-	return filepath.Join(ResolvePath(filepath.Clean(dir)), base)
-}
-
-// Exists: something is at the path p, a symlink's target included; false
-// also where that can't be told (no permission, a broken symlink).
-func Exists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
-}
-
-// IsDir: path is a folder, or a symlink to one; false where it can't be
-// told.
-func IsDir(path string) bool {
-	st, err := os.Stat(path)
-	return err == nil && st.IsDir()
-}
-
-// ReadText: a file's text, its line ends as "\n".
-func ReadText(p string) (string, error) {
-	b, err := os.ReadFile(p)
-	return Newlines(string(b)), err
-}
-
 // Newlines: "\r\n" and "\r" as "\n" (in files and git's output), so a page
 // saved on Windows reads the same.
 func Newlines(s string) string {
@@ -209,88 +172,8 @@ func Newlines(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }
 
-// WriteText writes a page (its folders made), atomically (atomicfile.Write):
-// the search, the semantic index's worker and git never read half a page.
-// synced (ZONE_SYNC: Config.Sync): its bytes on disk before its rename
-// (atomicfile.WriteSynced).
-func WriteText(p, text string, synced bool) error {
-	if synced {
-		return atomicfile.WriteSynced(p, text)
-	}
-	return atomicfile.Write(p, text)
-}
-
-// CurrentText is the page's text, nil when the file isn't there.
-func CurrentText(path string) (*string, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	s := Newlines(string(b))
-	return &s, nil
-}
-
 // PageFile is a page's file and slug.
 type PageFile struct{ Path, Slug string }
-
-// WalkPagesFolder: whether WalkPages goes into the folder at p (rel, its
-// path in the wiki; name, its own): filepath.SkipDir
-// where it doesn't. A "~" where none belongs (place.UserMarkPlaced) isn't
-// gone into either, but marked where it holds a page.
-func WalkPagesFolder(p, rel, name, under string, marked func(rel string)) error {
-	switch {
-	case under != "" && !strings.HasPrefix(rel+"/", under+"/") && !strings.HasPrefix(under, rel+"/"):
-		return filepath.SkipDir
-	case strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !PagePart(name):
-		return filepath.SkipDir
-	case !place.UserMarkPlaced(rel):
-		if marked != nil && holdsPage(p) {
-			marked(rel + "/")
-		}
-		return filepath.SkipDir
-	}
-	return nil
-}
-
-// WalkPagesFile: the file at p (rel, its path in the wiki; name, its own)
-// handed to page or marked as WalkPages does;
-// filepath.SkipAll where page ends the walk.
-func WalkPagesFile(p, rel, name, under string, page func(PageFile) bool, marked func(rel string)) error {
-	slug, ok := strings.CutSuffix(rel, ".md")
-	switch {
-	case !ok || !PagePart(strings.TrimSuffix(name, ".md")) || under != "" && !strings.HasPrefix(slug, under+"/"):
-	case place.UserMarkPlaced(slug):
-		if !page(PageFile{p, slug}) {
-			return filepath.SkipAll
-		}
-	case marked != nil:
-		marked(rel)
-	}
-	return nil
-}
-
-// holdsPage: the folder dir holds a page's file, in it or deeper, as
-// IterPages would walk them but for the folder's name: no symlink, nothing
-// in Zonewiki's own or hidden folders.
-func holdsPage(dir string) bool {
-	found := false
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil || p == dir:
-		case d.Type()&fs.ModeSymlink != 0:
-		case d.IsDir() && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".")):
-			return filepath.SkipDir
-		case !d.IsDir() && strings.HasSuffix(d.Name(), ".md"):
-			found = true
-			return filepath.SkipAll
-		}
-		return nil
-	})
-	return found
-}
 
 // SortPages sorts pages by slug, in place.
 func SortPages(pages []PageFile) []PageFile {

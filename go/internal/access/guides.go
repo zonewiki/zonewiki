@@ -20,6 +20,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -465,7 +466,7 @@ func PullTarget(root, guide, spec string) (string, bool) {
 			depth++
 		}
 	}
-	return pagefiles.ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
+	return pagedisk.ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
 }
 
 // GuideAtTop: name is the file of one of the wiki's guide's own at the

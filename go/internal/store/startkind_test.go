@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 )
 
@@ -346,7 +346,7 @@ func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 	if kind, err := st.StartKind(); err != nil || kind != Named {
 		t.Errorf("a named wiki with a lone pack: %v, %v", kind, err)
 	}
-	if !pagefiles.Exists(idx) {
+	if !pagedisk.Exists(idx) {
 		t.Error("the start didn't index the lone pack")
 	}
 }
@@ -385,7 +385,7 @@ func TestStartKindIndexesALonePackBesideEmptyLooseCopies(t *testing.T) {
 		if kind, err := st.StartKind(); err != nil || kind != Named {
 			t.Errorf("a cut repack's %v: %v, %v", temp, kind, err)
 		}
-		if !pagefiles.Exists(idx) {
+		if !pagedisk.Exists(idx) {
 			t.Errorf("a cut repack's %v: the start didn't index the lone pack", temp)
 		}
 		if r := gitStoreMain(st).RunGit("cat-file", "commit", head); r.Code != 0 {
@@ -426,7 +426,7 @@ func TestStartKindPassesOverACutRepacksPack(t *testing.T) {
 	if !strings.Contains(said, cut+") that is cut short") {
 		t.Errorf("the log doesn't name the pack passed over: %s", said)
 	}
-	if !pagefiles.Exists(cut) {
+	if !pagedisk.Exists(cut) {
 		t.Error("the start took the pack away")
 	}
 }
@@ -518,7 +518,7 @@ func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
 		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {
 			t.Errorf("a naming beside a lone pack, a repack's %v: %v", temp, err)
 		}
-		if pagefiles.Exists(idx) {
+		if pagedisk.Exists(idx) {
 			t.Errorf("the naming wrote the pack's index, a repack's %v", temp)
 		}
 	}

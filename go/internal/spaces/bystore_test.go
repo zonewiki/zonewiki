@@ -16,7 +16,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -181,12 +181,12 @@ func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, path
 	return err
 }
 
-// spacesThere: the page or file rel is there: on disk (pagefiles.Exists)
+// spacesThere: the page or file rel is there: on disk (pagedisk.Exists)
 // where git keeps the wiki, else in its store (a page asked by its slug).
 func spacesThere(t *testing.T, wk *spacesTestWiki, rel string) bool {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+		return pagedisk.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
 	}
 	var err error
 	if slug, page := strings.CutSuffix(rel, ".md"); page {
@@ -275,13 +275,13 @@ func spacesFileText(t *testing.T, wk *spacesTestWiki, path string) string {
 	return string(b)
 }
 
-// spacesExists: pagefiles.Exists of path, asked of the wiki's store where
+// spacesExists: pagedisk.Exists of path, asked of the wiki's store where
 // it keeps path: a file there, or a folder holding anything.
 func spacesExists(t *testing.T, wk *spacesTestWiki, path string) bool {
 	t.Helper()
 	rel, ok := spacesInStore(wk, path)
 	if !ok {
-		return pagefiles.Exists(path)
+		return pagedisk.Exists(path)
 	}
 	if _, err := wk.FileStore().Stat(context.Background(), rel); err == nil {
 		return true

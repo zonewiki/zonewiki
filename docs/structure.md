@@ -166,14 +166,15 @@ web. Each imports of Zonewiki only what is below it
     (what a place is, its kinds and folders, users', groups' and spaces'
     names; reads no file, knows no asker), internal/people (the settings,
     users, groups, the spaces' files and member lists, who is in what, which
-    only the wiki asks; knows no wiki; texts in its messages.go; a test of
-    it needing a wiki is the wiki's), internal/refusal (an operation's
+    only the wiki asks; knows no wiki; a test of it needing a wiki is the
+    wiki's), internal/refusal (an operation's
     refusal: its kind and catalog text, Refuse, RefuseAs, RefuseSaid,
     RefusalOf, ErrNotFound; texts in messages.go; imports internal/said
     alone), internal/tasksyntax (task syntax in page text: embeds and
-    settings, references, tags; a list's name, address, place) and internal/tasklogic (pure task logic), texts in messages.go,
-    internal/history (log entries, commit marks), internal/pagefiles (a
-    page's path, name, links, uploads): the four ask no wiki.
+    settings, references, tags; a list's name, address, place),
+    internal/tasklogic (pure task logic), internal/history (log entries,
+    commit marks), internal/pagefiles (a page's path, name, links,
+    uploads), internal/pagedisk (its file read): the five ask no wiki.
     internal/embeds: the kinds of embed in page text, a registry.
     internal/sqlitestore: SQLite, tag sqlitestore only.
 

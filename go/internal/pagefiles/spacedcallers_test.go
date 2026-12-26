@@ -1,10 +1,6 @@
 package pagefiles
 
 import (
-	"os"
-	"path"
-	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/place"
 )
@@ -90,41 +86,5 @@ func TestSpacedCallersNameRefused(t *testing.T) {
 		if _, got := NameRefusedIn(c.slug); got != c.refused {
 			t.Errorf("NameRefusedIn(%q) refused %v, want %v", c.slug, got, c.refused)
 		}
-	}
-}
-
-// The disk's walk goes into ~/alice/home and takes its page; a "~"
-// anywhere but in the users' folder is marked misplaced and not walked.
-func TestSpacedCallersWalkPages(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "x.md"), []byte("# X\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		rel  string
-		want bool // walked into
-	}{
-		{"~", true},
-		{"~/alice/home", true},
-		{"spaces/~/alice", false},
-		{"main/~", false},
-		{"dev/notes", true},
-	} {
-		var marks []string
-		err := WalkPagesFolder(dir, c.rel, path.Base(c.rel), "", func(rel string) { marks = append(marks, rel) })
-		if walked := err == nil; walked != c.want || walked == (len(marks) > 0) {
-			t.Errorf("%s: walked %v (%v), marked %v; want walked %v", c.rel, walked, err, marks, c.want)
-		}
-	}
-	var pages, marks []string
-	page := func(p PageFile) bool { pages = append(pages, p.Slug); return true }
-	mark := func(rel string) { marks = append(marks, rel) }
-	for _, rel := range []string{"~/alice/home/x.md", "spaces/~/alice/x.md"} {
-		if err := WalkPagesFile(filepath.Join(dir, "x.md"), rel, "x.md", "", page, mark); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !slices.Equal(pages, []string{"~/alice/home/x"}) || !slices.Equal(marks, []string{"spaces/~/alice/x.md"}) {
-		t.Errorf("pages %v, want ~/alice/home/x; marks %v, want spaces/~/alice/x.md", pages, marks)
 	}
 }

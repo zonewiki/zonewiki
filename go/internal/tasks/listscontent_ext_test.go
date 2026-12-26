@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -545,8 +545,8 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Fatal("checked before any start")
 	}
 	start() // files the old task under its month, and leaves the mark
-	if !pagefiles.Exists(archive) || !tasksAllChecked(cn) {
-		t.Fatalf("after the first start: archive %v, checked %v", pagefiles.Exists(archive), tasksAllChecked(cn))
+	if !pagedisk.Exists(archive) || !tasksAllChecked(cn) {
+		t.Fatalf("after the first start: archive %v, checked %v", pagedisk.Exists(archive), tasksAllChecked(cn))
 	}
 	if n, read := start(); read {
 		t.Errorf("a start with nothing to do read the archive (%d files parsed)", n)

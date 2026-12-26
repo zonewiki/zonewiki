@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -103,7 +103,7 @@ func TestAStartLeavesAPinOfGeneralAlone(t *testing.T) {
 	if got := cn.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if pagefiles.Exists(stale) {
+	if pagedisk.Exists(stale) {
 		t.Error("a start wrote the mark")
 	}
 	if err := os.WriteFile(stale, []byte("left\n"), 0o666); err != nil {

@@ -18,7 +18,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -748,7 +748,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
 	fmt.Fprintln(c.stdout, wk.Tasks.HandOnNote(c.name)+".")
 	var dirs []string
-	if home := place.UserFolder(c.name); pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
+	if home := place.UserFolder(c.name); pagedisk.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
 		dirs = append(dirs, home)
 	}
 	beside, err := userSpacesBeside(func(under string) ([]string, error) {

@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -19,26 +18,6 @@ const (
 	sqliteStoreFolder = "internal/sqlitestore"
 	sqliteMainFile    = "sqlitestore.go"
 )
-
-// TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone: no file of the SQLite
-// store reaches pagefiles' disk half, whose writes the store's
-// transactions don't know of (sqlitePagefilesPure).
-func TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone(t *testing.T) {
-	names, _ := globGo(sqliteStoreFolder + "/*.go")
-	fset, naming := token.NewFileSet(), 0
-	for _, name := range names {
-		f, err := parseGo(fset, name, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sqlitePagefilesPure(t, fset, f) {
-			naming++
-		}
-	}
-	if naming == 0 {
-		t.Fatalf("none of the %d files of %s imports pagefiles: the guard reads nothing", len(names), sqliteStoreFolder)
-	}
-}
 
 // sqliteMainMayImport: what sqliteMainFile imports of Zonewiki, though
 // the access guard can't read it (built with the tag only): the store it
@@ -93,40 +72,4 @@ func sqliteTagged(f *ast.File) bool {
 		}
 	}
 	return false
-}
-
-// sqlitePagefilesPure: f, a file of the store, names of pagefiles only
-// its pure half's line ends (Newlines): the typed guards don't read the
-// store, so its reach into pagefiles' disk half is held here. pagefiles
-// is known by its import path, under every name the file imports it by:
-// a dot import, which would name its functions bare, fails. It says whether
-// f imports pagefiles.
-func sqlitePagefilesPure(t *testing.T, fset *token.FileSet, f *ast.File) bool {
-	t.Helper()
-	names := map[string]bool{} // every name the file imports pagefiles under
-	for _, imp := range f.Imports {
-		if p, _ := strconv.Unquote(imp.Path.Value); p != "zonewiki/internal/pagefiles" {
-			continue
-		}
-		name := "pagefiles"
-		if imp.Name != nil {
-			name = imp.Name.Name
-		}
-		if name == "." {
-			t.Errorf("%s: pagefiles imported with a dot in the SQLite store: its names would be bare, and the guard couldn't tell them. Import it by its name.", fset.Position(imp.Pos()))
-		}
-		names[name] = true
-	}
-	if len(names) == 0 {
-		return false
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if x, ok := sel.X.(*ast.Ident); ok && x.Name != "_" && x.Name != "." && names[x.Name] && sel.Sel.Name != "Newlines" {
-				t.Errorf("%s: pagefiles.%s in the SQLite store, which may name of pagefiles only Newlines (its pure half's line ends).", fset.Position(sel.Pos()), sel.Sel.Name)
-			}
-		}
-		return true
-	})
-	return true
 }

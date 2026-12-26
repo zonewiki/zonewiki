@@ -14,6 +14,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -151,10 +152,10 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		strings.Contains(err.Error(), cn.Cfg.Data) {
 		t.Errorf("the mover is told %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main/x.md")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, "main/x.md")) || pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) {
 		t.Error("the page moved")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("copies, or their folder, left in dev")
 	}
 	if movesGitBoth(t, cn, "rev-parse", "HEAD") != before {
@@ -189,7 +190,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	if movesGitBoth(t, cn, "rev-parse", "HEAD") != head {
 		t.Error("committed")
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))) {
 		t.Error("a file that was there is gone")
 	}
 	for rel, s := range texts {
@@ -222,7 +223,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "main/x.md")); string(got) != text {
 		t.Error("the page isn't where it was, as it was")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "moved.md"))) || pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the page, a copy or its folder left in dev")
 	}
 	if movesGitBoth(t, cn, "rev-parse", "HEAD") != head {
@@ -272,7 +273,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	if err == nil {
 		t.Fatal("moved")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "new"))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "new"))) {
 		t.Error("a folder the move made is left")
 	}
 }

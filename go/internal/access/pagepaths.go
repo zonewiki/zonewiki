@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -300,7 +301,7 @@ func (ac *Access) WikiRoot() string {
 	ac.wikiRoots.Lock()
 	defer ac.wikiRoots.Unlock()
 	if ac.wikiRoots.data != ac.Cfg.Data || ac.wikiRoots.root == "" {
-		ac.wikiRoots.data, ac.wikiRoots.root = ac.Cfg.Data, pagefiles.ResolvePath(ac.Cfg.Data)
+		ac.wikiRoots.data, ac.wikiRoots.root = ac.Cfg.Data, pagedisk.ResolvePath(ac.Cfg.Data)
 	}
 	return ac.wikiRoots.root
 }
@@ -650,13 +651,13 @@ func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(
 			return filepath.SkipDir
 		}
 		if d.IsDir() {
-			return pagefiles.WalkPagesFolder(p, rel, d.Name(), under, marked)
+			return pagedisk.WalkPagesFolder(p, rel, d.Name(), under, marked)
 		}
 		if temp != nil && d.Type().IsRegular() && atomicfile.IsTemp(d.Name()) {
 			temp(p)
 			return nil
 		}
-		return pagefiles.WalkPagesFile(p, rel, d.Name(), under, page, marked)
+		return pagedisk.WalkPagesFile(p, rel, d.Name(), under, page, marked)
 	})
 }
 

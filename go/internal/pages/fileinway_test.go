@@ -14,7 +14,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -35,7 +35,7 @@ func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if pagefiles.Exists(p) {
+	if pagedisk.Exists(p) {
 		if err := os.Rename(p, filepath.Join(t.TempDir(), "away")); err != nil {
 			t.Fatal(err)
 		}

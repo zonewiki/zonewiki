@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -70,7 +70,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 		}
 		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == "_assets" {
 			seen[filepath.Base(filepath.Dir(filepath.Dir(path)))]++
-			if pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
+			if pagedisk.Exists(filepath.Join(filepath.Dir(path), name)) {
 				named = append(named, path)
 			}
 		}

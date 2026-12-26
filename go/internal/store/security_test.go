@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 	"time"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 )
@@ -75,7 +75,7 @@ func TestLoadConfig(t *testing.T) {
 	if !s.NoshareTags["people"] || !s.NoshareTags["private"] || len(s.NoshareFolder) != 1 || s.NoshareFolder[0] != "personal/" {
 		t.Fatalf("noshare %v %v", s.NoshareTags, s.NoshareFolder)
 	}
-	if pagefiles.IsDir(filepath.Join(dir, "_assets")) {
+	if pagedisk.IsDir(filepath.Join(dir, "_assets")) {
 		t.Fatal("loading the settings made _assets/: the start makes it, once the folder is checked")
 	}
 	_, gitErr := exec.LookPath("git")
@@ -95,7 +95,7 @@ func TestLoadConfig(t *testing.T) {
 		}
 	}
 	file("")
-	if _, _, err := st.LoadConfig(env("ZONE_DATA", filepath.Join(dir, "missing"))); err == nil || pagefiles.IsDir(filepath.Join(dir, "missing")) {
+	if _, _, err := st.LoadConfig(env("ZONE_DATA", filepath.Join(dir, "missing"))); err == nil || pagedisk.IsDir(filepath.Join(dir, "missing")) {
 		t.Errorf("a missing ZONE_DATA: %v", err)
 	}
 	file("locale =  de-AT \ndate-format = ISO\nsemantic-min-score = 0.42\n")

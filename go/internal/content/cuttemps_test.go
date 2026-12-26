@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
 )
@@ -57,7 +57,7 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 		if !strings.Contains(logged, want) {
 			t.Errorf("mode %o: the log says %q, want %q", mode, logged, want)
 		}
-		if !pagefiles.Exists(filepath.Join(packs, "tmp_pack_stuck")) {
+		if !pagedisk.Exists(filepath.Join(packs, "tmp_pack_stuck")) {
 			t.Errorf("mode %o: the pack taken away", mode)
 		}
 	}
@@ -72,7 +72,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf(".zone/aside after a start: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
 		t.Error("the start took away .zone/keep")
 	}
 	accesstest.PutFile(t, cn.Access, ".zone/aside/kept-7/0", []byte("an old file's only copy"))
@@ -108,7 +108,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 		if !strings.Contains(logged, "temp-like files") {
 			t.Errorf("the start stopped at the aside it couldn't clear: the log says %q", logged)
 		}
-	} else if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(cut))) {
+	} else if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(cut))) {
 		t.Error("the start stopped at the aside it couldn't clear: a temp file left")
 	}
 }

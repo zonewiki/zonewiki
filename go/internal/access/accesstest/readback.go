@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
@@ -77,10 +77,10 @@ func DataFile(t testing.TB, ac *access.Access, rel string) (string, bool) {
 }
 
 // PageText: the page slug's text as the wiki's store holds it
-// (pagefiles.ReadText of its file on git); an error where it can't be read.
+// (pagedisk.ReadText of its file on git); an error where it can't be read.
 func PageText(ac *access.Access, slug string) (string, error) {
 	if !storetest.KeptWhole() {
-		return pagefiles.ReadText(ac.SafePath(slug))
+		return pagedisk.ReadText(ac.SafePath(slug))
 	}
 	text, _, err := ac.PageStore().Read(context.Background(), slug)
 	return text, err

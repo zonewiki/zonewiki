@@ -477,12 +477,11 @@ func fits(verb byte, typ types.Type) bool {
 // people, the task syntax (tasksyntax: who manages a list, and what is in My tasks, are
 // asked there), the task logic (tasklogic: who is told what of a task,
 // what is given to others, which an asker's name decides), history (what a
-// commit's reader is told of it), the pages' files (pagefiles: a page is
-// written there, WriteText, and its path is checked, ResolvePath,
-// RelInside), and adopt's pure parts (adopt:
+// commit's reader is told of it), the pages' files (pagefiles, pagedisk: a page's
+// path is checked there, RelInside, ResolvePath), and adopt's pure parts (adopt:
 // what of a folder becomes whose).
 var heldFolders = []string{".", "internal/adopt", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
-	"internal/tasklogic", "internal/history", "internal/pagefiles"}
+	"internal/tasklogic", "internal/history", "internal/pagefiles", "internal/pagedisk"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,

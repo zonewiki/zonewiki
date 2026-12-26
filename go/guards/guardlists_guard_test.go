@@ -45,7 +45,7 @@ var heldFoldersNot = map[string]string{
 	"internal/said":              "the catalog's types",
 	"internal/semantic":          "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
 	"internal/settingsfile":      "the settings file's format; who is who is people's",
-	"internal/sqlitestore":       "built only with the tag sqlitestore, which the typed guards don't read; it imports of Zonewiki the storage interface, pagefiles' line ends and textdiff, naming of pagefiles Newlines alone (TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone), answers what is there under the name rules the wiki hands it, and nothing but its tests opens it",
+	"internal/sqlitestore":       "built only with the tag sqlitestore, which the typed guards don't read; it imports of Zonewiki the storage interface, pagefiles (which reads no file) and textdiff, answers what is there under the name rules the wiki hands it, and nothing but its tests opens it",
 	"internal/taskfiles":         "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, and so do PlanFiledLocked (a list rename's filing of its owner's tasks) and its Look, TaskIn, ReadStrict, ReadLenient and PlanFilesLocked, which read a file by its path; each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner the caller names (ReadLists) is the caller's to ask",
 	"internal/taskmodel":         "a task's fields and file format; knows no users",
 	"internal/textdiff":          "a pure diff of two texts it is handed; it says nothing to a person and reads no file",
@@ -82,7 +82,8 @@ var heldUnnamed = map[string]string{
 	"internal/tasklogic":  "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
 	"internal/history":    "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
 	"internal/adopt":      "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
-	"internal/pagefiles":  "its files are read (packageFiles); s.pagefiles holds it for pagefilesWikiOnly alone",
+	"internal/pagefiles":  "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
+	"internal/pagedisk":   "its files are read (packageFiles); s.pagedisk holds it for the storage ratchet alone",
 }
 
 // TestTheGuardsListsNameEveryFolder: every folder of go/ but package
@@ -165,12 +166,12 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 // something of who sees what, and its reason there may no longer be true.
 var heldFoldersNotReach = map[string]string{
 	// The storage plan's (B4.1).
-	"internal/gitstore internal/asker":             "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
-	"internal/gitstore internal/people":            "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
-	"internal/gitstore internal/place":             "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no place and is handed its name rules",
-	"internal/sqlitestore internal/asker":          "through pagefiles' pure half (its line ends, Newlines alone: TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone); it names no one and is handed its name rules",
-	"internal/sqlitestore internal/people":         "through pagefiles' pure half (its line ends, Newlines alone: TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone); it names no one and is handed its name rules",
-	"internal/sqlitestore internal/place":          "through pagefiles' pure half (its line ends, Newlines alone: TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone); it names no place and is handed its name rules",
+	"internal/gitstore internal/asker":             "through pagefiles (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
+	"internal/gitstore internal/people":            "through pagefiles (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
+	"internal/gitstore internal/place":             "through pagefiles (its line ends; the links of a path the store follows itself); it names no place and is handed its name rules",
+	"internal/sqlitestore internal/asker":          "through pagefiles (its line ends); it names no one and is handed its name rules",
+	"internal/sqlitestore internal/people":         "through pagefiles (its line ends); it names no one and is handed its name rules",
+	"internal/sqlitestore internal/place":          "through pagefiles (its line ends); it names no place and is handed its name rules",
 	"internal/storage/storagetest internal/asker":  "the stores' contract tests, not the server's code",
 	"internal/storage/storagetest internal/people": "the stores' contract tests, not the server's code",
 	"internal/storage/storagetest internal/place":  "the stores' contract tests, not the server's code",

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access/accesstest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -26,7 +26,7 @@ func cutTempsSpaceGit(t *testing.T, pg *Pages, key string, args ...string) {
 
 // cutTempsSpaceThere: whether the wiki rel is on disk in pg's folder.
 func cutTempsSpaceThere(pg *Pages, rel string) bool {
-	return pagefiles.Exists(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
+	return pagedisk.Exists(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
 }
 
 // On a wiki of space stores (main, dev), a start takes away the packs a

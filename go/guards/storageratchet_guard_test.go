@@ -18,8 +18,8 @@ import (
 // or read, a file served or a template parsed from the disk, any use of
 // http.Dir), a call of an fs.FS's methods through any type that holds one
 // (storageReadsThroughFS), any method ModTime and ChangeTime (a file's
-// facts read for its time), the disk half of pagefiles
-// (storageReadsPagefiles), and every function of a package below that
+// facts read for its time), every function of package pagedisk, and
+// every function of a package below that
 // reads, itself or through others of the packages below (storageReadsBelow,
 // found in their source), so a read moved one package down is still one.
 // The files only the build with the tag sqlitestore takes are held too.
@@ -63,7 +63,7 @@ func storageReadsHeld(t *testing.T, s *source, but []string, used map[string]boo
 		_, function := storageReadsIn[where]
 		used[file], used[where] = true, true
 		if storageReadAbove(where) && !whole && !function {
-			t.Errorf("%s: the wiki's folder read past the store (an open, a listing, a stat, a link, a walk, a Glob, an FS, a file served, a template parsed, a ModTime, pagefiles' disk half, a function below that reads), with neither the file nor the function on storageReadsIn (%s).\n"+
+			t.Errorf("%s: the wiki's folder read past the store (an open, a listing, a stat, a link, a walk, a Glob, an FS, a file served, a template parsed, a ModTime, a function of pagedisk, a function below that reads), with neither the file nor the function on storageReadsIn (%s).\n"+
 				"Ask the store (storage.Pages: Read, Stat, Names, List, Texts, Folders), which keeps \"not there\" apart from \"failed\" and holds the name rules.", where, strings.Join(at, ", "))
 		}
 	}
@@ -176,10 +176,6 @@ func storageReadAbove(where string) bool {
 	return false
 }
 
-// storageReadsPagefiles: pagefiles' disk helpers that read: a path's text,
-// whether something is there, a path's links followed, the walk's steps.
-var storageReadsPagefiles = []string{"ReadText", "CurrentText", "Exists", "IsDir", "ResolvePath", "WalkPagesFolder", "WalkPagesFile"}
-
 // storageReadsStd: what of the std packages reads a file or a folder, by
 // package; a "Type.Method" is a method (of an interface too: a call
 // through fs.FS's Open counts, embed.FS's own Open doesn't, it reads no
@@ -233,7 +229,16 @@ func storageReadNames(t *testing.T, s *source) map[*types.Func]bool {
 		}
 		add(pkg, names...)
 	}
-	add(s.pagefiles, storageReadsPagefiles...)
+	disk := 0
+	for _, name := range s.pagedisk.Scope().Names() {
+		if fn, ok := s.pagedisk.Scope().Lookup(name).(*types.Func); ok {
+			reads[fn] = true
+			disk++
+		}
+	}
+	if disk == 0 {
+		t.Fatal("package pagedisk has no function: the guard would pass whatever the source says. Name what reads the pages' files now.")
+	}
 	add(s.store, "ChangeTime") // a file's facts read for its time, as ModTime
 	return reads
 }

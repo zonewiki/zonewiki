@@ -7,7 +7,7 @@ import (
 	"time"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -44,14 +44,14 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(store.Named)
-	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"))) {
+	if pagedisk.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"))) {
 		t.Error("the readable uploads folder kept its temp file")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.q.md.tmp-8")) {
+	if pagedisk.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) || !pagedisk.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.q.md.tmp-8")) {
 		t.Error("a start left a page's cut-off temp file, or took away a running write's")
 	}
 	_ = os.Chmod(shut, 0o755)
-	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
+	if !pagedisk.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("the unreadable folder's temp file is gone")
 	}
 }

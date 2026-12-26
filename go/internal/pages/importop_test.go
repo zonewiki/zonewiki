@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
@@ -97,7 +97,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 			t.Errorf("%s: dev holds %v, %v; want it as it was: %v", c.name, in, err, dev)
 		}
 		for _, dir := range []string{"main/fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev", "notes")} {
-			if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))) {
+			if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
@@ -112,10 +112,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Space("dev", "x"), p, moveVaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.Space("dev"))))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Uploads(layouttest.Space("dev"))))) {
 		t.Error("the group's uploads folder was left")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Space("dev", "x")))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Space("dev", "x")))) {
 		t.Error("the group's folder was written")
 	}
 	if left := x2Under(t, cn, layouttest.Uploads(layouttest.Space("dev"))+"/", layouttest.Space("dev", "x")+"/"); len(left) > 0 {

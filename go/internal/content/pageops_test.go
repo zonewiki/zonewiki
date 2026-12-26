@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -285,7 +285,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	} else if strings.Contains(err.Error(), "fatal") {
 		t.Errorf("git's words said to the user: %v", err) // they may name any file
 	}
-	if !pagefiles.Exists(up) {
+	if !pagedisk.Exists(up) {
 		t.Error("the upload was taken away")
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -207,7 +207,7 @@ func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	newsSet(t, &wk.Cfg.Mail, store.MailConfig{})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
-	if pagefiles.Exists(wk.digestPath()) {
+	if pagedisk.Exists(wk.digestPath()) {
 		t.Error("a morning was noted where no mail can go out")
 	}
 }
@@ -361,8 +361,8 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	wk.Settings().Users["vera"].Disabled = false
 	wk.SetMails(wk.Settings(), "vera", nil)
-	if wk.Mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.WatchPath("vera")) {
-		t.Errorf("off: %v, file %v", wk.Mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.WatchPath("vera")))
+	if wk.Mails(wk.Settings(), "vera", "digest") || pagedisk.Exists(wk.WatchPath("vera")) {
+		t.Errorf("off: %v, file %v", wk.Mails(wk.Settings(), "vera", "digest"), pagedisk.Exists(wk.WatchPath("vera")))
 	}
 }
 

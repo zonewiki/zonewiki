@@ -13,7 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 )
 
@@ -479,7 +479,7 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	}
 	writePage(t, st, "main/q.md")
 	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
-	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, "main", ".git")) {
+	if pagedisk.IsDir(filepath.Join(st.Cfg.Data, "main", ".git")) {
 		t.Fatal(".git is a folder, not a file pointing at the repository")
 	}
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
@@ -526,7 +526,7 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	if err := st.GitSetup(); err == nil {
 		t.Error("GitSetup goes ahead with a dangling .git")
 	}
-	if pagefiles.Exists(gone) {
+	if pagedisk.Exists(gone) {
 		t.Error("GitSetup made a repository at the symlink's target")
 	}
 	if err := namingStartError(t, st); err == nil {
@@ -724,7 +724,7 @@ func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("a pack without its index holding maria's commit, the refs lost: %v", err)
 	}
-	if !pagefiles.Exists(idx[0]) {
+	if !pagedisk.Exists(idx[0]) {
 		t.Errorf("the pack's index wasn't written again")
 	}
 	// Cut short: the history can't be read, said so.

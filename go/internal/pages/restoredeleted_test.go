@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -148,7 +148,7 @@ func TestADeletedVersionOfAnotherSpaceStaysUnread(t *testing.T) {
 	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
-	if pagefiles.Exists(p) || accesstest.Has(cn.Access, p) {
+	if pagedisk.Exists(p) || accesstest.Has(cn.Access, p) {
 		t.Errorf("carol restored %q", accesstest.File(t, cn.Access, p))
 	}
 	if _, text, ok := cn.DeletedVersion(access.AsUser("bob"), slug, gone); !ok || !strings.Contains(text, "Kept from carol.") {

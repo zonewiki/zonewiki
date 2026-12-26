@@ -1,8 +1,6 @@
 package pagefiles
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
@@ -66,62 +64,6 @@ func TestUnsafeRefusal(t *testing.T) {
 		if got := r.Text(); got != c.want {
 			t.Errorf("UnsafeRefusal(%q, %v) says %q, want %q", c.name, c.quoted, got, c.want)
 		}
-	}
-}
-
-// ResolvePath follows symlinks as far as the path exists, so RelInside
-// refuses what only a symlink, a "..", or an absolute path elsewhere puts
-// outside the wiki, and keeps what is inside, a symlink within it too.
-func TestResolvedPathsStayInsideTheWiki(t *testing.T) {
-	t.Parallel()
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := filepath.Join(base, "wiki")
-	outside := filepath.Join(base, "outside")
-	for _, d := range []string{filepath.Join(root, "notes"), outside} {
-		if err := os.MkdirAll(d, 0o777); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Symlink(outside, filepath.Join(root, "out")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(root, "notes"), filepath.Join(root, "in")); err != nil {
-		t.Fatal(err)
-	}
-	for p, want := range map[string]string{
-		filepath.Join(root, "notes", "a.md"):    "notes/a.md",
-		filepath.Join(root, "new", "b", "c.md"): "new/b/c.md",
-		filepath.Join(root, "in", "a.md"):       "notes/a.md",
-		filepath.Join(root, "x", "..", "y.md"):  "y.md",
-		filepath.Join(root, "..wiki", "y.md"):   "..wiki/y.md",
-		root + "/notes/../notes/./new.md":       "notes/new.md",
-	} {
-		rel, ok := RelInside(root, ResolvePath(p))
-		if !ok || filepath.ToSlash(rel) != want {
-			t.Errorf("RelInside(root, ResolvePath(%s)) = %q, %v, want %q inside", p, rel, ok, want)
-		}
-	}
-	for _, p := range []string{
-		filepath.Join(root, "out", "a.md"),
-		filepath.Join(root, "out", "new", "a.md"),
-		filepath.Join(root, "out"),
-		root + "/../outside/a.md",
-		root + "/notes/../../outside",
-		"/etc/passwd",
-		base,
-	} {
-		if r := ResolvePath(p); func() bool { _, ok := RelInside(root, r); return ok }() {
-			t.Errorf("ResolvePath(%s) = %s, inside the wiki", p, r)
-		}
-	}
-	if _, ok := RelInside(root, "notes/a.md"); ok {
-		t.Error("a relative path taken as inside")
-	}
-	if got := ResolvePath("a.md"); got != "a.md" {
-		t.Errorf("ResolvePath of a relative name: %q", got)
 	}
 }
 

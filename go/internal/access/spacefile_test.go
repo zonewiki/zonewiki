@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -269,7 +269,7 @@ func TestASpacesListIsRefused(t *testing.T) {
 			t.Errorf("%s %v: %v", c.name, c.entries, err)
 		}
 	}
-	if pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, "x")) || plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
+	if pagedisk.Exists(ac.StatePath(people.SpaceFilesDir, "x")) || plaintest.FileText(t, ac.StatePath(people.SpaceFilesDir, "broken")) != "members = alice\nwho = bob\n" ||
 		strings.Contains(plaintest.FileText(t, ac.StatePath(people.SpacesLogName)), `"space":"x"`) || strings.Contains(plaintest.FileText(t, ac.StatePath(people.SpacesLogName)), `"space":"broken"`) {
 		t.Error("a refused list was written")
 	}

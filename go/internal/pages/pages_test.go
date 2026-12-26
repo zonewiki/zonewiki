@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -73,11 +74,11 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"main/a/one", "main/a/two"} {
-		if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")) {
+		if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")) {
 			t.Errorf("%s isn't back", slug)
 		}
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main", "b", "one.md")) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, "main", "b", "one.md")) {
 		t.Error("b/one.md stayed")
 	}
 }

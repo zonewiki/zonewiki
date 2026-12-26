@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -285,7 +285,7 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	root := pagedisk.ResolvePath(ac.Cfg.Data)
 	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
 	if ac.samePlace(root, at("~/alice/home/AGENTS.md"), at("~/alice/journal/x.md")) ||
 		ac.samePlace(root, at("~/alice/journal/AGENTS.md"), at("~/alice/home/x.md")) {

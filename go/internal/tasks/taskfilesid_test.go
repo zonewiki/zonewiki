@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
@@ -60,10 +60,10 @@ func TestR7kAMovedTaskWithABadIDMovesNoSpacesUploads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the move: %v", err)
 	}
-	if !pagefiles.Exists(upload) {
+	if !pagedisk.Exists(upload) {
 		t.Error("t-other's upload left its folder")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "garden", "_tasks", "files", "t-other")) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, "garden", "_tasks", "files", "t-other")) {
 		t.Error("t-other's upload went to garden's t-other")
 	}
 }

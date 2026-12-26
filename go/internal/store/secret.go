@@ -15,7 +15,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 )
 
@@ -67,7 +67,7 @@ func SecretKey(dataDir string) []byte {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	key := []byte(hex.EncodeToString(raw))
-	if os.Mkdir(filepath.Dir(path), 0o777) == nil || pagefiles.IsDir(filepath.Dir(path)) {
+	if os.Mkdir(filepath.Dir(path), 0o777) == nil || pagedisk.IsDir(filepath.Dir(path)) {
 		if err := atomicfile.WriteDurable(path, string(key), 0o600); err != nil {
 			oplog.Logf("could not keep the session key in %s (%v): everyone signs in again after a restart", path, err)
 		}

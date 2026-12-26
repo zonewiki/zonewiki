@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonefiles"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
 )
@@ -64,7 +65,7 @@ func FindPublic() string {
 func PublicNear(dir string) string {
 	for _, p := range []string{filepath.Join(dir, "public"), filepath.Join(dir, "..", "public")} {
 		entry := filepath.Join(p, "zonewiki.js")
-		if !pagefiles.Exists(entry) {
+		if !pagedisk.Exists(entry) {
 			continue
 		}
 		if !store.OwnFolder(p) || !store.OwnFolder(entry) {
@@ -83,13 +84,13 @@ func PublicNear(dir string) string {
 // checkout), else the binary's copy.
 func DocsRoot() fs.FS {
 	if DocsDir != "" {
-		if pagefiles.IsDir(filepath.Join(DocsDir, "docs", "spec")) {
+		if pagedisk.IsDir(filepath.Join(DocsDir, "docs", "spec")) {
 			return os.DirFS(DocsDir)
 		}
 		return nil
 	}
 	if PublicDir != "" {
-		if root := filepath.Dir(PublicDir); pagefiles.IsDir(filepath.Join(root, "docs", "spec")) {
+		if root := filepath.Dir(PublicDir); pagedisk.IsDir(filepath.Join(root, "docs", "spec")) {
 			return os.DirFS(root)
 		}
 	}

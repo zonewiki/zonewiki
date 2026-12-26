@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -583,7 +583,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 		t.Error("something was written")
 	}
 	cn.SetUpTasks()
-	if pagefiles.Exists(cn.TasksCheckedPath()) {
+	if pagedisk.Exists(cn.TasksCheckedPath()) {
 		t.Error("the start left its mark")
 	}
 }

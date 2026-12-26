@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -112,7 +112,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 		t.Errorf("offered for commit: %+v", files)
 	}
 	cn.SweepAtStart(time.Now().Add(time.Minute))
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, temp)) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, temp)) {
 		t.Error("the temp file is left after a start")
 	}
 }
@@ -127,10 +127,10 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 	moveGitIn(t, cn, "add", "-f", "_assets/.x.tmp-12")
 	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
 	cn.SweepAtStart(time.Now().Add(time.Minute))
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".x.tmp-12"))) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".x.tmp-12"))) {
 		t.Error("a start took away a file git tracks")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("a start left a temp file git doesn't know")
 	}
 }
@@ -143,7 +143,7 @@ func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
 	accesstest.PutFile(t, cn.Access, "main/.git/index", []byte("broken"))
 	cn.SweepAtStart(time.Now().Add(time.Minute))
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("a start took away a file git couldn't say it doesn't track")
 	}
 }

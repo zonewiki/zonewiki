@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -32,12 +32,12 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 	relist := listsContentUnlisted(t, cn, taskmodel.SharedOwner(), 0o000)
 	cn.SetUpTasks()
-	if pagefiles.Exists(cn.TasksCheckedPath()) {
+	if pagedisk.Exists(cn.TasksCheckedPath()) {
 		t.Error("the start left its mark")
 	}
 	relist()
 	cn.SetUpTasks()
-	if !pagefiles.Exists(cn.TasksCheckedPath()) {
+	if !pagedisk.Exists(cn.TasksCheckedPath()) {
 		t.Error("no mark once the folder can be listed")
 	}
 }

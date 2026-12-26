@@ -23,7 +23,7 @@ func (sh *Shared) ReadPage(ctx context.Context, slug string) (string, error) {
 	return text, err
 }
 
-// CurrentPageAt: ReadPage as pagefiles.CurrentText answers (nil and no
+// CurrentPageAt: ReadPage as pagedisk.CurrentText answers (nil and no
 // error where the page isn't there), and the stamp of the read (the zero
 // Stamp there): what a write made from it rests on.
 func (sh *Shared) CurrentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {

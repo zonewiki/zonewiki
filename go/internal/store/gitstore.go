@@ -25,7 +25,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
@@ -1036,7 +1036,7 @@ func (r *repo) lostPackIndex(git []string, mend bool) error {
 	}
 	for _, e := range entries {
 		base, ok := strings.CutSuffix(e.Name(), ".pack")
-		if !ok || pagefiles.Exists(filepath.Join(dir, base+".idx")) {
+		if !ok || pagedisk.Exists(filepath.Join(dir, base+".idx")) {
 			continue
 		}
 		if err := r.lonePack(git, dir, base, mend); err != nil {

@@ -1651,44 +1651,6 @@ func builtStructOf(typ types.Type, built map[types.Object]string) types.Object {
 	return nil
 }
 
-// pagefilesWriters: the functions of package pagefiles that write, move or
-// take away files (os's writers, package atomicfile), each with how many
-// uses: WriteText, a page, plain or synced (ZONE_SYNC; held where it is
-// called by TestAPageIsWrittenInOnePlace). Any other function of pagefiles
-// that does is a new door past the wiki, and fails until it is held as
-// WriteText is.
-var pagefilesWriters = map[string]int{
-	"internal/pagefiles/pages.go WriteText": 2,
-}
-
-// osWriters: the functions of package os that change files.
-var osWriters = []string{"WriteFile", "Create", "CreateTemp", "OpenFile", "Rename", "Remove", "RemoveAll", "Mkdir", "MkdirAll",
-	"MkdirTemp", "Link", "Symlink", "Chmod", "Chown", "Lchown", "Chtimes", "Truncate", "CopyFS"}
-
-// TestOnlyTheListedPagefilesWrite: in package pagefiles only the functions
-// pagefilesWriters names use os's writers or package atomicfile, as often
-// as it says.
-func TestOnlyTheListedPagefilesWrite(t *testing.T) {
-	s := readTypedSource(t)
-	found := map[string][]string{}
-	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		id, ok := n.(*ast.Ident)
-		if !ok || s.info.Uses[id] == nil || s.info.Uses[id].Pkg() == nil {
-			return false
-		}
-		obj := s.info.Uses[id]
-		_, isFunc := obj.(*types.Func)
-		return obj.Pkg().Path() == "zonewiki/internal/atomicfile" || isFunc && obj.Pkg().Path() == "os" && slices.Contains(osWriters, obj.Name())
-	}) {
-		if strings.HasPrefix(where, "internal/pagefiles/") {
-			found[where] = at
-		}
-	}
-	holdTo(t, nil, found, pagefilesWriters, "a file written, moved or taken away in package pagefiles",
-		"Write through the wiki, which asks who may first; a new writer in pagefiles is held like WriteText "+
-			"(TestAPageIsWrittenInOnePlace) before it goes on pagefilesWriters.")
-}
-
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki, its
 // store and package people whose method set (embedded interfaces' methods
 // too, from those folders as well) has a method with the name and the
@@ -1920,11 +1882,11 @@ type source struct {
 	web    *types.Package
 	place  *types.Package
 	people *types.Package
-	// pagefiles: package pagefiles, whose WriteText writes a page and whose
-	// pagefilesWikiOnly names only the wiki calls; its files are held
-	// (heldFolders), its names aren't among held()'s.
-	pagefiles *types.Package
-	known     map[string]bool // the names asked for that are there (there)
+	// pagedisk: package pagedisk, whose functions the storage ratchet counts
+	// as reads; its files are held (heldFolders), its names aren't among
+	// held()'s.
+	pagedisk *types.Package
+	known    map[string]bool // the names asked for that are there (there)
 }
 
 // held: the packages the guards hold besides package main, whose names
@@ -1942,7 +1904,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, taskfiles: typed.taskfiles, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, taskfiles: typed.taskfiles, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagedisk: typed.pagedisk}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -2318,12 +2280,12 @@ func receiver(t ast.Expr) string {
 // would pull in after it (GuidePullsRefused). So a page written on the way (a link re-pointed by
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
 // note's append) is asked as the page the operation is for, and a door
-// added later is asked as the others are. Counted: WriteText, which writes
-// a page, os.Rename, unix.Renameat2 (and Renameat), store's renameNew and
+// added later is asked as the others are. Counted:
+// os.Rename, unix.Renameat2 (and Renameat), store's renameNew and
 // atomicfile.Rename, which move one's file, and atomicfile.Remove, which takes one away, wherever else they are called;
-// the list says for each why it may. WriteText and atomicfile's two are
+// the list says for each why it may. The two of atomicfile are
 // found by what they are (any import name, a call or a value handed on),
-// in package main and every package it imports, pagefiles' own files too
+// in package main and every package it imports
 // (not a package nothing imports yet, wikitest, or another main under
 // cmd/), and renameNew too, so each caller is counted; os.Rename and
 // unix's in the held folders (renamenew_other.go, built off Linux, isn't
@@ -2352,10 +2314,6 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"transfer.go exportRun.writeArchiveFile":         1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
-	writeText := s.pagefiles.Scope().Lookup("WriteText")
-	if _, ok := writeText.(*types.Func); !ok {
-		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
-	}
 	// atomicfile's Rename and Remove, which move and take away a file,
 	// and its staging, which writes texts as a batch.
 	typed := readTypedSource(t)
@@ -2382,12 +2340,12 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	} else {
 		t.Fatal("package store wasn't read: the guard would pass whatever the source says")
 	}
-	// WriteText and atomicfile's in main and every package it imports, as
-	// both are leaves any of them may import; os.Rename in the held
+	// atomicfile's in main and every package it imports, as it is a
+	// leaf any of them may import; os.Rename in the held
 	// folders, as before.
 	found := typed.outside(nil, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident) // every use, a call or the function as a value, by any import name
-		return ok && (s.info.Uses[id] == writeText || slices.Contains(moves, s.info.Uses[id]))
+		return ok && slices.Contains(moves, s.info.Uses[id])
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -2404,7 +2362,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	}) {
 		found[where] = append(found[where], at...)
 	}
-	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, unix.Renameat2, renameNew, atomicfile.Rename) or taken away (atomicfile.Remove)",
+	holdTo(t, nil, found, today, "a page written (atomicfile.StageSynced), a file moved (os.Rename, unix.Renameat2, renameNew, atomicfile.Rename) or taken away (atomicfile.Remove)",
 		"Write a page through LandFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 	stagingHeld(t, typed)

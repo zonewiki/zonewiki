@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -113,7 +114,7 @@ func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
 	if got := plaintest.FileText(t, note("Sow", "note-2.txt")); got != "the copy" {
 		t.Errorf("the copy with other bytes, kept beside: %q", got)
 	}
-	if pagefiles.Exists(note("Reap", "note-2.txt")) {
+	if pagedisk.Exists(note("Reap", "note-2.txt")) {
 		t.Error("the copy with the same bytes is there twice")
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -1275,7 +1276,7 @@ func x3FailingWiki(t *testing.T, config string, spaces map[string]string) (*Page
 func x3PageThere(t testing.TB, cn *Pages, slug string) bool {
 	t.Helper()
 	if !storetest.KeptWhole() {
-		return pagefiles.Exists(cn.SafePath(slug))
+		return pagedisk.Exists(cn.SafePath(slug))
 	}
 	_, err := cn.PageStore().Stat(context.Background(), slug)
 	if errors.Is(err, fs.ErrNotExist) {

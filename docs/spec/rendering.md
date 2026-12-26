@@ -737,7 +737,6 @@ It is refused whole, with nothing written, for a page outside the folder, a name
 Undo takes the import back whole, as a change of pages and uploads: the pages and files go, the home loses its line.
 The converter's callbacks come from `importOptions` (the folder checked as for the import; a file's name free in the place's uploads and not given twice in one import, `freeImportName`; its link `uploadURL`).
 
-A page is written with `WriteText` (UTF-8, through `atomicfile.Write`: a link written through, a new file 0666 less the umask), after `SafePath()` and `os.MkdirAll` for its folder.
 `Land` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`LinksLeft`: logged, and the MCP tools say so).
 
 `Store.Land` (`go/internal/store/land.go`) is the door to the git store (`go/internal/gitstore`), which makes the commit: its candidates (a path that can't be looked at, or a deletion `git ls-files` can't be asked about, is an error, never "nothing to commit"), `git add`, `git diff --cached`, `git commit` as the user's, with `ZONE_SYNC` on the commit's names synced (`SyncCommitted`, which asks `git symbolic-ref HEAD` for the branch; Which writes are synced in `docs/spec/deployment.md`), the drafts forgotten, then the hook (`landed`: the usage counted, a pack when it is time, the step `tell`, `Committed`), all under `CommitMu`, which the git store is handed as its commit lock; the commit is named by its full sha.

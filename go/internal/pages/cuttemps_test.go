@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
 )
@@ -71,7 +71,7 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 			t.Errorf("a start took away %s", rel)
 		}
 	}
-	if !pagefiles.Exists(filepath.Join(outside, ".o.md.tmp-2")) {
+	if !pagedisk.Exists(filepath.Join(outside, ".o.md.tmp-2")) {
 		t.Error("a start took away a file a link points at, outside the wiki")
 	}
 }
@@ -119,7 +119,7 @@ func TestAStartSweepsNoLinkedUploadsFolder(t *testing.T) {
 			}
 		}
 		cn.SweepAtStart(time.Now())
-		if !pagefiles.Exists(inAssets) || !pagefiles.Exists(inSpace) {
+		if !pagedisk.Exists(inAssets) || !pagedisk.Exists(inSpace) {
 			t.Errorf("git %v: a start took away a file outside the wiki, through a linked folder", git)
 		}
 	}
@@ -147,7 +147,7 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 			cn.Cfg.Caps.History = false // git not on PATH
 		}
 		cn.SweepAtStart(time.Now())
-		if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, rel)) {
+		if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, rel)) {
 			t.Errorf("gitdir file %v: a start took away a file git tracks", gitdirFile)
 		}
 	}
@@ -163,7 +163,7 @@ func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
 	accesstest.PutFile(t, cn.Access, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
 	accesstest.MakeOld(t, cn.Access, rel)
 	cn.SweepAtStart(time.Now())
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) {
+	if !pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) {
 		t.Error("a start took away a file in a person's own repository inside the wiki")
 	}
 }
@@ -186,7 +186,7 @@ func TestAStartDropsCutPacks(t *testing.T) {
 	}
 	cn.SweepAtStart(time.Now().Add(-time.Hour))
 	for rel, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
-		if got := pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack", rel)); got != want {
+		if got := pagedisk.Exists(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack", rel)); got != want {
 			t.Errorf("%s there: %v, want %v", rel, got, want)
 		}
 	}
@@ -207,7 +207,7 @@ func TestAStartDropsCutPacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	linked.SweepAtStart(time.Now().Add(-time.Hour))
-	if !pagefiles.Exists(filepath.Join(outside, "tmp_pack_theirs")) {
+	if !pagedisk.Exists(filepath.Join(outside, "tmp_pack_theirs")) {
 		t.Error("a pack in a linked packs' folder taken away")
 	}
 }

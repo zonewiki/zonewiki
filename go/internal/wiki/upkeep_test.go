@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -70,7 +70,7 @@ func TestAStartWithoutUpkeepSweepsNothing(t *testing.T) {
 	}
 	wk.Store.Cfg.Caps.History, wk.Store.Cfg.Caps.Upkeep = true, false // git there: only Upkeep keeps the start from the git store's
 	wk.MakeReady(store.NotNamed)
-	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) {
+	if !pagedisk.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) {
 		t.Error("a start without upkeep swept a temp file")
 	}
 	if none, err := wk.Store.NoRepository("main"); err != nil || !none { // GitSetup marks main lost

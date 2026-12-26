@@ -167,7 +167,7 @@ func throughAFile(slug string, err error) error {
 }
 
 // resolveStrictly: p's links followed as far as the path exists (as
-// pagefiles.ResolvePath), but an error of the file system
+// pagedisk.ResolvePath), but an error of the file system
 // other than a part's not being there is the error, not the path as asked
 // (which would read as "no link on the way").
 func resolveStrictly(p string) (string, error) {

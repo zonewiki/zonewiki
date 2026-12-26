@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -260,7 +261,7 @@ func TasksMarkHeads(mark string) map[storage.StoreKey]storage.Version {
 func (tk *Tasks) taskDirs() []string {
 	var dirs []string
 	for _, o := range tk.TaskFiles.EveryOwner() {
-		if dir := tk.TaskFiles.Dir(o); tk.KeptWhole() || pagefiles.IsDir(dir) {
+		if dir := tk.TaskFiles.Dir(o); tk.KeptWhole() || pagedisk.IsDir(dir) {
 			if rel, ok := tk.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}

@@ -21,7 +21,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -243,7 +243,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	if err == nil {
 		t.Fatal("not stopped")
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
+	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the folder made for the copies is left")
 	}
 }
@@ -260,7 +260,7 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 	cn.DropStagedCopies()
 	for rel, want := range map[string]bool{layouttest.Uploads(layouttest.Space("dev"), StagingPrefix+"b.png"): false,
 		layouttest.Uploads(layouttest.Main, StagingPrefix+"c.png"): false, layouttest.Uploads(layouttest.Space("dev"), "a.png"): true, layouttest.Uploads(layouttest.Main, "a.png"): true} {
-		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
+		if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
 	}

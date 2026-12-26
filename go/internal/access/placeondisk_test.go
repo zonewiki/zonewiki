@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -183,7 +183,7 @@ func TestPlaceLeftRefusesWhatNoStoreKeeps(t *testing.T) {
 				t.Errorf("%s%s is gone: %v", at, name, err)
 			}
 		}
-		if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"full/page.md"))) {
+		if !pagedisk.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"full/page.md"))) {
 			t.Errorf("%sfull's page is gone", at)
 		}
 		if err := ac.PlaceLeftRefused(at + "loft"); err != nil {

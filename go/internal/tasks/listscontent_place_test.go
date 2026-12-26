@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -371,9 +370,7 @@ func aMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
 	if !storetest.KeptWhole() {
-		if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md")), draft, false); err != nil {
-			t.Fatal(err)
-		}
+		accesstest.WriteOnDisk(t, cn.Access, layouttest.Space("dev", "plans.md"), draft)
 	} else { // no text stays out of a version there but a draft: Zonewiki's own
 		accesstest.LandDraft(t, cn.Access, "", layouttest.Space("dev", "plans.md"), draft)
 	}
