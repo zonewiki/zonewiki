@@ -783,9 +783,6 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		return p, res
 	}
 	if res = r.repackCruft(ctx, call, expiry); res.Code != 0 {
-		if strings.Contains(res.Stderr, "unknown option") && strings.Contains(res.Stderr, "cruft") {
-			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
-		}
 		return p, res
 	}
 	if err := r.packsStay(); err != nil { // git prune runs prune-packed too
@@ -832,6 +829,11 @@ func (r Repo) repackOnce(ctx context.Context, call Call, args []string) Result {
 func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result {
 	if err := r.gcRuns(); err != nil {
 		return Result{1, "", err.Error()}
+	}
+	// Asked before packFirst writes: each start on an old git wrote the whole
+	// history again for nothing.
+	if res := r.Run(ctx, call, "pack-objects", "--cruft", "-h"); strings.Contains(res.Stderr, "unknown option") {
+		return Result{1, "", "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr}
 	}
 	// The user's own config may ask for a bitmap: where the repository has
 	// alternates git says that it writes none, which quiet takes for a failure.

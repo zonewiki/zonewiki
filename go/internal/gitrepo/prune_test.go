@@ -244,16 +244,18 @@ func TestPruneUnreachableTakesItsOwnTempsAfterAFailedRepack(t *testing.T) {
 	}
 }
 
-// A git without cruft packs (older than 2.37: repack refuses --cruft with
-// its usage, 129) is said in words that name the version.
+// A git without cruft packs (older than 2.37: its repack and pack-objects
+// refuse --cruft with their usage, 129) is said in words that name the
+// version, before a pack is written: each start would write the whole
+// history again.
 func TestPruneUnreachableNamesTheGitItNeeds(t *testing.T) {
 	r := pruneRepo(t)
 	pruneLoose(t, r, "nothing reaches this\n")
 	pruneAgeAll(t, r)
-	wrapped, _ := pruneWrapped(t, r, "case \"$*\" in *--cruft*) echo \"error: unknown option \\`cruft'\" >&2; exit 129;; esac")
-	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
-	if res.Code == 0 || !strings.Contains(res.Stderr, "git 2.37") {
-		t.Errorf("prune on an old git: %+v", res)
+	joinAgainAfter(t, "pack-objects", "case \"$*\" in *--cruft*) echo \"error: unknown option \\`cruft'\" >&2; code=129 ;; esac")
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if packs := packsOf(t, r); res.Code == 0 || !strings.Contains(res.Stderr, "git 2.37") || len(packs) != 0 {
+		t.Errorf("prune on an old git: %+v, packs %v", res, packs)
 	}
 }
 
