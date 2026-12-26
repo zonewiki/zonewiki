@@ -36,6 +36,7 @@ function openBulkTagModal(ids, removing = false) {
 
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal';
+  dlg.tabIndex = -1;   // holds the focus while a save is out (locked)
   putHtml(dlg, html`
     <p class="modal-label">Tags of ${count} task${count > 1 ? 's' : ''}</p>
     <ul class="bulk-tag-list"${attrs({ hidden: !rows.length })}></ul>
@@ -110,9 +111,19 @@ function openBulkTagModal(ids, removing = false) {
   });
 
   // It stays open until the answer: refused, what was typed is still there.
-  let sending = false;
-  async function submit() {
-    if (sending) return;
+  // Meanwhile it takes nothing but Cancel and Esc: typed then, it would go
+  // with the dialog. The dialog has the focus, where a key presses nothing.
+  async function locked(send) {
+    const at = document.activeElement, cancel = dlg.querySelector('#bulk-tag-cancel');
+    const controls = [...dlg.querySelectorAll('input, button')].filter(el => el !== cancel);
+    dlg.focus();
+    for (const el of controls) el.disabled = true;
+    try { await send(); } finally {
+      for (const el of controls) el.disabled = false;
+      if (dlg.open) at?.focus();
+    }
+  }
+  function submit() {
     const typed = app.cleanTag(input.value);
     if (typed && removing) removeTag(typed);
     const added = removing ? [] : [...chips.words(), typed].filter(Boolean);
@@ -120,8 +131,7 @@ function openBulkTagModal(ids, removing = false) {
     const changedRows = Object.fromEntries(Object.entries(states).filter(([t, st]) => st !== initial[t]));
     const { add, remove } = bulkTagChange(changedRows, added);
     if (!add.length && !remove.length) { close(); return; }
-    sending = true;
-    try { await bulkTag(ids, add, remove, close); } finally { sending = false; }
+    locked(() => bulkTag(ids, add, remove, close));
   }
 
   function close() {

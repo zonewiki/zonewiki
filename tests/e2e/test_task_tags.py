@@ -5,7 +5,8 @@ docs/spec/tasks.md): a tag someone else puts on or takes off meanwhile stays so.
 import pytest
 from playwright.sync_api import expect
 
-from conftest import wait_until
+from conftest import settle, wait_until
+from test_task_inbox import held_route
 from test_tasks import card, open_edit, select_by_keys, task_by_title
 
 
@@ -114,3 +115,43 @@ def test_a_bulk_tag_counts_only_the_tasks_it_changed(page, wiki):
     toast.locator(".task-undo-btn").click()
     wait_for_tags(page, "Nuts")
     wait_for_tags(page, "Bolts", "a", "theirs")
+
+
+def test_the_tag_dialog_takes_nothing_while_its_save_is_out(page, wiki):
+    """What was typed then would go with the dialog as the save goes through.
+    Refused, it takes what is typed again, and Apply sends it all; Cancel
+    works meanwhile."""
+    made(page, "Bolts", "a"), made(page, "Nuts", "a")
+    page.goto("/tasks?view=open&group=none")
+    select_by_keys(page, "Nuts", 2)
+    page.keyboard.press("t")
+    dlg = page.locator(".bulk-tag-modal")
+    field, row, apply = dlg.locator("#bulk-tag-input"), dlg.locator(".bulk-tag-row"), dlg.locator("#bulk-tag-ok")
+    field.press_sequentially("garden,")
+    held = held_route(page, "**/api/tasks/batch-tag")
+    field.press("Enter")
+    wait_until(page, lambda: held, settled=False)
+    for control in (field, row, apply, dlg.get_by_role("button", name="Remove #garden")):
+        expect(control).to_be_disabled()
+    page.keyboard.type("more ")      # nothing takes it, nor is Cancel pressed
+    expect(dlg).to_be_focused()
+    held[0].fulfill(status=409, json={"error": "Not now"})
+    expect(field).to_be_focused()
+    settle(page)
+    page.unroute("**/api/tasks/batch-tag")
+    field.press_sequentially("shed")
+    apply.click()
+    expect(dlg).to_have_count(0)
+    for title in ("Bolts", "Nuts"):
+        wait_for_tags(page, title, "a", "garden", "shed")
+
+    # Cancelled meanwhile: the save goes on.
+    held = held_route(page, "**/api/tasks/batch-tag")
+    page.keyboard.press("t")
+    field.press_sequentially("late")
+    apply.click()
+    wait_until(page, lambda: held, settled=False)
+    dlg.locator("#bulk-tag-cancel").click()
+    expect(dlg).to_have_count(0)
+    held[0].continue_()
+    wait_for_tags(page, "Bolts", "a", "garden", "shed", "late")
