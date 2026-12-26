@@ -2,6 +2,7 @@
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 2287/2606 87.8%
 internal/access 2901/3199 90.7%
+internal/access/accesstest 40/313 12.8%
 internal/adopt 325/342 95.0%
 internal/asker 9/10 90.0%
 internal/atomicfile 218/235 92.8%
@@ -13,7 +14,7 @@ internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 1674/1728 96.9%
 internal/gitstore 2417/2535 95.3%
-internal/history 506/605 83.6%
+internal/history 508/607 83.7%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
 internal/mcp 2589/3127 82.8%

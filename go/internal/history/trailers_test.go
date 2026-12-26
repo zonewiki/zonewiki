@@ -21,6 +21,9 @@ func TestCommitTrailers(t *testing.T) {
 		if got := CommitTrailers(c.via, c.source); got != c.want {
 			t.Errorf("CommitTrailers(%q, %q) = %q, want %q", c.via, c.source, got, c.want)
 		}
+		if got := AssistantSuffix(c.via, c.source); string(got) != " (MCP)"+c.want {
+			t.Errorf("AssistantSuffix(%q, %q) = %q, want (MCP) and %q", c.via, c.source, got, c.want)
+		}
 	}
 	if got := WithTrailers("Update task", []string{"Task: a"}); got != "Update task\n\nTask: a" {
 		t.Errorf("no trailers yet: %q", got)
