@@ -258,7 +258,7 @@ type DocPlace struct {
 // tasks where it says tasks' titles.
 func (sr *Search) PlaceOfDoc(d *SearchDoc) DocPlace {
 	if d.IsTask() {
-		return DocPlace{Place: sr.OwnerPlace(d.Task.Owner), Tasks: true}
+		return DocPlace{Place: sr.OwnerPlace(d.Task().Owner), Tasks: true}
 	}
 	return DocPlace{Place: sr.PlaceOf(d.Slug), Tasks: d.TaskRefs}
 }

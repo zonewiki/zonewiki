@@ -106,7 +106,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		sees := func() bool {
 			recs, _, _ := cn.TaskRecords()
 			for _, r := range recs {
-				if r.Task.ID == secret.ID && cn.CanSeeTask(bob, r.Task) {
+				if t := r.Task(); t.ID == secret.ID && cn.CanSeeTask(bob, &t) {
 					return true
 				}
 			}

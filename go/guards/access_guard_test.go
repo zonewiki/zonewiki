@@ -544,13 +544,13 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/search/searchdocs.go taskDocs":         1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
 		"internal/search/searchdocs.go tasksKeyFor":      4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
 		"internal/search/searchdocs.go taskDocsFor":      2, // the same names, of the walk the index's tasks are of
-		"internal/mcp/mcptasks.go Tools.searchTasks":     1, // each doc kept only where CanSeeTask(user, d.Task), before anything of it is read
-		"internal/mcp/mcptasks.go Tools.newTagsHint":     1, // only the tags of docs that pass other (CanSeeTask(user, d.Task)), as words used
+		"internal/mcp/mcptasks.go Tools.searchTasks":     1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
+		"internal/mcp/mcptasks.go Tools.newTagsHint":     1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
 		"internal/mcp/mcptools.go Tools.tasksUnreadNote": 1, // no doc: only whether tasks its user sees couldn't be read (SeesTasksOfOne)
 	}
 	found = s.outside(nil, s.readsEveryRecord())
 	holdTo(t, nil, found, everyRecord, "every owner's task records or search docs ("+strings.Join(everyRecordNames(), ", ")+")",
-		"Read the tasks user sees (the reads that take an Asker, taskRecords(user)), or keep each record or doc only where CanSeeTask(user, d.Task) before anything of it goes on, and list the use here with how.")
+		"Read the tasks user sees (the reads that take an Asker, taskRecords(user)), or keep each record or doc only where CanSeeTask(user, d.Task()) before anything of it goes on, and list the use here with how.")
 	for _, dir := range goFolders(t) {
 		for _, file := range packageFilesOnDisk(dir) {
 			f, err := parseGo(token.NewFileSet(), file, parser.SkipObjectResolution)
@@ -660,9 +660,11 @@ func wikiStoreFiles(fn *types.Func) bool {
 
 // buildsTaskRecord: n makes a tasks.TaskRecord (a literal of it, also by an
 // alias, or a conversion to it or to its pointer) or names its field path.
-// The field is closed, so outside package tasks none of these can say which
-// file a record reads (nor can a decoder or reflect, which set no closed
-// field); this holds the rest of package tasks to it too.
+// Its path and task are closed, so outside package tasks none of these can say
+// which file a record reads, or which task of it (nor can a decoder or reflect,
+// which set no closed field); this holds the rest of package tasks to it too,
+// but for setting the task of a record it has. Putting one whole record in
+// another's place isn't seen: path and task stay together.
 func (s *source) buildsTaskRecord() func(ast.Node) bool {
 	named := s.tasks.Scope().Lookup("TaskRecord").Type()
 	pathField, _, _ := types.LookupFieldOrMethod(named, false, s.tasks, "path")

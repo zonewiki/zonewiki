@@ -97,7 +97,8 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 			if d.TaskStatus() == "done" {
 				tab = "closed"
 			}
-			list := tasksyntax.TaskListRef(d.Task, names)
+			t := d.Task()
+			list := tasksyntax.TaskListRef(&t, names)
 			if list != "" {
 				r["list"] = list
 			}

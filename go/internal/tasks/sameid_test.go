@@ -28,7 +28,8 @@ func sameIDTask(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, title string
 
 // A task is found by its own user, in search's records and by a reference,
 // though another user's private task, made before it, has its id; nobody is
-// given the other's.
+// given the other's. What each is given is a copy: a write into it reaches no
+// record.
 func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 	cn := testTasks(t, nil)
 	accesstest.Users(t, cn.Access, "alice", "bob", "carol")
@@ -40,11 +41,13 @@ func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 		add := func(how string, task *access.Task) {
 			if got[how] = append(got[how], ""); task != nil {
 				got[how][len(got[how])-1] = task.Title
+				task.ID, task.Owner = "changed", access.Owner{}
 			}
 		}
 		open, _ := cn.taskRecords(who)
 		for _, r := range open {
-			add("records", r.Task)
+			task := r.Task()
+			add("records", &task)
 		}
 		for _, task := range cn.FindTasks(who, id[:8]) {
 			add("FindTasks", task)
@@ -52,11 +55,11 @@ func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 		add("reference", cn.ResolveTaskRefs(who, []string{id})[id])
 		add("reference by its start", cn.ResolveTaskRefs(who, []string{id[:8]})[id[:8]])
 		add("TasksByID", cn.TasksByID(who, []string{id})[id])
-		add("WholeTaskByID", cn.WholeTaskByID(who, id))
 		seen, gone := cn.TasksOfIDs(who, map[string]bool{id: true})
 		if add("TasksOfIDs", seen[id]); gone[id] {
 			t.Errorf("%s is told the task is gone", user)
 		}
+		add("WholeTaskByID", cn.WholeTaskByID(who, id))
 		for _, how := range []string{"records", "FindTasks", "reference", "reference by its start", "TasksByID", "WholeTaskByID", "TasksOfIDs"} {
 			if titles := strings.Join(got[how], ", "); titles != want {
 				t.Errorf("%s, %s: %q, want %q", user, how, titles, want)
@@ -112,7 +115,7 @@ func TestAnIDHasOneRecordWhileTheOpenMovesCantBeTold(t *testing.T) {
 	titles := func() (out []string) {
 		all, _, _ := cn.TaskRecords()
 		for _, r := range all {
-			out = append(out, r.Task.Title)
+			out = append(out, r.task.Title)
 		}
 		return out
 	}

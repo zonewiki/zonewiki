@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
@@ -156,7 +157,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 		}
 		return out
 	}
-	serial := 0
+	serial, record := 0, searchRecordMaker(t)
 	newDoc := func() *search.SearchDoc {
 		serial++
 		switch r.Intn(8) {
@@ -169,14 +170,14 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 			return &search.SearchDoc{Slug: fmt.Sprintf("~/bob/home/b%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 2:
 			owner := []access.Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob")}[r.Intn(3)]
-			return &search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", serial), Owner: owner}, Tokens: fixedTokens(tokens()...)}
+			return &search.SearchDoc{Slug: taskfiles.DirName, Tk: record(fmt.Sprintf("t%d", serial), owner, ""), Tokens: fixedTokens(tokens()...)}
 		}
 		return &search.SearchDoc{Slug: fmt.Sprintf("main/p%d", serial), Tokens: fixedTokens(tokens()...)}
 	}
 	label := func(d *search.SearchDoc) string { return d.Slug + "/" + d.TaskID() }
 	keyed := func(d *search.SearchDoc) *search.SearchDoc { d.Key = testKey(wk, d); return d }
 	edited := func(d *search.SearchDoc) *search.SearchDoc { // the doc as a changed file would give it: new
-		return keyed(&search.SearchDoc{Slug: d.Slug, Task: d.Task, Tokens: fixedTokens(tokens()...)})
+		return keyed(&search.SearchDoc{Slug: d.Slug, Tk: d.Tk, Tokens: fixedTokens(tokens()...)})
 	}
 	var docs []*search.SearchDoc
 	for i := 0; i < 240; i++ {
@@ -194,7 +195,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 	}
 	for i := 0; i < 30; i++ {
 		serial++
-		docs = append(docs, keyed(&search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", serial), Owner: taskmodel.SharedOwner()}, Tokens: taskTokens()}))
+		docs = append(docs, keyed(&search.SearchDoc{Slug: taskfiles.DirName, Tk: record(fmt.Sprintf("t%d", serial), taskmodel.SharedOwner(), ""), Tokens: taskTokens()}))
 	}
 	queries := []string{"apple", "banana cherry", "grap", "aple", "bananna", "pech", "zzzz", "kiwi lemon lime", "nectar orange papaya"}
 	viewers := map[string]*sharedpkg.Req{"alice": {User: access.AsUser("alice")}, "bob": {User: access.AsUser("bob")}, "carol": {User: access.AsUser("carol")}, "leaf": nil}
@@ -228,8 +229,8 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 			}
 			if round%20 == 10 { // and every shared task at once
 				for i, d := range docs {
-					if d.IsTask() && d.Task.Owner.Shared() {
-						docs[i] = keyed(&search.SearchDoc{Slug: d.Slug, Task: d.Task, Tokens: taskTokens()})
+					if d.IsTask() && d.Task().Owner.Shared() {
+						docs[i] = keyed(&search.SearchDoc{Slug: d.Slug, Tk: d.Tk, Tokens: taskTokens()})
 					}
 				}
 			}
@@ -932,7 +933,7 @@ func TestDocMeta(t *testing.T) {
 			}
 		}
 	}
-	if search.DocMeta(&search.SearchDoc{Task: &access.Task{ID: "t"}}) != nil {
+	if search.DocMeta(&search.SearchDoc{Tk: searchRecordMaker(t)("t", taskmodel.SharedOwner(), "")}) != nil {
 		t.Error("a task has a meta")
 	}
 	if _, ok := wk.DocFromMeta([]byte{search.MetaVersion + 1, 0, 0, 0, 0}, key); ok {
@@ -1058,8 +1059,9 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, nil, "alice:dev", "bob", "carol:dev")
 	asked := 0
-	doc := func(slug string, task *access.Task, words ...string) *search.SearchDoc {
-		d := &search.SearchDoc{Slug: slug, Task: task, Tokens: func() []string { asked++; return words }}
+	record := searchRecordMaker(t)
+	doc := func(slug string, task *tasks.TaskRecord, words ...string) *search.SearchDoc {
+		d := &search.SearchDoc{Slug: slug, Tk: task, Tokens: func() []string { asked++; return words }}
 		d.Key = search.DocKey("test", slug, d.TaskID(), strings.Join(words, " "))
 		return d
 	}
@@ -1069,8 +1071,8 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
 	docs = append(docs, doc(layouttest.Own("alice", "diary"), nil, "apple", "annasword"))
-	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
-	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t2", Owner: taskmodel.UserOwner("alice")}, "apple", "ownt"))
+	docs = append(docs, doc(taskfiles.DirName, record("t1", taskmodel.SpaceOwner("dev"), ""), "apple", "devtask"))
+	docs = append(docs, doc(taskfiles.DirName, record("t2", taskmodel.UserOwner("alice"), ""), "apple", "ownt"))
 	alice, bob, carol := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}, &sharedpkg.Req{User: access.AsUser("carol")}
 	sharedFile, pagesFile, tasksFile := wk.StatePath("index", "pages.idx"), wk.StatePath("index", "spaces", "dev", "pages.idx"), wk.StatePath("index", "spaces", "dev", "tasks-pages.idx")
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -1249,8 +1251,9 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, nil, "alice:hiring", "bob", "carol:hiring")
+	record := searchRecordMaker(t)
 	task := func(id string, owner access.Owner, words ...string) *search.SearchDoc {
-		return &search.SearchDoc{Slug: "task:" + id, Task: &access.Task{ID: id, Owner: owner, List: "x"}, Tokens: fixedTokens(words...)}
+		return &search.SearchDoc{Slug: "task:" + id, Tk: record(id, owner, "x"), Tokens: fixedTokens(words...)}
 	}
 	shared := []*search.SearchDoc{
 		{Slug: "main/p1", Tokens: fixedTokens("apple", "pear")}, task("t1", taskmodel.SharedOwner(), "pear", "plum"),
@@ -1295,8 +1298,9 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, nil, "alice:hiring", "bob", "carol:hiring")
+	record := searchRecordMaker(t)
 	task := func(id string, owner access.Owner, list string) *search.SearchDoc {
-		return &search.SearchDoc{Slug: "task:" + id, Task: &access.Task{ID: id, Owner: owner, List: list}}
+		return &search.SearchDoc{Slug: "task:" + id, Tk: record(id, owner, list)}
 	}
 	docs := []*search.SearchDoc{
 		task("t1", taskmodel.SharedOwner(), ""), task("t2", taskmodel.SharedOwner(), "team"), task("h1", taskmodel.SpaceOwner("hiring"), "hiring"), task("t3", taskmodel.SharedOwner(), "team"),
@@ -1387,8 +1391,9 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, nil, "alice:dev", "bob", "carol:dev")
 	asked := map[string]int{}
-	doc := func(slug string, task *access.Task, words ...string) *search.SearchDoc {
-		d := &search.SearchDoc{Slug: slug, Task: task}
+	record := searchRecordMaker(t)
+	doc := func(slug string, task *tasks.TaskRecord, words ...string) *search.SearchDoc {
+		d := &search.SearchDoc{Slug: slug, Tk: task}
 		d.Tokens = func() []string { asked[slug+"/"+d.TaskID()]++; return words }
 		d.Key = search.DocKey("test", slug, d.TaskID(), strings.Join(words, " "))
 		return d
@@ -1403,9 +1408,9 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
 	}
 	docs = append(docs, doc(layouttest.Own("alice", "diary"), nil, "apple", "annasword"))
-	sharedTask := doc(taskfiles.DirName, &access.Task{ID: "t0", Owner: taskmodel.SharedOwner()}, "apple", "sharedtask")
+	sharedTask := doc(taskfiles.DirName, record("t0", taskmodel.SharedOwner(), ""), "apple", "sharedtask")
 	docs = append(docs, sharedTask)
-	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
+	docs = append(docs, doc(taskfiles.DirName, record("t1", taskmodel.SpaceOwner("dev"), ""), "apple", "devtask"))
 	queries := []string{"apple", "sharedword", "sharedwort", "sharedtask", "ocelotharp", "ocelothar", "annasword", "apple w1", "devtask w3"}
 	sharedFile := wk.StatePath("index", "pages.idx")
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -1522,8 +1527,9 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		add(whose, "a page", &search.SearchDoc{Slug: folder + "plain"})
 		add(whose, "a page with a reference", &search.SearchDoc{Slug: folder + "refers", TaskRefs: true})
 	}
+	record := searchRecordMaker(t)
 	task := func(whose string, owner access.Owner) {
-		add(whose, "a task", &search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", n), Owner: owner}})
+		add(whose, "a task", &search.SearchDoc{Slug: taskfiles.DirName, Tk: record(fmt.Sprintf("t%d", n), owner, "")})
 	}
 	pages("everyone's", "main/")
 	pages("everyone's", "main/notes/")
@@ -1683,8 +1689,9 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 
 	// The shared place's tasks have an index and a file of their own, and
 	// neither where it has no task: the same of them, whatever its pages do.
+	record := searchRecordMaker(t)
 	task := func(id string, words ...string) *search.SearchDoc {
-		d := &search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: id, Owner: taskmodel.SharedOwner()}, Tokens: fixedTokens(words...)}
+		d := &search.SearchDoc{Slug: taskfiles.DirName, Tk: record(id, taskmodel.SharedOwner(), ""), Tokens: fixedTokens(words...)}
 		d.Key = search.DocKey("test", d.Slug, id, strings.Join(words, " "))
 		return d
 	}

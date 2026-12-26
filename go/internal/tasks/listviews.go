@@ -383,7 +383,7 @@ func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, mov
 		closed := map[string]bool{} // as of now, under the lock: what is let go is closed
 		_, done := tk.taskRecords(user)
 		for _, d := range done {
-			closed[d.Task.ID] = true
+			closed[d.task.ID] = true
 		}
 		order := tasksyntax.MineOrderToSave(reg, shown, closed)
 		reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true

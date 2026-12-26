@@ -43,6 +43,13 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	if r.Path() != archive || r.WholeTask().Description == "" {
 		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path(), archive, r.WholeTask())
 	}
+	// Its file no longer holding it, the record's own is given, as a copy.
+	accesstest.ByHandAt(t, cn.Access, archive, "[]")
+	if whole := r.WholeTask(); whole.ID != milk.ID || whole.Description != "" {
+		t.Errorf("a task its file no longer holds: %+v", whole)
+	} else if whole.ID = "changed"; r.Task().ID != milk.ID {
+		t.Error("a write into WholeTask's reached the record")
+	}
 }
 
 // WholeTaskByID gives the one task with exactly the id, whole, to who sees
@@ -69,7 +76,7 @@ func TestWholeTaskByIDIsTheTaskWithThatVeryID(t *testing.T) {
 	// A task without an id (written by hand) is no one's.
 	open, _ := cn.taskRecords(access.AsUser("bob"))
 	accesstest.ByHandAt(t, cn.Access, open[0].Path(), `[{"title": "No id", "list": "team"}]`)
-	if open, _ = cn.taskRecords(access.AsUser("bob")); len(open) != 1 || open[0].Task.ID != "" {
+	if open, _ = cn.taskRecords(access.AsUser("bob")); len(open) != 1 || open[0].task.ID != "" {
 		t.Fatalf("no record without an id: %d", len(open))
 	}
 	if got := cn.WholeTaskByID(access.AsUser("bob"), ""); got != nil {

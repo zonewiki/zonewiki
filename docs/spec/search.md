@@ -379,8 +379,8 @@ Those are read from its file again when asked for (`body`, `tokens`, `section`: 
 which a search does only for the docs it shows or checks,
 through `DocTexts`,
 which keeps the texts and splits read again (and the texts squashed of docs not in an index file) up to 16 MB (`docTextsMax`) and then starts over.
-A big wiki has hundreds of thousands of sections, and their docs were most of its memory: a doc is 136 bytes (`TestSearchDocStaysSmall`).
-A task's own fields (its text, status, year, last activity) hang off its doc (`taskDocInfo`), so a page's or section's doesn't carry them.
+A big wiki has hundreds of thousands of sections, and their docs were most of its memory: a doc is 128 bytes (`TestSearchDocStaysSmall`).
+A task's own fields (its text, status, year, last activity) hang off its doc (`TaskRecord`), so a page's or section's doesn't carry them.
 `search_wiki`'s fusion with semantic search matches a section by its key (`SemKey`), worked out only for the pages its semantic hits are on (each hit names its page).
 
 So excerpts, highlights, section links and `search_wiki`'s passages read the files of the docs they show;

@@ -300,7 +300,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		for name, every := range map[string][]*search.SearchDoc{"pages.idx": wikitest.DocsOf(wk.Search.SearchIndex(nil)), "sections.idx": wikitest.DocsOf(wk.Search.ChunkIndex(nil))} {
 			var docs []*search.SearchDoc
 			for _, d := range every {
-				if d.IsTask() && d.Task.Owner.Shared() || !d.IsTask() && wk.Access.CanSee(guest, d.Slug) {
+				if d.IsTask() && d.Task().Owner.Shared() || !d.IsTask() && wk.Access.CanSee(guest, d.Slug) {
 					docs = append(docs, d)
 				}
 			}

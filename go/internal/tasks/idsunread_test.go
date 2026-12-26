@@ -183,7 +183,7 @@ func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
 	cn.TaskRecords()
 	files, broken := map[string]*taskDocFile{}, map[string]access.Owner{}
 	kept := cn.keepUnread(older, files, broken)
-	if len(kept) != 1 || kept[0].Task.ID != made || len(files) != 1 || len(broken) != 0 {
+	if len(kept) != 1 || kept[0].task.ID != made || len(files) != 1 || len(broken) != 0 {
 		t.Errorf("kept %d of %d files, broken %v; want the new task's, none broken", len(kept), len(files), broken)
 	}
 	cn.TaskRecs.read.kept = kept

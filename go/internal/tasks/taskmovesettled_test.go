@@ -73,8 +73,8 @@ func TestTaskMoveSettledRecordsSayWhatTheListsDo(t *testing.T) {
 			}
 			open, _ := tk.taskRecords(access.AsUser(who))
 			for _, r := range open {
-				if r.Task.ID == "m1" {
-					recs = append(recs, of[r.Task.Owner])
+				if r.task.ID == "m1" {
+					recs = append(recs, of[r.task.Owner])
 				}
 			}
 			slices.Sort(list)

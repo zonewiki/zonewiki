@@ -33,7 +33,7 @@ import (
 )
 
 // TaskRecord: a task as content keeps it, for the tasks' readers
-// (taskRecords) and search's task docs (TaskSearchDocs): its record (Task:
+// (taskRecords) and search's task docs (TaskSearchDocs): its record (task:
 // the task without what is long, its description, comments and history;
 // taskRecord), the task file it is in (Path), its last activity (Edited),
 // and the SHA1 of its searchable text (Sum: semantic.SHA1Hex of
@@ -43,35 +43,43 @@ import (
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
 type TaskRecord struct {
-	Task        *access.Task
 	Edited, Sum string
+	task        *access.Task
 	path        string
 	from        *taskfiles.Store
 }
 
-// Path: the task file the record is in. The field is closed, since FullTask
-// reads that file asking no one: only this file, which knows the files the
-// store names, sets it.
+// Task: the record's task, a copy (what it points to, as its tags and
+// followers, is the record's own, only to read). path and task are closed,
+// since FullTask reads the task of that id and owner from that file asking no
+// one: outside this package nothing can set them, so a record stays at the
+// task its reader was asked about (CanSeeTask), unless a whole other record is
+// put in its place.
+func (r *TaskRecord) Task() access.Task { return *r.task }
+
+// Path: the task file the record is in: only this file, which knows the
+// files the store names, sets it.
 func (r *TaskRecord) Path() string { return r.path }
 
 // newTaskRecord: the record of the task t (only read here), which is in the
 // task file at path and owner's.
 func (tk *Tasks) newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
-	return &TaskRecord{Task: taskRecord(t, owner), path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: tk.TaskFiles}
+	return &TaskRecord{task: taskRecord(t, owner), path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: tk.TaskFiles}
 }
 
 // FullTask: the record's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next TaskRecords makes it anew).
 func (r *TaskRecord) FullTask() *access.Task {
-	return r.from.TaskIn(r.path, r.Task.ID, r.Task.Owner)
+	return r.from.TaskIn(r.path, r.task.ID, r.task.Owner)
 }
 
-// WholeTask: FullTask, or the record when its file no longer holds it.
+// WholeTask: FullTask, or Task when its file no longer holds it.
 func (r *TaskRecord) WholeTask() *access.Task {
 	if t := r.FullTask(); t != nil {
 		return t
 	}
-	return r.Task
+	t := r.Task()
+	return &t
 }
 
 // SharedText: text as the one string every task with that text shares (a list's
@@ -362,7 +370,7 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 		return was, true
 	} else if was != nil {
 		for _, r := range was.docs {
-			previous[r.Task.ID] = r
+			previous[r.task.ID] = r
 		}
 	}
 	kept := &taskDocFile{stamp: stamp, owner: f.Owner}
@@ -378,7 +386,7 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 		}
 	}
 	for i, r := range kept.docs {
-		if old := previous[r.Task.ID]; old != nil && old.Edited == r.Edited && old.Sum == r.Sum && reflect.DeepEqual(old.Task, r.Task) {
+		if old := previous[r.task.ID]; old != nil && old.Edited == r.Edited && old.Sum == r.Sum && reflect.DeepEqual(old.task, r.task) {
 			kept.docs[i] = old
 		}
 	}
@@ -397,12 +405,12 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRecord {
 	at := map[access.Owner]int{} // each owner's place in the walk
 	for _, r := range open {
-		if _, ok := at[r.Task.Owner]; !ok {
-			at[r.Task.Owner] = len(at)
+		if _, ok := at[r.task.Owner]; !ok {
+			at[r.task.Owner] = len(at)
 		}
 	}
 	slices.SortStableFunc(open, func(a, b *TaskRecord) int {
-		return cmp.Or(cmp.Compare(at[a.Task.Owner], at[b.Task.Owner]), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
+		return cmp.Or(cmp.Compare(at[a.task.Owner], at[b.task.Owner]), cmp.Compare(a.task.CreatedAt, b.task.CreatedAt))
 	})
 	slices.SortStableFunc(archived, func(a, b *TaskRecord) int { return cmp.Compare(filepath.Base(b.path), filepath.Base(a.path)) })
 	type ownID struct {
@@ -412,7 +420,7 @@ func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRec
 	seen := map[ownID]bool{}
 	all := []*TaskRecord{}
 	for _, r := range slices.Concat(open, closed, archived) {
-		key := ownID{r.Task.Owner, r.Task.ID}
+		key := ownID{r.task.Owner, r.task.ID}
 		if untold {
 			key.owner = access.Owner{}
 		}
@@ -489,7 +497,7 @@ func (tk *Tasks) archiveDocs(path string, owner access.Owner, stamp string) ([]*
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: tk.TaskFiles}
+		docs[i] = &TaskRecord{task: taskRecord(&d.Task, owner), path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: tk.TaskFiles}
 	}
 	return docs, true
 }
@@ -504,7 +512,7 @@ func (tk *Tasks) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
 	}
 	list := make([]savedTaskDoc, len(docs))
 	for i, d := range docs {
-		rec := *d.Task
+		rec := *d.task
 		rec.Owner = taskmodel.SharedOwner() // not kept: the folder says whose
 		list[i] = savedTaskDoc{Task: rec, Edited: d.Edited, Sum: d.Sum}
 	}

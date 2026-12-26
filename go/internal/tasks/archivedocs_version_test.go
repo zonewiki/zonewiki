@@ -18,9 +18,9 @@ func TestArchiveDocsSavedBeforeTheOwnerStructAreReadAgain(t *testing.T) {
 	tk.WriteIndexFiles = true
 	shared := taskmodel.SharedOwner()
 	path := tk.TaskFiles.PathIn(shared, "work", "closed-2025-01.json")
-	docs := []*TaskRecord{{Task: &access.Task{ID: "a1", Title: "Archived", Owner: shared}, path: path, Sum: "s"}}
+	docs := []*TaskRecord{{task: &access.Task{ID: "a1", Title: "Archived", Owner: shared}, path: path, Sum: "s"}}
 	tk.SaveArchiveDocs(path, "stamp", docs)
-	if got, ok := tk.archiveDocs(path, shared, "stamp"); !ok || len(got) != 1 || got[0].Task.Owner != shared {
+	if got, ok := tk.archiveDocs(path, shared, "stamp"); !ok || len(got) != 1 || got[0].task.Owner != shared {
 		t.Fatalf("the saved records aren't read back: %v %v", got, ok)
 	}
 	file := tk.ArchiveDocsPath(path)

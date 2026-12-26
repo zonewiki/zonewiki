@@ -9,6 +9,7 @@ package search_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/testlogtrim"
@@ -92,6 +94,44 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 	}
 	storetest.PagesInStores(t, cn.Store, pages)
 	return wk
+}
+
+// searchRecordMaker gives the record of a task of any id, list and owner, one
+// no store keeps too, for a doc made by hand: only package tasks makes a
+// record, so each is read from a file of its own, in a content of the maker's.
+func searchRecordMaker(t testing.TB) func(id string, owner access.Owner, list string) *tasks.TaskRecord {
+	wk, n, rel := testSearch(t, nil), 0, ""
+	return func(id string, owner access.Owner, list string) *tasks.TaskRecord {
+		t.Helper()
+		files := wk.TaskFiles
+		files.Users, files.Groups = func() []string { return nil }, func(access.Asker) []string { return nil }
+		if user, ok := owner.User(); ok {
+			files.Users = func() []string { return []string{user} }
+		} else if group, ok := owner.Group(); ok {
+			files.Groups = func(access.Asker) []string { return []string{group} }
+		}
+		files.Folder = func(o access.Owner) string {
+			if o == owner {
+				return "main"
+			}
+			return "main/none"
+		}
+		text, err := taskmodel.Encode([]*access.Task{{ID: id, List: list}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rel != "" {
+			searchByHand(t, wk, rel, nil)
+		}
+		n++ // a list's folder never read before
+		rel, _ = wk.WikiRel(files.PathIn(owner, fmt.Sprintf("made%d", n), "tasks.json"))
+		searchByHand(t, wk, rel, &text)
+		recs, _, _ := wk.TaskRecords()
+		if len(recs) != 1 || recs[0].Task().ID != id || recs[0].Task().Owner != owner || recs[0].Task().List != list {
+			t.Fatalf("the record of %s's task %s: %+v", owner, id, recs)
+		}
+		return recs[0]
+	}
 }
 
 // settleSearch: what the content still has running ended, as Wiki.Settle

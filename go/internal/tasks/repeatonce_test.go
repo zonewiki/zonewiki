@@ -14,7 +14,7 @@ func repeatOnceNexts(cn *Tasks, id string) int {
 	n := 0
 	recs, _, _ := cn.TaskRecords()
 	for _, r := range recs {
-		if r.Task.SpawnedFrom == id {
+		if r.task.SpawnedFrom == id {
 			n++
 		}
 	}

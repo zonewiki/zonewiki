@@ -234,8 +234,8 @@ type taskSearch struct {
 	limit    int
 	order    string // deadline or manual
 	lists    map[string]wiki.ListInfo
-	dates    func(*access.Task) bool // the query's by:, start: and due: hold
-	today    time.Time               // the wiki's, read once: the answer's and the date words'
+	dates    func(access.Task) bool // the query's by:, start: and due: hold
+	today    time.Time              // the wiki's, read once: the answer's and the date words'
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -324,7 +324,7 @@ func (tl *Tools) taskSearchWords(s *taskSearch, tag, query string, user asker.As
 	if bad != "" {
 		return ToolErr(bad + " names no day: a day is today, tomorrow, a weekday, +3, +2w or YYYY-MM-DD")
 	}
-	s.dates = func(t *access.Task) bool { return dates.Matches(tl.wk.Tasks, t, user, user) }
+	s.dates = func(t access.Task) bool { return dates.Matches(tl.wk.Tasks, &t, user, user) }
 	s.q = textsearch.ParseQuery(rest)
 	return nil
 }
@@ -337,7 +337,7 @@ func (s *taskSearch) holds(t *access.Task) bool {
 			return false
 		}
 	}
-	return s.dates(t)
+	return s.dates(*t) // a copy, or the compiler puts each task asked on the heap
 }
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
@@ -355,10 +355,11 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.Se
 	}
 	var docs []*search.SearchDoc
 	for _, d := range all {
-		if !tl.wk.Access.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
+		t := d.Task()
+		if !tl.wk.Access.CanSeeTask(user, &t) || s.status != "all" && (s.status == "open") != t.IsOpen() || s.updated && !news[t.ID] {
 			continue
 		}
-		if s.holds(d.Task) && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.Tasks.InboxOwner(user)) && tl.wk.Tasks.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.Search.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
+		if s.holds(&t) && tasksyntax.InScope(&t, s.scope, s.lists, tl.wk.Tasks.InboxOwner(user)) && tl.wk.Tasks.AssigneeParamMatches(&t, s.assignee, user) && (!q.HasFilters() || tl.wk.Search.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
 			docs = append(docs, d)
 		}
 	}
@@ -393,8 +394,11 @@ func (tl *Tools) rankTasks(rq *shared.Req, q *textsearch.Query, docs []*search.S
 // order, then the closed ones, the last closed first.
 func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.Asker) []*search.SearchDoc {
 	var open, done []*search.SearchDoc
+	of := make(map[*search.SearchDoc]*access.Task, len(docs)) // each one's task, copied once
 	for _, d := range docs {
-		if d.Task.IsOpen() {
+		t := d.Task()
+		of[d] = &t
+		if t.IsOpen() {
 			open = append(open, d)
 		} else {
 			done = append(done, d)
@@ -416,7 +420,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 		}
 		before := tasksyntax.OpenOrder(tl.wk.Access.SpaceOrder(user))
 		sort.SliceStable(open, func(i, j int) bool {
-			a, b := open[i].Task, open[j].Task
+			a, b := of[open[i]], of[open[j]]
 			if x, y := own[a.ID], own[b.ID]; x != 0 || y != 0 {
 				return x != 0 && (y == 0 || x < y)
 			}
@@ -424,7 +428,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 		})
 	} else {
 		sort.SliceStable(open, func(i, j int) bool {
-			a, b := open[i].Task, open[j].Task
+			a, b := of[open[i]], of[open[j]]
 			if x, y := or9(a.DueDate), or9(b.DueDate); x != y {
 				return x < y
 			}
@@ -435,7 +439,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 		})
 	}
 	sort.SliceStable(done, func(i, j int) bool {
-		return done[i].Task.ClosedAt > done[j].Task.ClosedAt
+		return of[done[i]].ClosedAt > of[done[j]].ClosedAt
 	})
 	return append(open, done...)
 }
@@ -654,7 +658,11 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 	// The other tasks the user sees, by the wiki's search index (no task is
 	// read to find the ones like this one).
 	other := func(d *search.SearchDoc) bool {
-		return d.IsTask() && d.TaskID() != task.ID && tl.wk.Access.CanSeeTask(user, d.Task)
+		if !d.IsTask() {
+			return false
+		}
+		t := d.Task()
+		return t.ID != task.ID && tl.wk.Access.CanSeeTask(user, &t)
 	}
 	rq := &shared.Req{User: user}
 	have := tasksyntax.TaskTagsLower(task)
@@ -663,7 +671,7 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 	var order []string
 	if strings.TrimSpace(text) != "" {
 		for _, d := range tl.wk.Search.SearchIndex(rq).SearchWhere(text, similarTasks, other) {
-			for _, tag := range d.Task.Tags {
+			for _, tag := range d.Task().Tags {
 				tag = strings.ToLower(tag)
 				if have[tag] {
 					continue
@@ -712,7 +720,8 @@ func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*s
 		if !other(d) {
 			continue
 		}
-		for t := range tasksyntax.TaskTagsLower(d.Task) {
+		task := d.Task()
+		for t := range tasksyntax.TaskTagsLower(&task) {
 			used[t] = true
 		}
 	}

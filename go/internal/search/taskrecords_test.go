@@ -18,7 +18,7 @@ func taskRecordsByID(wk *searchWiki) map[string]*tasks.TaskRecord {
 	out := map[string]*tasks.TaskRecord{}
 	recs, _, _ := wk.TaskRecords()
 	for _, r := range recs {
-		out[r.Task.ID] = r
+		out[r.Task().ID] = r
 	}
 	return out
 }
@@ -49,7 +49,7 @@ func TestATaskRecordsSumIsItsTextsSemanticHash(t *testing.T) {
 	for _, d := range wk.TaskSearchDocs() {
 		if d.TaskID() == milk.ID {
 			found = true
-			if d.Tk != r || d.Task != r.Task {
+			if d.Tk != r {
 				t.Errorf("the task's doc isn't made of its record: %+v", d.Tk)
 			}
 		}
@@ -91,7 +91,7 @@ func TestATaskRecordIsKeptWhileItsTaskIsUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, docsAfter := taskRecordsByID(wk), docsByID()
-	if after[milk.ID] == recs[milk.ID] || docsAfter[milk.ID] == docs[milk.ID] || after[milk.ID].Task.Title != "Oat milk" {
+	if after[milk.ID] == recs[milk.ID] || docsAfter[milk.ID] == docs[milk.ID] || after[milk.ID].Task().Title != "Oat milk" {
 		t.Error("a changed task kept its record or its doc")
 	}
 	for _, id := range []string{eggs.ID, rake.ID} {

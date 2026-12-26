@@ -848,7 +848,7 @@ func taskRecordsByID(cn *Tasks) map[string]*TaskRecord {
 	out := map[string]*TaskRecord{}
 	recs, _, _ := cn.TaskRecords()
 	for _, r := range recs {
-		out[r.Task.ID] = r
+		out[r.task.ID] = r
 	}
 	return out
 }
@@ -879,7 +879,7 @@ func taskStampsTitles(cn *Tasks) string {
 	var out []string
 	recs, _, _ := cn.TaskRecords()
 	for _, r := range recs {
-		out = append(out, r.Task.Title)
+		out = append(out, r.task.Title)
 	}
 	return strings.Join(out, " ")
 }

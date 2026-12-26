@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
@@ -45,10 +44,6 @@ func TestEvalRank(t *testing.T) {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
-	task := &search.SearchDoc{Slug: "main/_tasks", Task: &access.Task{ID: "t1"}}
-	if rankOf(wk, []*search.SearchDoc{task}, []string{"task:t1"}) != 1 {
-		t.Error("task target")
-	}
 }
 
 func TestEvalRunRanksByKeywords(t *testing.T) {
@@ -75,6 +70,9 @@ func TestEvalUnknownTargets(t *testing.T) {
 	}
 	if !reflect.DeepEqual(first, []string{"main/golfe", "main/golf#bremsen", "task:nope"}) {
 		t.Errorf("unknown %q", bad)
+	}
+	if rankOf(wk, wk.Search.TaskSearchDocs(), []string{"task:t1"}) != 1 {
+		t.Error("task target")
 	}
 }
 

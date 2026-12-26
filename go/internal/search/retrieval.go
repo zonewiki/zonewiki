@@ -28,7 +28,8 @@ import (
 // DocVisible: user may see the search doc d (a page's, or a task's).
 func (sr *Search) DocVisible(user access.Asker, d *SearchDoc) bool {
 	if d.IsTask() {
-		return sr.CanSeeTask(user, d.Task)
+		t := d.Task()
+		return sr.CanSeeTask(user, &t)
 	}
 	return sr.CanSee(user, d.Slug)
 }
@@ -70,7 +71,7 @@ func (sr *Search) AcceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 	switch {
 	case d.IsTask():
 		kind, status = textsearch.KindTask, textsearch.StatusDone
-		if d.Task.IsOpen() {
+		if t := d.Task(); t.IsOpen() {
 			status = textsearch.StatusOpen
 		}
 	case sr.IsQuicknote(d.Slug):
@@ -83,7 +84,7 @@ func (sr *Search) AcceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 // all): another user's private task (CanSeeTask), a page HiddenPage hides.
 func (sr *Search) HiddenDoc(rq *shared.Req, d *SearchDoc) bool {
 	if d.IsTask() {
-		return rq != nil && !sr.CanSeeTask(rq.User, d.Task)
+		return rq != nil && !sr.DocVisible(rq.User, d)
 	}
 	return sr.HiddenPage(rq, d.Slug) || sr.visitorSkips(rq, d.Slug)
 }
@@ -97,10 +98,11 @@ func (sr *Search) DocHider(rq *shared.Req) func(*SearchDoc) bool {
 		if !d.IsTask() || rq == nil {
 			return sr.HiddenDoc(rq, d)
 		}
-		hidden, ok := byOwner[d.Task.Owner]
+		owner := d.Task().Owner
+		hidden, ok := byOwner[owner]
 		if !ok {
 			hidden = sr.HiddenDoc(rq, d)
-			byOwner[d.Task.Owner] = hidden
+			byOwner[owner] = hidden
 		}
 		return hidden
 	}
@@ -142,17 +144,18 @@ func TaskStatus(t *access.Task) string {
 // the place the result is in (access.PlaceSign; "" for the wiki's).
 func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) (meta, sign string) {
 	if d.IsTask() {
-		status := TaskStatus(d.Task)
+		t := d.Task()
+		status := TaskStatus(&t)
 		if status != "open" {
-			status += " " + mdtext.RunePrefix(d.Task.ClosedAt, 10)
+			status += " " + mdtext.RunePrefix(t.ClosedAt, 10)
 		}
 		where := "Tasks"
-		if l := tasksyntax.TaskListRef(d.Task, names); l != "" {
+		if l := tasksyntax.TaskListRef(&t, names); l != "" {
 			where += " › " + l
 		}
 		// Whose it is, as on its card and its list (no result shows a
 		// task of anyone else's).
-		return where + " · " + status, access.PlaceSign(sr.OwnerPlace(d.Task.Owner))
+		return where + " · " + status, access.PlaceSign(sr.OwnerPlace(t.Owner))
 	}
 	edited := "edited " + sr.LastEdit(d, by)
 	dir := ""

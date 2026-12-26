@@ -57,7 +57,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 		got := map[string]string{}
 		for _, d := range wk.TaskSearchDocs() {
 			if slices.Contains(ids, d.TaskID()) {
-				got[d.TaskID()] = fmt.Sprintf("%s|%x|%s|%s", d.Task.Title, d.Key, d.Task.List, d.Task.ClosedAt)
+				got[d.TaskID()] = fmt.Sprintf("%s|%x|%s|%s", d.Task().Title, d.Key, d.Task().List, d.Task().ClosedAt)
 			}
 		}
 		if len(want) == 0 {
@@ -141,8 +141,8 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	docs := byID()
 	d := docs[milk.ID]
-	if d == nil || d.Task.Description != "" || d.Task.Comments != nil || d.Task.History != nil || d.Task.Title != "Milk" || d.Task.List != "shop" {
-		t.Fatalf("the record: %+v", d.Task)
+	if d == nil || d.Task().Description != "" || d.Task().Comments != nil || d.Task().History != nil || d.Task().Title != "Milk" || d.Task().List != "shop" {
+		t.Fatalf("the record: %+v", d.Task())
 	}
 	if text, ok := d.TaskText(); !ok || !strings.Contains(text, "barista") || !strings.Contains(text, "Two litres") {
 		t.Errorf("its text, from its file: %q", text)
@@ -153,8 +153,8 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if !slices.Contains(d.IndexTokens(wk.Search), "barista") {
 		t.Errorf("its tokens: %v", d.IndexTokens(wk.Search))
 	}
-	if docs[hers.ID].Task.Owner != taskmodel.UserOwner("alice") || docs[old.ID].Task.Owner != taskmodel.SharedOwner() || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk.Search) != "2001" {
-		t.Errorf("the archives' docs: %+v %+v", docs[hers.ID].Task, docs[old.ID].Tk)
+	if docs[hers.ID].Task().Owner != taskmodel.UserOwner("alice") || docs[old.ID].Task().Owner != taskmodel.SharedOwner() || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk.Search) != "2001" {
+		t.Errorf("the archives' docs: %+v %+v", docs[hers.ID].Task(), docs[old.ID].Tk)
 	}
 	// A change of one task: its file's docs anew, the others the docs they were.
 	title := jsonobj.Obj{}
@@ -163,7 +163,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := byID()
-	if after[milk.ID] == d || after[milk.ID].Task.Title != "Oat milk" || after[old.ID] != docs[old.ID] || after[hers.ID] != docs[hers.ID] {
+	if after[milk.ID] == d || after[milk.ID].Task().Title != "Oat milk" || after[old.ID] != docs[old.ID] || after[hers.ID] != docs[hers.ID] {
 		t.Error("a change of one task: its doc is the old one, or another's is a new one")
 	}
 	// A start: nothing parsed, nothing known. The archives' docs come from
@@ -176,8 +176,8 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	for _, id := range []string{old.ID, hers.ID} {
 		a, b := again[id], after[id]
-		if a == nil || a.Key != b.Key || a.Tk.Path() != b.Tk.Path() || a.Tk.Edited != b.Tk.Edited || a.Tk.Sum != b.Tk.Sum || a.Task.Title != b.Task.Title || a.Task.Owner != b.Task.Owner || a.Task.ClosedAt != b.Task.ClosedAt {
-			t.Errorf("an archive's doc from Zonewiki's folder: %+v %+v, was %+v %+v", a.Task, a.Tk, b.Task, b.Tk)
+		if a == nil || a.Key != b.Key || a.Tk.Path() != b.Tk.Path() || a.Tk.Edited != b.Tk.Edited || a.Tk.Sum != b.Tk.Sum || a.Task().Title != b.Task().Title || a.Task().Owner != b.Task().Owner || a.Task().ClosedAt != b.Task().ClosedAt {
+			t.Errorf("an archive's doc from Zonewiki's folder: %+v %+v, was %+v %+v", a.Task(), a.Tk, b.Task(), b.Tk)
 		}
 	}
 	if text, ok := again[old.ID].TaskText(); !ok || !strings.Contains(text, "Zephyrscale") {
@@ -188,7 +188,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if raw, _ := os.ReadFile(wk.ArchiveDocsPath(herArchive)); !strings.Contains(string(raw), "Dear diary") || strings.Contains(string(raw), "Quillfeather") {
 		t.Errorf("what is saved of her archive: %q", raw)
 	}
-	if !wk.CanSeeTask(access.AsUser("alice"), again[hers.ID].Task) || wk.CanSeeTask(access.AsUser("bob"), again[hers.ID].Task) {
+	if d := again[hers.ID]; !wk.DocVisible(access.AsUser("alice"), d) || wk.DocVisible(access.AsUser("bob"), d) {
 		t.Error("who sees her archived task")
 	}
 	// A start's first search: by the index file, which has every task's
@@ -235,8 +235,8 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if _, err := wk.UpdateTask(access.AsUser("alice"), old.ID, title, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := byID()[old.ID]; got.Task.Title != "Oat milk" {
-		t.Errorf("after the archive changed: %+v", got.Task)
+	if got := byID()[old.ID]; got.Task().Title != "Oat milk" {
+		t.Errorf("after the archive changed: %+v", got.Task())
 	}
 }
 
@@ -259,7 +259,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	restartSearch(wk)
 	finds := func(u string) (own, others int) {
 		for _, d := range wk.Retrieve(&shared.Req{User: access.AsUser(u)}, "quillfeather", 50, "", false) {
-			if d.Task.Owner == taskmodel.UserOwner(u) {
+			if d.Task().Owner == taskmodel.UserOwner(u) {
 				own++
 			} else {
 				others++
@@ -377,7 +377,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	}
 	found := false
 	for _, d := range wk.TaskSearchDocs() {
-		found = found || d.TaskID() == mine.ID && d.Task.Owner == taskmodel.UserOwner("alice")
+		found = found || d.TaskID() == mine.ID && d.Task().Owner == taskmodel.UserOwner("alice")
 	}
 	if !found {
 		t.Error("the search index lacks alice's task")
@@ -395,15 +395,21 @@ func TestATasksTextNamesTheListOfItsFile(t *testing.T) {
 	searchWithUsers(t, wk, "alice")
 	searchMustList(t, wk, "alice", "shop", false)
 	searchMustList(t, wk, "alice", "layoffs", false)
-	task := searchNewTask(t, wk, "alice", "Write letter", false, "list", "layoffs")
+	task := searchNewTask(t, wk, "alice", "Write letter", false, "list", "shop")
 	docs := wk.TaskSearchDocs()
 	at := slices.IndexFunc(docs, func(d *search.SearchDoc) bool { return d.TaskID() == task.ID })
 	if at < 0 {
 		t.Fatal("no doc of the task")
 	}
-	was, tk := *docs[at].Task, *docs[at].Tk
-	was.List, tk.Task = "shop", &was
-	d := &search.SearchDoc{Task: &was, Tk: &tk}
+	d := docs[at]
+	moved := d.WholeTask()
+	moved.List = "layoffs"
+	text, err := taskmodel.Encode([]*access.Task{moved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := wk.WikiRel(d.Tk.Path())
+	searchByHand(t, wk, rel, &text)
 	names := wk.TaskLists(access.AsUser("alice"))
 	if text := d.TaskTextNaming(names); !strings.Contains(text, "layoffs") {
 		t.Errorf("with every list named: %q", text)

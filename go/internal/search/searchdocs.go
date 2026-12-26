@@ -51,21 +51,25 @@ type SearchDoc struct {
 	Nth         int32           // a section: which of its page's sections it is
 	File        *DocFile        // a page's or section's file
 
-	// A task: its record (Task: the task without what is long, its
-	// description, comments and history; taskRecord), which is what a search
-	// filters and sorts by and what a result shows, and the TaskRecord it is
-	// of (Tk: its file, its last activity, its text's sum). The whole task
-	// is read from its file when it is asked for (FullTask): for a hit's
-	// text, its tokens when it is indexed, an assistant's answer.
-	Task *access.Task
-	Tk   *taskspkg.TaskRecord // Task is Tk.Task
+	// A task: the TaskRecord it is of (its file, its last activity, its
+	// text's sum), nil for a page or section. Its task (Task: without what is
+	// long, its description, comments and history) is what a search filters
+	// and sorts by and what a result shows. The whole task is read from its
+	// file when it is asked for (FullTask): for a hit's text, its tokens when
+	// it is indexed, an assistant's answer. Both are the record's, so the
+	// task whose text is shown is the one CanSeeTask was asked about.
+	Tk *taskspkg.TaskRecord
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
 
+// Task: a task doc's task as its record has it, a copy; only for a task's doc
+// (IsTask).
+func (d *SearchDoc) Task() access.Task { return d.Tk.Task() }
+
 // TaskStatus: a task doc's status as search answers it: "open" or "done".
 func (d *SearchDoc) TaskStatus() string {
-	if d.Task.IsOpen() {
+	if t := d.Task(); t.IsOpen() {
 		return "open"
 	}
 	return "done"
@@ -74,26 +78,28 @@ func (d *SearchDoc) TaskStatus() string {
 // TaskYear: the year of a closed task's archive when it is an earlier one,
 // else "".
 func (d *SearchDoc) TaskYear(sr *Search) string {
-	if d.Task.IsOpen() {
+	t := d.Task()
+	if t.IsOpen() {
 		return ""
 	}
-	return sr.TaskFiles.PastYear(d.Task)
+	return sr.TaskFiles.PastYear(&t)
 }
 
 // FullTask: a task doc's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next search makes its doc anew), or for
 // a page.
 func (d *SearchDoc) fullTask() *access.Task {
-	if d.Tk == nil || d.Task == nil {
+	if !d.IsTask() {
 		return nil
 	}
 	return d.Tk.FullTask()
 }
 
-// WholeTask: FullTask, or the record when its file no longer holds it.
+// WholeTask: FullTask, or Task when its file no longer holds it; nil for a
+// page.
 func (d *SearchDoc) WholeTask() *access.Task {
-	if d.Tk == nil {
-		return d.Task
+	if !d.IsTask() {
+		return nil
 	}
 	return d.Tk.WholeTask()
 }
@@ -118,21 +124,22 @@ func (d *SearchDoc) TaskTextNaming(names map[string]tasksyntax.ListInfo) string 
 }
 
 // IsTask: the doc is a task's, not a page's or a section's.
-func (d *SearchDoc) IsTask() bool { return d.Task != nil }
+func (d *SearchDoc) IsTask() bool { return d.Tk != nil }
 
 // TaskID: a task's id, "" for a page or section.
 func (d *SearchDoc) TaskID() string {
-	if d.Task == nil {
+	if !d.IsTask() {
 		return ""
 	}
-	return d.Task.ID
+	return d.Task().ID
 }
 
 // semTaskKey: what the semantic index knows a task doc by: its owner and its
 // id, as two owners' tasks may have one id, and neither is to be ranked by
 // the other's text, which its reader may not see.
 func (d *SearchDoc) semTaskKey() string {
-	return d.Task.Owner.String() + "\x00" + d.Task.ID
+	t := d.Task()
+	return t.Owner.String() + "\x00" + t.ID
 }
 
 // IndexTokens: what BM25 indexes the doc by: a page's or section's from its file
@@ -144,7 +151,7 @@ func (d *SearchDoc) IndexTokens(sr *Search) []string {
 	if d.Tk != nil {
 		// A task's: from its text, read from its file, the title weighted.
 		text, _ := d.TaskText()
-		return slices.Concat(textsearch.Tokenize(text), textsearch.RepeatTokens(mdtext.PlainTaskTitle(d.Task.Title), textsearch.TitleWeight))
+		return slices.Concat(textsearch.Tokenize(text), textsearch.RepeatTokens(mdtext.PlainTaskTitle(d.Task().Title), textsearch.TitleWeight))
 	}
 	if d.File != nil {
 		toks, _, _ := d.Indexed(sr)
@@ -648,13 +655,14 @@ func (sr *Search) taskDocsFor(rq *shared.Req) []*SearchDoc {
 // taskDoc: the search doc of the task record r, its key made of the task's
 // id, title and its text's sum (what its tokens are made from).
 func taskDoc(r *taskspkg.TaskRecord) *SearchDoc {
-	return newTaskDoc(r, DocKey("task", r.Task.ID, mdtext.PlainTaskTitle(r.Task.Title), r.Sum))
+	t := r.Task()
+	return newTaskDoc(r, DocKey("task", t.ID, mdtext.PlainTaskTitle(t.Title), r.Sum))
 }
 
 // newTaskDoc: the doc of a task's record, with its key; its status and year
 // follow from the record.
 func newTaskDoc(r *taskspkg.TaskRecord, key textsearch.DocKey) *SearchDoc {
-	rec := r.Task
+	rec := r.Task()
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
@@ -664,7 +672,7 @@ func newTaskDoc(r *taskspkg.TaskRecord, key textsearch.DocKey) *SearchDoc {
 	if slices.Equal(lowTags, rec.Tags) {
 		lowTags = rec.Tags
 	}
-	return &SearchDoc{Slug: taskfiles.DirName, Title: "[Task] " + title, Task: rec, Tk: r, Tags: lowTags, Key: key}
+	return &SearchDoc{Slug: taskfiles.DirName, Title: "[Task] " + title, Tk: r, Tags: lowTags, Key: key}
 }
 
 // SearchDocs: the docs the page search is over: every page and every task.

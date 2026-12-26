@@ -20,7 +20,7 @@ func taskStampsTitles(cn *Content) string {
 	var out []string
 	recs, _, _ := cn.TaskRecords()
 	for _, r := range recs {
-		out = append(out, r.Task.Title)
+		out = append(out, r.Task().Title)
 	}
 	return strings.Join(out, " ")
 }

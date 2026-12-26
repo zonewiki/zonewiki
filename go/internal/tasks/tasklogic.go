@@ -708,7 +708,7 @@ func (tk *Tasks) seriesGoesOn(m *statusMoves, task *access.Task, all []*TaskReco
 		}
 	}
 	for _, d := range all {
-		if t := d.Task; t.SpawnedFrom != "" && !t.IsOpen() {
+		if t := d.task; t.SpawnedFrom != "" && !t.IsOpen() {
 			next[t.SpawnedFrom] = append(next[t.SpawnedFrom], t)
 		}
 	}
@@ -717,8 +717,8 @@ func (tk *Tasks) seriesGoesOn(m *statusMoves, task *access.Task, all []*TaskReco
 	}
 	ofID := map[string]int{} // the owners of an id that is followed
 	for _, d := range all {
-		if next[d.Task.ID] != nil {
-			ofID[d.Task.ID]++
+		if next[d.task.ID] != nil {
+			ofID[d.task.ID]++
 		}
 	}
 	for chain := []string{task.ID}; len(chain) > 0; {
@@ -815,7 +815,7 @@ func (tk *Tasks) staysThere(m *statusMoves, a *access.Task, from access.Owner) b
 		return true
 	}
 	all, whole := m.records()
-	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.Task.ID == a.SpawnedFrom && d.Task.Owner != from })
+	return !whole || slices.ContainsFunc(all, func(d *TaskRecord) bool { return d.task.ID == a.SpawnedFrom && d.task.Owner != from })
 }
 
 // taskRecords: the tasks user sees as their records (TaskRecords: the task
@@ -832,8 +832,8 @@ func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*T
 	all, _, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
 	for _, d := range all {
 		switch {
-		case !sees(d.Task):
-		case d.Task.IsOpen():
+		case !sees(d.task):
+		case d.task.IsOpen():
 			open = append(open, d)
 		default:
 			done = append(done, d)
@@ -867,8 +867,9 @@ func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.T
 	}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
-		if id := strings.ToLower(d.Task.ID); want[id] && out[id] == nil {
-			out[id] = d.Task
+		if id := strings.ToLower(d.task.ID); want[id] && out[id] == nil {
+			t := d.Task()
+			out[id] = &t
 		}
 	}
 	return out
@@ -885,7 +886,7 @@ func (tk *Tasks) WholeTaskByID(user access.Asker, id string) *access.Task {
 // fullTaskOf: WholeTaskByID among recs.
 func fullTaskOf(recs []*TaskRecord, id string) *access.Task {
 	for _, d := range recs {
-		if id != "" && strings.EqualFold(d.Task.ID, id) {
+		if id != "" && strings.EqualFold(d.task.ID, id) {
 			return d.FullTask()
 		}
 	}
@@ -932,15 +933,15 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 	active, done := tk.taskRecordsWhere(sees)
 	all := slices.Concat(active, done)
 	first := func(takes func(id string) bool) *access.Task {
-		if i := slices.IndexFunc(all, func(d *TaskRecord) bool { return takes(d.Task.ID) }); i >= 0 {
-			return all[i].Task
+		if i := slices.IndexFunc(all, func(d *TaskRecord) bool { return takes(d.task.ID) }); i >= 0 {
+			return all[i].task
 		}
 		return nil
 	}
 	successor := map[string]*access.Task{} // of several the first: an open one, else of the newest month
 	for _, d := range all {
-		if d.Task.SpawnedFrom != "" && successor[d.Task.SpawnedFrom] == nil {
-			successor[d.Task.SpawnedFrom] = d.Task
+		if d.task.SpawnedFrom != "" && successor[d.task.SpawnedFrom] == nil {
+			successor[d.task.SpawnedFrom] = d.task
 		}
 	}
 	for _, ref := range refs {
@@ -953,6 +954,10 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 		}
 		if len(seen) > 0 { // of two of its id the first, as for any id
 			task = first(func(id string) bool { return id == task.ID })
+		}
+		if task != nil { // a copy, as Task gives
+			t := *task
+			task = &t
 		}
 		out[ref] = task
 	}
@@ -993,20 +998,21 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 	found := map[string]bool{}
 	read := tk.readTasks()
 	for _, d := range read.all {
-		id := d.Task.ID
+		id := d.task.ID
 		if !ids[id] {
 			continue
 		}
 		found[id] = true
-		if tk.CanSeeTask(user, d.Task) && seen[id] == nil {
-			seen[id] = d.Task
+		if tk.CanSeeTask(user, d.task) && seen[id] == nil {
+			t := d.Task()
+			seen[id] = &t
 		}
 	}
 	if !read.known || tk.seesUnread(user, read) {
 		return seen, gone
 	}
 	for _, d := range read.kept {
-		found[d.Task.ID] = true
+		found[d.task.ID] = true
 	}
 	for id := range ids {
 		if !found[id] {
@@ -1025,9 +1031,9 @@ func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
 	have := map[string]bool{}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
-		id := strings.ToLower(d.Task.ID)
-		if strings.HasPrefix(id, prefix) && !have[d.Task.ID] {
-			have[d.Task.ID] = true
+		id := strings.ToLower(d.task.ID)
+		if strings.HasPrefix(id, prefix) && !have[d.task.ID] {
+			have[d.task.ID] = true
 			t := d.WholeTask()
 			found = append(found, t)
 			if id == prefix {
