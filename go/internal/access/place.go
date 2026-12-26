@@ -377,7 +377,7 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 // settingsPlaceOf: the place of rel as PlaceOf reads it with the
 // settings s, but for the wiki's guide, which it reads as the main space's
 // (Everyone): the rel read as spelled, somebody's only where it is clean and in a store
-// (spacedStore), the place then the store's owner's (FolderOwner of its
+// (place.CleanStoreOf), the place then the store's owner's (FolderOwner of its
 // key): main's everyone's, a made space's that space's, ~/<user>/home a
 // user's personal space, ~/<user>/<name> a private space where the book
 // has its file and it isn't closed. Every failed step answers no one's, never main's:
@@ -388,7 +388,7 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 // private space without its file, closed, or with a file that can't be
 // read. Free of an Access: PlaceOf adds the closed spaces. inner: the rel
 // inside the store, for placeUnder, which reads it where the place is
-// everyone's.
+// everyone's; "" where it is no one's.
 func settingsPlaceOf(s *people.Settings, rel string) (p place.Place, inner string) {
 	key, inner, ok := place.CleanStoreOf(rel)
 	if s == nil || !ok {
