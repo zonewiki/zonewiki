@@ -421,6 +421,7 @@ export function initTaskSettings(app) {
 
   async function runImport() {
     let message = 'The tasks couldn\u2019t be imported.';
+    const asked = picked;
     try {
       const res = await sendJson('/api/tasks/import',
         { file: picked, list: scope.list, tag: scope.tag, new: appEl.dataset.newTags || '', also: importTag.value });
@@ -457,6 +458,8 @@ export function initTaskSettings(app) {
       }
       message = await whyNot(res, message);
     } catch (_) {}
+    // Closed meanwhile, or another file's by now: said beside it.
+    if (!importDialog.open || picked !== asked) { showNotice(message); return; }
     importError.textContent = message;
     importError.hidden = false;
   }
