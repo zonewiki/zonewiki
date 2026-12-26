@@ -351,7 +351,7 @@ func (r Repo) packs() (packs []string, err error) {
 
 // joinable: the repository's packs a join makes one (Join, TimeToJoin),
 // and the names of those it leaves out: a pack kept by hand (a .keep
-// beside it) and a cruft pack. A
+// beside it, whatever the pack's name) and a cruft pack. A
 // cruft pack (git repack --cruft's, of objects nothing reaches, each
 // object's age in its .mtimes; a <stem>.pack with its <stem>.mtimes) is
 // left out, else each join copied its objects into the joined pack with
@@ -371,7 +371,7 @@ func (r Repo) joinable() (packs, out []string, err error) {
 		stem, ok := strings.CutSuffix(name, ".pack")
 		switch {
 		case !ok || !slices.Contains(names, stem+".idx"):
-		case packNamed(name) && (slices.Contains(names, stem+".keep") || slices.Contains(names, stem+".mtimes")):
+		case slices.Contains(names, stem+".keep") || packNamed(name) && slices.Contains(names, stem+".mtimes"):
 			out = append(out, name)
 		default:
 			packs = append(packs, filepath.Join(r.packDir(), name))
