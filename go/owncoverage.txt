@@ -1,14 +1,14 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 2287/2606 87.8%
-internal/access 2901/3199 90.7%
+internal/access 2903/3201 90.7%
 internal/access/accesstest 40/313 12.8%
 internal/adopt 325/342 95.0%
 internal/asker 9/10 90.0%
 internal/atomicfile 218/235 92.8%
 internal/branchlocktest 10/13 76.9%
 internal/clientregex 81/84 96.4%
-internal/commitwords 46/56 82.1%
+internal/commitwords 47/57 82.5%
 internal/content 837/894 93.6%
 internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
@@ -23,11 +23,11 @@ internal/mdtext 530/543 97.6%
 internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
-internal/pagefiles 222/298 74.5%
+internal/pagefiles 230/305 75.4%
 internal/pages 4777/5109 93.5%
 internal/people 1192/1276 93.4%
 internal/place 770/776 99.2%
-internal/plaintest 0/45 0.0%
+internal/plaintest 0/58 0.0%
 internal/probetest 26/39 66.7%
 internal/refusal 0/8 0.0%
 internal/render 1254/1289 97.3%
@@ -38,16 +38,16 @@ internal/search 1007/1140 88.3%
 internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 1020/1458 70.0%
-internal/shared/sharedtest 42/57 73.7%
-internal/spaces 2544/2727 93.3%
-internal/storage 376/381 98.7%
+internal/shared/sharedtest 56/72 77.8%
+internal/spaces 2548/2727 93.4%
+internal/storage 384/389 98.7%
 internal/storage/storagetest 0/1596 0.0%
-internal/store 5420/5899 91.9%
+internal/store 5456/5936 91.9%
 internal/store/storetest 173/427 40.5%
 internal/taskfiles 2322/2454 94.6%
 internal/tasklogic 845/902 93.7%
 internal/taskmodel 208/215 96.7%
-internal/tasks 3642/3987 91.3%
+internal/tasks 3650/3994 91.4%
 internal/tasksyntax 676/785 86.1%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
