@@ -107,11 +107,11 @@ func TestVersionsAreNotCutByAPrefix(t *testing.T) {
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return versionsSliced(s, n) }) {
 		t.Errorf("%s: a version sliced (%s): print it with storage.ShortVersion, VersionAt.Short or history.ShortID", where, strings.Join(at, ", "))
 	}
-	err := filepath.WalkDir(filepath.Join("internal", "web", "templates"), func(path string, d fs.DirEntry, err error) error {
+	err := walkGo(filepath.Join("internal", "web", "templates"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := os.ReadFile(path)
+		b, err := readGo(path)
 		if err == nil && strings.Contains(string(b), "runePrefix") {
 			t.Errorf("%s: a template cuts a text by runePrefix: a version is printed by .Short (or the view's own short field), and the function is gone", path)
 		}

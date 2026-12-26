@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/build"
 	"go/importer"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"io"
@@ -99,10 +98,10 @@ func readTestedFolder(t *testing.T, dir string, tags ...string) *testedFolder {
 	im := testedImporter(t)
 	ctx := build.Default
 	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), tags...)
-	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	names, _ := globGo(filepath.Join(dir, "*.go"))
 	key := dir
 	for _, name := range names {
-		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil {
+		if match, err := matchGo(&ctx, dir, filepath.Base(name)); err != nil {
 			t.Fatal(err)
 		} else if match {
 			key += "\n" + name
@@ -237,7 +236,7 @@ func (im *internalImporter) failed(err error) { im.errs = append(im.errs, fmt.Sp
 // go build takes (the importer's build context's MatchFile), each kept in the source under
 // its path from go/.
 func (im *internalImporter) parse(dir string) []*ast.File {
-	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	names, _ := globGo(filepath.Join(dir, "*.go"))
 	var files []*ast.File
 	for _, name := range names {
 		if strings.HasSuffix(name, "_test.go") {
@@ -247,12 +246,12 @@ func (im *internalImporter) parse(dir string) []*ast.File {
 		if ctx == nil {
 			ctx = &build.Default
 		}
-		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil {
+		if match, err := matchGo(ctx, dir, filepath.Base(name)); err != nil {
 			im.t.Fatal(err)
 		} else if !match {
 			continue
 		}
-		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
+		f, err := parseGo(im.s.fset, name, 0)
 		if err != nil {
 			im.t.Fatal(err)
 		}

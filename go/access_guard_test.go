@@ -352,7 +352,7 @@ func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 // from its test's source.
 func adminStillPaths(t *testing.T) (paths []string) {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), "internal/web/adminstill_test.go", nil, 0)
+	f, err := parseGo(token.NewFileSet(), "internal/web/adminstill_test.go", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +419,7 @@ func placePackageFiles() []string { return packageFilesOnDisk("internal/place") 
 // packageFilesOnDisk: the files of the package in dir but its tests, as they
 // are on disk, by their paths from go/.
 func packageFilesOnDisk(dir string) []string {
-	all, _ := filepath.Glob(dir + "/*.go")
+	all, _ := globGo(dir + "/*.go")
 	files := slices.DeleteFunc(all, func(p string) bool { return strings.HasSuffix(p, "_test.go") })
 	for i, p := range files {
 		files[i] = filepath.ToSlash(p)
@@ -553,7 +553,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"Read the tasks user sees (the reads that take an Asker, taskRecords(user)), or keep each record or doc only where CanSeeTask(user, d.Task) before anything of it goes on, and list the use here with how.")
 	for _, dir := range goFolders(t) {
 		for _, file := range packageFilesOnDisk(dir) {
-			f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
+			f, err := parseGo(token.NewFileSet(), file, parser.SkipObjectResolution)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1544,12 +1544,12 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	fset := token.NewFileSet()
 	for _, glob := range []string{"*_test.go", "internal/web/*_test.go", "internal/mcp/*_test.go", "internal/wiki/wikitest/*.go"} {
 		dir := path.Dir(glob)
-		tests, _ := filepath.Glob(glob)
+		tests, _ := globGo(glob)
 		if len(tests) == 0 {
 			t.Fatalf("no tests in %s: the guard would pass whatever they say", dir)
 		}
 		for _, name := range tests {
-			f, err := parser.ParseFile(fset, name, nil, 0)
+			f, err := parseGo(fset, name, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2649,7 +2649,7 @@ func layerFoldersOutside(t *testing.T) []string {
 func goFolders(t *testing.T) []string {
 	t.Helper()
 	var dirs []string
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+	err := walkGo(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -2674,17 +2674,17 @@ func goFolders(t *testing.T) []string {
 // faultpoints) are type-checked too.
 func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, tags ...string) *types.Info {
 	t.Helper()
-	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	names, _ := globGo(filepath.Join(dir, "*.go"))
 	byName, own := map[string][]*ast.File{}, ""
 	ctx := build.Default
 	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), tags...)
 	for _, name := range names {
-		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil {
+		if match, err := matchGo(&ctx, dir, filepath.Base(name)); err != nil {
 			t.Fatal(err)
 		} else if !match {
 			// Not built on this system (darwin is released too), so not type-checked: it may hold only code that
 			// imports nothing of Zonewiki's, which can't reach a wiki or its store.
-			f, err := parser.ParseFile(im.s.fset, name, nil, parser.ImportsOnly)
+			f, err := parseGo(im.s.fset, name, parser.ImportsOnly)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2705,7 +2705,7 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 			}
 			continue
 		}
-		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
+		f, err := parseGo(im.s.fset, name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

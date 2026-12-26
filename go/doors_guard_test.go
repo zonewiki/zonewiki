@@ -200,12 +200,12 @@ func readDoorsFolder(t *testing.T, im *internalImporter, dir string) *doorsFolde
 	folder := &doorsFolder{info: readTestedFolder(t, dir, "faultpoints").info}
 	ctx := build.Default
 	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), "faultpoints")
-	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	names, _ := globGo(filepath.Join(dir, "*.go"))
 	for _, name := range names {
-		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil || match {
+		if match, err := matchGo(&ctx, dir, filepath.Base(name)); err != nil || match {
 			continue // type-checked (an error failed readTestedFolder)
 		}
-		f, err := parser.ParseFile(im.s.fset, name, nil, 0)
+		f, err := parseGo(im.s.fset, name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -289,12 +289,12 @@ func (rule doorsRule) allows(name, dir, file string, tagged bool) bool {
 // (itself or through others), imports pkg.
 func doorsBelowTestsImportNot(t *testing.T, dir string, pkg *types.Package) {
 	t.Helper()
-	tests, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	tests, err := globGo(filepath.Join(dir, "*_test.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range tests {
-		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		f, err := parseGo(token.NewFileSet(), file, parser.ImportsOnly)
 		if err != nil {
 			t.Fatalf("%s: %v: the guard can't tell whether it imports %s", file, err, pkg.Name())
 		}
@@ -381,13 +381,13 @@ func doorsNamedInTheWiki(t *testing.T, pg *types.Package, named func(obj types.O
 			named(obj, at.Filename, at.Line)
 		}
 	}
-	tests, err := filepath.Glob("internal/wiki/*_test.go")
+	tests, err := globGo("internal/wiki/*_test.go")
 	if err != nil || len(tests) == 0 {
 		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they say", err)
 	}
 	fset := token.NewFileSet()
 	for _, file := range tests {
-		f, err := parser.ParseFile(fset, file, nil, 0)
+		f, err := parseGo(fset, file, 0)
 		if err != nil {
 			t.Fatalf("%s: %v: the guard can't tell what it names of %s", file, err, pg.Name())
 		}

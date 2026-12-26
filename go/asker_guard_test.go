@@ -3,9 +3,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -65,7 +63,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
+		f, err := parseGo(fset, name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +150,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 		if strings.HasSuffix(name, "_test.go") || name == "internal/access/membership.go" {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := readGo(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +348,7 @@ func packagePaths(t *testing.T) []string {
 	t.Helper()
 	var paths []string
 	for _, dir := range heldFolders {
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		names, _ := globGo(filepath.Join(dir, "*.go"))
 		if len(names) == 0 {
 			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
 		}

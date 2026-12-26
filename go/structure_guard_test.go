@@ -148,7 +148,7 @@ func readEveryGoFile(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 func readGoFiles(t *testing.T, fset *token.FileSet, want func(p string) bool) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+	err := walkGo(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -162,7 +162,7 @@ func readGoFiles(t *testing.T, fset *token.FileSet, want func(p string) bool) ma
 		if !strings.HasSuffix(p, ".go") || !want(slashed) {
 			return nil
 		}
-		f, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
+		f, err := parseGo(fset, p, parser.ParseComments)
 		if err != nil {
 			return err
 		}
@@ -552,7 +552,7 @@ const (
 // within maxReadFirstBytes, structure.md alone within maxStructureBytes.
 func TestReadFirstDocsStaySmall(t *testing.T) {
 	size := func(name string) int {
-		b, err := os.ReadFile(filepath.Join("..", name))
+		b, err := readGo(filepath.Join("..", name))
 		if err != nil {
 			t.Fatalf("reading %s: %v", name, err)
 		}

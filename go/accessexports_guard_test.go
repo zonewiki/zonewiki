@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -418,14 +417,14 @@ func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[strin
 	t.Helper()
 	s := readTypedSource(t)
 	seen := accessVarUses(s.fset, s.files, "internal/wiki", accessObjOf(s.info), found)
-	tests, err := filepath.Glob("internal/wiki/*_test.go")
+	tests, err := globGo("internal/wiki/*_test.go")
 	if err != nil || len(tests) == 0 {
 		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they name", err)
 	}
 	fset, files := token.NewFileSet(), map[string]*ast.File{}
 	isErrorsIs := map[*ast.SelectorExpr]bool{}
 	for _, file := range tests {
-		f, err := parser.ParseFile(fset, file, nil, 0)
+		f, err := parseGo(fset, file, 0)
 		if err != nil {
 			t.Fatalf("%s: %v: the guard can't tell what it names", file, err)
 		}

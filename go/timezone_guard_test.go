@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -29,7 +28,7 @@ func TestTheZoneIsAskedInOnePlace(t *testing.T) {
 		if strings.HasSuffix(name, "_test.go") || name == "internal/store/clock.go" {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := readGo(name)
 		if err != nil {
 			t.Fatal(err)
 		}

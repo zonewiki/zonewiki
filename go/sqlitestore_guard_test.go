@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,10 +24,10 @@ const (
 // store reaches pagefiles' disk half, whose writes the store's
 // transactions don't know of (sqlitePagefilesPure).
 func TestTheSQLiteStoreNamesOfPagefilesNewlinesAlone(t *testing.T) {
-	names, _ := filepath.Glob(sqliteStoreFolder + "/*.go")
+	names, _ := globGo(sqliteStoreFolder + "/*.go")
 	fset, naming := token.NewFileSet(), 0
 	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		f, err := parseGo(fset, name, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +72,7 @@ func sqliteTaggedTestMayImport(t *testing.T, dir, name, p string) bool {
 	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && p != "zonewiki/internal/store" && p != "zonewiki/internal/store/storetest" && p != "zonewiki/internal/layouttest" && !own {
 		return false
 	}
-	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly|parser.ParseComments)
+	f, err := parseGo(token.NewFileSet(), name, parser.ImportsOnly|parser.ParseComments)
 	if err != nil {
 		t.Fatal(err)
 	}

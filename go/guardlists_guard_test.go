@@ -137,7 +137,7 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 
 	catalogs := 0
 	for _, dir := range dirs {
-		names, _ := filepath.Glob(filepath.Join(dir, "messages*.go"))
+		names, _ := globGo(filepath.Join(dir, "messages*.go"))
 		for _, name := range names {
 			name = filepath.ToSlash(name)
 			if strings.HasSuffix(name, "_test.go") {
@@ -234,7 +234,7 @@ func importsReach(t *testing.T, path, target string) bool {
 			return false
 		}
 		seen[p] = true
-		names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(p, "zonewiki/"), "*.go"))
+		names, _ := globGo(filepath.Join(strings.TrimPrefix(p, "zonewiki/"), "*.go"))
 		if len(names) == 0 {
 			t.Fatalf("no Go files for %s: whether it imports %s can't be told", p, target)
 		}
@@ -242,7 +242,7 @@ func importsReach(t *testing.T, path, target string) bool {
 			if strings.HasSuffix(name, "_test.go") {
 				continue
 			}
-			f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+			f, err := parseGo(token.NewFileSet(), name, parser.ImportsOnly)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +280,7 @@ func TestUnbuiltFilesAreStandIns(t *testing.T) {
 	}
 	s := readTypedSource(t)
 	for _, dir := range slices.Sorted(maps.Keys(unbuiltStandIns)) {
-		names, _ := filepath.Glob(dir + "/*.go")
+		names, _ := globGo(dir + "/*.go")
 		if len(names) == 0 {
 			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
 		}

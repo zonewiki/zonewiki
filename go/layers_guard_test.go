@@ -187,7 +187,7 @@ func TestImportsGoDown(t *testing.T) {
 			t.Errorf("%s has no row in layers (layers_guard_test.go): give it one, above what it imports and below what imports it", dir)
 			continue
 		}
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		names, _ := globGo(filepath.Join(dir, "*.go"))
 		for _, name := range names {
 			if dir != "." || !strings.HasSuffix(name, "_test.go") {
 				checkLayerFile(t, row, name)
@@ -200,7 +200,7 @@ func TestImportsGoDown(t *testing.T) {
 func checkLayerFile(t *testing.T, row *layerRow, name string) {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+	f, err := parseGo(fset, name, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}

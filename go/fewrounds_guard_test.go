@@ -6,9 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -58,14 +56,14 @@ func TestOnlyATestHashesWithFewRounds(t *testing.T) {
 	}
 	reads := slices.Sorted(maps.Keys(files))
 	for _, glob := range fewRoundsBuildFiles {
-		in, err := filepath.Glob(glob)
+		in, err := globGo(glob)
 		if err != nil || len(in) == 0 {
 			t.Fatalf("no build file %s (%v): the scan reads nothing there", glob, err)
 		}
 		reads = append(reads, in...)
 	}
 	for _, p := range reads {
-		b, err := os.ReadFile(p)
+		b, err := readGo(p)
 		if err != nil {
 			t.Fatal(err)
 		}

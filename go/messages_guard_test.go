@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -506,15 +504,15 @@ func packageFiles(s *source) map[string]*ast.File {
 func namedWikiXAbove(t *testing.T) map[string]bool {
 	t.Helper()
 	fset := token.NewFileSet()
-	mains, _ := filepath.Glob("*.go")
-	web, _ := filepath.Glob("internal/web/*.go")
-	mcp, _ := filepath.Glob("internal/mcp/*.go")
+	mains, _ := globGo("*.go")
+	web, _ := globGo("internal/web/*.go")
+	mcp, _ := globGo("internal/mcp/*.go")
 	if len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
 		t.Fatal("no files in go/, internal/web or internal/mcp: the guard would pass whatever the wiki forwards")
 	}
 	used := map[string]bool{}
 	for _, name := range slices.Concat(mains, web, mcp) {
-		g, err := parser.ParseFile(fset, name, nil, 0)
+		g, err := parseGo(fset, name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

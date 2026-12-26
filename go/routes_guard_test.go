@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -73,7 +72,7 @@ func routesUnseen(t *testing.T, path string, text []byte) (unseen []string, seen
 // is named here with it, and probed by hand.
 func TestEveryRouteIsRegisteredWhereItsChecksSeeIt(t *testing.T) {
 	seen := 0
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	err := walkGo(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -83,7 +82,7 @@ func TestEveryRouteIsRegisteredWhereItsChecksSeeIt(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		text, err := os.ReadFile(path)
+		text, err := readGo(path)
 		if err != nil {
 			return err
 		}
