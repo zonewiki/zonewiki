@@ -286,6 +286,12 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     const made = await makeList(nameInput, forField, error);
     creating = false;
     if (!made) return;
+    // Left by Cancel, Esc or Back while the list was made: "not this one"
+    // (as js/tasklistfield.js), and what did happen is said.
+    if (!dlg.open || form.hidden) {
+      showNotice(`The list “${made.name || nameInput.value.trim()}” was made; no task was put in it.`);
+      return;
+    }
     close();
     move(made.ref, !!made.private, true);
   });

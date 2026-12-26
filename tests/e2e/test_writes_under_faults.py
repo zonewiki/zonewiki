@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from conftest import WAIT_MS, settle, wait_until
 from editor_driver import MarkdownField
-from test_task_inbox import alice  # noqa: F401 (the fixture)
+from test_task_inbox import alice, task  # noqa: F401 (the fixture)
 from writes import WRITES
 
 REFUSAL = "Not now"
@@ -150,3 +150,20 @@ def test_a_late_answer_leaves_the_next_dialog_alone(alice, wiki, write, fault): 
             expect(alice.get_by_text(write.taken)).to_be_visible(timeout=patience(write, fault))
     settle(alice)
     assert alice.evaluate(HOLDS_JS) == before
+
+
+@pytest.mark.parametrize("leave", ["Cancel", "Back"])
+def test_a_list_made_after_its_dialog_was_left_takes_no_task(alice, wiki, leave):  # noqa: F811
+    """Cancel, or Back to the lists, while New list… is out: the list is
+    made, and the task stays where it was."""
+    write = next(w for w in WRITES if w.name == "a new list")
+    _, held = started(alice, wiki, write)
+    [route] = pressed(alice, write, held)
+    dialog = alice.locator("dialog[open]")
+    dialog.get_by_role("button", name="Back").click()
+    if leave == "Cancel":
+        dialog.get_by_role("button", name="Cancel").click()
+    route.continue_()
+    expect(alice.get_by_text(write.taken)).to_be_visible()
+    settle(alice)
+    assert task(alice, "First")["list"] == "team"
