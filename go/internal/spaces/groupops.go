@@ -26,9 +26,15 @@ import (
 // and the groups it includes, those with their ids too (IncludesIDs,
 // GroupsWithIDs). A name can be another group's by the time a form is sent;
 // an id can't (A form open while its group changes in docs/spec/users.md).
+// Open to the doors as a type they show.
+//
+//zone:door
 type GroupShown struct{ ID, People, Owners, Includes, IncludesIDs string }
 
 // ShownGroup: group as the settings s have it.
+// Open to the doors as a pure function of the settings.
+//
+//zone:door
 func ShownGroup(s *people.Settings, group string) GroupShown {
 	return GroupShown{s.GroupIDs[group], namesShown(s.DirectMembers(group)), namesShown(s.Owners[group]), namesShown(s.Includes[group]),
 		GroupsWithIDs(s, s.Includes[group])}
@@ -41,6 +47,9 @@ func namesShown(names []string) string { return strings.Join(names, ", ") }
 // it has none), as a form whose field names groups says what it showed: two
 // that swapped their names give the same names, but not this. No list of
 // names alone, as a page from before an update has it, is one of these.
+// Open to the doors as a pure function of the settings.
+//
+//zone:door
 func GroupsWithIDs(s *people.Settings, groups []string) string {
 	said := make([]string, len(groups))
 	for i, g := range groups {
@@ -459,6 +468,10 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group, id string) error {
 // nothing, and whoever is added by that name later doesn't either. The
 // owners are read once the section is gone: an error in it would hide them
 // (SettingsOf), and goes with it.
+// Open to the doors for the admin page and the commands, which edit the
+// file's text with it.
+//
+//zone:door
 func RemoveUserInFile(f *settingsfile.File, user string) {
 	f.RemoveUser(user)
 	s := SettingsOf(f.Text())

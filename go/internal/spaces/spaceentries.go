@@ -78,6 +78,9 @@ func entryUsers(s *people.Settings) []string {
 }
 
 // MemberNames: the names a member list's field completes (MemberChoices).
+// Open to the doors as a type they show.
+//
+//zone:door
 type MemberNames struct {
 	Users  []string // the users a task can be assigned to (AssignableUsers), an admin's every user an entry may name
 	Groups []string // the asker's groups, an admin's every group

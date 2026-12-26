@@ -24,6 +24,9 @@ func (sps *Spaces) ResetByMailOn(s *people.Settings) bool {
 // ResetTarget: the user typed names, as the login reads it (with an @ the
 // user whose confirmed address it is, else a user name), if they may have
 // a reset link mailed (ResetMailable, links.go); nil otherwise.
+// Open to the doors as a pure function of the settings, for the reset mail.
+//
+//zone:door
 func ResetTarget(s *people.Settings, typed string) *people.User {
 	if len(typed) > 320 {
 		return nil

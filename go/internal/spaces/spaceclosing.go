@@ -153,6 +153,9 @@ func (sps *Spaces) changeClosing(user access.Asker, c closing, edit people.Space
 // PrivateClosed: another user's closed private space, or any of a removed
 // user's (Name "" their home), as an admin is shown it: whose it is and its
 // name, and nothing else, as it has no field for it.
+// Open to the doors as a type they show.
+//
+//zone:door
 type PrivateClosed struct{ User, Name string }
 
 // ClosedPrivate: the closed private spaces Closed on Spaces shows rq's

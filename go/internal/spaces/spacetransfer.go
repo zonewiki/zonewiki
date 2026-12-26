@@ -24,13 +24,24 @@ import (
 
 // IsSpaceFile: name is that of a space's file in .zone/spaces/: a made
 // space's or the main space's (not a lock, not a temporary file).
+// Open to the doors for a transfer: a pure function of a name.
+//
+//zone:door
 func IsSpaceFile(name string) bool { return place.SpaceName(name) || name == place.MainSpaceFile }
 
 // SpaceFilesFolder, SpacesLogFile: the folder of .zone/ that holds the
 // spaces' files, and the file of their changes, as an export names them.
 const (
+	// SpaceFilesFolder: the folder in .zone/ that holds the spaces' files. Open
+	// to the doors for a transfer, as a constant.
+	//
+	//zone:door
 	SpaceFilesFolder = people.SpaceFilesDir
-	SpacesLogFile    = people.SpacesLogName
+	// SpacesLogFile: the name in .zone/ of the log of the spaces' changes. Open
+	// to the doors for a transfer, as a constant.
+	//
+	//zone:door
+	SpacesLogFile = people.SpacesLogName
 )
 
 // ImportedFile: what an import takes of a space's file in an archive:
@@ -42,6 +53,10 @@ const (
 // import refuses it, since passed over it would leave the space open, or
 // its name free, or show those names. Closed, Erased: the
 // file written says so. NoOnes: its list takes in no one.
+// Open to the doors for a transfer, whose helper is handed it: text and
+// flags, no list.
+//
+//zone:door
 type ImportedFile struct {
 	Text                   string
 	Left                   []string
@@ -53,6 +68,9 @@ type ImportedFile struct {
 // MayBeTombstone: the text of the space name's file says that the space was
 // deleted for good, or can't be read and may: an archive without the file
 // would leave the space's name free and its lists' names shown.
+// Open to the doors for a transfer: a pure function of the file's text.
+//
+//zone:door
 func MayBeTombstone(name, text string) bool {
 	sp := people.ParseSpace(name, text)
 	return sp.Erased || mayKeepNames(sp)
@@ -71,6 +89,9 @@ func mayKeepNames(sp people.Space) bool { return sp.MayBeErased || sp.ListsUntol
 // names no one, is left out (Left). A file that can't be read at all, or
 // of a name no space's file has, is written not at all (Why): its space is
 // no one's, as with no file, until an admin says who is in it.
+// Open to the doors for a transfer: a pure function of the file's text.
+//
+//zone:door
 func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	if !IsSpaceFile(name) {
 		return ImportedFile{Why: "no space's name"}
@@ -126,6 +147,9 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 // counted: one that says what Zonewiki never writes too (ownLogLine), so
 // no forged line says who changed what, nor carries what a reader of the
 // log would be shown as it is.
+// Open to the doors for a transfer: a pure function of the log's text.
+//
+//zone:door
 func ImportedSpacesLog(raw []byte) (out string, left int) {
 	var b strings.Builder
 	sc := bufio.NewScanner(bytes.NewReader(raw))
@@ -182,12 +206,18 @@ func ownLogLine(line people.SpaceLogLine) bool {
 // written, name one a private space may have (not index, not a temporary
 // file of a write): home too, made before it was refused, so an export
 // keeps it.
+// Open to the doors for a transfer: a pure function of a name.
+//
+//zone:door
 func IsPrivateSpaceFile(folder, name string) bool {
 	return IsPrivateSpacesFolder(folder) && place.PrivateSpaceName(name)
 }
 
 // IsPrivateSpacesFolder: folder, in .zone/spaces/, is one of a user's
 // private spaces' files by its name (privateSpacesUser).
+// Open to the doors for a transfer: a pure function of a name.
+//
+//zone:door
 func IsPrivateSpacesFolder(folder string) bool {
 	_, ok := privateSpacesUser(folder)
 	return ok
@@ -203,6 +233,9 @@ func privateSpacesUser(folder string) (string, bool) {
 // SpaceFileOf: the spaces' file, by its path in .zone/spaces/, that says
 // what the store key's space is ("main", "dev", "~alice/journal"); "" for
 // a user's personal space, which has none, and for no store's key.
+// Open to the doors for a transfer: a path, nothing read.
+//
+//zone:door
 func SpaceFileOf(key string) string {
 	owner, ok := place.FolderOwner(key)
 	user, _ := owner.User()
@@ -230,6 +263,9 @@ func SpaceFileOf(key string) string {
 // all (Why). home, no new private space's name (MakeablePrivateSpaceName),
 // comes as it was: a space that is there already, whose task lists are
 // seen only while its file is.
+// Open to the doors for a transfer: a pure function of the file's text.
+//
+//zone:door
 func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) ImportedFile {
 	user, ok := privateSpacesUser(folder)
 	switch {

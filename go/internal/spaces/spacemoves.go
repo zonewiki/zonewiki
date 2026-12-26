@@ -28,6 +28,9 @@ func pagesSaid(n int) said {
 // dialog offers it: the name it would have there, the space's title, and
 // the move's question (MoveAsk), which the dialog shows beside it, so
 // that choosing it is the yes.
+// Open to the doors as a type they show.
+//
+//zone:door
 type ShareTarget struct {
 	Slug  string // where the page goes ("dev/notes/x", "main/notes/x")
 	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")

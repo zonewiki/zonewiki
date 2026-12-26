@@ -276,6 +276,9 @@ func entriesStuck(st *settingsStep, come []string, file string, err error) error
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a
 // file Zonewiki doesn't start with has no admin to keep).
+// Open to the doors as a pure function of the settings file's text.
+//
+//zone:door
 func SettingsOf(text string) *people.Settings {
 	if f, err := people.ParseConfig(text); err == nil {
 		if s, err := people.LoadSettings(f); err == nil {
@@ -287,6 +290,8 @@ func SettingsOf(text string) *people.Settings {
 
 // SetUserRole writes a user's role in the settings file (editor, the
 // default: no key). One edit for the command and the admin page.
+//
+//zone:door
 func SetUserRole(f *settingsfile.File, name, role string) {
 	if role == people.RoleEditor {
 		f.Unset(name, "role")
@@ -298,6 +303,8 @@ func SetUserRole(f *settingsfile.File, name, role string) {
 // SetUserDisabled writes whether a user is disabled; enabled, they are
 // approved too (pending goes: a sign-up waiting for an admin). One edit
 // for the command and the admin page.
+//
+//zone:door
 func SetUserDisabled(f *settingsfile.File, name string, disabled bool) {
 	if disabled {
 		f.Set(name, "disabled", "yes")
@@ -308,6 +315,10 @@ func SetUserDisabled(f *settingsfile.File, name string, disabled bool) {
 }
 
 // SetGroups writes a user's groups in the settings file (none: no key).
+// Open to the doors for the admin page and the commands, which edit the
+// file's text with it.
+//
+//zone:door
 func SetGroups(f *settingsfile.File, name string, groups []string) {
 	if len(groups) == 0 {
 		f.Unset(name, "groups")
@@ -319,11 +330,19 @@ func SetGroups(f *settingsfile.File, name string, groups []string) {
 // SetIncludes writes what a group includes in the settings file (nothing:
 // no key, and no section when it says nothing else: the group is its name
 // on users again).
+// Open to the doors for the admin page and the commands, which edit the
+// file's text with it.
+//
+//zone:door
 func SetIncludes(f *settingsfile.File, name string, includes []string) {
 	setGroupKey(f, name, "includes", includes)
 }
 
 // SetOwners writes a group's owners in the settings file (none: no key).
+// Open to the doors for the admin page and the commands, which edit the
+// file's text with it.
+//
+//zone:door
 func SetOwners(f *settingsfile.File, name string, owners []string) {
 	setGroupKey(f, name, "owners", owners)
 }
@@ -346,6 +365,9 @@ func setGroupKey(f *settingsfile.File, name, key string, values []string) {
 
 // GroupLine: a group as the commands and the admin page say it: "product
 // includes dev, design: alice, bob", "dev: alice", "old: nobody is in it".
+// Open to the doors as a pure function of the settings.
+//
+//zone:door
 func GroupLine(s *people.Settings, group string) string {
 	line := group
 	if in := s.Includes[group]; len(in) > 0 {
@@ -362,6 +384,9 @@ func GroupLine(s *people.Settings, group string) string {
 
 // LeftGroup: who was in group with the settings before and is no longer,
 // A–Z: whom a narrowing takes its lists and pages from.
+// Open to the doors as a pure function of the settings.
+//
+//zone:door
 func LeftGroup(before, now *people.Settings, group string) []string {
 	var left []string
 	for _, name := range before.GroupMembers(group) {
@@ -644,6 +669,9 @@ func (e takeBackFailed) Unwrap() error { return e.err }
 // SettingsRefused: a change of the settings file that was written and
 // then not taken (reloadSettings refused it), so it was taken back; a
 // form that made it shows Error to who made it.
+// Open to the doors, which tell it apart.
+//
+//zone:door
 type SettingsRefused struct{ err error }
 
 func (e *SettingsRefused) Error() string { return "not changed: " + e.err.Error() }

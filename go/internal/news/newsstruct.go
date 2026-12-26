@@ -21,6 +21,9 @@ import (
 // own. Its methods' receiver is nw; a method of another type that reaches
 // it takes nw *News first (changesSince(w, nw, user, slug); a caller above
 // hands it wk.News).
+// Open to spaces, whose New is handed the wiki's.
+//
+//zone:door spaces
 type News struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
 	// Wiki holds as its field Content. Embedded, so its fields and methods are news's, and the
@@ -65,6 +68,9 @@ type News struct {
 // morning's mail. So New hands them to who makes the news alone (the wiki,
 // which keeps them to itself) and News has no such methods: a door can't
 // call them. A door tells through TellPage.
+// Open to spaces' tests, whose wiki is made as NewWiki makes the wiki's.
+//
+//zone:door spaces_test
 type Hooks struct {
 	// TellCommit: what a commit made tells (tellCommit).
 	TellCommit func(store.Commit)
@@ -80,6 +86,9 @@ type Hooks struct {
 // the channel its mails' loop is kicked by, and its hooks.
 // Only the wiki makes its one: a second would have a morning mail's state
 // and a kick of its own, so it could send the morning mail again.
+// Open to spaces' tests, whose wiki is made as NewWiki makes the wiki's.
+//
+//zone:door spaces_test
 func New(cn *content.Content) (*News, Hooks) {
 	nw := &News{
 		Content:    cn,

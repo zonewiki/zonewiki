@@ -33,6 +33,9 @@ const (
 )
 
 // WelcomeLink: an invite or reset link as .zone/links keeps it.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type WelcomeLink struct {
 	Hash    string    `json:"hash"`            // HashToken of the link's token
 	User    string    `json:"user"`            // "" for a sign-up: they choose it
@@ -95,6 +98,10 @@ func (sps *Spaces) changeLinks(change func(links []WelcomeLink) ([]WelcomeLink, 
 }
 
 // LinkFor: the open link for name, nil if there is none.
+// Open to the doors as a pure function, for the commands and the links'
+// page.
+//
+//zone:door
 func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 	for i := range links {
 		if links[i].User == name {
@@ -224,6 +231,9 @@ func staleReset(s *people.Settings, l WelcomeLink) bool {
 // user gave up, or mailed before they were disabled, sets no password. A
 // sign-up's address is at one of the signup-domains still (DomainAllowed):
 // they may have been narrowed since it was mailed.
+// Open to the doors as a pure function of the settings and a link.
+//
+//zone:door
 func LinkHolds(s *people.Settings, l WelcomeLink) bool {
 	if l.Kind == "signup" {
 		return DomainAllowed(s, l.Email)
@@ -360,12 +370,19 @@ func (sps *Spaces) FindLink(token string) (*WelcomeLink, error) {
 // LinkURL: the link as the admin copies it, on base: the base-url
 // setting, or the address the admin's request came in on (siteURL); base
 // "" gives the path alone.
+// Open to the doors as a pure function, for the commands and the links'
+// page.
+//
+//zone:door
 func LinkURL(base, token string) string {
 	return base + "/welcome/" + token
 }
 
 // A stolen admin session could fill the list with links: at most
 // LinksPerHour per admin in an hour. In memory: a restart forgets.
+// Open to the doors as a limit a page says.
+//
+//zone:door
 const LinksPerHour = 10
 
 // MayMakeLink counts a link by admin; false when they made LinksPerHour

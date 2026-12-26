@@ -180,6 +180,9 @@ func mentionHref(slug, name string) string {
 }
 
 // ShownMention: a mention as Updates and the morning's mail show it.
+// Open to the doors as a type they show.
+//
+//zone:door
 type ShownMention struct {
 	Slug, Title, By, Href string
 	At                    time.Time

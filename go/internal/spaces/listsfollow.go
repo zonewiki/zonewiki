@@ -308,6 +308,9 @@ func (sps *Spaces) listsSince(logged int64) (out, in map[string][]string, err er
 // ErrRenamedLost: a renaming that is made, though some lists that name a
 // group of the old name too had the new one taken out (twinsJudged): no
 // refusal, and the Groups page says it (done=renamed-lost).
+// Open to the doors, which tell it apart.
+//
+//zone:door
 var ErrRenamedLost = errors.New("renamed, but some spaces' member lists had the new name taken off")
 
 // renameSaid: what whoever renamed the group old to name is told, by what

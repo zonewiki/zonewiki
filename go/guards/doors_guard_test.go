@@ -107,7 +107,7 @@ func doorsLayerGrants(words ...string) []doorsGrant {
 //     (sharedForLayerTests).
 //   - tasks: the wiki and content name all of it; search, news and spaces
 //     their ForLayers names, their tests tasksForLayerTests' too.
-//   - news: spaces names newsForSpaces' names, and its tests news.New.
+//   - news: spaces names the type and the mail's footer, its tests New and Hooks.
 //   - search: wikitest names the caches it empties and the places' docs.
 //   - store: its names have marks (storeGrants says their words); the layers
 //     that hold the one store name all of it, and its Store's members are
@@ -138,9 +138,8 @@ var doorsRules = []doorsRule{
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/news",
 			"internal/spaces", "internal/pages", "internal/shared", "internal/access"},
 		holder: "only content makes the Tasks and the wiki holds them", risk: "it can't stand beside the wiki's tasks"},
-	{name: "News", dir: "internal/news", forDoors: newsForDoors,
-		grants: []doorsGrant{{list: "newsForSpaces", dir: "internal/spaces", names: newsForSpaces},
-			{list: "newsForSpacesTests", dir: "internal/spaces", names: newsForSpacesTests, only: "_test.go"}},
+	{name: "News", dir: "internal/news", marked: true,
+		grants:    doorsLayerGrants("spaces", "spaces_test"),
 		skip:      []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/spaces"},
 		holder:    "only the wiki makes and holds the News", risk: "it can't mail or tell a second time"},
@@ -150,7 +149,7 @@ var doorsRules = []doorsRule{
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/spaces", "internal/news",
 			"internal/textsearch", "internal/content"},
 		holder: "only the wiki makes and holds the Search", risk: "it can't stand beside the wiki's caches"},
-	{name: "Spaces", dir: "internal/spaces", forDoors: spacesForDoors,
+	{name: "Spaces", dir: "internal/spaces", marked: true,
 		skip:      []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Spaces", risk: "it can't pass a limit or a lock"},

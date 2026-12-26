@@ -80,6 +80,9 @@ func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 // changed it since the user last looked (By: "bob", "bob and carol") and
 // when the last time, how often (Changes), and what that did: the diff of
 // all of it, or of the last change where one alone is known.
+// Open to the doors as a type they show.
+//
+//zone:door
 type ShownWatched struct {
 	Slug, Title, Folder, By, Href, DiffHref string
 	Changes                                 int
@@ -491,10 +494,16 @@ func (nw *News) UnwatchKey(user access.Asker, page, folder string) string {
 }
 
 // WatchedHref: Changes with only what the user watches.
+// Open to the doors as an address they link to.
+//
+//zone:door
 const WatchedHref = "/changes?watched=1"
 
 // WatchedItem: something the user watches, as Changes lists it: Key the
 // watch, Label what it is called, Href where it is.
+// Open to the doors as a type they show.
+//
+//zone:door
 type WatchedItem struct {
 	Key, Label, Href string
 	Folder           bool

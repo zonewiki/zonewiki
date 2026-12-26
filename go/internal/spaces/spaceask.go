@@ -166,6 +166,9 @@ func (sps *Spaces) askMail(s *people.Settings, name, by, title string) {
 
 // ShownAsk: an ask to join as Updates shows it to an owner: who asks, the
 // space's name and title, when.
+// Open to the doors as a type they show.
+//
+//zone:door
 type ShownAsk struct {
 	Key, Asker, Space, Title string
 	At                       time.Time

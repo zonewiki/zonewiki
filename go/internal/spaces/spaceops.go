@@ -87,6 +87,9 @@ func (sps *Spaces) spaceOf(name string) (people.Space, bool) {
 // it trimmed), or why it can be none: not lowercase letters, digits and
 // hyphens, longer than 40, or one of private, main, everyone and admins,
 // which stand for places and people wherever a space is named.
+// Open to the doors as a pure function of what was typed.
+//
+//zone:door
 func SpaceNameOf(text string) (string, error) {
 	name := strings.ToLower(strings.TrimSpace(text))
 	if !place.SpaceName(name) {
@@ -201,6 +204,9 @@ func (sps *Spaces) namedInFile(by string, entries []people.SpaceEntry) error {
 // ParseSpaceEntries: the entries text writes, commas or spaces between
 // them ("@family, bob:owns"; writes where no role is said), checked
 // (CheckSpaceEntries) against the settings s.
+// Open to the doors as a pure function of the settings and what was typed.
+//
+//zone:door
 func ParseSpaceEntries(s *people.Settings, text string) ([]people.SpaceEntry, error) {
 	var entries []people.SpaceEntry
 	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
@@ -215,6 +221,9 @@ func ParseSpaceEntries(s *people.Settings, text string) ([]people.SpaceEntry, er
 
 // SpaceEntriesText: the entries as a form's field and a confirmation write
 // them ("@family:writes, bob:owns").
+// Open to the doors as a pure function, for the forms and the commands.
+//
+//zone:door
 func SpaceEntriesText(entries []people.SpaceEntry) string {
 	words := make([]string, len(entries))
 	for i, e := range entries {

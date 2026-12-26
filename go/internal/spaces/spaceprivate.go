@@ -30,10 +30,16 @@ func (sps *Spaces) MayMakePrivateSpace(user access.Asker) bool {
 
 // PrivateSpaceFile: the file of user's private space name as
 // WriteSpaceFile and LockSpaceFile name it, ~<user>/<name>.
+// Open to the doors as a pure function of names.
+//
+//zone:door
 func PrivateSpaceFile(user, name string) string { return place.UserMark + user + "/" + name }
 
 // HomeFile: user's home as DeleteSpaceOp names it, which has no file; "",
 // no space's name, where user is no single name.
+// Open to the doors as a pure function of a name.
+//
+//zone:door
 func HomeFile(user string) string {
 	if strings.Contains(user, "/") {
 		return ""

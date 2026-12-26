@@ -63,6 +63,9 @@ func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool)
 
 // MailFooter: a mail's last line: why Zonewiki sent it (why: "when someone
 // gives you a task") and where its reader turns it off.
+// Open to spaces for the mail of an ask to join.
+//
+//zone:door spaces
 func MailFooter(s *people.Settings, why string) string {
 	where := "open Settings, then Notifications"
 	if s.BaseURL != "" {

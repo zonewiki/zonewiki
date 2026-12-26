@@ -30,6 +30,9 @@ import (
 )
 
 // SpaceShown: a space as the Spaces page shows it to someone.
+// Open to the doors as a type they show.
+//
+//zone:door
 type SpaceShown struct {
 	people.Space
 	People    []string // the users its list takes in, A–Z
@@ -134,6 +137,9 @@ func (sps *Spaces) adminsSpaces(rq *shared.Req, ended bool) []SpaceShown {
 // ListedSpace: a listed space as the Spaces page shows it to someone who
 // isn't in it: its name, its title and its owners, nothing else, and
 // whether they asked to join it (asked).
+// Open to the doors as a type they show.
+//
+//zone:door
 type ListedSpace struct {
 	Name, Title string
 	Owners      []string // its owners as listedOwners says them
@@ -327,6 +333,9 @@ func (sps *Spaces) SpacesStartLines() []string {
 // they have now), the title it was given ("" where that didn't change);
 // or who came into it and who left it by a change elsewhere, to a group
 // its list names or to who is an admin (CameIn, Left).
+// Open to the doors as a type they show.
+//
+//zone:door
 type SpaceChange struct {
 	At                      time.Time
 	By                      string

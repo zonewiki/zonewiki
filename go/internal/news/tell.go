@@ -26,6 +26,9 @@ const tellNoteMost = 500
 
 // TellGroup: a space a page can be told to (one the teller is in, by its
 // name), and who of its people reads the page.
+// Open to the doors as a type they show.
+//
+//zone:door
 type TellGroup struct {
 	Name string
 	Who  []string
@@ -57,6 +60,9 @@ func (nw *News) Tellables(user access.Asker, slug string) (names []string, group
 
 // TellNote: the line told with a page as it is kept: on one line, without
 // the spaces around it, at most tellNoteMost characters.
+// Open to the doors for a transfer, which writes a note as a tell does.
+//
+//zone:door
 func TellNote(note string) string {
 	note = strings.Join(strings.Fields(note), " ")
 	if r := []rune(note); len(r) > tellNoteMost {
@@ -68,12 +74,23 @@ func TellNote(note string) string {
 // Why TellPage told nobody: nobody else reads the page, nobody was named,
 // or a name or group named can't be told (TellRefusedError).
 var (
+	// ErrTellNobodyElse: a page told of that only the teller reads. Open to
+	// the doors, which tell it apart.
+	//
+	//zone:door
 	ErrTellNobodyElse = errors.New("There is nobody else who reads this page to tell.")
-	ErrTellNoneNamed  = errors.New("Nobody was named to tell.")
+	// ErrTellNoneNamed: a page told of to no one. Open to the doors, which
+	// tell it apart.
+	//
+	//zone:door
+	ErrTellNoneNamed = errors.New("Nobody was named to tell.")
 )
 
 // TellRefusedError: the names and groups ("the group dev") TellPage was
 // given that can't be told about the page.
+// Open to the doors, which tell it apart.
+//
+//zone:door
 type TellRefusedError struct{ Names []string }
 
 func (e *TellRefusedError) Error() string {

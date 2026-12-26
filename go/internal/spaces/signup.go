@@ -70,6 +70,9 @@ func (sps *Spaces) SignupOffReason(s *people.Settings) string {
 
 // SignupWho: " with an address at a.org or b.org" for the log, "" for
 // any address.
+// Open to the doors as a pure function of the settings, for the sign-up.
+//
+//zone:door
 func SignupWho(s *people.Settings) string {
 	if len(s.SignupDomains) == 0 {
 		return ""
@@ -79,6 +82,9 @@ func SignupWho(s *people.Settings) string {
 
 // DomainAllowed: the address is in one of the signup-domains (or there
 // are none).
+// Open to the doors as a pure function of the settings, for the sign-up.
+//
+//zone:door
 func DomainAllowed(s *people.Settings, email string) bool {
 	if len(s.SignupDomains) == 0 {
 		return true
@@ -123,6 +129,9 @@ func (c *hourlyCap) Take(sps *Spaces, key string) bool {
 // ErrTooManySignups: no new sign-up link while signupsOpen are open, so that
 // a form sent again and again fills neither the links' file nor anyone's
 // mailbox.
+// Open to the doors, which tell it apart.
+//
+//zone:door
 var ErrTooManySignups = errors.New("too many sign-up links open")
 
 // MailSignup mails email its sign-up link; to an address that has an
@@ -177,6 +186,9 @@ func (sps *Spaces) signupMail(s *people.Settings, email, token string) (subject,
 }
 
 // OrList: "a.org", "a.org or b.org", "a.org, b.org or c.org".
+// Open to the doors as a pure function.
+//
+//zone:door
 func OrList(items []string) string {
 	if len(items) < 2 {
 		return strings.Join(items, "")
