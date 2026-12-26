@@ -766,7 +766,7 @@ class TestOrderMoves:
 
 class TestOrderCases:
     """openOrder: the manual order over several spaces, space by space, case
-    by case; the server's rule (OpenOrder in go/internal/tasks/tasks.go) runs
+    by case; the server's rule (OpenOrder in go/internal/tasksyntax/tasks.go) runs
     through the same cases (go/testdata/order_cases.json)."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "order_cases.json").read_text(encoding="utf-8"))
@@ -794,7 +794,7 @@ class TestOrderCases:
 
 class TestMyTasks:
     """inMine: My tasks' rule, case by case; the server's rule (inMine in
-    go/internal/tasks/tasklists.go) runs through the same cases (go/testdata/mine_cases.json)."""
+    go/internal/tasksyntax/tasklists.go) runs through the same cases (go/testdata/mine_cases.json)."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "mine_cases.json").read_text(encoding="utf-8"))
 

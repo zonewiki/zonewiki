@@ -289,7 +289,7 @@ async function moveTasks(chosen, target, targetPrivate, made, label = app.listLa
   if (!moving.length) return true;   // there already
   app.dismissUndo();
   // A task of the user's that is shared is given to them: the server's rule
-  // (sharedBy in go/internal/wiki/tasks.go). One that goes to another space
+  // (sharedBy in go/internal/tasks/taskfields.go). One that goes to another space
   // is asked first (batchUpdate).
   const shares = t => !!t.private && !targetPrivate;
   const written = await batchUpdate(moving.map(t => ({ id: t.id, list: target })));

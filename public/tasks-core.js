@@ -96,7 +96,7 @@ function isFocus(t, today) {
 // space's, openOrder). A task not yet placed (no sort_order: a
 // file edited by hand, an import; a new task is placed on top when it is
 // made) first, newest first, as the server places it at the next move
-// (placeUnplaced in go/internal/wiki/tasks.go), then by sort_order. Every view that
+// (placeUnplaced in go/internal/tasklogic/tasks.go), then by sort_order. Every view that
 // reorders edits this one order (placeInOrder).
 /** @param {Task} a @param {Task} b */
 function byOpenOrder(a, b) {
@@ -121,9 +121,9 @@ function spaceOf(t) {
 // spaces in the order `spaces` names them (by title: the body's
 // data-space-order), one it doesn't name after them, by name. A space's
 // numbers say nothing of another's (each space has its own order on the
-// server: manualOrder in go/internal/wiki/tasks.go). Its Go twin is OpenOrder
-// there; both run through go/testdata/order_cases.json. My tasks has an
-// order of its own and sorts with byOpenOrder.
+// server: manualOrder in go/internal/tasklogic/tasks.go). Its Go twin is OpenOrder
+// in go/internal/tasksyntax/tasks.go; both run through go/testdata/order_cases.json.
+// My tasks has an order of its own and sorts with byOpenOrder.
 function openOrder(spaces) {
   const rank = t => {
     const s = spaceOf(t);
@@ -555,7 +555,7 @@ function assigneeIs(t, word, people) {
 }
 
 // My tasks, the home view the Tasks links open and count (mineFilter in
-// go/internal/wiki/tasklists.go; go/testdata/mine_cases.json runs through both): what is
+// go/internal/tasks/listviews.go; go/testdata/mine_cases.json runs through both): what is
 // the user's. A task of their own (a private one: in their Inbox or a
 // private list) unless its list is left out of My tasks, and a shared task
 // assigned to them, wherever it is, while it is theirs (one that counts as

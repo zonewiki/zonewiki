@@ -50,9 +50,9 @@ function openTaskMenu(id, anchor, at, alone) {
   }
   // A closed task can be deleted for good by who made it, or its space's
   // owners (a task of one's own, or one by no one: mayDeleteTask in
-  // go/internal/wiki/tasks.go).
+  // go/internal/tasks/tasks.go).
   // In a team (data-team), a shared task: follow it, to be told of its news without it
-  // being yours (applyFollow in go/internal/wiki/tasks.go); in a list they follow, it is
+  // being yours (applyFollow in go/internal/tasks/taskfields.go); in a list they follow, it is
   // followed with it.
   const follow = document.body.dataset.team === '1' && !task.private && !!people.me &&
     ((task.followers || []).includes(people.me) || people.listSince(task) ? ['unfollow', 'Unfollow'] : ['follow', 'Follow']);

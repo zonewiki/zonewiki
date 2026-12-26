@@ -507,7 +507,7 @@ st.news = new Map();
 // what it had when it came (read since).
 function newsOf(t) { return t.news || (initUpdates && st.news.get(t.id)) || null; }
 // My tasks has a manual order of its own, the user's (mineOrder in
-// go/internal/wiki/tasklists.go): a list's order (a task's sort_order) is the list's, for
+// go/internal/tasks/listviews.go): a list's order (a task's sort_order) is the list's, for
 // everyone who looks at it, and ranking across lists in My tasks moves
 // nothing there. The view lays its order over its own copies of the tasks
 // (own: a task's place in it as its sort_order, none: not placed there
@@ -661,7 +661,7 @@ Object.assign(app, initTaskView(app));
 const { toggleFold, unfoldFor, activeSort, applySort, sortKey, groupKey, applyGroup, expandSelected } = app;
 const { initCut } = app;
 
-// The list a task is in, as a ref (TaskListRef in go/internal/wiki/tasklists.go): its `list`,
+// The list a task is in, as a ref (TaskListRef in go/internal/tasksyntax/tasklists.go): its `list`,
 // the list's address; null for none (and for a list this user doesn't see).
 function taskList(t) {
   return t.list && listSet.has(t.list) ? t.list : null;

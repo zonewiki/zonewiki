@@ -304,7 +304,7 @@ function changedFields(data) {
   if (!rec.every(same)) for (const k of rec) out[k] = data[k];
   if ('list' in out && opened.privateWas && !app.editPrivate()) {
     // Who has it goes with a share, also when it is no one: without a word
-    // the server gives a task to who shares it (sharedBy in go/internal/wiki/tasks.go).
+    // the server gives a task to who shares it (sharedBy in go/internal/tasks/taskfields.go).
     if ('assignee' in data) out.assignee = data.assignee;
     // (Your name as the List field put it there is the server's to give, so
     // that the save's undo leaves it to you: the task stays shared.)
