@@ -1,6 +1,7 @@
 package guards
 
 import (
+	"go/ast"
 	"go/build"
 	"go/parser"
 	"go/token"
@@ -89,8 +90,10 @@ var heldUnnamed = map[string]string{
 // heldFolders or heldFoldersNot, never in both; every folder of heldFolders is a package of held() or in
 // heldUnnamed; every messages*.go of those folders is one of catalogFiles';
 // and every entry of heldFoldersNot is a folder that is there. (That every
-// folder has its place among the layers, TestImportsGoDown holds.)
+// folder has its place among the layers, TestImportsGoDown holds.) And no guard
+// lists a folder but through gotree_guard_test.go's functions.
 func TestTheGuardsListsNameEveryFolder(t *testing.T) {
+	noGuardListsFoldersItself(t)
 	var dirs []string
 	for _, dir := range goFolders(t) {
 		if dir != "." { // package main: in heldFolders; its exports are none
@@ -220,6 +223,34 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 		if dir, _, _ := strings.Cut(k, " "); heldFoldersNot[dir] == "" {
 			t.Errorf("heldFoldersNotReach lists %s, which isn't on heldFoldersNot: take it out.", k)
 		}
+	}
+}
+
+// noGuardListsFoldersItself: a guard's own Glob or walk starts in go/guards,
+// where a path from go/ finds nothing: a guard that would pass unread.
+func noGuardListsFoldersItself(t *testing.T) {
+	t.Helper()
+	names, err := globGo("guards/*.go")
+	if err != nil || len(names) < 30 {
+		t.Fatalf("only %d files of the guards found (%v)", len(names), err)
+	}
+	for _, name := range names {
+		if name == "guards/gotree_guard_test.go" {
+			continue
+		}
+		fset := token.NewFileSet()
+		f, err := parseGo(fset, name, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && slices.Contains([]string{"filepath.Glob", "filepath.Walk", "filepath.WalkDir", "os.ReadDir", "os.DirFS"}, id.Name+"."+sel.Sel.Name) {
+					t.Errorf("%s: %s.%s starts in go/guards and finds nothing of go/'s: use globGo or walkGo", fset.Position(sel.Pos()), id.Name, sel.Sel.Name)
+				}
+			}
+			return true
+		})
 	}
 }
 

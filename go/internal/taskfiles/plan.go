@@ -185,7 +185,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 // every task of owners filed in the folder of its list (fileOwners), each
 // first handed to mend (a copy, which it may change), from owners' files
 // as read now (readOwnerStrict, as Everyone: content's list rename, held
-// by the root guard TestOnlyTheseReadEveryonesTasks); a file whose tasks
+// by the guard TestOnlyTheseReadEveryonesTasks); a file whose tasks
 // end as they were is not written. An owner whose files can't be read or
 // listed refuses the plan whole (err), never planned without it. The
 // caller lands, Placing and Settle as for PlanLocked, under Lock.

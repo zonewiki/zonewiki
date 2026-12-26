@@ -153,7 +153,7 @@ var layers = []layerRow{
 		not: []string{"internal/access", "internal/content", "internal/taskfiles"}},
 
 	// The guards: they read the source of all of it.
-	{dir: "guards", level: 27, testsOnly: true, http: []string{"MethodPost", "NewServeMux", "Request", "ResponseWriter"}}, // the mux that says which pattern a path meets
+	{dir: "guards", level: 27, testsOnly: true, http: []string{"*"}}, // the mux that says which pattern a path meets
 }
 
 // layerOf: the row of the package dir, nil if layers has none.

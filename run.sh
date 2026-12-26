@@ -666,7 +666,7 @@ case "${1:-up}" in
     if [[ -n $noguards ]]; then
       [[ -n $gorun ]] || { echo "./run.sh quick: -noguards needs -run: a whole package's run is a check, and has the guards." >&2; exit 1; }
       [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
-      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\./guards(/\.\.\.)?|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with go/guards named, nor with go/...: they hold the guards." >&2; exit 1; }
+      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\./guards(/\.\.\.)?|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with go/guards named, nor with go/...: they hold the guards. Name another package, or leave -noguards out." >&2; exit 1; }
     fi
     guards= changed= untracked=
     if [[ -z $named ]]; then
