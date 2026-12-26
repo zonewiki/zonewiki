@@ -25,8 +25,9 @@ import (
 // The files only the build with the tag sqlitestore takes are held too.
 // Not seen: the tests; a second read in a file or function already listed; a read
 // below reached through an interface of its own or a function held in a
-// variable (the call names no function that reads); x/sys/unix (the
-// store's SameMount alone imports it, for statx, which reads no file).
+// variable (the call names no function that reads); x/sys/unix (of
+// the stores, SameMount uses it for statx and the git store's looker for
+// fstatat, and neither reads a file).
 func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
 	own, tagged := readTypedSource(t), readTaggedSource(t)
 	used := map[string]bool{}

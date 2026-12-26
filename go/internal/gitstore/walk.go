@@ -30,16 +30,17 @@ import (
 // named in the storage.Skipped it returns at its end: never fewer pages
 // unsaid. A file or folder that went away meanwhile is gone, not an
 // error. The top that can't be listed or is no folder (ENOTDIR), and
-// ctx's end, end the walk with their error.
-func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
+// ctx's end, end the walk with their error. With facts, d's Info is what
+// the file was when its folder was read (tree), a little before page.
+func (s *Store) walk(ctx context.Context, in storage.Scope, facts bool, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
 	if in.Empty() {
 		return nil
 	}
 	if err := in.Valid(s.rules, storage.PagesOnly); err != nil {
 		return err
 	}
-	w := walker{s: s, ctx: ctx, in: in, page: page}
-	err := filepath.WalkDir(s.root, w.visit)
+	w := walker{s: s, ctx: ctx, in: in, facts: facts, page: page}
+	err := w.tree()
 	if err == nil && w.skipped != nil {
 		return &storage.Skipped{Entries: w.skipped, Folders: w.folders, Pages: w.pages, Unread: w.unread}
 	}
@@ -52,6 +53,9 @@ type walker struct {
 	s       *Store
 	ctx     context.Context
 	in      storage.Scope
+	facts   bool // each page's file is looked at as its folder is read
+	rootFd  int  // the wiki's folder (openRoot), for tree
+	ahead   *readAhead
 	page    func(p, slug string, d fs.DirEntry) (bool, error)
 	skipped []string
 	folders []string // of skipped, the folders it couldn't go into
@@ -59,7 +63,9 @@ type walker struct {
 	unread  []string // of pages, those whose file couldn't be read
 }
 
-// visit: filepath.WalkDir's function for the entry p (walk).
+// visit: what the walk does at the entry p that is no folder, or at the
+// folder p that couldn't be read (d nil), answering as
+// filepath.WalkDir's function does (tree).
 func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 	root := w.s.root
 	switch {
@@ -73,8 +79,6 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 		return filepath.SkipDir
 	case err != nil:
 		return err
-	case p == root:
-		return rootFolder(root, d)
 	}
 	if err := w.ctx.Err(); err != nil {
 		return err
@@ -91,8 +95,8 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 }
 
 // rootFolder: nil where the walk's top, root (its entry d), is a
-// folder; ENOTDIR where it became a file or a link since Open, which
-// WalkDir hands over alone: never read as a wiki with no pages.
+// folder; ENOTDIR where it became a file or a link since Open: that
+// is never read as a wiki with no pages.
 func rootFolder(root string, d fs.DirEntry) error {
 	if d.IsDir() {
 		return nil
@@ -169,12 +173,12 @@ func relUnder(root, p string) (string, error) {
 
 // Names: the walk's slugs, from the folders' entries alone (no stat).
 func (s *Store) Names(ctx context.Context, in storage.Scope, see func(slug string) bool) error {
-	return s.walk(ctx, in, func(_, slug string, _ fs.DirEntry) (bool, error) { return see(slug), nil })
+	return s.walk(ctx, in, false, func(_, slug string, _ fs.DirEntry) (bool, error) { return see(slug), nil })
 }
 
 // List: the walk's pages, each with one lstat (its entry's Info).
 func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.PageInfo) bool) error {
-	return s.walk(ctx, in, func(_, slug string, d fs.DirEntry) (bool, error) {
+	return s.walk(ctx, in, true, func(_, slug string, d fs.DirEntry) (bool, error) {
 		st, err := d.Info()
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -196,7 +200,7 @@ func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.Pa
 			closeRoot(rootFd)
 		}
 	}()
-	return s.walk(ctx, in, func(_, slug string, _ fs.DirEntry) (bool, error) {
+	return s.walk(ctx, in, false, func(_, slug string, _ fs.DirEntry) (bool, error) {
 		if rootFd < 0 {
 			fd, err := openRoot(s.root)
 			if err != nil {

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 // changeTime: the file's ctime (Linux has no birth time in stat_t): what
@@ -25,6 +27,56 @@ func changeTime(st fs.FileInfo) time.Time {
 	}
 	return st.ModTime()
 }
+
+// fileFacts: a file's facts as the kernel gave them (looker): a
+// fs.FileInfo, as os.Lstat's is.
+type fileFacts struct {
+	name string
+	st   syscall.Stat_t
+}
+
+func (f *fileFacts) Name() string       { return f.name }
+func (f *fileFacts) Size() int64        { return f.st.Size }
+func (f *fileFacts) ModTime() time.Time { return time.Unix(f.st.Mtim.Sec, f.st.Mtim.Nsec) }
+func (f *fileFacts) IsDir() bool        { return f.Mode().IsDir() }
+func (f *fileFacts) Sys() any           { return &f.st }
+
+// Mode: the permissions, and whether it is a file, a folder, a link or
+// anything else (fs.ModeIrregular).
+func (f *fileFacts) Mode() fs.FileMode {
+	perm := fs.FileMode(f.st.Mode & 0o777)
+	switch f.st.Mode & syscall.S_IFMT {
+	case syscall.S_IFREG:
+		return perm
+	case syscall.S_IFDIR:
+		return perm | fs.ModeDir
+	case syscall.S_IFLNK:
+		return perm | fs.ModeSymlink
+	}
+	return perm | fs.ModeIrregular
+}
+
+// looker: the lstat of an entry of dir, asked of the open folder: no path
+// is gone through. dir stays open as long as it is used.
+func looker(dir *os.File) func(fs.DirEntry) (fs.FileInfo, error) {
+	fd := int(dir.Fd())
+	return func(d fs.DirEntry) (fs.FileInfo, error) {
+		f := &fileFacts{name: d.Name()}
+		for {
+			err := unix.Fstatat(fd, f.name, (*unix.Stat_t)(unsafe.Pointer(&f.st)), unix.AT_SYMLINK_NOFOLLOW) // both types are the kernel's struct stat
+			switch err {
+			case nil:
+				return f, nil
+			case syscall.EINTR:
+				continue
+			}
+			return nil, &fs.PathError{Op: "lstat", Path: filepath.Join(dir.Name(), f.name), Err: err}
+		}
+	}
+}
+
+// throughNoLink: nothing to ask: openBelow goes through none.
+func throughNoLink(*os.File, string) error { return nil }
 
 // openFlags: a page's file opened (readFile) not through a link in its
 // place (O_NOFOLLOW: ELOOP) and without waiting where it is a pipe put in

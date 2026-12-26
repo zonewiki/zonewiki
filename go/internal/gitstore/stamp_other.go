@@ -11,11 +11,37 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
 // changeTime: elsewhere the modification time stands in for it.
 func changeTime(st fs.FileInfo) time.Time { return st.ModTime() }
+
+// looker: the lstat of an entry of dir, by its path: whoever uses it asks
+// throughNoLink afterwards.
+func looker(*os.File) func(fs.DirEntry) (fs.FileInfo, error) { return fs.DirEntry.Info }
+
+// throughNoLink: nil where p leads to the open folder dir and through no
+// link; ENOTDIR where a link was swapped in on the way (openBelow follows
+// it here).
+func throughNoLink(dir *os.File, p string) error {
+	if resolved, err := resolveStrictly(p); err != nil {
+		return err
+	} else if resolved != p {
+		return &fs.PathError{Op: "open", Path: p, Err: syscall.ENOTDIR}
+	}
+	at, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if is, err := dir.Stat(); err != nil {
+		return err
+	} else if !os.SameFile(at, is) {
+		return &fs.PathError{Op: "open", Path: p, Err: syscall.ENOTDIR}
+	}
+	return nil
+}
 
 // openFlags: none beside O_RDONLY.
 const openFlags = 0
