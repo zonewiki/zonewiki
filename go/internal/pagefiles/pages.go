@@ -112,7 +112,7 @@ func TitleRefused(title string) error {
 // any file system reads it (storage.NameRules.CleanRel: .git, GIT~1,
 // .g\u200cit), which the store would refuse at its place, a question of it
 // read as nothing there. An upload's name is held to this (UploadNamed), a
-// page's to PagePart.
+// page's to PagePart. A new rule here must hold in PlainSlug too.
 func plainPart(name string) bool {
 	return !strings.ContainsRune(name, '\\') && !strings.HasSuffix(name, ".") && !strings.HasSuffix(name, " ") && !deviceName(name) &&
 		storage.NameRules{BelowTop: true}.CleanRel(name)

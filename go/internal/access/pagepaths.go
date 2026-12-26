@@ -191,7 +191,8 @@ func safeSlug(slug string) (string, bool) {
 	return anySlug(slug)
 }
 
-// anySlug: safeSlug's rules in full, for any slug.
+// anySlug: safeSlug's rules in full, for any slug. A new rule here must hold
+// in pagefiles.PlainSlug too, which safeSlug asks first.
 func anySlug(slug string) (string, bool) {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return "", false
