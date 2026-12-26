@@ -45,6 +45,28 @@ def saved(pg):
     expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=6000)
 
 
+@contextlib.contextmanager
+def save_at_once(pg):
+    """What is typed within is saved at its end, not 2 s later: pg's clock
+    (page.clock) jumps over the auto-save's wait (SAVE_AFTER in
+    js/editsync.js) and runs on as before. For a test that needs the save
+    and nothing of its timing; saved() or the banner is still waited for.
+    The clock is put in once: again, it would set the page's date back. So
+    not on a page whose clock the test holds (fresh_clock_held)."""
+    if not getattr(pg, "clock_jumps", False):
+        pg.clock.install()      # before the typing: a timer set earlier isn't moved
+        pg.clock_jumps = True
+    yield
+    pg.clock.fast_forward(2000)
+
+
+def type_saved(pg, text, anchor):
+    """type_after, and the text saved at once."""
+    with save_at_once(pg):
+        type_after(pg, text, anchor)
+    saved(pg)
+
+
 def no_live_changes(pg):
     """pg's editor doesn't take changes made elsewhere while nothing is
     typed (live changes): a test of a save's merge or clash would otherwise
@@ -70,8 +92,7 @@ def test_an_idle_editor_takes_a_change_made_elsewhere(editors, wiki, editor_surf
     her own: nothing written for her, no version made; her next change
     saves on top of his."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     head = wiki.head()
     want = PAGE.replace("Second.", "Second. By Bob.")
     took_live(alice, want)
@@ -106,8 +127,7 @@ def test_the_visual_editor_marks_the_blocks_it_took_for_a_while(editor_surface, 
     """alice's visual editor, taking bob's line, marks its paragraph (not
     the others) for 4 s; her text and undo are as without the mark."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     editor = page_editor(alice)
     fresh_clock_held(alice)
     alice.unroute("**/api/page-hash/**")
@@ -135,10 +155,8 @@ def test_a_merge_that_met_nothing_new_marks_the_visual_text_saved(editor_surface
     any save): her typed paragraph is its saved text again, written without
     serializing it."""
     alice, bob = editors
-    type_after(bob, " Same.", "First.")
-    saved(bob)
-    type_after(alice, " Same.", "First.")
-    saved(alice)
+    type_saved(bob, " Same.", "First.")
+    type_saved(alice, " Same.", "First.")
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     calls = alice.evaluate("""async () => {
         const s = (await import('/public/js/editor.js')).editorSurface, md = s.editor.markdown;
@@ -167,14 +185,12 @@ def test_a_tint_that_fails_takes_the_change_all_the_same(editor_surface, editors
             return was.apply(this, args);
         };
     }""", broken)
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     want = PAGE.replace("Second.", "Second. By Bob.")
     took_live(alice, want)
     expect(alice.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(alice.locator(".zv-host .zv-fresh")).to_have_count(0)
-    type_after(alice, " By Alice.", "First.")
-    saved(alice)
+    type_saved(alice, " By Alice.", "First.")
     assert wiki.read("main/plans") == want.replace("First.", "First. By Alice.")
 
 
@@ -184,8 +200,7 @@ def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
     alice, bob = editors
     alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.")
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     took_live(alice, "## Two\n\nSecond. By Bob.")
     type_after(alice, " By Alice.", "By Bob.")
     saved(alice)
@@ -195,8 +210,7 @@ def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
 @pytest.mark.both_surfaces
 def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_surface):
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     editor = page_editor(alice)
     fresh_clock_held(alice)
     editor.caret_after("First.")
@@ -239,7 +253,8 @@ def test_both_adding_an_item_at_a_lists_end_is_no_clash(editors, wiki):
         pg.goto("/edit/main/plans")
     for pg, item in ((bob, "bob's"), (alice, "alice's")):
         page_editor(pg).caret_after("- two")
-        page_editor(pg).insert("\n- " + item)
+        with save_at_once(pg):
+            page_editor(pg).insert("\n- " + item)
         saved(pg)
     want = listed + "- bob's\n- alice's\n"
     page_editor(alice).expect_text(want)
@@ -284,8 +299,7 @@ def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
     alice, bob = editors
     alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.")
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "First.")
     live_asked(alice)
     no_merge_note(alice)
     page_editor(alice).expect_text("## Two\n\nSecond.")
@@ -301,8 +315,7 @@ def test_unsaved_typing_takes_a_change_in_other_lines_and_stays_unsaved(editors,
     the hash all the same, and bob's change, in another line, goes in over
     her typing; the dot stays on, the page holds his change alone."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     alice.route("**/api/save/**", lambda route: route.abort())
     with alice.expect_request("**/api/save/**"):   # her auto-save tried and failed
         type_after(alice, " By Alice.", "First.")
@@ -322,8 +335,7 @@ def test_typing_on_takes_the_other_persons_lines_before_a_pause(editors, wiki, e
     save's answer, while her next save is still held; her caret stays on
     its character, and all of her typing is in the page at the end."""
     alice, bob = editors
-    type_after(bob, "\n\nBob's line.", "Second.")
-    saved(bob)
+    type_saved(bob, "\n\nBob's line.", "Second.")
     held = []
     alice.route("**/api/save/**", lambda route: held.append(route))
     type_after(alice, " A", "First.")
@@ -354,8 +366,7 @@ def test_nothing_is_taken_while_a_composition_is_open(editors, wiki, editor_surf
     composition ends, the next question takes it, and the composed
     character is in the page once."""
     alice, bob = editors
-    type_after(bob, "\n\nBob's line.", "Second.")
-    saved(bob)
+    type_saved(bob, "\n\nBob's line.", "Second.")
     alice.route("**/api/save/**", lambda route: route.abort())
     type_after(alice, " A", "First.")
     cdp = alice.context.new_cdp_session(alice)
@@ -388,8 +399,9 @@ def test_a_take_in_a_section_editor_saves_into_the_right_place(editors, wiki):
     bob.goto("/edit/main/plans")
     alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.\n\nThird.\n\nFourth.")
-    type_after(bob, " By Bob, a longer line.", "First.")
-    type_after(bob, "\n\nBob's line.", "Fourth.")
+    with save_at_once(bob):
+        type_after(bob, " By Bob, a longer line.", "First.")
+        type_after(bob, "\n\nBob's line.", "Fourth.")
     saved(bob)
     alice.route("**/api/save/**", lambda route: route.abort())
     with alice.expect_request("**/api/save/**"):
@@ -424,8 +436,7 @@ def test_a_change_the_visual_editor_cant_take_says_nothing_and_isnt_tried_again(
         s.applyText = () => { window.zoneTriedApply++; throw new Error('a test: the merged text'); };
         s.getText = () => null;
     }""")
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     live_asked(alice)
     no_merge_note(alice)
     with alice.expect_response("**/api/page-hash/**", timeout=8000):
@@ -440,8 +451,7 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     """alice types on before her save's merged answer is back: her textarea
     is left alone, and her next save merges bob's change in again."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     alice.evaluate("""() => {
         const f = window.fetch;
         window.zoneSavesHeld = 0;
@@ -477,9 +487,9 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
 def clash(editors):
     """bob and alice changed the same line; alice's save is refused."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
-    type_after(alice, " By Alice.", "First.")
+    type_saved(bob, " By Bob.", "First.")
+    with save_at_once(alice):
+        type_after(alice, " By Alice.", "First.")
     banner = alice.locator(".conflict-banner")
     expect(banner).to_contain_text("bob changed the same lines", timeout=6000)
     return alice, bob, banner
@@ -502,8 +512,9 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
     alice.wait_for_timeout(2500)
     assert "By Alice" not in wiki.read("main/plans")      # not saved with the markers in
     resolved = PAGE.replace("First.", "First. By Bob and Alice.")
-    editor.select_all()
-    editor.insert(resolved)
+    with save_at_once(alice):
+        editor.select_all()
+        editor.insert(resolved)
     saved(alice)
     assert wiki.read("main/plans") == resolved
     expect(alice.locator(".conflict-banner")).to_have_count(0)
@@ -529,8 +540,7 @@ def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
-    type_after(alice, " Later.", "By Alice.")
-    saved(alice)
+    type_saved(alice, " Later.", "By Alice.")
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice. Later.")
 
 
@@ -594,8 +604,7 @@ def test_keep_mine_of_changes_left_leaves_nothing_to_undo(editors, wiki):
     """Keep mine puts her left text over his: one Ctrl+Z must not bring
     his back over hers."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "First.")
     type_after(alice, " By Alice.", "First.")
     alice.goto("/page/main/index")
     wait_until(alice, (wiki.root / ".zone/drafts/alice/main/plans.json").exists)
@@ -630,8 +639,7 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     assert wiki.git("log", "-1", "--format=%an %s").strip() == "bob Save main/plans"
     assert "First. By Bob." in wiki.git("show", "HEAD:plans.md")
     # Her editor saves on from what Keep mine wrote: no merge, no banner.
-    type_after(alice, " Again.", "By Alice.")
-    saved(alice)
+    type_saved(alice, " Again.", "By Alice.")
     no_merge_note(alice)
     expect(alice.locator(".conflict-banner")).to_have_count(0)
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice. Again.")
@@ -640,8 +648,7 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
 @pytest.mark.both_surfaces
 def test_done_on_a_clash_shows_the_banner_with_its_choices(editors):
     alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "First.")
     type_after(alice, " By Alice.", "First.")
     alice.get_by_role("button", name="Done").click()     # before her auto-save
     banner = alice.locator(".conflict-banner")
@@ -655,8 +662,7 @@ def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     """alice leaves the page before her clashing change is saved: it is kept
     for her (not in the page), and her next visit offers the choices."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "First.")
     type_after(alice, " By Alice.", "First.")
     alice.goto("/page/main/index")                  # before her auto-save: the save on leaving
     kept = wiki.root / ".zone/drafts/alice/main/plans.json"
@@ -880,7 +886,8 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
-    page_editor(alice).set_text(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
+    with save_at_once(alice):
+        page_editor(alice).set_text(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
     saved(alice)
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob and Alice.")
     assert not kept.exists()
@@ -918,8 +925,7 @@ def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     can't take focus): the textarea still gets the merged text, and the
     dialog's field none of it."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     type_after(alice, " By Alice.", "First.")
     alice.keyboard.press("Control+p")
     search = alice.get_by_placeholder("Search pages…")
@@ -963,8 +969,9 @@ def test_a_live_take_bands_each_changed_run_until_its_time_is_up(editors, wiki):
     """bob changes two far-apart lines: alice's field shows a band over each
     (lines 4 and 8 of PAGE), gone after their time."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    type_after(bob, " By Bob.", "Second.")
+    with save_at_once(bob):
+        type_after(bob, " By Bob.", "First.")
+        type_after(bob, " By Bob.", "Second.")
     saved(bob)
     changed_bands(alice, ms=2500)
     took_live(alice, PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Bob."))
@@ -975,10 +982,8 @@ def test_a_live_take_bands_each_changed_run_until_its_time_is_up(editors, wiki):
 def test_a_merged_save_bands_only_the_other_users_lines(editors, wiki):
     """alice's own line isn't banded, bob's is; her next key takes it away."""
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
-    type_after(alice, " By Alice.", "First.")
-    saved(alice)
+    type_saved(bob, " By Bob.", "Second.")
+    type_saved(alice, " By Alice.", "First.")
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     assert changed_bands(alice) == [changed_band(8)]
     alice.keyboard.type("!")
@@ -989,8 +994,7 @@ def bob_changed_second(alice, bob, ms=60000):
     """bob's line comes into alice's idle editor: one band, at line 8,
     staying ms (long: what takes it away is then what the test does)."""
     changed_bands(alice, ms=ms)
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
     assert changed_bands(alice) == [changed_band(8)]
 
@@ -1029,8 +1033,7 @@ def test_bands_that_cant_be_laid_leave_the_take_alone(editors, wiki):
     errors = []
     alice.on("console", lambda m: m.type == "error" and errors.append(m.text))
     page_editor(alice).locator.evaluate("t => { t.after = () => { throw new Error('a test: no bands'); }; }")
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
     expect(alice.locator(".changed-band")).to_have_count(0)
     assert not [e for e in errors if "visual editor" in e]
@@ -1089,7 +1092,8 @@ def section_clash(page, wiki, theirs):
     no_live_changes(page)
     page.goto("/edit/main/plans?section=2")
     wiki.write("main/plans", theirs)
-    type_after(page, " Mine.", "Second.")
+    with save_at_once(page):
+        type_after(page, " Mine.", "Second.")
     banner = page.locator(".conflict-banner")
     expect(banner).to_be_visible()
     return banner
@@ -1127,12 +1131,10 @@ VISUAL_CANT_APPLY = """async () => {
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 def test_a_merge_the_visual_editor_cant_show_goes_into_markdown(editor_surface, editors, wiki):
     alice, bob = editors
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     page_editor(alice)
     alice.evaluate(VISUAL_CANT_APPLY)
-    type_after(alice, " By Alice.", "First.")
-    saved(alice)
+    type_saved(alice, " By Alice.", "First.")
     want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
     expect(alice.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(alice.locator("#editor-note")).to_have_text(
@@ -1515,8 +1517,7 @@ def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki
     with the banner at once; the page keeps bob's line."""
     alice, bob = editors
     copy_left(alice, wiki, " By Alice.", "First.")
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "First.")
     alice.goto("/edit/main/plans")
     expect(alice.locator(".conflict-banner")).to_be_visible(timeout=8000)
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob.")
@@ -1526,8 +1527,7 @@ def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki
 def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
     alice, bob = editors
     copy_left(alice, wiki, " By Alice.", "First.")
-    type_after(bob, " By Bob.", "Second.")
-    saved(bob)
+    type_saved(bob, " By Bob.", "Second.")
     alice.goto("/edit/main/plans")
     want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
     wait_until(alice, lambda: wiki.read("main/plans") == want)

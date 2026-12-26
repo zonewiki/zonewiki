@@ -72,7 +72,7 @@ A server makes the main space a git repository at its first start (`MakeSpaceRep
 - Node: `tests/test_tasks_core.py`, `tests/test_text_parity.py`, `tests/test_js_html.py`, `tests/test_js_icons.py`, `tests/test_editsync.py` and `tests/test_editsim.py` run `public/tasks-core.js`, `public/js/mdtext.js`, `public/js/html.js`, `public/js/icons.js`, `public/js/editsync.js` and `public/js/editcopy.js` under Node (`node -e`) and skip without it; the tools image installs Ubuntu's `nodejs`.
 - ESLint: `tests/test_js_guards.py` runs it over the browser's code with the rules in `tests/eslint/eslint.config.mjs`, and skips without it; the tools image installs it with `npm ci` from `tests/eslint/package-lock.json` (to `/opt/zonewiki-lint`; `ZONE_ESLINT` names another).
   TypeScript comes the same way and only checks (`tsc`, with `tests/eslint/tsconfig.json`; `ZONE_TSC` names another): without it its tests skip too, but fail where ESLint is in its place in the image and `tsc` isn't.
-- The clock in the browser: Playwright's clock moves time where a test waits for a minute to pass (`test_tasks_show_what_someone_else_changed_within_a_minute`).
+- The clock in the browser: Playwright's clock moves time where a test waits for a minute to pass (`test_tasks_show_what_someone_else_changed_within_a_minute`), and where it needs the page editor's auto-save but not its 2 s wait (`save_at_once` and `type_saved` in `test_merge.py`); a test about when a save runs, or what happens meanwhile, stays in real time.
 
 ### Browser tests (`tests/e2e/`)
 
