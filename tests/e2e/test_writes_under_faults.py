@@ -1,6 +1,7 @@
-"""Every write of the page scripts (writes.py) under the same three faults:
-refused, no answer, and refused once its dialog is closed and another is
-open. The page says so, keeps what was typed and can do the write again."""
+"""Every write of the page scripts (writes.py) under the same four faults.
+Refused, or without an answer: the page says so, keeps what was typed and can
+do the write again. Refused, or taken, once its dialog is closed and another
+is open: that one stays as it is."""
 
 import re
 
@@ -106,9 +107,9 @@ def test_a_write_that_fails_says_so_and_can_be_made_again(alice, write, fault): 
     assert all(route.request.response().ok for route in again)
 
 
-@runs(["late"], [w for w in WRITES if w.other])
+@runs(["refused late", "taken late"], [w for w in WRITES if w.other])
 @pytest.mark.task_dialog
-def test_a_write_refused_late_leaves_the_next_dialog_alone(alice, write, fault):  # noqa: F811
+def test_a_late_answer_leaves_the_next_dialog_alone(alice, write, fault):  # noqa: F811
     write.ready(alice)
     held = held_write(alice, write)
     sent = pressed(alice, write, held)
@@ -120,8 +121,13 @@ def test_a_write_refused_late_leaves_the_next_dialog_alone(alice, write, fault):
     write.other(alice)
     before = alice.evaluate(HOLDS_JS)
     assert before and before["fields"]
-    for route in sent:
-        FAULTS["refused"](route)
-    expect(alice.locator(".raw-toast", has_text=REFUSAL)).to_be_visible(timeout=patience(write, fault))
+    if fault == "refused late":
+        for route in sent:
+            FAULTS["refused"](route)
+        expect(alice.locator(".raw-toast", has_text=REFUSAL)).to_be_visible(timeout=patience(write, fault))
+    else:
+        for route in sent:
+            route.continue_()
+        assert all(route.request.response().ok for route in sent)
     settle(alice)
     assert alice.evaluate(HOLDS_JS) == before

@@ -474,9 +474,9 @@ def test_the_modules_imports_have_no_cycle(tmp_path):
     assert not cycle, "an import cycle: " + " -> ".join(str(p.relative_to(PUBLIC)) for p in cycle)
 
 
-# Every write of a page script is tried refused, unanswered and refused once
-# another dialog is open (tests/e2e/writes.py): a call has a row there, or
-# stands here with its reason. A late answer that takes the write is not tried.
+# Every write of a page script is tried refused, unanswered, and refused or
+# taken once another dialog is open (tests/e2e/writes.py): a call has a row
+# there, or stands here with its reason.
 # By file and route: the path as written, * for what is put in, no query;
 # where the path isn't written at the call, its expression.
 # Not seen: another call of a script's own function around a writer (post in
@@ -566,7 +566,7 @@ def test_every_write_has_a_row_or_a_reason():
     known = Counter(_rows()) + Counter(w for writes in WRITES_WITHOUT_A_ROW.values() for w in writes)
     assert not there - known, (
         f"writes no row tries: {sorted((there - known).elements())}. Give each a row in tests/e2e/writes.py, "
-        "which runs it refused, unanswered and refused late")
+        "which runs it refused, unanswered and answered late")
     assert not known - there, f"rows, or lines of WRITES_WITHOUT_A_ROW, of writes that are gone: {sorted((known - there).elements())}"
 
 

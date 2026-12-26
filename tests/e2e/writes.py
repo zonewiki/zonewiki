@@ -1,6 +1,6 @@
 """The writes the page scripts make, one row for each call of sendWrite,
 sendJson or putTask in public/: test_writes_under_faults.py runs every row
-refused, without an answer and refused late. A call without a row fails
+refused, without an answer, refused late and taken late. A call without a row fails
 test_every_write_has_a_row_or_a_reason (tests/test_js_guards.py), which reads
 file and route here as they are written: both plain strings.
 
@@ -30,7 +30,8 @@ class Write:
     another dialog once this one was closed (None: the write has no dialog),
     with something typed in it. undo: the write is an Undo's, so that Undo is
     offered again. sends: how many requests one press makes. bugs: what is
-    known to go wrong, by fault ("refused", "no answer", "late")."""
+    known to go wrong, by fault ("refused",
+    "no answer", "refused late", "taken late")."""
     name: str
     file: str
     route: str
@@ -251,15 +252,18 @@ WRITES = [
           "Order not saved: no answer from Zonewiki"),
     Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(list_settings), button("Save"),
           "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
-          other=lambda page: list_settings(page, "#another")),
+          other=lambda page: list_settings(page, "#another"),
+          bugs={"taken late": "the page loads again over the next dialog"}),
     Write("an import", "js/tasksettings.js", "/api/tasks/import", on_team(pick_import), button("Import"),
           "The tasks couldn’t be imported.", typed="garden", field=lambda page: page.locator("#task-import-tag"),
-          other=lambda page: pick_import(page, "Bread", "another")),
+          other=lambda page: pick_import(page, "Bread", "another"),
+          bugs={"taken late": "the answer closes the next import's dialog"}),
     Write("Undo of an import", "js/tasksettings.js", "/api/tasks/batch-delete", imported, undo,
           "The import couldn’t be undone: no answer from Zonewiki", undo=True),
     Write("a tab's name", "js/taskeditabs.js", "/api/tasks/settings", with_today_tab, button("Save"),
           "The tabs couldn’t be saved.", typed="Plants", field=lambda page: page.locator("#task-tab-modal [name=name]"),
-          other=lambda page: rename_tab(page, "Another")),
+          other=lambda page: rename_tab(page, "Another"),
+          bugs={"taken late": "the page loads again over the next dialog"}),
     Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),
           "The list couldn’t be made: no answer from Zonewiki", typed="garden",
           field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another")),
