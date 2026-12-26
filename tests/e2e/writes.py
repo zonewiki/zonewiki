@@ -330,6 +330,10 @@ WRITES = [
     Write("a task's tick on a page", "js/page.js", "/api/tasks/*", task_on_a_page, click(".task-ref-check"), "Could not update the task"),
     Write("Undo of a task's tick on a page", "js/page.js", "/api/tasks/*", ticked_on_a_page, undo, "Could not undo", undo=True,
           bugs={"refused": "any 409 is taken for “closed again since”, and Undo isn’t offered again"}),
+    Write("a page's commit", "js/git.js", "/api/commit-file", at("/page/main/shopping"), click(".commit-file-form button"),
+          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True),
+    Write("Commit All", "js/git.js", "/api/commit-all", at("/uncommitted"), click("#commit-all-btn"),
+          "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True),
     Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]

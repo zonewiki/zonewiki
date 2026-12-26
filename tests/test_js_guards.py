@@ -491,9 +491,7 @@ WRITES_WITHOUT_A_ROW = {
         ("js/editorcalls.js", "*"), ("js/editcopy.js", "/api/save/*")],
     "a preview, which saves nothing": [
         ("js/page.js", "/api/preview"), ("js/tasknotes.js", "/api/render-notes"), ("js/tasktexts.js", "/api/render-notes")],
-    "no row yet: nothing is said without an answer": [
-        ("js/git.js", "/api/commit-file"), ("js/git.js", "/api/commit-all"),
-        ("js/uploads.js", "/api/upload")],
+    "no row yet: nothing is said without an answer": [("js/uploads.js", "/api/upload")],
     "its own tests refuse it and leave it unanswered, with a user's mail set up (test_settings.py, test_report.py)": [
         ("js/notifications.js", "form.action"), ("js/report.js", "/api/report")],
 }

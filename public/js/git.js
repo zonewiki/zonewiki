@@ -62,8 +62,8 @@ document.addEventListener('submit', async (e) => {
       btn.disabled = false;
       btn.textContent = label;
     }
-  } catch (err) {
-    alert('Error: ' + err.message);
+  } catch (_) {
+    alert('Not committed: no answer from Zonewiki.');
     btn.disabled = false;
     btn.textContent = label;
   }
@@ -89,8 +89,8 @@ document.getElementById('commit-all-btn')?.addEventListener('click', async () =>
       btn.disabled = false;
       btn.textContent = 'Commit All';
     }
-  } catch (err) {
-    alert('Error: ' + err.message);
+  } catch (_) {
+    alert('Not committed: no answer from Zonewiki.');
     btn.disabled = false;
     btn.textContent = 'Commit All';
   }
