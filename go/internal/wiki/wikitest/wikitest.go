@@ -468,6 +468,13 @@ func Set[T any](t *testing.T, v *T, to T) {
 	t.Cleanup(func() { *v = old })
 }
 
+// Alone: t changes or looks at what the whole test binary shares, so it
+// can't run beside others: t.Setenv panics in a test that calls t.Parallel.
+func Alone(t *testing.T) {
+	t.Helper()
+	t.Setenv("ZONE_TEST_ALONE", "1")
+}
+
 // ExpectIn: each of want is in html; the test fails for each that isn't.
 func ExpectIn(t *testing.T, html string, want ...string) {
 	t.Helper()

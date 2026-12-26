@@ -56,6 +56,7 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 // nothing is kept for it.
 func TestLastChangedShowsNothingForAPageTheStoreCantLookAt(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a link in a page's place")
 	wk, sv, path := pageChangeStampWiki(t)
 	other := filepath.Join(wk.Store.Cfg.Data, "main/other.md")
 	if err := os.Rename(path, other); err != nil {

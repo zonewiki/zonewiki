@@ -164,6 +164,7 @@ func TestTheServerSaysARefusedHostAndAForwarderOnce(t *testing.T) {
 // in parallel.
 func serverStateStderr(t *testing.T, f func()) string {
 	t.Helper()
+	wikitest.Alone(t)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

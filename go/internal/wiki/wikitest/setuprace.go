@@ -17,9 +17,11 @@ import (
 
 // SetupFileRace: do runs with the settings file's lock held; once do waits
 // for it in saveConfig (it has read the file), move runs and the lock is
-// let go. Returns once do returned.
+// let go. Returns once do returned. It looks at every goroutine of the
+// process, so two at once would take each other's for their own (Alone).
 func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
+	Alone(t)
 	unlock := setupLock(t, wk.Store.ConfigPath()+".lock")
 	done := make(chan struct{})
 	go func() { defer close(done); do() }()

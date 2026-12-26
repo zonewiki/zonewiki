@@ -10,12 +10,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // stallServer: a server behind noStalls with a short stallTime, and what
 // its routes found, one result per request.
 func stallServer(t *testing.T) (addr string, results chan error) {
 	t.Helper()
+	wikitest.Alone(t)
 	old := stallTime
 	stallTime = 300 * time.Millisecond
 	results = make(chan error, 10)
@@ -269,6 +272,7 @@ func TestALongUploadGoesOnAfterItsPagesUser(t *testing.T) {
 // address.
 func stallForms(t *testing.T, h http.Handler) (addr string) {
 	t.Helper()
+	wikitest.Alone(t)
 	old := stallTime
 	stallTime = 300 * time.Millisecond
 	srv := httptest.NewServer(h)

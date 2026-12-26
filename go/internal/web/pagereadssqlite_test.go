@@ -24,6 +24,7 @@ var pageReadsSQLiteUse func(t *testing.T)
 // kept in is the process's (storetest.OpenerInUse()).
 func pageReadsOnSQLite(t *testing.T, pages map[string]string) *wiki.Wiki {
 	t.Helper()
+	wikitest.Alone(t)
 	if pageReadsSQLiteUse == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
