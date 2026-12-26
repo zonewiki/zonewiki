@@ -1,6 +1,9 @@
 package storage
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A plain rel is clean at the wiki's top and below it by the rule in
 // full (cleanRel), so that CleanRel's short way lets nothing in: every
@@ -18,6 +21,7 @@ func TestAPlainRelIsClean(t *testing.T) {
 			t.Errorf("PlainRel(%q) = %v", rel, got)
 		}
 	}
+	long := strings.Repeat("n", 256)
 	var each func(n int, rel string)
 	each = func(n int, rel string) {
 		for _, top := range []NameRules{{}, {BelowTop: true}} {
@@ -28,7 +32,8 @@ func TestAPlainRelIsClean(t *testing.T) {
 		if n == 0 {
 			return
 		}
-		for _, c := range []string{"a", "Z", "0", "-", "_", ".", "/", "~", " ", "\\", "\n", "\u200c", ".git", "ZONE~1", "lost+found"} {
+		for _, c := range []string{"a", "Z", "0", "-", "_", ".", "/", "~", " ", "\\", "\n", "\u200c", ".git", "ZONE~1", "lost+found",
+			"git", "zone", "x.lock", long} {
 			each(n-1, rel+c)
 		}
 	}

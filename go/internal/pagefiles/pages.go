@@ -54,7 +54,8 @@ type RequestFacts struct {
 // PagePart: name can be a folder's or a page's in a slug: the file system
 // reads it as written (SafePath), on every system a wiki's files may be
 // copied or cloned to. So no ':' either, which on Windows names a stream
-// inside another file (git can't check such a file out there).
+// inside another file (git can't check such a file out there). A new rule
+// here must hold in PlainSlug too, which access's name rules ask first.
 func PagePart(name string) bool {
 	return plainPart(name) && !strings.ContainsRune(name, ':')
 }

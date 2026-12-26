@@ -118,7 +118,8 @@ func letterOrDigit(c byte) bool {
 	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
 }
 
-// cleanRel: CleanRel's rule in full, for any rel.
+// cleanRel: CleanRel's rule in full, for any rel. A new rule here must
+// hold in PlainRel too, which CleanRel asks first.
 func (r NameRules) cleanRel(rel string) bool {
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsRune(rel, '\\') || path.Clean(rel) != rel {
 		return false

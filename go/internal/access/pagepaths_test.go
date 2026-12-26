@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -177,7 +178,8 @@ func TestSafeSlugsShortWayIsTheRules(t *testing.T) {
 	joined(4, "", []string{"a", "Z", "0", "-", "_", ".", "/", "~", " ", ":", "\\", `"`, "\n", "\x00", "\x7f", "\x80", "é", "\u200c", "+", "$"}, same)
 	joined(3, "/", []string{"", ".", "..", "...", "a", "page-1", "A_b.c", "x.MD", "x.md", "_x", "x_", ".x", "x.", "-x", "x-", "x ", "~", "~x", "x~1",
 		"git", ".git", ".GIT", "git~1", ".zone", "zone", "con", "CON", "con.x", "Con-x", "contents", "com1", "COM9.tar.gz", "com10", "com", "lpt0", "com¹",
-		"nul", "nul.md", "aux", "prn", "conin$", "lost+found", "Lost+Found", "_assets", "_tasks", "Straße", "a\u200b"}, same)
+		"nul", "nul.md", "aux", "prn", "conin$", "lost+found", "Lost+Found", "_assets", "_tasks", "Straße", "a\u200b",
+		"x.lock", strings.Repeat("n", 256)}, same)
 	if plain < 1000 {
 		t.Errorf("only %d of the slugs went the short way", plain)
 	}

@@ -1,6 +1,9 @@
 package pagefiles
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUploadNames(t *testing.T) {
 	t.Parallel()
@@ -69,10 +72,16 @@ func TestAPlainSlugNamesNoDevice(t *testing.T) {
 	t.Parallel()
 	for slug, want := range map[string]bool{
 		"notes/page-1": true, "contents/com10": true, "console": true, "a/nulls.md": true,
+		"git": true, "a/zone": true, "x.lock": true, strings.Repeat("n", 256): true,
 		"nul": false, "a/CON": false, "aux.tar/x": false, "a/com1.md/b": false, "a/.x": false, "": false,
 	} {
 		if got := PlainSlug(slug); got != want {
 			t.Errorf("PlainSlug(%q) = %v", slug, got)
+		}
+		for part := range strings.SplitSeq(slug, "/") {
+			if want && !PagePart(part) {
+				t.Errorf("%q is plain, but PagePart(%q) refuses it", slug, part)
+			}
 		}
 	}
 }
